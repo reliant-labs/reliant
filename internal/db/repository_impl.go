@@ -129,32 +129,6 @@ func (r *Repo) ListRuns(ctx context.Context, filters RunListFilters) ([]*RunList
 	return store.ListRuns(ctx, r.ORM(), filters)
 }
 
-// ListUnlaunchedTriggerEvents is the run log's other half: the trigger
-// events that started no run, under the same filters and keyset as ListRuns.
-//
-// Deprecated: use store.RunListExtStore.ListUnlaunchedTriggerEvents; the run
-// handler reads it through Deps.RunLists.
-func (r *Repo) ListUnlaunchedTriggerEvents(ctx context.Context, filters RunListFilters) ([]*UnlaunchedTriggerEvent, bool, error) {
-	return store.ListUnlaunchedTriggerEvents(ctx, r.ORM(), filters)
-}
-
-// LastRunPerWorkflow is store.LastRunPerWorkflow.
-//
-// Deprecated: use store.RunListExtStore.LastRunPerWorkflow.
-func (r *Repo) LastRunPerWorkflow(ctx context.Context, filters RunListFilters) ([]*RunListItem, error) {
-	return store.LastRunPerWorkflow(ctx, r.ORM(), filters)
-}
-
-// LastRunPerWorkflowAndOrg is the newest run of each (workflow, org) pair:
-// LastRunPerWorkflow's candidates, before a caller drops the orgs a person
-// may no longer see (store.LastRunPerWorkflowAndOrg).
-//
-// Deprecated: use store.RunListExtStore.LastRunPerWorkflowAndOrg; the run
-// handler reads it through Deps.RunLists.
-func (r *Repo) LastRunPerWorkflowAndOrg(ctx context.Context, filters RunListFilters) ([]*RunListItem, error) {
-	return store.LastRunPerWorkflowAndOrg(ctx, r.ORM(), filters)
-}
-
 // ==================== Messages ====================
 
 // CreateMessage creates a message record in the database.
@@ -2846,28 +2820,6 @@ func (r *Repo) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEve
 	return store.GetTriggerEventByDedupe(ctx, r.ORM(), kind, dedupeKey)
 }
 
-// UpdateTriggerEventOutcome is store.UpdateTriggerEventOutcome.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventOutcome; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventOutcome(ctx context.Context, id string, outcome core.TriggerEventOutcome, detail string, chatID *string) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventOutcome(ctx, r.ORM(), id, outcome, detail, chatID)
-}
-
-// UpdateTriggerEventPayload is store.UpdateTriggerEventPayload.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventPayload; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventPayload(ctx context.Context, id string, payload map[string]any) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventPayload(ctx, r.ORM(), id, payload)
-}
-
 // ClaimRunEvents leases up to max undispatched events until leaseUntil.
 //
 // Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
@@ -2877,14 +2829,6 @@ func (r *Repo) ClaimRunEvents(ctx context.Context, now, leaseUntil time.Time, ma
 		return nil, nil
 	}
 	return store.ClaimRunEvents(ctx, r.ORM(), now, leaseUntil, max)
-}
-
-// ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
-//
-// Deprecated: use store.TriggerEventExtStore.ClaimPendingTriggerEvent; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) ClaimPendingTriggerEvent(ctx context.Context, id string, payload map[string]any, def *core.TriggerEventDefinition) (bool, error) {
-	return store.ClaimPendingTriggerEvent(ctx, r.ORM(), id, payload, def)
 }
 
 // ==================== Step Executions ====================
