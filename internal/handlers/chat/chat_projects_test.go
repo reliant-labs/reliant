@@ -236,7 +236,7 @@ func TestAttachAfterMoveWithStaleChat(t *testing.T) {
 	project := f.installed("forge")
 	stale, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
-	primary, err := f.repo.GetProject(f.ctx, f.primary)
+	primary, err := store.GetProject(f.ctx, f.repo.ORM(), f.primary)
 	require.NoError(t, err)
 	_, err = f.move(&reliantv1.MoveChatToProjectRequest{ChatId: f.chatID, ProjectId: project})
 	require.NoError(t, err)

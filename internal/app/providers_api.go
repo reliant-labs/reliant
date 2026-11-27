@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
@@ -1453,7 +1454,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:            d.DB,
+		Store:            rowreads.WithRepo(d.DB),
 		Messages:         d.Messages,
 		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
