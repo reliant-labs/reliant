@@ -607,6 +607,21 @@ tasks:
     cmds:
       - ./scripts/merge-gate.sh {{.CLI_ARGS}}
 
+  tools:
+    # The pinned release tools the merge gate runs, linked into the gitignored
+    # .tools/bin: golangci-lint at the pinned forge's release, sha256-checked
+    # against scripts/tool-versions.env, from the shared tool cache when it
+    # holds it. scripts/merge-gate.sh and scripts/golangci-changed.sh run it
+    # themselves; this is for running golangci-lint by hand.
+    desc: "Install the merge gate's pinned golangci-lint into .tools/bin (sha256-checked, shared cache)"
+    cmds:
+      - ./scripts/install-tools.sh {{.CLI_ARGS}}
+
+  tools:test:
+    desc: Self-test of scripts/install-tools.sh (a cached entry links with no download, a checksum mismatch installs nothing, an unwritable shared cache falls back to the checkout's) against a fake fetch
+    cmds:
+      - ./scripts/test-install-tools.sh
+
   ci:golangci:
     # golangci-lint on the Go packages the diff from --base changed, findings on
     # changed files only, root .golangci.yml. The merge queue runs it as its own

@@ -47,6 +47,13 @@ func (s *Service) DeleteWorktree(
 
 	isPermanentDelete := worktree.DeletedAt != nil
 
+	// A live worktree is archived here, like ArchiveWorktree.
+	if !isPermanentDelete {
+		if err := s.refuseWhileSubAgentRuns(ctx, worktree.ID); err != nil {
+			return nil, err
+		}
+	}
+
 	// The directory is no longer the client's call: the owning daemon removes it
 	// when it is provably safe and otherwise holds it for the user to clean up
 	// knowingly. A permanent delete and a branch delete still reach the machine
