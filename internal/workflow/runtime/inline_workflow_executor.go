@@ -93,8 +93,8 @@ type InlineWorkflowExecutor struct {
 	// childFailure is armed for a ref'd child that declares on_failure
 	// (child_on_failure.go); nil otherwise.
 	childFailure *childFailureScope
-	// outcome and outcomeNode are the last verdict a node of the body
-	// declared, and the node (child_outcome.go).
+	// outcome and outcomeNode are the last completed terminal declaration in
+	// the body's evaluated graph, and its node (child_outcome.go).
 	outcome, outcomeNode string
 	// bodyInputs and bodyNodeOutputs are the child's own inputs and node
 	// outputs as its graph ran, which its on_failure handler reads.
@@ -908,6 +908,8 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 
 	events := []*core.WorkflowEvent{initialEvent}
 	var runningSteps []*RunningStep
+	// Only entered nodes in this body's graph can declare its terminal verdict.
+	enteredNodes := make(map[string]*reliantv1.Node)
 
 	// Main execution loop (same pattern as InlineLoopExecutor)
 	for {
@@ -948,6 +950,20 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 		if err != nil {
 			return nil, fmt.Errorf("find triggered nodes for inline workflow %s: %w", e.subWorkflowName, err)
 		}
+		// A declaration is a body verdict only after its node completed and
+		// routing found no successor on the evaluated path.
+		for _, event := range events {
+			hasSuccessor := false
+			for _, triggered := range triggeredNodes {
+				if triggered.Event != nil && triggered.Event.StepID == event.StepID {
+					hasSuccessor = true
+					break
+				}
+			}
+			if node := enteredNodes[event.StepID]; node != nil && !hasSuccessor {
+				e.noteOutcome(node)
+			}
+		}
 		events = nil // Clear processed events
 
 		// Process triggered nodes
@@ -970,10 +986,11 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 				return nil, condErr
 			}
 			if skipped {
+				delete(enteredNodes, node.GetId())
 				events = append(events, skipEvt)
 				continue
 			}
-			e.noteOutcome(node)
+			enteredNodes[node.GetId()] = node
 
 			// Handle loop nodes
 			if node.GetType() == model.NodeTypeLoop {

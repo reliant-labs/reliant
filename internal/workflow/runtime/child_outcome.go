@@ -8,6 +8,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/core"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -31,9 +32,10 @@ import (
 //     exactly as on an error nothing in the body handled: tolerate_failure,
 //     the parent's on_failure and the run's verdict treat it as one.
 //
-// Loop bodies run through the loop executor, not this one, and are not
-// covered; an on_failure or finally handler cannot change a verdict and is
-// never judged here.
+// Only ref'd sub-workflows settle an independent verdict here. Inline-embedded
+// bodies share their parent's run and do not record or propagate one. Loop
+// bodies run through the loop executor and are not covered; an on_failure or
+// finally handler cannot change a verdict and is never judged here.
 
 // childDeclaredFailureRecordChangeID gates recording a body's declared
 // failure as its node's failed attempt: it adds an activity command, and is
@@ -62,10 +64,14 @@ func IsChildDeclaredFailure(err error) bool {
 // carries.
 const childDeclaredFailureText = "declared the sub-workflow's outcome: failure"
 
-// noteOutcome records the verdict a node of the body declares, at entry (the
-// root's rule: a skipped node stamps nothing; the last one wins), for this
-// executor and for the child's failure scope.
+// noteOutcome records a completed terminal node of this body's evaluated
+// graph. Structural nodes own a separate body and cannot declare this body's
+// verdict merely by dispatching it.
 func (e *InlineWorkflowExecutor) noteOutcome(node *reliantv1.Node) {
+	switch node.GetType() {
+	case model.NodeTypeWorkflow, model.NodeTypeRouter, model.NodeTypeLoop:
+		return
+	}
 	if outcome := model.NodeOutcome(node); outcome != "" {
 		e.outcome, e.outcomeNode = outcome, node.GetId()
 	}
@@ -89,7 +95,7 @@ func (e *InlineWorkflowExecutor) propagatesOutcome() bool {
 // nil, with nothing recorded, for a body that declared none, and for a
 // handler's graph.
 func (e *InlineWorkflowExecutor) settleDeclaredOutcome() error {
-	if e.outcome != model.OutcomeFailure || e.outcomeNode == "" || e.pauseCtrl.failsFast() {
+	if e.loadStrategy() == core.LoadStrategyInlineEmbedded || e.outcome != model.OutcomeFailure || e.outcomeNode == "" || e.pauseCtrl.failsFast() {
 		return nil
 	}
 	path := joinNodePath(e.nodePath(), e.outcomeNode)
