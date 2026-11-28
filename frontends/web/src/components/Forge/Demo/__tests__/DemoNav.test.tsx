@@ -5,12 +5,13 @@
  * (Layout/ChatShellNav.tsx) and the demo's config. The app's header (the
  * sample org Acme on Starter, from the demo twins of hooks/useOrgs and
  * Orgs/orgPlan; Find; the project switcher), the app's Inbox and Agents with
- * its chat list, always the sample shop's sections for one project, none of
- * the account's rows, the drill-in's own anchor on an Observability route,
+ * its chat list, always the sample shop's sections for one project, the
+ * account's rows drawn disabled (and Configure › Usage, a page the demo does
+ * not serve), the drill-in's own anchor on an Observability route,
  * and on a phone the demo's actions in the drawer.
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -90,7 +91,8 @@ import { DemoNav } from "../DemoNav";
 function renderAt(href: string) {
   const [pathname, query = ""] = href.split("?");
   const search = Object.fromEntries(new URLSearchParams(query));
-  const rootRoute = createRootRoute({ component: () => <DemoNav pathname={pathname} search={search} onNavigate={vi.fn()} /> });
+  const onNavigate = vi.fn();
+  const rootRoute = createRootRoute({ component: () => <DemoNav pathname={pathname} search={search} onNavigate={onNavigate} /> });
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: [href] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -98,6 +100,21 @@ function renderAt(href: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return { onNavigate };
+}
+
+/** A disabled nav row: there, inert, saying why, and a click goes nowhere. */
+function expectDisabled(row: HTMLElement, onNavigate: ReturnType<typeof vi.fn>) {
+  expect(row).toHaveAttribute("aria-disabled", "true");
+  expect(row).toHaveAttribute("title", "Not available in the demo");
+  expect(row).toHaveAttribute("data-disabled");
+  expect(row).not.toHaveAttribute("href");
+  expect(row.closest("a")).toBeNull();
+  expect(row.closest("button")).toBeNull();
+  expect(row).not.toHaveAttribute("tabindex");
+  expect(row).not.toHaveAttribute("aria-current");
+  fireEvent.click(row);
+  expect(onNavigate).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -106,7 +123,7 @@ beforeEach(() => {
 });
 
 describe("the demo's nav", () => {
-  it("draws the app's nav on the demo's own page: Home lit, Inbox and Agents, shop's sections, none of the account's rows", async () => {
+  it("draws the app's nav on the demo's own page: Home lit, Inbox and Agents, shop's sections, the account's rows disabled", async () => {
     renderAt("/forge/demo?section=home");
     const top = await screen.findByTestId("nav-top");
     expect(within(top).getByTestId("nav-demo-home")).toHaveAttribute("aria-current", "page");
@@ -119,12 +136,37 @@ describe("the demo's nav", () => {
     expect(within(top).getByTestId("sidebar-home-button")).toHaveAttribute("href", "/forge/p/shop");
     expect(within(top).getByTestId("nav-observability")).toHaveAttribute("href", "/forge/p/shop/observability?env=prod");
     expect(within(top).getByTestId("nav-data")).toHaveAttribute("href", "/forge/p/shop/data?env=prod");
-    // The account's rows are the app's alone.
-    for (const id of ["nav-usage-billing", "nav-help", "sidebar-settings-button"]) expect(screen.queryByTestId(id)).toBeNull();
+    // The account's rows: where the app draws them, with its labels, disabled.
+    const labels: Record<string, string> = { "nav-usage-billing": "Usage & billing", "nav-help": "Help", "sidebar-settings-button": "Settings" };
+    for (const [id, label] of Object.entries(labels)) {
+      const row = screen.getByTestId(id);
+      expect(row, id).toHaveTextContent(label);
+      expect(row.querySelector("svg"), id).not.toBeNull();
+    }
     // The footer: How it was built, a page of the demo's.
     expect(screen.getByTestId("nav-demo-built")).toHaveAttribute("href", "/forge/demo?section=built");
     // The phone's actions are the drawer's only.
     expect(screen.queryByTestId("demo-drawer-actions")).toBeNull();
+  });
+
+  it("draws Usage & billing, Help and Settings disabled: no link, no menu, no navigation", async () => {
+    const { onNavigate } = renderAt("/forge/demo?section=home");
+    await screen.findByTestId("nav-top");
+    for (const id of ["nav-usage-billing", "nav-help", "sidebar-settings-button"]) expectDisabled(screen.getByTestId(id), onNavigate);
+    // Help's menu never opens: no menu items are drawn.
+    expect(screen.queryByTestId("help-menu-docs")).toBeNull();
+    // Settings' update button is the app's alone.
+    expect(screen.getByTestId("sidebar-settings-button").parentElement?.children).toHaveLength(1);
+  });
+
+  it("draws Configure › Usage disabled: a page the demo does not serve", async () => {
+    const { onNavigate } = renderAt("/forge/p/shop?env=prod");
+    fireEvent.click(await screen.findByTestId("nav-configure"));
+    const usage = screen.getByTestId("nav-project-usage");
+    expect(usage).toHaveTextContent("Usage");
+    expectDisabled(usage, onNavigate);
+    // Its siblings work.
+    expect(screen.getByTestId("nav-secrets")).toHaveAttribute("href");
   });
 
   it("heads the column with the app's header: the sample org on its plan, Find, the project switcher", async () => {

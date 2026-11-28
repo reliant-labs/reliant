@@ -55,7 +55,7 @@ import { DemoTourToast } from './components/Forge/Demo/DemoTourToast'
 import { DemoTips } from './components/Forge/Demo/tips'
 import { createForgeDemoRedirectRoute, createForgeDemoRoute } from './components/Forge/Demo/demoRoute'
 import { consolePageOf, consolePath, isObsNavView, withSearch, type ConsolePage } from './components/Forge/Console/paths'
-import { DEMO_HIDDEN_PAGES, FORGE_DEMO_PATH } from './components/Forge/Demo/demoPath'
+import { DEMO_HIDDEN_PAGES, DEMO_UNAVAILABLE, FORGE_DEMO_PATH } from './components/Forge/Demo/demoPath'
 import { FIXTURE_PROJECT } from './components/Forge/Observability/__fixtures__/fixtureApi'
 import { createForgeConsoleRoutes } from './forgeConsoleRoutes'
 import { createDemoAgentsRoutes } from './demoAgentsRoutes'
@@ -82,7 +82,11 @@ else window.addEventListener('load', () => preloadForgeConsole(), { once: true }
 /** Where the demo lands: the sample app's console, whose nav opens every real page. */
 export const DEMO_HOME = consolePath(FIXTURE_PROJECT, { kind: 'overview' })
 
-const READ_ONLY = { readOnly: true, reason: 'Read-only demo' } as const
+/**
+ * Writes disabled ("Read-only demo"), and the shell's account controls (switch
+ * or create an org, All projects, New project) disabled too, still on screen.
+ */
+const READ_ONLY = { readOnly: true, reason: 'Read-only demo', unavailableReason: DEMO_UNAVAILABLE } as const
 
 /**
  * The demo's visitor, including in the legacy app-bundle mount: the shop's

@@ -60,8 +60,13 @@
 //    buttons, `[data-chat-row]`, never walked); every other row (navRows: Home,
 //    Overview, Inbox (the app's slot row, with its count), Agents, Data, Storage,
 //    Auth, How it was built) is a link of its own. The org row, Find… and the
-//    project switcher must be there too. The pages the demo does not serve
-//    (navAbsent: Usage) must have no item. Groups are unfolded, so every
+//    project switcher must be there too. What the demo cannot do is visible and
+//    DISABLED, never hidden (navDisabled: footer Usage & billing, Help and
+//    Settings, and Configure › Usage): each must be present, at desktop and phone,
+//    as `<span role=link aria-disabled=true data-disabled title="Not available in
+//    the demo">` with no href and out of the tab order; a (forced) click on it must
+//    leave the URL and the page unchanged; and it is never walked as a link, nor
+//    is its page (navAbsent: /usage) an href anywhere in the nav. Groups are unfolded, so every
 //    sub-item is clicked too; then each drill-in is entered, each of its rows
 //    clicked (re-entering the drill-in after a row that leaves its area, as
 //    Inbox does), and left by its "‹ Back" header (which must land on the
@@ -78,7 +83,16 @@
 //      and `[data-testid=chat-messages]` rendering ≥1 message with text; a
 //      thread link (`a[href*="/t/"]`) in the transcript opens, when there is one
 //      (optional);
-//    - Find… opens the command palette, and Escape closes it;
+//    - Find… opens the command palette; "Settings" is listed there disabled
+//      (aria-disabled, the reason as its title) and Enter on it goes nowhere;
+//      Escape closes it;
+//    - the org menu (the top-left "Acme" row) opens: "Create organization" is
+//      present and disabled (aria-disabled, under the "Not available in the
+//      demo" label) and clicking it changes nothing (no dialog, same URL);
+//    - the project switcher ("shop") opens: "All projects" and "Select several
+//      projects…" are present and disabled (aria-disabled, the reason as title),
+//      as are the footer's "New project" and "Add an app"; clicking one changes
+//      nothing;
 //    - New chat opens /new with the composer ([data-testid=chat-input]);
 //      sending is refused with the toast "This is a demo. Changes are turned
 //      off.", the transport records the refused StartChat, the URL stays /new;
@@ -252,6 +266,15 @@ const navRows = [
   { label: "How it was built", to: (key) => key === demoSection("built") },
 ];
 // The pages the demo does not serve (DEMO_HIDDEN_PAGES, demoPath.ts): no nav item may lead there.
+const demoReason = "Not available in the demo";
+// The demo's DISABLED nav items (demoNavConfig.ts DEMO_DISABLED_IDS / DEMO_HIDDEN_PAGES): by test id.
+const navDisabled = [
+  { id: "nav-usage-billing", label: "Usage & billing" },
+  { id: "nav-help", label: "Help" },
+  { id: "sidebar-settings-button", label: "Settings" },
+  { id: "nav-project-usage", label: "Usage" },
+];
+// A disabled page is never a link: no nav item may carry its href.
 const navAbsent = [`${home}/usage`];
 // A page that is the same screen as the one before it: New chat from the project's chats is the same composer.
 const sameScreen = { "/new": `/project/${shopProjectId}` };
@@ -461,6 +484,60 @@ async function exerciseHome(page) {
   return problems;
 }
 
+/** Whether an element is disabled the demo's way: aria-disabled, the reason as its title, no href, out of the tab order. Returns the reasons it is not. */
+async function disabledProblems(locator, what) {
+  const info = await locator.evaluate((el) => ({
+    ariaDisabled: el.getAttribute("aria-disabled"),
+    title: el.getAttribute("title"),
+    href: el.getAttribute("href") ?? el.closest("a[href]")?.getAttribute("href"),
+    tabindex: el.getAttribute("tabindex"),
+    tag: el.tagName,
+  }));
+  const why = [];
+  if (info.ariaDisabled !== "true") why.push(`aria-disabled is ${JSON.stringify(info.ariaDisabled)}`);
+  if (info.title !== demoReason) why.push(`title is ${JSON.stringify(info.title)}, want ${JSON.stringify(demoReason)}`);
+  if (info.href) why.push(`it has an href (${info.href})`);
+  if (info.tabindex !== null && Number(info.tabindex) >= 0) why.push(`it is focusable (tabindex ${info.tabindex})`);
+  return why.length ? [`${what}: ${why.join("; ")}`] : [];
+}
+
+/** Clicking a disabled item (forced: a visitor's click on it) changes neither the URL nor the page. Returns problems. */
+async function clickChangesNothing(page, locator, what) {
+  await page.waitForTimeout(500);
+  const before = await pageState(page);
+  const beforeUrl = page.url();
+  await locator.click({ force: true, timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const after = await pageState(page);
+  const dialog = await page.getByRole("dialog").count();
+  const why = [];
+  if (page.url() !== beforeUrl) why.push(`the URL moved from ${beforeUrl} to ${page.url()}`);
+  else if (after.heading !== before.heading || after.text !== before.text) why.push("the page changed");
+  if (dialog) why.push("a dialog opened");
+  return why.length ? [`clicking ${what}: ${why.join("; ")}`] : [];
+}
+
+/** The disabled nav items (navDisabled): present, disabled the demo's way, inert on click. Groups must be unfolded. Returns problems. */
+async function checkDisabledNav(page) {
+  const problems = [];
+  for (const item of navDisabled) {
+    const el = page.locator(`[data-smoke-nav] [data-testid='${item.id}']`);
+    if ((await el.count()) !== 1) {
+      problems.push(`no disabled "${item.label}" in the nav ([data-testid=${item.id}] x${await el.count()}): the demo shows what prod shows, disabled`);
+      continue;
+    }
+    if ((await el.evaluate((node) => node.tagName)) === "A") {
+      problems.push(`the nav's "${item.label}" is a link, want a disabled <span role=link>`);
+      continue;
+    }
+    if ((await el.getAttribute("role")) !== "link") problems.push(`the nav's disabled "${item.label}" has role ${JSON.stringify(await el.getAttribute("role"))}, want "link"`);
+    if ((await el.getAttribute("data-disabled")) === null) problems.push(`the nav's disabled "${item.label}" has no data-disabled`);
+    problems.push(...(await disabledProblems(el, `the nav's "${item.label}"`)));
+    problems.push(...(await clickChangesNothing(page, el, `the nav's disabled "${item.label}"`)));
+  }
+  return problems;
+}
+
 /** The shell nav's groups and rows (top level, footer), checked against navGroups, navRows and navAbsent. Unfold the groups first. Returns problems. */
 async function checkShellNav(page) {
   const { groups, rows, all, top } = await page.evaluate(() => {
@@ -497,6 +574,7 @@ async function checkShellNav(page) {
     const missing = want.filter((key) => !keys.includes(key));
     if (missing.length) problems.push(`the "${label}" group lacks ${missing.join(", ")} (it holds ${keys.join(", ")})`);
   }
+  problems.push(...(await checkDisabledNav(page)));
   for (const row of navRows) {
     const found = rows.filter((r) => r.label === row.label);
     if (!found.length) problems.push(`no "${row.label}" row in the nav`);
@@ -946,16 +1024,69 @@ try {
       need(!(await runNotLoaded(page)), `the run opened from the list (${pathOf()}) says "This run could not be loaded"`);
     });
 
-    // Find: the nav's box opens the command palette.
-    await step("Find opens the command palette", async () => {
+    // Find: the nav's box opens the command palette; Settings is listed there, disabled.
+    await step("Find opens the command palette; Settings is listed, disabled", async () => {
       await visit(home);
       await page.waitForTimeout(settle);
       await nav("nav-find").click({ timeout: 8000 });
       const palette = page.getByPlaceholder("Type a command...");
       await palette.waitFor({ timeout: 5000 }).catch(() => need(false, "the Find box did not open the command palette (no \"Type a command...\" input)"));
       await shot("find");
+      const settings = page.locator("[data-index][aria-disabled='true']").filter({ hasText: /^Settings/ }).first();
+      need(await settings.count(), "Find does not list Settings as a disabled command ([aria-disabled=true] row named Settings)");
+      const bad = await disabledProblems(settings, "the palette's Settings");
+      need(!bad.length, bad.join("; "));
+      await shot("find-disabled");
+      const before = page.url();
+      await palette.fill("Settings");
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(800);
+      need(page.url() === before, `Enter on the disabled Settings moved the URL to ${page.url()}`);
+      need(!/\/settings/.test(pathOf()), `Enter on the disabled Settings opened ${pathOf()}`);
       await page.keyboard.press("Escape");
       await palette.waitFor({ state: "hidden", timeout: 5000 }).catch(() => need(false, "Escape did not close the command palette"));
+    });
+
+    // The org menu: Create organization is there, disabled, and inert.
+    await step("org menu: Create organization is disabled", async () => {
+      await visit(home);
+      await page.waitForTimeout(settle);
+      await nav("org-switcher").click({ timeout: 8000 });
+      const create = page.getByRole("menuitem", { name: "Create organization", exact: true });
+      await create.waitFor({ timeout: 5000 }).catch(() => need(false, 'the org menu has no "Create organization" item'));
+      need((await create.getAttribute("aria-disabled")) === "true", `"Create organization" is not aria-disabled (${await create.getAttribute("aria-disabled")})`);
+      need(await page.getByText(demoReason, { exact: true }).count(), `the org menu has no "${demoReason}" label`);
+      const rowsOff = await page.getByRole("menuitemradio").evaluateAll((els) => els.filter((el) => el.getAttribute("aria-disabled") !== "true").length);
+      need(rowsOff === 0, `${rowsOff} org rows are not disabled`);
+      await shot("org-menu");
+      const before = page.url();
+      await create.click({ force: true, timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      need(page.url() === before, `clicking "Create organization" moved the URL to ${page.url()}`);
+      need(!(await page.getByRole("dialog").filter({ hasText: /organization/i }).count()), 'clicking "Create organization" opened a dialog');
+      await page.keyboard.press("Escape");
+    });
+
+    // The project switcher: All projects and Select several are there, disabled, and inert.
+    await step("project switcher: All projects and Select several are disabled", async () => {
+      await visit(home);
+      await page.waitForTimeout(settle);
+      await nav("shell-project-switcher").click({ timeout: 8000 });
+      await page.getByTestId("shell-switcher-all-projects").waitFor({ timeout: 5000 }).catch(() => need(false, "the project switcher opened no list ([data-testid=shell-switcher-all-projects])"));
+      const before = page.url();
+      for (const label of ["All projects", "Select several projects…", "New project", "Add an app"]) {
+        const item = page.locator("[aria-disabled='true']").filter({ hasText: new RegExp(`^${label}$`) }).first();
+        need(await item.count(), `the project switcher has no disabled "${label}"`);
+        const bad = await disabledProblems(item, `the project switcher's "${label}"`);
+        need(!bad.length, bad.join("; "));
+      }
+      await shot("project-switcher");
+      await page.locator("[aria-disabled='true']").filter({ hasText: /^All projects$/ }).first().click({ force: true, timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      need(page.url() === before, `clicking "All projects" moved the URL to ${page.url()}`);
+      need(/^shop$/.test((await nav("shell-project-switcher").innerText()).replace(/\s+/g, " ").trim().replace(/^S\s*/, "")), `clicking "All projects" changed the project switcher to "${(await nav("shell-project-switcher").innerText()).trim()}"`);
+      await page.keyboard.press("Escape");
     });
 
     // New chat: the composer renders, and sending is refused.

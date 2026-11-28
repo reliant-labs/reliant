@@ -2,24 +2,30 @@
 
 /**
  * The public demo's nav: the app's own nav (Layout/sidebar/navConfig/hybrid.ts),
- * item for item and in its order, drawn from the SAME item objects, minus a
- * short named list of account-only items (DEMO_EXCLUDED_IDS), plus the demo's
- * own items (DEMO_OWN_ITEMS):
+ * row for row and in its order, drawn from the SAME item objects, plus the
+ * demo's own items (DEMO_OWN_ITEMS):
  *
  *   Home (the demo's) · Overview · Inbox · Agents › · Dashboards ▾ ·
  *   Observability › · Analytics ▾ · Deployments ▾ · Tests · Data · Storage ·
  *   Auth · Security ▾ · Configure ▾
- *   footer: the phone's actions (the demo's) · How it was built (the demo's)
+ *   footer: the phone's actions (the demo's) · How it was built (the demo's) ·
+ *           Usage & billing · Help · Settings
  *
- * The app's footer (Usage & billing, Help, Settings) is the exclusion list:
- * nobody signs in to the demo, so there is no bill and no account to set, and
- * Help's menu reaches the app's Setup Guide (Onboarding/OnboardingChecklist)
- * and Settings › Keyboard shortcuts, neither of which the demo has. The pages
- * the sample shop does not serve (DEMO_HIDDEN_PAGES) are pruned as rows.
+ * Nothing the app shows is left out. What the demo cannot serve is drawn
+ * DISABLED where the app draws it (NavConfig `disabled`: grayed, inert, "Not
+ * available in the demo" as its tooltip):
+ *  - by id, DEMO_DISABLED_IDS, the account's rows: Usage & billing (the org's
+ *    bill; nobody pays for the demo), Help (its menu revives the app's Setup
+ *    Guide and opens Settings › Keyboard shortcuts; the demo's own tour is in
+ *    the page's action row) and Settings (the signed-in account's);
+ *  - by page, DEMO_HIDDEN_PAGES: Configure › Usage, whose URL the demo's
+ *    routes still send to the Overview (demoShellRoutes.tsx).
+ * A disabled row is drawn from its label and icon only, so no Settings or
+ * Billing code enters the bundle (vite-plugin-demo-bundle.ts).
  *
- * demoNavConfig.test pins it: demoNavItems is hybridNav with exactly the
- * excluded items taken out and the demo's own put in, so an item the app adds,
- * moves or renames arrives in the demo too, or the test fails.
+ * demoNavConfig.test pins it: demoNav is hybridNav with only the demo's own
+ * items added, so an item the app adds, moves or renames arrives in the demo
+ * too, or the test fails.
  *
  * Home is the story-led page a visitor lands on and "How it was built" the
  * recorded forge run (both `?section=` pages of /forge/demo, DemoConsole); on
@@ -52,11 +58,10 @@ import {
   slot,
   storage,
 } from "@/components/Layout/sidebar/navConfig/items";
-import { withoutPages } from "@/components/Layout/sidebar/navConfig/prune";
 import { testsGroup } from "@/components/Layout/sidebar/navConfig/tests";
 import type { NavConfig, NavCtx, NavItem, NavRow } from "@/components/Layout/sidebar/navConfig/types";
 
-import { DEMO_HIDDEN_PAGES, DEMO_SECTION_BUILT, DEMO_SECTION_HOME, demoSectionHref, FORGE_DEMO_PATH, type DemoSection } from "./demoPath";
+import { DEMO_HIDDEN_PAGES, DEMO_SECTION_BUILT, DEMO_SECTION_HOME, DEMO_UNAVAILABLE, demoSectionHref, FORGE_DEMO_PATH, type DemoSection } from "./demoPath";
 
 const sectionRow = (id: string, label: string, section: DemoSection, Icon: typeof Home): NavRow => ({
   kind: "row",
@@ -77,19 +82,10 @@ export const demoActionsSlot = slot("host-actions");
 /** The items that are the demo's own, not the app's. */
 export const DEMO_OWN_ITEMS: readonly NavItem[] = [demoHomeRow, demoBuiltRow, demoActionsSlot];
 
-/**
- * The app's items the demo leaves out, by id: account-only, every one.
- *  - usage-billing: the org's bill (Billing/); nobody pays for the demo.
- *  - slot-help: Help's menu revives the app's Setup Guide and opens Settings ›
- *    Keyboard shortcuts; the demo has its own tour in the page's action row.
- *  - settings: the signed-in account's settings.
- */
-export const DEMO_EXCLUDED_IDS: readonly string[] = ["usage-billing", "slot-help", "settings"];
+/** The app's items the demo draws disabled, by id: the account's, every one (see above). */
+export const DEMO_DISABLED_IDS: readonly string[] = ["usage-billing", "slot-help", "settings"];
 
-const excluded = new Set(DEMO_EXCLUDED_IDS);
-
-/** The nav before the demo's pruning: hybridNav's items, the excluded ones out and the demo's own in. */
-export const demoNavItems: NavConfig = {
+export const demoNav: NavConfig = {
   items: [
     demoHomeRow,
     overview,
@@ -106,7 +102,6 @@ export const demoNavItems: NavConfig = {
     securityGroup,
     configureGroup,
   ],
-  footer: [demoActionsSlot, ...footer.filter((item) => !excluded.has(item.id)), demoBuiltRow],
+  footer: [demoActionsSlot, demoBuiltRow, ...footer],
+  disabled: { ids: DEMO_DISABLED_IDS, pages: DEMO_HIDDEN_PAGES, reason: DEMO_UNAVAILABLE },
 };
-
-export const demoNav: NavConfig = withoutPages(demoNavItems, DEMO_HIDDEN_PAGES);

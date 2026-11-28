@@ -21,6 +21,10 @@
  *
  * This is the app's one project filter: the chat list follows it, and has
  * no project filter of its own.
+ *
+ * Where the nav always shows one project's sections (the public demo, which
+ * sets `useObsReadOnly().unavailableReason`), "All projects" and "Select
+ * several…" stay listed, disabled with that reason as their title.
  */
 
 import { useCallback, useMemo, useState } from "react";
@@ -33,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { appRowKey } from "@/services/projects/catalog";
 
 import { consolePageOf, consolePath } from "../../Forge/Console/paths";
+import { useObsReadOnly } from "../../Forge/Observability/obsReadOnly";
 import { ForgeBrand } from "../../ForgeShell/ForgeBrand";
 import { OrgSwitcher } from "../../Orgs/OrgSwitcher";
 import { ProjectSelector, type ProjectSelection, type ProjectSelectorLeadItem } from "../../Projects/ProjectSelector";
@@ -109,6 +114,8 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
     closeNavDrawer();
   }, [pathname, setLastPick]);
 
+  // Where the nav always shows one project (the public demo), All and several stay listed, disabled.
+  const unavailable = useObsReadOnly().unavailableReason;
   const leadItems = useMemo<ProjectSelectorLeadItem[]>(
     () => [
       {
@@ -118,6 +125,7 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
         selected: shell.mode === "all",
         onSelect: pickAll,
         testId: "shell-switcher-all-projects",
+        disabledReason: unavailable,
       },
       {
         key: "select-several",
@@ -129,9 +137,10 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
           requestAnimationFrame(() => setOpen(true));
         },
         testId: "shell-switcher-select-several",
+        disabledReason: unavailable,
       },
     ],
-    [shell.mode, pickAll],
+    [shell.mode, pickAll, unavailable],
   );
 
   const chosen = shell.mode === "many" ? shell.ids : shell.mode === "one" && shell.projectId ? [shell.projectId] : [];

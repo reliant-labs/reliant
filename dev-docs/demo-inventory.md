@@ -50,9 +50,9 @@ releases marked, maya's failed branch run that reproduced the incident, and
 introduced. The Coverage page's source view reads one bundled file (v1.8.4's
 `internal/orders/charge.go`) and never fetches.
 
-The demo leaves out what the shop has nothing to show on: Usage (a sample app
-has no hosting bill). It has no nav row and no tip, and its URLs land on the
-Overview (`DEMO_HIDDEN_PAGES`, `Demo/demoPath.ts`). Speed insights is served:
+The demo does not serve what the shop has nothing to show on: Usage (a sample app
+has no hosting bill). Its nav row is drawn disabled, it has no tip, and its URLs
+land on the Overview (`DEMO_HIDDEN_PAGES`, `Demo/demoPath.ts`). Speed insights is served:
 `handlers/speedInsights.ts` answers its three SQL panels (the score and vitals,
 the routes table, the series) over the shop's routes, on desktop and mobile.
 
@@ -95,19 +95,37 @@ app's shell (`Layout/shell/AppShell.tsx` `AppShellFrame`, since #3519):
   out of the entry chunk.
 - **The nav** is the app's nav column with its live chat slots
   (`Layout/ChatShellNav.tsx`, the code the app's `Layout/Sidebar.tsx` also draws) and the
-  demo's config, `Forge/Demo/demoNavConfig.ts`: the app's own items (`navConfig/items.tsx`)
-  in the app's order, less the items named in `DEMO_EXCLUDED_IDS` (`usage-billing`,
-  `slot-help`, `settings`: account-only), plus Home and "How it was built".
-  `demoNavConfig.test.ts` pins it as `hybridNav` minus exactly that list, the same item
-  objects in the same order, so an item the app adds shows up in the demo or the test
-  fails. The pages the demo does not serve (`DEMO_HIDDEN_PAGES`) are pruned from it
-  (`navConfig/prune.ts`). Inbox and Agents are in it: the chat list, New chat, the Inbox
-  count and the Workflows pill read the shop's data.
+  demo's config, `Forge/Demo/demoNavConfig.ts`: the app's own items (`navConfig/items.tsx`),
+  every one, in the app's order, plus Home and "How it was built". **The demo hides
+  nothing the app shows** (owner, on #3940): what it cannot serve is drawn DISABLED
+  instead, through the nav config's general seam `NavConfig.disabled` (`ids`, `pages`,
+  `reason`; `navConfig/types.ts`), which only the demo's config sets. A disabled item is
+  drawn from its own config (label, icon) by `NavRenderer` as a non-link: muted
+  (`text-muted-foreground`, `cursor-not-allowed`), `aria-disabled="true"`, the reason
+  ("Not available in the demo", `DEMO_UNAVAILABLE`) as its title, no href, not in the tab
+  order, never current, no drill-in, no trail or action. So the pages behind it are never
+  imported and the guard still forbids them. Disabled in the demo: `DEMO_DISABLED_IDS`
+  (`usage-billing`, `slot-help`, `settings`: account-only; Help's menu reaches the app's
+  Setup Guide) and every row whose page is in `DEMO_HIDDEN_PAGES` (Configure › Usage).
+  `demoNavConfig.test.ts` pins `demoNav` as `hybridNav` row for row (the same item objects
+  in the same order) plus the demo's own items, and names the disabled list, so an item
+  the app adds shows up in the demo (enabled, or by adding it to the disabled list) or the
+  test fails. Inbox and Agents are in it: the chat list, New chat, the Inbox count and the
+  Workflows pill read the shop's data.
 - **The workspace switcher** names the sample org, "Acme · Starter"
-  (`hooks/useOrgs.demo.ts`, `components/Orgs/orgPlan.demo.ts`). There is one org and
-  nothing to switch to.
+  (`hooks/useOrgs.demo.ts`, `components/Orgs/orgPlan.demo.ts`). Its menu is the app's,
+  with every entry that does nothing here disabled, not hidden: the org rows and "Create
+  organization" (`Orgs/OrgSwitcher.tsx`), and in the project switcher "All projects",
+  "Select several projects…", "New project" and "Add an app"
+  (`Layout/sidebar/ProjectSwitcher.tsx`, `Projects/ProjectSelector.tsx`). They read the
+  demo's reason from the read-only context the demo root mounts (`obsReadOnly.tsx`
+  `unavailableReason`), which the app never mounts.
 - **Find** opens the demo's command palette (`Forge/Demo/DemoCommandPalette.tsx`): the
-  app's palette less the commands for Usage & billing and Settings.
+  app's palette with the commands for Usage & billing and Settings' sections listed but
+  disabled (`CommandPalette` `disabledCommands`), never run.
+- **Writes** that the demo's controls still offer (sending a message, Approve/Deny,
+  archive, rename, sandbox actions, connector actions, workflow switches) are refused by
+  the transport at click time with "This is a demo. Changes are turned off."
 - **The app-only parts** the demo leaves empty are the Setup Guide (`guide`) and the
   app's modal layer.
 - **The console's chrome** is `Forge/Console/ConsoleFrame.tsx` (the breadcrumb and the

@@ -6,8 +6,8 @@
  * search and the project switcher), running for the demo's fixed visitor
  * (demoShellRoutes.tsx DEMO_SESSION), around the app's frame
  * (Layout/shell/AppShell.tsx) with the demo's nav (DemoNav) and no Setup
- * Guide (the demo has nothing to set up). The palette is the app's without
- * the account's pages (DemoCommandPalette); each overlay loads on first open,
+ * Guide (the demo has nothing to set up). The palette is the app's with the
+ * account's pages listed but disabled (DemoCommandPalette); each overlay loads on first open,
  * as the app's do (routes.tsx APP_OVERLAYS).
  *
  * Its own chunk, loaded beside the first page's (every page of the demo is a
