@@ -414,6 +414,10 @@ func match(m Mention, views []claimView, cache map[string][]tok, now time.Time) 
 }
 
 func covers(v *claimView, key string, mi mentionInfo) bool {
+	// Even an exact quote must agree with the mention's local polarity.
+	if !v.keys[key] {
+		return false
+	}
 	if quoted(v, mi) {
 		// A word-for-word quote vouches for the quoted words, and for a clause
 		// that adds nothing outside the claim. "Acme Studio is MIT and so is
@@ -430,9 +434,6 @@ func covers(v *claimView, key string, mi mentionInfo) bool {
 			}
 		}
 		return true
-	}
-	if !v.keys[key] {
-		return false
 	}
 	shared, missed := 0, 0
 	for w := range mi.subject {

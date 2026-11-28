@@ -184,6 +184,47 @@ func TestCheckQuotingAClaimDoesNotCoverOtherMentionsInTheSentence(t *testing.T) 
 	}
 }
 
+func TestCheckPolarityIsLocalToTheMention(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, fact string
+	}{
+		{"negated then affirmative", "Acme Cloud is not open source, but Acme Studio is open source", "Acme Studio is open source"},
+		{"affirmative then negated", "Acme Cloud is open source, but Acme Studio is not open source", "Acme Studio is not open source"},
+		{"unrelated negated clause", "Acme Cloud is not proprietary, but Acme Studio is open source", "Acme Studio is open source"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := []claimcheck.Claim{claim("local", tc.fact, claimcheck.StatusVerified)}
+			fs := claimcheck.Check(claimcheck.Rules{}, tc.text, reg, now)
+			if len(fs) == 0 || fs[len(fs)-1].Kind != claimcheck.MatchedVerified {
+				t.Fatalf("local polarity should match: %+v", fs)
+			}
+			opposite := strings.Replace(tc.fact, "is not", "is", 1)
+			if opposite == tc.fact {
+				opposite = strings.Replace(tc.fact, "is", "is not", 1)
+			}
+			reg[0].Text = opposite
+			fs = claimcheck.Check(claimcheck.Rules{}, tc.text, reg, now)
+			if len(fs) == 0 || fs[len(fs)-1].Kind != claimcheck.UnmatchedRisky {
+				t.Fatalf("opposite polarity must not match: %+v", fs)
+			}
+		})
+	}
+}
+
+func TestCheckQuoteDoesNotBypassPolarity(t *testing.T) {
+	reg := []claimcheck.Claim{claim("negative", "Acme Cloud is not open source", claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is not open source; it is open source", reg, now)
+	if len(fs) != 2 || fs[0].Kind != claimcheck.MatchedVerified || fs[1].Kind != claimcheck.UnmatchedRisky || !claimcheck.Blocking(fs) {
+		t.Fatalf("the quote must not cover its opposite: %+v", fs)
+	}
+
+	reg[0].Text = "open source"
+	fs = claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is not open source", reg, now)
+	if len(fs) != 1 || fs[0].Kind != claimcheck.UnmatchedRisky {
+		t.Fatalf("a quoted phrase must still agree in polarity: %+v", fs)
+	}
+}
+
 func TestCheckShortClaimDoesNotCoverUnrelatedSentences(t *testing.T) {
 	registry := []claimcheck.Claim{claim("x", "5", claimcheck.StatusVerified)}
 	fs := claimcheck.Check(claimcheck.Rules{}, "We shipped 15 releases.", registry, now)
