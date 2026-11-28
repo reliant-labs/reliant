@@ -337,4 +337,15 @@ message IdleReclaimConfig {
     default_value: "72h"
     description: "Idle time before a kept worktree's node_modules are removed (Go duration, minimum 24h)"
   }];
+
+  // How long daemon work (a command still in flight, a managed background
+  // process or terminal session) may go without activity before it stops
+  // holding a scratch directory or worktree a pass found idle. A chat whose
+  // run is stuck "running" keeps its work open for days without using it;
+  // a live process with its cwd or a file inside still holds it.
+  string stale_work = 5 [(forge.v1.config) = {
+    env_var: "RELIANT_IDLE_RECLAIM_STALE_WORK"
+    default_value: "48h"
+    description: "Inactivity after which in-flight daemon work, a background process or a terminal no longer holds an idle scratch directory (Go duration, minimum 24h)"
+  }];
 }
