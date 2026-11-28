@@ -29,6 +29,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -723,6 +724,25 @@ func (g *Graph) newRecordDueScanner() (recorddue.Service, error) {
 	})
 }
 
+func (g *Graph) newMergeQueue() (*MergeQueue, error) {
+	return NewMergeQueue(MergeQueueDeps{
+		DB:     g.Database(),
+		Router: g.WorkerDaemonRouter(),
+		// Read here, not in the provider, so the worker root's config reach
+		// names them (pkg/config Roots).
+		Pipeline:     g.ServerProcessConfig.GetPipeline(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	})
+}
+
+func (g *Graph) newPipelineConfigRefresh() (*PipelineConfigRefresh, error) {
+	return NewPipelineConfigRefresh(PipelineConfigRefreshDeps{
+		DB:       g.Database(),
+		Router:   g.WorkerDaemonRouter(),
+		Pipeline: g.ServerProcessConfig.GetPipeline(),
+	})
+}
+
 func (g *Graph) newAccountUsagePoller() (*accountlimits.Poller, error) {
 	return NewAccountUsagePoller(AccountUsagePollerDeps{
 		DB:       g.Database(),
@@ -1129,6 +1149,10 @@ func (g *Graph) newAccount() (*account.Service, error) {
 
 // newApproval constructs the approval handler (internal/handlers/approval).
 func (g *Graph) newApproval() (*approval.Service, error) {
+	capabilityGrants, err := pipelineGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
 	return approval.New(approval.Deps{
 		Logger:      g.Log,
 		Config:      g.Cfg,
@@ -1136,6 +1160,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Chats:       store.NewChatExtStore(g.Database().ORM()),
 		Signals:     g.PauseService(),
 		Connections: g.APIConnections().Service,
+		Grants:      capabilityGrants,
 	})
 }
 
@@ -1954,18 +1979,25 @@ func (g *Graph) newWorkflowCheckSyncer() (*workflowcheck.Syncer, error) {
 }
 
 // newCoverageSource constructs the coverage-source handler
-// (internal/handlers/coverage_source). The API server holds no repository
-// bytes (owner, 2026-11-27): it no longer reads a covered file's blob from
-// GitHub, so every read is NOT_YET_AVAILABLE until a daemon-side reader
-// exists (internal/architecture's TestServerRolesRunNoCode).
+// (internal/handlers/coverage_source): a covered file's source, read from
+// GitHub with the viewer's own token once control-plane confirms a retained
+// coverage report names it. Without a control plane, or without a way to
+// read GitHub as the viewer, every read is NOT_YET_AVAILABLE. A read, never
+// a checkout or a build: the owner allowed it on the API server
+// (2026-11-27), bounded in memory (ghblobs.MaxBytes per blob, a bounded
+// number in flight, the handler's capped cache).
 func (g *Graph) newCoverageSource() (*coverage_source.Service, error) {
+	blobs, err := CoverageSourceBlobs(g.Database(), g.CredentialsConnectionvault(), g.Vault(), g.ServerProcessConfig.GetControlPlane(), g.IntegrationSettings())
+	if err != nil {
+		return nil, err
+	}
 	return coverage_source.New(coverage_source.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
 		Projects: g.Database(),
 		Orgs:     g.OrgResolver(),
 		Reports:  g.CallerControlPlane().Client(),
-		Blobs:    nil, // a server role reads no repository contents
+		Blobs:    blobs,
 		Now:      nil, // optional — no provider
 	})
 }
@@ -2107,6 +2139,29 @@ func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	return chatprlinks.NewServiceWithForgeMiddleware(svc), nil
 }
 
+// newMessagewrite constructs the transactional message writer
+// (internal/messagewrite) over the generated stores. Tx and Updates are the
+// repository: its RunTx keeps the retry classification, and its
+// CreateChatUpdate publishes after the commit of the context it is handed.
+func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
+	o := g.Database().ORM()
+	svc, err := messagewrite.New(messagewrite.Deps{
+		Tx:          g.Database(),
+		Order:       store.NewMessageOrderCounterExtStore(o),
+		Messages:    store.NewMessageExtStore(o),
+		Windows:     store.NewContextWindowExtStore(o),
+		Threads:     store.NewThreadExtStore(o),
+		Workflows:   store.NewWorkflowExtStore(o),
+		Blocks:      store.NewMessageContentBlockExtStore(o),
+		Attachments: store.NewAttachmentExtStore(o),
+		Updates:     g.Database(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return messagewrite.NewServiceWithForgeMiddleware(svc), nil
+}
+
 func (g *Graph) newCallerControlPlane() (*CallerControlPlane, error) {
 	return NewCallerControlPlane(CallerControlPlaneDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
@@ -2122,6 +2177,10 @@ func (g *Graph) newInternalControlPlane() (*InternalControlPlane, error) {
 // newPipeline constructs the pipeline handler (internal/handlers/pipeline).
 // pipeline.enabled reaches the API server here (G4): off, every rpc refuses.
 func (g *Graph) newPipeline() (*pipeline.Service, error) {
+	capabilityGrants, err := pipelineGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
 	return pipeline.New(pipeline.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
@@ -2132,5 +2191,6 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		Pipeline: &configv1.PipelineConfig{Enabled: g.ServerProcessConfig.GetPipeline().GetEnabled()},
 		Store:    g.Database(),
 		Now:      nil, // optional — no provider
+		Grants:   capabilityGrants,
 	})
 }
