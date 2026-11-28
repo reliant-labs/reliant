@@ -220,7 +220,7 @@ func idleReclaimConfig(cfg *config.ReliantConfig) idlereclaim.Config {
 // default; it never stops the daemon.
 func worktreeReclaimConfig(cfg *config.ReliantConfig) worktreereclaim.SweepConfig {
 	wr := cfg.GetWorktreeReclaim()
-	out, warnings := worktreereclaim.ParseSweepConfig(wr.GetMode(), wr.GetRoots(), wr.GetCleanIdle(), wr.GetApprovalIdle())
+	out, warnings := worktreereclaim.ParseSweepConfig(wr.GetMode(), wr.GetRoots(), wr.GetCleanIdle(), wr.GetApprovalIdle(), wr.GetCaptureIdle())
 	for _, w := range warnings {
 		logging.Warn("Worktree reclaim config: " + w)
 	}

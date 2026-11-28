@@ -234,8 +234,10 @@ message WorktreeReclaimConfig {
   // off never runs it. dry-run records what it would reclaim, and the bytes,
   // in ~/.reliant/reclaim/report.json and its journal, captures and deletes
   // nothing, and leaves forge's worktree reaper running as before. on
-  // reclaims clean, pushed, idle worktrees after capturing them, proposes
-  // the rest for a person's approval, and replaces forge's worktree reaper.
+  // reclaims clean, pushed, idle worktrees after capturing them (and, after
+  // capture_idle, ones whose only unsaved work is unpushed commits or
+  // generated files), proposes the rest for a person's approval, and
+  // replaces forge's worktree reaper.
   string mode = 1 [(forge.v1.config) = {
     env_var: "RELIANT_WORKTREE_RECLAIM"
     default_value: "dry-run"
@@ -270,6 +272,19 @@ message WorktreeReclaimConfig {
     env_var: "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE"
     default_value: "120h"
     description: "Idle time before a worktree with unsaved work is proposed for approval (Go duration, minimum 24h)"
+  }];
+
+  // How long a worktree whose only unsaved work is commits on no remote, or
+  // changes that are a tool's output (.forge/, gen/, *_gen.go, an untracked
+  // node_modules or build output), must have had no commit and no file
+  // change before it is captured and reclaimed without asking. Its capture
+  // keeps every byte git sees (`reliant worktree restore`). A hand edit to
+  // any other file still needs approval. "off" proposes such worktrees for
+  // approval instead.
+  string capture_idle = 5 [(forge.v1.config) = {
+    env_var: "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE"
+    default_value: "72h"
+    description: "Idle time before a worktree whose only unsaved work is unpushed commits or generated/rebuildable files is captured and reclaimed without asking (Go duration, minimum 24h; off disables)"
   }];
 }
 

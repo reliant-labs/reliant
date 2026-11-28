@@ -32,7 +32,8 @@ import (
 //  5. The parked copy is inventoried by descriptor and VERIFIED against the
 //     capture: same HEAD, same staged tree, same files, no private history
 //     the capture misses; an auto-safe one must still be clean and pushed,
-//     an approved one must still have the approved fingerprint. Any
+//     an approved one must still have the approved fingerprint, and an
+//     auto-capture one the fingerprint it was judged in. Any
 //     difference moves it back and holds it.
 //  6. Deletion is fd-anchored (retirementTree.remove): every entry is checked
 //     against the inventory before it is unlinked, and the lease and process
@@ -149,7 +150,8 @@ func (r *Reclaimer) keyLock(ctx context.Context, dir string, e *SweepEntry) (fun
 }
 
 // reclaimEntry reclaims one evaluated entry. approved is the fingerprint a
-// person approved ("" for an auto-safe entry). It sets the entry's outcome.
+// person approved, or the one an auto-capture entry was judged in ("" for an
+// auto-safe entry). It sets the entry's outcome.
 func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepOptions, dir, approved string) {
 	m := r.pathLock(e.Path)
 	if m.lock(ctx) != nil {
@@ -181,7 +183,11 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		} else if e.Outcome == "" {
 			e.Outcome = OutcomeSweepHeld
 		}
-		if approved != "" && fresh.Fingerprint != approved {
+		switch {
+		case approved == "" || fresh.Fingerprint == approved:
+		case class == ClassAutoCapture:
+			e.Detail = "changed since this pass judged it; " + e.Detail
+		default:
 			e.Detail = "changed since it was approved; " + e.Detail
 		}
 		return
@@ -546,6 +552,13 @@ func (r *Reclaimer) recoverReclaim(ctx context.Context, e *SweepEntry, dir strin
 		return
 	}
 	defer unlock()
+
+	// A parked checkout whose files are gone leaves only its registration,
+	// which git cannot be asked about from its own directory.
+	if _, err := os.Lstat(e.Path); errors.Is(err, os.ErrNotExist) && inQuarantine("", e.Path) && isReclaimingLock(e.Lock) {
+		r.retireGoneParked(ctx, e, finish)
+		return
+	}
 
 	// Again, under the lock: what discovery read may have been a live
 	// reclaim's state, since settled.
