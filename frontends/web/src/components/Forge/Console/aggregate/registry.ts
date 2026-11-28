@@ -62,6 +62,11 @@ const AGGREGATE_PAGES: Partial<Record<ConsolePage["kind"], LazyExoticComponent<A
   overview: lazyAggregate(() => import("../ProjectsOverview"), "ProjectsOverviewPage"),
   tests: lazyAggregate(() => import("../../Tests/TestsAggregatePages"), "TestsAggregatePage"),
   "tests-coverage": lazyAggregate(() => import("../../Tests/TestsAggregatePages"), "CoverageAggregatePage"),
+  "tests-runs": lazyAggregate(() => import("../../Tests/TestsListAggregatePages"), "RunsAggregatePage"),
+  "tests-flaky": lazyAggregate(() => import("../../Tests/TestsListAggregatePages"), "FlakyAggregatePage"),
+  releases: lazyAggregate(() => import("../../Releases/ReleasesAggregatePage"), "ReleasesAggregatePage"),
+  experiments: lazyAggregate(() => import("../../Experiments/ExperimentsAggregatePage"), "ExperimentsAggregatePage"),
+  environments: lazyAggregate(() => import("../../Overview/EnvironmentsAggregatePage"), "EnvironmentsAggregatePage"),
 };
 
 /** The kinds with an aggregate page, for tests and diagnostics. */
