@@ -64,14 +64,16 @@ func IsChildDeclaredFailure(err error) bool {
 // carries.
 const childDeclaredFailureText = "declared the sub-workflow's outcome: failure"
 
-// noteOutcome records a completed terminal node of this body's evaluated
-// graph. Structural nodes own a separate body and cannot declare this body's
-// verdict merely by dispatching it.
+// noteOutcome records the verdict a node of this body's own graph declares,
+// at entry: after its condition held (a skipped node stamps nothing) and
+// before it runs. It is the rule the root applies to the run's verdict
+// (workflow.go), so the last node entered that declares one wins, whatever
+// comes after it, and a node's own `outcome:` counts whatever its type: a
+// `workflow:` node that declares one declares THIS body's verdict, exactly as
+// one at the top level declares the run's. What a nested body's nodes declare
+// is that body's executor's, never this one's. The child's failure scope
+// reads the same verdict, so its on_failure and this settlement agree.
 func (e *InlineWorkflowExecutor) noteOutcome(node *reliantv1.Node) {
-	switch node.GetType() {
-	case model.NodeTypeWorkflow, model.NodeTypeRouter, model.NodeTypeLoop:
-		return
-	}
 	if outcome := model.NodeOutcome(node); outcome != "" {
 		e.outcome, e.outcomeNode = outcome, node.GetId()
 	}

@@ -694,7 +694,7 @@ What reaches the parent then depends on how the child failed:
   propagate_outcome: true   # release's outcome: failure fails this run too
 ```
 
-A loop's body is not covered by either: its declared failure is neither recorded nor propagated.
+Only a child started by a `workflow:` node with a `ref:` is covered. An `inline:` body is part of the run that embeds it, and a loop's body runs through its loop: for either, a declared failure is neither recorded nor propagated.
 
 **Make failures reach it.** A path that ends normally after a "blocked" or "could not finish" message is a success to the platform: it is auto-archived and never reaches the handler. Give that terminal node `outcome: failure`, in the graph the run starts, or in a child whose `workflow:` node sets `propagate_outcome: true` (above).
 

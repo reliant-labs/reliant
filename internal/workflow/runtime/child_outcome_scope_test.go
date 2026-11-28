@@ -10,7 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestChildOutcomeStructuralDeclarationDoesNotEscapeItsBody(t *testing.T) {
+// A `workflow:` node's own `outcome:` is a declaration of the body it sits
+// in, as one at the top level is of the run (workflow.go stamps every type).
+// The executor and the child's failure scope read the same verdict, so the
+// child's on_failure and the parent's record never disagree.
+func TestChildOutcomeAWorkflowNodesOwnDeclarationIsItsBodys(t *testing.T) {
 	t.Parallel()
 	wf, err := LoadWorkflow([]byte(`{
   "name": "outcome-scope",
@@ -25,9 +29,10 @@ func TestChildOutcomeStructuralDeclarationDoesNotEscapeItsBody(t *testing.T) {
 	require.NoError(t, err)
 	e := &InlineWorkflowExecutor{childFailure: &childFailureScope{}}
 	e.noteOutcome(wf.GetNodes()[0])
-	assert.Empty(t, e.outcome)
-	assert.Empty(t, e.outcomeNode)
-	assert.Empty(t, e.childFailure.outcome)
+	assert.Equal(t, model.OutcomeFailure, e.outcome)
+	assert.Equal(t, "nested", e.outcomeNode)
+	assert.Equal(t, e.outcome, e.childFailure.outcome, "the failure scope reads the same verdict")
+	assert.Equal(t, e.outcomeNode, e.childFailure.outcomeNode)
 }
 
 func TestChildOutcomeInlineBodyDoesNotSettleAnIndependentVerdict(t *testing.T) {

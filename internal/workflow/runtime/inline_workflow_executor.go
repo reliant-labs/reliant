@@ -908,8 +908,6 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 
 	events := []*core.WorkflowEvent{initialEvent}
 	var runningSteps []*RunningStep
-	// Only entered nodes in this body's graph can declare its terminal verdict.
-	enteredNodes := make(map[string]*reliantv1.Node)
 
 	// Main execution loop (same pattern as InlineLoopExecutor)
 	for {
@@ -950,20 +948,6 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 		if err != nil {
 			return nil, fmt.Errorf("find triggered nodes for inline workflow %s: %w", e.subWorkflowName, err)
 		}
-		// A declaration is a body verdict only after its node completed and
-		// routing found no successor on the evaluated path.
-		for _, event := range events {
-			hasSuccessor := false
-			for _, triggered := range triggeredNodes {
-				if triggered.Event != nil && triggered.Event.StepID == event.StepID {
-					hasSuccessor = true
-					break
-				}
-			}
-			if node := enteredNodes[event.StepID]; node != nil && !hasSuccessor {
-				e.noteOutcome(node)
-			}
-		}
 		events = nil // Clear processed events
 
 		// Process triggered nodes
@@ -986,11 +970,11 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 				return nil, condErr
 			}
 			if skipped {
-				delete(enteredNodes, node.GetId())
 				events = append(events, skipEvt)
 				continue
 			}
-			enteredNodes[node.GetId()] = node
+			// The verdict this node declares, at entry (child_outcome.go).
+			e.noteOutcome(node)
 
 			// Handle loop nodes
 			if node.GetType() == model.NodeTypeLoop {
