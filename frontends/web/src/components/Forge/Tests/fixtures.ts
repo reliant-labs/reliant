@@ -18,7 +18,8 @@
  * GetTestRun, ListFlakyTests and GetTest from runFlakeFixtures.ts (the Runs
  * and Flaky tests pages, W3); GetCoverage and GetFileCoverage from
  * coverageFixtures.ts (the Coverage page, W2); GetReleaseTests from
- * releaseTestsFixtures.ts (the release Tests tab and the Releases column, W4).
+ * releaseTestsFixtures.ts (the release Tests tab and the Releases column, W4);
+ * GetTestPortfolio from portfolioFixtures.ts (the aggregate Tests pages).
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -33,6 +34,7 @@ import type {
   GetTestRequest,
   GetTestRunRequest,
   GetTestSummaryRequest,
+  GetTestPortfolioRequest,
   ListFlakyTestsRequest,
   ListTestRunsRequest,
 } from "@/gen/controlplane/services/tests/v1/tests_pb";
@@ -41,6 +43,7 @@ import type {
   CoverageTarget,
   FileCoverageRequest,
   FlakyRequest,
+  PortfolioRequest,
   ReleaseTestsRequest,
   RunRequest,
   RunsRequest,
@@ -64,6 +67,7 @@ import {
 import { fixtureFlakyWire, fixtureRunsWire, fixtureRunWire, fixtureTestWire } from "./runFlakeFixtures";
 import { fixtureCoverageResponse, fixtureFileCoverageResponse } from "./coverageFixtures";
 import { FIXTURE_RELEASE_COMMITS, FIXTURE_RELEASE_VERSIONS } from "./fixtureReleases";
+import { portfolioRowWire, portfolioWire } from "./portfolioFixtures";
 import { fixtureReleaseTestsWire } from "./releaseTestsFixtures";
 
 /**
@@ -268,7 +272,7 @@ export function fixtureSummaryWire(scenario: TestsScenario): WireSummaryResponse
 }
 
 /** The reads the fixture answers: TestsService's methods the Tests pages call, by their generated names. */
-export type FixtureTestsMethod = "getTestSummary" | "listTestRuns" | "getTestRun" | "getCoverage" | "getFileCoverage" | "getReleaseTests" | "listFlakyTests" | "getTest";
+export type FixtureTestsMethod = "getTestSummary" | "listTestRuns" | "getTestRun" | "getCoverage" | "getFileCoverage" | "getReleaseTests" | "listFlakyTests" | "getTest" | "getTestPortfolio";
 
 /** One call the fixture answered, for tests that check what was asked: the request as the page built it (types.ts). */
 export interface FixtureCall {
@@ -397,6 +401,12 @@ export function fixtureTests(scenario: TestsScenario = "report"): FixtureTests {
       getReleaseTests: answer("getReleaseTests", (req: GetReleaseTestsRequest): ReleaseTestsRequest => ({ ...base(req), version: req.version }), (req) => fixtureReleaseTestsWire(data, req)),
       listFlakyTests: answer("listFlakyTests", flakyRequestOf, (req) => fixtureFlakyWire(data, req)),
       getTest: answer("getTest", (req: GetTestRequest): TestRequest => ({ ...base(req), testId: req.testId }), (req) => fixtureTestWire(data, req)),
+      // Every named project tells this scenario's story (none named: the fixture's one project).
+      getTestPortfolio: answer(
+        "getTestPortfolio",
+        (req: GetTestPortfolioRequest): PortfolioRequest => ({ orgId: req.orgId ?? null, projects: req.projects }),
+        (req) => portfolioWire((req.projects.length ? [...new Set(req.projects)] : [FIXTURE_PROJECT]).map((project) => portfolioRowWire(project, fixtureSummaryWire(scenario))))
+      ),
     },
   };
 }

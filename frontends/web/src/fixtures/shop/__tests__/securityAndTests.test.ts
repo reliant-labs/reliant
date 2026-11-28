@@ -29,7 +29,7 @@ import { CoverageSourceService } from "@/gen/reliant/v1/coverage_source_pb";
 import { setTransport } from "@/lib/connect";
 import { testsServiceQueries } from "@/hooks/controlplane/tests-service-hooks_gen";
 import { onControlPlane } from "@/hooks/test-queries";
-import type { CoverageRequest, FileCoverageRequest, FlakyRequest, ReleaseTestsRequest, RunRequest, RunsRequest, SummaryRequest, TestRequest } from "@/services/controlPlane/tests/types";
+import type { CoverageRequest, FileCoverageRequest, FlakyRequest, PortfolioRequest, ReleaseTestsRequest, RunRequest, RunsRequest, SummaryRequest, TestRequest } from "@/services/controlPlane/tests/types";
 import {
   coverageRequest,
   coverageTreeOf,
@@ -37,6 +37,8 @@ import {
   fileCoverageRequest,
   flakePageOf,
   flakyRequest,
+  portfolioOf,
+  portfolioRequest,
   releaseTestsOf,
   releaseTestsRequest,
   runDetailOf,
@@ -82,6 +84,7 @@ const testsApi = {
   getReleaseTests: async (r: ReleaseTestsRequest) => releaseTestsOf(await testsClient.fetchQuery(onControlPlane(testsServiceQueries.getReleaseTests(releaseTestsRequest(r))))),
   listFlakyTests: async (r: FlakyRequest) => flakePageOf(await testsClient.fetchQuery(onControlPlane(testsServiceQueries.listFlakyTests(flakyRequest(r))))),
   getTest: async (r: TestRequest) => testDetailOf(await testsClient.fetchQuery(onControlPlane(testsServiceQueries.getTest(testRequest(r))))),
+  getTestPortfolio: async (r: PortfolioRequest) => portfolioOf(await testsClient.fetchQuery(onControlPlane(testsServiceQueries.getTestPortfolio(portfolioRequest(r))))),
 };
 
 /** Every `…Ms` number and every timestamp in `value`, except an exemption's or a quarantine's expiry (meant to lie ahead). */
@@ -345,6 +348,33 @@ describe("the demo's Tests answers", () => {
   });
 });
 
+describe("the demo's Tests answers across several projects", () => {
+  const api = () => testsApi;
+
+  it("answers a row per named project, shop's with its summary, and totals over them", async () => {
+    const summary = await api().getTestSummary(req);
+    const portfolio = await api().getTestPortfolio({ orgId: null, projects: ["docs", "shop"] });
+    expect(portfolio.projects.map((p) => [p.project, p.hasRuns])).toEqual([
+      ["docs", false],
+      ["shop", true],
+    ]);
+    const shop = portfolio.projects[1]!;
+    expect(shop.branch).toBe(summary.branch);
+    expect(shop.passRate).toBe(summary.passRate);
+    expect(shop.lastRun?.runId).toBe(summary.lastRun?.runId);
+    expect(shop.coverage.length).toBeGreaterThan(0);
+    expect(portfolio.totals).toMatchObject({ projects: 2, projectsWithRuns: 1, projectsWithReport: 1, passRateRuns: summary.passRateRuns, flaky: summary.flaky });
+    // One project with coverage: the totals are its figures.
+    expect(portfolio.totals.coverage.map((c) => c.combined)).toEqual(shop.coverage.map((c) => c.combined));
+  });
+
+  it("answers a list naming none of the demo's projects with nothing, as for any other foreign project", async () => {
+    const portfolio = await api().getTestPortfolio({ orgId: null, projects: ["docs", "mobile-api"] });
+    expect(portfolio.projects).toEqual([]);
+    expect(portfolio.totals.projectsWithRuns).toBe(0);
+  });
+});
+
 describe("the demo's coverage source", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -373,6 +403,7 @@ describe("the demo transport's Security and Tests RPCs", () => {
     getReleaseTests: () => testsApi.getReleaseTests({ ...req, version: "v1.8.4" }),
     listFlakyTests: () => testsApi.listFlakyTests({ ...req, filters: {} }),
     getTest: () => testsApi.getTest({ ...req, testId: SHOP_TESTS.retryOnTimeout.id }),
+    getTestPortfolio: () => testsApi.getTestPortfolio({ orgId: null, projects: ["shop", "docs"] }),
     fetchCoverageSource: () => fetchCoverageSource("shop", SHOP_CHARGE_BLOB),
   };
 
