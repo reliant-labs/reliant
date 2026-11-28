@@ -229,6 +229,9 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // Generated DeployService reads (hooks/controlplane): usage rows, the collection policy's environments.
   "controlplane.v1.DeployService",
   "onboarding",
+  // RumService's reads on generated keys: the session list, a session, its
+  // timeline and the replay evidence, each scoped by its request's org.
+  "controlplane.v1.RumService",
   // Every BillingService read on its generated keys: the billing dashboard,
   // the wallet and Reliant overviews, compute eligibility, the hosting
   // agreement and budget, machine pricing.
@@ -264,6 +267,8 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // hooks/changes-queries.ts: the page's org, then ChangesService's reads.
   "changes",
   "controlplane.v1.ChangesService",
+  // hooks/test-queries.ts: every TestsService read on its generated keys, each naming its org.
+  "controlplane.v1.TestsService",
   // The managed secret store's reads (hooks/forge-queries.ts): an
   // environment's secrets and their version histories.
   "controlplane.v1.SecretStoreService",
