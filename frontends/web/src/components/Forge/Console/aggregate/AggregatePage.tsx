@@ -86,13 +86,15 @@ export function AggregateTotals({ totals }: { totals: readonly AggregateTotal[] 
 /**
  * Whether a project's row has data to show: `ok`; `no-access`, the reader
  * may not see this project's data (the row opens nothing); `no-data`, it has
- * nothing recorded yet (the row still opens its page, which says how to start).
+ * nothing recorded yet; `not-included`, this read did not cover the project.
+ * Both still open the project's own page.
  */
-export type ProjectAccess = "ok" | "no-access" | "no-data";
+export type ProjectAccess = "ok" | "no-access" | "no-data" | "not-included";
 
 const ACCESS_WORDS: Record<Exclude<ProjectAccess, "ok">, string> = {
   "no-access": "No access",
   "no-data": "No data yet",
+  "not-included": "Not included in this read",
 };
 
 /** A row's access state, across its data columns. */

@@ -38,6 +38,8 @@ import {
   fileCoverageRequest,
   flakePageOf,
   flakyRequest,
+  portfolioOf,
+  portfolioRequest,
   releaseTestsOf,
   releaseTestsRequest,
   runDetailOf,
@@ -49,6 +51,30 @@ import {
   testDetailOf,
   testRequest,
 } from "@/services/controlPlane/tests/wire";
+
+/** GetTestPortfolio names at most this many projects. */
+export const PORTFOLIO_MAX_PROJECTS = 50;
+
+export const testKeys = {
+  all: (orgId: string | null, project: string) => ["tests", orgId ?? "", project] as const,
+  summary: (orgId: string | null, project: string, branch: string, environmentId: string) => [...testKeys.all(orgId, project), "summary", branch, environmentId] as const,
+  runs: (orgId: string | null, project: string, filters: TestRunFilters) => [...testKeys.all(orgId, project), "runs", filters] as const,
+  run: (orgId: string | null, project: string, runId: string) => [...testKeys.all(orgId, project), "run", runId] as const,
+  coverage: (orgId: string | null, project: string, query: CoverageQuery) => [...testKeys.all(orgId, project), "coverage", query] as const,
+  fileCoverage: (orgId: string | null, project: string, target: CoverageTarget, path: string, baseSha: string) =>
+    [...testKeys.all(orgId, project), "file", target, path, baseSha] as const,
+  release: (orgId: string | null, project: string, version: string) => [...testKeys.all(orgId, project), "release", version] as const,
+  flaky: (orgId: string | null, project: string, filters: FlakyFilters) => [...testKeys.all(orgId, project), "flaky", filters] as const,
+  test: (orgId: string | null, project: string, testId: string) => [...testKeys.all(orgId, project), "test", testId] as const,
+  /**
+   * Several projects at once (GetTestPortfolio), sorted so a selection in any
+   * order shares one answer. Its third segment is an object, never a project
+   * name, so it cannot collide with one project's keys; Refresh of the org
+   * (`["tests", orgId]`) covers it.
+   */
+  portfolio: (orgId: string | null, projects: readonly string[] | "all") =>
+    ["tests", orgId ?? "", { portfolio: projects === "all" ? "all" : [...new Set(projects)].sort() }] as const,
+};
 
 const READ = {
   retry: testsRetry,
@@ -252,4 +278,32 @@ export function useTests(project: string, testIds: readonly string[]) {
 export function useTest(project: string, testId: string) {
   const org = useOrgScope();
   return useQuery(testRead(org, project, testId));
+}
+
+/**
+ * Several projects' test health on their default branches, and the server's
+ * totals across them (GetTestPortfolio): what the aggregate Tests, Coverage
+ * and Overview pages read. `projects` is the forge apps, as every other Tests
+ * read names one; `"all"` asks for every project of the org with a recorded
+ * run (the server lists and totals the 50 most recent, and says when it
+ * truncated). A list longer than the server takes is cut to its first 50
+ * (`capped`): totals are never stitched together from several answers in the
+ * browser. `null`: nothing is fetched.
+ */
+export function useTestPortfolio(projects: readonly string[] | "all" | null) {
+  const org = useOrgScope();
+  const named = projects === null || projects === "all" ? [] : [...new Set(projects)].sort();
+  const sent = named.slice(0, PORTFOLIO_MAX_PROJECTS);
+  const capped = named.length > sent.length;
+  const query = useQuery(
+    inOrg(
+      testsServiceQueries.getTestPortfolio(portfolioRequest({ orgId: org.orgId, projects: sent }), {
+        enabled: (projects === "all" || sent.length > 0) && orgQueryEnabled(org),
+        ...LIVE,
+        select: portfolioOf,
+      }),
+      org
+    )
+  );
+  return { ...query, capped };
 }
