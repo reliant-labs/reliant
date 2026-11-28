@@ -1,0 +1,107 @@
+// Copyright (c) 2025 Reliant Labs
+package runtime
+
+import (
+	"go.temporal.io/sdk/workflow"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
+)
+
+// A loop body's declared verdict, as the loop sees it: child_outcome.go's
+// rule for a `workflow:` node's body, applied to each iteration of a loop's
+// body (owner decision 2026-11-27, "record + opt-in", extended to loops).
+//
+// A loop runs its body once per iteration, so a verdict is an iteration's:
+// the last verdict a node of that iteration's body declared, at entry (a
+// skipped node stamps nothing). It used to stamp nothing at all: only the
+// run's own top-level nodes do, so an iteration that ended on `outcome:
+// failure` left every attempt successful, and the run read `succeeded`.
+//
+// Now, when an iteration's body ends on a declared failure:
+//
+//   - by default the declaring node is recorded as a failed attempt of that
+//     iteration (the tolerated-failure record, scoped to the loop and the
+//     iteration), so a run that completes is judged failure_handled, naming
+//     it. The loop goes on exactly as before: its while, items and outputs
+//     are unchanged.
+//   - with `propagate_outcome: true` on the loop node, the iteration FAILS,
+//     as on an error nothing in the body handled. A sequential loop stops
+//     there and the loop node fails (tolerate_failure on it tolerates it, the
+//     parent's on_failure names the declaring node); a parallel loop judges
+//     the iteration by its on_failure policy, and under `continue`, which
+//     keeps the loop going, the failure is also recorded as a handled one.
+//
+// Only the body's own nodes count: a nested loop or `workflow:` node judges
+// its own body. A handler's graph is never judged (fail-fast).
+
+// loopDeclaredFailureRecordChangeID gates recording an iteration's declared
+// failure as its node's failed attempt: it adds an activity command, and is
+// consulted only when an iteration ends on a declared failure, so a history
+// recorded before it replays without one.
+const loopDeclaredFailureRecordChangeID = "loop-declared-failure-record"
+
+// loopDeclaredFailureText is the error the declaring node's recorded attempt
+// carries.
+const loopDeclaredFailureText = "declared the loop iteration's outcome: failure"
+
+// bodyVerdict is the last verdict a node of one iteration's body declared,
+// and the node that declared it.
+type bodyVerdict struct {
+	outcome, node string
+}
+
+// note records the verdict node declares, if any. Called at node entry,
+// after its condition, as the root does.
+func (v *bodyVerdict) note(node *reliantv1.Node) {
+	if outcome := model.NodeOutcome(node); outcome != "" {
+		v.outcome, v.node = outcome, node.GetId()
+	}
+}
+
+// settleIterationOutcome is what an iteration whose body ended on v does,
+// once the body has finished: the error the iteration fails with
+// (propagate_outcome), or nil after recording the declaring node's failure.
+// nil, with nothing recorded, for an iteration that declared no failure, and
+// in a handler's graph. ctx is the iteration's (a parallel iteration's own).
+func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v bodyVerdict, iteration int, parallel bool) error {
+	if v.outcome != model.OutcomeFailure || v.node == "" || e.pauseCtrl.failsFast() {
+		return nil
+	}
+	scope := e.toleratedScope(v.node, iteration)
+	la := model.GetLoopArgs(e.loopStep.Node)
+	if !la.GetPropagateOutcome() {
+		e.recordDeclaredFailure(ctx, scope)
+		return nil
+	}
+	// Where the run failed, for a handler's failure.node_path: the declaring
+	// node, not the loop around it.
+	recordFailedNode(ctx, scope.NodePath, iteration+1)
+	if parallel && parallelContinues(la) {
+		// The loop goes on past the failed iteration, so the failure is a
+		// handled one: put it on record, as the default does.
+		e.recordDeclaredFailure(ctx, scope)
+	}
+	return &ChildDeclaredFailureError{NodePath: scope.NodePath, Via: model.NodeTypeLoop}
+}
+
+// recordDeclaredFailure puts an iteration's declaring node on record as a
+// failed attempt, behind loopDeclaredFailureRecordChangeID.
+func (e *InlineLoopExecutor) recordDeclaredFailure(ctx workflow.Context, scope toleratedScope) {
+	if workflow.GetVersion(ctx, loopDeclaredFailureRecordChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	e.logger.Info("[InlineLoop] An iteration's body declared outcome: failure; recording it",
+		"loopID", e.loopID,
+		"iteration", scope.LoopIteration,
+		"declaringNode", scope.NodePath,
+	)
+	recordNodeFailure(ctx, scope, loopDeclaredFailureText)
+}
+
+// parallelContinues reports whether a parallel loop's on_failure policy keeps
+// it going past a failed iteration (continue, the default).
+func parallelContinues(la *reliantv1.LoopArgs) bool {
+	policy := la.GetOnFailure()
+	return policy == "" || policy == "continue"
+}
