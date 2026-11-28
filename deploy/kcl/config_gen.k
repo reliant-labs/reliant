@@ -531,7 +531,7 @@ schema ReliantConfigTranscript:
         tool_body_stubs != "", "tool_body_stubs = \"\" cannot reach the process: an empty RELIANT_TRANSCRIPT_TOOL_BODY_STUBS counts as unset, so it would load the default \"on\" — set a value, or change its default in the proto"
 
 # forge:section schema ReliantConfigWorktreeReclaim
-# forge:hash=4d20036b5c2354db4a78368ef30fb336364e1cce46f5bfaf60d3da43aa99383c
+# forge:hash=7e7ae12b414998f40d923f2bc6c86386f423df7b720ac0bda785d498298c34b6
 # ReliantConfigWorktreeReclaim is the worktree_reclaim block (WorktreeReclaimConfig) — author its values in config.k as `worktree_reclaim.<field> = ...`.
 schema ReliantConfigWorktreeReclaim:
     # Machine-wide worktree reclaim: off, dry-run (report only) or on (capture, then reclaim)
@@ -542,11 +542,14 @@ schema ReliantConfigWorktreeReclaim:
     clean_idle: str = "24h"
     # Idle time before a worktree with unsaved work is proposed for approval (Go duration, minimum 24h)
     approval_idle: str = "120h"
+    # Idle time before a worktree whose only unsaved work is unpushed commits or generated/rebuildable files is captured and reclaimed without asking (Go duration, minimum 24h; off disables)
+    capture_idle: str = "72h"
 
     check:
         mode != "", "mode = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM counts as unset, so it would load the default \"dry-run\" — set a value, or change its default in the proto"
         clean_idle != "", "clean_idle = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE counts as unset, so it would load the default \"24h\" — set a value, or change its default in the proto"
         approval_idle != "", "approval_idle = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE counts as unset, so it would load the default \"120h\" — set a value, or change its default in the proto"
+        capture_idle != "", "capture_idle = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE counts as unset, so it would load the default \"72h\" — set a value, or change its default in the proto"
 
 # forge:section schema ReliantConfigMachineOrg
 # forge:hash=45095e3336021224f8daecd69c7b129c51921b6416173a048f97aa0b999109d0
@@ -664,11 +667,12 @@ reliantConfigEnvMap = lambda c: ReliantConfig, config_secrets: [str] -> {str: st
         "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS" = c.transcript.tool_body_stubs
 
         # forge:section reliantConfigEnvMap values worktree_reclaim
-        # forge:hash=b27579c5214e2cb2f9e46e48a7d535423aea21489423f05857938a52991cea84
+        # forge:hash=620968ba2df28ad1df15f3775758b90844b576625f28146e17408e3000124c03
         "RELIANT_WORKTREE_RECLAIM" = c.worktree_reclaim.mode
         "RELIANT_WORKTREE_RECLAIM_ROOTS" = c.worktree_reclaim.roots
         "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE" = c.worktree_reclaim.clean_idle
         "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE" = c.worktree_reclaim.approval_idle
+        "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE" = c.worktree_reclaim.capture_idle
 
         # forge:section reliantConfigEnvMap values machine_org
         # forge:hash=a6139921818fc09b818d6313869c848498bf6604100259c09613497756aa133e
@@ -2251,11 +2255,12 @@ ROOTS: {str: Root} = {
             "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS",
 
             # forge:section root api env worktree_reclaim
-            # forge:hash=e4d94025ab2fbdee1969eb1cd1e15e3c7545c5c11be1e2aa892d2fbf1b815717
+            # forge:hash=94627ff157b0b6a6bddb6278d54fbd1fb1d3bb17f29e108f139d298c09b2be13
             "RELIANT_WORKTREE_RECLAIM",
             "RELIANT_WORKTREE_RECLAIM_ROOTS",
             "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE",
             "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE",
+            "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE",
 
             # forge:section root api env machine_org
             # forge:hash=20cd0d122cc069d3d0b02868699b2a171dff10db8c0c3fd01372b643fc7b93f9
@@ -2520,11 +2525,12 @@ ROOTS: {str: Root} = {
             "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS",
 
             # forge:section root gateway env worktree_reclaim
-            # forge:hash=5cf4d93d64c3f5fc5d02a992c181cab8ac99e6fc2e64f81a37d51e35d618de93
+            # forge:hash=9172362416875fd52737d34569def07b4bcf14ac897ae6953608666f6256933d
             "RELIANT_WORKTREE_RECLAIM",
             "RELIANT_WORKTREE_RECLAIM_ROOTS",
             "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE",
             "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE",
+            "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE",
 
             # forge:section root gateway env machine_org
             # forge:hash=2b44a18a4f8d2fc1f4633e5cb58c7fcc875e4ec0dd8b40c363d51601e56e4941
@@ -2674,11 +2680,12 @@ ROOTS: {str: Root} = {
             "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS",
 
             # forge:section root worker env worktree_reclaim
-            # forge:hash=17ba2872d112039614d39899898c72c080ad71c67786baa886faa16f71bdb340
+            # forge:hash=06664cd27895beddf8db14fb482a312bc433468aaf6f1948774a0cce79913bd7
             "RELIANT_WORKTREE_RECLAIM",
             "RELIANT_WORKTREE_RECLAIM_ROOTS",
             "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE",
             "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE",
+            "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE",
 
             # forge:section root worker env machine_org
             # forge:hash=f0a3e223537d73d37fc1c1379179d7b0040b192d461d77a0f3a943695a057686
