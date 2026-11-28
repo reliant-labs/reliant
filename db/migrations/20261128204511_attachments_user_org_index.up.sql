@@ -1,7 +1,7 @@
 -- forge:backward-compatible — additive index; the previous release's queries read through it or through the primary key it leaves in place.
 
 -- Migration: attachments_user_org_index
--- Created: 2026-11-27T23:04:33Z
+-- Created: 2026-11-28T20:45:09Z
 --
 -- The org-scoped read of an attachment (store.GetAttachmentForUserInOrg) is
 -- WHERE id = $1 AND user_id = $2 AND org_id = $3; the primary key finds the
