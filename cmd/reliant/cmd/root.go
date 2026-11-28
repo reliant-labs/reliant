@@ -207,7 +207,7 @@ func storageReaperConfig(cfg *config.ReliantConfig, managed bool) diskwatch.Reap
 // its default; it never stops the daemon.
 func idleReclaimConfig(cfg *config.ReliantConfig) idlereclaim.Config {
 	ir := cfg.GetIdleReclaim()
-	out, warnings := idlereclaim.ParseConfig(ir.GetMode(), ir.GetScratchStripIdle(), ir.GetScratchRemoveIdle(), ir.GetWorktreeNodeModulesIdle())
+	out, warnings := idlereclaim.ParseConfig(ir.GetMode(), ir.GetScratchStripIdle(), ir.GetScratchRemoveIdle(), ir.GetWorktreeNodeModulesIdle(), ir.GetStaleWork())
 	for _, w := range warnings {
 		logging.Warn("Idle reclaim config: " + w)
 	}

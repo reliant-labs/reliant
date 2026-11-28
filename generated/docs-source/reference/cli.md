@@ -26115,6 +26115,11 @@ The daemon frees the disk of directories nobody is using, in two places:
   it holds work that exists nowhere else. A .keep file at the top of a scratch
   directory keeps it and everything in it.
 
+  Daemon work that has shown no activity for 48h (a command that never
+  returned, a background process or terminal of a chat whose run is stuck
+  "running") no longer keeps a directory that is otherwise unused; a live
+  process with its cwd or a file in it still does.
+
   Linked worktrees under ~/.reliant/worktrees that are kept for another
   reason (uncommitted or unpushed work, a chat still bound to them): after 72h
   unused, their git-ignored node_modules are removed. Nothing else in them is
@@ -26126,8 +26131,9 @@ removed gets a note saying so; reinstall with the project's package manager.
 RELIANT_IDLE_RECLAIM sets the mode: auto (the default: it runs wherever the
 storage reaper runs, RELIANT_STORAGE_REAPER), on, dry-run or off. The
 thresholds are RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE,
-RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE and
-RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE.
+RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE,
+RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE and
+RELIANT_IDLE_RECLAIM_STALE_WORK.
 
 ```
 reliant storage idle

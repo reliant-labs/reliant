@@ -186,7 +186,7 @@ func (r *Reclaimer) Run(ctx context.Context, reaperEnabled bool) {
 	}
 	logging.InfoContext(ctx, "[idlereclaim] Idle reclaim scheduled", "mode", r.Config.Mode, "dry_run", dryRun, "interval", PassInterval,
 		"scratch_root", r.ScratchRoot, "scratch_strip_idle", r.Config.ScratchStripIdle, "scratch_remove_idle", r.Config.ScratchRemoveIdle,
-		"worktree_root", r.WorktreeRoot, "worktree_node_modules_idle", r.Config.WorktreeNodeModulesIdle,
+		"worktree_root", r.WorktreeRoot, "worktree_node_modules_idle", r.Config.WorktreeNodeModulesIdle, "stale_work", r.Config.StaleWork,
 		"pressure_interval", PressurePassInterval, "pressure_strip_idle", PressureStripIdle)
 	started := r.now()
 	var last time.Time
@@ -223,8 +223,8 @@ func (r *Reclaimer) Pass(ctx context.Context, dryRun bool, trigger string) (rep 
 	rep = Report{
 		Mode: r.Config.Mode, DryRun: dryRun, Trigger: trigger, StartedAt: r.now(),
 		ScratchStripIdle: cfg.ScratchStripIdle.String(), ScratchRemoveIdle: cfg.ScratchRemoveIdle.String(),
-		WorktreeNodeModulesIdle: cfg.WorktreeNodeModulesIdle.String(),
-		ScratchRoot:             r.ScratchRoot, WorktreeRoot: r.WorktreeRoot,
+		WorktreeNodeModulesIdle: cfg.WorktreeNodeModulesIdle.String(), StaleWork: cfg.StaleWork.String(),
+		ScratchRoot: r.ScratchRoot, WorktreeRoot: r.WorktreeRoot,
 	}
 	defer func() {
 		if p := recover(); p != nil {
