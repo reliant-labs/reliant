@@ -353,7 +353,7 @@ func TestLiveBoundThreadRunUsesWorkflowBindingNotTimestamp(t *testing.T) {
 	}
 	if _, err := store.InsertThread(ctx, env.ORM, &core.Thread{
 		ID: "bound-thread", ChatID: "bound-chat", Origin: core.ThreadOriginSpawn,
-		WorktreeID: convStr("bound-wt"), CreatedAt: at,
+		WorktreeID: convStr("bound-wt"), CreatedAt: at, Title: convStr("researcher"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,8 @@ func TestLiveBoundThreadRunUsesWorkflowBindingNotTimestamp(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := store.GetLiveBoundThreadRunForWorktree(ctx, env.ORM, "bound-wt")
-		if err != nil || got == nil || got.WorkflowID != "a-resumed" || got.ThreadID != "bound-thread" || got.Status != status {
+		if err != nil || got == nil || got.WorkflowID != "a-resumed" || got.ThreadID != "bound-thread" || got.Status != status ||
+			got.ThreadTitle != "researcher" || got.ChatID != "bound-chat" || got.ChatTitle != "chat bound-chat" {
 			t.Fatalf("bound run at %+v = %+v, %v; want a-resumed", status, got, err)
 		}
 	}

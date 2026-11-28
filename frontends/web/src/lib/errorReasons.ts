@@ -65,6 +65,8 @@ export const ERROR_REASONS = [
   "machine_browse_unsupported",
   /** ListMachineDirectory on a path that is a file; open it instead (handlers/file_system). FailedPrecondition. */
   "not_a_directory",
+  /** Archiving a workspace a sub-agent is still running in; the message names it, SUB_AGENT_CHAT_HEADER its chat (handlers/worktree subagent_guard.go). FailedPrecondition. */
+  "worktree_subagent_running",
   // ── reliant: client version floor (internal/errreason.UpgradeRequired) ──
   /** This app is older than the minimum the server serves; it must reload or update. FailedPrecondition. */
   "upgrade_required",
@@ -288,6 +290,12 @@ const REASON_HEADER = "x-forge-error-reason";
  */
 const ERROR_SCOPES_HEADER = "x-forge-error-scopes";
 
+/**
+ * The chat a `worktree_subagent_running` refusal's sub-agent belongs to
+ * (errreason.SubAgentChatHeader): where the user stops it.
+ */
+const SUB_AGENT_CHAT_HEADER = "x-reliant-sub-agent-chat-id";
+
 function asConnectError(err: unknown): ConnectError | null {
   return err instanceof ConnectError ? err : null;
 }
@@ -314,6 +322,16 @@ export function errorReason(err: unknown): string | null {
 export function hasErrorReason(err: unknown, reasons: ErrorReason | readonly ErrorReason[]): boolean {
   const wanted: readonly string[] = typeof reasons === "string" ? [reasons] : reasons;
   return reasonsOf(err).some((r) => wanted.includes(r));
+}
+
+/**
+ * The chat a `worktree_subagent_running` refusal names (the running
+ * sub-agent's, where the user stops it), or null for any other error and for
+ * a refusal that names none.
+ */
+export function errorSubAgentChatId(err: unknown): string | null {
+  if (!hasErrorReason(err, "worktree_subagent_running")) return null;
+  return asConnectError(err)?.metadata.get(SUB_AGENT_CHAT_HEADER) || null;
 }
 
 /**

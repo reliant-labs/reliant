@@ -8,16 +8,20 @@
  *                  else the first), the verdict, the live URL, the release,
  *                  and what is wrong: drift, a suspension, the last error.
  *   site insights  the Real Experience Score (the Speed view's, narrowed to
- *                  this site), SEO and accessibility (placeholders until the
- *                  audits ship), and the way into Site insights.
+ *                  this site), SEO and accessibility (the newest audit's
+ *                  scores, SiteAuditScoreSummary), and the way into Site
+ *                  insights.
  *   deploys        the environment's promotions that moved this site
  *                  (RecentDeploys, filtered to its `sites/<name>/` artifact).
  *   domains        its custom domains: state, where their DNS points, and
  *                  where to add one.
+ *   traffic, usage and free tier, configuration
+ *                  the site's hosting (SiteHosting.tsx, R3): its CDN traffic,
+ *                  its usage against the free allowance, and how the platform
+ *                  serves it, from control-plane's StaticSiteService.
  *
- * Every fact but the deploys, the score and the domains' setup lines is
- * GetStatus's (servicesModel.siteEnvs). Traffic, usage and free tier, and
- * configuration follow the domains, in that order (R3).
+ * Every fact but the deploys, the score, the domains' setup lines and the
+ * hosting sections is GetStatus's (servicesModel.siteEnvs).
  */
 
 import { useMemo, type ReactNode } from "react";
@@ -33,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { workloadLastError, type ForgeHostedWorkload } from "@/services/forge/topology";
 
 import { DomainStateBadge } from "../Domains/DomainStateBadge";
+import { SiteAuditScoreSummary } from "../Analytics/siteAuditParts";
 import { SCORE_LABEL, siteRows, siteServiceNames, sitesPanel, type Rating } from "../Analytics/speedInsightsModel";
 import { SITE_SPEED_DEFAULT_RANGE, useSiteInsightsScope, useSiteSpeedSummary } from "../Analytics/useSiteSpeedSummary";
 import { useForgeConsole } from "../Console/consoleContext";
@@ -45,6 +50,7 @@ import { runStateOf } from "../runStateVocabulary";
 import { DriftTag } from "../Workloads/workloadParts";
 import { RecentDeploys } from "./RecentDeploys";
 import { Section } from "./serviceParts";
+import { SiteConfiguration, SiteTraffic, SiteUsage } from "./SiteHosting";
 import { defaultSiteEnv, siteArtifactPrefix, siteDomainRows, siteEnvs, type SiteEnv } from "./servicesModel";
 
 export interface SiteDetailProps {
@@ -72,7 +78,9 @@ export function SiteDetail({ name, entries, envs }: SiteDetailProps) {
         </Section>
       )}
       <SiteDomains name={name} site={site} />
-      {/* R3: Traffic, then Usage and free tier, then Configuration (design D4). */}
+      <SiteTraffic name={name} site={site} />
+      <SiteUsage name={name} site={site} />
+      <SiteConfiguration name={name} site={site} />
       <p className="pt-2 text-ui text-ink-muted">
         Visitors, page views and browser errors are on{" "}
         <Link href={href({ kind: "obs-view", view: "sessions" }, { env: site.envName })} className="no-color text-primary-ink hover:underline">
@@ -161,9 +169,6 @@ function Note({ icon, testId, children }: { icon: ReactNode; testId: string; chi
 
 const RATING_INK: Record<Rating, string> = { good: "text-success-ink", ni: "text-warning-ink", poor: "text-danger-ink" };
 
-/** What SEO and accessibility say until the audits (Site insights R4, R5) report. */
-export const FIRST_AUDIT_PENDING = "Your first audit runs after the next release";
-
 function SiteInsightsCard({ name, site }: { name: string; site: SiteEnv }) {
   const { forgeProject, href } = useForgeConsole();
   const services = useMemo(() => siteServiceNames(forgeProject, name), [forgeProject, name]);
@@ -202,12 +207,10 @@ function SiteInsightsCard({ name, site }: { name: string; site: SiteEnv }) {
           )}
         </Score>
         <Score title="SEO" testId="site-insights-seo">
-          <Figure className="text-ink-muted">—</Figure>
-          <Caption>{FIRST_AUDIT_PENDING}</Caption>
+          <SiteAuditScoreSummary envId={site.envId} frontend={name} category="seo" />
         </Score>
         <Score title="Accessibility" testId="site-insights-accessibility">
-          <Figure className="text-ink-muted">—</Figure>
-          <Caption>{FIRST_AUDIT_PENDING}</Caption>
+          <SiteAuditScoreSummary envId={site.envId} frontend={name} category="accessibility" />
         </Score>
       </Card>
     </Section>

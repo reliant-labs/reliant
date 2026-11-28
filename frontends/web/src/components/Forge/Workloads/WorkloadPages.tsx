@@ -42,6 +42,7 @@ import { OverviewHome, type HostedByEnv, type OverviewHrefs, type OverviewRollba
 import { WorkloadDetail, type HostedObservation, type WorkloadActions, type WorkloadDetailSearch, type WorkloadRollback } from "./WorkloadDetail";
 import type { StripEnv } from "./workloadModel";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
+import { AppDeletionBanner } from "../Overview/AppDeletion";
 import { rowForRef } from "../../Layout/sidebar/shellProject";
 import { ProjectChats } from "../../Projects/ProjectChats";
 import { NoAppLanding } from "../../Projects/NoAppLanding";
@@ -219,6 +220,8 @@ function ProjectOverviewPage() {
   return (
     <div className="space-y-4" data-testid="console-overview">
       <CloudNotice availability={roster.live.data?.availability} detail={roster.live.data?.detail} />
+      {/* A scheduled deletion stops every environment: the app's front page says so first. */}
+      <AppDeletionBanner project={forgeProject} secretsHref={(envName) => href({ kind: "secrets" }, { env: envName })} />
       <OverviewHome
         project={forgeProject}
         env={env}

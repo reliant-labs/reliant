@@ -109,7 +109,7 @@ func TestAskUserTask_LegacyEnvelopePrecedence(t *testing.T) {
 			require.NoError(t, err)
 			envelope := map[string]interface{}{
 				"__reliant_tool_meta__": map[string]interface{}{},
-				"input":                string(inner),
+				"input":                 string(inner),
 			}
 			if tc.outer != "" {
 				envelope["task"] = json.RawMessage(tc.outer)
