@@ -408,6 +408,7 @@ describe("the demo transport's Security and Tests RPCs", () => {
     listVulnerabilities: () => controlPlaneVulnerabilityApi.listVulnerabilities({ ...req, filters: {} }),
     getVulnerability: () => controlPlaneVulnerabilityApi.getVulnerability({ ...req, advisoryId: SHOP_ADVISORIES[0]!.advisory.id }),
     getReleaseVulnerabilities: () => controlPlaneVulnerabilityApi.getReleaseVulnerabilities({ ...req, version: VERSIONS[0]! }),
+    getVulnerabilityPortfolio: () => controlPlaneVulnerabilityApi.getVulnerabilityPortfolio({ orgId: null, projects: ["shop", "docs"] }),
     getTestSummary: () => testsApi.getTestSummary(req),
     listTestRuns: () => testsApi.listTestRuns({ ...req, filters: {} }),
     getTestRun: async () => testsApi.getTestRun({ ...req, runId: (await testsApi.listTestRuns({ ...req, filters: {} })).runs[0]!.runId }),
