@@ -42,6 +42,7 @@ import {
   renderInboxAt,
   runPausedItem,
   storageItem,
+  taskItem,
   waitingItem,
 } from "./inboxTestUtils";
 
@@ -195,6 +196,42 @@ describe("InboxPage item kinds", () => {
         "q-1",
         "reply",
         JSON.stringify({ answers: [{ question: "Which branch?", selected: ["main"] }] }),
+      ),
+    );
+  });
+
+  it("a to-do says so, and is marked done from its form", async () => {
+    respond([taskItem()]);
+    renderInboxAt(<InboxPage />);
+    const row = await screen.findByTestId("inbox-item-question:t-1");
+    expect(within(row).getByLabelText("To-do")).toBeInTheDocument();
+    expect(row).toHaveTextContent("To do, not blocking · Run gcloud auth login");
+
+    await userEvent.click(within(row).getByRole("button", { name: /Update/ }));
+    await userEvent.click(within(row).getByRole("button", { name: "Mark done" }));
+    await waitFor(() =>
+      expect(mocks.resolveQuestion).toHaveBeenCalledWith(
+        "t-1",
+        "reply",
+        JSON.stringify({ answers: [{ question: "Run gcloud auth login", selected: ["Done"] }] }),
+      ),
+    );
+  });
+
+  it("a to-do is marked not done with a reason", async () => {
+    respond([taskItem()]);
+    renderInboxAt(<InboxPage />);
+    const row = await screen.findByTestId("inbox-item-question:t-1");
+
+    await userEvent.click(within(row).getByRole("button", { name: /Update/ }));
+    await userEvent.click(within(row).getByRole("button", { name: "Not done" }));
+    await userEvent.type(within(row).getByLabelText("Why not? (optional)"), "No access");
+    await userEvent.click(within(row).getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(mocks.resolveQuestion).toHaveBeenCalledWith(
+        "t-1",
+        "reply",
+        JSON.stringify({ answers: [{ question: "Run gcloud auth login", selected: ["Not done"], freetext: "No access" }] }),
       ),
     );
   });
@@ -461,6 +498,20 @@ describe("InboxPage layout", () => {
     expect(headings).toEqual(["Approvals1", "Questions2", "Automations that could not start1"]);
   });
 
+  it("heads the Questions section as to-dos when it holds them", async () => {
+    respond([taskItem()]);
+    renderInboxAt(<InboxPage />);
+    const section = await screen.findByTestId(`inbox-section-${InboxItemKind.QUESTION}`);
+    expect(within(section).getByRole("heading", { name: /^To-dos\s*1$/ })).toBeInTheDocument();
+  });
+
+  it("heads a section of questions and to-dos as both", async () => {
+    respond([questionItem(), taskItem()]);
+    renderInboxAt(<InboxPage />);
+    const section = await screen.findByTestId(`inbox-section-${InboxItemKind.QUESTION}`);
+    expect(within(section).getByRole("heading", { name: /^Questions and to-dos\s*2$/ })).toBeInTheDocument();
+  });
+
   it("a row's name opens the run by its chat id", async () => {
     respond([waitingItem({ chatId: "chat-9", runId: "wf-root-9", itemId: "waiting_for_machine:chat-9@1" })]);
     const { router } = renderInboxAt(<InboxPage />);
@@ -675,6 +726,30 @@ describe("InboxPage storage item", () => {
     expect(within(row).getByText(/build caches & docker: 38 GB of 40 GB used — Docker 21 GB · Build caches 15 GB/)).toBeInTheDocument();
     expect(within(row).queryByText(/124 GB/)).not.toBeInTheDocument();
     expect(within(row).getByText(/3 workspaces kept \(3\.3 GB\)/)).toBeInTheDocument();
+    // None is held by the archive setting, so the setting is not named.
+    expect(within(row).queryByText(/Keep everything/)).not.toBeInTheDocument();
+  });
+
+  it("names the Keep everything archive setting, what it holds and how to change it, when it is why workspaces are kept", async () => {
+    respond([
+      storageItem(
+        {},
+        {
+          held: [
+            { worktreeId: "wt-1", name: "fix", removable: true, reason: "dirty", sizeBytes: 1_000_000_000n },
+            { worktreeId: "wt-2", name: "old-a", removable: true, reason: "kept", sizeBytes: 60_000_000_000n },
+            { worktreeId: "wt-3", name: "old-b", removable: true, reason: "kept", sizeBytes: 44_000_000_000n },
+          ],
+        },
+      ),
+    ]);
+    renderInboxAt(<InboxPage />);
+    const row = await screen.findByTestId("inbox-item-storage:d-1:disk:1760000000000:critical");
+    expect(
+      within(row).getByText(
+        /3 workspaces kept \(105 GB\) · 2 only because your archive setting is "Keep everything" \(104 GB\): to free them, choose "Clean up automatically" in Settings → Workspaces → Cleanup settings/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("Free up space offers only the safe caches, explains what it leaves alone, and calls nothing until confirmed", async () => {
