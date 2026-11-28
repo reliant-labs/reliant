@@ -120,7 +120,8 @@ function useOverviewTotals(apps: readonly SeveralApp[], mode: "many" | "all"): r
       totals.push({ label: "p95", value: p95 === null ? "—" : formatDuration(p95) });
     }
     const tests = portfolio.data?.totals;
-    if (tests && tests.projectsWithRuns > 0) {
+    // The strip describes the whole selection, so leave out partial test aggregates.
+    if (tests && tests.projectsWithRuns > 0 && !portfolio.capped && !portfolio.data?.truncated) {
       totals.push(passRateTotal(tests, "Test pass rate"));
       for (const coverage of tests.coverage) {
         const total = coverageTotal(coverage);
@@ -128,7 +129,7 @@ function useOverviewTotals(apps: readonly SeveralApp[], mode: "many" | "all"): r
       }
     }
     return totals.length > 0 ? totals : undefined;
-  }, [scope, red.data, portfolio.data]);
+  }, [scope, red.data, portfolio.data, portfolio.capped]);
 }
 
 /** The Overview's aggregate page: a row per project in scope. */

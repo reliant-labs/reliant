@@ -12,6 +12,12 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
+vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({}) }));
+vi.mock("@/hooks/observability-queries", () => ({
+  useObservabilityOrg: () => ({ orgId: "org" }),
+  usePanelQuery: () => ({}),
+}));
 vi.mock("../../../Layout/shellScopeNav", () => ({ navigateWithShellScope: vi.fn() }));
 vi.mock("../../../Layout/sidebar/shellProject", () => ({
   useShellLastPick: (select: (state: { set: (key: string) => void }) => unknown) => select({ set: vi.fn() }),
@@ -20,9 +26,11 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
   deployedAppOf: () => null,
 }));
 
+import { useTestPortfolio } from "@/hooks/test-queries";
 import type { TestApi } from "@/services/controlPlane/tests/TestApiContext";
 import { portfolioOf, WireIngestState, WireRunOutcome, WireRunSource, type WirePortfolioProject, type WireRunSummary } from "@/services/controlPlane/tests/wire";
 
+import { ProjectsOverviewPage } from "../../Console/ProjectsOverview";
 import { portfolioWire } from "../portfolioFixtures";
 import { CoverageAggregatePage, TestsAggregatePage } from "../TestsAggregatePages";
 import { renderWithApi } from "./testsTestUtils";
@@ -117,6 +125,39 @@ const answering = () => vi.fn<TestApi["getTestPortfolio"]>(() => Promise.resolve
 
 afterEach(cleanup);
 
+for (const mode of ["many", "all"] as const) {
+  const apps = Array.from({ length: 51 }, (_, i) => ({ key: `k${i}`, name: `App ${i}`, app: `app-${String(i).padStart(2, "0")}` }));
+  const read = () => vi.fn<TestApi["getTestPortfolio"]>(() => Promise.resolve(portfolioOf({
+    ...portfolioWire(apps.slice(0, 50).map((app, i) => i === 0 ? NO_RUNS(app.app) : row(app.app, [1n, 2n], 0n, 1, 1))),
+    truncated: mode === "all",
+  })));
+
+  for (const kind of ["tests", "tests-coverage"] as const) {
+    it(`distinguishes omitted projects from no runs in ${kind} when ${mode === "many" ? "capped" : "truncated"}`, async () => {
+      const Page = kind === "tests" ? TestsAggregatePage : CoverageAggregatePage;
+      renderWithApi(api(read()), <Page page={{ kind }} apps={apps} mode={mode} />);
+      await screen.findByTestId(mode === "many" ? "portfolio-capped" : "portfolio-truncated");
+      const prefix = kind === "tests" ? "tests" : "coverage";
+      const omitted = screen.getByTestId(`${prefix}-aggregate-row-k50`);
+      expect(within(omitted).getByText("Not included in this read")).toBeInTheDocument();
+      expect(within(omitted).queryByText("No data yet")).toBeNull();
+      expect(within(screen.getByTestId(`${prefix}-aggregate-row-k0`)).getByText("No data yet")).toBeInTheDocument();
+    });
+  }
+
+  it(`omits partial Overview test figures when ${mode === "many" ? "capped" : "truncated"}`, async () => {
+    function Answered() {
+      const portfolio = useTestPortfolio(mode === "all" ? "all" : apps.map((app) => app.app));
+      return portfolio.data ? <span data-testid="overview-portfolio-answered" /> : null;
+    }
+    renderWithApi(api(read()), <><ProjectsOverviewPage page={{ kind: "overview" }} apps={apps} mode={mode} /><Answered /></>);
+    await screen.findByTestId("overview-portfolio-answered");
+    expect(screen.queryByText("Test pass rate")).toBeNull();
+    expect(screen.queryByText(/^Coverage ·/)).toBeNull();
+    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+  });
+}
+
 describe("the aggregate Tests › Overview", () => {
   it("reads one portfolio for the projects' apps and shows the server's totals", async () => {
     const read = answering();
@@ -152,7 +193,7 @@ describe("the aggregate Tests › Overview", () => {
     const read = vi.fn<TestApi["getTestPortfolio"]>(() => Promise.resolve(portfolioOf({ ...PORTFOLIO, truncated: true })));
     const many = Array.from({ length: 51 }, (_, i) => ({ key: `k${i}`, name: `App ${i}`, app: `app-${i}` }));
     renderWithApi(api(read), <TestsAggregatePage page={{ kind: "tests" }} apps={many} mode="all" />);
-    expect(await screen.findByTestId("portfolio-truncated")).toHaveTextContent("Only the 50 projects with the most recent test runs are counted and listed.");
+    expect(await screen.findByTestId("portfolio-truncated")).toHaveTextContent("Only the 50 projects with the most recent test runs are counted; other projects are not included in this read.");
     expect(read.mock.calls[0]![0].projects).toEqual([]);
   });
 

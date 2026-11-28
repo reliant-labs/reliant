@@ -59,9 +59,12 @@ interface PortfolioView {
 
 const PortfolioContext = createContext<PortfolioView>({ rows: new Map(), columns: [], now: 0 });
 
-/** A row with nothing to read: its project has no recorded run (or is not this org's, which reads the same). */
+/** Only an explicit hasRuns=false row establishes that a project has no runs. */
 function accessOfRow(rows: ReadonlyMap<string, PortfolioProject>) {
-  return (project: SeveralApp): ProjectAccess => (rows.get(project.app)?.hasRuns ? "ok" : "no-data");
+  return (project: SeveralApp): ProjectAccess => {
+    const row = rows.get(project.app);
+    return row ? (row.hasRuns ? "ok" : "no-data") : "not-included";
+  };
 }
 
 const NO_COLUMNS: readonly PortfolioCoverage[] = [];
@@ -300,7 +303,7 @@ function PortfolioState({ portfolio, subject, children }: { portfolio: Portfolio
     <>
       {portfolio.capped && <PortfolioNote testId="portfolio-capped">Only the first 50 of the chosen projects are counted: that is as many as one read covers.</PortfolioNote>}
       {portfolio.data.truncated && (
-        <PortfolioNote testId="portfolio-truncated">Only the 50 projects with the most recent test runs are counted and listed.</PortfolioNote>
+        <PortfolioNote testId="portfolio-truncated">Only the 50 projects with the most recent test runs are counted; other projects are not included in this read.</PortfolioNote>
       )}
       {children}
     </>
