@@ -551,8 +551,14 @@ type IdleReclaimConfig struct {
 	// unused before its git-ignored node_modules are removed. Nothing else in
 	// it is touched.
 	WorktreeNodeModulesIdle string `protobuf:"bytes,4,opt,name=worktree_node_modules_idle,json=worktreeNodeModulesIdle,proto3" json:"worktree_node_modules_idle,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// How long daemon work (a command still in flight, a managed background
+	// process or terminal session) may go without activity before it stops
+	// holding a scratch directory or worktree a pass found idle. A chat whose
+	// run is stuck "running" keeps its work open for days without using it;
+	// a live process with its cwd or a file inside still holds it.
+	StaleWork     string `protobuf:"bytes,5,opt,name=stale_work,json=staleWork,proto3" json:"stale_work,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IdleReclaimConfig) Reset() {
@@ -613,6 +619,13 @@ func (x *IdleReclaimConfig) GetWorktreeNodeModulesIdle() string {
 	return ""
 }
 
+func (x *IdleReclaimConfig) GetStaleWork() string {
+	if x != nil {
+		return x.StaleWork
+	}
+	return ""
+}
+
 var File_reliant_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_config_proto_rawDesc = "" +
@@ -669,7 +682,7 @@ const file_reliant_config_v1_config_proto_rawDesc = "" +
 	"clean_idle\x18\x03 \x01(\tB\x80\x01\x82\xce\x18|\n" +
 	"#RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE\x1a\x0324h*PIdle time before a clean, pushed worktree is reclaimed (Go duration, minimum 1h)R\tcleanIdle\x12\xbc\x01\n" +
 	"\rapproval_idle\x18\x04 \x01(\tB\x96\x01\x82\xce\x18\x91\x01\n" +
-	"&RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE\x1a\x04120h*aIdle time before a worktree with unsaved work is proposed for approval (Go duration, minimum 24h)R\fapprovalIdle\"\xeb\x06\n" +
+	"&RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE\x1a\x04120h*aIdle time before a worktree with unsaved work is proposed for approval (Go duration, minimum 24h)R\fapprovalIdle\"\xd1\b\n" +
 	"\x11IdleReclaimConfig\x12\xce\x01\n" +
 	"\x04mode\x18\x01 \x01(\tB\xb9\x01\x82\xce\x18\xb4\x01\n" +
 	"\x14RELIANT_IDLE_RECLAIM\x1a\x04auto*~Idle reclaim of scratch directories and idle worktrees' node_modules: auto (where the storage reaper runs), on, dry-run or offJ\x04autoJ\x02onJ\adry-runJ\x03offR\x04mode\x12\xe0\x01\n" +
@@ -678,7 +691,10 @@ const file_reliant_config_v1_config_proto_rawDesc = "" +
 	"\x13scratch_remove_idle\x18\x03 \x01(\tB\x9c\x01\x82\xce\x18\x97\x01\n" +
 	"(RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE\x1a\x04168h*eIdle time before a whole scratch directory without a .keep file is removed (Go duration, minimum 72h)R\x11scratchRemoveIdle\x12\xd1\x01\n" +
 	"\x1aworktree_node_modules_idle\x18\x04 \x01(\tB\x93\x01\x82\xce\x18\x8e\x01\n" +
-	"/RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE\x1a\x0372h*VIdle time before a kept worktree's node_modules are removed (Go duration, minimum 24h)R\x17worktreeNodeModulesIdleB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
+	"/RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE\x1a\x0372h*VIdle time before a kept worktree's node_modules are removed (Go duration, minimum 24h)R\x17worktreeNodeModulesIdle\x12\xe3\x01\n" +
+	"\n" +
+	"stale_work\x18\x05 \x01(\tB\xc3\x01\x82\xce\x18\xbe\x01\n" +
+	"\x1fRELIANT_IDLE_RECLAIM_STALE_WORK\x1a\x0348h*\x95\x01Inactivity after which in-flight daemon work, a background process or a terminal no longer holds an idle scratch directory (Go duration, minimum 24h)R\tstaleWorkB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
 var (
 	file_reliant_config_v1_config_proto_rawDescOnce sync.Once
