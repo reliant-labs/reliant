@@ -17,7 +17,7 @@
  * so one that fails leaves the others standing.
  */
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
@@ -33,7 +33,6 @@ import type { SiteEnv } from "./servicesModel";
 import {
   capNote,
   basePathLabel,
-  DEFAULT_TRAFFIC_RANGE,
   formatBinaryBytes,
   HIT_RATIO_NOTE,
   historyNote,
@@ -45,10 +44,9 @@ import {
   TRAFFIC_RANGES,
   usageView,
   type MeterState,
-  type TrafficRange,
   type UsageMeter,
 } from "./staticSiteModel";
-import { hostingReadProblem, useStaticSite, useStaticSiteTraffic, type StaticSiteTarget } from "./useStaticSite";
+import { hostingReadProblem, useStaticSite, useStaticSiteTraffic, useTrafficRange, type StaticSiteTarget } from "./useStaticSite";
 
 const targetOf = (name: string, site: SiteEnv): StaticSiteTarget | null => (site.envId ? { envId: site.envId, frontend: name } : null);
 
@@ -72,7 +70,7 @@ function BillingLink({ testId }: { testId: string }) {
 // ── Traffic ─────────────────────────────────────────────────────────────────
 
 export function SiteTraffic({ name, site }: { name: string; site: SiteEnv }) {
-  const [range, setRange] = useState<TrafficRange>(DEFAULT_TRAFFIC_RANGE);
+  const [range, setRange] = useTrafficRange();
   const target = targetOf(name, site);
   const traffic = useStaticSiteTraffic(target, range);
   const view = traffic.data;
