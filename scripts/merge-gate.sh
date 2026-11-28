@@ -43,6 +43,9 @@
 #                 main red on findings the scoped lint names in about a minute
 #                 (/home/workspace/designs/reverse-walk-backtest-2026-11-13.md).
 #
+# Before the phases, scripts/install-tools.sh (`task tools`) links the pinned
+# golangci-lint into the gitignored .tools/bin, first on PATH (a note, not a row).
+#
 # Phases, each a row of the summary (slot wait vs run, seconds):
 #   plan       tools/test-affected plan: the ONE rule set (dev-docs/testing-affected.md)
 #   pnpm-*     pnpm install --frozen-lockfile where a selected lane needs node_modules it lacks
@@ -81,8 +84,10 @@
 #   golangci   scripts/golangci-changed.sh --base <the gate's base>: golangci-lint
 #              over the packages with a changed .go file, findings in the files
 #              the diff changed, the root .golangci.yml, the pinned forge's
-#              golangci-lint release (none on PATH, or another release, fails
-#              the phase with the install command, which the summary prints). It is the very script, with the
+#              golangci-lint release (installed before the phases into
+#              .tools/bin, first on PATH, by scripts/install-tools.sh; when it
+#              cannot be, none on PATH, or another release, fails the phase
+#              with the install command, which the summary prints). It is the very script, with the
 #              same base, that the merge queue's golangci (changed) job runs, so
 #              the two cannot disagree; that job ejected #2857 and #2873 on
 #              findings nothing before the queue ran (owner, 2026-11-18; Reliant
@@ -271,13 +276,29 @@ echo "$slot_wait" >"$L/slot_wait"
 # (changed) job beside the gate runs golangci, so the gate is not obliged to.
 if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; then echo queue >"$L/tier"; fi
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
+
+rows=() notes=() fail=0
+# ── the pinned release tools, before any phase ────────────────────────────
+# `task tools` (scripts/install-tools.sh): the pinned golangci-lint linked into
+# this checkout's gitignored .tools/bin, which goes first on PATH for every
+# phase, so a runner with none (pr-fix, fastlane) or another release still
+# lints with the queue's. A link already in place costs one sha256 of it.
+# Not a phase: a failure here is a note, and the golangci phase, which needs
+# the tool, fails closed by itself. Skipped where golangci runs beside the gate.
+export PATH="$PWD/.tools/bin:$PATH"
+if [ "$skip_golangci" != 1 ]; then
+  if scripts/install-tools.sh >"$L/tools.log" 2>&1; then
+    notes+=("tools: $(tail -n 1 "$L/tools.log")")
+  else
+    notes+=("tools: scripts/install-tools.sh failed ($L/tools.log): $(tail -n 1 "$L/tools.log")")
+  fi
+fi
 # The pinned forge of the checkout it runs in: FORGE_BIN, a forge on PATH at
 # the pin, `reliant forge`, or the pin go-installed once (scripts/forge.sh).
 forge=("$PWD/scripts/forge.sh")
 # Paths generators write. A regenerate in --amend mode may change only these.
 gen_re='^gen/|^generated/|^docs/reference/[^/]*\.mdx$|^docs/changelog\.mdx$|^frontends/web/src/gen/|^\.forge/|^deploy/observability/|_gen(_test)?\.(go|json|ndjson|ts|k)$|^frontends/web/src/store/shortcutsData\.generated\.ts$|^internal/workflow/runtime/schema/field_descriptions\.go$|^internal/skills/catalog/builtin/workflow-builder/SKILL\.md$'
 
-rows=() notes=() fail=0
 # The test phase's lanes are recorded as ONE run of forge's test record
 # (scripts/test-capture.sh, via tools/test-affected run -capture): lane short
 # (the affected Go tests, with coverage) and lane web-affected (the selected
