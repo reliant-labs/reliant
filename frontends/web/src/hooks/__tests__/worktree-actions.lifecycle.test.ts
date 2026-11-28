@@ -266,6 +266,41 @@ describe("archive", () => {
     expect(useWorktreeStore.getState().deletingId).toBeNull();
   });
 
+  // The server refuses while a sub-agent spawned into the workspace is live
+  // (handlers/worktree subagent_guard.go): its sentence names the sub-agent
+  // and its chat, and the toast opens that chat, where it is stopped.
+  it.each([
+    ["archiveWorktree", "ArchiveWorktree", archiveWorktree],
+    ["deleteWorktree", "DeleteWorktree", deleteWorktree],
+  ] as const)("%s says which sub-agent is running and opens its chat", async (_name, rpc, action) => {
+    serve([mainRow, featureRow]);
+    seedWorktreeList(projectId, [mainRow, featureRow]);
+    useWorktreeStore.getState().selectWorktree({ id: "wt-feature", project_id: projectId });
+    const sentence =
+      'Sub-agent "researcher" is running in this workspace (agent_id t-1). Stop it from the chat "Fix login", or let it finish, then archive the workspace.';
+    server.fail(
+      rpc,
+      new ConnectError(
+        sentence,
+        Code.FailedPrecondition,
+        new Headers({ "x-forge-error-reason": "worktree_subagent_running", "x-reliant-sub-agent-chat-id": "chat-parent" }),
+      ),
+    );
+    const navigateToChat = vi.fn();
+    useChatNavigationStore.setState({ navigateToChat });
+
+    await action("wt-feature");
+
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const [message, options] = vi.mocked(toast.error).mock.calls[0];
+    expect(message).toBe(sentence);
+    expect(options?.action?.label).toBe("Open chat");
+    options?.action?.onClick();
+    expect(navigateToChat).toHaveBeenCalledWith("chat-parent");
+    expect(getCachedWorktree("wt-feature")?.deleted_at).toBeFalsy();
+    expect(useWorktreeStore.getState().currentWorktreeId).toBe("wt-feature");
+  });
+
   it("deleteWorktree on a live workspace archives it, with the same switch to a fresh main chat", async () => {
     serve([mainRow, featureRow]);
     seedWorktreeList(projectId, [mainRow, featureRow]);
