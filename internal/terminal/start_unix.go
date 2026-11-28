@@ -12,6 +12,7 @@ import (
 	"github.com/aymanbagabas/go-pty"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 // startShell starts session's shell on its PTY. A credentials-none shell is
@@ -46,6 +47,12 @@ func startShell(session *Session, shell string, args []string, dir string, env [
 		return fmt.Errorf("credentials-none terminal not started: %s", refusal)
 	}
 	err := cmd.Start()
+	if err == nil {
+		// The init is undumpable: enter what it holds in the daemon's
+		// ledger, or it holds every worktree reclaim on the machine for as
+		// long as the terminal is open (internal/procledger).
+		session.forgetInit = proctree.AccountInit(cmd)
+	}
 	// The sandbox's descriptors are the started process's now, or nobody's.
 	credsandbox.Release(cmd)
 	if err != nil {
