@@ -323,6 +323,14 @@ func startsNewProposition(ctx []tok, from, to int) bool {
 	return false
 }
 
+// negates excludes the affirmative construction "not only" from negators.
+func negates(s string, ctx []tok, i int) bool {
+	if ctx[i].s == "not" && i+1 < len(ctx) && ctx[i+1].s == "only" && strings.TrimSpace(s[ctx[i].end:ctx[i+1].start]) == "" {
+		return false
+	}
+	return negators[ctx[i].s]
+}
+
 // negationScope decides one mention's polarity from the negators in its own
 // proposition, never from the whole clause or sentence. Going back from the
 // mention, a negator counts only inside the proposition: the scan stops at a
@@ -352,7 +360,7 @@ back:
 		switch t := ctx[i].s; {
 		case contrastWords[t]:
 			break back
-		case negators[t]:
+		case negates(s, ctx, i):
 			return !crossed, crossed
 		case coordWords[t]:
 			if startsNewProposition(ctx, i+1, lo) {
@@ -370,7 +378,7 @@ back:
 		if contrastWords[t] || coordWords[t] {
 			break
 		}
-		if negators[t] {
+		if negates(s, ctx, i) {
 			return false, true
 		}
 	}

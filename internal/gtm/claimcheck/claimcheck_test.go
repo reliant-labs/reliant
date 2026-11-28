@@ -533,6 +533,9 @@ func TestCheckNegationScopeIsPerProposition(t *testing.T) {
 		{"plain negated contraction", "Acme Cloud isn't open source.", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
 		{"plain affirmative", "Acme Cloud is open source.", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
 		{"plain affirmative against negated claim", "Acme Cloud is open source.", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"not only is affirmative", "Acme Cloud is not only open source but also proprietary", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"not only matches affirmative claim", "Acme Cloud is not only open source", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
+		{"not only claim does not cover negation", "Acme Cloud is not open source", []claimcheck.Claim{claim("affirmative", "Acme Cloud is not only open source", claimcheck.StatusVerified)}, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"plain negated against affirmative claim", "Acme Cloud is not open source.", pos, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"negation scope across and or is ambiguous", "Acme Cloud is not free and open source", []claimcheck.Claim{claim("p", "Acme Cloud is not free and open source", claimcheck.StatusVerified)}, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
 	} {
