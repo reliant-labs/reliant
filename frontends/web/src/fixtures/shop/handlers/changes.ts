@@ -56,7 +56,7 @@ const notFound = () => new ConnectError("change not found", Code.NotFound);
 export function changesHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE): MockHandlers {
   // One model per transport: its answers are fixed by the pack clock, which never moves.
   let model: ReturnType<typeof shopChangesAnswers> | null = null;
-  const answers = () => (model ??= shopChangesAnswers(now(), scope.org ?? DEMO_ORG));
+  const answers = () => (model ??= shopChangesAnswers(now(), scope.org ?? DEMO_ORG, scope.app));
   const handlers: MockHandlers = {
     [CHANGES_RPCS.listChanges]: (req: ListChangesRequest) => create(ListChangesResponseSchema, { changes: answers().listChanges(req.environmentId || undefined) }),
     [CHANGES_RPCS.getChange]: (req: GetChangeRequest) => {

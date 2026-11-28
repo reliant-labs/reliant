@@ -76,6 +76,11 @@ export const testKeys = {
     ["tests", orgId ?? "", { portfolio: projects === "all" ? "all" : [...new Set(projects)].sort() }] as const,
 };
 
+/** Each project once, sorted: a key and a request in any order of selection are one, and a page token stays valid. */
+function sortedProjects(projects: readonly string[]): string[] {
+  return [...new Set(projects)].sort();
+}
+
 const READ = {
   retry: testsRetry,
   retryDelay: testsRetryDelay,
@@ -306,4 +311,64 @@ export function useTestPortfolio(projects: readonly string[] | "all" | null) {
     )
   );
   return { ...query, capped };
+}
+
+/** ListTestRuns and ListFlakyTests name at most this many projects in one merged list. */
+export const LIST_MAX_PROJECTS = 50;
+
+/**
+ * Several projects' list reads, as the aggregate Runs and Flaky pages make
+ * them: the projects each once, sorted (a page token is valid only for the
+ * same projects in the same order). More than one read takes is `tooMany`,
+ * and nothing is fetched: a merged list is never stitched together from
+ * several answers in the browser, so the page asks the reader to narrow.
+ */
+function acrossProjects(projects: readonly string[] | null): { sent: string[]; tooMany: boolean } {
+  const named = projects === null ? [] : sortedProjects(projects);
+  return named.length > LIST_MAX_PROJECTS ? { sent: [], tooMany: true } : { sent: named, tooMany: false };
+}
+
+/**
+ * Several projects' runs merged into one list, newest first across them, paged
+ * by the server's token (ListTestRuns.projects, control-plane#4013). Its key
+ * is the generated one, the request with the projects sorted. A server from
+ * before it refuses the request (InvalidArgument on the empty project): the
+ * page reads that as "not available here". `null`: nothing is fetched.
+ */
+export function useTestRunsAcross(projects: readonly string[] | null) {
+  const org = useOrgScope();
+  const { sent, tooMany } = acrossProjects(projects);
+  const query = useInfiniteQuery(
+    inOrg(
+      testsServiceQueries.listTestRunsInfinite(firstPage(runsRequest({ orgId: org.orgId, project: "", projects: sent, filters: {}, pageSize: TESTS_PAGE_SIZE })), {
+        enabled: sent.length > 0 && orgQueryEnabled(org),
+        ...LIVE,
+        select: runPages,
+      }),
+      org
+    )
+  );
+  return { ...query, tooMany };
+}
+
+/**
+ * Several projects' flaky tests merged into one list, by flake rate across
+ * them (ListFlakyTests.projects). Authorized across the whole org: a caller
+ * bound to some environments is refused (PermissionDenied). `null`: nothing
+ * is fetched.
+ */
+export function useFlakyTestsAcross(projects: readonly string[] | null) {
+  const org = useOrgScope();
+  const { sent, tooMany } = acrossProjects(projects);
+  const query = useInfiniteQuery(
+    inOrg(
+      testsServiceQueries.listFlakyTestsInfinite(firstPage(flakyRequest({ orgId: org.orgId, project: "", projects: sent, filters: {}, pageSize: TESTS_PAGE_SIZE })), {
+        enabled: sent.length > 0 && orgQueryEnabled(org),
+        ...LIVE,
+        select: flakePages,
+      }),
+      org
+    )
+  );
+  return { ...query, tooMany };
 }

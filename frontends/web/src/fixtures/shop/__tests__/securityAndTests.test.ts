@@ -373,6 +373,19 @@ describe("the demo's Tests answers across several projects", () => {
     expect(portfolio.projects).toEqual([]);
     expect(portfolio.totals.projectsWithRuns).toBe(0);
   });
+
+  it("answers the merged runs and flaky lists (projects) with shop's, each row naming its project, and nothing for a set without shop", async () => {
+    const alone = await api().listTestRuns({ ...req, filters: {} });
+    const runs = await api().listTestRuns({ orgId: null, project: "", projects: ["shop", "docs"], filters: {} });
+    expect(runs.runs.map((run) => run.runId)).toEqual(alone.runs.map((run) => run.runId));
+    expect(new Set(runs.runs.map((run) => run.project))).toEqual(new Set(["shop"]));
+    expect(runs.totalCount).toBe(alone.totalCount);
+    const flaky = await api().listFlakyTests({ orgId: null, project: "", projects: ["docs", "shop"], filters: {} });
+    expect(flaky.tests.length).toBeGreaterThan(0);
+    expect(new Set(flaky.tests.map((flake) => flake.project))).toEqual(new Set(["shop"]));
+    const none = await api().listTestRuns({ orgId: null, project: "", projects: ["docs", "mobile-api"], filters: {} });
+    expect(none.runs).toEqual([]);
+  });
 });
 
 describe("the demo's coverage source", () => {
