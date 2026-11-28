@@ -36,7 +36,7 @@ describe("the public demo's add-machine sheet", () => {
     // The modal's header dismiss and footer Close are both dismissal only.
     const buttons = within(dialog).getAllByRole("button");
     expect(buttons.length).toBeGreaterThan(0);
-    for (const button of buttons) expect(button.textContent?.trim() || button.getAttribute("aria-label")).toMatch(/^close$/i);
+    for (const button of buttons) expect(button.textContent?.trim() || button.getAttribute("aria-label")).toMatch(/^close( dialog)?$/i);
     expect(within(dialog).queryByRole("link")).toBeNull();
     expect(within(dialog).queryByRole("textbox")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();

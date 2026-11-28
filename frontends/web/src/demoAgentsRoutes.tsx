@@ -27,7 +27,6 @@
 
 import { createRoute, type AnyRoute } from '@tanstack/react-router'
 
-import { ShellPageHeader } from './components/Layout/shell/shellFrame'
 import { lazyRoute } from './lib/lazyRoute'
 import { chatViewSearchSchema, newChatSearchSchema, settingsSearchSchema } from './routeSchemas'
 import { createSandboxesAliasRoute } from './sandboxesAliasRoute'
@@ -42,21 +41,7 @@ const WorkflowDetailPage = lazyRoute(() => import('./components/workflows/detail
 const RunsPage = lazyRoute(() => import('./components/runs/RunsPage'), 'RunsPage')
 const RunDetailPage = lazyRoute(() => import('./components/runs/RunDetailPage'), 'RunDetailPage')
 const AutomationRedirectPage = lazyRoute(() => import('./components/workflows/AutomationRedirectPage'), 'AutomationRedirectPage')
-const MachinesSection = lazyRoute(() => import('./components/Settings/cloud/machines'), 'MachinesSection')
-
-/** Agent sandboxes in the frame Settings draws its sections in (SettingsContent.tsx SettingsLayout). */
-function SandboxesPage() {
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      <ShellPageHeader>{null}</ShellPageHeader>
-      <div className="overflow-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <div className="mx-auto w-full max-w-4xl" data-testid="demo-sandboxes">
-          <MachinesSection />
-        </div>
-      </div>
-    </div>
-  )
-}
+const SandboxesPage = lazyRoute(() => import('./demoSandboxesPage'), 'SandboxesPage')
 
 export function createDemoAgentsRoutes<TParent extends AnyRoute>(getParentRoute: () => TParent) {
   const projectRoute = createRoute({ getParentRoute, path: 'project/$projectId', component: App })

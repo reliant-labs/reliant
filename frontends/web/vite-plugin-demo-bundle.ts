@@ -58,6 +58,7 @@ export const DEMO_FORBIDDEN: readonly DemoForbiddenRule[] = [
   // Sign-in and sessions. Never weakened: the session port (lib/session) is
   // how shared code asks who is signed in without importing any of these.
   { match: "node_modules/@supabase/", why: "Supabase sign-in" },
+  { match: "node_modules/@stripe/", why: "Stripe checkout (billing)" },
   {
     match: "src/lib/auth/",
     why: "Reliant auth",
