@@ -72,7 +72,7 @@ nodes:
 		require.NoError(t, store.InsertWorkflowDraft(ctx, repo.ORM(), &core.WorkflowDraft{
 			ID: uuid.NewString(), UserID: tenant.user, Name: "tenant-proof", Slug: "tenant-proof",
 			Definition: tenant.content + "# account copy for " + tenant.user + "\n",
-			Status: db.WorkflowDraftStatusComplete, CreatedAt: at, UpdatedAt: at,
+			Status:     db.WorkflowDraftStatusComplete, CreatedAt: at, UpdatedAt: at,
 		}))
 	}
 	for i, kind := range []core.TriggerEventKind{core.TriggerEventKindCLIRun, core.TriggerEventKindManualRun} {
