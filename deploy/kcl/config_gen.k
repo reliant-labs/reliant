@@ -699,7 +699,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=2e50cde65c0939d97cbccb44dba865abf40f8af50714bf213414de6e07ebcf69
+# forge:hash=9b73446417fc25262acfce517c5d46b4d8e21aeb93225281cc345d97eb22ea9e
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -733,7 +733,7 @@ schema DaemonConfig:
     worktree_dir: str = ""
     # DevTools URL of an already-running browser for the chrome-devtools MCP
     chrome_browser_url: str = ""
-    # Disk use (percent, or off) past which the daemon reclaims space (default 80)
+    # Disk use (percent, or off) past which the daemon reclaims space (default 75)
     disk_reclaim_at: str = ""
     # Disk use (percent, or off) past which the daemon refuses heavy commands (default 95)
     disk_refuse_at: str = ""
