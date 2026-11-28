@@ -21,6 +21,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { WorktreeService } from "../gen/reliant/v1/worktree_pb";
 import { connectClient } from "../lib/connect";
 import { retryAcrossWake } from "../lib/daemon-retry";
+import { errorSubAgentChatId, hasErrorReason } from "../lib/errorReasons";
 import { logger } from "../lib/logger";
 import { beginWorkspaceOpen, observeWorkspaceOpen } from "../lib/openChatInWorkspace";
 import { queryClient as appQueryClient } from "../lib/query-client";
@@ -88,6 +89,26 @@ function getErrorMessage(error: unknown, defaultMsg: string): string {
   if (error instanceof ConnectError) return error.message;
   if (error instanceof Error) return error.message;
   return defaultMsg;
+}
+
+/**
+ * An archive refused because a sub-agent is still running in the workspace
+ * (worktree_subagent_running) shows the server's sentence, which names the
+ * sub-agent and the chat to stop it from, for long enough to read, with a
+ * button that opens that chat. Any other failure is the plain error.
+ */
+function toastArchiveFailure(error: unknown, defaultMsg: string) {
+  if (error instanceof ConnectError && hasErrorReason(error, "worktree_subagent_running")) {
+    const chatId = errorSubAgentChatId(error);
+    toast.error(error.rawMessage, {
+      duration: 15000,
+      action: chatId
+        ? { label: "Open chat", onClick: () => useChatNavigationStore.getState().navigateToChat(chatId) }
+        : undefined,
+    });
+    return;
+  }
+  toast.error(getErrorMessage(error, defaultMsg));
 }
 
 function cleanupSuffix(deleteGitBranch?: boolean): string {
@@ -316,7 +337,7 @@ export async function archiveWorktree(
 
     toast.success(`${worktreeName} archived${cleanupSuffix(options?.deleteGitBranch)}`, { duration: 4000 });
   } catch (error) {
-    toast.error(getErrorMessage(error, "Failed to archive workspace"));
+    toastArchiveFailure(error, "Failed to archive workspace");
   } finally {
     useWorktreeStore.getState().setDeletingId(null);
   }
@@ -390,7 +411,7 @@ export async function deleteWorktree(
       await leaveForMain(currentProject, id, !isPermanentDelete, qc);
     }
   } catch (error) {
-    toast.error(getErrorMessage(error, "Failed to delete workspace"));
+    toastArchiveFailure(error, "Failed to delete workspace");
   } finally {
     useWorktreeStore.getState().setDeletingId(null);
   }

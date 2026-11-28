@@ -39,6 +39,10 @@ func (s *Service) ArchiveWorktree(
 		return nil, svcerr.FailedPrecondition("worktree is already archived; use delete to permanently remove")
 	}
 
+	if err := s.refuseWhileSubAgentRuns(ctx, worktree.ID); err != nil {
+		return nil, err
+	}
+
 	project, err := s.getProject(ctx, worktree.ProjectID)
 	if err != nil {
 		logging.WarnContext(ctx, "Failed to get project for worktree cleanup", "error", err)
