@@ -40,10 +40,14 @@
 #
 # Which golangci-lint: the pinned forge's templates.GolangciLintVersion, read
 # from the forge module's source the way the setup action reads it, or
-# GOLANGCI_LINT_VERSION when set. A golangci-lint on PATH that reports another
-# release fails the script (exit 2) and names the install command: a
-# different release reports different findings (v2.14.0 turned months-old
-# lines red), so a local pass would not predict the queue's.
+# GOLANGCI_LINT_VERSION when set. When PATH holds no golangci-lint at that
+# release, it installs it first (scripts/install-tools.sh: the release tarball,
+# sha256-checked against scripts/tool-versions.env, or a checked copy from the
+# shared tool cache, linked into .tools/bin and put first on PATH). If that
+# fails, a golangci-lint that reports another release fails the script (exit 2)
+# and names the install command: a different release reports different
+# findings (v2.14.0 turned months-old lines red), so a local pass would not
+# predict the queue's.
 #
 # golangci-lint's machine-wide lock: without a flag, a second golangci-lint
 # anywhere on the machine (another agent's forge lint, an editor) makes it
@@ -111,16 +115,22 @@ echo "golangci-changed: ${#pkgs[@]} changed package(s) since ${base}:"
 printf '  %s\n' "${pkgs[@]}"
 [ "$plan" -eq 0 ] || exit 0
 
-pin="${GOLANGCI_LINT_VERSION:-}"
-if [ -z "$pin" ]; then
-  # As the setup action's "Read the golangci-lint pin" step reads it.
-  fdir="$(go mod download -json github.com/reliant-labs/forge | jq -r .Dir)" ||
-    { echo "golangci-changed: cannot locate the pinned forge module to read its golangci-lint pin" >&2; exit 2; }
-  pin="$(sed -n 's/^const GolangciLintVersion = "v\([0-9][0-9.]*\)"$/\1/p' "${fdir}/internal/templates/toolversions.go" 2>/dev/null)"
-  [ -n "$pin" ] || { echo "golangci-changed: no GolangciLintVersion in ${fdir}/internal/templates/toolversions.go (the pinned forge moved it?)" >&2; exit 2; }
-fi
+# As the setup action's "Read the golangci-lint pin" step reads it
+# (scripts/install-tools.sh --pin: GOLANGCI_LINT_VERSION, else the forge module's).
+pin="$(scripts/install-tools.sh --pin golangci-lint)" || exit 2
 pin="${pin#v}"
-install="go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v${pin}"
+install="task tools (scripts/install-tools.sh, into .tools/bin)"
+# The pinned release in .tools/bin (task tools), first on PATH. It is (re)installed,
+# checked against scripts/tool-versions.env's sha256s first, when this checkout
+# already links one (so nothing unchecked runs from there) or when PATH holds no
+# golangci-lint at the pin (pr-fix's runners, a fresh machine). One at the pin
+# on PATH (CI's setup action) is used as it is, with no download.
+at_pin() { case "$(golangci-lint version 2>&1)" in *"has version ${pin} "*|*"has version v${pin} "*|*"has version ${pin}") return 0 ;; esac; return 1; }
+if [ -e .tools/bin/golangci-lint ] || [ -L .tools/bin/golangci-lint ] || ! { command -v golangci-lint >/dev/null && at_pin; }; then
+  GOLANGCI_LINT_VERSION="v${pin}" scripts/install-tools.sh golangci-lint >&2 ||
+    echo "golangci-changed: could not install the pinned golangci-lint v${pin} (above)" >&2
+fi
+PATH="$(pwd)/.tools/bin:${PATH}"
 command -v golangci-lint >/dev/null || { echo "golangci-changed: golangci-lint is not on PATH; install the pinned v${pin}: ${install} (CI: the setup action's golangci input)" >&2; exit 2; }
 ver="$(golangci-lint version 2>&1)" || true
 echo "$ver"
