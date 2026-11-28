@@ -32,7 +32,7 @@ import type {
   VulnerabilityDetail,
 } from "@/services/controlPlane/vulnerabilities/types";
 
-import { byServerOrder, countsOf, passes } from "./vulnDataset";
+import { byServerOrder, countsOf, emptyPortfolioRow, passes, portfolioOfRows, portfolioRowOf } from "./vulnDataset";
 
 /**
  * A fixed "now", so relative times do not move: the visual harness's and the
@@ -472,6 +472,19 @@ export function fixtureVulnerabilityApi(scenario: VulnScenario = "findings"): Vu
         nextPageToken: findings.length > size ? String(size) : "",
         database: data.database,
       };
+    },
+    getVulnerabilityPortfolio: async (req) => {
+      calls.push({ method: "getVulnerabilityPortfolio", req });
+      await fail();
+      // The fixture is one project's: any other project reads as one with nothing promoted (never NotFound).
+      const shop = portfolioRowOf(
+        FIXTURE_PROJECT,
+        (["prod", "staging"] as const)
+          .map((key) => ({ name: FIXTURE_ENVS[key].name, findings: envFindings(data, FIXTURE_ENVS[key].id), summary: envSummary(data, key) }))
+          .filter((env) => env.summary.releaseId !== "")
+      );
+      const projects = req.projects.length ? req.projects : [FIXTURE_PROJECT];
+      return portfolioOfRows(projects.map((project) => (project === FIXTURE_PROJECT ? shop : emptyPortfolioRow(project))), data.database);
     },
   };
 }

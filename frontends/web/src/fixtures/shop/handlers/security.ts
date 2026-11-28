@@ -24,11 +24,13 @@ import {
   GetReleaseVulnerabilitiesResponseSchema,
   GetVulnerabilityResponseSchema,
   GetVulnerabilitySummaryResponseSchema,
+  GetVulnerabilityPortfolioResponseSchema,
   ListVulnerabilitiesResponseSchema,
   VulnerabilityService,
   type GetReleaseVulnerabilitiesRequest,
   type GetVulnerabilityRequest,
   type GetVulnerabilitySummaryRequest,
+  type GetVulnerabilityPortfolioRequest,
   type ListVulnerabilitiesRequest,
 } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
 import type {
@@ -43,8 +45,11 @@ import type {
   VulnDatabase,
   VulnExemption,
   VulnPackage,
+  VulnPortfolioProject,
 } from "@/services/controlPlane/vulnerabilities/types";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
+
+import { emptyPortfolioRow, portfolioOfRows } from "@/components/Forge/Security/vulnDataset";
 
 import { shopVulnEngine } from "../model/security";
 import { demoNow } from "../shopStory";
@@ -59,6 +64,7 @@ export const SECURITY_RPCS = {
   listVulnerabilities: rpc("ListVulnerabilities"),
   getVulnerability: rpc("GetVulnerability"),
   getReleaseVulnerabilities: rpc("GetReleaseVulnerabilities"),
+  getVulnerabilityPortfolio: rpc("GetVulnerabilityPortfolio"),
 } as const;
 
 // ── Wire → the client's plain requests ──────────────────────────────────────
@@ -133,6 +139,16 @@ const finding = (f: Finding) => ({
   firstSeenAt: ts(f.firstSeenMs),
   exemption: f.exemption ? exemption(f.exemption) : undefined,
   blocking: f.blocking,
+});
+
+const portfolioCounts = (row: Pick<VulnPortfolioProject, "counts" | "inProdCounts" | "kev" | "fixable" | "blocking" | "exempt" | "coverage">) => ({
+  counts: counts(row.counts),
+  inProdCounts: counts(row.inProdCounts),
+  kevCount: row.kev,
+  fixableCount: row.fixable,
+  blockingCount: row.blocking,
+  exemptCount: row.exempt,
+  coverage: coverage(row.coverage),
 });
 
 /**
@@ -247,6 +263,38 @@ export function securityHandlers(now: () => number = demoNow, scope: PackScope =
         exemptCount: res.exempt,
         findings: res.findings.map(finding),
         nextPageToken: res.nextPageToken,
+        database: database(res.database),
+      });
+    },
+    // Several projects at once: shop's row from its dataset, any other project one with nothing promoted (never NotFound).
+    [SECURITY_RPCS.getVulnerabilityPortfolio]: (req: GetVulnerabilityPortfolioRequest) => {
+      const projects = req.projects.length ? req.projects : [scope.app];
+      const res = portfolioOfRows(
+        projects.map((project) => (project === scope.app ? answers().portfolioRow(project) : emptyPortfolioRow(project))),
+        answers().getVulnerabilitySummary({ project: scope.app, orgId: null }).database
+      );
+      return create(GetVulnerabilityPortfolioResponseSchema, {
+        projects: res.projects.map((row) => ({
+          project: row.project,
+          hasData: row.hasData,
+          narrowed: row.narrowed,
+          ...portfolioCounts(row),
+          scanState: SCAN_STATE[row.scanState],
+          lastScannedAt: ts(row.lastScannedMs),
+          failingSince: ts(row.failingSinceMs),
+          environmentsCounted: row.environmentsCounted,
+          prodEnvironmentsCounted: row.prodEnvironmentsCounted,
+        })),
+        totals: {
+          projects: res.totals.projects,
+          projectsWithData: res.totals.projectsWithData,
+          projectsNarrowed: res.totals.projectsNarrowed,
+          ...portfolioCounts(res.totals),
+          scanState: SCAN_STATE[res.totals.scanState],
+          environmentsCounted: res.totals.environmentsCounted,
+          prodEnvironmentsCounted: res.totals.prodEnvironmentsCounted,
+        },
+        truncated: res.truncated,
         database: database(res.database),
       });
     },

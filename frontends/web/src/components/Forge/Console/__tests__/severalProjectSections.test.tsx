@@ -173,9 +173,11 @@ describe("severalModeOf", () => {
     expect(severalModeOf({ kind: "services" })).toBe("self");
     expect(severalModeOf({ kind: "obs-view", view: "logs" })).toBe("self");
     expect(severalModeOf({ kind: "obs-overview" })).toBe("self");
-    expect(severalModeOf({ kind: "releases" })).toBe("sections");
+    // Releases and Environments have aggregate pages of their own (aggregate/registry.ts).
+    expect(severalModeOf({ kind: "releases" })).toBe("aggregate");
     expect(severalModeOf({ kind: "secrets" })).toBe("sections");
-    expect(severalModeOf({ kind: "environments" })).toBe("sections");
+    expect(severalModeOf({ kind: "environments" })).toBe("aggregate");
+    expect(severalModeOf({ kind: "domains" })).toBe("sections");
     expect(severalModeOf({ kind: "release", version: "v1" })).toBe("one");
     expect(severalModeOf({ kind: "workload", env: "prod", name: "api" })).toBe("one");
   });

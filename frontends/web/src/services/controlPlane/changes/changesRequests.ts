@@ -37,6 +37,8 @@ export interface ListChangesInput {
   environmentId?: string;
   /** The forge project (forge.yaml name). */
   project?: string;
+  /** Several forge projects, one list across them (control-plane#4015); not with `project`, at most 50, sent sorted. */
+  projects?: readonly string[];
 }
 
 export interface CreateChangeInput {
@@ -79,6 +81,7 @@ export function listChangesRequest(input: ListChangesInput): ListChangesInit {
     pageSize: CHANGES_PAGE_SIZE,
     ...(input.environmentId ? { environmentId: input.environmentId } : {}),
     ...(input.project ? { project: input.project } : {}),
+    ...(input.projects && input.projects.length > 0 ? { projects: [...new Set(input.projects)].sort() } : {}),
   };
 }
 

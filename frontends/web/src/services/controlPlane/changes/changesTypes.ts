@@ -123,6 +123,8 @@ export interface Change {
   declaration: ChangeDeclaration | null;
   /** The environment needs a person's approval to launch or ramp up (a protected env, prod). */
   approvalRequired: boolean;
+  /** The forge project of the change's environment; "" for a project-less one, and from servers before control-plane#4015. */
+  project: string;
 }
 
 /** One entry of a change's audit trail. */
