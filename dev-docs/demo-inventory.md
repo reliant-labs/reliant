@@ -298,14 +298,14 @@ nudged. The rule is what held the line: every Agents page is a lazy chunk
 baseline, and the chat client moves only the *total* ceiling. The table below is the
 budget file's new baseline.
 
-This branch (on main 9098331dd2), 2026-11-27, `task demo:bundle-size -- --report-only --before <main's --json-out>`:
+This branch (on main d41035b63d), 2026-11-28, `task demo:bundle-size -- --report-only --before <main's --json-out>`:
 
 | Demo bundle | Initial raw | Initial gzip | Initial brotli | Total JS+CSS raw | Total gzip |
 |---|---|---|---|---|---|
-| before (main 9098331dd2) | 1,783.8 KiB (32 files) | **486.1 KiB** | 416.6 KiB | 20,154.3 KiB (290 files) | **5,105.2 KiB** |
-| after | 1,850.8 KiB (81 files) | **519.8 KiB** | 449.5 KiB | 23,044.9 KiB (445 files) | **5,987.1 KiB** |
-| change | +66.9 KiB | +33.7 KiB | +32.9 KiB | +2,890.6 KiB | +881.9 KiB |
-| new budget | | ≤ 550 KiB | | | ≤ 6,050 KiB |
+| before (main d41035b63d) | 1,794.9 KiB (30 files) | **492.2 KiB** | 419.9 KiB | 20,315.7 KiB (300 files) | **5,162.4 KiB** |
+| after | 1,860.5 KiB (77 files) | **524.2 KiB** | 452.1 KiB | 23,240.3 KiB (451 files) | **6,051.8 KiB** |
+| change | +65.6 KiB | +32.1 KiB | +32.2 KiB | +2,924.5 KiB | +889.4 KiB |
+| new budget | | ≤ 560 KiB | | | ≤ 6,110 KiB |
 
 The initial load grew 7%, not 0: the Agents route definitions
 (`demoAgentsRoutes.tsx`, `workflowsAreaRoutes.tsx`, `sandboxesAliasRoute.tsx`) and
