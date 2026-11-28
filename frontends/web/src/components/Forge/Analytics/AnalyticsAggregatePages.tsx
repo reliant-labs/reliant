@@ -47,7 +47,7 @@ import { AggregatePage, ProjectBreakdown, type AggregateTotal, type BreakdownCol
 import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import { ANALYTICS_TAB_LABELS, ANALYTICS_TABS, consolePageOf, consolePath, type AnalyticsTab, type ConsolePage } from "../Console/paths";
-import { healthEnvOf, useOverviewRedScope } from "../Console/ProjectsOverview";
+import { healthEnvOf, useOverviewRedScope, useOverviewRedScopeState } from "../Console/ProjectsOverview";
 import type { SeveralApp } from "../Console/severalProjects";
 import { builtinPageRef } from "../Observability/Dashboards/dashboardModel";
 import { PanelBody } from "../Observability/Dashboards/PanelBody";
@@ -139,6 +139,22 @@ function NothingDeployed() {
     <p className="rounded-xl border border-dashed border-border px-4 py-5 text-ui text-ink-muted" data-testid="analytics-aggregate-undeployed">
       None of these projects is deployed yet, so there is no telemetry to read across them.
     </p>
+  );
+}
+
+function ScopeUnavailable({ status }: { status: "loading" | "empty" | "limit" | "ready" }) {
+  if (status === "empty") return <NothingDeployed />;
+  if (status === "limit") {
+    return (
+      <Note testId="analytics-aggregate-scope-limit">
+        A telemetry read supports at most 50 deployed projects and 50 environments. Narrow the project selection to read telemetry across them.
+      </Note>
+    );
+  }
+  return (
+    <div aria-busy="true" aria-label="Loading" data-testid="analytics-aggregate-scope-loading">
+      <SkeletonLoader variant="table-row" count={4} />
+    </div>
   );
 }
 
@@ -247,13 +263,14 @@ function DashboardBody({ dashKey, apps, mode, page }: { dashKey: string; apps: r
   const specProject = deployedProjects(apps)[0] ?? apps[0]?.app;
   const dashRef = useMemo(() => (specProject ? builtinPageRef(dashKey, specProject) : null), [dashKey, specProject]);
   const doc = useDashboard(org.orgId ?? null, dashRef);
-  const scope = useOverviewRedScope(apps, mode);
+  const { scope, status } = useOverviewRedScopeState(apps, mode);
   const spec = doc.data?.spec;
   const split = useMemo(() => (spec ? splitDashboard(spec) : null), [spec]);
   const range = rangeOfSpec(spec?.defaultRange);
   const figures = useMemo<FigureContextValue>(() => ({ panels: split?.headline.slice(0, BREAKDOWN_FIGURES) ?? [], range, dashboardId: dashKey }), [split, range, dashKey]);
   const columns = useMemo<BreakdownColumn[]>(() => figures.panels.map((panel) => ({ header: panel.title, align: "end" })), [figures.panels]);
 
+  if (!scope) return <ScopeUnavailable status={status} />;
   if (doc.error && !doc.data) return <ObsError error={doc.error} subject="this dashboard" onRetry={() => void doc.refetch()} />;
   if (!spec || !split) {
     return (
@@ -262,7 +279,6 @@ function DashboardBody({ dashKey, apps, mode, page }: { dashKey: string; apps: r
       </div>
     );
   }
-  if (!scope) return <NothingDeployed />;
   return (
     <>
       <p className="text-meta text-ink-muted" data-testid="analytics-aggregate-window">
@@ -337,10 +353,10 @@ const TD = "h-11 px-3 text-ui tabular-nums whitespace-nowrap";
 
 /** The product events over every project in scope (one read), then each project's. */
 function EventsBody({ apps, mode, page }: { apps: readonly SeveralApp[]; mode: "many" | "all"; page: ConsolePage }) {
-  const scope = useOverviewRedScope(apps, mode);
+  const { scope, status } = useOverviewRedScopeState(apps, mode);
   const events = usePanelQuery(scope, EVENTS_RANGE, EVENTS_PANEL, []);
   const rows = useMemo(() => eventRows(events.data), [events.data]);
-  if (!scope) return <NothingDeployed />;
+  if (!scope) return <ScopeUnavailable status={status} />;
   return (
     <>
       <section className="space-y-3" data-testid="events-aggregate-list">
@@ -438,7 +454,7 @@ const SPEED_PAGE: ConsolePage = { kind: "site-insights", view: "speed" };
 /** The aggregate Site insights page: speed over every project in scope, then each project's. */
 export function SiteInsightsAggregatePage({ page, apps, mode }: AggregatePageProps) {
   const range = SITE_SPEED_DEFAULT_RANGE;
-  const scope = useOverviewRedScope(apps, mode);
+  const { scope, status } = useOverviewRedScopeState(apps, mode);
   const projects = useMemo(() => scope?.projectIds ?? deployedProjects(apps), [scope, apps]);
   const panel = useMemo(() => speedPanel("summary", DEFAULT_DEVICE, DEFAULT_PERCENTILE, range, projects), [range, projects]);
   const summary = usePanelQuery(scope, range, panel, []);
@@ -467,7 +483,7 @@ export function SiteInsightsAggregatePage({ page, apps, mode }: AggregatePagePro
     >
       {audits && <Note testId="site-insights-aggregate-audits">SEO and accessibility are audits of one site: across several projects, this page shows their speed.</Note>}
       {!scope ? (
-        <NothingDeployed />
+        <ScopeUnavailable status={status} />
       ) : summary.error && !summary.data ? (
         <ObsError error={summary.error} subject="these projects' web vitals" onRetry={() => void summary.refetch()} />
       ) : null}

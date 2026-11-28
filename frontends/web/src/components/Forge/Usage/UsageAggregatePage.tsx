@@ -67,7 +67,7 @@ const COLUMNS: readonly BreakdownColumn[] = [
 ];
 
 function accessOfRow(rows: ReadonlyMap<string, ProjectUsage>) {
-  return (project: SeveralApp): ProjectAccess => (rows.get(project.app)?.total ? "ok" : "no-data");
+  return (project: SeveralApp): ProjectAccess => (rows.has(project.app) ? "ok" : "no-data");
 }
 
 /** Whether billing refused the reader: no billing:read in the org, or a credential bound to environments. */
@@ -134,11 +134,11 @@ function UsageCells({ project }: { project: SeveralApp }) {
   return (
     <>
       <span className="text-right font-medium tabular-nums" data-testid={`usage-aggregate-total-${project.app}`}>
-        {amountText(row.total)}
+        {row.total ? amountText(row.total) : "measured, not priced"}
       </span>
       {HOSTED_CATEGORIES.map((category) => (
         <span key={category} className="text-right tabular-nums text-ink-muted">
-          {row.byCategory[category] ? amountText(row.byCategory[category]) : "—"}
+          {row.byCategory[category] ? amountText(row.byCategory[category]) : row.points.some((point) => point.category === category) ? "measured, not priced" : "—"}
         </span>
       ))}
     </>

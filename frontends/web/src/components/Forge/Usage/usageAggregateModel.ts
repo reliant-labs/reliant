@@ -81,7 +81,9 @@ export function periodRequest(orgId: string, period: UsagePeriod, nowMs: number)
 
 export interface ProjectUsage {
   project: string;
-  /** Every hosted category of the project summed; undefined when nothing was measured. */
+  /** Measured usage is retained even when none of it has a price. */
+  points: readonly OrganizationUsagePoint[];
+  /** Every hosted category summed; undefined when no point carries money. */
   total: Amount | undefined;
   byCategory: Partial<Record<HostedCategory, Amount>>;
 }
@@ -92,7 +94,7 @@ function usageOf(project: string, points: readonly OrganizationUsagePoint[]): Pr
     const amount = sumAmounts(points.filter((point) => point.category === category));
     if (amount) byCategory[category] = amount;
   }
-  return { project, total: sumAmounts(points), byCategory };
+  return { project, points, total: sumAmounts(points), byCategory };
 }
 
 /** The selected projects' hosted usage, by project; a project with no point in the period is left out. */
@@ -130,23 +132,17 @@ export function amountText(amount: Amount | undefined): string {
  * sums). Undefined when no selected project has a measured figure.
  */
 export function usageTotals(rows: ReadonlyMap<string, ProjectUsage>): AggregateTotal[] | undefined {
-  const all = [...rows.values()];
-  const sum = (pick: (row: ProjectUsage) => Amount | undefined): Amount | undefined => {
-    const amounts = all.map(pick).filter((amount): amount is Amount => amount !== undefined);
-    if (amounts.length === 0) return undefined;
-    return {
-      nanos: amounts.reduce((total, amount) => total + amount.nanos, 0n),
-      basis: "list_equivalent",
-      unpricedDimensions: [...new Set(amounts.flatMap((amount) => amount.unpricedDimensions))].sort(),
-    };
+  const points = [...rows.values()].flatMap((row) => row.points);
+  if (points.length === 0) return undefined;
+  const text = (selected: readonly OrganizationUsagePoint[]) => {
+    const amount = sumAmounts(selected);
+    return amount ? amountText(amount) : "measured, not priced";
   };
-  const total = sum((row) => row.total);
-  if (!total) return undefined;
   return [
-    { label: "Hosting, these projects", value: amountText(total) },
+    { label: "Hosting, these projects", value: text(points) },
     ...HOSTED_CATEGORIES.flatMap((category) => {
-      const amount = sum((row) => row.byCategory[category]);
-      return amount ? [{ label: categoryLabel(category), value: amountText(amount) }] : [];
+      const selected = points.filter((point) => point.category === category);
+      return selected.length > 0 ? [{ label: categoryLabel(category), value: text(selected) }] : [];
     }),
   ];
 }
