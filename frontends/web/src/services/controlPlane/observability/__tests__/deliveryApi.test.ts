@@ -22,6 +22,8 @@ import {
   getReleaseHealth,
   listReleases,
   mapReleaseHealth,
+  WIRE_FINDING_A11Y_REGRESSED,
+  WIRE_FINDING_SEO_REGRESSED,
 } from "../deliveryApi";
 import { deliveryErrorKind } from "../errors";
 
@@ -220,7 +222,7 @@ describe("GetReleaseHealth", () => {
   it("names the site-audit codes by their wire numbers (10, 11), and a code it does not know as null", () => {
     const finding = (code: number) => ({ code: code as ReleaseFindingCode, service: "shop-web", value: 1, threshold: 1, policy: "warn", message: "m" });
     const h = mapReleaseHealth(
-      create(GetReleaseHealthResponseSchema, { findings: [finding(ReleaseFindingCode.SEO_REGRESSED), finding(ReleaseFindingCode.A11Y_REGRESSED), finding(99), finding(ReleaseFindingCode.ERROR_RATE)] })
+      create(GetReleaseHealthResponseSchema, { findings: [finding(WIRE_FINDING_SEO_REGRESSED), finding(WIRE_FINDING_A11Y_REGRESSED), finding(99), finding(ReleaseFindingCode.ERROR_RATE)] })
     );
     expect(h.findings.map((f) => f.code)).toEqual(["seo_regressed", "a11y_regressed", null, "error_rate"]);
     expect(findingCodeOf(ReleaseFindingCode.UNSPECIFIED)).toBeNull();

@@ -108,9 +108,8 @@ type ObservabilityServiceClient interface {
 	// duration, span and error counts, services touched) plus, on the first
 	// page, a RED summary of the matched traces. Max range 7 days.
 	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
-	// GetTrace returns every span of one trace, for the waterfall, up to 10000
-	// spans and a reply size budget (GetTraceResponse.spans_omitted says what
-	// the budget left out). Max range 7 days (the traces TTL).
+	// GetTrace returns every span of one trace, for the waterfall. Max range 7
+	// days (the traces TTL).
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
 	// ListMetrics returns the metric names the org has, with their type and unit,
 	// so a metric picker has something to offer. Max range 30 days.
@@ -559,9 +558,8 @@ type ObservabilityServiceHandler interface {
 	// duration, span and error counts, services touched) plus, on the first
 	// page, a RED summary of the matched traces. Max range 7 days.
 	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
-	// GetTrace returns every span of one trace, for the waterfall, up to 10000
-	// spans and a reply size budget (GetTraceResponse.spans_omitted says what
-	// the budget left out). Max range 7 days (the traces TTL).
+	// GetTrace returns every span of one trace, for the waterfall. Max range 7
+	// days (the traces TTL).
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
 	// ListMetrics returns the metric names the org has, with their type and unit,
 	// so a metric picker has something to offer. Max range 30 days.

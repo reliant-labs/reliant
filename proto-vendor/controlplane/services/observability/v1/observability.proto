@@ -67,9 +67,8 @@ service ObservabilityService {
     };
   }
 
-  // GetTrace returns every span of one trace, for the waterfall, up to 10000
-  // spans and a reply size budget (GetTraceResponse.spans_omitted says what
-  // the budget left out). Max range 7 days (the traces TTL).
+  // GetTrace returns every span of one trace, for the waterfall. Max range 7
+  // days (the traces TTL).
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -918,9 +917,7 @@ message GetTraceResponse {
   string trace_id = 1;
   // Ordered by start time.
   repeated Span spans = 2;
-  // True when spans of the trace are missing from this reply: the trace has
-  // more spans than the per-trace cap (10000, span_limit_reached), or spans
-  // were left out to keep the reply under the size budget (spans_omitted).
+  // True when the trace has more spans than the per-trace cap (10000).
   bool truncated = 3;
   // Stored spans in other traces that link to this trace. These are causal
   // references, NOT parent-child edges. Restricted to the same authorized org,
@@ -933,16 +930,6 @@ message GetTraceResponse {
   // instance_users, echoed exactly. Unset when the request named none, or
   // when this read could not apply it (controlplane.v1.InstanceScope).
   controlplane.v1.InstanceScope instance_scope = 6;
-  // Spans the server read but left out of this reply so that it stays under
-  // the reply size budget (about 6 MiB of JSON, below the 8 MiB a forge
-  // client reads). The spans kept are, in order: the root spans, error spans,
-  // the slowest spans, then the rest by start time; a kept span brings its
-  // ancestors with it, so the waterfall stays connected. When
-  // span_limit_reached is also set, the trace has more spans still.
-  int32 spans_omitted = 7;
-  // True when the trace has more spans than the per-trace cap (10000); the
-  // spans past the cap were never read, so spans_omitted does not count them.
-  bool span_limit_reached = 8;
 }
 
 message RelatedTrace {
@@ -2530,16 +2517,6 @@ enum ReleaseFindingCode {
   RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS = 8;
   // A frontend's p95 page load grew by more than max_p95_ratio.
   RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD = 9;
-  // A static frontend's site audit of the release is worse for search than
-  // the same env's audit of the previous release: an SEO score (site-wide or
-  // a route's) dropped by more than seo_max_score_drop, or a new
-  // error-severity SEO finding appeared. Warns unless fail_on lists
-  // seo_regressed.
-  RELEASE_FINDING_CODE_SEO_REGRESSED = 10;
-  // Likewise for accessibility: the score dropped by more than
-  // a11y_max_score_drop, or a new critical axe violation appeared. Warns
-  // unless fail_on lists a11y_regressed.
-  RELEASE_FINDING_CODE_A11Y_REGRESSED = 11;
 }
 
 message ReleaseFinding {
