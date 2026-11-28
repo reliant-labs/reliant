@@ -24,7 +24,7 @@ v=9.9.9 key=golangci-lint@v9.9.9-$plat
 # The fake release: a tarball holding a golangci-lint that reports v9.9.9, and
 # a tampered one whose binary differs.
 mkdir -p "$tmp/rel/golangci-lint-$v-$plat" "$tmp/srv" "$tmp/bad/golangci-lint-$v-$plat"
-printf '#!/bin/sh\necho "golangci-lint has version %s built with fake"\n' "$v" >"$tmp/rel/golangci-lint-$v-$plat/golangci-lint"
+printf '#!/bin/sh\n[ -z "${TOOL_EXEC_LOG:-}" ] || echo "$*" >>"$TOOL_EXEC_LOG"\necho "golangci-lint has version %s built with fake"\n' "$v" >"$tmp/rel/golangci-lint-$v-$plat/golangci-lint"
 chmod +x "$tmp/rel/golangci-lint-$v-$plat/golangci-lint"
 tar -czf "$tmp/srv/golangci-lint-$v-$plat.tar.gz" -C "$tmp/rel" "golangci-lint-$v-$plat"
 printf '#!/bin/sh\necho evil\n' >"$tmp/bad/golangci-lint-$v-$plat/golangci-lint"
@@ -143,5 +143,98 @@ run RELIANT_TOOLS_CACHE_PRIVATE="$c/private" >"$c/out" 2>&1 || { cat "$c/out"; f
 
 # 10. --pin prints the pin.
 [ "$(GOLANGCI_LINT_VERSION=2.1.0 "$script" --pin golangci-lint)" = v2.1.0 ] || fail "--pin does not print v2.1.0"
+
+# 11. Exercise the merge gate's actual tools bootstrap, then its golangci
+# caller, with fake discovery commands and the real installer. No Go, git
+# repository, network or lint process is needed.
+caller_scripts=$(dirname "$script")
+fresh caller
+mkdir -p "$c/co/scripts" "$c/co/internal/example" "$c/bin" "$c/logs"
+cp "$script" "$caller_scripts/golangci-changed.sh" "$caller_scripts/lint-scope.sh" "$c/co/scripts/"
+# Run the exact bootstrap block from merge-gate.sh, not a duplicate of it.
+sed -n '/^rows=() notes=() fail=0$/,/^# The pinned forge of the checkout it runs in:/p' \
+  "$caller_scripts/merge-gate.sh" >"$c/bootstrap"
+grep -q 'scripts/install-tools.sh' "$c/bootstrap" || fail "missing merge-gate tools bootstrap"
+cat >"$c/bin/git" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  rev-parse) pwd ;;
+  cat-file) exit 0 ;;
+  diff) echo internal/example/example.go ;;
+  ls-files) ;;
+  *) exit 1 ;;
+esac
+EOF
+cat >"$c/bin/go" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = list ] || exit 1
+printf '%s/internal/example\n' "$PWD"
+EOF
+cat >"$c/bin/golangci-lint" <<'EOF'
+#!/usr/bin/env bash
+echo 'golangci-lint has version 0.0.0 built with fake'
+exit 1
+EOF
+chmod +x "$c/bin/git" "$c/bin/go" "$c/bin/golangci-lint"
+cat >"$c/co/internal/example/example.go" <<'EOF'
+package example
+EOF
+caller() {
+  (
+    cd "$c/co"
+    env -u RELIANT_TOOLS_CACHE -u RELIANT_TOOLS_CACHE_PRIVATE -u RELIANT_CREDSANDBOX_VERSION -u WORKSPACE_CACHE_DIR \
+      HOME="$c/home" XDG_CACHE_HOME="$c/xdg" TOOL_CACHE_SYSTEM_ROOTS="$c/sys" TOOLS_DIR="$tools" \
+      TOOL_VERSIONS_FILE="$tmp/sums.env" TOOLS_FETCH="$tmp/fetch" GOLANGCI_LINT_VERSION=v$v \
+      TOOL_EXEC_LOG="$c/exec.log" PATH="$c/bin:$PATH" "$@" bash -euc '
+        skip_golangci=0 L=$1
+        source "$2"
+        bash scripts/golangci-changed.sh --base fixture
+      ' caller "$c/logs" "$c/bootstrap"
+  )
+}
+caller >"$c/out" 2>&1 || { cat "$c/out"; fail "caller did not install the missing tool"; }
+[ "$(fetches)" = 1 ] || fail "caller did not download exactly once"
+grep -q '^run ' "$c/exec.log" || fail "caller did not run the checked tool"
+[ "$(linked)" = "$shared/$key/golangci-lint" ] || fail "caller did not link the checked entry"
+: >"$tmp/fetch.log"
+: >"$c/exec.log"
+caller FETCH_FAIL=1 >"$c/out" 2>&1 || { cat "$c/out"; fail "caller did not reuse the checked tool"; }
+[ "$(fetches)" = 0 ] || fail "caller fetched instead of reusing the tool"
+grep -q '^run ' "$c/exec.log" || fail "caller did not lint with the reused tool"
+
+# Verification can fail before the installer removes an existing executable.
+# It must not even be invoked for its version, through either caller.
+rm -f "$tools/bin/golangci-lint"
+cat >"$tools/bin/golangci-lint" <<'EOF'
+#!/usr/bin/env bash
+echo unchecked >>"$TOOL_EXEC_LOG"
+echo 'golangci-lint has version 9.9.10 built with fake'
+EOF
+chmod +x "$tools/bin/golangci-lint"
+: >"$c/exec.log"
+if caller GOLANGCI_LINT_VERSION=v9.9.10 >"$c/out" 2>&1; then fail "caller passed with unavailable sums"; fi
+[ ! -s "$c/exec.log" ] || fail "caller executed an unchecked local tool"
+grep -q 'could not install the pinned golangci-lint' "$c/out" || { cat "$c/out"; fail "caller failed before verification"; }
+
+# 12. A successful --sums prints all four platforms and cleans its temporary
+# directory even though print_sums returns before the script exits.
+for p in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+  mkdir -p "$tmp/rel/golangci-lint-$v-$p"
+  cp "$tmp/rel/golangci-lint-$v-$plat/golangci-lint" "$tmp/rel/golangci-lint-$v-$p/tool-copy"
+  mv "$tmp/rel/golangci-lint-$v-$p/tool-copy" "$tmp/rel/golangci-lint-$v-$p/golangci-lint"
+  tar -czf "$tmp/srv/golangci-lint-$v-$p.tar.gz" -C "$tmp/rel" "golangci-lint-$v-$p"
+done
+: >"$tmp/srv/golangci-lint-$v-checksums.txt"
+for p in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+  t=golangci-lint-$v-$p.tar.gz
+  printf '%s  %s\n' "$(sha "$tmp/srv/$t")" "$t" >>"$tmp/srv/golangci-lint-$v-checksums.txt"
+done
+mkdir -p "$tmp/sums-tmp"
+TMPDIR="$tmp/sums-tmp" TOOLS_FETCH="$tmp/fetch" "$script" --sums "$v" >"$tmp/sums-out" 2>"$tmp/sums-err" || {
+  cat "$tmp/sums-err"; fail "--sums failed after printing results"
+}
+[ "$(grep -c '^GOLANGCI_LINT_BIN_SHA256_' "$tmp/sums-out")" = 4 ] || fail "--sums omitted binary checksums"
+[ "$(grep -c '^GOLANGCI_LINT_SHA256_' "$tmp/sums-out")" = 4 ] || fail "--sums omitted archive checksums"
+[ -z "$(ls -A "$tmp/sums-tmp")" ] || fail "--sums left downloaded archives behind"
 
 echo "PASS: test-install-tools.sh"

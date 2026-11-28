@@ -224,9 +224,10 @@ install_golangci() {
 # print_sums <version>: the scripts/tool-versions.env lines for a release, each
 # tarball's digest checked against the release's checksums file.
 print_sums() {
-  local v="v${1#v}" t p P want got tmp
+  local v="v${1#v}" t p P want got tmp cleanup
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
+  printf -v cleanup 'rm -rf -- %q' "$tmp"
+  trap "$cleanup" EXIT
   local base="https://github.com/golangci/golangci-lint/releases/download/$v"
   fetch "$base/golangci-lint-${v#v}-checksums.txt" "$tmp/sums" || die "cannot download $base/golangci-lint-${v#v}-checksums.txt"
   echo "GOLANGCI_LINT_SUMS_VERSION=$v"

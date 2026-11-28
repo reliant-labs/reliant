@@ -44,8 +44,8 @@
 # release, it installs it first (scripts/install-tools.sh: the release tarball,
 # sha256-checked against scripts/tool-versions.env, or a checked copy from the
 # shared tool cache, linked into .tools/bin and put first on PATH). If that
-# fails, a golangci-lint that reports another release fails the script (exit 2)
-# and names the install command: a different release reports different
+# fails, the script exits 2 without executing any checkout-local tool.
+# A different release also fails and names the install command: it reports different
 # findings (v2.14.0 turned months-old lines red), so a local pass would not
 # predict the queue's.
 #
@@ -127,8 +127,10 @@ install="task tools (scripts/install-tools.sh, into .tools/bin)"
 # on PATH (CI's setup action) is used as it is, with no download.
 at_pin() { case "$(golangci-lint version 2>&1)" in *"has version ${pin} "*|*"has version v${pin} "*|*"has version ${pin}") return 0 ;; esac; return 1; }
 if [ -e .tools/bin/golangci-lint ] || [ -L .tools/bin/golangci-lint ] || ! { command -v golangci-lint >/dev/null && at_pin; }; then
-  GOLANGCI_LINT_VERSION="v${pin}" scripts/install-tools.sh golangci-lint >&2 ||
+  GOLANGCI_LINT_VERSION="v${pin}" scripts/install-tools.sh golangci-lint >&2 || {
     echo "golangci-changed: could not install the pinned golangci-lint v${pin} (above)" >&2
+    exit 2
+  }
 fi
 PATH="$(pwd)/.tools/bin:${PATH}"
 command -v golangci-lint >/dev/null || { echo "golangci-changed: golangci-lint is not on PATH; install the pinned v${pin}: ${install} (CI: the setup action's golangci input)" >&2; exit 2; }
