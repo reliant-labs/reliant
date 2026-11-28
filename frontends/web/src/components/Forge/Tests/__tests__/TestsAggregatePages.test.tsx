@@ -241,7 +241,7 @@ describe("the aggregate Tests › Coverage", () => {
     renderWithTests(portfolioFixture(denied), <CoverageAggregatePage page={{ kind: "tests-coverage" }} apps={APPS} mode="all" />);
     expect(await screen.findByTestId("portfolio-denied")).toBeInTheDocument();
     expect(denied).toHaveBeenCalledTimes(1);
-    expect(denied.mock.calls[0]![0].projects).toEqual([]);
+    expect(denied.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
     expect(screen.queryByTestId("aggregate-totals")).toBeNull();
     expect(screen.queryByTestId("project-breakdown")).toBeNull();
     expect(screen.queryByText("No data yet")).toBeNull();
