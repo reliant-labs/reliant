@@ -16,7 +16,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { useGetStaticSite, useGetStaticSiteTraffic } from "@/hooks/controlplane/static-site-service-hooks_gen";
-import { orgRequest, useOrgScope } from "@/lib/orgScope";
+import { keepPreviousInOrg, orgRequest, useOrgScope } from "@/lib/orgScope";
 
 import { TRAFFIC_RANGE_WIRE, trafficView, type TrafficRange } from "./staticSiteModel";
 
@@ -49,6 +49,7 @@ export function useStaticSiteTraffic(target: StaticSiteTarget | null, range: Tra
   const org = useOrgScope();
   return useGetStaticSiteTraffic(orgRequest({ environmentId: target?.envId ?? "", frontend: target?.frontend ?? "", range: TRAFFIC_RANGE_WIRE[range] }, org.orgId), {
     enabled: !!target?.envId && org.ready,
+    placeholderData: keepPreviousInOrg(org.orgId),
     select: trafficView,
     staleTime: 60_000,
     retry,
