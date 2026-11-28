@@ -52,7 +52,7 @@ introduced. The Coverage page's source view reads one bundled file (v1.8.4's
 
 The demo does not serve what the shop has nothing to show on: Usage (a sample app
 has no hosting bill). Its nav row is drawn disabled, it has no tip, and its URLs
-land on the Overview (`DEMO_HIDDEN_PAGES`, `Demo/demoPath.ts`). Speed insights is served:
+land on the Overview (`DEMO_HIDDEN_PAGES`, `Demo/demoPath.ts`). Site insights is served:
 `handlers/speedInsights.ts` answers its three SQL panels (the score and vitals,
 the routes table, the series) over the shop's routes, on desktop and mobile.
 

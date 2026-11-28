@@ -179,7 +179,7 @@ describe("a row's page", () => {
   it("is the kind of console page the row opens (what `disabled.pages` names)", () => {
     const ctx = ctxAt(consolePath("shopfront", { kind: "overview" }));
     const tagged = rowsOf([...hybridNav.items, ...hybridNav.footer], ctx).filter((item) => item.page);
-    expect(tagged.map((item) => item.id)).toEqual(expect.arrayContaining(["services", "project-usage", "speed-insights", "previews", "auth"]));
+    expect(tagged.map((item) => item.id)).toEqual(expect.arrayContaining(["services", "project-usage", "site-insights", "previews", "auth"]));
     for (const item of tagged) {
       const href = hrefOf(item, ctx)!;
       expect(consolePageOf(href.split("?")[0])?.page.kind, item.id).toBe(item.page);
