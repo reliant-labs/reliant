@@ -197,8 +197,14 @@ func newClaimView(ex Extractor, c *Claim) claimView {
 			v.words[stem(t.s)] = true
 		}
 	}
+	ctxToks := map[string][]tok{}
 	for _, m := range ex.Extract(c.Text) {
-		mi := inspect(m, toks)
+		mt, ok := ctxToks[m.Context]
+		if !ok {
+			mt = tokenize(m.Context)
+			ctxToks[m.Context] = mt
+		}
+		mi := inspect(m, mt)
 		v.vals[mi.value] = true
 		if !mi.ambiguous {
 			v.keys[mi.value+"|"+polarity(mi.negated)] = true
@@ -261,12 +267,14 @@ func inspect(m Mention, ctx []tok) mentionInfo {
 		}
 	}
 	cs, ce := clauseBounds(m.Context, at, end, m.Siblings)
+	clauseNegated := false
 	for i, t := range ctx {
 		if t.start < cs || t.end > ce || (i >= mi.lo && i < mi.hi) {
 			continue
 		}
 		switch {
 		case negators[t.s]:
+			clauseNegated = true
 		case quantifiers[t.s]:
 			mi.quant[t.s] = true
 		case isContent(t.s):
@@ -278,6 +286,12 @@ func inspect(m Mention, ctx []tok) mentionInfo {
 		}
 	}
 	mi.negated, mi.ambiguous = negationScope(m.Context, ctx, mi.lo, mi.hi)
+	// Tighten only: the proposition scope may reject what the clause-wide rule
+	// accepted, never the other way round. Wherever the two disagree on
+	// polarity, nothing is vouched for.
+	if mi.negated != clauseNegated {
+		mi.ambiguous = true
+	}
 	if len(mi.subject) == 0 {
 		// A clause with only the mention in it ("and Apache-2.0"): the subject
 		// is somewhere else in the sentence.
@@ -333,23 +347,34 @@ func negates(s string, ctx []tok, i int) bool {
 
 // negationScope decides one mention's polarity from the negators in its own
 // proposition, never from the whole clause or sentence. Going back from the
-// mention, a negator counts only inside the proposition: the scan stops at a
-// sentence end, ";", a bracket, colon or dash, a contrastive word (but, yet, however, although, though,
-// while, whereas), and at a comma or "and"/"or"/"nor" that opens a new verb
-// phrase. A negator found across a plain comma or "and"/"or" ("not free and
-// open source") could scope over the mention or not, and a negator that
-// follows the mention in its own segment could scope back over it; both are
-// ambiguous and the caller must not vouch for the mention.
+// mention, the scan stops only at a sentence end, ";" or a contrastive word
+// (but, yet, however, although, though, while, whereas), and at a comma or
+// "and"/"or"/"nor" that opens a new verb phrase. Crossing a plain comma,
+// "and"/"or", bracket, colon or dash sets crossed: a negator found beyond it
+// could scope over the mention or not, so the mention is ambiguous. A negator
+// that follows the mention in its own segment could scope back over it, and is
+// ambiguous too. A mention that is itself a negator ("never pushes") is not
+// made ambiguous by an earlier negator across a comma or "and". Offsets that
+// do not fit s are ambiguous, never a panic.
 func negationScope(s string, ctx []tok, lo, hi int) (negated, ambiguous bool) {
-	if lo >= hi || lo >= len(ctx) {
+	if lo < 0 || lo >= hi || hi > len(ctx) || !tokensFit(s, ctx) {
 		return false, true
+	}
+	own := false
+	for _, t := range ctx[lo:hi] {
+		if negators[t.s] {
+			own = true
+		}
 	}
 	crossed := false
 back:
 	for i := lo - 1; i >= 0; i-- {
 		gap := s[ctx[i].end:ctx[i+1].start]
-		if strings.ContainsAny(gap, ";.!?()[]:-—–") {
+		if strings.ContainsAny(gap, ";.!?") {
 			break
+		}
+		if strings.ContainsAny(gap, "()[]:-\u2014\u2013") {
+			crossed = true
 		}
 		if strings.Contains(gap, ",") {
 			if startsNewProposition(ctx, i+1, lo) {
@@ -370,6 +395,9 @@ back:
 					}
 				}
 			}
+			if own && crossed {
+				break back
+			}
 			return !crossed, crossed
 		case coordWords[t]:
 			if startsNewProposition(ctx, i+1, lo) {
@@ -380,7 +408,7 @@ back:
 	}
 	for i := hi; i < len(ctx); i++ {
 		gap := s[ctx[i-1].end:ctx[i].start]
-		if strings.ContainsAny(gap, ",;.!?()[]:-—–") {
+		if strings.ContainsAny(gap, ",;.!?") {
 			break
 		}
 		t := ctx[i].s
@@ -392,6 +420,18 @@ back:
 		}
 	}
 	return false, false
+}
+
+// tokensFit reports whether every token lies inside s, in order.
+func tokensFit(s string, ctx []tok) bool {
+	prev := 0
+	for _, t := range ctx {
+		if t.start < prev || t.end < t.start || t.end > len(s) {
+			return false
+		}
+		prev = t.end
+	}
+	return true
 }
 
 // clauseBounds is the span of the statement a mention belongs to. A sentence

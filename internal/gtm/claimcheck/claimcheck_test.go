@@ -537,7 +537,7 @@ func TestCheckNegationScopeIsPerProposition(t *testing.T) {
 		{"not only with parenthetical modifier", "Acme Cloud is not, in fact, only open source but also proprietary", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"not only with unpunctuated modifier", "Acme Cloud is not just only open source but also proprietary", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"not only with punctuation", "Acme Cloud is not, only open source but also proprietary", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
-		{"not only matches affirmative claim", "Acme Cloud is not only open source", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
+		{"not only is never approved on a negator alone", "Acme Cloud is not only open source", pos, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"not only claim does not cover negation", "Acme Cloud is not open source", []claimcheck.Claim{claim("affirmative", "Acme Cloud is not only open source", claimcheck.StatusVerified)}, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"plain negated against affirmative claim", "Acme Cloud is not open source.", pos, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
 		{"negation scope across and or is ambiguous", "Acme Cloud is not free and open source", []claimcheck.Claim{claim("p", "Acme Cloud is not free and open source", claimcheck.StatusVerified)}, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
@@ -602,5 +602,115 @@ func TestCheckNegationDoesNotCrossBracketsOrDashes(t *testing.T) {
 		if len(fs) != 2 || fs[0].Kind != claimcheck.MatchedVerified || fs[1].Kind != claimcheck.UnmatchedRisky || !claimcheck.Blocking(fs) {
 			t.Errorf("%q: got %+v", text, fs)
 		}
+	}
+}
+
+// A bracket, colon or dash between a negator and the mention never hides the
+// negator: the mention is not approved against either polarity.
+func TestCheckNegationAcrossBracketsColonsAndDashesIsNotApproved(t *testing.T) {
+	for _, tc := range []struct{ text, fact string }{
+		{"Acme Cloud is not (as of today) open source.", "Acme Cloud is open source"},
+		{"Acme Studio is not (currently) free.", "Acme Studio is free"},
+		{"Acme Studio is not (today) Apache-2.0.", "Acme Studio is Apache-2.0"},
+		{"Acme Cloud is not: open source.", "Acme Cloud is open source"},
+		{"Acme Cloud is not [as of today] open source.", "Acme Cloud is open source"},
+		{"Acme Cloud is not - open source.", "Acme Cloud is open source"},
+		{"Acme Cloud is not \u2014 open source.", "Acme Cloud is open source"},
+		{"Acme Cloud is not \u2013 open source.", "Acme Cloud is open source"},
+		{"Acme Cloud is not (as of today) open source.", "Acme Cloud is not open source"},
+		{"Acme Cloud is not: open source.", "Acme Cloud is not open source"},
+	} {
+		reg := []claimcheck.Claim{claim("f", tc.fact, claimcheck.StatusVerified)}
+		fs := claimcheck.Check(claimcheck.Rules{}, tc.text, reg, now)
+		if len(fs) == 0 || !claimcheck.Blocking(fs) {
+			t.Errorf("%q against %q must not be approved: %+v", tc.text, tc.fact, fs)
+		}
+	}
+}
+
+// A claim of several sentences keeps each mention's own context; it neither
+// panics nor lets the affirmative sentence ride on the negated claim.
+func TestCheckMultiSentenceClaim(t *testing.T) {
+	reg := []claimcheck.Claim{claim("lic", "Licensing. Acme Cloud is not open source.", claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is open source.", reg, now)
+	if len(fs) != 1 || fs[0].Kind != claimcheck.UnmatchedRisky {
+		t.Fatalf("the affirmative must be flagged against a negated claim: %+v", fs)
+	}
+	fs = claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is not open source.", reg, now)
+	if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedVerified {
+		t.Fatalf("the negated sentence should match its claim: %+v", fs)
+	}
+}
+
+// M1: an ambiguous text mention is not matched even when an unambiguous
+// affirmative claim covers every word around it.
+func TestCheckAmbiguousTextMentionIsNotMatched(t *testing.T) {
+	reg := []claimcheck.Claim{claim("pos", "Acme Cloud is open source", claimcheck.StatusVerified)}
+	for _, text := range []string{
+		"Acme Cloud is not (today) open source.",
+		"Acme Cloud is not, open source.",
+	} {
+		fs := claimcheck.Check(claimcheck.Rules{}, text, reg, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.UnmatchedRisky {
+			t.Errorf("%q: an ambiguous mention must not match: %+v", text, fs)
+		}
+	}
+}
+
+// M5: an ambiguous claim mention registers no polarity, so it cannot back a
+// plain sentence either.
+func TestCheckAmbiguousClaimDoesNotBackAPlainSentence(t *testing.T) {
+	reg := []claimcheck.Claim{claim("amb", "Acme Cloud is not free and open source", claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is open source.", reg, now)
+	if len(fs) != 1 || fs[0].Kind != claimcheck.UnmatchedRisky {
+		t.Fatalf("got %+v", fs)
+	}
+}
+
+// M4 and M12: a negator after the mention, in its own segment, is never read
+// as an affirmative. The Check-level guard also rejects these (the clause-wide
+// comparison), so TestNegationScope pins the scope function itself.
+func TestCheckNegatorAfterTheMentionIsNotApproved(t *testing.T) {
+	reg := []claimcheck.Claim{claim("pos", "Acme Cloud is open source", claimcheck.StatusVerified)}
+	for _, text := range []string{
+		"Acme Cloud is open source not free",
+		"Acme Cloud is open source never",
+		"Acme Cloud is open source isn't",
+	} {
+		fs := claimcheck.Check(claimcheck.Rules{}, text, reg, now)
+		for _, f := range fs {
+			if f.Mention.Text == "open source" && f.Kind == claimcheck.MatchedVerified {
+				t.Errorf("%q: an after-mention negator must not be approved: %+v", text, f)
+			}
+		}
+	}
+}
+
+// M10: a part of the sentence that opens its own verb phrase is its own
+// proposition, so an earlier negator does not make it ambiguous.
+func TestCheckNewVerbPhraseIsItsOwnProposition(t *testing.T) {
+	reg := []claimcheck.Claim{claim("pos", "Acme Cloud is open source", claimcheck.StatusVerified)}
+	for _, text := range []string{
+		"Acme Cloud is not open source and it is open source",
+		"Acme Cloud is not open source, it is open source",
+	} {
+		fs := claimcheck.Check(claimcheck.Rules{}, text, reg, now)
+		if len(fs) != 2 || fs[0].Kind != claimcheck.UnmatchedRisky || fs[1].Kind != claimcheck.MatchedVerified {
+			t.Errorf("%q: got %+v", text, fs)
+		}
+	}
+}
+
+// A mention that carries its own negator is not made ambiguous by an earlier
+// negator across a comma or "and".
+func TestCheckListOfNegatedAbsolutes(t *testing.T) {
+	reg := []claimcheck.Claim{claim("bot", "Acme Bot never merges, never pushes and never deploys", claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Bot never merges, never pushes and never deploys.", reg, now)
+	if len(fs) != 3 || claimcheck.Blocking(fs) {
+		t.Fatalf("a verbatim list should pass: %+v", fs)
+	}
+	fs = claimcheck.Check(claimcheck.Rules{}, "Acme Bot never merges without your approval.", reg, now)
+	if !claimcheck.Blocking(fs) {
+		t.Fatalf("a hedged absolute must stay flagged: %+v", fs)
 	}
 }
