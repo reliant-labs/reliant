@@ -211,6 +211,32 @@ func TestCheckPolarityIsLocalToTheMention(t *testing.T) {
 	}
 }
 
+func TestCheckMixedPolarityOccurrences(t *testing.T) {
+	reg := []claimcheck.Claim{claim("negative", "Acme Cloud is not open source", claimcheck.StatusVerified)}
+	for _, tc := range []struct {
+		text     string
+		negative int
+	}{
+		{"Acme Cloud is not open source but is open source", 0},
+		{"Acme Cloud is not open source and is open source", 0},
+		{"Acme Cloud is not open source (it is open source)", 0},
+		{"Acme Cloud is open source (it is not open source)", 1},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			fs := claimcheck.Check(claimcheck.Rules{}, tc.text, reg, now)
+			if len(fs) != 2 {
+				t.Fatalf("want two occurrences, got %+v", fs)
+			}
+			if fs[tc.negative].Kind != claimcheck.MatchedVerified {
+				t.Fatalf("the negative occurrence should match: %+v", fs)
+			}
+			if fs[1-tc.negative].Kind != claimcheck.UnmatchedRisky || !claimcheck.Blocking(fs) {
+				t.Fatalf("the affirmative occurrence must remain unmatched and block: %+v", fs)
+			}
+		})
+	}
+}
+
 func TestCheckQuoteDoesNotBypassPolarity(t *testing.T) {
 	reg := []claimcheck.Claim{claim("negative", "Acme Cloud is not open source", claimcheck.StatusVerified)}
 	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is not open source; it is open source", reg, now)

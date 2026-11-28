@@ -129,9 +129,9 @@ func Normalize(s string) string {
 // A claim covers a mention only when all of these hold:
 //
 //   - it states the same value (same kind and canonical text: "36 hours" and
-//     "36h" agree) with the same polarity (a negation scopes over its own
-//     clause), so "Acme Cloud is open source" is not backed by "Acme Cloud is
-//     source-available, not open source";
+//     "36h" agree) with the same polarity (a negation scopes over the
+//     mention's own proposition), so "Acme Cloud is open source" is not backed
+//     by "Acme Cloud is source-available, not open source";
 //   - the clause around the mention shares a subject with the claim: at least
 //     one content word in common, and no more than a quarter of the clause's
 //     content words missing from the claim, so "Hosting costs $4 a month" is
@@ -256,13 +256,33 @@ func inspect(m Mention, ctx []tok) mentionInfo {
 		}
 	}
 	cs, ce := clauseBounds(m.Context, at, end, m.Siblings)
+	// Coverage may include neighbouring continuation segments, but their
+	// negators do not govern this proposition. Only inspect the prefix in the
+	// mention's own segment, after any preceding mention in that segment.
+	polarityStart := cs
+	for _, seg := range segmentStarts(m.Context) {
+		if seg.start <= at && at < seg.end {
+			polarityStart = seg.start
+			break
+		}
+	}
+	for _, sb := range m.Siblings {
+		if sb[1] <= at && sb[1] > polarityStart {
+			polarityStart = sb[1]
+		}
+	}
+	for _, t := range ctx {
+		if t.start >= polarityStart && t.end <= at && negators[t.s] {
+			mi.negated = true
+		}
+	}
 	for i, t := range ctx {
 		if t.start < cs || t.end > ce || (i >= mi.lo && i < mi.hi) {
 			continue
 		}
 		switch {
 		case negators[t.s]:
-			mi.negated = true
+			// Polarity was scoped to this mention's prefix above.
 		case quantifiers[t.s]:
 			mi.quant[t.s] = true
 		case isContent(t.s):
