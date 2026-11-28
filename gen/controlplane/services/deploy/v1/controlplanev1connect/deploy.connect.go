@@ -274,10 +274,9 @@ type DeployServiceClient interface {
 	// forge:custom
 	GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
-	// emails a one-time code to the caller's verified account address (for a
-	// personal token, its person's). Nothing changes until CompleteAppStepUp.
-	// Required before ScheduleAppDeletion and CancelAppDeletion. Owner or admin,
-	// as a person, admitted as those are.
+	// emails a one-time code to the caller's verified account address. Nothing
+	// changes until CompleteAppStepUp. Required before ScheduleAppDeletion and
+	// CancelAppDeletion. Owner or admin, signed in as a person.
 	BeginAppStepUp(context.Context, *connect.Request[v1.BeginAppStepUpRequest]) (*connect.Response[v1.BeginAppStepUpResponse], error)
 	// CompleteAppStepUp redeems the code. On success the caller may schedule or
 	// cancel the app's deletion until `valid_until`; the grant belongs to the
@@ -1564,10 +1563,9 @@ type DeployServiceHandler interface {
 	// forge:custom
 	GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
-	// emails a one-time code to the caller's verified account address (for a
-	// personal token, its person's). Nothing changes until CompleteAppStepUp.
-	// Required before ScheduleAppDeletion and CancelAppDeletion. Owner or admin,
-	// as a person, admitted as those are.
+	// emails a one-time code to the caller's verified account address. Nothing
+	// changes until CompleteAppStepUp. Required before ScheduleAppDeletion and
+	// CancelAppDeletion. Owner or admin, signed in as a person.
 	BeginAppStepUp(context.Context, *connect.Request[v1.BeginAppStepUpRequest]) (*connect.Response[v1.BeginAppStepUpResponse], error)
 	// CompleteAppStepUp redeems the code. On success the caller may schedule or
 	// cancel the app's deletion until `valid_until`; the grant belongs to the
