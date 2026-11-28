@@ -352,7 +352,8 @@ func Diverse(q Query, n int) []Entry {
 }
 
 // diverse is Diverse over an already-filtered list (in All order), so the
-// spreading and the cap can be tested on synthetic entries.
+// spreading and the cap can be tested on synthetic entries. Unexpected
+// categories follow the vocabulary categories in lexical order.
 func diverse(es []Entry, n int) []Entry {
 	if n <= 0 {
 		return nil
@@ -364,11 +365,19 @@ func diverse(es []Entry, n int) []Entry {
 	if len(groups) == 0 {
 		return nil
 	}
+	var unexpected []string
+	for c := range groups {
+		if !slices.Contains(categories, c) {
+			unexpected = append(unexpected, c)
+		}
+	}
+	slices.Sort(unexpected)
+	order := append(slices.Clone(categories), unexpected...)
 	perCategory := (n + len(groups) - 1) / len(groups)
 	out := make([]Entry, 0, n)
 	for round := 0; round < perCategory; round++ {
 		took := false
-		for _, c := range categories {
+		for _, c := range order {
 			g := groups[c]
 			if round >= len(g) {
 				continue
