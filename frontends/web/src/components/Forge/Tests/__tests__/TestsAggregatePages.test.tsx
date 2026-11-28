@@ -27,13 +27,14 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
 }));
 
 import { useTestPortfolio } from "@/hooks/test-queries";
-import type { TestApi } from "@/services/controlPlane/tests/TestApiContext";
-import { portfolioOf, WireIngestState, WireRunOutcome, WireRunSource, type WirePortfolioProject, type WireRunSummary } from "@/services/controlPlane/tests/wire";
+import type { GetTestPortfolioRequest } from "@/gen/controlplane/services/tests/v1/tests_pb";
+import { WireIngestState, WireRunOutcome, WireRunSource, type WirePortfolioProject, type WireRunSummary } from "@/services/controlPlane/tests/wire";
 
 import { ProjectsOverviewPage } from "../../Console/ProjectsOverview";
+import { fixtureTests, type FixtureTests } from "../fixtures";
 import { portfolioWire } from "../portfolioFixtures";
 import { CoverageAggregatePage, TestsAggregatePage } from "../TestsAggregatePages";
-import { renderWithApi } from "./testsTestUtils";
+import { renderWithTests } from "./testsTestUtils";
 
 const APPS = [
   { key: "p1", name: "Shop", app: "shop", deployed: true },
@@ -106,36 +107,29 @@ const NO_RUNS = (project: string): WirePortfolioProject => ({
 /** shop covers 900 of 1,000 Go statements, blog 10 of 100: weighted 910 / 1,100 = 82.7%, where an average of percents would say 50%. */
 const PORTFOLIO = portfolioWire([row("shop", [900n, 1000n], 0n, 1, 20), row("blog", [10n, 100n], 3n, 0.5, 4), NO_RUNS("docs")]);
 
-function api(getTestPortfolio: TestApi["getTestPortfolio"]): TestApi {
-  const refuse = () => Promise.reject(new Error("not read by the aggregate pages"));
-  return {
-    getTestSummary: refuse,
-    listTestRuns: refuse,
-    getTestRun: refuse,
-    getCoverage: refuse,
-    getFileCoverage: refuse,
-    getReleaseTests: refuse,
-    listFlakyTests: refuse,
-    getTest: refuse,
-    getTestPortfolio,
-  };
+type PortfolioHandler = (req: GetTestPortfolioRequest) => ReturnType<typeof portfolioWire>;
+
+function portfolioFixture(getTestPortfolio: PortfolioHandler): FixtureTests {
+  const fixture = fixtureTests();
+  fixture.handlers.getTestPortfolio = getTestPortfolio;
+  return fixture;
 }
 
-const answering = () => vi.fn<TestApi["getTestPortfolio"]>(() => Promise.resolve(portfolioOf(PORTFOLIO)));
+const answering = () => vi.fn<PortfolioHandler>(() => PORTFOLIO);
 
 afterEach(cleanup);
 
 for (const mode of ["many", "all"] as const) {
   const apps = Array.from({ length: 51 }, (_, i) => ({ key: `k${i}`, name: `App ${i}`, app: `app-${String(i).padStart(2, "0")}` }));
-  const read = () => vi.fn<TestApi["getTestPortfolio"]>(() => Promise.resolve(portfolioOf({
+  const read = () => vi.fn<PortfolioHandler>(() => ({
     ...portfolioWire(apps.slice(0, 50).map((app, i) => i === 0 ? NO_RUNS(app.app) : row(app.app, [1n, 2n], 0n, 1, 1))),
     truncated: mode === "all",
-  })));
+  }));
 
   for (const kind of ["tests", "tests-coverage"] as const) {
     it(`distinguishes omitted projects from no runs in ${kind} when ${mode === "many" ? "capped" : "truncated"}`, async () => {
       const Page = kind === "tests" ? TestsAggregatePage : CoverageAggregatePage;
-      renderWithApi(api(read()), <Page page={{ kind }} apps={apps} mode={mode} />);
+      renderWithTests(portfolioFixture(read()), <Page page={{ kind }} apps={apps} mode={mode} />);
       await screen.findByTestId(mode === "many" ? "portfolio-capped" : "portfolio-truncated");
       const prefix = kind === "tests" ? "tests" : "coverage";
       const omitted = screen.getByTestId(`${prefix}-aggregate-row-k50`);
@@ -150,7 +144,7 @@ for (const mode of ["many", "all"] as const) {
       const portfolio = useTestPortfolio(mode === "all" ? "all" : apps.map((app) => app.app));
       return portfolio.data ? <span data-testid="overview-portfolio-answered" /> : null;
     }
-    renderWithApi(api(read()), <><ProjectsOverviewPage page={{ kind: "overview" }} apps={apps} mode={mode} /><Answered /></>);
+    renderWithTests(portfolioFixture(read()), <><ProjectsOverviewPage page={{ kind: "overview" }} apps={apps} mode={mode} /><Answered /></>);
     await screen.findByTestId("overview-portfolio-answered");
     expect(screen.queryByText("Test pass rate")).toBeNull();
     expect(screen.queryByText(/^Coverage ·/)).toBeNull();
@@ -161,7 +155,7 @@ for (const mode of ["many", "all"] as const) {
 describe("the aggregate Tests › Overview", () => {
   it("reads one portfolio for the projects' apps and shows the server's totals", async () => {
     const read = answering();
-    renderWithApi(api(read), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
+    renderWithTests(portfolioFixture(read), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
     const totals = await screen.findByTestId("aggregate-totals");
     expect(read).toHaveBeenCalledTimes(1);
     expect(read.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
@@ -176,7 +170,7 @@ describe("the aggregate Tests › Overview", () => {
   });
 
   it("shows each project's row, and a project with no runs as no data", async () => {
-    renderWithApi(api(answering()), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
+    renderWithTests(portfolioFixture(answering()), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
     const shop = await screen.findByTestId("tests-aggregate-row-p1");
     expect(shop).toHaveAttribute("href", "/forge/p/shop/tests");
     expect(within(shop).getByText("main")).toBeInTheDocument();
@@ -190,16 +184,22 @@ describe("the aggregate Tests › Overview", () => {
   });
 
   it("asks for every project with runs when more are in scope than one read names, and says when the server truncated", async () => {
-    const read = vi.fn<TestApi["getTestPortfolio"]>(() => Promise.resolve(portfolioOf({ ...PORTFOLIO, truncated: true })));
+    const read = vi.fn<PortfolioHandler>(() => ({ ...PORTFOLIO, truncated: true }));
     const many = Array.from({ length: 51 }, (_, i) => ({ key: `k${i}`, name: `App ${i}`, app: `app-${i}` }));
-    renderWithApi(api(read), <TestsAggregatePage page={{ kind: "tests" }} apps={many} mode="all" />);
+    renderWithTests(portfolioFixture(read), <TestsAggregatePage page={{ kind: "tests" }} apps={many} mode="all" />);
     expect(await screen.findByTestId("portfolio-truncated")).toHaveTextContent("Only the 50 projects with the most recent test runs are counted; other projects are not included in this read.");
     expect(read.mock.calls[0]![0].projects).toEqual([]);
   });
 
   it("says the reader's access is limited when the server refuses a caller bound to some environments", async () => {
-    renderWithApi(api(() => Promise.reject(new ConnectError("bound to an environment", Code.PermissionDenied))), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
+    const denied = vi.fn<PortfolioHandler>(() => {
+      throw new ConnectError("bound to an environment", Code.PermissionDenied);
+    });
+    renderWithTests(portfolioFixture(denied), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
     expect(await screen.findByTestId("portfolio-denied")).toHaveTextContent("Your access is limited to some environments");
+    expect(denied).toHaveBeenCalledTimes(1);
+    expect(denied.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
+    expect(screen.queryByText("No data yet")).toBeNull();
     expect(screen.queryByTestId("aggregate-totals")).toBeNull();
     expect(screen.queryByTestId("project-breakdown")).toBeNull();
     // The way out: one project's own page.
@@ -207,7 +207,12 @@ describe("the aggregate Tests › Overview", () => {
   });
 
   it("reads an older control plane's Unimplemented as not available, never as no runs", async () => {
-    renderWithApi(api(() => Promise.reject(new ConnectError("unknown method", Code.Unimplemented))), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
+    renderWithTests(
+      portfolioFixture(() => {
+        throw new ConnectError("unknown method", Code.Unimplemented);
+      }),
+      <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />
+    );
     expect(await screen.findByTestId("portfolio-unavailable")).toHaveTextContent("Test figures across projects aren't available here yet");
     expect(screen.queryByText("No data yet")).toBeNull();
   });
@@ -215,7 +220,7 @@ describe("the aggregate Tests › Overview", () => {
 
 describe("the aggregate Tests › Coverage", () => {
   it("shows coverage per language as the server summed it, and ranks projects lowest first", async () => {
-    renderWithApi(api(answering()), <CoverageAggregatePage page={{ kind: "tests-coverage" }} apps={APPS} mode="many" />);
+    renderWithTests(portfolioFixture(answering()), <CoverageAggregatePage page={{ kind: "tests-coverage" }} apps={APPS} mode="many" />);
     const totals = await screen.findByTestId("aggregate-totals");
     expect(within(totals).getByText("Go · statements (910 / 1,100)")).toBeInTheDocument();
     expect(within(totals).getByText("82.7%")).toBeInTheDocument();
@@ -230,7 +235,15 @@ describe("the aggregate Tests › Coverage", () => {
   });
 
   it("says the reader's access is limited on PermissionDenied", async () => {
-    renderWithApi(api(() => Promise.reject(new ConnectError("denied", Code.PermissionDenied))), <CoverageAggregatePage page={{ kind: "tests-coverage" }} apps={APPS} mode="all" />);
+    const denied = vi.fn<PortfolioHandler>(() => {
+      throw new ConnectError("denied", Code.PermissionDenied);
+    });
+    renderWithTests(portfolioFixture(denied), <CoverageAggregatePage page={{ kind: "tests-coverage" }} apps={APPS} mode="all" />);
     expect(await screen.findByTestId("portfolio-denied")).toBeInTheDocument();
+    expect(denied).toHaveBeenCalledTimes(1);
+    expect(denied.mock.calls[0]![0].projects).toEqual([]);
+    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.queryByTestId("project-breakdown")).toBeNull();
+    expect(screen.queryByText("No data yet")).toBeNull();
   });
 });
