@@ -361,6 +361,15 @@ back:
 		case contrastWords[t]:
 			break back
 		case negates(s, ctx, i):
+			if t == "not" {
+				// Modifiers or punctuation can separate affirmative "not only".
+				// Without parsing them, do not vouch for either polarity.
+				for j := i + 1; j < lo; j++ {
+					if ctx[j].s == "only" {
+						return false, true
+					}
+				}
+			}
 			return !crossed, crossed
 		case coordWords[t]:
 			if startsNewProposition(ctx, i+1, lo) {
