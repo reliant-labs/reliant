@@ -2049,7 +2049,10 @@ type TestFlake struct {
 	// Set when a quarantine entry exists.
 	Quarantine *TestQuarantine `protobuf:"bytes,10,opt,name=quarantine,proto3" json:"quarantine,omitempty"`
 	// The flake issue, when the project files them.
-	IssueUrl      string `protobuf:"bytes,11,opt,name=issue_url,json=issueUrl,proto3" json:"issue_url,omitempty"`
+	IssueUrl string `protobuf:"bytes,11,opt,name=issue_url,json=issueUrl,proto3" json:"issue_url,omitempty"`
+	// The forge project the test belongs to: with test.id, the GetTest
+	// address. Empty from servers before this field.
+	Project       string `protobuf:"bytes,12,opt,name=project,proto3" json:"project,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2157,6 +2160,13 @@ func (x *TestFlake) GetQuarantine() *TestQuarantine {
 func (x *TestFlake) GetIssueUrl() string {
 	if x != nil {
 		return x.IssueUrl
+	}
+	return ""
+}
+
+func (x *TestFlake) GetProject() string {
+	if x != nil {
+		return x.Project
 	}
 	return ""
 }
@@ -2969,8 +2979,17 @@ func (x *TestHostHealth) GetTests() []string {
 
 type ListTestRunsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The forge project. Required.
+	// The forge project. Exactly one of project and projects is set.
 	Project string `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// Several forge projects, each at most once: their runs merged into one
+	// list, newest first across all of them (the same order as one project's;
+	// TestRunSummary.project names each run's). Exactly one of project and
+	// projects is set; release_version needs project. A project the org does
+	// not have contributes no run. A caller bound to some environments lists
+	// the runs of the environments of these projects they may read, and is
+	// refused only when they may read none of them. Servers before this field
+	// refuse a request without project (InvalidArgument).
+	Projects []string `protobuf:"bytes,12,rep,name=projects,proto3" json:"projects,omitempty"`
 	// Every filter below is `optional`: unset means no filter.
 	Branch    *string `protobuf:"bytes,2,opt,name=branch,proto3,oneof" json:"branch,omitempty"`
 	GitCommit *string `protobuf:"bytes,3,opt,name=git_commit,json=gitCommit,proto3,oneof" json:"git_commit,omitempty"`
@@ -3027,6 +3046,13 @@ func (x *ListTestRunsRequest) GetProject() string {
 		return x.Project
 	}
 	return ""
+}
+
+func (x *ListTestRunsRequest) GetProjects() []string {
+	if x != nil {
+		return x.Projects
+	}
+	return nil
 }
 
 func (x *ListTestRunsRequest) GetBranch() string {
@@ -4381,8 +4407,16 @@ func (x *GetReleaseTestsResponse) GetNewFlakes() []*TestFlake {
 
 type ListFlakyTestsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The forge project. Required.
+	// The forge project. Exactly one of project and projects is set.
+	// forge:lint-disable-next-line forgeconv-list-filter-optional: the scope, not a filter; required unless projects is set (the message's CEL rules), and `optional` would be a buf-breaking presence change for v1 clients.
 	Project string `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// Several forge projects, each at most once: their flaky tests merged into
+	// one list in the response's order across all of them (TestFlake.project
+	// names each test's). Exactly one of project and projects is set. A
+	// project the org does not have contributes no test. Authorized like
+	// project: across the whole org. Servers before this field refuse a
+	// request without project (InvalidArgument).
+	Projects []string `protobuf:"bytes,8,rep,name=projects,proto3" json:"projects,omitempty"`
 	// Every filter below is `optional`: unset means no filter.
 	//
 	// Unset: every state but HEALTHY.
@@ -4438,6 +4472,13 @@ func (x *ListFlakyTestsRequest) GetProject() string {
 		return x.Project
 	}
 	return ""
+}
+
+func (x *ListFlakyTestsRequest) GetProjects() []string {
+	if x != nil {
+		return x.Projects
+	}
+	return nil
 }
 
 func (x *ListFlakyTestsRequest) GetState() TestFlakeState {
@@ -5596,7 +5637,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\tsignature\x18\x04 \x01(\tR\tsignature\x129\n" +
 	"\n" +
 	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x18\n" +
-	"\aoverdue\x18\x06 \x01(\bR\aoverdue\"\xb4\x04\n" +
+	"\aoverdue\x18\x06 \x01(\bR\aoverdue\"\xce\x04\n" +
 	"\tTestFlake\x12,\n" +
 	"\x04test\x18\x01 \x01(\v2\x18.controlplane.v1.TestKeyR\x04test\x125\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1f.controlplane.v1.TestFlakeStateR\x05state\x12\x14\n" +
@@ -5612,7 +5653,8 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"quarantine\x18\n" +
 	" \x01(\v2\x1f.controlplane.v1.TestQuarantineR\n" +
 	"quarantine\x12\x1b\n" +
-	"\tissue_url\x18\v \x01(\tR\bissueUrl\"\xb9\x02\n" +
+	"\tissue_url\x18\v \x01(\tR\bissueUrl\x12\x18\n" +
+	"\aproject\x18\f \x01(\tR\aproject\"\xb9\x02\n" +
 	"\x0eTestFlakeEvent\x128\n" +
 	"\x06signal\x18\x01 \x01(\x0e2 .controlplane.v1.TestFlakeSignalR\x06signal\x12;\n" +
 	"\averdict\x18\x02 \x01(\x0e2!.controlplane.v1.TestFlakeVerdictR\averdict\x12\x1d\n" +
@@ -5694,9 +5736,10 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\tsignature\x18\x01 \x01(\tR\tsignature\x12\x16\n" +
 	"\x06events\x18\x02 \x01(\x05R\x06events\x12\x12\n" +
 	"\x04runs\x18\x03 \x03(\tR\x04runs\x12\x14\n" +
-	"\x05tests\x18\x04 \x03(\tR\x05tests\"\xa4\x04\n" +
+	"\x05tests\x18\x04 \x03(\tR\x05tests\"\xc0\x04\n" +
 	"\x13ListTestRunsRequest\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1b\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
+	"\bprojects\x18\f \x03(\tR\bprojects\x12\x1b\n" +
 	"\x06branch\x18\x02 \x01(\tH\x00R\x06branch\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"git_commit\x18\x03 \x01(\tH\x01R\tgitCommit\x88\x01\x01\x12,\n" +
@@ -5847,9 +5890,10 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\n" +
 	"new_flakes\x18\n" +
 	" \x03(\v2\x1a.controlplane.v1.TestFlakeR\tnewFlakesB\x19\n" +
-	"\x17_coverage_delta_percent\"\xb5\x02\n" +
+	"\x17_coverage_delta_percent\"\xd1\x02\n" +
 	"\x15ListFlakyTestsRequest\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12:\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
+	"\bprojects\x18\b \x03(\tR\bprojects\x12:\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1f.controlplane.v1.TestFlakeStateH\x00R\x05state\x88\x01\x01\x12 \n" +
 	"\tmin_score\x18\x03 \x01(\x01H\x01R\bminScore\x88\x01\x01\x12\x1d\n" +
 	"\apackage\x18\x04 \x01(\tH\x02R\apackage\x88\x01\x01\x12\x1b\n" +
