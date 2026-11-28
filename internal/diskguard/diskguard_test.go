@@ -38,8 +38,8 @@ func TestNext_Thresholds(t *testing.T) {
 		u    diskwatch.Usage
 		want reliantv1.DiskGuardState
 	}{
-		{"below reclaim", none, at(small, 0.79), none},
-		{"at reclaim", none, at(small, 0.80), reclaim},
+		{"below reclaim", none, at(small, 0.74), none},
+		{"at reclaim", none, at(small, 0.75), reclaim},
 		{"the 2026-11-06 machine: 629G at 86% reclaims", none, at(629*gib, 0.86), reclaim},
 		{"between", none, at(small, 0.94), reclaim},
 		{"at refuse", none, at(small, 0.95), refuseAll},
@@ -50,7 +50,7 @@ func TestNext_Thresholds(t *testing.T) {
 		// reclaim works down to the 70% target.
 		{"refusal holds just below", refuseAll, at(small, 0.935), refuseAll},
 		{"refusal clears past the margin", refuseAll, at(small, 0.925), reclaim},
-		{"reclaim holds just below the trigger", reclaim, at(small, 0.785), reclaim},
+		{"reclaim holds just below the trigger", reclaim, at(small, 0.735), reclaim},
 		{"reclaim holds above the target", reclaim, at(small, 0.71), reclaim},
 		{"reclaim clears under the target", reclaim, at(small, 0.69), none},
 		{"a cleared refusal reclaims down to the target", refuseAll, at(small, 0.75), reclaim},

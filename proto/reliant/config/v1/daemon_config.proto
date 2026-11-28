@@ -217,7 +217,7 @@ message DaemonConfig {
   // daemon. Unset: 80 and 95; a reclaim then runs until the volume is under 70%.
   string disk_reclaim_at = 20 [(forge.v1.config) = {
     env_var: "RELIANT_DISK_RECLAIM_AT"
-    description: "Disk use (percent, or off) past which the daemon reclaims space (default 80)"
+    description: "Disk use (percent, or off) past which the daemon reclaims space (default 75)"
   }];
   string disk_refuse_at = 21 [(forge.v1.config) = {
     env_var: "RELIANT_DISK_REFUSE_AT"
