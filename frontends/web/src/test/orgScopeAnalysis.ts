@@ -597,16 +597,20 @@ export class OrgScopeAnalysis {
    * the org first (`whenOrgScopeReady`, as fetchProjects does).
    */
   private imperativeAfterOrg(site: ts.Node, file: FileInfo): boolean {
-    let call: ts.Node = site;
-    while (call.parent && !ts.isCallExpression(call.parent)) {
-      if (ts.isFunctionLike(call.parent)) return false;
-      call = call.parent;
+    // The imperative read may wrap the options in helper calls
+    // (`fetchQuery(withCurrentOrgFailure(onControlPlane(svc.getX(…))))`, #3709):
+    // walk out through every enclosing call of this function until one is a read.
+    let parent: ts.CallExpression | undefined;
+    for (let n: ts.Node | undefined = site.parent; n && !ts.isFunctionLike(n); n = n.parent) {
+      if (!ts.isCallExpression(n)) continue;
+      const callee = unwrap(n.expression);
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+      if (IMPERATIVE_READS.has(name)) {
+        parent = n;
+        break;
+      }
     }
-    const parent = call.parent;
-    if (!parent || !ts.isCallExpression(parent)) return false;
-    const callee = unwrap(parent.expression);
-    const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
-    if (!IMPERATIVE_READS.has(name)) return false;
+    if (!parent) return false;
     for (let n: ts.Node | undefined = parent; n; n = n.parent) {
       if (ts.isFunctionLike(n)) return /\bwhenOrgScopeReady\b/.test(n.getText(file.sf));
     }

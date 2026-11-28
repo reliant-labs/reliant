@@ -1,8 +1,8 @@
 -- forge:backward-compatible — a new index; no statement of the previous release changes meaning.
 
 -- Migration: tasks_plan_id_index
--- Created: 2026-11-26T06:02:58Z
---
+-- Created: 2026-11-28 (re-created above main's head; it first merged as 20261126213530,
+-- below 20261127221652, which golang-migrate never applies on a database past it).
 -- Every read of a plan's tasks filters on tasks.plan_id: the planning tools'
 -- ListTasksByPlan, and BranchChat's copy of the source chat's plans
 -- (store.CopyChatPlansToThread). The column had no index, so each of those
