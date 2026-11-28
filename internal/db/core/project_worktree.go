@@ -362,7 +362,13 @@ type WorktreeRunActivity struct {
 // is refused while one exists (owner decision, 2026-11-27): the sub-agent is
 // still working there. ThreadID is the agent_id spawn_stop takes.
 type BoundThreadRun struct {
-	ThreadID   string
+	ThreadID string
+	// ThreadTitle is the sub-agent's title (spawn's title), "" when unset.
+	ThreadTitle string
+	// ChatID and ChatTitle are the chat the sub-agent belongs to: where a
+	// person stops it (the Stop button on its row).
+	ChatID     string
+	ChatTitle  string
 	WorkflowID string
 	Status     WorkflowStatus
 }

@@ -71,14 +71,19 @@ func GetLiveChatIDForWorktree(ctx context.Context, db orm.Context, worktreeID st
 // bound chats only.
 func GetLiveBoundThreadRunForWorktree(ctx context.Context, db orm.Context, worktreeID string) (*core.BoundThreadRun, error) {
 	var rows []struct {
-		ThreadID   string `bun:"thread_id"`
-		WorkflowID string `bun:"workflow_id"`
-		State      int32  `bun:"state"`
-		StopReason int32  `bun:"stop_reason"`
+		ThreadID    string `bun:"thread_id"`
+		ThreadTitle string `bun:"thread_title"`
+		ChatID      string `bun:"chat_id"`
+		ChatTitle   string `bun:"chat_title"`
+		WorkflowID  string `bun:"workflow_id"`
+		State       int32  `bun:"state"`
+		StopReason  int32  `bun:"stop_reason"`
 	}
-	err := db.Bun().NewRaw(`SELECT t.id AS thread_id, w.id AS workflow_id, w.state, w.stop_reason
+	err := db.Bun().NewRaw(`SELECT t.id AS thread_id, COALESCE(t.title, '') AS thread_title, t.chat_id, COALESCE(c.title, '') AS chat_title,
+	w.id AS workflow_id, w.state, w.stop_reason
 FROM threads t
 JOIN workflows w ON w.id = t.workflow_id AND w.chat_id = t.chat_id AND w.thread = t.id
+LEFT JOIN chats c ON c.id = t.chat_id
 WHERE t.worktree_id = ?0 AND (w.state IN (?1, ?2) OR (w.state = ?3 AND w.stop_reason = ?4))
 ORDER BY t.created_at DESC, t.id
 LIMIT 1`, worktreeID, int32(core.WorkflowStatePending), int32(core.WorkflowStateActive),
@@ -91,9 +96,12 @@ LIMIT 1`, worktreeID, int32(core.WorkflowStatePending), int32(core.WorkflowState
 	}
 	r := rows[0]
 	return &core.BoundThreadRun{
-		ThreadID:   r.ThreadID,
-		WorkflowID: r.WorkflowID,
-		Status:     core.WorkflowStatus{State: core.WorkflowState(r.State), StopReason: core.WorkflowStopReason(r.StopReason)},
+		ThreadID:    r.ThreadID,
+		ThreadTitle: r.ThreadTitle,
+		ChatID:      r.ChatID,
+		ChatTitle:   r.ChatTitle,
+		WorkflowID:  r.WorkflowID,
+		Status:      core.WorkflowStatus{State: core.WorkflowState(r.State), StopReason: core.WorkflowStopReason(r.StopReason)},
 	}, nil
 }
 
