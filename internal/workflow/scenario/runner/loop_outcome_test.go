@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/workflow"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/workflow/scenario"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
@@ -124,11 +125,53 @@ func TestLoopDeclaredFailure_VersionGateKeepsOldRunsUnchanged(t *testing.T) {
 	}
 }
 
-// Only the body's own nodes count: a `workflow:` node in the body judges its
-// own body (child_outcome.go), so its declaration is recorded once, under its
-// path, and not again as the iteration's.
+// Only the body's own nodes count: a ref'd `workflow:` node in the body
+// judges its own body (child_outcome.go), so its declaration is recorded
+// once, under its path, and not again as the iteration's.
 func TestLoopDeclaredFailure_ANestedBodyJudgesItsOwn(t *testing.T) {
-	run := runLoopOutcome(t, `
+	run := runLoopOutcomeWith(t, loopOverWorkflowNode("ref: project://blocker"), map[string]string{"project://blocker": `
+name: blocker
+entry: [probe]
+nodes:
+  - id: probe
+    type: run
+    timeout: 1m
+    args: {command: check}
+  - id: blocked
+    type: save_message
+    outcome: failure
+    args: {role: assistant, content: "blocked"}
+edges:
+  - from: probe
+    default: blocked
+`}, []scenario.SimulatedEvent{
+		{Node: "each.wrap.probe", Output: map[string]interface{}{"exit_code": 0, "stdout": "", "stderr": ""}},
+	})
+	require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
+	require.Len(t, run.recorded, 1, "%+v", run.recorded)
+	assert.Equal(t, "each.wrap.blocked", run.recorded[0]["node_path"])
+}
+
+// An `inline:` body is part of the graph that embeds it, not a child run
+// (reliant#3938): its nodes' declarations are neither the iteration's nor a
+// verdict of their own, as an inline body's are not the run's at the top.
+func TestLoopDeclaredFailure_AnInlineWorkflowBodyDeclaresNothing(t *testing.T) {
+	run := runLoopOutcomeWith(t, loopOverWorkflowNode(`inline:
+            entry: [blocked]
+            nodes:
+              - id: blocked
+                type: save_message
+                outcome: failure
+                args: {role: assistant, content: "blocked"}`), nil, nil)
+	require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
+	require.GreaterOrEqual(t, indexContaining(savedTexts(run.res), "blocked"), 0, "the inline body ran: %q", savedTexts(run.res))
+	assert.Empty(t, run.recorded)
+}
+
+// loopOverWorkflowNode is a one-iteration loop whose body is one `workflow:`
+// node, wrap, with body spliced in as its ref or inline keys.
+func loopOverWorkflowNode(body string) string {
+	return `
 name: loop-nested
 entry: [each]
 nodes:
@@ -141,17 +184,32 @@ nodes:
       nodes:
         - id: wrap
           type: workflow
-          inline:
-            entry: [blocked]
-            nodes:
-              - id: blocked
-                type: save_message
-                outcome: failure
-                args: {role: assistant, content: "blocked"}
-`, nil)
-	require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
-	require.Len(t, run.recorded, 1, "%+v", run.recorded)
-	assert.Equal(t, "each.wrap.blocked", run.recorded[0]["node_path"])
+          ` + body + `
+`
+}
+
+func runLoopOutcomeWith(t *testing.T, wfYAML string, refs map[string]string, events []scenario.SimulatedEvent) outcomeRun {
+	t.Helper()
+	wf, err := wfyaml.ParseWorkflow([]byte(wfYAML))
+	require.NoError(t, err)
+	r := New(wf, Options{Loader: func(ref string) (*reliantv1.Workflow, error) {
+		src, ok := refs[ref]
+		if !ok {
+			return nil, fmt.Errorf("no workflow %q", ref)
+		}
+		return wfyaml.ParseWorkflow([]byte(src))
+	}})
+	var mu sync.Mutex
+	var recorded []map[string]interface{}
+	r.onRecordedFailure = func(in map[string]interface{}) {
+		mu.Lock()
+		defer mu.Unlock()
+		recorded = append(recorded, in)
+	}
+	res := r.Run(&scenario.Scenario{Name: "run", Events: events})
+	mu.Lock()
+	defer mu.Unlock()
+	return outcomeRun{res: res, recorded: recorded}
 }
 
 // propagate_outcome on a sequential loop: the iteration's declared failure

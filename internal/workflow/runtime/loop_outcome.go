@@ -32,8 +32,9 @@ import (
 //     the iteration by its on_failure policy, and under `continue`, which
 //     keeps the loop going, the failure is also recorded as a handled one.
 //
-// Only the body's own nodes count: a nested loop or `workflow:` node judges
-// its own body. A handler's graph is never judged (fail-fast).
+// Only the body's own nodes count: a nested loop or ref'd `workflow:` node judges
+// its own body, and an inline `workflow:` body declares nothing
+// (child_outcome.go). A handler's graph is never judged (fail-fast).
 
 // loopDeclaredFailureRecordChangeID gates recording an iteration's declared
 // failure as its node's failed attempt: it adds an activity command, and is

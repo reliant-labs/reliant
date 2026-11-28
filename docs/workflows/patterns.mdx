@@ -712,7 +712,7 @@ An `inline:` body is part of the run that embeds it, not a child run: its declar
     nodes: [...]
 ```
 
-Only a body's own nodes count: a `workflow:` node or a nested loop inside the body judges its own body, by the rules above.
+Only a body's own nodes count: a ref'd `workflow:` node or a nested loop inside the body judges its own body, by the rules above, and an `inline:` body inside it declares nothing.
 
 **Make failures reach it.** A path that ends normally after a "blocked" or "could not finish" message is a success to the platform: it is auto-archived and never reaches the handler. Give that terminal node `outcome: failure`, in the graph the run starts, or in a child or loop body whose `workflow:` or loop node sets `propagate_outcome: true` (above).
 
