@@ -32,12 +32,4 @@ describe("site insights project boundary", () => {
     expect(read([], [])).toEqual([]);
     expect(read([], services)).toEqual([]);
   });
-
-  it("reads several projects as one IN list of the same escaped literals, and none as nothing", () => {
-    const several = speedPanel("summary", "desktop", "p75", "7d", ["shop", "o'brien", "shop", "blog"]).sql!;
-    expect(several).toContain("ResourceAttributes['service.namespace'] IN ('blog', 'o\\'brien', 'shop')");
-    expect(several).toContain(`AND ${ENV_WHERE}`);
-    expect(speedPanel("summary", "desktop", "p75", "7d", ["shop"]).sql).toBe(speedPanel("summary", "desktop", "p75", "7d", "shop").sql);
-    expect(speedPanel("summary", "desktop", "p75", "7d", []).sql).toContain("\n  AND 0\n");
-  });
 });

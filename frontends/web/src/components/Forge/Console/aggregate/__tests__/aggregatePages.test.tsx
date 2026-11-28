@@ -67,44 +67,19 @@ describe("severalModeOf", () => {
     expect(severalModeOf({ kind: "obs-overview" })).toBe("self");
     expect(severalModeOf({ kind: "tests" })).toBe("aggregate");
     expect(severalModeOf({ kind: "tests-coverage" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "tests-runs" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "tests-flaky" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "releases" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "experiments" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "environments" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "vulnerabilities" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "usage" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "analytics", tab: "users" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "events" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "site-insights" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "secrets" })).toBe("sections");
+    expect(severalModeOf({ kind: "tests-runs" })).toBe("sections");
     expect(severalModeOf({ kind: "release", version: "v1" })).toBe("one");
   });
 
   it("agrees with the registry", () => {
-    expect(aggregateKinds()).toEqual([
-      "overview",
-      "tests",
-      "tests-coverage",
-      "tests-runs",
-      "tests-flaky",
-      "releases",
-      "experiments",
-      "environments",
-      "vulnerabilities",
-      "usage",
-      "analytics",
-      "events",
-      "site-insights",
-      "speed-insights",
-    ]);
+    expect(aggregateKinds()).toEqual(["overview", "tests", "tests-coverage"]);
     for (const kind of aggregateKinds()) {
       const page = { kind } as Parameters<typeof hasAggregatePage>[0];
       expect(hasAggregatePage(page)).toBe(true);
       expect(aggregatePageOf(page)).not.toBeNull();
       expect(severalModeOf(page)).toBe("aggregate");
     }
-    expect(aggregatePageOf({ kind: "secrets" })).toBeNull();
+    expect(aggregatePageOf({ kind: "releases" })).toBeNull();
   });
 });
 

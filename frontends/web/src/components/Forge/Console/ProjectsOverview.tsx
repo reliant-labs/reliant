@@ -73,14 +73,10 @@ export function healthEnvOf<E extends { name: string }>(summary: { envs: readonl
  * larger than one read may name.
  */
 export function useOverviewRedScope(apps: readonly SeveralApp[], mode: "many" | "all"): ObsScope | null {
-  return useOverviewRedScopeState(apps, mode).scope;
-}
-
-export function useOverviewRedScopeState(apps: readonly SeveralApp[], mode: "many" | "all"): { scope: ObsScope | null; status: "loading" | "empty" | "limit" | "ready" } {
-  const { apps: summaries, loading } = useApps();
+  const { apps: summaries } = useApps();
   const org = useObservabilityOrg();
-  return useMemo<{ scope: ObsScope | null; status: "loading" | "empty" | "limit" | "ready" }>(() => {
-    if (!org.orgId || loading) return { scope: null, status: "loading" };
+  return useMemo(() => {
+    if (!org.orgId) return null;
     const projects = new Set<string>();
     const envIds = new Set<string>();
     for (const project of apps) {
@@ -90,18 +86,14 @@ export function useOverviewRedScopeState(apps: readonly SeveralApp[], mode: "man
       projects.add(project.app);
       envIds.add(env.id);
     }
-    if (envIds.size > SCOPE_MAX || projects.size > SCOPE_MAX) return { scope: null, status: "limit" };
-    if (envIds.size === 0) return { scope: null, status: "empty" };
+    if (envIds.size === 0 || envIds.size > SCOPE_MAX || projects.size > SCOPE_MAX) return null;
     return {
-      status: "ready",
-      scope: {
-        orgId: org.orgId,
-        ...(mode === "many" ? { projectIds: [...projects].sort() } : {}),
-        envIds: [...envIds].sort(),
-        filters: [],
-      },
+      orgId: org.orgId,
+      ...(mode === "many" ? { projectIds: [...projects].sort() } : {}),
+      envIds: [...envIds].sort(),
+      filters: [],
     };
-  }, [org.orgId, loading, apps, summaries, mode]);
+  }, [org.orgId, apps, summaries, mode]);
 }
 
 /**

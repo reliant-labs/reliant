@@ -238,67 +238,6 @@ export interface ReleaseVulnerabilities {
   database: VulnDatabase | null;
 }
 
-/**
- * One project's findings across the environments the reader may read, each
- * finding (advisory, package) counted once however many environments run it
- * (GetVulnerabilityPortfolio). Exempt findings count in `exempt` only.
- */
-export interface VulnPortfolioProject {
-  project: string;
-  /** An environment the reader may read runs a release. False: every figure is zero and scanState "none". */
-  hasData: boolean;
-  /** The reader may read only some of the project's environments: the figures describe those. */
-  narrowed: boolean;
-  counts: SeverityCounts;
-  /** Of those, the findings present, not exempt, in a production environment (named prod or production). */
-  inProdCounts: SeverityCounts;
-  kev: number;
-  fixable: number;
-  blocking: number;
-  exempt: number;
-  /** Summed over each distinct release the environments run. */
-  coverage: VulnCoverage;
-  /** The least trustworthy state among the environments' current releases. */
-  scanState: ScanState;
-  lastScannedMs: number | null;
-  failingSinceMs: number | null;
-  environmentsCounted: number;
-  prodEnvironmentsCounted: number;
-}
-
-/** The portfolio's rows summed: a finding in two projects counts in each. */
-export interface VulnPortfolioTotals {
-  projects: number;
-  projectsWithData: number;
-  projectsNarrowed: number;
-  counts: SeverityCounts;
-  inProdCounts: SeverityCounts;
-  kev: number;
-  fixable: number;
-  blocking: number;
-  exempt: number;
-  coverage: VulnCoverage;
-  /** The least trustworthy state among rows with data. */
-  scanState: ScanState;
-  environmentsCounted: number;
-  prodEnvironmentsCounted: number;
-}
-
-export interface VulnPortfolio {
-  /** In the request's order when it named projects, else most recent SBOM first. */
-  projects: VulnPortfolioProject[];
-  totals: VulnPortfolioTotals;
-  /** The request named no project and the org has more than 50 with an SBOM: only 50 are listed and totalled. */
-  truncated: boolean;
-  database: VulnDatabase | null;
-}
-
-/** Several projects at once (each at most once, at most 50); empty: the org's projects with an SBOM. */
-export interface PortfolioRequest {
-  orgId: string | null;
-  projects: readonly string[];
-}
-
 /** Every request names its org (null: the caller's default) and the forge project. */
 export interface VulnRequestBase {
   orgId: string | null;
