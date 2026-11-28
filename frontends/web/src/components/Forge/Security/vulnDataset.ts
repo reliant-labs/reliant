@@ -46,7 +46,10 @@ import type {
   VulnDatabase,
   VulnExemption,
   VulnObservation,
+  VulnCoverage,
   VulnPackage,
+  VulnPortfolio,
+  VulnPortfolioProject,
   VulnSummary,
   VulnerabilityDetail,
 } from "@/services/controlPlane/vulnerabilities/types";
@@ -82,6 +85,135 @@ export function byServerOrder(a: Finding, b: Finding): number {
     Number(b.advisory.kev) - Number(a.advisory.kev) ||
     a.advisory.id.localeCompare(b.advisory.id)
   );
+}
+
+/** An environment GetVulnerabilityPortfolio counts as production: one named prod or production (any case). */
+export const isProdEnvironment = (name: string): boolean => /^(prod|production)$/i.test(name);
+
+/** The least trustworthy of two scan states. */
+export function worstScanState(a: ScanState, b: ScanState): ScanState {
+  return SCAN_TRUST.indexOf(a) <= SCAN_TRUST.indexOf(b) ? a : b;
+}
+
+const zeroCounts = (): SeverityCounts => ({ critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unknown: 0 });
+
+/** A portfolio row with nothing the reader may read: every figure zero, never NotFound. */
+export function emptyPortfolioRow(project: string): VulnPortfolioProject {
+  return {
+    project,
+    hasData: false,
+    narrowed: false,
+    counts: zeroCounts(),
+    inProdCounts: zeroCounts(),
+    kev: 0,
+    fixable: 0,
+    blocking: 0,
+    exempt: 0,
+    coverage: { artifacts: 0, withSbom: 0, scanned: 0 },
+    scanState: "none",
+    lastScannedMs: null,
+    failingSinceMs: null,
+    environmentsCounted: 0,
+    prodEnvironmentsCounted: 0,
+  };
+}
+
+/** GetVulnerabilityPortfolio's answer over `rows`: the totals are the rows summed, as the server sums them. */
+export function portfolioOfRows(rows: VulnPortfolioProject[], database: VulnDatabase | null, truncated = false): VulnPortfolio {
+  const sum = (pick: (row: VulnPortfolioProject) => number) => rows.reduce((total, row) => total + pick(row), 0);
+  const sumCounts = (pick: (row: VulnPortfolioProject) => SeverityCounts) => {
+    const out = zeroCounts();
+    for (const row of rows) for (const severity of SEVERITY_ORDER) out[severity] += pick(row)[severity];
+    return out;
+  };
+  const withData = rows.filter((row) => row.hasData);
+  const coverage: VulnCoverage = { artifacts: sum((r) => r.coverage.artifacts), withSbom: sum((r) => r.coverage.withSbom), scanned: sum((r) => r.coverage.scanned) };
+  return {
+    projects: rows,
+    totals: {
+      projects: rows.length,
+      projectsWithData: withData.length,
+      projectsNarrowed: rows.filter((row) => row.narrowed).length,
+      counts: sumCounts((r) => r.counts),
+      inProdCounts: sumCounts((r) => r.inProdCounts),
+      kev: sum((r) => r.kev),
+      fixable: sum((r) => r.fixable),
+      blocking: sum((r) => r.blocking),
+      exempt: sum((r) => r.exempt),
+      coverage,
+      scanState: withData.length ? withData.map((r) => r.scanState).reduce(worstScanState) : "none",
+      environmentsCounted: sum((r) => r.environmentsCounted),
+      prodEnvironmentsCounted: sum((r) => r.prodEnvironmentsCounted),
+    },
+    truncated,
+    database,
+  };
+}
+
+/** What one environment adds to its project's portfolio row: its current release's findings (its exemptions applied) and summary. */
+export interface PortfolioEnv {
+  name: string;
+  findings: readonly Finding[];
+  summary: EnvVulnSummary;
+}
+
+/**
+ * One project's GetVulnerabilityPortfolio row from the environments that run
+ * a release, as the server merges them: one entry per (advisory, package),
+ * exempt only when every environment containing it exempts it, blocking when
+ * any environment's gate would block it, in prod when a production
+ * environment runs it unexempted; coverage summed over each distinct release.
+ */
+export function portfolioRowOf(project: string, envs: readonly PortfolioEnv[]): VulnPortfolioProject {
+  if (envs.length === 0) return emptyPortfolioRow(project);
+  const merged = new Map<string, { f: Finding; exempt: boolean; blocking: boolean; inProd: boolean }>();
+  for (const env of envs) {
+    const prod = isProdEnvironment(env.name);
+    for (const f of env.findings) {
+      const key = `${f.advisory.id}|${f.package.purl}`;
+      const prev = merged.get(key);
+      const exempt = !!f.exemption;
+      merged.set(key, {
+        f: prev?.f ?? f,
+        exempt: prev ? prev.exempt && exempt : exempt,
+        blocking: (prev?.blocking ?? false) || f.blocking,
+        inProd: (prev?.inProd ?? false) || (prod && !exempt),
+      });
+    }
+  }
+  const entries = [...merged.values()];
+  const live = entries.filter((entry) => !entry.exempt);
+  const bySeverity = (list: typeof entries) => {
+    const out = zeroCounts();
+    for (const entry of list) out[entry.f.advisory.severity] += 1;
+    return out;
+  };
+  // Two environments running one release count it once.
+  const releases = new Map(envs.map((env) => [env.summary.releaseId || env.summary.releaseVersion, env.summary.coverage]));
+  const covered = [...releases.values()];
+  const scans = envs.map((env) => env.summary.lastScannedMs).filter((ms): ms is number => ms !== null);
+  const failing = envs.map((env) => env.summary.failingSinceMs).filter((ms): ms is number => ms !== null);
+  return {
+    project,
+    hasData: true,
+    narrowed: false,
+    counts: bySeverity(live),
+    inProdCounts: bySeverity(entries.filter((entry) => entry.inProd)),
+    kev: live.filter((entry) => entry.f.advisory.kev).length,
+    fixable: live.filter((entry) => entry.f.fixState === "fixed").length,
+    blocking: live.filter((entry) => entry.blocking).length,
+    exempt: entries.length - live.length,
+    coverage: {
+      artifacts: covered.reduce((n, c) => n + c.artifacts, 0),
+      withSbom: covered.reduce((n, c) => n + c.withSbom, 0),
+      scanned: covered.reduce((n, c) => n + c.scanned, 0),
+    },
+    scanState: envs.map((env) => env.summary.scanState).reduce(worstScanState),
+    lastScannedMs: scans.length ? Math.max(...scans) : null,
+    failingSinceMs: failing.length ? Math.min(...failing) : null,
+    environmentsCounted: envs.length,
+    prodEnvironmentsCounted: envs.filter((env) => isProdEnvironment(env.name)).length,
+  };
 }
 
 // ── The dataset ─────────────────────────────────────────────────────────────
@@ -154,6 +286,8 @@ export interface VulnDatasetEngine {
   listVulnerabilities(req: ListRequest): FindingPage;
   getVulnerability(req: DetailRequest): VulnerabilityDetail;
   getReleaseVulnerabilities(req: ReleaseRequest): ReleaseVulnerabilities;
+  /** The dataset as one project's GetVulnerabilityPortfolio row: each finding once across the environments that run it. */
+  portfolioRow(project: string): VulnPortfolioProject;
 }
 
 /** The server's answers over `dataset`. */
@@ -379,6 +513,11 @@ export function vulnDatasetEngine(dataset: VulnDataset): VulnDatasetEngine {
         gateVerdicts: purls.flatMap(verdicts).sort((a, b) => (b.createdMs ?? 0) - (a.createdMs ?? 0)),
       };
     },
+    portfolioRow: (project) =>
+      portfolioRowOf(
+        project,
+        dataset.envs.filter((env) => !!env.releaseVersion && !!release(env.releaseVersion)).map((env) => ({ name: env.name, findings: envFindings(env), summary: envSummary(env) }))
+      ),
     getReleaseVulnerabilities: (req) => {
       const rel = release(req.version);
       if (!rel) throw notFound("release");

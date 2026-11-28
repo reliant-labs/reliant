@@ -147,8 +147,20 @@ const USAGE_SHAPE: [string, "list" | "actual", number, [string, string, number][
 
 const msOf = (t: { seconds: bigint; nanos: number } | undefined, fallback: number) => (t ? Number(t.seconds) * 1000 + Math.floor(t.nanos / 1e6) : fallback);
 
-/** The org's daily usage by category over the asked window (at most the clock), every source complete. */
-function organizationUsage(req: { start?: { seconds: bigint; nanos: number }; end?: { seconds: bigint; nanos: number } }) {
+/** The categories metered per environment, and so per project: the rest (managed LLM, sandboxes, observability) are the org's alone. */
+const HOSTED_CATEGORIES: ReadonlySet<string> = new Set(["hosted_apps", "databases", "static_hosting", "hosted_other"]);
+
+/** The org's one project: every hosted environment of the demo is shop's. */
+const USAGE_PROJECT = "shop";
+
+/**
+ * The org's daily usage by category over the asked window (at most the clock),
+ * every source complete. Grouped by project, the hosted categories carry the
+ * project's name (shop's); the org-level ones keep an empty group key, as the
+ * server's do.
+ */
+function organizationUsage(req: { start?: { seconds: bigint; nanos: number }; end?: { seconds: bigint; nanos: number }; groupBy?: OrganizationUsageGroupBy }) {
+  const byProject = req.groupBy === OrganizationUsageGroupBy.PROJECT;
   const now = demoNow();
   const end = Math.min(msOf(req.end, now), now);
   const startDay = Math.floor(msOf(req.start, end - 30 * DAY) / DAY) * DAY;
@@ -160,7 +172,9 @@ function organizationUsage(req: { start?: { seconds: bigint; nanos: number }; en
       const wave = (weekday === 0 || weekday === 6 ? 0.72 : 1) * (1 + 0.1 * Math.sin((d + c) / 2.3)) * (d > days - 10 ? 1.22 : 1) * (d === days - 1 ? 0.6 : 1);
       const charges = BigInt(Math.round(perDay * wave * NANOS));
       return {
-        bucketStart: ts(startDay + d * DAY), category, groupKey: "", groupLabel: "", detail: "",
+        bucketStart: ts(startDay + d * DAY), category,
+        ...(byProject && HOSTED_CATEGORIES.has(category) ? { groupKey: USAGE_PROJECT, groupLabel: USAGE_PROJECT } : { groupKey: "", groupLabel: "" }),
+        detail: "",
         ...(basis === "actual" ? { actualChargesUsdNanos: charges } : { listEquivalentUsdNanos: charges }),
         quantities: quantities.map(([id, unit, value]) => ({ id, unit, value: Math.round(value * wave) })),
         unpricedDimensions: [],
@@ -173,7 +187,7 @@ function organizationUsage(req: { start?: { seconds: bigint; nanos: number }; en
   });
   return {
     orgId: DEMO_ORG, currency: "USD", generatedAt: tsAgo(), start: ts(startDay), end: ts(end),
-    granularity: OrganizationUsageGranularity.DAY, groupBy: OrganizationUsageGroupBy.CATEGORY,
+    granularity: OrganizationUsageGranularity.DAY, groupBy: byProject ? OrganizationUsageGroupBy.PROJECT : OrganizationUsageGroupBy.CATEGORY,
     points,
     coverage: ["managed_llm", "machines", "hosted_infrastructure", "observability", "inventory"].map(coverage),
     spendRates: USAGE_SHAPE.map(([category, basis, perDay]) => ({
