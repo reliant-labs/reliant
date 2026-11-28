@@ -229,8 +229,15 @@ export interface Span extends Provenance {
 export interface Trace {
   traceId: string;
   spans: Span[];
-  /** The server capped the span count; the waterfall is a lower bound. */
+  /** Spans are missing: the span cap was reached or the size budget left some out. The waterfall is a lower bound. */
   truncated: boolean;
+  /**
+   * Spans the server read but left out to keep the reply under its size budget (it keeps roots,
+   * errors and the slowest spans first). 0 from a server that predates the budget.
+   */
+  spansOmitted?: number;
+  /** The trace has more spans than the server's per-trace cap; those were never read. */
+  spanLimitReached?: boolean;
   /** Spans in other traces that link to this trace, within the same authorized scope. */
   relatedTraces?: { traceId: string; spanId: string; linkedSpanId: string }[];
   relatedTracesTruncated?: boolean;
