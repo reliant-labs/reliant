@@ -200,7 +200,9 @@ func newClaimView(ex Extractor, c *Claim) claimView {
 	for _, m := range ex.Extract(c.Text) {
 		mi := inspect(m, toks)
 		v.vals[mi.value] = true
-		v.keys[mi.value+"|"+polarity(mi.negated)] = true
+		if !mi.ambiguous {
+			v.keys[mi.value+"|"+polarity(mi.negated)] = true
+		}
 	}
 	return v
 }
@@ -208,8 +210,11 @@ func newClaimView(ex Extractor, c *Claim) claimView {
 // mentionInfo is what the matcher needs to know about one mention, computed
 // once from its (bounded) context.
 type mentionInfo struct {
-	value     string
-	negated   bool
+	value   string
+	negated bool
+	// ambiguous marks a mention whose negation scope cannot be decided; it is
+	// never matched, so a person has to verify it.
+	ambiguous bool
 	strong    bool
 	lo, hi    int // token range of the mention itself
 	ctx       []tok
@@ -256,33 +261,12 @@ func inspect(m Mention, ctx []tok) mentionInfo {
 		}
 	}
 	cs, ce := clauseBounds(m.Context, at, end, m.Siblings)
-	// Coverage may include neighbouring continuation segments, but their
-	// negators do not govern this proposition. Only inspect the prefix in the
-	// mention's own segment, after any preceding mention in that segment.
-	polarityStart := cs
-	for _, seg := range segmentStarts(m.Context) {
-		if seg.start <= at && at < seg.end {
-			polarityStart = seg.start
-			break
-		}
-	}
-	for _, sb := range m.Siblings {
-		if sb[1] <= at && sb[1] > polarityStart {
-			polarityStart = sb[1]
-		}
-	}
-	for _, t := range ctx {
-		if t.start >= polarityStart && t.end <= at && negators[t.s] {
-			mi.negated = true
-		}
-	}
 	for i, t := range ctx {
 		if t.start < cs || t.end > ce || (i >= mi.lo && i < mi.hi) {
 			continue
 		}
 		switch {
 		case negators[t.s]:
-			// Polarity was scoped to this mention's prefix above.
 		case quantifiers[t.s]:
 			mi.quant[t.s] = true
 		case isContent(t.s):
@@ -293,6 +277,7 @@ func inspect(m Mention, ctx []tok) mentionInfo {
 			}
 		}
 	}
+	mi.negated, mi.ambiguous = negationScope(m.Context, ctx, mi.lo, mi.hi)
 	if len(mi.subject) == 0 {
 		// A clause with only the mention in it ("and Apache-2.0"): the subject
 		// is somewhere else in the sentence.
@@ -303,6 +288,93 @@ func inspect(m Mention, ctx []tok) mentionInfo {
 		}
 	}
 	return mi
+}
+
+// contrastWords end the proposition before them: what they open is a new
+// statement, so a negator on the other side never reaches the mention.
+var contrastWords = map[string]bool{
+	"but": true, "yet": true, "however": true, "although": true, "though": true,
+	"while": true, "whereas": true,
+}
+
+// coordWords join two parts of a sentence. They open a new proposition only
+// when a verb phrase follows them.
+var coordWords = map[string]bool{"and": true, "or": true, "nor": true}
+
+// verbish are the words that start or carry a verb phrase: a part of a
+// sentence that holds one is a statement of its own.
+var verbish = map[string]bool{
+	"is": true, "are": true, "was": true, "were": true, "be": true, "been": true,
+	"has": true, "have": true, "had": true, "does": true, "do": true, "did": true,
+	"can": true, "will": true, "would": true, "could": true, "should": true,
+	"may": true, "might": true, "must": true, "costs": true, "cost": true,
+	"includes": true, "include": true, "lasts": true, "last": true,
+	"it": true, "we": true, "they": true, "he": true, "she": true, "there": true,
+}
+
+// startsNewProposition reports whether ctx[from:to] holds a verb phrase or a
+// negator, so the boundary just before it opens a statement of its own.
+func startsNewProposition(ctx []tok, from, to int) bool {
+	for i := from; i < to && i < len(ctx); i++ {
+		if verbish[ctx[i].s] || negators[ctx[i].s] {
+			return true
+		}
+	}
+	return false
+}
+
+// negationScope decides one mention's polarity from the negators in its own
+// proposition, never from the whole clause or sentence. Going back from the
+// mention, a negator counts only inside the proposition: the scan stops at a
+// sentence end, ";", a bracket, colon or dash, a contrastive word (but, yet, however, although, though,
+// while, whereas), and at a comma or "and"/"or"/"nor" that opens a new verb
+// phrase. A negator found across a plain comma or "and"/"or" ("not free and
+// open source") could scope over the mention or not, and a negator that
+// follows the mention in its own segment could scope back over it; both are
+// ambiguous and the caller must not vouch for the mention.
+func negationScope(s string, ctx []tok, lo, hi int) (negated, ambiguous bool) {
+	if lo >= hi || lo >= len(ctx) {
+		return false, true
+	}
+	crossed := false
+back:
+	for i := lo - 1; i >= 0; i-- {
+		gap := s[ctx[i].end:ctx[i+1].start]
+		if strings.ContainsAny(gap, ";.!?()[]:-—–") {
+			break
+		}
+		if strings.Contains(gap, ",") {
+			if startsNewProposition(ctx, i+1, lo) {
+				break
+			}
+			crossed = true
+		}
+		switch t := ctx[i].s; {
+		case contrastWords[t]:
+			break back
+		case negators[t]:
+			return !crossed, crossed
+		case coordWords[t]:
+			if startsNewProposition(ctx, i+1, lo) {
+				break back
+			}
+			crossed = true
+		}
+	}
+	for i := hi; i < len(ctx); i++ {
+		gap := s[ctx[i-1].end:ctx[i].start]
+		if strings.ContainsAny(gap, ",;.!?()[]:-—–") {
+			break
+		}
+		t := ctx[i].s
+		if contrastWords[t] || coordWords[t] {
+			break
+		}
+		if negators[t] {
+			return false, true
+		}
+	}
+	return false, false
 }
 
 // clauseBounds is the span of the statement a mention belongs to. A sentence
@@ -411,6 +483,9 @@ func match(m Mention, views []claimView, cache map[string][]tok, now time.Time) 
 		cache[m.Context] = ctx
 	}
 	mi := inspect(m, ctx)
+	if mi.ambiguous {
+		return Finding{Kind: UnmatchedRisky, Mention: m}
+	}
 	key := mi.value + "|" + polarity(mi.negated)
 	var best *Claim
 	bestReason := ""
@@ -540,6 +615,8 @@ var (
 var negators = map[string]bool{
 	"not": true, "never": true, "no": true, "without": true, "cannot": true,
 	"isn't": true, "doesn't": true, "don't": true, "won't": true, "can't": true,
+	"aren't": true, "wasn't": true, "weren't": true, "hasn't": true, "haven't": true,
+	"didn't": true, "wouldn't": true, "shouldn't": true, "couldn't": true,
 }
 
 // quantifiers widen a statement ("every app"); a claim about one app does not

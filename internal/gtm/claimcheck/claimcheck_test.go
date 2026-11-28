@@ -503,3 +503,98 @@ func TestBlocking(t *testing.T) {
 		t.Fatal("no findings must not block")
 	}
 }
+
+// Negation is scoped to the mention's own proposition. A negator in a
+// neighbouring proposition never flips the mention, and a scope that cannot be
+// decided is not vouched for.
+func TestCheckNegationScopeIsPerProposition(t *testing.T) {
+	neg := []claimcheck.Claim{claim("neg", "Acme Cloud is not open source", claimcheck.StatusVerified)}
+	pos := []claimcheck.Claim{claim("pos", "Acme Cloud is open source", claimcheck.StatusVerified)}
+	for _, tc := range []struct {
+		name string
+		text string
+		reg  []claimcheck.Claim
+		// want is the kind of each finding, in order.
+		want []claimcheck.FindingKind
+	}{
+		{"affirmative after but", "Acme Cloud is not open source but is open source", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"affirmative after semicolon", "Acme Cloud is not open source; Acme Cloud is open source", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"contraction then although", "Acme Cloud isn't open source, although Acme Cloud is open source", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"negated after yet", "Acme Cloud is open source, yet Acme Cloud is not open source", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"negated after while", "Acme Cloud is open source, while Acme Studio is not open source", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"negated after and", "Acme Cloud is open source and Acme Studio is not open source", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"affirmative after and new verb", "Acme Cloud is not open source and it is open source", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+		{"negator after the mention in another proposition", "Acme Cloud is open source and not proprietary", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"negator after though", "Acme Cloud is open source though not free", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky, claimcheck.UnmatchedRisky}},
+		{"negator after however", "Acme Cloud is open source however not free", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky, claimcheck.UnmatchedRisky}},
+		{"other negative contractions negate", "Acme Cloud wasn't open source.", pos, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"aren't negates", "Acme Cloud aren't open source.", pos, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"plain negated", "Acme Cloud is not open source.", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
+		{"plain negated contraction", "Acme Cloud isn't open source.", neg, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
+		{"plain affirmative", "Acme Cloud is open source.", pos, []claimcheck.FindingKind{claimcheck.MatchedVerified}},
+		{"plain affirmative against negated claim", "Acme Cloud is open source.", neg, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"plain negated against affirmative claim", "Acme Cloud is not open source.", pos, []claimcheck.FindingKind{claimcheck.UnmatchedRisky}},
+		{"negation scope across and or is ambiguous", "Acme Cloud is not free and open source", []claimcheck.Claim{claim("p", "Acme Cloud is not free and open source", claimcheck.StatusVerified)}, []claimcheck.FindingKind{claimcheck.MatchedVerified, claimcheck.UnmatchedRisky}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := claimcheck.Check(claimcheck.Rules{}, tc.text, tc.reg, now)
+			var got []claimcheck.FindingKind
+			for _, f := range fs {
+				got = append(got, f.Kind)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("%q: got %v want %v (%+v)", tc.text, got, tc.want, fs)
+			}
+			if tc.want[len(tc.want)-1] == claimcheck.UnmatchedRisky && !claimcheck.Blocking(fs) {
+				t.Fatalf("%q must block", tc.text)
+			}
+		})
+	}
+}
+
+func TestCheckNegatedPropositionDoesNotNegateItsNeighbour(t *testing.T) {
+	// "X is A and not B" against a verified "X is not B": A is its own
+	// affirmative proposition and is never covered by the negated claim.
+	// Whatever the verdict on B, the asset must block.
+	reg := []claimcheck.Claim{claim("gpl", "Acme Studio is not GPL", claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Studio is MIT and not GPL", reg, now)
+	if len(fs) != 2 || !claimcheck.Blocking(fs) {
+		t.Fatalf("got %+v", fs)
+	}
+	for _, f := range fs {
+		if f.Mention.Text == "MIT" && f.Kind != claimcheck.UnmatchedRisky {
+			t.Errorf("MIT must be unmatched: %+v", f)
+		}
+	}
+	// The negated mention is not covered by an affirmative claim either.
+	reg = []claimcheck.Claim{claim("both", "Acme Studio is MIT and GPL", claimcheck.StatusVerified)}
+	fs = claimcheck.Check(claimcheck.Rules{}, "Acme Studio is MIT and not GPL", reg, now)
+	if !claimcheck.Blocking(fs) {
+		t.Fatalf("negated GPL must not ride on an affirmative claim: %+v", fs)
+	}
+	for _, f := range fs {
+		if f.Mention.Text == "GPL" && f.Kind != claimcheck.UnmatchedRisky {
+			t.Errorf("GPL must be unmatched: %+v", f)
+		}
+	}
+	// A claim that states the whole proposition vouches for it.
+	reg = []claimcheck.Claim{claim("whole", "Acme Studio is MIT and not GPL", claimcheck.StatusVerified)}
+	if fs := claimcheck.Check(claimcheck.Rules{}, "Acme Studio is MIT and not GPL", reg, now); len(fs) != 2 || claimcheck.Blocking(fs) {
+		t.Fatalf("a verbatim quote of both propositions should pass: %+v", fs)
+	}
+}
+
+func TestCheckNegationDoesNotCrossBracketsOrDashes(t *testing.T) {
+	reg := []claimcheck.Claim{claim("neg", "Acme Cloud is not open source", claimcheck.StatusVerified)}
+	for _, text := range []string{
+		"Acme Cloud is not open source (it is open source)",
+		"Acme Cloud is not open source - it is open source",
+		"Acme Cloud is not open source: it is open source",
+		"Acme Cloud is not open source \u2014 it is open source",
+	} {
+		fs := claimcheck.Check(claimcheck.Rules{}, text, reg, now)
+		if len(fs) != 2 || fs[0].Kind != claimcheck.MatchedVerified || fs[1].Kind != claimcheck.UnmatchedRisky || !claimcheck.Blocking(fs) {
+			t.Errorf("%q: got %+v", text, fs)
+		}
+	}
+}
