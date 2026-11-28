@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	catalog "github.com/reliant-labs/reliant/internal/handlers/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // A feature-gated tool is listed only to a member of some org entitled to its
@@ -24,7 +26,11 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 
 	listed := func(t *testing.T, gate featuregate.Gate) map[string]bool {
 		t.Helper()
-		svc := catalog.NewTestCatalog(t, catalog.WithCatalogDeps(catalog.Deps{Gate: gate}))
+		svc := catalog.NewTestCatalog(t, catalog.WithCatalogDeps(catalog.Deps{
+			Logger: testkit.Logger(t),
+			Config: &config.Config{},
+			Gate:   gate,
+		}))
 		resp, err := svc.ListTools(catalog.AuthedContext(t), connect.NewRequest(&pb.ListToolsRequest{}))
 		require.NoError(t, err)
 		names := map[string]bool{}

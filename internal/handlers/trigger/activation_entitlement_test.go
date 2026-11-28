@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const gatedCardOrg = "55949942-3ee9-4cfc-bb7c-817bdba75186"
@@ -35,7 +37,23 @@ nodes:
       tools_config:
 ` + toolsConfig))
 	require.NoError(t, err)
-	svc := NewTestTrigger(t, WithTriggerDeps(Deps{Repo: repo, Triggers: &MockTriggers{}, FiringReads: &MockFiringReads{}, Registrations: &MockRegistrationReads{}, Projects: projectaccesstest.For(repo), Gate: gate}))
+	svc := NewTestTrigger(t, WithTriggerDeps(Deps{
+		Logger:         testkit.Logger(t),
+		Config:         &config.Config{},
+		Repo:           repo,
+		Chats:          &MockChats{},
+		Owners:         &MockOwners{},
+		Firings:        &MockFirings{},
+		WebhookSecrets: &MockWebhookSecrets{},
+		Triggers:       &MockTriggers{},
+		FiringReads:    &MockFiringReads{},
+		Registrations:  &MockRegistrationReads{},
+		TriggerWrites:  &MockTriggerWrites{},
+		Projects:       projectaccesstest.For(repo),
+		Pools:          &MockPools{},
+		OrgMoves:       &MockOrgMoveResumer{},
+		Gate:           gate,
+	}))
 	snap, err := svc.activationSnapshot(context.Background(), "owner", &pb.TriggerDefinition{Workflow: "project://gated-card"}, root, func() string { return gatedCardOrg })
 	require.NoError(t, err)
 	return strings.Join(snap.Summary, "\n")
