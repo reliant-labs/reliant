@@ -1260,13 +1260,7 @@ type ListDeployEnvironmentsRequest struct {
 	// The org this request acts in (docs/orgs.md). Unset: the caller's default
 	// org. A person must be a member of it; a machine credential may name only
 	// its own org.
-	OrgId *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
-	// The environments of any of these forge projects: the projects ×
-	// environments grid of several selected projects, in one read. Not with
-	// `project`; empty does not filter. A project the org does not have adds no
-	// environment, and a set of only such projects lists none, never every one.
-	// The project-less environments are named by project = "", not here.
-	Projects      []string `protobuf:"bytes,5,rep,name=projects,proto3" json:"projects,omitempty"`
+	OrgId         *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1327,13 +1321,6 @@ func (x *ListDeployEnvironmentsRequest) GetOrgId() string {
 		return *x.OrgId
 	}
 	return ""
-}
-
-func (x *ListDeployEnvironmentsRequest) GetProjects() []string {
-	if x != nil {
-		return x.Projects
-	}
-	return nil
 }
 
 type ListDeployEnvironmentsResponse struct {
@@ -6750,39 +6737,16 @@ type ListDeployReleasesRequest struct {
 	GitCommit       *string `protobuf:"bytes,2,opt,name=git_commit,json=gitCommit,proto3,oneof" json:"git_commit,omitempty"`
 	// Only releases that have been promoted to this environment at some point.
 	PromotedToEnvironmentId *string `protobuf:"bytes,3,opt,name=promoted_to_environment_id,json=promotedToEnvironmentId,proto3,oneof" json:"promoted_to_environment_id,omitempty"`
-	// The page size. Unset or 0 = 50; at most 500.
-	Limit *int32 `protobuf:"varint,4,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
-	// The release's forge project. Unset lists every project's releases. Set,
-	// it lists that project's releases AND the pre-project ones (project "",
-	// every release cut before releases carried a project, which a promote in
-	// that project still resolves); set to "" it lists only the pre-project
-	// ones.
+	Limit                   *int32  `protobuf:"varint,4,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	// Exact match on the release's forge project. Unset lists every project's
+	// releases; set to "" lists only the pre-project ones.
 	Project *string `protobuf:"bytes,5,opt,name=project,proto3,oneof" json:"project,omitempty"`
 	// The org this request acts in (docs/orgs.md). Unset: the caller's default
 	// org. A person must be a member of it; a machine credential may name only
 	// its own org.
-	OrgId *string `protobuf:"bytes,6,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
-	// The releases of any of these forge projects, as one newest-first
-	// timeline: what `project` lists for each, merged. The pre-project releases
-	// `project` includes are included here ONCE, however many projects are
-	// named (DeployRelease.project is "" on them). Not with `project`; empty
-	// does not filter. A project the org does not have adds no release.
-	//
-	// The page is the newest `limit` across the set, so a busy project can fill
-	// it and a quiet one appear only on a later page: page on with
-	// before_release_id until next_before_release_id is empty to read every
-	// project's history. It is not capped per project, because a per-project
-	// cap would hand a timeline gaps that look like quiet periods.
-	Projects []string `protobuf:"bytes,7,rep,name=projects,proto3" json:"projects,omitempty"`
-	// A KEYSET cursor: return the page of releases strictly older than this
-	// one (newest first by cut time, then id). Take it from the previous
-	// response's next_before_release_id, with the same filters. Keyset for
-	// ListDeployPromotionsRequest.before_promotion_id's reason: a cut during
-	// paging cannot shift the page. Scoped to the caller's org, so a foreign
-	// cursor yields an empty page rather than confirming the release exists.
-	BeforeReleaseId *string `protobuf:"bytes,8,opt,name=before_release_id,json=beforeReleaseId,proto3,oneof" json:"before_release_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	OrgId         *string `protobuf:"bytes,6,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDeployReleasesRequest) Reset() {
@@ -6857,29 +6821,11 @@ func (x *ListDeployReleasesRequest) GetOrgId() string {
 	return ""
 }
 
-func (x *ListDeployReleasesRequest) GetProjects() []string {
-	if x != nil {
-		return x.Projects
-	}
-	return nil
-}
-
-func (x *ListDeployReleasesRequest) GetBeforeReleaseId() string {
-	if x != nil && x.BeforeReleaseId != nil {
-		return *x.BeforeReleaseId
-	}
-	return ""
-}
-
 type ListDeployReleasesResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Newest first.
-	Releases []*v1.DeployRelease `protobuf:"bytes,1,rep,name=releases,proto3" json:"releases,omitempty"`
-	// Pass as the next request's before_release_id. EMPTY MEANS THE LAST PAGE:
-	// a reader stops on the empty string, not on a short page.
-	NextBeforeReleaseId string `protobuf:"bytes,2,opt,name=next_before_release_id,json=nextBeforeReleaseId,proto3" json:"next_before_release_id,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Releases      []*v1.DeployRelease    `protobuf:"bytes,1,rep,name=releases,proto3" json:"releases,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDeployReleasesResponse) Reset() {
@@ -6917,13 +6863,6 @@ func (x *ListDeployReleasesResponse) GetReleases() []*v1.DeployRelease {
 		return x.Releases
 	}
 	return nil
-}
-
-func (x *ListDeployReleasesResponse) GetNextBeforeReleaseId() string {
-	if x != nil {
-		return x.NextBeforeReleaseId
-	}
-	return ""
 }
 
 type GetDeployReleaseRequest struct {
@@ -11492,13 +11431,12 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\a_org_id\"\xb3\x01\n" +
 	"\x1cGetDeployEnvironmentResponse\x12D\n" +
 	"\venvironment\x18\x01 \x01(\v2\".controlplane.v1.DeployEnvironmentR\venvironment\x12M\n" +
-	"\x11current_promotion\x18\x02 \x01(\v2 .controlplane.v1.DeployPromotionR\x10currentPromotion\"\xff\x01\n" +
+	"\x11current_promotion\x18\x02 \x01(\v2 .controlplane.v1.DeployPromotionR\x10currentPromotion\"\xe3\x01\n" +
 	"\x1dListDeployEnvironmentsRequest\x12?\n" +
 	"\x04kind\x18\x01 \x01(\x0e2&.controlplane.v1.DeployEnvironmentKindH\x00R\x04kind\x88\x01\x01\x12\x1b\n" +
 	"\x06search\x18\x02 \x01(\tH\x01R\x06search\x88\x01\x01\x12\x1d\n" +
 	"\aproject\x18\x03 \x01(\tH\x02R\aproject\x88\x01\x01\x12\x1a\n" +
-	"\x06org_id\x18\x04 \x01(\tH\x03R\x05orgId\x88\x01\x01\x12\x1a\n" +
-	"\bprojects\x18\x05 \x03(\tR\bprojectsB\a\n" +
+	"\x06org_id\x18\x04 \x01(\tH\x03R\x05orgId\x88\x01\x01B\a\n" +
 	"\x05_kindB\t\n" +
 	"\a_searchB\n" +
 	"\n" +
@@ -11925,7 +11863,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x02to\x18\x03 \x01(\tR\x02to\"a\n" +
 	"\x10DeployPartChange\x12\x12\n" +
 	"\x04part\x18\x01 \x01(\tR\x04part\x129\n" +
-	"\x06change\x18\x02 \x01(\x0e2!.controlplane.v1.DeployChangeKindR\x06change\"\xce\x03\n" +
+	"\x06change\x18\x02 \x01(\x0e2!.controlplane.v1.DeployChangeKindR\x06change\"\xeb\x02\n" +
 	"\x19ListDeployReleasesRequest\x12.\n" +
 	"\x10version_contains\x18\x01 \x01(\tH\x00R\x0fversionContains\x88\x01\x01\x12\"\n" +
 	"\n" +
@@ -11933,20 +11871,16 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x1apromoted_to_environment_id\x18\x03 \x01(\tH\x02R\x17promotedToEnvironmentId\x88\x01\x01\x12\x19\n" +
 	"\x05limit\x18\x04 \x01(\x05H\x03R\x05limit\x88\x01\x01\x12\x1d\n" +
 	"\aproject\x18\x05 \x01(\tH\x04R\aproject\x88\x01\x01\x12\x1a\n" +
-	"\x06org_id\x18\x06 \x01(\tH\x05R\x05orgId\x88\x01\x01\x12\x1a\n" +
-	"\bprojects\x18\a \x03(\tR\bprojects\x12/\n" +
-	"\x11before_release_id\x18\b \x01(\tH\x06R\x0fbeforeReleaseId\x88\x01\x01B\x13\n" +
+	"\x06org_id\x18\x06 \x01(\tH\x05R\x05orgId\x88\x01\x01B\x13\n" +
 	"\x11_version_containsB\r\n" +
 	"\v_git_commitB\x1d\n" +
 	"\x1b_promoted_to_environment_idB\b\n" +
 	"\x06_limitB\n" +
 	"\n" +
 	"\b_projectB\t\n" +
-	"\a_org_idB\x14\n" +
-	"\x12_before_release_id\"\x8d\x01\n" +
+	"\a_org_id\"X\n" +
 	"\x1aListDeployReleasesResponse\x12:\n" +
-	"\breleases\x18\x01 \x03(\v2\x1e.controlplane.v1.DeployReleaseR\breleases\x123\n" +
-	"\x16next_before_release_id\x18\x02 \x01(\tR\x13nextBeforeReleaseId\"t\n" +
+	"\breleases\x18\x01 \x03(\v2\x1e.controlplane.v1.DeployReleaseR\breleases\"t\n" +
 	"\x17GetDeployReleaseRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x1a\n" +

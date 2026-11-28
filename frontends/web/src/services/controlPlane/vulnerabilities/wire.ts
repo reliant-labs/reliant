@@ -20,16 +20,12 @@ import type {
   GetVulnerabilityResponse,
   GetVulnerabilitySummaryRequestSchema,
   GetVulnerabilitySummaryResponse,
-  GetVulnerabilityPortfolioRequestSchema,
-  GetVulnerabilityPortfolioResponse,
   ListVulnerabilitiesRequestSchema,
   ListVulnerabilitiesResponse,
   VulnerabilityAdvisory,
   VulnerabilityCoverage,
   VulnerabilityExemption,
   VulnerabilityFinding,
-  VulnerabilityPortfolioProject,
-  VulnerabilityPortfolioTotals,
   VulnerabilitySeverityCounts,
   VulnerablePackage,
 } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
@@ -45,7 +41,6 @@ import type {
   GateVerdict,
   ListRequest,
   MinSeverity,
-  PortfolioRequest,
   ReleaseRequest,
   ReleaseVulnerabilities,
   ScanState,
@@ -58,9 +53,6 @@ import type {
   VulnObservation,
   VulnOccurrence,
   VulnPackage,
-  VulnPortfolio,
-  VulnPortfolioProject,
-  VulnPortfolioTotals,
   VulnSummary,
   VulnerabilityDetail,
 } from "./types";
@@ -274,49 +266,6 @@ export function releaseOf(res: GetReleaseVulnerabilitiesResponse): ReleaseVulner
   };
 }
 
-function portfolioProjectOf(row: VulnerabilityPortfolioProject): VulnPortfolioProject {
-  return {
-    project: row.project,
-    hasData: row.hasData,
-    narrowed: row.narrowed,
-    counts: countsOf(row.counts),
-    inProdCounts: countsOf(row.inProdCounts),
-    kev: row.kevCount,
-    fixable: row.fixableCount,
-    blocking: row.blockingCount,
-    exempt: row.exemptCount,
-    coverage: coverageOf(row.coverage),
-    // A project with nothing the reader may read has nothing to judge, whatever the state says.
-    scanState: row.hasData ? scanStateOf(row.scanState) : "none",
-    lastScannedMs: ms(row.lastScannedAt),
-    failingSinceMs: ms(row.failingSince),
-    environmentsCounted: row.environmentsCounted,
-    prodEnvironmentsCounted: row.prodEnvironmentsCounted,
-  };
-}
-
-function portfolioTotalsOf(totals: VulnerabilityPortfolioTotals | undefined): VulnPortfolioTotals {
-  return {
-    projects: totals?.projects ?? 0,
-    projectsWithData: totals?.projectsWithData ?? 0,
-    projectsNarrowed: totals?.projectsNarrowed ?? 0,
-    counts: countsOf(totals?.counts),
-    inProdCounts: countsOf(totals?.inProdCounts),
-    kev: totals?.kevCount ?? 0,
-    fixable: totals?.fixableCount ?? 0,
-    blocking: totals?.blockingCount ?? 0,
-    exempt: totals?.exemptCount ?? 0,
-    coverage: coverageOf(totals?.coverage),
-    scanState: totals && totals.projectsWithData > 0 ? scanStateOf(totals.scanState) : "none",
-    environmentsCounted: totals?.environmentsCounted ?? 0,
-    prodEnvironmentsCounted: totals?.prodEnvironmentsCounted ?? 0,
-  };
-}
-
-export function portfolioOf(res: GetVulnerabilityPortfolioResponse): VulnPortfolio {
-  return { projects: res.projects.map(portfolioProjectOf), totals: portfolioTotalsOf(res.totals), truncated: res.truncated, database: databaseOf(res.database) };
-}
-
 // ── Requests ────────────────────────────────────────────────────────────────
 
 const MIN_SEVERITY_WIRE: Record<MinSeverity, VulnerabilitySeverity> = {
@@ -362,9 +311,4 @@ export function releaseRequest(req: ReleaseRequest): MessageInitShape<typeof Get
     environmentId: req.environmentId || undefined,
     orgId: req.orgId || undefined,
   };
-}
-
-/** The projects each once, in the caller's order; an empty list asks for the org's projects with an SBOM. */
-export function portfolioRequest(req: PortfolioRequest): MessageInitShape<typeof GetVulnerabilityPortfolioRequestSchema> {
-  return { projects: [...new Set(req.projects)], orgId: req.orgId || undefined };
 }

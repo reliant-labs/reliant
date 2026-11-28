@@ -14,9 +14,7 @@
  *             aggregate/registry.ts): figures the backend computes over
  *             every project in scope, and a row per project that opens its
  *             own page. ConsoleLayout renders it in place of the route's
- *             page. Today: the Overview (ProjectsOverview); Tests'
- *             Overview, Coverage, Runs and Flaky tests; Releases,
- *             Experiments and Environments.
+ *             page. Today: the Overview (ProjectsOverview).
  *   self      the page aggregates itself: Services and Storage (a Project
  *             column), Dashboards (the
  *             org-wide list narrowed to the shell's apps), and Observability's
