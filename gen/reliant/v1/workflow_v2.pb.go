@@ -3680,13 +3680,29 @@ func (x *ApprovalArgs) GetTimeout() *CelString {
 //
 // Output fields accessible via nodes.<id>.*:
 //
-//	has_feedback, response
+//	has_feedback, response; with async: true also question_id, status,
+//	answered_by, answered_at, selected
 type AskQuestionArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Metadata is a JSON string containing the question definition.
-	Metadata      *CelString `protobuf:"bytes,1,opt,name=metadata,proto3" json:"metadata,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Metadata *CelString `protobuf:"bytes,1,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	// Async posts the question to the run owner's Inbox without waiting: the
+	// node completes at once with the question's current state. Unlike a
+	// waiting question it is asked in an unattended (trigger-started) run too.
+	// Its answer is only recorded on the question; no thread is messaged.
+	Async *CelBool `protobuf:"bytes,2,opt,name=async,proto3" json:"async,omitempty"`
+	// Key names an async question for its run owner, across runs and chats: an
+	// ask whose key already names a question creates nothing and reports that
+	// question's state. Requires async.
+	Key *CelString `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	// Mode is ask (the default), get (read the keyed question, asking nothing)
+	// or withdraw (withdraw the keyed question if it is still pending). get and
+	// withdraw require key.
+	Mode *CelString `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	// WithdrawReason is shown on a question mode withdraw takes back.
+	WithdrawReason *CelString `protobuf:"bytes,5,opt,name=withdraw_reason,json=withdrawReason,proto3" json:"withdraw_reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AskQuestionArgs) Reset() {
@@ -3722,6 +3738,34 @@ func (*AskQuestionArgs) Descriptor() ([]byte, []int) {
 func (x *AskQuestionArgs) GetMetadata() *CelString {
 	if x != nil {
 		return x.Metadata
+	}
+	return nil
+}
+
+func (x *AskQuestionArgs) GetAsync() *CelBool {
+	if x != nil {
+		return x.Async
+	}
+	return nil
+}
+
+func (x *AskQuestionArgs) GetKey() *CelString {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+func (x *AskQuestionArgs) GetMode() *CelString {
+	if x != nil {
+		return x.Mode
+	}
+	return nil
+}
+
+func (x *AskQuestionArgs) GetWithdrawReason() *CelString {
+	if x != nil {
+		return x.WithdrawReason
 	}
 	return nil
 }
@@ -8732,9 +8776,16 @@ func (x *RouterOutput) GetSelectedNode() string {
 
 // AskQuestionOutput is the output from the ask_question activity.
 type AskQuestionOutput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	HasFeedback   bool                   `protobuf:"varint,1,opt,name=has_feedback,json=hasFeedback,proto3" json:"has_feedback,omitempty"` // Whether the user provided feedback (vs just clicking Continue)
-	Response      string                 `protobuf:"bytes,2,opt,name=response,proto3" json:"response,omitempty"`                           // The user's feedback text (empty when has_feedback is false)
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	HasFeedback bool                   `protobuf:"varint,1,opt,name=has_feedback,json=hasFeedback,proto3" json:"has_feedback,omitempty"` // Whether the user provided feedback (vs just clicking Continue)
+	Response    string                 `protobuf:"bytes,2,opt,name=response,proto3" json:"response,omitempty"`                           // The user's feedback text (empty when has_feedback is false)
+	// The fields below are set by an async ask_question (async: true) only.
+	QuestionId    string   `protobuf:"bytes,3,opt,name=question_id,json=questionId,proto3" json:"question_id,omitempty"`       // The question's id ("" when status is none)
+	Status        string   `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                                 // none (get/withdraw found no question by the key), pending, answered or withdrawn
+	AnsweredBy    string   `protobuf:"bytes,5,opt,name=answered_by,json=answeredBy,proto3" json:"answered_by,omitempty"`       // The user id of whoever answered ("" unless answered)
+	AnsweredAt    string   `protobuf:"bytes,6,opt,name=answered_at,json=answeredAt,proto3" json:"answered_at,omitempty"`       // When it was answered or withdrawn, RFC 3339 ("" while pending)
+	Selected      []string `protobuf:"bytes,7,rep,name=selected,proto3" json:"selected,omitempty"`                             // The option labels the person picked, first question ("Continue" left out)
+	ResponseData  string   `protobuf:"bytes,8,opt,name=response_data,json=responseData,proto3" json:"response_data,omitempty"` // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8779,6 +8830,48 @@ func (x *AskQuestionOutput) GetHasFeedback() bool {
 func (x *AskQuestionOutput) GetResponse() string {
 	if x != nil {
 		return x.Response
+	}
+	return ""
+}
+
+func (x *AskQuestionOutput) GetQuestionId() string {
+	if x != nil {
+		return x.QuestionId
+	}
+	return ""
+}
+
+func (x *AskQuestionOutput) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AskQuestionOutput) GetAnsweredBy() string {
+	if x != nil {
+		return x.AnsweredBy
+	}
+	return ""
+}
+
+func (x *AskQuestionOutput) GetAnsweredAt() string {
+	if x != nil {
+		return x.AnsweredAt
+	}
+	return ""
+}
+
+func (x *AskQuestionOutput) GetSelected() []string {
+	if x != nil {
+		return x.Selected
+	}
+	return nil
+}
+
+func (x *AskQuestionOutput) GetResponseData() string {
+	if x != nil {
+		return x.ResponseData
 	}
 	return ""
 }
@@ -10285,10 +10378,18 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"CWhat the approver is asked to decide, shown as the approval's title\x82\x01(Deploy {{inputs.version}} to production?R\x05title\x12\x81\x01\n" +
 	"\atimeout\x18\x03 \x01(\v2\x15.reliant.v1.CelStringBP\x82\xb5\x18L\n" +
 	"9How long to wait for a decision before the step times out\x82\x01\x0330m\x8a\x01\bdurationR\atimeout:Z\x8a\xb5\x18V\n" +
-	"\bapproval\x12\bApproval\x1a*Pause workflow execution for user approval*\autility2\vShieldCheck\"\x86\x04\n" +
+	"\bapproval\x12\bApproval\x1a*Pause workflow execution for user approval*\autility2\vShieldCheck\"\xd2\f\n" +
 	"\x0fAskQuestionArgs\x12\xfb\x02\n" +
 	"\bmetadata\x18\x01 \x01(\v2\x15.reliant.v1.CelStringB\xc7\x02\x82\xb5\x18\xc2\x02\n" +
-	"\xbf\x01The questions to ask, as JSON: {\"type\": \"ask_user\", \"questions\": [...]}, each question with its text and options. Without \"type\": \"ask_user\" the app shows no options and nothing can answer it\x82\x01v{\"type\":\"ask_user\",\"questions\":[{\"question\":\"Ship this change?\",\"options\":[{\"label\":\"Ship it\"},{\"label\":\"Not yet\"}]}]}\x8a\x01\x04JSONR\bmetadata:u\x8a\xb5\x18q\n" +
+	"\xbf\x01The questions to ask, as JSON: {\"type\": \"ask_user\", \"questions\": [...]}, each question with its text and options. Without \"type\": \"ask_user\" the app shows no options and nothing can answer it\x82\x01v{\"type\":\"ask_user\",\"questions\":[{\"question\":\"Ship this change?\",\"options\":[{\"label\":\"Ship it\"},{\"label\":\"Not yet\"}]}]}\x8a\x01\x04JSONR\bmetadata\x12\xf0\x01\n" +
+	"\x05async\x18\x02 \x01(\v2\x13.reliant.v1.CelBoolB\xc4\x01\x82\xb5\x18\xbf\x01\n" +
+	"\xb5\x01Post the question to the run owner's Inbox and complete at once, without waiting for the answer. Works in automation (trigger-started) runs. Read the answer later by key (mode: get)2\x05falseR\x05async\x12\xcd\x02\n" +
+	"\x03key\x18\x03 \x01(\v2\x15.reliant.v1.CelStringB\xa3\x02\x82\xb5\x18\x9e\x02\n" +
+	"\xd7\x01With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key\x82\x01Apr:{{ inputs.repo }}#{{ inputs.pr }}@{{ inputs.head_sha }}:reviewR\x03key\x12\xb0\x02\n" +
+	"\x04mode\x18\x04 \x01(\v2\x15.reliant.v1.CelStringB\x84\x02\x82\xb5\x18\xff\x01\n" +
+	"\xe5\x01With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key\x12\x10ask|get|withdraw2\x03askR\x04mode\x12\xd3\x01\n" +
+	"\x0fwithdraw_reason\x18\x05 \x01(\v2\x15.reliant.v1.CelStringB\x92\x01\x82\xb5\x18\x8d\x01\n" +
+	"QWith mode withdraw: why the question no longer needs an answer, shown on its card\x82\x017The head moved; a new question asks about the new head.R\x0ewithdrawReason:u\x8a\xb5\x18q\n" +
 	"\fask_question\x12\fAsk Question\x1a3Pause workflow execution to ask the user a question*\autility2\x15MessageCircleQuestion\"\x94\x0e\n" +
 	"\x13SaveMessageNodeArgs\x12Y\n" +
 	"\x04role\x18\x01 \x01(\v2\x15.reliant.v1.CelStringB.\x82\xb5\x18*\n" +
@@ -10862,10 +10963,19 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12\x1c\n" +
 	"\treasoning\x18\x04 \x01(\tR\treasoning\x121\n" +
 	"\aoutputs\x18\x05 \x01(\v2\x17.google.protobuf.StructR\aoutputs\x12#\n" +
-	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"R\n" +
+	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\x8e\x02\n" +
 	"\x11AskQuestionOutput\x12!\n" +
 	"\fhas_feedback\x18\x01 \x01(\bR\vhasFeedback\x12\x1a\n" +
-	"\bresponse\x18\x02 \x01(\tR\bresponse\")\n" +
+	"\bresponse\x18\x02 \x01(\tR\bresponse\x12\x1f\n" +
+	"\vquestion_id\x18\x03 \x01(\tR\n" +
+	"questionId\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12\x1f\n" +
+	"\vanswered_by\x18\x05 \x01(\tR\n" +
+	"answeredBy\x12\x1f\n" +
+	"\vanswered_at\x18\x06 \x01(\tR\n" +
+	"answeredAt\x12\x1a\n" +
+	"\bselected\x18\a \x03(\tR\bselected\x12#\n" +
+	"\rresponse_data\x18\b \x01(\tR\fresponseData\")\n" +
 	"\rSkippedOutput\x12\x18\n" +
 	"\askipped\x18\x01 \x01(\bR\askipped\"&\n" +
 	"\bPosition\x12\f\n" +
@@ -11230,176 +11340,180 @@ var file_reliant_v1_workflow_v2_proto_depIdxs = []int32{
 	2,   // 93: reliant.v1.ApprovalArgs.title:type_name -> reliant.v1.CelString
 	2,   // 94: reliant.v1.ApprovalArgs.timeout:type_name -> reliant.v1.CelString
 	2,   // 95: reliant.v1.AskQuestionArgs.metadata:type_name -> reliant.v1.CelString
-	2,   // 96: reliant.v1.SaveMessageNodeArgs.role:type_name -> reliant.v1.CelString
-	2,   // 97: reliant.v1.SaveMessageNodeArgs.content:type_name -> reliant.v1.CelString
-	2,   // 98: reliant.v1.SaveMessageNodeArgs.tool_calls:type_name -> reliant.v1.CelString
-	2,   // 99: reliant.v1.SaveMessageNodeArgs.tool_results:type_name -> reliant.v1.CelString
-	2,   // 100: reliant.v1.SaveMessageNodeArgs.attachments:type_name -> reliant.v1.CelString
-	2,   // 101: reliant.v1.SaveMessageNodeArgs.display_style:type_name -> reliant.v1.CelString
-	28,  // 102: reliant.v1.SaveMessageNodeArgs.resolved_tool_calls:type_name -> reliant.v1.ToolCallMsg
-	29,  // 103: reliant.v1.SaveMessageNodeArgs.resolved_tool_results:type_name -> reliant.v1.ToolResultMsg
-	72,  // 104: reliant.v1.SaveMessageNodeArgs.resolved_thinking:type_name -> reliant.v1.ThinkingOutput
-	41,  // 105: reliant.v1.SaveMessageNodeArgs.resolved_inject_files:type_name -> reliant.v1.InjectFileMsg
-	2,   // 106: reliant.v1.CreateWorktreeArgs.name:type_name -> reliant.v1.CelString
-	2,   // 107: reliant.v1.CreateWorktreeArgs.branch:type_name -> reliant.v1.CelString
-	2,   // 108: reliant.v1.CreateWorktreeArgs.base_branch:type_name -> reliant.v1.CelString
-	3,   // 109: reliant.v1.CreateWorktreeArgs.force:type_name -> reliant.v1.CelBool
-	2,   // 110: reliant.v1.CreateWorktreeArgs.target_repo:type_name -> reliant.v1.CelString
-	115, // 111: reliant.v1.CreateWorktreeArgs.base_branches:type_name -> reliant.v1.CreateWorktreeArgs.BaseBranchesEntry
-	2,   // 112: reliant.v1.CreateWorktreeArgs.fetch_branch:type_name -> reliant.v1.CelString
-	2,   // 113: reliant.v1.CreateWorktreeArgs.expected_head:type_name -> reliant.v1.CelString
-	2,   // 114: reliant.v1.RunArgs.command:type_name -> reliant.v1.CelString
-	116, // 115: reliant.v1.RunArgs.env:type_name -> reliant.v1.RunArgs.EnvEntry
-	2,   // 116: reliant.v1.RunArgs.work_dir:type_name -> reliant.v1.CelString
-	2,   // 117: reliant.v1.RunArgs.log_file:type_name -> reliant.v1.CelString
-	2,   // 118: reliant.v1.SubWorkflowArgs.ref:type_name -> reliant.v1.CelString
-	99,  // 119: reliant.v1.SubWorkflowArgs.inline:type_name -> reliant.v1.Workflow
-	117, // 120: reliant.v1.SubWorkflowArgs.args:type_name -> reliant.v1.SubWorkflowArgs.ArgsEntry
-	118, // 121: reliant.v1.SubWorkflowArgs.presets:type_name -> reliant.v1.SubWorkflowArgs.PresetsEntry
-	21,  // 122: reliant.v1.SubWorkflowArgs.project:type_name -> reliant.v1.ProjectConfig
-	18,  // 123: reliant.v1.SubWorkflowArgs.thread:type_name -> reliant.v1.ThreadConfig
-	2,   // 124: reliant.v1.ReviewArgs.prompt:type_name -> reliant.v1.CelString
-	119, // 125: reliant.v1.ReviewArgs.with:type_name -> reliant.v1.ReviewArgs.WithEntry
-	7,   // 126: reliant.v1.ReviewArgs.model:type_name -> reliant.v1.CelModelSelector
-	5,   // 127: reliant.v1.ReviewArgs.max_turns:type_name -> reliant.v1.CelInt
-	21,  // 128: reliant.v1.ReviewArgs.project:type_name -> reliant.v1.ProjectConfig
-	2,   // 129: reliant.v1.LoopArgs.ref:type_name -> reliant.v1.CelString
-	99,  // 130: reliant.v1.LoopArgs.inline:type_name -> reliant.v1.Workflow
-	120, // 131: reliant.v1.LoopArgs.args:type_name -> reliant.v1.LoopArgs.ArgsEntry
-	121, // 132: reliant.v1.LoopArgs.presets:type_name -> reliant.v1.LoopArgs.PresetsEntry
-	21,  // 133: reliant.v1.LoopArgs.project:type_name -> reliant.v1.ProjectConfig
-	8,   // 134: reliant.v1.LoopArgs.while:type_name -> reliant.v1.DirectCelBool
-	3,   // 135: reliant.v1.LoopArgs.parallel:type_name -> reliant.v1.CelBool
-	2,   // 136: reliant.v1.LoopArgs.items:type_name -> reliant.v1.CelString
-	18,  // 137: reliant.v1.LoopArgs.thread:type_name -> reliant.v1.ThreadConfig
-	48,  // 138: reliant.v1.RouterArgs.workflows:type_name -> reliant.v1.RouterWorkflowCandidate
-	2,   // 139: reliant.v1.RouterArgs.system_prompt:type_name -> reliant.v1.CelString
-	7,   // 140: reliant.v1.RouterArgs.model:type_name -> reliant.v1.CelModelSelector
-	18,  // 141: reliant.v1.RouterArgs.thread:type_name -> reliant.v1.ThreadConfig
-	21,  // 142: reliant.v1.RouterArgs.project:type_name -> reliant.v1.ProjectConfig
-	122, // 143: reliant.v1.RouterArgs.outputs:type_name -> reliant.v1.RouterArgs.OutputsEntry
-	49,  // 144: reliant.v1.RouterArgs.nodes:type_name -> reliant.v1.NodeRouterCandidate
-	52,  // 145: reliant.v1.Edge.cases:type_name -> reliant.v1.EdgeCase
-	55,  // 146: reliant.v1.Input.string_input:type_name -> reliant.v1.StringInputConfig
-	56,  // 147: reliant.v1.Input.number_input:type_name -> reliant.v1.NumberInputConfig
-	57,  // 148: reliant.v1.Input.integer_input:type_name -> reliant.v1.IntegerInputConfig
-	58,  // 149: reliant.v1.Input.boolean_input:type_name -> reliant.v1.BooleanInputConfig
-	59,  // 150: reliant.v1.Input.enum_input:type_name -> reliant.v1.EnumInputConfig
-	60,  // 151: reliant.v1.Input.model_input:type_name -> reliant.v1.ModelInputConfig
-	61,  // 152: reliant.v1.Input.message_input:type_name -> reliant.v1.MessageInputConfig
-	62,  // 153: reliant.v1.Input.attachments_input:type_name -> reliant.v1.AttachmentsInputConfig
-	63,  // 154: reliant.v1.Input.tools_input:type_name -> reliant.v1.ToolsInputConfig
-	64,  // 155: reliant.v1.Input.array_input:type_name -> reliant.v1.ArrayInputConfig
-	65,  // 156: reliant.v1.Input.object_input:type_name -> reliant.v1.ObjectInputConfig
-	67,  // 157: reliant.v1.Input.any_input:type_name -> reliant.v1.AnyInputConfig
-	68,  // 158: reliant.v1.Input.group_input:type_name -> reliant.v1.GroupInputConfig
-	69,  // 159: reliant.v1.Input.preset_input:type_name -> reliant.v1.PresetInputConfig
-	70,  // 160: reliant.v1.Input.integration_input:type_name -> reliant.v1.IntegrationInputConfig
-	54,  // 161: reliant.v1.StringInputConfig.base:type_name -> reliant.v1.InputBase
-	54,  // 162: reliant.v1.NumberInputConfig.base:type_name -> reliant.v1.InputBase
-	54,  // 163: reliant.v1.IntegerInputConfig.base:type_name -> reliant.v1.InputBase
-	54,  // 164: reliant.v1.BooleanInputConfig.base:type_name -> reliant.v1.InputBase
-	54,  // 165: reliant.v1.EnumInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 166: reliant.v1.EnumInputConfig.default:type_name -> google.protobuf.Value
-	54,  // 167: reliant.v1.ModelInputConfig.base:type_name -> reliant.v1.InputBase
-	10,  // 168: reliant.v1.ModelInputConfig.default:type_name -> reliant.v1.ModelSelector
-	54,  // 169: reliant.v1.MessageInputConfig.base:type_name -> reliant.v1.InputBase
-	54,  // 170: reliant.v1.AttachmentsInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 171: reliant.v1.AttachmentsInputConfig.default:type_name -> google.protobuf.Value
-	54,  // 172: reliant.v1.ToolsInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 173: reliant.v1.ToolsInputConfig.default:type_name -> google.protobuf.Value
-	54,  // 174: reliant.v1.ArrayInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 175: reliant.v1.ArrayInputConfig.default:type_name -> google.protobuf.Value
-	54,  // 176: reliant.v1.ObjectInputConfig.base:type_name -> reliant.v1.InputBase
-	123, // 177: reliant.v1.ObjectInputConfig.properties:type_name -> reliant.v1.ObjectInputConfig.PropertiesEntry
-	137, // 178: reliant.v1.ObjectInputConfig.default:type_name -> google.protobuf.Value
-	137, // 179: reliant.v1.PropertySchema.enum_values:type_name -> google.protobuf.Value
-	124, // 180: reliant.v1.PropertySchema.properties:type_name -> reliant.v1.PropertySchema.PropertiesEntry
-	66,  // 181: reliant.v1.PropertySchema.items:type_name -> reliant.v1.PropertySchema
-	54,  // 182: reliant.v1.AnyInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 183: reliant.v1.AnyInputConfig.default:type_name -> google.protobuf.Value
-	54,  // 184: reliant.v1.GroupInputConfig.base:type_name -> reliant.v1.InputBase
-	22,  // 185: reliant.v1.GroupInputConfig.presets:type_name -> reliant.v1.PresetsConfig
-	125, // 186: reliant.v1.GroupInputConfig.inputs:type_name -> reliant.v1.GroupInputConfig.InputsEntry
-	54,  // 187: reliant.v1.PresetInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 188: reliant.v1.PresetInputConfig.default:type_name -> google.protobuf.Value
-	54,  // 189: reliant.v1.IntegrationInputConfig.base:type_name -> reliant.v1.InputBase
-	137, // 190: reliant.v1.IntegrationInputConfig.default:type_name -> google.protobuf.Value
-	126, // 191: reliant.v1.IntegrationInputConfig.scope:type_name -> reliant.v1.IntegrationInputConfig.ScopeEntry
-	71,  // 192: reliant.v1.CallLLMOutput.message:type_name -> reliant.v1.MessageOutput
-	28,  // 193: reliant.v1.CallLLMOutput.tool_calls:type_name -> reliant.v1.ToolCallMsg
-	72,  // 194: reliant.v1.CallLLMOutput.thinking:type_name -> reliant.v1.ThinkingOutput
-	136, // 195: reliant.v1.CallLLMOutput.response_data:type_name -> google.protobuf.Struct
-	74,  // 196: reliant.v1.CallLLMOutput.capabilities:type_name -> reliant.v1.ToolCapabilities
-	127, // 197: reliant.v1.ToolCapabilities.withheld_integrations:type_name -> reliant.v1.ToolCapabilities.WithheldIntegrationsEntry
-	128, // 198: reliant.v1.ToolCapabilities.bound_params:type_name -> reliant.v1.ToolCapabilities.BoundParamsEntry
-	129, // 199: reliant.v1.ToolBoundParams.params:type_name -> reliant.v1.ToolBoundParams.ParamsEntry
-	137, // 200: reliant.v1.BoundParam.literal:type_name -> google.protobuf.Value
-	71,  // 201: reliant.v1.ExecuteToolsOutput.message:type_name -> reliant.v1.MessageOutput
-	29,  // 202: reliant.v1.ExecuteToolsOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
-	136, // 203: reliant.v1.ExecuteToolsOutput.response_data:type_name -> google.protobuf.Struct
-	136, // 204: reliant.v1.InvokeToolOutput.data:type_name -> google.protobuf.Struct
-	136, // 205: reliant.v1.ActionOutput.data:type_name -> google.protobuf.Struct
-	71,  // 206: reliant.v1.CompactOutput.message:type_name -> reliant.v1.MessageOutput
-	136, // 207: reliant.v1.ApprovalOutput.data:type_name -> google.protobuf.Struct
-	71,  // 208: reliant.v1.SaveMessageOutput.message:type_name -> reliant.v1.MessageOutput
-	28,  // 209: reliant.v1.SaveMessageOutput.tool_calls:type_name -> reliant.v1.ToolCallMsg
-	29,  // 210: reliant.v1.SaveMessageOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
-	136, // 211: reliant.v1.WorkflowOutput.outputs:type_name -> google.protobuf.Struct
-	89,  // 212: reliant.v1.ReviewOutput.findings:type_name -> reliant.v1.ReviewFinding
-	136, // 213: reliant.v1.LoopOutput.outputs:type_name -> google.protobuf.Struct
-	130, // 214: reliant.v1.LoopOutput.results:type_name -> reliant.v1.LoopOutput.ResultsEntry
-	136, // 215: reliant.v1.JoinOutput.sources:type_name -> google.protobuf.Struct
-	136, // 216: reliant.v1.RouterOutput.outputs:type_name -> google.protobuf.Struct
-	8,   // 217: reliant.v1.SwitchCase.condition:type_name -> reliant.v1.DirectCelBool
-	95,  // 218: reliant.v1.SwitchMetadata.position:type_name -> reliant.v1.Position
-	96,  // 219: reliant.v1.SwitchMetadata.cases:type_name -> reliant.v1.SwitchCase
-	131, // 220: reliant.v1.WorkflowUI.positions:type_name -> reliant.v1.WorkflowUI.PositionsEntry
-	132, // 221: reliant.v1.WorkflowUI.switches:type_name -> reliant.v1.WorkflowUI.SwitchesEntry
-	23,  // 222: reliant.v1.Workflow.nodes:type_name -> reliant.v1.Node
-	51,  // 223: reliant.v1.Workflow.edges:type_name -> reliant.v1.Edge
-	133, // 224: reliant.v1.Workflow.inputs:type_name -> reliant.v1.Workflow.InputsEntry
-	134, // 225: reliant.v1.Workflow.outputs:type_name -> reliant.v1.Workflow.OutputsEntry
-	98,  // 226: reliant.v1.Workflow.ui:type_name -> reliant.v1.WorkflowUI
-	22,  // 227: reliant.v1.Workflow.presets:type_name -> reliant.v1.PresetsConfig
-	12,  // 228: reliant.v1.Workflow.daemon:type_name -> reliant.v1.CelDaemonSelector
-	138, // 229: reliant.v1.Workflow.triggers:type_name -> reliant.v1.WorkflowTrigger
-	105, // 230: reliant.v1.Workflow.concurrency:type_name -> reliant.v1.WorkflowConcurrency
-	99,  // 231: reliant.v1.Workflow.on_failure:type_name -> reliant.v1.Workflow
-	99,  // 232: reliant.v1.Workflow.finally:type_name -> reliant.v1.Workflow
-	104, // 233: reliant.v1.Workflow.requires:type_name -> reliant.v1.WorkflowRequirements
-	135, // 234: reliant.v1.Workflow.secrets:type_name -> reliant.v1.Workflow.SecretsEntry
-	101, // 235: reliant.v1.Workflow.attention:type_name -> reliant.v1.WorkflowAttention
-	100, // 236: reliant.v1.Workflow.check:type_name -> reliant.v1.WorkflowCheck
-	14,  // 237: reliant.v1.Workflow.observe:type_name -> reliant.v1.NodeObserve
-	2,   // 238: reliant.v1.Workflow.timeout:type_name -> reliant.v1.CelString
-	2,   // 239: reliant.v1.SecretDeclaration.environment:type_name -> reliant.v1.CelString
-	2,   // 240: reliant.v1.NodeSecretRef.environment:type_name -> reliant.v1.CelString
-	0,   // 241: reliant.v1.WorkflowConcurrency.waiting:type_name -> reliant.v1.WorkflowConcurrencyWaiting
-	1,   // 242: reliant.v1.WorkflowConcurrency.cancel_running:type_name -> reliant.v1.WorkflowConcurrencyCancelRunning
-	136, // 243: reliant.v1.ToolsConfig.ToolsEntry.value:type_name -> google.protobuf.Struct
-	136, // 244: reliant.v1.ExecuteToolsArgs.ResponseToolSchemasEntry.value:type_name -> google.protobuf.Struct
-	137, // 245: reliant.v1.InvokeToolArgs.ParamsEntry.value:type_name -> google.protobuf.Value
-	137, // 246: reliant.v1.ActionArgs.WithEntry.value:type_name -> google.protobuf.Value
-	137, // 247: reliant.v1.ComputeArgs.OutputsEntry.value:type_name -> google.protobuf.Value
-	137, // 248: reliant.v1.SubWorkflowArgs.ArgsEntry.value:type_name -> google.protobuf.Value
-	137, // 249: reliant.v1.ReviewArgs.WithEntry.value:type_name -> google.protobuf.Value
-	137, // 250: reliant.v1.LoopArgs.ArgsEntry.value:type_name -> google.protobuf.Value
-	66,  // 251: reliant.v1.ObjectInputConfig.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
-	66,  // 252: reliant.v1.PropertySchema.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
-	53,  // 253: reliant.v1.GroupInputConfig.InputsEntry.value:type_name -> reliant.v1.Input
-	75,  // 254: reliant.v1.ToolCapabilities.BoundParamsEntry.value:type_name -> reliant.v1.ToolBoundParams
-	76,  // 255: reliant.v1.ToolBoundParams.ParamsEntry.value:type_name -> reliant.v1.BoundParam
-	136, // 256: reliant.v1.LoopOutput.ResultsEntry.value:type_name -> google.protobuf.Struct
-	95,  // 257: reliant.v1.WorkflowUI.PositionsEntry.value:type_name -> reliant.v1.Position
-	97,  // 258: reliant.v1.WorkflowUI.SwitchesEntry.value:type_name -> reliant.v1.SwitchMetadata
-	53,  // 259: reliant.v1.Workflow.InputsEntry.value:type_name -> reliant.v1.Input
-	102, // 260: reliant.v1.Workflow.SecretsEntry.value:type_name -> reliant.v1.SecretDeclaration
-	261, // [261:261] is the sub-list for method output_type
-	261, // [261:261] is the sub-list for method input_type
-	261, // [261:261] is the sub-list for extension type_name
-	261, // [261:261] is the sub-list for extension extendee
-	0,   // [0:261] is the sub-list for field type_name
+	3,   // 96: reliant.v1.AskQuestionArgs.async:type_name -> reliant.v1.CelBool
+	2,   // 97: reliant.v1.AskQuestionArgs.key:type_name -> reliant.v1.CelString
+	2,   // 98: reliant.v1.AskQuestionArgs.mode:type_name -> reliant.v1.CelString
+	2,   // 99: reliant.v1.AskQuestionArgs.withdraw_reason:type_name -> reliant.v1.CelString
+	2,   // 100: reliant.v1.SaveMessageNodeArgs.role:type_name -> reliant.v1.CelString
+	2,   // 101: reliant.v1.SaveMessageNodeArgs.content:type_name -> reliant.v1.CelString
+	2,   // 102: reliant.v1.SaveMessageNodeArgs.tool_calls:type_name -> reliant.v1.CelString
+	2,   // 103: reliant.v1.SaveMessageNodeArgs.tool_results:type_name -> reliant.v1.CelString
+	2,   // 104: reliant.v1.SaveMessageNodeArgs.attachments:type_name -> reliant.v1.CelString
+	2,   // 105: reliant.v1.SaveMessageNodeArgs.display_style:type_name -> reliant.v1.CelString
+	28,  // 106: reliant.v1.SaveMessageNodeArgs.resolved_tool_calls:type_name -> reliant.v1.ToolCallMsg
+	29,  // 107: reliant.v1.SaveMessageNodeArgs.resolved_tool_results:type_name -> reliant.v1.ToolResultMsg
+	72,  // 108: reliant.v1.SaveMessageNodeArgs.resolved_thinking:type_name -> reliant.v1.ThinkingOutput
+	41,  // 109: reliant.v1.SaveMessageNodeArgs.resolved_inject_files:type_name -> reliant.v1.InjectFileMsg
+	2,   // 110: reliant.v1.CreateWorktreeArgs.name:type_name -> reliant.v1.CelString
+	2,   // 111: reliant.v1.CreateWorktreeArgs.branch:type_name -> reliant.v1.CelString
+	2,   // 112: reliant.v1.CreateWorktreeArgs.base_branch:type_name -> reliant.v1.CelString
+	3,   // 113: reliant.v1.CreateWorktreeArgs.force:type_name -> reliant.v1.CelBool
+	2,   // 114: reliant.v1.CreateWorktreeArgs.target_repo:type_name -> reliant.v1.CelString
+	115, // 115: reliant.v1.CreateWorktreeArgs.base_branches:type_name -> reliant.v1.CreateWorktreeArgs.BaseBranchesEntry
+	2,   // 116: reliant.v1.CreateWorktreeArgs.fetch_branch:type_name -> reliant.v1.CelString
+	2,   // 117: reliant.v1.CreateWorktreeArgs.expected_head:type_name -> reliant.v1.CelString
+	2,   // 118: reliant.v1.RunArgs.command:type_name -> reliant.v1.CelString
+	116, // 119: reliant.v1.RunArgs.env:type_name -> reliant.v1.RunArgs.EnvEntry
+	2,   // 120: reliant.v1.RunArgs.work_dir:type_name -> reliant.v1.CelString
+	2,   // 121: reliant.v1.RunArgs.log_file:type_name -> reliant.v1.CelString
+	2,   // 122: reliant.v1.SubWorkflowArgs.ref:type_name -> reliant.v1.CelString
+	99,  // 123: reliant.v1.SubWorkflowArgs.inline:type_name -> reliant.v1.Workflow
+	117, // 124: reliant.v1.SubWorkflowArgs.args:type_name -> reliant.v1.SubWorkflowArgs.ArgsEntry
+	118, // 125: reliant.v1.SubWorkflowArgs.presets:type_name -> reliant.v1.SubWorkflowArgs.PresetsEntry
+	21,  // 126: reliant.v1.SubWorkflowArgs.project:type_name -> reliant.v1.ProjectConfig
+	18,  // 127: reliant.v1.SubWorkflowArgs.thread:type_name -> reliant.v1.ThreadConfig
+	2,   // 128: reliant.v1.ReviewArgs.prompt:type_name -> reliant.v1.CelString
+	119, // 129: reliant.v1.ReviewArgs.with:type_name -> reliant.v1.ReviewArgs.WithEntry
+	7,   // 130: reliant.v1.ReviewArgs.model:type_name -> reliant.v1.CelModelSelector
+	5,   // 131: reliant.v1.ReviewArgs.max_turns:type_name -> reliant.v1.CelInt
+	21,  // 132: reliant.v1.ReviewArgs.project:type_name -> reliant.v1.ProjectConfig
+	2,   // 133: reliant.v1.LoopArgs.ref:type_name -> reliant.v1.CelString
+	99,  // 134: reliant.v1.LoopArgs.inline:type_name -> reliant.v1.Workflow
+	120, // 135: reliant.v1.LoopArgs.args:type_name -> reliant.v1.LoopArgs.ArgsEntry
+	121, // 136: reliant.v1.LoopArgs.presets:type_name -> reliant.v1.LoopArgs.PresetsEntry
+	21,  // 137: reliant.v1.LoopArgs.project:type_name -> reliant.v1.ProjectConfig
+	8,   // 138: reliant.v1.LoopArgs.while:type_name -> reliant.v1.DirectCelBool
+	3,   // 139: reliant.v1.LoopArgs.parallel:type_name -> reliant.v1.CelBool
+	2,   // 140: reliant.v1.LoopArgs.items:type_name -> reliant.v1.CelString
+	18,  // 141: reliant.v1.LoopArgs.thread:type_name -> reliant.v1.ThreadConfig
+	48,  // 142: reliant.v1.RouterArgs.workflows:type_name -> reliant.v1.RouterWorkflowCandidate
+	2,   // 143: reliant.v1.RouterArgs.system_prompt:type_name -> reliant.v1.CelString
+	7,   // 144: reliant.v1.RouterArgs.model:type_name -> reliant.v1.CelModelSelector
+	18,  // 145: reliant.v1.RouterArgs.thread:type_name -> reliant.v1.ThreadConfig
+	21,  // 146: reliant.v1.RouterArgs.project:type_name -> reliant.v1.ProjectConfig
+	122, // 147: reliant.v1.RouterArgs.outputs:type_name -> reliant.v1.RouterArgs.OutputsEntry
+	49,  // 148: reliant.v1.RouterArgs.nodes:type_name -> reliant.v1.NodeRouterCandidate
+	52,  // 149: reliant.v1.Edge.cases:type_name -> reliant.v1.EdgeCase
+	55,  // 150: reliant.v1.Input.string_input:type_name -> reliant.v1.StringInputConfig
+	56,  // 151: reliant.v1.Input.number_input:type_name -> reliant.v1.NumberInputConfig
+	57,  // 152: reliant.v1.Input.integer_input:type_name -> reliant.v1.IntegerInputConfig
+	58,  // 153: reliant.v1.Input.boolean_input:type_name -> reliant.v1.BooleanInputConfig
+	59,  // 154: reliant.v1.Input.enum_input:type_name -> reliant.v1.EnumInputConfig
+	60,  // 155: reliant.v1.Input.model_input:type_name -> reliant.v1.ModelInputConfig
+	61,  // 156: reliant.v1.Input.message_input:type_name -> reliant.v1.MessageInputConfig
+	62,  // 157: reliant.v1.Input.attachments_input:type_name -> reliant.v1.AttachmentsInputConfig
+	63,  // 158: reliant.v1.Input.tools_input:type_name -> reliant.v1.ToolsInputConfig
+	64,  // 159: reliant.v1.Input.array_input:type_name -> reliant.v1.ArrayInputConfig
+	65,  // 160: reliant.v1.Input.object_input:type_name -> reliant.v1.ObjectInputConfig
+	67,  // 161: reliant.v1.Input.any_input:type_name -> reliant.v1.AnyInputConfig
+	68,  // 162: reliant.v1.Input.group_input:type_name -> reliant.v1.GroupInputConfig
+	69,  // 163: reliant.v1.Input.preset_input:type_name -> reliant.v1.PresetInputConfig
+	70,  // 164: reliant.v1.Input.integration_input:type_name -> reliant.v1.IntegrationInputConfig
+	54,  // 165: reliant.v1.StringInputConfig.base:type_name -> reliant.v1.InputBase
+	54,  // 166: reliant.v1.NumberInputConfig.base:type_name -> reliant.v1.InputBase
+	54,  // 167: reliant.v1.IntegerInputConfig.base:type_name -> reliant.v1.InputBase
+	54,  // 168: reliant.v1.BooleanInputConfig.base:type_name -> reliant.v1.InputBase
+	54,  // 169: reliant.v1.EnumInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 170: reliant.v1.EnumInputConfig.default:type_name -> google.protobuf.Value
+	54,  // 171: reliant.v1.ModelInputConfig.base:type_name -> reliant.v1.InputBase
+	10,  // 172: reliant.v1.ModelInputConfig.default:type_name -> reliant.v1.ModelSelector
+	54,  // 173: reliant.v1.MessageInputConfig.base:type_name -> reliant.v1.InputBase
+	54,  // 174: reliant.v1.AttachmentsInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 175: reliant.v1.AttachmentsInputConfig.default:type_name -> google.protobuf.Value
+	54,  // 176: reliant.v1.ToolsInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 177: reliant.v1.ToolsInputConfig.default:type_name -> google.protobuf.Value
+	54,  // 178: reliant.v1.ArrayInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 179: reliant.v1.ArrayInputConfig.default:type_name -> google.protobuf.Value
+	54,  // 180: reliant.v1.ObjectInputConfig.base:type_name -> reliant.v1.InputBase
+	123, // 181: reliant.v1.ObjectInputConfig.properties:type_name -> reliant.v1.ObjectInputConfig.PropertiesEntry
+	137, // 182: reliant.v1.ObjectInputConfig.default:type_name -> google.protobuf.Value
+	137, // 183: reliant.v1.PropertySchema.enum_values:type_name -> google.protobuf.Value
+	124, // 184: reliant.v1.PropertySchema.properties:type_name -> reliant.v1.PropertySchema.PropertiesEntry
+	66,  // 185: reliant.v1.PropertySchema.items:type_name -> reliant.v1.PropertySchema
+	54,  // 186: reliant.v1.AnyInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 187: reliant.v1.AnyInputConfig.default:type_name -> google.protobuf.Value
+	54,  // 188: reliant.v1.GroupInputConfig.base:type_name -> reliant.v1.InputBase
+	22,  // 189: reliant.v1.GroupInputConfig.presets:type_name -> reliant.v1.PresetsConfig
+	125, // 190: reliant.v1.GroupInputConfig.inputs:type_name -> reliant.v1.GroupInputConfig.InputsEntry
+	54,  // 191: reliant.v1.PresetInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 192: reliant.v1.PresetInputConfig.default:type_name -> google.protobuf.Value
+	54,  // 193: reliant.v1.IntegrationInputConfig.base:type_name -> reliant.v1.InputBase
+	137, // 194: reliant.v1.IntegrationInputConfig.default:type_name -> google.protobuf.Value
+	126, // 195: reliant.v1.IntegrationInputConfig.scope:type_name -> reliant.v1.IntegrationInputConfig.ScopeEntry
+	71,  // 196: reliant.v1.CallLLMOutput.message:type_name -> reliant.v1.MessageOutput
+	28,  // 197: reliant.v1.CallLLMOutput.tool_calls:type_name -> reliant.v1.ToolCallMsg
+	72,  // 198: reliant.v1.CallLLMOutput.thinking:type_name -> reliant.v1.ThinkingOutput
+	136, // 199: reliant.v1.CallLLMOutput.response_data:type_name -> google.protobuf.Struct
+	74,  // 200: reliant.v1.CallLLMOutput.capabilities:type_name -> reliant.v1.ToolCapabilities
+	127, // 201: reliant.v1.ToolCapabilities.withheld_integrations:type_name -> reliant.v1.ToolCapabilities.WithheldIntegrationsEntry
+	128, // 202: reliant.v1.ToolCapabilities.bound_params:type_name -> reliant.v1.ToolCapabilities.BoundParamsEntry
+	129, // 203: reliant.v1.ToolBoundParams.params:type_name -> reliant.v1.ToolBoundParams.ParamsEntry
+	137, // 204: reliant.v1.BoundParam.literal:type_name -> google.protobuf.Value
+	71,  // 205: reliant.v1.ExecuteToolsOutput.message:type_name -> reliant.v1.MessageOutput
+	29,  // 206: reliant.v1.ExecuteToolsOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
+	136, // 207: reliant.v1.ExecuteToolsOutput.response_data:type_name -> google.protobuf.Struct
+	136, // 208: reliant.v1.InvokeToolOutput.data:type_name -> google.protobuf.Struct
+	136, // 209: reliant.v1.ActionOutput.data:type_name -> google.protobuf.Struct
+	71,  // 210: reliant.v1.CompactOutput.message:type_name -> reliant.v1.MessageOutput
+	136, // 211: reliant.v1.ApprovalOutput.data:type_name -> google.protobuf.Struct
+	71,  // 212: reliant.v1.SaveMessageOutput.message:type_name -> reliant.v1.MessageOutput
+	28,  // 213: reliant.v1.SaveMessageOutput.tool_calls:type_name -> reliant.v1.ToolCallMsg
+	29,  // 214: reliant.v1.SaveMessageOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
+	136, // 215: reliant.v1.WorkflowOutput.outputs:type_name -> google.protobuf.Struct
+	89,  // 216: reliant.v1.ReviewOutput.findings:type_name -> reliant.v1.ReviewFinding
+	136, // 217: reliant.v1.LoopOutput.outputs:type_name -> google.protobuf.Struct
+	130, // 218: reliant.v1.LoopOutput.results:type_name -> reliant.v1.LoopOutput.ResultsEntry
+	136, // 219: reliant.v1.JoinOutput.sources:type_name -> google.protobuf.Struct
+	136, // 220: reliant.v1.RouterOutput.outputs:type_name -> google.protobuf.Struct
+	8,   // 221: reliant.v1.SwitchCase.condition:type_name -> reliant.v1.DirectCelBool
+	95,  // 222: reliant.v1.SwitchMetadata.position:type_name -> reliant.v1.Position
+	96,  // 223: reliant.v1.SwitchMetadata.cases:type_name -> reliant.v1.SwitchCase
+	131, // 224: reliant.v1.WorkflowUI.positions:type_name -> reliant.v1.WorkflowUI.PositionsEntry
+	132, // 225: reliant.v1.WorkflowUI.switches:type_name -> reliant.v1.WorkflowUI.SwitchesEntry
+	23,  // 226: reliant.v1.Workflow.nodes:type_name -> reliant.v1.Node
+	51,  // 227: reliant.v1.Workflow.edges:type_name -> reliant.v1.Edge
+	133, // 228: reliant.v1.Workflow.inputs:type_name -> reliant.v1.Workflow.InputsEntry
+	134, // 229: reliant.v1.Workflow.outputs:type_name -> reliant.v1.Workflow.OutputsEntry
+	98,  // 230: reliant.v1.Workflow.ui:type_name -> reliant.v1.WorkflowUI
+	22,  // 231: reliant.v1.Workflow.presets:type_name -> reliant.v1.PresetsConfig
+	12,  // 232: reliant.v1.Workflow.daemon:type_name -> reliant.v1.CelDaemonSelector
+	138, // 233: reliant.v1.Workflow.triggers:type_name -> reliant.v1.WorkflowTrigger
+	105, // 234: reliant.v1.Workflow.concurrency:type_name -> reliant.v1.WorkflowConcurrency
+	99,  // 235: reliant.v1.Workflow.on_failure:type_name -> reliant.v1.Workflow
+	99,  // 236: reliant.v1.Workflow.finally:type_name -> reliant.v1.Workflow
+	104, // 237: reliant.v1.Workflow.requires:type_name -> reliant.v1.WorkflowRequirements
+	135, // 238: reliant.v1.Workflow.secrets:type_name -> reliant.v1.Workflow.SecretsEntry
+	101, // 239: reliant.v1.Workflow.attention:type_name -> reliant.v1.WorkflowAttention
+	100, // 240: reliant.v1.Workflow.check:type_name -> reliant.v1.WorkflowCheck
+	14,  // 241: reliant.v1.Workflow.observe:type_name -> reliant.v1.NodeObserve
+	2,   // 242: reliant.v1.Workflow.timeout:type_name -> reliant.v1.CelString
+	2,   // 243: reliant.v1.SecretDeclaration.environment:type_name -> reliant.v1.CelString
+	2,   // 244: reliant.v1.NodeSecretRef.environment:type_name -> reliant.v1.CelString
+	0,   // 245: reliant.v1.WorkflowConcurrency.waiting:type_name -> reliant.v1.WorkflowConcurrencyWaiting
+	1,   // 246: reliant.v1.WorkflowConcurrency.cancel_running:type_name -> reliant.v1.WorkflowConcurrencyCancelRunning
+	136, // 247: reliant.v1.ToolsConfig.ToolsEntry.value:type_name -> google.protobuf.Struct
+	136, // 248: reliant.v1.ExecuteToolsArgs.ResponseToolSchemasEntry.value:type_name -> google.protobuf.Struct
+	137, // 249: reliant.v1.InvokeToolArgs.ParamsEntry.value:type_name -> google.protobuf.Value
+	137, // 250: reliant.v1.ActionArgs.WithEntry.value:type_name -> google.protobuf.Value
+	137, // 251: reliant.v1.ComputeArgs.OutputsEntry.value:type_name -> google.protobuf.Value
+	137, // 252: reliant.v1.SubWorkflowArgs.ArgsEntry.value:type_name -> google.protobuf.Value
+	137, // 253: reliant.v1.ReviewArgs.WithEntry.value:type_name -> google.protobuf.Value
+	137, // 254: reliant.v1.LoopArgs.ArgsEntry.value:type_name -> google.protobuf.Value
+	66,  // 255: reliant.v1.ObjectInputConfig.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
+	66,  // 256: reliant.v1.PropertySchema.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
+	53,  // 257: reliant.v1.GroupInputConfig.InputsEntry.value:type_name -> reliant.v1.Input
+	75,  // 258: reliant.v1.ToolCapabilities.BoundParamsEntry.value:type_name -> reliant.v1.ToolBoundParams
+	76,  // 259: reliant.v1.ToolBoundParams.ParamsEntry.value:type_name -> reliant.v1.BoundParam
+	136, // 260: reliant.v1.LoopOutput.ResultsEntry.value:type_name -> google.protobuf.Struct
+	95,  // 261: reliant.v1.WorkflowUI.PositionsEntry.value:type_name -> reliant.v1.Position
+	97,  // 262: reliant.v1.WorkflowUI.SwitchesEntry.value:type_name -> reliant.v1.SwitchMetadata
+	53,  // 263: reliant.v1.Workflow.InputsEntry.value:type_name -> reliant.v1.Input
+	102, // 264: reliant.v1.Workflow.SecretsEntry.value:type_name -> reliant.v1.SecretDeclaration
+	265, // [265:265] is the sub-list for method output_type
+	265, // [265:265] is the sub-list for method input_type
+	265, // [265:265] is the sub-list for extension type_name
+	265, // [265:265] is the sub-list for extension extendee
+	0,   // [0:265] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_workflow_v2_proto_init() }

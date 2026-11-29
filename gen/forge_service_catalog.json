@@ -56378,6 +56378,26 @@
               "name": "metadata",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "async",
+              "kind": "message",
+              "type_name": "reliant.v1.CelBool"
+            },
+            {
+              "name": "key",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "mode",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "withdraw_reason",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
             }
           ],
           "reliant.v1.AttachmentsInputConfig": [

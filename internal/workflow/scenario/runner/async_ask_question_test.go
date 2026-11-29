@@ -1,0 +1,73 @@
+// Copyright (c) 2025 Reliant Labs
+package runner
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/workflow/scenario"
+)
+
+// An async ask_question runs QuestionAsync, not QuestionCreate, and a scenario
+// mocks it like any node: the mock says the question's state, and the runtime
+// derives has_feedback, response and selected from the answer it carries, as
+// it does in production.
+const asyncAskQuestionYAML = `
+name: async-ask-question
+entry: [ask]
+nodes:
+  - id: ask
+    type: ask_question
+    args:
+      async: true
+      key: "pr:org/repo#1@abc:review"
+      metadata: '{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve"},{"label":"Fix"}]}]}'
+  - id: seen
+    type: compute
+    outputs:
+      status: "{{ nodes.ask.status }}"
+      response: "{{ nodes.ask.response }}"
+      has_feedback: "{{ nodes.ask.has_feedback }}"
+      first: "{{ size(nodes.ask.selected) > 0 ? nodes.ask.selected[0] : '' }}"
+      answered_by: "{{ nodes.ask.answered_by }}"
+      response_data: "{{ nodes.ask.response_data }}"
+edges:
+  - from: ask
+    default: seen
+`
+
+func TestAsyncAskQuestion_ScenarioMocksTheAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mock map[string]interface{}
+		want map[string]interface{}
+	}{
+		"an option with text": {
+			mock: map[string]interface{}{"selected": []interface{}{"Fix"}, "response": "rename the flag"},
+			want: map[string]interface{}{"status": "answered", "response": "rename the flag", "has_feedback": true, "first": "Fix", "answered_by": "scenario-user"},
+		},
+		"an option alone": {
+			mock: map[string]interface{}{"response": "Approve", "selected": []interface{}{"Approve"}},
+			want: map[string]interface{}{"status": "answered", "response": "Approve", "has_feedback": true, "first": "Approve"},
+		},
+		"still pending": {
+			mock: map[string]interface{}{"status": "pending"},
+			want: map[string]interface{}{"status": "pending", "response": "", "has_feedback": false, "first": "", "answered_by": "", "response_data": ""},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sc := &scenario.Scenario{
+				Name:   "async_ask_question",
+				Events: []scenario.SimulatedEvent{{Node: "ask", Output: tc.mock}},
+			}
+			res := runYAMLScenario(t, asyncAskQuestionYAML, sc)
+			require.Equal(t, "completed", res.Execution.Outcome, "%+v", res)
+			require.Empty(t, res.Mismatches)
+			seen := res.Execution.NodeOutputs["seen"]
+			for k, v := range tc.want {
+				assert.Equal(t, v, seen[k], k)
+			}
+		})
+	}
+}
