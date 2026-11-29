@@ -6,8 +6,9 @@
  * still go through the context, AND on the wire for ObservabilityService's
  * reads on generated hooks (useServiceOverview, useWorkloads, useTrace, …)
  * and DeliveryInsightsService's and ActivityService's (useReleases,
- * useDoraMetrics, useActivity), which call their QueryClient's transport and
- * never the context.
+ * useDoraMetrics, useActivity), plus DashboardService's and AlertingService's
+ * reads and writes, which call their QueryClient's transport and never the
+ * context.
  *
  * The wire half is the shop fixture pack's handlers (fixtures/shop/handlers/
  * observability.ts, delivery.ts, activity.ts) over the fake: each decodes the request into the model,
@@ -42,7 +43,8 @@ import { ObservabilityApiProvider, type ObservabilityApi } from "@/services/cont
  * (ObservabilityService's, and the other observability services' the shop
  * pack answers: alerting, delivery, issues, rum, dashboards, user, billing)
  * and ActivityService's ListActivity (handlers/activity.ts) go to them, over
- * the fake; a relative window resolves against `clock`.
+ * the fake; a relative window (or an alert history's lookback) resolves
+ * against `clock`.
  * A procedure they do not serve (a project list, a deploy read) goes to the
  * app's transport, as it would outside this scope, so a test's
  * setTransport(...) answers it.

@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 )
 
 // ============================================================================
@@ -116,6 +117,7 @@ type WorkflowStatusOutput struct {
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
 	repo      WorkflowStatusStore
+	triggers  StatusTriggers
 	runs      RunRecords
 	workflows WorkflowRuns
 	attention AttentionRecorder
@@ -129,12 +131,16 @@ type WorkflowStatusActivity struct {
 	// trackerFor returns the product-event tracker for a user; analytics.ForUser
 	// outside tests.
 	trackerFor func(ctx context.Context, userID string) analytics.Tracker
+	// runMetrics counts runs by how they ended (recordRunEnd); nil is the
+	// process's wfobserve.DefaultRecorder.
+	runMetrics *wfobserve.Recorder
 }
 
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
 		repo:       deps.Repo,
+		triggers:   deps.Triggers,
 		runs:       deps.Runs,
 		workflows:  deps.Workflows,
 		attention:  deps.Attention,
@@ -154,7 +160,7 @@ func (a *WorkflowStatusActivity) Name() string {
 func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStatusInput) (WorkflowStatusOutput, error) {
 	// A worker built without a database cannot record a run's outcome: say so
 	// (Temporal retries the activity) rather than dereference a missing store.
-	if a.repo == nil || a.runs == nil || a.workflows == nil || a.runEvents == nil {
+	if a.repo == nil || a.triggers == nil || a.runs == nil || a.workflows == nil || a.runEvents == nil {
 		return WorkflowStatusOutput{}, errors.New("workflow status: the run record store is not configured")
 	}
 	// How the run ended, judged before the status write it lands with.
@@ -310,6 +316,10 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 		}
 	}
 
+	// Last, on the attempt that succeeds: an attempt that failed above is
+	// retried, and a run is counted once.
+	a.recordRunEnd(ctx, input)
+
 	return WorkflowStatusOutput{Success: true}, nil
 }
 
@@ -364,7 +374,7 @@ func (a *WorkflowStatusActivity) completionNotifies(ctx context.Context, input W
 	}
 	// An unattended automation run stays silent unless its automation opted in.
 	if triggerID := automationTrigger(chat); triggerID != "" {
-		trigger, err := a.repo.GetTrigger(ctx, triggerID)
+		trigger, err := a.triggers.GetTrigger(ctx, triggerID)
 		return err == nil && trigger != nil && trigger.NotifyOnComplete
 	}
 	return false
@@ -391,7 +401,7 @@ func (a *WorkflowStatusActivity) failureNotifies(ctx context.Context, input Work
 	if triggerID == "" {
 		return true
 	}
-	firings, err := a.repo.FiringsSinceLastSuccess(ctx, chat.UserID, []string{triggerID}, triggers.EpisodeFirings)
+	firings, err := a.triggers.FiringsSinceLastSuccess(ctx, chat.UserID, []string{triggerID}, triggers.EpisodeFirings)
 	if err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Could not read trigger firings; notifying", "chat_id", input.ChatID, "error", err)
 		return true
@@ -1103,9 +1113,12 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 		presets = selectedPresetNames(chat.SelectedPresets)
 	}
 
-	var projectID string
+	// The origin is read off the chat just loaded; a failed load sends
+	// unknown (an empty Origin) rather than failing the status update.
+	var projectID, origin string
 	if chat != nil {
 		projectID = chat.ProjectID
+		origin = core.ChatOriginLabel(chat.Origin)
 	}
 
 	metrics := analytics.WorkflowMetrics{
@@ -1118,6 +1131,7 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 		Presets:      presets,
 		PresetTypes:  classifyPresetTypes(presets),
 		IsChild:      isChild,
+		Origin:       origin,
 	}
 
 	trackerFor := a.trackerFor

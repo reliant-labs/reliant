@@ -1409,6 +1409,14 @@ const infrastructureActivityMaxAttempts int32 = 3
 // the named switch in resolveMaxAttempts is what reaches it.
 const preflightActivityMaxAttempts int32 = 3
 
+// humanWaitCreateMaxAttempts is the ladder approval_flow.go dispatches
+// ApprovalCreate with and question_flow.go QuestionCreate. Neither carries a
+// heartbeat, so the named switch in resolveMaxAttempts is what reaches them.
+// Before it did, every failed attempt (a chat whose row another writer held
+// past the 30s timeout) rendered as a terminal red error card while the
+// activity still had attempts to come.
+const humanWaitCreateMaxAttempts int32 = 3
+
 // machineResumeWakeMaxAttempts: MachineResumeWake is dispatched once
 // (machine_resume_wake.go); a failure is reported as final.
 const machineResumeWakeMaxAttempts int32 = 1
@@ -1490,6 +1498,8 @@ func resolveMaxAttempts(info activity.Info) int32 {
 		return machineResumeWakeMaxAttempts
 	case "SaveMessage":
 		return inlineSaveMessageMaxAttempts
+	case "ApprovalCreate", "QuestionCreate":
+		return humanWaitCreateMaxAttempts
 	case PreflightRequirementsActivityName,
 		MachinePreflightActivityName,
 		"WorkflowError",
@@ -1567,7 +1577,7 @@ func (w *ActivityWrapper[I, O]) writeErrorEvent(
 	// Infrastructure failures had no summary before: every producer of this
 	// field was an LLM path, so a storage-layer error fell through to the raw
 	// string by default.
-	if summary := extractLLMErrorSummary(err.Error()); summary != "" {
+	if summary := extractActivityErrorSummary(activityType, err.Error()); summary != "" {
 		errorData["error_summary"] = summary
 	}
 	// Scope the error to the thread that produced it. Omitted entirely when
