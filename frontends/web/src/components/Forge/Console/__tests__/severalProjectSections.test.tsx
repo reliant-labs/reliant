@@ -12,6 +12,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ManagedStoreTarget } from "@/services/forge/secretStore";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { VulnerabilityApiProvider } from "@/services/controlPlane/vulnerabilities/VulnerabilityApiContext";
+import { FIXTURE_ENVS, fixtureVulnerabilityApi } from "../../Security/fixtures";
+import { VulnerabilitiesPage } from "../../Security/VulnerabilitiesPage";
+
+vi.mock("../../Security/vulnPatchRuntime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../Security/vulnPatchRuntime")>()),
+  useVulnPatchAccess: () => ({}),
+}));
+vi.mock("@/lib/orgScope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/orgScope")>()),
+  useOrgScope: () => ({ ready: true, orgId: "org-shop", error: null, retry: () => {} }),
+}));
+
+const vulnerabilityApi = fixtureVulnerabilityApi("findings");
 
 const { listSecrets } = vi.hoisted(() => ({
   listSecrets: vi.fn(async (environmentId: string | null) => ({
@@ -115,7 +130,9 @@ function renderAt(path: string, component = SecretsProbe) {
   const router = createRouter({ routeTree: root.addChildren([layout.addChildren([page])]), history: createMemoryHistory({ initialEntries: [path] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <VulnerabilityApiProvider api={vulnerabilityApi}>
+        <RouterProvider router={router} />
+      </VulnerabilityApiProvider>
     </QueryClientProvider>,
   );
 }
@@ -123,6 +140,42 @@ function renderAt(path: string, component = SecretsProbe) {
 afterEach(cleanup);
 
 describe("a console page across several projects", () => {
+  it("keeps vulnerability reads and denied states inside their project sections", async () => {
+    const summary = vulnerabilityApi.getVulnerabilitySummary;
+    const read = vi.spyOn(vulnerabilityApi, "getVulnerabilitySummary").mockImplementation((req, opts) => {
+      if (req.project === "blog") throw new ConnectError("denied", Code.PermissionDenied);
+      // The fixture's deployed environment has a fixed ID; the request above
+      // still records the real section's scoped ID.
+      return summary({ ...req, environmentId: FIXTURE_ENVS.prod.id }, opts);
+    });
+    const listFindings = vulnerabilityApi.listVulnerabilities;
+    const list = vi.spyOn(vulnerabilityApi, "listVulnerabilities").mockImplementation((req, opts) =>
+      listFindings({ ...req, filters: { ...req.filters, environmentId: FIXTURE_ENVS.prod.id } }, opts)
+    );
+    try {
+      expect(severalModeOf({ kind: "vulnerabilities" })).toBe("sections");
+      renderAt("/forge/p/shop/secrets?env=prod", VulnerabilitiesPage);
+      const shop = await screen.findByTestId("several-section-shop");
+      const blog = screen.getByTestId("several-section-blog");
+      expect(await within(shop).findByTestId("vuln-list")).toBeInTheDocument();
+      expect(await within(blog).findByText("You can't read this project's vulnerabilities")).toBeInTheDocument();
+      expect(within(blog).queryByTestId("vuln-list")).not.toBeInTheDocument();
+      expect(within(blog).queryByText("No known vulnerabilities")).not.toBeInTheDocument();
+      expect(within(shop).queryByText("You can't read this project's vulnerabilities")).not.toBeInTheDocument();
+      expect(read.mock.calls.map(([req]) => [req.project, req.environmentId]).sort()).toEqual([
+        ["blog", "blog-prod"], ["shop", "shop-prod"],
+      ]);
+      expect(list.mock.calls.length).toBeGreaterThan(0);
+      for (const [req] of list.mock.calls) {
+        expect(req.project).toBe("shop");
+        expect(req.filters.environmentId).toBe("shop-prod");
+      }
+    } finally {
+      read.mockRestore();
+      list.mockRestore();
+    }
+  });
+
   it("runs the real routed Secrets page queries independently in each project scope", async () => {
     listSecrets.mockClear();
     renderAt("/forge/p/shop/secrets?env=all", SecretsPage);
