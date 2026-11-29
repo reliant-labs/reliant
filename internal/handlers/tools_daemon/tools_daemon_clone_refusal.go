@@ -81,6 +81,12 @@ func patientClone(run cloneRunner) cloneRunner {
 		wait := cloneRefusalFirst
 		logged := false
 		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if deadline, ok := ctx.Deadline(); ok && !cloneRefusalNow().Before(deadline) {
+				return context.DeadlineExceeded
+			}
 			err := run(ctx, step)
 			if err == nil || !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
 				if err == nil && logged {
@@ -94,15 +100,23 @@ func patientClone(run cloneRunner) cloneRunner {
 					"path", step.Path, "error", err)
 				logged = true
 			}
-			elapsed := cloneRefusalNow().Sub(started)
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr
+			}
+			now := cloneRefusalNow()
+			elapsed := now.Sub(started)
 			remaining := cloneRefusalBudget - elapsed
+			if deadline, ok := ctx.Deadline(); ok {
+				if !now.Before(deadline) {
+					return context.DeadlineExceeded
+				}
+				remaining = min(remaining, deadline.Sub(now))
+			}
 			if remaining <= 0 {
 				return &cloneRefusedTooLongError{waited: elapsed, cause: err}
 			}
 			if serr := cloneRefusalSleep(ctx, min(wait, remaining)); serr != nil {
-				// The connection went or the pass ran out of time: the
-				// refusal is still what happened.
-				return err
+				return serr
 			}
 			wait = min(2*wait, cloneRefusalMax)
 		}

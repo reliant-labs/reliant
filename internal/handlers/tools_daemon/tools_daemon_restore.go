@@ -169,10 +169,21 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 		}
 		var failure error
 		for _, step := range steps {
+			if ctx.Err() != nil {
+				return
+			}
 			if err := run(ctx, step); err != nil {
 				failure = fmt.Errorf("clone %s into %s: %w", step.Repo, step.Path, err)
 				break
 			}
+		}
+		// An interrupted pass leaves checkouts unverified for the next
+		// connect, rather than recording an enduring clone failure.
+		if ctx.Err() != nil {
+			return
+		}
+		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			return
 		}
 		if failure != nil {
 			failRestore(ctx, store, project, row, daemonID, scope, failure.Error())

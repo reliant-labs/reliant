@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -117,13 +118,71 @@ func TestRestorePoolMemberCheckouts_RefusalOutlastingTheBudgetIsAClearFailure(t 
 	}
 }
 
-// A pass whose connection goes while it waits stops with the refusal.
+// A pass whose connection goes while it waits returns the interruption,
+// not a persistent clone failure.
 func TestPatientClone_StopsWhenTheContextEnds(t *testing.T) {
 	cloneWaitsNoTime(t)
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	sent := 0
 	err := patientClone(func(context.Context, cloneStep) error { sent++; cancel(); return refusal })(ctx, cloneStep{})
-	if !errors.Is(err, toolexec.ErrRecoveryFinalizing) || sent != 1 {
-		t.Fatalf("err = %v after %d sends, want the refusal after 1", err, sent)
+	if !errors.Is(err, context.Canceled) || sent != 1 {
+		t.Fatalf("err = %v after %d sends, want cancellation after 1", err, sent)
 	}
+}
+
+func TestRestorePoolMemberCheckouts_OverallDeadlineDuringEarlierRefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, missing := newRestoreWorld()
+		var waits []time.Duration
+		sleep := cloneRefusalSleep
+		cloneRefusalSleep = func(ctx context.Context, d time.Duration) error {
+			waits = append(waits, d)
+			return sleep(ctx, d)
+		}
+		t.Cleanup(func() { cloneRefusalSleep = sleep })
+		started := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+		defer cancel()
+		var sent []string
+		run := patientClone(func(_ context.Context, step cloneStep) error {
+			sent = append(sent, step.Repo)
+			// The first repository recovers after one refusal. The next
+			// repository consumes the rest of the overall pass deadline.
+			if strings.Contains(step.Repo, "control-plane") && len(sent) == 2 {
+				return nil
+			}
+			return refusal
+		})
+
+		restorePoolMemberCheckouts(ctx, s, s, run, "d-1", "user-1", nil, missing)
+		synctest.Wait()
+
+		if ctx.Err() != context.DeadlineExceeded || time.Since(started) != 7*time.Second {
+			t.Fatalf("pass ended after %s with %v, want the overall deadline", time.Since(started), ctx.Err())
+		}
+		want := []string{
+			"https://github.com/reliant-labs/control-plane.git",
+			"https://github.com/reliant-labs/control-plane.git",
+			"https://github.com/reliant-labs/reliant.git",
+			"https://github.com/reliant-labs/reliant.git",
+		}
+		if !reflect.DeepEqual(sent, want) {
+			t.Fatalf("sent = %v, want %v (no clone after the deadline)", sent, want)
+		}
+		if want := []time.Duration{2 * time.Second, 2 * time.Second, 3 * time.Second}; !reflect.DeepEqual(waits, want) {
+			t.Fatalf("waits = %v, want %v (last wait bounded by the overall deadline)", waits, want)
+		}
+		if len(s.failed) != 0 || len(s.installed) != 0 {
+			t.Fatalf("failed = %v, verified = %v; interrupted and later rows must remain unverified", s.failed, s.installed)
+		}
+
+		// The next connection can restore both rows once the refusal clears.
+		restorePoolMemberCheckouts(context.Background(), s, s, patientClone(func(context.Context, cloneStep) error {
+			return nil
+		}), "d-1", "user-1", nil, missing)
+		if !reflect.DeepEqual(s.installed, []string{"p-multi", "p-single"}) || len(s.failed) != 0 {
+			t.Fatalf("verified = %v, failed = %v after reconnect", s.installed, s.failed)
+		}
+	})
 }
