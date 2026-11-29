@@ -3,6 +3,7 @@ package runner
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -259,6 +260,47 @@ func TestLoopDeclaredFailure_PropagateOutcomeFailsAParallelIteration(t *testing.
 			assert.Empty(t, run.recorded)
 		})
 	}
+}
+
+// [B1] Every propagate_outcome policy that propagates the failure — a
+// sequential loop, and a parallel one under fail_fast or fail_all — takes the
+// ordinary failure path: the run fails (which the run's outcome reads as
+// failed, never failure_handled, whatever attempts it has:
+// activities/handlers/run_outcome.go), and no failed attempt is put on record
+// as a handled one, for the declaring node or any other.
+func TestLoopDeclaredFailure_APropagatedFailureIsNeverRecordedAsHandled(t *testing.T) {
+	for name, extra := range map[string]string{
+		"sequential":         "",
+		"parallel/fail_fast": "    parallel: true\n    on_failure: fail_fast\n",
+		"parallel/fail_all":  "    parallel: true\n    on_failure: fail_all\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := runLoopOutcome(t, loopOutcomeYAML(threeItems, extra+"    propagate_outcome: true\n"), nil)
+			require.Equal(t, "error", run.res.Execution.Outcome, "the run fails, so it is judged failed: %+v", run.res.Execution.Error)
+			assert.Empty(t, run.recorded, "no tolerated-failure attempt is recorded for a propagated failure")
+			assert.GreaterOrEqual(t, indexContaining(savedTexts(run.res), "parent handler: each.blocked node_error"), 0,
+				"the handler names the declaring node: %q", savedTexts(run.res))
+		})
+	}
+}
+
+// Under on_failure: continue a propagated declared failure is a handled one,
+// so it is not where the run failed: when a later node fails the run, the
+// handler names that node, not the iteration's declaring node.
+func TestLoopDeclaredFailure_AHandledIterationIsNotWhereTheRunFailed(t *testing.T) {
+	wfYAML := strings.Replace(loopOutcomeYAML(threeItems, "    parallel: true\n    propagate_outcome: true\n"),
+		"  - id: after\n    type: save_message\n    args: {role: assistant, content: \"after loop\"}\n",
+		// args that cannot be evaluated: an error the engine returns up the
+		// run, which fails it (on_failure_test.go).
+		"  - id: after\n    type: workflow\n    args:\n      x: \"{{ inputs.m.missing.deeper }}\"\n    inline:\n      entry: [inner]\n      nodes:\n        - id: inner\n          type: compute\n          outputs:\n            y: \"{{ 1 }}\"\n", 1)
+	wfYAML = strings.Replace(wfYAML, "name: loop-outcome\n", "name: loop-outcome\ninputs:\n  m: {type: object, default: {}}\n", 1)
+	run := runLoopOutcome(t, wfYAML, nil)
+	require.Equal(t, "error", run.res.Execution.Outcome, "the later node fails the run")
+	texts := savedTexts(run.res)
+	assert.GreaterOrEqual(t, indexContaining(texts, "parent handler: after node_error"), 0, "%q", texts)
+	assert.Equal(t, -1, indexContaining(texts, "parent handler: each.blocked"), "%q", texts)
+	require.Len(t, run.recorded, 1, "the handled iteration is still on record: %+v", run.recorded)
+	assert.Equal(t, "each.blocked", run.recorded[0]["node_path"])
 }
 
 // Under on_failure: continue (the default) the parallel loop goes on past the

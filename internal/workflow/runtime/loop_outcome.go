@@ -80,14 +80,21 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 		e.recordDeclaredFailure(ctx, scope)
 		return nil
 	}
-	// Where the run failed, for a handler's failure.node_path: the declaring
-	// node, not the loop around it.
-	recordFailedNode(ctx, scope.NodePath, iteration+1)
 	if parallel && parallelContinues(la) {
-		// This adds an activity command even when propagation is opted in.
-		// Legacy histories must keep continuing without a handled-failure
-		// record (and therefore retain their original run outcome).
+		// The loop goes on past the failed iteration, so the failure is a
+		// handled one: put it on record, as the default does. This adds an
+		// activity command even when propagation is opted in, so legacy
+		// histories (gated above) keep continuing without a handled-failure
+		// record, and their original run outcome. It is not where the run
+		// failed, so the failure recorder is left alone.
 		e.recordDeclaredFailure(ctx, scope)
+	} else {
+		// The failure propagates (a sequential loop, or a parallel one under
+		// fail_fast or fail_all) and takes the ordinary failure path: nothing
+		// is put on record as handled. This only notes, in memory, where the
+		// run failed, for a handler's failure.node_path: the declaring node,
+		// not the loop around it. It adds no command.
+		recordFailedNode(ctx, scope.NodePath, iteration+1)
 	}
 	return &ChildDeclaredFailureError{NodePath: scope.NodePath, Via: model.NodeTypeLoop}
 }
