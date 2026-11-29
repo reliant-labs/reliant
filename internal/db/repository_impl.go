@@ -40,6 +40,13 @@ func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) 
 	return store.GetLiveChatIDForWorktree(ctx, r.ORM(), worktreeID)
 }
 
+// GetLiveBoundThreadRunForWorktree returns a sub-agent thread bound to this
+// worktree whose latest run is still live (pending, active or paused), or nil
+// (store.GetLiveBoundThreadRunForWorktree).
+func (r *Repo) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
+	return store.GetLiveBoundThreadRunForWorktree(ctx, r.ORM(), worktreeID)
+}
+
 // ListWorktreeIDsWithRunningChat reports which of worktreeIDs have a run going
 // in them: a bound chat's run, or a bound thread's own (store.WorktreeRunActivities).
 func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
@@ -2020,6 +2027,19 @@ func (r *Repo) ListPlansByChatID(ctx context.Context, chatID string) ([]*Plan, e
 	}
 
 	return store.ListPlansByChatID(ctx, r.ORM(), chatID)
+}
+
+// CopyChatPlansToThread copies every plan of sourceChatID, with its tasks,
+// onto targetThreadID as pending, in one statement, and returns how many
+// plans and tasks it wrote (store.CopyChatPlansToThread).
+func (r *Repo) CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error) {
+	if sourceChatID == "" {
+		return 0, 0, fmt.Errorf("source chat ID cannot be empty")
+	}
+	if targetThreadID == "" {
+		return 0, 0, fmt.Errorf("target thread ID cannot be empty")
+	}
+	return store.CopyChatPlansToThread(ctx, r.ORM(), sourceChatID, targetThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
 }
 
 // CopyChatPlans gives toThreadID a pending copy of every plan of fromChatID
