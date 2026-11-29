@@ -85,6 +85,11 @@ func init() {
 		reflect.TypeOf(handlers.QuestionResolveInput{}),
 		reflect.TypeOf(handlers.QuestionResolveOutput{}))
 
+	// QuestionAsync (not visible in builder, no metadata registration)
+	schema.RegisterActivityType("QuestionAsync",
+		reflect.TypeOf(handlers.QuestionAsyncInput{}),
+		reflect.TypeOf(handlers.QuestionAsyncOutput{}))
+
 	// CreateWorkflowWithThread (not visible in builder, no metadata registration)
 	schema.RegisterActivityType("CreateWorkflowWithThread",
 		reflect.TypeOf(handlers.CreateWorkflowWithThreadInput{}),
@@ -166,6 +171,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var toolCalls handlers.ToolCalls
 	var questionsByStep handlers.QuestionsByStep
 	var questionWriter handlers.QuestionWriter
+	var asyncQuestions handlers.AsyncQuestionReader
+	var asyncQuestionWriter handlers.AsyncQuestionWriter
 	var workspaceRows handlers.WorkspaceRows
 	// updates tells clients what the activities changed; it publishes through
 	// the repository's update notifiers, as the repository's own writes do.
@@ -177,6 +184,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		toolCalls = handlers.NewToolCalls(deps.Repo.ORM())
 		questionsByStep = store.NewQuestionExtStore(deps.Repo.ORM())
 		questionWriter = questions.NewFromRepo(deps.Repo)
+		asyncQuestions = store.NewQuestionExtStore(deps.Repo.ORM())
+		asyncQuestionWriter = questions.NewFromRepo(deps.Repo)
 	}
 
 	// ========================================================================
@@ -287,6 +296,12 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 
 	v2.RegisterActivity(registry, handlers.NewQuestionCreateActivity(deps.Repo, questionWriter, questionsByStep, runEvents).WithUpdates(userRefetcher(updates)))
 	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(deps.Repo, questionWriter))
+	v2.RegisterActivity(registry, handlers.NewQuestionAsyncActivity(handlers.QuestionAsyncDeps{
+		Store:     deps.Repo,
+		Writer:    asyncQuestionWriter,
+		Questions: asyncQuestions,
+		Updates:   userRefetcher(updates),
+	}))
 
 	// ========================================================================
 	// RUN STEP ACTIVITIES

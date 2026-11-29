@@ -210,7 +210,7 @@ func (m *MockChatReader) GetChatCalls() []MockChatReaderGetChatCall {
 var _ ChatReader = (*MockChatReader)(nil)
 
 // forge:section MockChatWriter
-// forge:hash=c69f565f8df9be5c23fab92e132df2b1f70202fd8c7341a769a1efc3fb02766c
+// forge:hash=ac1495f2f7f9cbc686cc37f0184b99ccec69f130962c67f0dfc078f0f2156699
 
 // MockChatWriter is a test mock for the ChatWriter interface.
 //
@@ -221,7 +221,7 @@ var _ ChatReader = (*MockChatReader)(nil)
 // canonical "MockChatWriter.<Method>Func not set" error.
 type MockChatWriter struct {
 	contractkit.Recorder
-	LockUserOrgsFunc            func(context.Context, string, ...db.OrgRead) error
+	LockUserOrgsSharedFunc      func(context.Context, string, ...db.OrgRead) error
 	CreateChatFunc              func(context.Context, *db.Chat) error
 	UpdateChatFunc              func(context.Context, *db.Chat) error
 	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
@@ -231,13 +231,13 @@ type MockChatWriter struct {
 	CreateUserUpdateFunc        func(context.Context, *db.UserUpdate) error
 }
 
-// LockUserOrgs records the call and delegates to LockUserOrgsFunc when set.
-func (m *MockChatWriter) LockUserOrgs(ctx context.Context, userID string, reads ...db.OrgRead) error {
-	m.Recorder.Record("LockUserOrgs", ctx, userID, reads)
-	if m.LockUserOrgsFunc != nil {
-		return m.LockUserOrgsFunc(ctx, userID, reads...)
+// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
+func (m *MockChatWriter) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
+	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
+	if m.LockUserOrgsSharedFunc != nil {
+		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
 	}
-	return contractkit.MockNotSet("MockChatWriter", "LockUserOrgs")
+	return contractkit.MockNotSet("MockChatWriter", "LockUserOrgsShared")
 }
 
 // CreateChat records the call and delegates to CreateChatFunc when set.
@@ -303,20 +303,20 @@ func (m *MockChatWriter) CreateUserUpdate(ctx context.Context, update *db.UserUp
 	return contractkit.MockNotSet("MockChatWriter", "CreateUserUpdate")
 }
 
-// MockChatWriterLockUserOrgsCall is one recorded call of MockChatWriter.LockUserOrgs, one
+// MockChatWriterLockUserOrgsSharedCall is one recorded call of MockChatWriter.LockUserOrgsShared, one
 // field per parameter.
-type MockChatWriterLockUserOrgsCall struct {
+type MockChatWriterLockUserOrgsSharedCall struct {
 	Ctx    context.Context
 	UserID string
 	Reads  []db.OrgRead
 }
 
-// LockUserOrgsCalls returns every recorded LockUserOrgs call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockUserOrgs").
-func (m *MockChatWriter) LockUserOrgsCalls() []MockChatWriterLockUserOrgsCall {
-	var out []MockChatWriterLockUserOrgsCall
-	for _, c := range m.Recorder.Calls("LockUserOrgs") {
-		var r MockChatWriterLockUserOrgsCall
+// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
+func (m *MockChatWriter) LockUserOrgsSharedCalls() []MockChatWriterLockUserOrgsSharedCall {
+	var out []MockChatWriterLockUserOrgsSharedCall
+	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
+		var r MockChatWriterLockUserOrgsSharedCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.Reads, _ = c.Args[2].([]db.OrgRead)
@@ -1745,7 +1745,7 @@ func (m *MockTransactor) RunTxCalls() []MockTransactorRunTxCall {
 var _ Transactor = (*MockTransactor)(nil)
 
 // forge:section MockStore
-// forge:hash=d4eea8db9eb4537f43ea25985e40baba93a7febf414b95741322fdea1b904ba5
+// forge:hash=3443a619da2f04acfdbbda4211b37bcaa3a4a4189d1bef7d2e5111e2f21f5447
 
 // MockStore is a test mock for the Store interface.
 //
@@ -1756,7 +1756,7 @@ var _ Transactor = (*MockTransactor)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	LockUserOrgsFunc                   func(context.Context, string, ...db.OrgRead) error
+	LockUserOrgsSharedFunc             func(context.Context, string, ...db.OrgRead) error
 	CreateChatFunc                     func(context.Context, *db.Chat) error
 	UpdateChatFunc                     func(context.Context, *db.Chat) error
 	UpdateChatActiveDaemonFunc         func(context.Context, string, *string) error
@@ -1784,13 +1784,13 @@ type MockStore struct {
 	RunTxFunc                          func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 }
 
-// LockUserOrgs records the call and delegates to LockUserOrgsFunc when set.
-func (m *MockStore) LockUserOrgs(ctx context.Context, userID string, reads ...db.OrgRead) error {
-	m.Recorder.Record("LockUserOrgs", ctx, userID, reads)
-	if m.LockUserOrgsFunc != nil {
-		return m.LockUserOrgsFunc(ctx, userID, reads...)
+// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
+func (m *MockStore) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
+	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
+	if m.LockUserOrgsSharedFunc != nil {
+		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
 	}
-	return contractkit.MockNotSet("MockStore", "LockUserOrgs")
+	return contractkit.MockNotSet("MockStore", "LockUserOrgsShared")
 }
 
 // CreateChat records the call and delegates to CreateChatFunc when set.
@@ -2018,20 +2018,20 @@ func (m *MockStore) RunTx(p0 context.Context, policy orm.TxPolicy, f func(ctx co
 	return contractkit.MockNotSet("MockStore", "RunTx")
 }
 
-// MockStoreLockUserOrgsCall is one recorded call of MockStore.LockUserOrgs, one
+// MockStoreLockUserOrgsSharedCall is one recorded call of MockStore.LockUserOrgsShared, one
 // field per parameter.
-type MockStoreLockUserOrgsCall struct {
+type MockStoreLockUserOrgsSharedCall struct {
 	Ctx    context.Context
 	UserID string
 	Reads  []db.OrgRead
 }
 
-// LockUserOrgsCalls returns every recorded LockUserOrgs call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockUserOrgs").
-func (m *MockStore) LockUserOrgsCalls() []MockStoreLockUserOrgsCall {
-	var out []MockStoreLockUserOrgsCall
-	for _, c := range m.Recorder.Calls("LockUserOrgs") {
-		var r MockStoreLockUserOrgsCall
+// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
+func (m *MockStore) LockUserOrgsSharedCalls() []MockStoreLockUserOrgsSharedCall {
+	var out []MockStoreLockUserOrgsSharedCall
+	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
+		var r MockStoreLockUserOrgsSharedCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.Reads, _ = c.Args[2].([]db.OrgRead)

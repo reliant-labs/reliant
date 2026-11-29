@@ -1076,13 +1076,8 @@ func (e *StepExecutor) startAskQuestion(node *reliantv1.Node, evalResult *relian
 		threadID = e.execContext.Thread
 	}
 
-	metadata := ""
-	if args := model.GetAskQuestionArgs(evalResult); args != nil {
-		metadata = model.CelStringValue(args.GetMetadata())
-	}
-
 	workflow.Go(e.ctx, func(gCtx workflow.Context) {
-		output, err := executeAskQuestionSignalFlow(gCtx, askQuestionExecution{
+		output, err := executeAskQuestionSignalFlow(gCtx, askQuestionExecutionArgs(askQuestionExecution{
 			ChatID:        e.chatID,
 			WorkflowID:    e.workflowID,
 			ThreadID:      threadID,
@@ -1090,10 +1085,9 @@ func (e *StepExecutor) startAskQuestion(node *reliantv1.Node, evalResult *relian
 			LoopNodeID:    e.loopNodeID,
 			LoopIteration: e.loopIteration,
 			NodePath:      joinNodePath(e.nodePathPrefix, node.GetId()),
-			Metadata:      metadata,
 			Unattended:    IsUnattended(e.workflowInputs),
 			Logger:        workflow.GetLogger(gCtx),
-		})
+		}, evalResult))
 		if err != nil {
 			resultSettable.SetError(err)
 			return
