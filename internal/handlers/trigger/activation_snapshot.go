@@ -48,15 +48,20 @@ type activationSnapshot struct {
 	// what the approval policy compares before and after a change. The row's
 	// own identity and machine are added by the caller.
 	Capabilities automationpolicy.Capabilities
-	bytes        int
+	// EntitlementOrgs is the sorted org set the card judged feature-gated
+	// tools in (entitlementOrgs). It is in the hash, so an approval given
+	// under one org set does not carry over to another.
+	EntitlementOrgs []string
+	bytes           int
 }
 
-// orgOf is the org the activation runs in, asked only if the closure reaches
-// a feature-gated tool: the card names one only to an owner entitled to it
-// there (gatedToolHidden).
-func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.TriggerDefinition, wf *pb.Workflow, orgOf func() string) (*activationSnapshot, error) {
-	hidden := s.gatedToolHidden(ctx, user, orgOf)
-	snap := &activationSnapshot{Workflows: map[string]string{}, Presets: map[string]*preset.Preset{}, Capabilities: automationpolicy.Capabilities{}}
+// orgsOf is the activation's org set (activationOrgs): the card names a
+// feature-gated tool only to an owner entitled to it in every one of them
+// (gatedToolHidden), and the set is recorded in the snapshot.
+func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.TriggerDefinition, wf *pb.Workflow, orgsOf func() ([]string, error)) (*activationSnapshot, error) {
+	orgs := entitlementOrgs(orgsOf)
+	hidden := s.gatedToolHidden(ctx, user, orgs)
+	snap := &activationSnapshot{Workflows: map[string]string{}, Presets: map[string]*preset.Preset{}, Capabilities: automationpolicy.Capabilities{}, EntitlementOrgs: orgs}
 	bindings, err := s.deps.Repo.ListSettingsByKey(ctx, user, "tool.bindings.%")
 	if err != nil {
 		return nil, svcerr.Wrap(err)
