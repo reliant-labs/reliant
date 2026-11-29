@@ -39,6 +39,13 @@ export interface ObsScope {
   orgId: string;
   /** The forge project (`deploy_environments.project`). Undefined: no project narrowing. */
   projectId?: string;
+  /**
+   * Several forge projects at once (QueryScope.project_ids,
+   * control-plane#3957): the union of their environments. projectId's plural:
+   * a scope sets one or the other, never both (projectId wins on the wire).
+   * At most 50. Empty or undefined: no narrowing by it.
+   */
+  projectIds?: string[];
   /** control-plane environment ids (stamped on telemetry as `reliant.env.id`). Empty: every environment. */
   envIds: string[];
   /**
@@ -229,8 +236,15 @@ export interface Span extends Provenance {
 export interface Trace {
   traceId: string;
   spans: Span[];
-  /** The server capped the span count; the waterfall is a lower bound. */
+  /** Spans are missing: the span cap was reached or the size budget left some out. The waterfall is a lower bound. */
   truncated: boolean;
+  /**
+   * Spans the server read but left out to keep the reply under its size budget (it keeps roots,
+   * errors and the slowest spans first). 0 from a server that predates the budget.
+   */
+  spansOmitted?: number;
+  /** The trace has more spans than the server's per-trace cap; those were never read. */
+  spanLimitReached?: boolean;
   /** Spans in other traces that link to this trace, within the same authorized scope. */
   relatedTraces?: { traceId: string; spanId: string; linkedSpanId: string }[];
   relatedTracesTruncated?: boolean;

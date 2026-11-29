@@ -247,7 +247,7 @@ export function observabilityHandlers(fixtures: ObservabilityApi = createShopApi
     ...deliveryHandlers(fixtures),
     ...issuesHandlers(fixtures, { clock }),
     ...userHandlers(fixtures),
-    ...rumHandlers(fixtures),
+    ...rumHandlers(fixtures, { clock }),
     ...dashboardsHandlers(fixtures),
     // The demo has no billing: answered as a control plane without the billing API.
     ...observabilityBillingHandlers(),
@@ -288,6 +288,8 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         traceId: trace.traceId,
         spans: trace.spans.map(wireSpan),
         truncated: trace.truncated,
+        spansOmitted: trace.spansOmitted ?? 0,
+        spanLimitReached: trace.spanLimitReached ?? false,
         relatedTraces: (trace.relatedTraces ?? []).map((r) => ({ ...r })),
         relatedTracesTruncated: trace.relatedTracesTruncated ?? false,
       });
@@ -839,6 +841,8 @@ const WIRE_FINDING: Record<ReleaseFindingCode, WireFindingCode> = {
   regressed_issue: WireFindingCode.REGRESSED_ISSUE,
   alert_firing: WireFindingCode.ALERT_FIRING,
   workload_restarts: WireFindingCode.WORKLOAD_RESTARTS,
+  seo_regressed: WireFindingCode.SEO_REGRESSED,
+  a11y_regressed: WireFindingCode.A11Y_REGRESSED,
 };
 
 const wireStats = (s: ServiceWindowStats | null) => (s ? { requests: int64(s.requests), errorRate: s.errorRate, p50Ms: s.p50Ms, p95Ms: s.p95Ms, p99Ms: s.p99Ms } : undefined);

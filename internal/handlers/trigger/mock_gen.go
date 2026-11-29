@@ -1024,7 +1024,7 @@ func (m *MockWebhookSecrets) SetTriggerWebhookSecretCalls() []MockWebhookSecrets
 var _ WebhookSecrets = (*MockWebhookSecrets)(nil)
 
 // forge:section MockTriggers
-// forge:hash=45c9acfe3bde13f414bd65d9c5977a4531caa2e1c0a7f826875f0fd2ee49aecc
+// forge:hash=4ac949431d8840a44e0b98937de64d718d0c917405089c10e1c2778e3c9f5389
 
 // MockTriggers is a test mock for the Triggers interface.
 //
@@ -1037,6 +1037,7 @@ type MockTriggers struct {
 	contractkit.Recorder
 	GetTriggerFunc                   func(context.Context, string) (*core.Trigger, error)
 	ListTriggersForUserFunc          func(context.Context, core.TriggerFilters) ([]*core.Trigger, error)
+	LockTriggerFunc                  func(context.Context, string) error
 	RemoveTriggerFunc                func(context.Context, string) error
 	SetTriggerWebhookTokenHashFunc   func(context.Context, string, []byte) error
 	GetTriggerWebhookCredentialsFunc func(context.Context, string) (*core.TriggerWebhookCredentials, error)
@@ -1058,6 +1059,15 @@ func (m *MockTriggers) ListTriggersForUser(ctx context.Context, f core.TriggerFi
 		return m.ListTriggersForUserFunc(ctx, f)
 	}
 	return nil, contractkit.MockNotSet("MockTriggers", "ListTriggersForUser")
+}
+
+// LockTrigger records the call and delegates to LockTriggerFunc when set.
+func (m *MockTriggers) LockTrigger(ctx context.Context, id string) error {
+	m.Recorder.Record("LockTrigger", ctx, id)
+	if m.LockTriggerFunc != nil {
+		return m.LockTriggerFunc(ctx, id)
+	}
+	return contractkit.MockNotSet("MockTriggers", "LockTrigger")
 }
 
 // RemoveTrigger records the call and delegates to RemoveTriggerFunc when set.
@@ -1122,6 +1132,26 @@ func (m *MockTriggers) ListTriggersForUserCalls() []MockTriggersListTriggersForU
 		var r MockTriggersListTriggersForUserCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.F, _ = c.Args[1].(core.TriggerFilters)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockTriggersLockTriggerCall is one recorded call of MockTriggers.LockTrigger, one
+// field per parameter.
+type MockTriggersLockTriggerCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// LockTriggerCalls returns every recorded LockTrigger call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockTrigger").
+func (m *MockTriggers) LockTriggerCalls() []MockTriggersLockTriggerCall {
+	var out []MockTriggersLockTriggerCall
+	for _, c := range m.Recorder.Calls("LockTrigger") {
+		var r MockTriggersLockTriggerCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
