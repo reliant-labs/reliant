@@ -200,7 +200,18 @@ func DiscoverTargets(env Environment) []Target {
 		npm = join(home, ".npm")
 	}
 	cache(KindNpmCache, npm)
-	cache(KindPnpmStore, get("pnpm_config_store_dir", "PNPM_STORE_DIR"))
+	pnpmStore := get("pnpm_config_store_dir", "npm_config_store_dir", "PNPM_STORE_DIR")
+	if pnpmStore == "" {
+		// pnpm's own default, which a machine that names no store uses
+		// (a cloud workspace stopped naming it: a named store defeats
+		// pnpm's per-mount store, and every install across a mount copied).
+		data := get("XDG_DATA_HOME")
+		if !filepath.IsAbs(data) {
+			data = join(home, ".local", "share")
+		}
+		pnpmStore = join(data, "pnpm", "store")
+	}
+	cache(KindPnpmStore, pnpmStore)
 	cache(KindYarnCache, get("YARN_CACHE_FOLDER"))
 	golangci := get("GOLANGCI_LINT_CACHE")
 	if golangci == "" {

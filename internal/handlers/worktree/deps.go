@@ -83,7 +83,10 @@ type Repository interface {
 	ListProjectDaemonsForProject(ctx context.Context, projectID string) ([]*db.ProjectDaemon, error)
 
 	// The chats archived with a worktree.
-	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+	// GetLiveBoundThreadRunForWorktree is a sub-agent thread bound to the
+	// worktree whose run is live, or nil: an archive is refused while one is
+	// (subagent_guard.go).
+	GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error)
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	// LockChatRunControl takes the chat's run-control lock (runs.Service.LockRunControl):
 	// archiving a chat holds it so no delivery starts a run around the archive.
@@ -106,8 +109,9 @@ type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
 }
 
-// Chats reads one chat with its computed state, for placement. store.ChatsWithActivityExtStore
-// satisfies it.
+// Chats reads one chat with its computed state, for placement, and lists the
+// chats archived with a worktree. store.ChatsWithActivityExtStore satisfies it.
 type Chats interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
+	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
 }
