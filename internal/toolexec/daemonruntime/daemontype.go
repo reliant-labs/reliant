@@ -4,6 +4,7 @@ package daemonruntime
 
 import (
 	"runtime"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -71,6 +72,10 @@ type Host struct {
 	GateImage          string
 	GateVulnDBDir      string
 	GateTrustedGoCache string
+	// AutoUpdateSoak is the window over which an auto-updating daemon spreads
+	// its installs of one release (DaemonConfig auto_update_soak); 0 installs
+	// at the first quiet moment.
+	AutoUpdateSoak time.Duration
 }
 
 // Managed reports whether the PLATFORM has declared this process a managed
