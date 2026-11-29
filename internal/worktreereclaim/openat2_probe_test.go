@@ -1,6 +1,10 @@
 package worktreereclaim
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/reliant-labs/reliant/internal/worktreereclaim/openat2test"
+)
 
 // requireOpenat2 skips a test that needs openat2 or renameat2 on a host whose
 // kernel or sandbox does not implement them (some CI runners' seccomp profiles
@@ -8,6 +12,7 @@ import "testing"
 // test skips rather than fails.
 func requireOpenat2(t testing.TB) {
 	t.Helper()
+	openat2test.Require(t)
 	if err := HostLacksSafeRemoval(); err != nil {
 		t.Skipf("host lacks openat2 (ENOSYS): %v; the reaper holds every worktree on this host, and this test needs the syscall", err)
 	}

@@ -408,8 +408,8 @@ func TestSweepRecognisesSquashMergedBranchesFromOneBaseScan(t *testing.T) {
 			t.Fatalf("squash-merged %s: %+v, want auto-safe against main", p, e)
 		}
 	}
-	if e := entryFor(t, rep, unmerged.Path); e.Class != ClassNeedsApproval || e.Reason != ReasonUnpushed {
-		t.Fatalf("unmerged branch: %+v, want needs approval (unpushed)", e)
+	if e := entryFor(t, rep, unmerged.Path); e.Class != ClassAutoCapture || e.Reason != ReasonUnpushed {
+		t.Fatalf("unmerged branch: %+v, want auto-capture (unpushed)", e)
 	}
 }
 

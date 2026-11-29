@@ -99,13 +99,30 @@ func (s *Service) AttachProjectToDaemon(
 	if err := s.recordCheckout(ctx, userID, daemonID, project, path, defaultBranch); err != nil {
 		return nil, err
 	}
-	// Learned here as after a clone (MarkProjectInstalled): the folder's
+	// Learned as after a clone (MarkProjectInstalled): the folder's
 	// forge.yaml is on this machine's disk now.
-	projectfacts.LearnForgeName(ctx, s.deps.Router, s.deps.Repo, userID, daemonID, project.ID, path)
-	projectfacts.RefreshForgeApps(ctx, s.deps.Router, s.deps.Repo, userID, daemonID, project.ID, path, 0)
+	s.learnCheckoutFacts(ctx, userID, daemonID, project.ID, path)
 
 	return connect.NewResponse(&pb.AttachProjectToDaemonResponse{
 		ProjectDaemon: s.checkoutProto(ctx, justRecorded(project.ID, daemonID, path, defaultBranch)),
 		Warnings:      warnings,
 	}), nil
+}
+
+// learnCheckoutFacts reads forge.yaml's name and the forge apps of the
+// checkout at path on daemonID and records them, detached from the request:
+// auth values and tracing carry over, cancellation does not, and
+// checkoutFactsBudget bounds it. Both are daemon round trips of up to 10s
+// and 30s, best effort, and later reads backfill them (the Forge tab), so
+// the attach — already recorded — never waits on them. s.checkoutFacts
+// tracks the run, for the tests to wait on.
+func (s *Service) learnCheckoutFacts(ctx context.Context, userID, daemonID, projectID, path string) {
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkoutFactsBudget)
+	s.checkoutFacts.Add(1)
+	go func() {
+		defer s.checkoutFacts.Done()
+		defer cancel()
+		projectfacts.LearnForgeName(bg, s.deps.Router, s.deps.Repo, userID, daemonID, projectID, path)
+		projectfacts.RefreshForgeApps(bg, s.deps.Router, s.deps.Repo, userID, daemonID, projectID, path, 0)
+	}()
 }

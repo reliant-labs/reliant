@@ -44,6 +44,7 @@ func TestWorktreeReclaimConfig_DefaultsToDryRun(t *testing.T) {
 	assert.Equal(t, worktreereclaim.SweepDryRun, def.Mode)
 	assert.Equal(t, 24*time.Hour, def.CleanIdle)
 	assert.Equal(t, 120*time.Hour, def.ApprovalIdle)
+	assert.Equal(t, 72*time.Hour, def.CaptureIdle)
 	assert.Nil(t, def.Roots, "unset: the built-in roots")
 
 	on := worktreeReclaimFor(t, map[string]string{
@@ -51,11 +52,13 @@ func TestWorktreeReclaimConfig_DefaultsToDryRun(t *testing.T) {
 		"RELIANT_WORKTREE_RECLAIM_ROOTS":         "/tmp:2,/srv/wt",
 		"RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE":    "48h",
 		"RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE": "30m",
+		"RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE":  "off",
 	})
 	assert.Equal(t, worktreereclaim.SweepOn, on.Mode)
 	assert.Equal(t, []worktreereclaim.SweepRoot{{Path: "/tmp", Depth: 2}, {Path: "/srv/wt", Depth: 3}}, on.Roots)
 	assert.Equal(t, 48*time.Hour, on.CleanIdle)
 	assert.Equal(t, 24*time.Hour, on.ApprovalIdle, "below the minimum is raised to it")
+	assert.Negative(t, on.CaptureIdle, "off turns the auto-capture class off")
 
 	assert.Equal(t, worktreereclaim.SweepOff, worktreeReclaimFor(t, map[string]string{"RELIANT_WORKTREE_RECLAIM": "off"}).Mode)
 }

@@ -30,7 +30,9 @@ var safeRemovalProbe = sync.OnceValue(func() error {
 	if err != nil {
 		return fmt.Errorf("openat2: %w", err)
 	}
-	unix.Close(fd)
+	if err := unix.Close(fd); err != nil {
+		return fmt.Errorf("close safe-removal probe directory: %w", err)
+	}
 	from := filepath.Join(dir, "from")
 	if err := os.WriteFile(from, nil, 0o600); err != nil {
 		return fmt.Errorf("create safe-removal probe file: %w", err)

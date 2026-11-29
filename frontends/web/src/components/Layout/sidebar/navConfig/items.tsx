@@ -25,6 +25,7 @@ import {
   Boxes,
   Bug,
   ChartLine,
+  CircleHelp,
   Flame,
   GitPullRequest,
   History,
@@ -362,6 +363,8 @@ export const isObservabilityRoute = (ctx: NavCtx): boolean =>
   isObsOverview(ctx) ||
   (ctx.page?.kind === "obs-view" && ctx.page.view !== "dashboards") ||
   ctx.page?.kind === "site-insights" ||
+  // Its old name, which redirects to it.
+  ctx.page?.kind === "speed-insights" ||
   ctx.orgPage?.kind === "observability" ||
   (ctx.orgPage?.kind === "obs-view" && ctx.orgPage.view !== "dashboards");
 
@@ -558,9 +561,15 @@ export const settings: NavRow = {
 };
 
 /**
+ * Help's slot (sidebar/HelpMenu draws it in the app). Its label, icon and
+ * test id are HelpMenu's trigger's, drawn only when a host disables the slot.
+ */
+export const help: NavSlot = { ...slot("help"), label: "Help", icon: icon(CircleHelp), testId: "nav-help" };
+
+/**
  * The footer. Help sits beside Settings: the journeys, the docs and the
  * shortcuts, and the way back to a dismissed Setup Guide.
  */
-export const footer: readonly NavItem[] = [usageBilling, slot("help"), settings];
+export const footer: readonly NavItem[] = [usageBilling, help, settings];
 
 export const externalMark = <ArrowUpRight className="size-3.5" aria-hidden="true" />;

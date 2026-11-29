@@ -170,7 +170,14 @@ const FINDING_CODE_OF: Record<WireFindingCode, ReleaseFindingCode | null> = {
   [WireFindingCode.BROWSER_ERRORS]: null,
   [WireFindingCode.BROWSER_FAILED_REQUESTS]: null,
   [WireFindingCode.BROWSER_PAGE_LOAD]: null,
+  [WireFindingCode.SEO_REGRESSED]: "seo_regressed",
+  [WireFindingCode.A11Y_REGRESSED]: "a11y_regressed",
 };
+
+/** A wire finding code as this console names it; null for one it does not know (a newer server). */
+export function findingCodeOf(code: number): ReleaseFindingCode | null {
+  return (FINDING_CODE_OF as Record<number, ReleaseFindingCode | null>)[code] ?? null;
+}
 
 function windowOf(r: WireTimeRange | undefined): TimeWindow | null {
   return r?.start && r.end ? { startMs: msOf(r.start), endMs: msOf(r.end) } : null;
@@ -202,7 +209,7 @@ export function mapReleaseHealth(res: GetReleaseHealthResponse): ReleaseHealth {
     workloadFindings: res.workloadFindings.map((w) => ({ workload: w.workload, restarts: countOf(w.restarts), lastTerminatedReason: w.lastTerminatedReason })),
     verdict: VERDICT_OF[res.verdict] ?? "unknown",
     findings: res.findings.map((f) => ({
-      code: FINDING_CODE_OF[f.code] ?? null,
+      code: findingCodeOf(f.code),
       service: f.service,
       value: f.value,
       threshold: f.threshold,

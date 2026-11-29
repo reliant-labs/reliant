@@ -206,6 +206,98 @@ func (FreeSiteOutcome) EnumDescriptor() ([]byte, []int) {
 	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{2}
 }
 
+type IssueClaimableCanaryPassRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueClaimableCanaryPassRequest) Reset() {
+	*x = IssueClaimableCanaryPassRequest{}
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueClaimableCanaryPassRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueClaimableCanaryPassRequest) ProtoMessage() {}
+
+func (x *IssueClaimableCanaryPassRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueClaimableCanaryPassRequest.ProtoReflect.Descriptor instead.
+func (*IssueClaimableCanaryPassRequest) Descriptor() ([]byte, []int) {
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{0}
+}
+
+type IssueClaimableCanaryPassResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The pass, for the X-Forge-Claimable-Canary header of StartClaimableDeploy.
+	// Opaque to the client.
+	Pass string `protobuf:"bytes,1,opt,name=pass,proto3" json:"pass,omitempty"`
+	// When the pass stops being honoured. A start after it is admitted, or
+	// throttled, under the ordinary limits.
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueClaimableCanaryPassResponse) Reset() {
+	*x = IssueClaimableCanaryPassResponse{}
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueClaimableCanaryPassResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueClaimableCanaryPassResponse) ProtoMessage() {}
+
+func (x *IssueClaimableCanaryPassResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueClaimableCanaryPassResponse.ProtoReflect.Descriptor instead.
+func (*IssueClaimableCanaryPassResponse) Descriptor() ([]byte, []int) {
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *IssueClaimableCanaryPassResponse) GetPass() string {
+	if x != nil {
+		return x.Pass
+	}
+	return ""
+}
+
+func (x *IssueClaimableCanaryPassResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 type StartClaimableDeployRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The project name (forge.yaml name). Part of the idempotency key.
@@ -229,7 +321,7 @@ type StartClaimableDeployRequest struct {
 
 func (x *StartClaimableDeployRequest) Reset() {
 	*x = StartClaimableDeployRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[0]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -241,7 +333,7 @@ func (x *StartClaimableDeployRequest) String() string {
 func (*StartClaimableDeployRequest) ProtoMessage() {}
 
 func (x *StartClaimableDeployRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[0]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -254,7 +346,7 @@ func (x *StartClaimableDeployRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartClaimableDeployRequest.ProtoReflect.Descriptor instead.
 func (*StartClaimableDeployRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{0}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *StartClaimableDeployRequest) GetProject() string {
@@ -325,7 +417,7 @@ type StartClaimableDeployResponse struct {
 
 func (x *StartClaimableDeployResponse) Reset() {
 	*x = StartClaimableDeployResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[1]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +429,7 @@ func (x *StartClaimableDeployResponse) String() string {
 func (*StartClaimableDeployResponse) ProtoMessage() {}
 
 func (x *StartClaimableDeployResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[1]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +442,7 @@ func (x *StartClaimableDeployResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartClaimableDeployResponse.ProtoReflect.Descriptor instead.
 func (*StartClaimableDeployResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{1}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *StartClaimableDeployResponse) GetAccessToken() string {
@@ -414,7 +506,7 @@ type ClaimableThrottle struct {
 
 func (x *ClaimableThrottle) Reset() {
 	*x = ClaimableThrottle{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[2]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -426,7 +518,7 @@ func (x *ClaimableThrottle) String() string {
 func (*ClaimableThrottle) ProtoMessage() {}
 
 func (x *ClaimableThrottle) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[2]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -439,7 +531,7 @@ func (x *ClaimableThrottle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimableThrottle.ProtoReflect.Descriptor instead.
 func (*ClaimableThrottle) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{2}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ClaimableThrottle) GetRetryAfterSeconds() int64 {
@@ -464,7 +556,7 @@ type GetClaimableChallengeRequest struct {
 
 func (x *GetClaimableChallengeRequest) Reset() {
 	*x = GetClaimableChallengeRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[3]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -476,7 +568,7 @@ func (x *GetClaimableChallengeRequest) String() string {
 func (*GetClaimableChallengeRequest) ProtoMessage() {}
 
 func (x *GetClaimableChallengeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[3]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -489,7 +581,7 @@ func (x *GetClaimableChallengeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimableChallengeRequest.ProtoReflect.Descriptor instead.
 func (*GetClaimableChallengeRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{3}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{5}
 }
 
 type GetClaimableAvailabilityRequest struct {
@@ -500,7 +592,7 @@ type GetClaimableAvailabilityRequest struct {
 
 func (x *GetClaimableAvailabilityRequest) Reset() {
 	*x = GetClaimableAvailabilityRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[4]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -512,7 +604,7 @@ func (x *GetClaimableAvailabilityRequest) String() string {
 func (*GetClaimableAvailabilityRequest) ProtoMessage() {}
 
 func (x *GetClaimableAvailabilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[4]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -525,7 +617,7 @@ func (x *GetClaimableAvailabilityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimableAvailabilityRequest.ProtoReflect.Descriptor instead.
 func (*GetClaimableAvailabilityRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{4}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{6}
 }
 
 type GetClaimableAvailabilityResponse struct {
@@ -553,7 +645,7 @@ type GetClaimableAvailabilityResponse struct {
 
 func (x *GetClaimableAvailabilityResponse) Reset() {
 	*x = GetClaimableAvailabilityResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[5]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -565,7 +657,7 @@ func (x *GetClaimableAvailabilityResponse) String() string {
 func (*GetClaimableAvailabilityResponse) ProtoMessage() {}
 
 func (x *GetClaimableAvailabilityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[5]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -578,7 +670,7 @@ func (x *GetClaimableAvailabilityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimableAvailabilityResponse.ProtoReflect.Descriptor instead.
 func (*GetClaimableAvailabilityResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{5}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetClaimableAvailabilityResponse) GetAvailable() bool {
@@ -659,7 +751,7 @@ type ClaimableLimits struct {
 
 func (x *ClaimableLimits) Reset() {
 	*x = ClaimableLimits{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[6]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +763,7 @@ func (x *ClaimableLimits) String() string {
 func (*ClaimableLimits) ProtoMessage() {}
 
 func (x *ClaimableLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[6]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,7 +776,7 @@ func (x *ClaimableLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimableLimits.ProtoReflect.Descriptor instead.
 func (*ClaimableLimits) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{6}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ClaimableLimits) GetMaxStaticSites() int32 {
@@ -812,7 +904,7 @@ type ClaimableUnavailableCause struct {
 
 func (x *ClaimableUnavailableCause) Reset() {
 	*x = ClaimableUnavailableCause{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[7]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +916,7 @@ func (x *ClaimableUnavailableCause) String() string {
 func (*ClaimableUnavailableCause) ProtoMessage() {}
 
 func (x *ClaimableUnavailableCause) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[7]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +929,7 @@ func (x *ClaimableUnavailableCause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimableUnavailableCause.ProtoReflect.Descriptor instead.
 func (*ClaimableUnavailableCause) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{7}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ClaimableUnavailableCause) GetCode() string {
@@ -886,7 +978,7 @@ type GetClaimableChallengeResponse struct {
 
 func (x *GetClaimableChallengeResponse) Reset() {
 	*x = GetClaimableChallengeResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[8]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -898,7 +990,7 @@ func (x *GetClaimableChallengeResponse) String() string {
 func (*GetClaimableChallengeResponse) ProtoMessage() {}
 
 func (x *GetClaimableChallengeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[8]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -911,7 +1003,7 @@ func (x *GetClaimableChallengeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimableChallengeResponse.ProtoReflect.Descriptor instead.
 func (*GetClaimableChallengeResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{8}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetClaimableChallengeResponse) GetChallenge() string {
@@ -944,7 +1036,7 @@ type GetClaimRequest struct {
 
 func (x *GetClaimRequest) Reset() {
 	*x = GetClaimRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[9]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -956,7 +1048,7 @@ func (x *GetClaimRequest) String() string {
 func (*GetClaimRequest) ProtoMessage() {}
 
 func (x *GetClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[9]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -969,7 +1061,7 @@ func (x *GetClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimRequest.ProtoReflect.Descriptor instead.
 func (*GetClaimRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{9}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetClaimRequest) GetClaimToken() string {
@@ -1001,7 +1093,7 @@ type GetClaimResponse struct {
 
 func (x *GetClaimResponse) Reset() {
 	*x = GetClaimResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[10]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1013,7 +1105,7 @@ func (x *GetClaimResponse) String() string {
 func (*GetClaimResponse) ProtoMessage() {}
 
 func (x *GetClaimResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[10]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1026,7 +1118,7 @@ func (x *GetClaimResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimResponse.ProtoReflect.Descriptor instead.
 func (*GetClaimResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{10}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetClaimResponse) GetState() ClaimableState {
@@ -1102,7 +1194,7 @@ type OpenClaimSessionRequest struct {
 
 func (x *OpenClaimSessionRequest) Reset() {
 	*x = OpenClaimSessionRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[11]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1114,7 +1206,7 @@ func (x *OpenClaimSessionRequest) String() string {
 func (*OpenClaimSessionRequest) ProtoMessage() {}
 
 func (x *OpenClaimSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[11]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1127,7 +1219,7 @@ func (x *OpenClaimSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenClaimSessionRequest.ProtoReflect.Descriptor instead.
 func (*OpenClaimSessionRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{11}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *OpenClaimSessionRequest) GetClaimToken() string {
@@ -1158,7 +1250,7 @@ type OpenClaimSessionResponse struct {
 
 func (x *OpenClaimSessionResponse) Reset() {
 	*x = OpenClaimSessionResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[12]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1262,7 @@ func (x *OpenClaimSessionResponse) String() string {
 func (*OpenClaimSessionResponse) ProtoMessage() {}
 
 func (x *OpenClaimSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[12]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1275,7 @@ func (x *OpenClaimSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenClaimSessionResponse.ProtoReflect.Descriptor instead.
 func (*OpenClaimSessionResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{12}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *OpenClaimSessionResponse) GetAccessToken() string {
@@ -1224,7 +1316,7 @@ type FreeSite struct {
 
 func (x *FreeSite) Reset() {
 	*x = FreeSite{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[13]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1236,7 +1328,7 @@ func (x *FreeSite) String() string {
 func (*FreeSite) ProtoMessage() {}
 
 func (x *FreeSite) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[13]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1249,7 +1341,7 @@ func (x *FreeSite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeSite.ProtoReflect.Descriptor instead.
 func (*FreeSite) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{13}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *FreeSite) GetDeploymentId() string {
@@ -1308,7 +1400,7 @@ type FreeSiteChoiceRequired struct {
 
 func (x *FreeSiteChoiceRequired) Reset() {
 	*x = FreeSiteChoiceRequired{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[14]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1320,7 +1412,7 @@ func (x *FreeSiteChoiceRequired) String() string {
 func (*FreeSiteChoiceRequired) ProtoMessage() {}
 
 func (x *FreeSiteChoiceRequired) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[14]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1333,7 +1425,7 @@ func (x *FreeSiteChoiceRequired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeSiteChoiceRequired.ProtoReflect.Descriptor instead.
 func (*FreeSiteChoiceRequired) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{14}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *FreeSiteChoiceRequired) GetExistingSite() *FreeSite {
@@ -1362,7 +1454,7 @@ type CompleteClaimRequest struct {
 
 func (x *CompleteClaimRequest) Reset() {
 	*x = CompleteClaimRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[15]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1374,7 +1466,7 @@ func (x *CompleteClaimRequest) String() string {
 func (*CompleteClaimRequest) ProtoMessage() {}
 
 func (x *CompleteClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[15]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1387,7 +1479,7 @@ func (x *CompleteClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteClaimRequest.ProtoReflect.Descriptor instead.
 func (*CompleteClaimRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{15}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CompleteClaimRequest) GetClaimToken() string {
@@ -1413,7 +1505,7 @@ type GetClaimFreeSiteRequest struct {
 
 func (x *GetClaimFreeSiteRequest) Reset() {
 	*x = GetClaimFreeSiteRequest{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[16]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1425,7 +1517,7 @@ func (x *GetClaimFreeSiteRequest) String() string {
 func (*GetClaimFreeSiteRequest) ProtoMessage() {}
 
 func (x *GetClaimFreeSiteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[16]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1438,7 +1530,7 @@ func (x *GetClaimFreeSiteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimFreeSiteRequest.ProtoReflect.Descriptor instead.
 func (*GetClaimFreeSiteRequest) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{16}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetClaimFreeSiteRequest) GetClaimToken() string {
@@ -1461,7 +1553,7 @@ type GetClaimFreeSiteResponse struct {
 
 func (x *GetClaimFreeSiteResponse) Reset() {
 	*x = GetClaimFreeSiteResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[17]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1473,7 +1565,7 @@ func (x *GetClaimFreeSiteResponse) String() string {
 func (*GetClaimFreeSiteResponse) ProtoMessage() {}
 
 func (x *GetClaimFreeSiteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[17]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1486,7 +1578,7 @@ func (x *GetClaimFreeSiteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClaimFreeSiteResponse.ProtoReflect.Descriptor instead.
 func (*GetClaimFreeSiteResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{17}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetClaimFreeSiteResponse) GetChoiceRequired() bool {
@@ -1534,7 +1626,7 @@ type CompleteClaimResponse struct {
 
 func (x *CompleteClaimResponse) Reset() {
 	*x = CompleteClaimResponse{}
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[18]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1546,7 +1638,7 @@ func (x *CompleteClaimResponse) String() string {
 func (*CompleteClaimResponse) ProtoMessage() {}
 
 func (x *CompleteClaimResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_claimable_v1_claimable_proto_msgTypes[18]
+	mi := &file_services_claimable_v1_claimable_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1559,7 +1651,7 @@ func (x *CompleteClaimResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteClaimResponse.ProtoReflect.Descriptor instead.
 func (*CompleteClaimResponse) Descriptor() ([]byte, []int) {
-	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{18}
+	return file_services_claimable_v1_claimable_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CompleteClaimResponse) GetOrgId() string {
@@ -1608,7 +1700,12 @@ var File_services_claimable_v1_claimable_proto protoreflect.FileDescriptor
 
 const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"\n" +
-	"%services/claimable/v1/claimable.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x01\n" +
+	"%services/claimable/v1/claimable.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"!\n" +
+	"\x1fIssueClaimableCanaryPassRequest\"q\n" +
+	" IssueClaimableCanaryPassResponse\x12\x12\n" +
+	"\x04pass\x18\x01 \x01(\tR\x04pass\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xd8\x01\n" +
 	"\x1bStartClaimableDeployRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
 	"\x03env\x18\x02 \x01(\tR\x03env\x12\x1b\n" +
@@ -1732,7 +1829,7 @@ const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"\x1dFREE_SITE_OUTCOME_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dFREE_SITE_OUTCOME_NO_CONFLICT\x10\x01\x12'\n" +
 	"#FREE_SITE_OUTCOME_CLAIMED_SITE_LIVE\x10\x02\x12(\n" +
-	"$FREE_SITE_OUTCOME_EXISTING_SITE_LIVE\x10\x032\x89\x06\n" +
+	"$FREE_SITE_OUTCOME_EXISTING_SITE_LIVE\x10\x032\x8a\a\n" +
 	"\x10ClaimableService\x12s\n" +
 	"\x14StartClaimableDeploy\x12,.controlplane.v1.StartClaimableDeployRequest\x1a-.controlplane.v1.StartClaimableDeployResponse\x12v\n" +
 	"\x15GetClaimableChallenge\x12-.controlplane.v1.GetClaimableChallengeRequest\x1a..controlplane.v1.GetClaimableChallengeResponse\x12\x84\x01\n" +
@@ -1740,7 +1837,8 @@ const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"\bGetClaim\x12 .controlplane.v1.GetClaimRequest\x1a!.controlplane.v1.GetClaimResponse\x12g\n" +
 	"\x10OpenClaimSession\x12(.controlplane.v1.OpenClaimSessionRequest\x1a).controlplane.v1.OpenClaimSessionResponse\x12^\n" +
 	"\rCompleteClaim\x12%.controlplane.v1.CompleteClaimRequest\x1a&.controlplane.v1.CompleteClaimResponse\x12g\n" +
-	"\x10GetClaimFreeSite\x12(.controlplane.v1.GetClaimFreeSiteRequest\x1a).controlplane.v1.GetClaimFreeSiteResponseB\xd9\x01\n" +
+	"\x10GetClaimFreeSite\x12(.controlplane.v1.GetClaimFreeSiteRequest\x1a).controlplane.v1.GetClaimFreeSiteResponse\x12\x7f\n" +
+	"\x18IssueClaimableCanaryPass\x120.controlplane.v1.IssueClaimableCanaryPassRequest\x1a1.controlplane.v1.IssueClaimableCanaryPassResponseB\xd9\x01\n" +
 	"\x13com.controlplane.v1B\x0eClaimableProtoP\x01ZUgithub.com/reliant-labs/reliant/gen/controlplane/services/claimable/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -1756,71 +1854,76 @@ func file_services_claimable_v1_claimable_proto_rawDescGZIP() []byte {
 }
 
 var file_services_claimable_v1_claimable_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_services_claimable_v1_claimable_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_services_claimable_v1_claimable_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_services_claimable_v1_claimable_proto_goTypes = []any{
 	(ClaimableState)(0),                      // 0: controlplane.v1.ClaimableState
 	(FreeSiteChoice)(0),                      // 1: controlplane.v1.FreeSiteChoice
 	(FreeSiteOutcome)(0),                     // 2: controlplane.v1.FreeSiteOutcome
-	(*StartClaimableDeployRequest)(nil),      // 3: controlplane.v1.StartClaimableDeployRequest
-	(*StartClaimableDeployResponse)(nil),     // 4: controlplane.v1.StartClaimableDeployResponse
-	(*ClaimableThrottle)(nil),                // 5: controlplane.v1.ClaimableThrottle
-	(*GetClaimableChallengeRequest)(nil),     // 6: controlplane.v1.GetClaimableChallengeRequest
-	(*GetClaimableAvailabilityRequest)(nil),  // 7: controlplane.v1.GetClaimableAvailabilityRequest
-	(*GetClaimableAvailabilityResponse)(nil), // 8: controlplane.v1.GetClaimableAvailabilityResponse
-	(*ClaimableLimits)(nil),                  // 9: controlplane.v1.ClaimableLimits
-	(*ClaimableUnavailableCause)(nil),        // 10: controlplane.v1.ClaimableUnavailableCause
-	(*GetClaimableChallengeResponse)(nil),    // 11: controlplane.v1.GetClaimableChallengeResponse
-	(*GetClaimRequest)(nil),                  // 12: controlplane.v1.GetClaimRequest
-	(*GetClaimResponse)(nil),                 // 13: controlplane.v1.GetClaimResponse
-	(*OpenClaimSessionRequest)(nil),          // 14: controlplane.v1.OpenClaimSessionRequest
-	(*OpenClaimSessionResponse)(nil),         // 15: controlplane.v1.OpenClaimSessionResponse
-	(*FreeSite)(nil),                         // 16: controlplane.v1.FreeSite
-	(*FreeSiteChoiceRequired)(nil),           // 17: controlplane.v1.FreeSiteChoiceRequired
-	(*CompleteClaimRequest)(nil),             // 18: controlplane.v1.CompleteClaimRequest
-	(*GetClaimFreeSiteRequest)(nil),          // 19: controlplane.v1.GetClaimFreeSiteRequest
-	(*GetClaimFreeSiteResponse)(nil),         // 20: controlplane.v1.GetClaimFreeSiteResponse
-	(*CompleteClaimResponse)(nil),            // 21: controlplane.v1.CompleteClaimResponse
-	(*timestamppb.Timestamp)(nil),            // 22: google.protobuf.Timestamp
-	(*v1.DeployHold)(nil),                    // 23: controlplane.v1.DeployHold
+	(*IssueClaimableCanaryPassRequest)(nil),  // 3: controlplane.v1.IssueClaimableCanaryPassRequest
+	(*IssueClaimableCanaryPassResponse)(nil), // 4: controlplane.v1.IssueClaimableCanaryPassResponse
+	(*StartClaimableDeployRequest)(nil),      // 5: controlplane.v1.StartClaimableDeployRequest
+	(*StartClaimableDeployResponse)(nil),     // 6: controlplane.v1.StartClaimableDeployResponse
+	(*ClaimableThrottle)(nil),                // 7: controlplane.v1.ClaimableThrottle
+	(*GetClaimableChallengeRequest)(nil),     // 8: controlplane.v1.GetClaimableChallengeRequest
+	(*GetClaimableAvailabilityRequest)(nil),  // 9: controlplane.v1.GetClaimableAvailabilityRequest
+	(*GetClaimableAvailabilityResponse)(nil), // 10: controlplane.v1.GetClaimableAvailabilityResponse
+	(*ClaimableLimits)(nil),                  // 11: controlplane.v1.ClaimableLimits
+	(*ClaimableUnavailableCause)(nil),        // 12: controlplane.v1.ClaimableUnavailableCause
+	(*GetClaimableChallengeResponse)(nil),    // 13: controlplane.v1.GetClaimableChallengeResponse
+	(*GetClaimRequest)(nil),                  // 14: controlplane.v1.GetClaimRequest
+	(*GetClaimResponse)(nil),                 // 15: controlplane.v1.GetClaimResponse
+	(*OpenClaimSessionRequest)(nil),          // 16: controlplane.v1.OpenClaimSessionRequest
+	(*OpenClaimSessionResponse)(nil),         // 17: controlplane.v1.OpenClaimSessionResponse
+	(*FreeSite)(nil),                         // 18: controlplane.v1.FreeSite
+	(*FreeSiteChoiceRequired)(nil),           // 19: controlplane.v1.FreeSiteChoiceRequired
+	(*CompleteClaimRequest)(nil),             // 20: controlplane.v1.CompleteClaimRequest
+	(*GetClaimFreeSiteRequest)(nil),          // 21: controlplane.v1.GetClaimFreeSiteRequest
+	(*GetClaimFreeSiteResponse)(nil),         // 22: controlplane.v1.GetClaimFreeSiteResponse
+	(*CompleteClaimResponse)(nil),            // 23: controlplane.v1.CompleteClaimResponse
+	(*timestamppb.Timestamp)(nil),            // 24: google.protobuf.Timestamp
+	(*v1.DeployHold)(nil),                    // 25: controlplane.v1.DeployHold
 }
 var file_services_claimable_v1_claimable_proto_depIdxs = []int32{
-	22, // 0: controlplane.v1.StartClaimableDeployResponse.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 1: controlplane.v1.StartClaimableDeployResponse.purge_after:type_name -> google.protobuf.Timestamp
-	10, // 2: controlplane.v1.GetClaimableAvailabilityResponse.causes:type_name -> controlplane.v1.ClaimableUnavailableCause
-	10, // 3: controlplane.v1.GetClaimableAvailabilityResponse.compute_causes:type_name -> controlplane.v1.ClaimableUnavailableCause
-	9,  // 4: controlplane.v1.GetClaimableAvailabilityResponse.limits:type_name -> controlplane.v1.ClaimableLimits
-	22, // 5: controlplane.v1.GetClaimableChallengeResponse.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 6: controlplane.v1.GetClaimResponse.state:type_name -> controlplane.v1.ClaimableState
-	22, // 7: controlplane.v1.GetClaimResponse.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 8: controlplane.v1.GetClaimResponse.purge_after:type_name -> google.protobuf.Timestamp
-	22, // 9: controlplane.v1.GetClaimResponse.claimed_at:type_name -> google.protobuf.Timestamp
-	16, // 10: controlplane.v1.FreeSiteChoiceRequired.existing_site:type_name -> controlplane.v1.FreeSite
-	16, // 11: controlplane.v1.FreeSiteChoiceRequired.claimed_site:type_name -> controlplane.v1.FreeSite
-	1,  // 12: controlplane.v1.CompleteClaimRequest.free_site:type_name -> controlplane.v1.FreeSiteChoice
-	16, // 13: controlplane.v1.GetClaimFreeSiteResponse.existing_site:type_name -> controlplane.v1.FreeSite
-	16, // 14: controlplane.v1.GetClaimFreeSiteResponse.claimed_site:type_name -> controlplane.v1.FreeSite
-	23, // 15: controlplane.v1.CompleteClaimResponse.holds:type_name -> controlplane.v1.DeployHold
-	2,  // 16: controlplane.v1.CompleteClaimResponse.free_site_outcome:type_name -> controlplane.v1.FreeSiteOutcome
-	16, // 17: controlplane.v1.CompleteClaimResponse.paused_site:type_name -> controlplane.v1.FreeSite
-	3,  // 18: controlplane.v1.ClaimableService.StartClaimableDeploy:input_type -> controlplane.v1.StartClaimableDeployRequest
-	6,  // 19: controlplane.v1.ClaimableService.GetClaimableChallenge:input_type -> controlplane.v1.GetClaimableChallengeRequest
-	7,  // 20: controlplane.v1.ClaimableService.GetClaimableAvailability:input_type -> controlplane.v1.GetClaimableAvailabilityRequest
-	12, // 21: controlplane.v1.ClaimableService.GetClaim:input_type -> controlplane.v1.GetClaimRequest
-	14, // 22: controlplane.v1.ClaimableService.OpenClaimSession:input_type -> controlplane.v1.OpenClaimSessionRequest
-	18, // 23: controlplane.v1.ClaimableService.CompleteClaim:input_type -> controlplane.v1.CompleteClaimRequest
-	19, // 24: controlplane.v1.ClaimableService.GetClaimFreeSite:input_type -> controlplane.v1.GetClaimFreeSiteRequest
-	4,  // 25: controlplane.v1.ClaimableService.StartClaimableDeploy:output_type -> controlplane.v1.StartClaimableDeployResponse
-	11, // 26: controlplane.v1.ClaimableService.GetClaimableChallenge:output_type -> controlplane.v1.GetClaimableChallengeResponse
-	8,  // 27: controlplane.v1.ClaimableService.GetClaimableAvailability:output_type -> controlplane.v1.GetClaimableAvailabilityResponse
-	13, // 28: controlplane.v1.ClaimableService.GetClaim:output_type -> controlplane.v1.GetClaimResponse
-	15, // 29: controlplane.v1.ClaimableService.OpenClaimSession:output_type -> controlplane.v1.OpenClaimSessionResponse
-	21, // 30: controlplane.v1.ClaimableService.CompleteClaim:output_type -> controlplane.v1.CompleteClaimResponse
-	20, // 31: controlplane.v1.ClaimableService.GetClaimFreeSite:output_type -> controlplane.v1.GetClaimFreeSiteResponse
-	25, // [25:32] is the sub-list for method output_type
-	18, // [18:25] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	24, // 0: controlplane.v1.IssueClaimableCanaryPassResponse.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 1: controlplane.v1.StartClaimableDeployResponse.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 2: controlplane.v1.StartClaimableDeployResponse.purge_after:type_name -> google.protobuf.Timestamp
+	12, // 3: controlplane.v1.GetClaimableAvailabilityResponse.causes:type_name -> controlplane.v1.ClaimableUnavailableCause
+	12, // 4: controlplane.v1.GetClaimableAvailabilityResponse.compute_causes:type_name -> controlplane.v1.ClaimableUnavailableCause
+	11, // 5: controlplane.v1.GetClaimableAvailabilityResponse.limits:type_name -> controlplane.v1.ClaimableLimits
+	24, // 6: controlplane.v1.GetClaimableChallengeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 7: controlplane.v1.GetClaimResponse.state:type_name -> controlplane.v1.ClaimableState
+	24, // 8: controlplane.v1.GetClaimResponse.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 9: controlplane.v1.GetClaimResponse.purge_after:type_name -> google.protobuf.Timestamp
+	24, // 10: controlplane.v1.GetClaimResponse.claimed_at:type_name -> google.protobuf.Timestamp
+	18, // 11: controlplane.v1.FreeSiteChoiceRequired.existing_site:type_name -> controlplane.v1.FreeSite
+	18, // 12: controlplane.v1.FreeSiteChoiceRequired.claimed_site:type_name -> controlplane.v1.FreeSite
+	1,  // 13: controlplane.v1.CompleteClaimRequest.free_site:type_name -> controlplane.v1.FreeSiteChoice
+	18, // 14: controlplane.v1.GetClaimFreeSiteResponse.existing_site:type_name -> controlplane.v1.FreeSite
+	18, // 15: controlplane.v1.GetClaimFreeSiteResponse.claimed_site:type_name -> controlplane.v1.FreeSite
+	25, // 16: controlplane.v1.CompleteClaimResponse.holds:type_name -> controlplane.v1.DeployHold
+	2,  // 17: controlplane.v1.CompleteClaimResponse.free_site_outcome:type_name -> controlplane.v1.FreeSiteOutcome
+	18, // 18: controlplane.v1.CompleteClaimResponse.paused_site:type_name -> controlplane.v1.FreeSite
+	5,  // 19: controlplane.v1.ClaimableService.StartClaimableDeploy:input_type -> controlplane.v1.StartClaimableDeployRequest
+	8,  // 20: controlplane.v1.ClaimableService.GetClaimableChallenge:input_type -> controlplane.v1.GetClaimableChallengeRequest
+	9,  // 21: controlplane.v1.ClaimableService.GetClaimableAvailability:input_type -> controlplane.v1.GetClaimableAvailabilityRequest
+	14, // 22: controlplane.v1.ClaimableService.GetClaim:input_type -> controlplane.v1.GetClaimRequest
+	16, // 23: controlplane.v1.ClaimableService.OpenClaimSession:input_type -> controlplane.v1.OpenClaimSessionRequest
+	20, // 24: controlplane.v1.ClaimableService.CompleteClaim:input_type -> controlplane.v1.CompleteClaimRequest
+	21, // 25: controlplane.v1.ClaimableService.GetClaimFreeSite:input_type -> controlplane.v1.GetClaimFreeSiteRequest
+	3,  // 26: controlplane.v1.ClaimableService.IssueClaimableCanaryPass:input_type -> controlplane.v1.IssueClaimableCanaryPassRequest
+	6,  // 27: controlplane.v1.ClaimableService.StartClaimableDeploy:output_type -> controlplane.v1.StartClaimableDeployResponse
+	13, // 28: controlplane.v1.ClaimableService.GetClaimableChallenge:output_type -> controlplane.v1.GetClaimableChallengeResponse
+	10, // 29: controlplane.v1.ClaimableService.GetClaimableAvailability:output_type -> controlplane.v1.GetClaimableAvailabilityResponse
+	15, // 30: controlplane.v1.ClaimableService.GetClaim:output_type -> controlplane.v1.GetClaimResponse
+	17, // 31: controlplane.v1.ClaimableService.OpenClaimSession:output_type -> controlplane.v1.OpenClaimSessionResponse
+	23, // 32: controlplane.v1.ClaimableService.CompleteClaim:output_type -> controlplane.v1.CompleteClaimResponse
+	22, // 33: controlplane.v1.ClaimableService.GetClaimFreeSite:output_type -> controlplane.v1.GetClaimFreeSiteResponse
+	4,  // 34: controlplane.v1.ClaimableService.IssueClaimableCanaryPass:output_type -> controlplane.v1.IssueClaimableCanaryPassResponse
+	27, // [27:35] is the sub-list for method output_type
+	19, // [19:27] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_services_claimable_v1_claimable_proto_init() }
@@ -1834,7 +1937,7 @@ func file_services_claimable_v1_claimable_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_claimable_v1_claimable_proto_rawDesc), len(file_services_claimable_v1_claimable_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
