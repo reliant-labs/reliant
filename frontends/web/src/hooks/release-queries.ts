@@ -278,8 +278,10 @@ export interface ReleasesAcrossPage {
  *
  * A server from before #4015 ignores both fields it does not know: it answers
  * every project's newest releases with no cursor, so the timeline is one page,
- * and each page is held to the projects named (and "") in `select`, for the
- * reason toProjectReleases gives. More than one read names is `tooMany`, and
+ * and each page is held to the projects named (and "") before returning it.
+ * Servers that page but ignore projects are scanned up to ten pages per
+ * operation; an unmatched batch with a cursor remains explicitly continuable.
+ * More than one read names is `tooMany`, and
  * nothing is fetched. Keyed under listReleases' generated scope (plus a
  * `pages` segment: this entry holds pages, not one response), so a promote's
  * invalidation (invalidateReleaseReadsInOrg) refetches it too.
@@ -297,9 +299,19 @@ export function useReleasesAcross(projects: readonly string[] | "all" | null) {
       {
         queryKey: [...deployServiceKeys.listReleases(req), "pages"],
         queryFn: async ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }): Promise<ReleasesAcrossPage> => {
-          const res = await client.listReleases(pageParam ? { ...req, beforeReleaseId: pageParam } : req, { signal });
-          const releases = (res.releases ?? []).map(toReleaseRecord).filter((release) => release.version !== "" && (keep === null || keep.has(release.project)));
-          return { releases, next: res.nextBeforeReleaseId ?? "" };
+          let cursor = pageParam;
+          // Older servers can page without filtering projects. Skip unrelated
+          // pages, but bound each operation; the UI can explicitly continue it.
+          for (let page = 0; page < 10; page++) {
+            signal.throwIfAborted();
+            const res = await client.listReleases(cursor ? { ...req, beforeReleaseId: cursor } : req, { signal });
+            const releases = (res.releases ?? []).map(toReleaseRecord).filter((release) => release.version !== "" && (keep === null || keep.has(release.project)));
+            const next = res.nextBeforeReleaseId ?? "";
+            if (next && next === cursor) throw new Error("The release cursor did not advance. Try again later.");
+            if (releases.length > 0 || !next) return { releases, next };
+            cursor = next;
+          }
+          return { releases: [], next: cursor };
         },
         initialPageParam: "",
         getNextPageParam: (last: ReleasesAcrossPage) => last.next || undefined,
@@ -316,8 +328,8 @@ export function useReleasesAcross(projects: readonly string[] | "all" | null) {
 /**
  * The environments of several projects in ONE ListEnvironments read (the
  * aggregate Environments grid): `projects` named for a chosen several of at
- * most 50 (control-plane#4015), else the org's (`"all"`, or more than one read
- * names), and either way held to `apps` in `select`, so the grid never lists a
+ * most 50 (control-plane#4015), else the org's (`"all"` only). Oversized
+ * selections are disabled, and answers are held to `apps` in `select`, so the grid never lists a
  * project the shell does not show. A server from before #4015 ignores
  * `projects` and answers the org's environments: the same filter keeps the
  * grid right there too.
@@ -325,12 +337,13 @@ export function useReleasesAcross(projects: readonly string[] | "all" | null) {
 export function useEnvironmentsAcross(apps: readonly string[], mode: "many" | "all") {
   const org = useOrgScope();
   const named = [...new Set(apps)].sort();
-  const request = mode === "many" && named.length > 0 && named.length <= RELEASES_MAX_PROJECTS ? { projects: named } : {};
+  const tooMany = mode === "many" && named.length > RELEASES_MAX_PROJECTS;
+  const request = mode === "many" ? { projects: named } : {};
   const keep = new Set(named);
-  return useQuery(
+  const query = useQuery(
     withOrgFailure(
       deployServiceQueries.listEnvironments(orgRequest(request, org.orgId), {
-        enabled: named.length > 0 && orgQueryEnabled(org),
+        enabled: !tooMany && named.length > 0 && orgQueryEnabled(org),
         staleTime: 30_000,
         retry: forgeRetry,
         select: (res) => (res.environments ?? []).filter((env) => keep.has(env.project)),
@@ -338,4 +351,5 @@ export function useEnvironmentsAcross(apps: readonly string[], mode: "many" | "a
       org,
     ),
   );
+  return { ...query, tooMany };
 }

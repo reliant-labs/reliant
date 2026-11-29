@@ -118,6 +118,30 @@ describe("the aggregate Releases", () => {
     expect(screen.queryByTestId("releases-aggregate-more")).toBeNull();
   });
 
+  it("skips unrelated cursor pages before showing a selected release", async () => {
+    const list = vi.fn((req: ListDeployReleasesRequest) => req.beforeReleaseId ? PAGE_2 : {
+      releases: [release("other-1", "other", "v9", 1, "Not ours")], nextBeforeReleaseId: "other-1",
+    });
+    renderPage(list);
+    expect(await screen.findByText("Older shop release")).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("releases-aggregate-empty")).toBeNull();
+  });
+
+  it("bounds empty-page scans and lets the reader continue instead of claiming there are no releases", async () => {
+    let count = 0;
+    const list = vi.fn(() => ++count <= 10 ? {
+      releases: [release(`other-${count}`, "other", "v9", 1, "Not ours")], nextBeforeReleaseId: `other-${count}`,
+    } : PAGE_2);
+    renderPage(list);
+    expect(await screen.findByTestId("releases-aggregate-searching")).toHaveTextContent("Continue");
+    expect(list).toHaveBeenCalledTimes(10);
+    expect(screen.queryByTestId("releases-aggregate-empty")).toBeNull();
+    await userEvent.setup().click(screen.getByTestId("releases-aggregate-more"));
+    expect(await screen.findByText("Older shop release")).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(11);
+  });
+
   it("drills into the release's project alone", async () => {
     const user = userEvent.setup();
     renderPage(() => PAGE_1);

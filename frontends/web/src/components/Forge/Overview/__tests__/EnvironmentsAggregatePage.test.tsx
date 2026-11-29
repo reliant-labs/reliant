@@ -36,6 +36,7 @@ import type { ListDeployEnvironmentsRequest } from "@/gen/controlplane/services/
 import { mockTransport } from "@/lib/test-utils";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
 
+import type { SeveralApp } from "../../Console/severalProjects";
 import { EnvironmentsAggregatePage } from "../EnvironmentsAggregatePage";
 import { envCellState, environmentsGrid, orderEnvironmentNames } from "../environmentsGridModel";
 
@@ -57,11 +58,11 @@ const ENVS = {
   ],
 };
 
-function renderPage(list: (req: ListDeployEnvironmentsRequest) => unknown, mode: "many" | "all" = "many") {
+function renderPage(list: (req: ListDeployEnvironmentsRequest) => unknown, mode: "many" | "all" = "many", apps: readonly SeveralApp[] = APPS) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const scope = createTransportScope({ id: "environments-aggregate-test", queryClient: client, transport: mockTransport({ "DeployService.ListEnvironments": list as never }) });
   const wrapper = ({ children }: { children: ReactNode }) => <TransportScopeProvider scope={scope}>{children}</TransportScopeProvider>;
-  return render(<EnvironmentsAggregatePage page={{ kind: "environments" }} apps={APPS} mode={mode} />, { wrapper });
+  return render(<EnvironmentsAggregatePage page={{ kind: "environments" }} apps={apps} mode={mode} />, { wrapper });
 }
 
 afterEach(() => {
@@ -71,6 +72,15 @@ afterEach(() => {
 });
 
 describe("the aggregate Environments", () => {
+  it("refuses an oversized selection without reading the org", () => {
+    const list = vi.fn(() => ENVS);
+    const apps = Array.from({ length: 51 }, (_, i) => ({ key: `p${i}`, name: `App ${i}`, app: `app-${i}` }));
+    renderPage(list, "many", apps);
+    expect(screen.getByTestId("aggregate-too-many")).toHaveTextContent("at most 50 projects");
+    expect(list).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("environments-grid")).toBeNull();
+  });
+
   it("reads one ListEnvironments for the projects and lays them out as projects × environments", async () => {
     const list = vi.fn((_req: ListDeployEnvironmentsRequest) => ENVS);
     renderPage(list);

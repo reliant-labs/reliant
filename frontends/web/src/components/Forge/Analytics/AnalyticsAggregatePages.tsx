@@ -82,8 +82,13 @@ function useProjectScope(project: SeveralApp): ObsScope | null {
   );
 }
 
-/** A project's row has figures to read only once it is deployed. */
-const accessOfDeployed = (project: SeveralApp): ProjectAccess => (project.deployed ? "ok" : "no-data");
+/** Use the same prod-or-first mapping for row eligibility and its reads. */
+function useProjectAccess() {
+  const { apps } = useApps();
+  const org = useObservabilityOrg();
+  return (project: SeveralApp): ProjectAccess =>
+    org.orgId && project.deployed && healthEnvOf(apps.find((summary) => summary.name === project.app)) ? "ok" : "no-data";
+}
 
 /** The deployed projects' forge names, sorted: the namespaces a several-project speed panel reads. */
 function deployedProjects(apps: readonly SeveralApp[]): string[] {
@@ -259,6 +264,7 @@ function FigureCell({
  * and its headline figures again per project.
  */
 function DashboardBody({ dashKey, apps, mode, page }: { dashKey: string; apps: readonly SeveralApp[]; mode: "many" | "all"; page: ConsolePage }) {
+  const accessOfDeployed = useProjectAccess();
   const org = useObservabilityOrg();
   const specProject = deployedProjects(apps)[0] ?? apps[0]?.app;
   const dashRef = useMemo(() => (specProject ? builtinPageRef(dashKey, specProject) : null), [dashKey, specProject]);
@@ -353,6 +359,7 @@ const TD = "h-11 px-3 text-ui tabular-nums whitespace-nowrap";
 
 /** The product events over every project in scope (one read), then each project's. */
 function EventsBody({ apps, mode, page }: { apps: readonly SeveralApp[]; mode: "many" | "all"; page: ConsolePage }) {
+  const accessOfDeployed = useProjectAccess();
   const { scope, status } = useOverviewRedScopeState(apps, mode);
   const events = usePanelQuery(scope, EVENTS_RANGE, EVENTS_PANEL, []);
   const rows = useMemo(() => eventRows(events.data), [events.data]);
@@ -453,6 +460,7 @@ const SPEED_PAGE: ConsolePage = { kind: "site-insights", view: "speed" };
 
 /** The aggregate Site insights page: speed over every project in scope, then each project's. */
 export function SiteInsightsAggregatePage({ page, apps, mode }: AggregatePageProps) {
+  const accessOfDeployed = useProjectAccess();
   const range = SITE_SPEED_DEFAULT_RANGE;
   const { scope, status } = useOverviewRedScopeState(apps, mode);
   const projects = useMemo(() => scope?.projectIds ?? deployedProjects(apps), [scope, apps]);

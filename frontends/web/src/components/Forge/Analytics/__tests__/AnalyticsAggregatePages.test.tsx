@@ -21,7 +21,7 @@ interface Read {
   options: { enabled?: boolean; dashboardId?: string };
 }
 
-const state = vi.hoisted(() => ({ reads: [] as Read[], dashboardRefs: [] as unknown[] }));
+const state = vi.hoisted(() => ({ reads: [] as Read[], dashboardRefs: [] as unknown[], summaries: [] as { name: string; envs: { id: string; name: string }[] }[] }));
 
 vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMocks")).obsMocks.uplot());
 vi.mock("@/components/forge-ui/link", () => ({
@@ -41,10 +41,7 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
 // Shop and blog are live in prod (and blog in staging); docs is not deployed.
 vi.mock("@/hooks/apps-queries", () => ({
   useApps: () => ({
-    apps: [
-      { name: "shop", envs: [{ id: "shop-prod", name: "prod" }] },
-      { name: "blog", envs: [{ id: "blog-staging", name: "staging" }, { id: "blog-prod", name: "prod" }] },
-    ],
+    apps: state.summaries,
     loading: false,
   }),
 }));
@@ -159,10 +156,34 @@ const readsOf = (id: string) => state.reads.filter((read) => read.panel.id === i
 beforeEach(() => {
   state.reads = [];
   state.dashboardRefs = [];
+  state.summaries = [
+    { name: "shop", envs: [{ id: "shop-prod", name: "prod" }] },
+    { name: "blog", envs: [{ id: "blog-staging", name: "staging" }, { id: "blog-prod", name: "prod" }] },
+  ];
 });
 afterEach(cleanup);
 
 describe("Analytics across several projects", () => {
+  it("reads the first environment when a deployed project has no prod", () => {
+    state.summaries[1]!.envs = [{ id: "blog-staging", name: "staging" }];
+    render(<AnalyticsAggregatePage page={{ kind: "analytics" }} apps={APPS} mode="many" />);
+    expect(readsOf("visitors").find((read) => read.scope!.projectId === "blog")!.scope!.envIds).toEqual(["blog-staging"]);
+    expect(readsOf("visitors").find((read) => !read.scope!.projectId)!.scope!.envIds).toEqual(["blog-staging", "shop-prod"]);
+  });
+
+  it.each(["missing", "empty"])("does not classify a %s summary as readable and recovers when it arrives", (kind) => {
+    const blog = state.summaries.pop()!;
+    if (kind === "empty") state.summaries.push({ ...blog, envs: [] });
+    const page = <AnalyticsAggregatePage page={{ kind: "analytics" }} apps={APPS} mode="many" />;
+    const view = render(page);
+    expect(within(screen.getByTestId("analytics-aggregate-row-p2")).getByText("No data yet")).toBeInTheDocument();
+    expect(readsOf("visitors").some((read) => read.scope!.projectId === "blog")).toBe(false);
+    state.summaries = [...state.summaries.filter((summary) => summary.name !== "blog"), blog];
+    view.rerender(<AnalyticsAggregatePage page={{ kind: "analytics" }} apps={APPS} mode="many" />);
+    expect(screen.getByTestId("analytics-aggregate-figure-blog-visitors")).toBeInTheDocument();
+    expect(readsOf("visitors").some((read) => read.scope!.projectId === "blog")).toBe(true);
+  });
+
   it("reads each combined panel once over the projects in scope, with the built-in dashboard's own panels", () => {
     render(<AnalyticsAggregatePage page={{ kind: "analytics" }} apps={APPS} mode="many" />);
     // The standard built-in's spec, read for the first deployed project.

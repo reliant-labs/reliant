@@ -28,7 +28,7 @@ import { useEnvironmentsAcross } from "@/hooks/release-queries";
 import { ProjectMark } from "../../Layout/ProjectMark";
 import { AggregatePage } from "../Console/aggregate/AggregatePage";
 import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
-import { DrillDownLink, MergedLoading, MergedReadFailed } from "../Console/aggregate/MergedList";
+import { DrillDownLink, ListNote, MergedLoading, MergedReadFailed } from "../Console/aggregate/MergedList";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import type { SeveralApp } from "../Console/severalProjects";
 import { StateFrame } from "../Observability/ObsStates";
@@ -54,7 +54,9 @@ export function EnvironmentsAggregatePage({ page, apps, mode }: AggregatePagePro
       hint={<DrillDownHint purpose="see each environment's health, its last deploy and whether its release proved good" projects={apps} page={page} />}
       testId="environments-aggregate"
     >
-      {envs.error && !envs.data ? (
+      {envs.tooMany ? (
+        <ListNote testId="aggregate-too-many">One grid covers at most 50 projects. Choose 50 or fewer to see their environments together.</ListNote>
+      ) : envs.error && !envs.data ? (
         <MergedReadFailed error={envs.error} subject="these projects' environments" onRetry={() => void envs.refetch()} retrying={envs.isFetching} testId="environments-aggregate-failed" />
       ) : !grid ? (
         <MergedLoading />
