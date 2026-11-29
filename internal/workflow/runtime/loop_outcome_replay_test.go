@@ -28,6 +28,8 @@ import (
 func loopContinueProbe(legacy bool) func(workflow.Context) (string, error) {
 	return func(ctx workflow.Context) (string, error) {
 		if !legacy {
+			rec := &failureRecorder{}
+			ctx = withFailureRecorder(ctx, rec)
 			e := &InlineLoopExecutor{
 				loopID: "each", workflowID: "legacy-loop", logger: workflow.GetLogger(ctx),
 				loopStep: &core.TriggeredNode{Node: &pb.Node{
@@ -36,8 +38,14 @@ func loopContinueProbe(legacy bool) func(workflow.Context) (string, error) {
 					}},
 				}},
 			}
-			if err := e.settleIterationOutcome(ctx, bodyVerdict{outcome: model.OutcomeFailure, node: "blocked"}, 1, true); err == nil {
-				return "", fmt.Errorf("propagated iteration must fail before the parallel loop continues")
+			if version := workflow.GetVersion(ctx, loopDeclaredFailureRecordChangeID, workflow.DefaultVersion, 1); version != workflow.DefaultVersion {
+				return "", fmt.Errorf("legacy replay must use DefaultVersion, got %v", version)
+			}
+			if err := e.settleIterationOutcome(ctx, bodyVerdict{outcome: model.OutcomeFailure, node: "blocked"}, 1, true); err != nil {
+				return "", fmt.Errorf("legacy iteration must continue without propagating failure: %w", err)
+			}
+			if rec.set {
+				return "", fmt.Errorf("legacy iteration must not record a failed node: %s", rec.nodePath)
 			}
 		}
 		if err := workflow.Sleep(ctx, time.Millisecond); err != nil {

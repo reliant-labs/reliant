@@ -36,10 +36,10 @@ import (
 // its own body, and an inline `workflow:` body declares nothing
 // (child_outcome.go). A handler's graph is never judged (fail-fast).
 
-// loopDeclaredFailureRecordChangeID gates recording an iteration's declared
-// failure as its node's failed attempt: it adds an activity command, and is
+// loopDeclaredFailureRecordChangeID gates settlement of an iteration's declared
+// failure, including propagation and recording its node's failed attempt. It is
 // consulted only when an iteration ends on a declared failure, so a history
-// recorded before it replays without one.
+// recorded before it replays without new commands or failure state.
 const loopDeclaredFailureRecordChangeID = "loop-declared-failure-record"
 
 // loopDeclaredFailureText is the error the declaring node's recorded attempt
@@ -69,6 +69,11 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 	if v.outcome != model.OutcomeFailure || v.node == "" || e.pauseCtrl.failsFast() {
 		return nil
 	}
+	// Legacy iterations neither propagated declared failures nor recorded
+	// them. Gate the whole settlement, including the handler's failure state.
+	if workflow.GetVersion(ctx, loopDeclaredFailureRecordChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return nil
+	}
 	scope := e.toleratedScope(v.node, iteration)
 	la := model.GetLoopArgs(e.loopStep.Node)
 	if !la.GetPropagateOutcome() {
@@ -88,11 +93,8 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 }
 
 // recordDeclaredFailure puts an iteration's declaring node on record as a
-// failed attempt, behind loopDeclaredFailureRecordChangeID.
+// failed attempt. The caller gates settlement with loopDeclaredFailureRecordChangeID.
 func (e *InlineLoopExecutor) recordDeclaredFailure(ctx workflow.Context, scope toleratedScope) {
-	if workflow.GetVersion(ctx, loopDeclaredFailureRecordChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		return
-	}
 	e.logger.Info("[InlineLoop] An iteration's body declared outcome: failure; recording it",
 		"loopID", e.loopID,
 		"iteration", scope.LoopIteration,
