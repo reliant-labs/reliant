@@ -356,3 +356,41 @@ func TestRecoveryAdmissionOnlyExactLifecycleExemptions(t *testing.T) {
 		}
 	}
 }
+
+// A clone onto a fresh path is scoped to its destination, so a worktree the
+// reclaim sweep is finalizing elsewhere on the machine does not refuse it
+// (prod 2026-11-28, obs 53175624: a pool member's checkout restore was
+// refused, and recorded failed, while the sweep finalized other worktrees).
+// One into a path being finalized, or naming no path, still is.
+func TestRecoveryAdmissionGitCloneIsScopedToItsDestination(t *testing.T) {
+	g := newTestRecoveryGate()
+	home := t.TempDir()
+	finalizing := filepath.Join(home, ".reliant", "worktrees", "proj", "archived")
+	if err := os.MkdirAll(finalizing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := g.acquire([]string{finalizing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	dest := filepath.Join(home, "projects", "growth")
+	done, err := g.begin(recoveryCommandPaths("git.clone", []byte(`{"repo":"https://github.com/acme/growth.git","path":"`+dest+`"}`)))
+	if err != nil {
+		t.Fatalf("a clone onto %s was refused while %s finalizes: %v", dest, finalizing, err)
+	}
+	done()
+
+	for _, payload := range []string{
+		`{"repo":"https://github.com/acme/growth.git","path":"` + filepath.Join(finalizing, "nested") + `"}`,
+		`{"repo":"https://github.com/acme/growth.git"}`,
+	} {
+		if done, err := g.begin(recoveryCommandPaths("git.clone", []byte(payload))); !errors.Is(err, errRecoveryAdmission) {
+			if err == nil {
+				done()
+			}
+			t.Fatalf("clone %s admitted (%v); want the recovery refusal", payload, err)
+		}
+	}
+}

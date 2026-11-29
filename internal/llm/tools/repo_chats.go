@@ -33,3 +33,9 @@ func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID st
 func (r RepoWithChats) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
 	return chatviews.PersonTurnAt(ctx, r.Repo, chatID)
 }
+
+// ResolveThreadAmbientMemoryExclusion latches a thread's ambient-memory
+// exclusion once and answers the value in force.
+func (r RepoWithChats) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return chatviews.AmbientMemory(r.Repo)(ctx, chatID, threadID, requested)
+}

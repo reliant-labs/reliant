@@ -27,6 +27,72 @@ import (
 
 // ==================== Chats ====================
 
+// GetChat returns the chat with its computed state.
+//
+// Deprecated: use store.ChatsWithActivityExtStore.GetChat.
+func (r *Repo) GetChat(ctx context.Context, id string) (*Chat, error) {
+	return store.GetChat(ctx, r.ORM(), id)
+}
+
+// GetChatWithUserCheck returns the chat only when userID owns it.
+//
+// Deprecated: use store.ChatsWithActivityExtStore.GetChatWithUserCheck.
+func (r *Repo) GetChatWithUserCheck(ctx context.Context, id, userID string) (*Chat, error) {
+	return store.GetChatWithUserCheck(ctx, r.ORM(), id, userID)
+}
+
+// GetLiveChatIDForWorktree returns one non-archived bound chat, or an empty string.
+//
+// Deprecated: use store.ChatExtStore.GetLiveChatIDForWorktree.
+func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
+	return store.GetLiveChatIDForWorktree(ctx, r.ORM(), worktreeID)
+}
+
+// ListWorktreeIDsWithRunningChat reports which of worktreeIDs have a run going
+// in them: a bound chat's run, or a bound thread's own (store.WorktreeRunActivities).
+//
+// Deprecated: use store.ChatExtStore.ListWorktreeIDsWithRunningChat.
+func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
+	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
+}
+
+// ResolveThreadAmbientMemoryExclusion reads and latches the thread's memory exclusion policy.
+//
+// Deprecated: use store.ThreadExtStore.ResolveThreadAmbientMemoryExclusion.
+func (r *Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return store.ResolveThreadAmbientMemoryExclusion(ctx, r.ORM(), chatID, threadID, requested)
+}
+
+// Deprecated: use store.ChatsWithActivityExtStore.ListChats.
+func (r *Repo) ListChats(ctx context.Context, filters core.ChatFilters) ([]*core.Chat, error) {
+	return store.ListChats(ctx, r.ORM(), filters)
+}
+
+// Deprecated: use store.ChatsWithActivityExtStore.SearchChats.
+func (r *Repo) SearchChats(ctx context.Context, filters core.ChatSearchFilters) ([]*core.Chat, error) {
+	return store.SearchChats(ctx, r.ORM(), filters)
+}
+
+// Deprecated: use store.ChatsWithActivityExtStore.ListArchivedChats.
+func (r *Repo) ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page core.ArchivedChatPage) ([]*core.ArchivedChatInfo, bool, error) {
+	return store.ListArchivedChats(ctx, r.ORM(), userID, org, page)
+}
+
+// Deprecated: use store.MessageContentBlockExtStore.ListContentBlocksByIDs.
+func (r *Repo) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error) {
+	return store.ListContentBlocksByIDs(ctx, r.ORM(), ids)
+}
+
+// Deprecated: use store.MessageExtStore.ListMessagesByIDs.
+func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error) {
+	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
+}
+
+// Deprecated: use store.StepExecutionExtStore.ListStepExecutionRecordsForChat.
+func (r *Repo) ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*core.StepExecution, error) {
+	return store.ListStepExecutionRecordsForChat(ctx, r.ORM(), chatID, nodePath, limit)
+}
+
 func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 	if chat == nil {
 		return fmt.Errorf("chat cannot be nil")
@@ -34,31 +100,11 @@ func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 	return store.InsertChat(ctx, r.ORM(), chat)
 }
 
-// GetLiveChatIDForWorktree returns a non-archived chat bound to this worktree,
-// or an empty string when it is unused.
-func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
-	return store.GetLiveChatIDForWorktree(ctx, r.ORM(), worktreeID)
-}
-
 // GetLiveBoundThreadRunForWorktree returns a sub-agent thread bound to this
 // worktree whose latest run is still live (pending, active or paused), or nil
 // (store.GetLiveBoundThreadRunForWorktree).
 func (r *Repo) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
 	return store.GetLiveBoundThreadRunForWorktree(ctx, r.ORM(), worktreeID)
-}
-
-// ListWorktreeIDsWithRunningChat reports which of worktreeIDs have a run going
-// in them: a bound chat's run, or a bound thread's own (store.WorktreeRunActivities).
-func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
-	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
-}
-
-func (r *Repo) ListChats(ctx context.Context, filters ChatFilters) ([]*Chat, error) {
-	return store.ListChats(ctx, r.ORM(), filters)
-}
-
-func (r *Repo) SearchChats(ctx context.Context, filters ChatSearchFilters) ([]*Chat, error) {
-	return store.SearchChats(ctx, r.ORM(), filters)
 }
 
 func (r *Repo) UpdateChat(ctx context.Context, chat *Chat) error {
@@ -76,12 +122,6 @@ func (r *Repo) DeleteChat(ctx context.Context, id string) error {
 		return fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.RemoveChat(ctx, r.ORM(), id)
-}
-
-// ListArchivedChats lists the user's archived chats, a page of them when
-// page.Limit is set; the bool says whether more follow.
-func (r *Repo) ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page ArchivedChatPage) ([]*ArchivedChatInfo, bool, error) {
-	return store.ListArchivedChats(ctx, r.ORM(), userID, org, page)
 }
 
 // ListRuns is the cross-cutting run list, scoped to filters.UserID.
@@ -810,18 +850,6 @@ func (r *Repo) ListContentBlocksForMessages(ctx context.Context, messageIDs []st
 		return []*MessageContentBlock{}, nil
 	}
 	return store.ListContentBlocksForMessages(ctx, r.ORM(), messageIDs)
-}
-
-// ListContentBlocksByIDs reads blocks by primary key, in one query. An id no
-// row holds is absent from the result.
-func (r *Repo) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*MessageContentBlock, error) {
-	return store.ListContentBlocksByIDs(ctx, r.ORM(), ids)
-}
-
-// ListMessagesByIDs reads messages by primary key, in one query. An id no
-// row holds is absent from the result.
-func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*Message, error) {
-	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
 }
 
 // DeleteMessage deletes a message and cascades to content blocks (ON DELETE CASCADE)
@@ -2883,12 +2911,6 @@ func (r *Repo) ListRunNodeExecutions(ctx context.Context, workflowID string, lim
 	return store.ListRunNodeExecutions(ctx, r.ORM(), workflowID, limit)
 }
 
-// ListStepExecutionRecordsForChat returns full step rows (inputs, output,
-// error), newest first, optionally scoped to one node and what ran inside it.
-func (r *Repo) ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*StepExecution, error) {
-	return store.ListStepExecutionRecordsForChat(ctx, r.ORM(), chatID, nodePath, limit)
-}
-
 func (r *Repo) ListWorkflowsByStatus(ctx context.Context, status WorkflowStatus) ([]*Workflow, error) {
 	return store.ListWorkflowsByStatus(ctx, r.ORM(), status)
 }
@@ -2932,11 +2954,6 @@ func (r *Repo) GetThread(ctx context.Context, id string) (*Thread, error) {
 		return nil, fmt.Errorf("thread ID cannot be empty")
 	}
 	return store.GetThread(ctx, r.ORM(), id)
-}
-
-// ResolveThreadAmbientMemoryExclusion fails closed on persistence errors.
-func (r *Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return store.ResolveThreadAmbientMemoryExclusion(ctx, r.ORM(), chatID, threadID, requested)
 }
 
 func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {

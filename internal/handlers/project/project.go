@@ -26,6 +26,18 @@ import (
 // A var so a test can shrink it.
 var gitCheckBudget = 1500 * time.Millisecond
 
+// checkoutWarningBudget bounds the repo.discover an attach sends to compare
+// the folder's git remote with the project's (checkoutWarnings). The daemon
+// answers a one-level discovery well under it; past it, the attach goes on
+// without the warning rather than spending the request's whole deadline on
+// a best-effort check. A var so a test can shrink it.
+var checkoutWarningBudget = 3 * time.Second
+
+// checkoutFactsBudget bounds what an attach learns from the checkout after
+// its response (learnCheckoutFacts): forge.yaml's name and the forge apps of
+// its repos, whose own daemon timeouts sum to 40s.
+const checkoutFactsBudget = time.Minute
+
 // errNoDaemonRouter is what the daemon-backed paths report in a composition
 // without a daemon router (Deps.Router is optional).
 var errNoDaemonRouter = errors.New("no daemon router")

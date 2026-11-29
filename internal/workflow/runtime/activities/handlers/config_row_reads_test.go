@@ -86,6 +86,10 @@ func (s *fullConfigRowReads) ChatPersonTurnAt(ctx context.Context, chatID string
 	return store.ChatPersonTurnAt(ctx, s.ORM(), chatID)
 }
 
+func (s *fullConfigRowReads) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return store.NewThreadExtStore(s.ORM()).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+}
+
 func (s *fullConfigRowReads) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 	return chatviews.Of(s.Repo).GetChat(ctx, id)
 }

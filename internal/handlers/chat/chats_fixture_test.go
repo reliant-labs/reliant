@@ -44,6 +44,15 @@ func TestValidateDepsRequiresChats(t *testing.T) {
 // that programs them). A test that needs another answer names the role itself,
 // which always wins.
 func init() {
+	fixtureStores = func(repo Repository) (ChatLists, StepExecutions) {
+		if client := ormOf(repo); client != nil {
+			return store.NewChatsWithActivityExtStore(client), store.NewStepExecutionExtStore(client)
+		}
+		return &MockChatLists{}, &MockStepExecutions{}
+	}
+}
+
+func init() {
 	fixtureChatReads = func(repo Repository) (ChatRows, ChatViews) {
 		if client := ormOf(repo); client != nil {
 			return store.NewChatExtStore(client), store.NewChatsWithActivityExtStore(client)
@@ -74,6 +83,64 @@ func init() {
 		}
 		return &MockTriggerReads{}
 	}
+}
+
+// Body reads use the fixture's ORM unless an explicit role was programmed.
+func init() {
+	fixtureBodyReads = func(repo Repository, messages MessageReads, blocks ContentBlockReads) (MessageReads, ContentBlockReads) {
+		messageMock, mockMessages := messages.(*MockMessageReads)
+		blockMock, mockBlocks := blocks.(*MockContentBlockReads)
+		if messages == nil || (mockMessages && messageMock.ListMessagesByIDsFunc == nil) {
+			if client := ormOf(repo); client != nil {
+				messages = store.NewMessageExtStore(client)
+			} else {
+				messages = &MockMessageReads{}
+			}
+		}
+		if blocks == nil || (mockBlocks && blockMock.ListContentBlocksByIDsFunc == nil) {
+			if client := ormOf(repo); client != nil {
+				blocks = store.NewMessageContentBlockExtStore(client)
+			} else {
+				blocks = &MockContentBlockReads{}
+			}
+		}
+		return messages, blocks
+	}
+}
+
+func TestBodyReadFixtureDefaults(t *testing.T) {
+	t.Parallel()
+	deps := newTestChatDeps(defaultTestConfig(t))
+	deps.MessageReads = nil
+	deps.ContentBlockReads = nil
+	svc, err := New(deps)
+	require.NoError(t, err)
+	require.IsType(t, &MockMessageReads{}, svc.deps.MessageReads)
+	require.IsType(t, &MockContentBlockReads{}, svc.deps.ContentBlockReads)
+
+	// Struct-literal fixtures use the same defaults without calling New.
+	svc = &Service{deps: deps}
+	require.IsType(t, &MockMessageReads{}, svc.messageReads())
+	require.IsType(t, &MockContentBlockReads{}, svc.contentBlockReads())
+
+	messages := &MockMessageReads{ListMessagesByIDsFunc: func(context.Context, []string) ([]*core.Message, error) {
+		return nil, nil
+	}}
+	blocks := &MockContentBlockReads{ListContentBlocksByIDsFunc: func(context.Context, []string) ([]*core.MessageContentBlock, error) {
+		return nil, nil
+	}}
+	deps.MessageReads, deps.ContentBlockReads = messages, blocks
+	svc, err = New(deps)
+	require.NoError(t, err)
+	require.Same(t, messages, svc.messageReads())
+	require.Same(t, blocks, svc.contentBlockReads())
+
+	// The test fallback must not relax production dependency validation.
+	deps.MessageReads = nil
+	require.ErrorContains(t, deps.validateDeps(), "Deps.MessageReads is required")
+	deps.MessageReads = messages
+	deps.ContentBlockReads = nil
+	require.ErrorContains(t, deps.validateDeps(), "Deps.ContentBlockReads is required")
 }
 
 // boundChatReads maps a mock repository to the chat reads its fixture
