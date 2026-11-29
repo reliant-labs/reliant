@@ -58,6 +58,7 @@
         "Llmusage",
         "MCP",
         "Message",
+        "Messagewrite",
         "ModelEndpoint",
         "NATSConn",
         "ORM",
@@ -65562,6 +65563,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "ChatLists",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatLists",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatRows",
       "methods": [],
@@ -65576,7 +65590,9 @@
       "field": "ChatViews",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatViews",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -65588,6 +65604,19 @@
       "interface": "github.com/reliant-labs/reliant/internal/chataccess.Service",
       "methods": [],
       "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "ContentBlockReads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ContentBlockReads",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -65610,6 +65639,19 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Mailbox",
       "methods": [],
       "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "MessageReads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageReads",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -65749,6 +65791,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "StepExecutions",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.StepExecutions",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Temporal",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Temporal",
       "methods": [],
@@ -65857,7 +65912,9 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Chats",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -66258,7 +66315,9 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/file_system.Repository",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -66376,7 +66435,9 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Chats",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -67022,7 +67083,9 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/org_policy_impact.Chats",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -67170,7 +67233,9 @@
       "field": "Placement",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/package_commands.Placement",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -67800,7 +67865,9 @@
       "field": "ChatViews",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.ChatViews",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -67889,6 +67956,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Question",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/question.MessageWriter",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "QueuedDelivery",
       "field": "Deliverer",
       "interface": "github.com/reliant-labs/reliant/internal/queueddelivery.Service",
@@ -67971,7 +68052,9 @@
       "field": "ChatViews",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.ChatViews",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -68275,7 +68358,9 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.Chats",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -69760,7 +69845,9 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree.Chats",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -69920,6 +70007,19 @@
       "candidates": [],
       "providers": [
         "TemporalClient"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorktreeReclaim",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Chats",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
