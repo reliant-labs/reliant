@@ -3479,6 +3479,8 @@ FILE COPYING:
   from this checkout). When that install may not match the new checkout's
   lockfile, the result says so and names the install to run: run it before
   building or testing, or the errors come from stale packages, not from the branch
+- In a copied node_modules the files pnpm linked from its store are hard-linked
+  again, never byte-copied; only a file the source checkout alone has is copied
 - A new worktree has no node_modules unless one is copied. With pnpm, prefer
   installing in the worktree (pnpm install --offline --frozen-lockfile links from
   the machine's store, usually in about a second) over copying or symlinking
