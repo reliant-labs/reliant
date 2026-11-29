@@ -207,7 +207,7 @@ func storageReaperConfig(cfg *config.ReliantConfig, managed bool) diskwatch.Reap
 // its default; it never stops the daemon.
 func idleReclaimConfig(cfg *config.ReliantConfig) idlereclaim.Config {
 	ir := cfg.GetIdleReclaim()
-	out, warnings := idlereclaim.ParseConfig(ir.GetMode(), ir.GetScratchStripIdle(), ir.GetScratchRemoveIdle(), ir.GetWorktreeNodeModulesIdle())
+	out, warnings := idlereclaim.ParseConfig(ir.GetMode(), ir.GetScratchStripIdle(), ir.GetScratchRemoveIdle(), ir.GetWorktreeNodeModulesIdle(), ir.GetStaleWork())
 	for _, w := range warnings {
 		logging.Warn("Idle reclaim config: " + w)
 	}
@@ -220,7 +220,7 @@ func idleReclaimConfig(cfg *config.ReliantConfig) idlereclaim.Config {
 // default; it never stops the daemon.
 func worktreeReclaimConfig(cfg *config.ReliantConfig) worktreereclaim.SweepConfig {
 	wr := cfg.GetWorktreeReclaim()
-	out, warnings := worktreereclaim.ParseSweepConfig(wr.GetMode(), wr.GetRoots(), wr.GetCleanIdle(), wr.GetApprovalIdle())
+	out, warnings := worktreereclaim.ParseSweepConfig(wr.GetMode(), wr.GetRoots(), wr.GetCleanIdle(), wr.GetApprovalIdle(), wr.GetCaptureIdle())
 	for _, w := range warnings {
 		logging.Warn("Worktree reclaim config: " + w)
 	}

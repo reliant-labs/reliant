@@ -130,6 +130,46 @@ describe('WorkflowErrorMessage', () => {
     expect(timestamp.parentElement).toBe(chevron.parentElement);
   });
 
+  // A payload with no error_summary (written before the backend set one)
+  // falls back to the client-side reading, which must agree with the backend.
+  it('names a database timeout, not the AI provider', () => {
+    render(
+      <WorkflowErrorMessage
+        error={createErrorUpdate({
+          activity_type: 'ApprovalCreate',
+          error_message:
+            'failed to mark chat unread: update chat unread: update chats: timeout: context deadline exceeded',
+        })}
+      />
+    );
+
+    expect(screen.getByText('The database took too long to answer, so this step timed out')).toBeInTheDocument();
+    expect(screen.queryByText(/AI provider/)).not.toBeInTheDocument();
+  });
+
+  it('calls a timeout in a step that calls no provider that step’s', () => {
+    render(
+      <WorkflowErrorMessage
+        error={createErrorUpdate({
+          activity_type: 'ExecuteTools',
+          error_message: 'execute tools: context deadline exceeded',
+        })}
+      />
+    );
+
+    expect(screen.getByText('A tool call took too long and timed out')).toBeInTheDocument();
+  });
+
+  it('keeps the provider message for an LLM call that timed out', () => {
+    render(
+      <WorkflowErrorMessage
+        error={createErrorUpdate({ error_message: 'context deadline exceeded: timeout waiting for LLM response' })}
+      />
+    );
+
+    expect(screen.getByText('Request to the AI provider timed out')).toBeInTheDocument();
+  });
+
   it('omits the raw toggle when there is no scaffolding to strip', async () => {
     const user = userEvent.setup();
     render(

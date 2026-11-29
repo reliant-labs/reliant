@@ -468,13 +468,78 @@ func (t *Tree) account() {
 	if t.footprint == nil {
 		return
 	}
-	pgid, start, ok := processIdentity(t.pid)
+	t.accounted = record(t.pid, t.footprint)
+}
+
+// record enters pid, holding paths, in the ledger with the process group and
+// start time /proc reports for it now; nil when its stat cannot be read.
+func record(pid int, paths []string) *procledger.Process {
+	pgid, start, ok := processIdentity(pid)
 	if !ok {
+		return nil
+	}
+	p := procledger.Process{Pid: pid, Pgid: pgid, Start: start, Paths: paths}
+	procledger.Record(p)
+	return &p
+}
+
+// Footprint is what the tree's leader holds when it is a credsandbox init
+// (cwd, executable, inherited files, its sandbox's writable directories), nil
+// otherwise. A journal keeps it so the image a self-update execs into can
+// account the init again (Reaccount): the ledger is this process's memory,
+// and the exec empties it while the init lives on.
+func (t *Tree) Footprint() []string {
+	if t == nil {
+		return nil
+	}
+	return slices.Clone(t.footprint)
+}
+
+// Reaccount enters a reattached tree's leader (Reattach), a credsandbox init
+// started by the image before a self-update's exec, in the ledger again with
+// the footprint that image journaled for it (Footprint). Without it every
+// such init would be unaccounted in the new image: undumpable, it would hold
+// every worktree reclaim on the machine for as long as it runs. A footprint
+// with a path that is not absolute is not trusted, and the init stays
+// unaccounted (and holds) as before.
+func (t *Tree) Reaccount(footprint []string) {
+	if t == nil || t.pid <= 0 || len(footprint) == 0 || t.accounted != nil {
 		return
 	}
-	p := procledger.Process{Pid: t.pid, Pgid: pgid, Start: start, Paths: t.footprint}
-	procledger.Record(p)
-	t.accounted = &p
+	paths := make([]string, 0, len(footprint))
+	for _, p := range footprint {
+		if !filepath.IsAbs(p) {
+			return
+		}
+		paths = append(paths, filepath.Clean(p))
+	}
+	t.footprint = paths
+	t.account()
+}
+
+// AccountInit enters a credsandbox init that cmd started outside a Tree (a
+// terminal's shell, which must lead its own session, or a merge-queue regen)
+// in the ledger, and returns the func that forgets it, to call once the
+// caller has waited for it. Call it after cmd.Start and before
+// credsandbox.Release. Every daemon-started init must be accounted this way
+// or through Prepare: one that is not is undumpable, so worktree reclaim
+// cannot read what it holds and holds every worktree on the machine for as
+// long as it runs. A no-op, returning a no-op, for any other command.
+func AccountInit(cmd *exec.Cmd) (forget func()) {
+	none := func() {}
+	if cmd == nil || cmd.Process == nil || !credsandbox.IsInit(cmd) {
+		return none
+	}
+	paths, ok := accountedFootprint(cmd)
+	if !ok {
+		return none
+	}
+	p := record(cmd.Process.Pid, paths)
+	if p == nil {
+		return none
+	}
+	var once sync.Once
+	return func() { once.Do(func() { procledger.Forget(p.Pid, p.Start) }) }
 }
 
 // forget drops the ledger entry once the command is done with.
@@ -533,6 +598,10 @@ func accountedFootprint(cmd *exec.Cmd) (paths []string, ok bool) {
 		}
 		named = append(named, name)
 	}
+	// And what its sandbox lets the command write beside its working
+	// directory (its writable_checkouts, its hand-offs): the command may use
+	// those, so they hold as its cwd does.
+	named = append(named, credsandbox.Holds(cmd)...)
 	for _, name := range named {
 		if !filepath.IsAbs(name) {
 			return nil, false

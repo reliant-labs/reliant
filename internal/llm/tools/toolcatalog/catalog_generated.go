@@ -1391,6 +1391,7 @@ var generatedToolParams = map[string]ToolParams{
 	"start_run": {
 		Bindable: map[string]struct{}{
 			"inputs":     {},
+			"machine_id": {},
 			"message":    {},
 			"presets":    {},
 			"project_id": {},

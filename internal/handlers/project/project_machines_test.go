@@ -418,6 +418,63 @@ func TestAttachProjectToDaemon_WarnsOnAFolderOfAnotherRemote(t *testing.T) {
 	assert.Contains(t, resp.Msg.Warnings[0], "acme/other")
 }
 
+// slowReadsDisk is machinesDisk whose git and forge reads (repo.discover,
+// forge.project_name) answer only once their ctx ends or the test releases
+// them: a machine too slow to read a folder's git remote within a request.
+type slowReadsDisk struct {
+	*machinesDisk
+	release chan struct{}
+}
+
+func (m *slowReadsDisk) SendDaemonCommandToDaemon(ctx context.Context, userID, machine, commandType string, payload []byte, timeoutMs int32) ([]byte, error) {
+	if commandType != "repo.discover" && commandType != "forge.project_name" {
+		return m.machinesDisk.SendDaemonCommandToDaemon(ctx, userID, machine, commandType, payload, timeoutMs)
+	}
+	m.mu.Lock()
+	m.calls = append(m.calls, machine+" "+commandType)
+	m.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, context.Cause(ctx))
+	case <-m.release:
+		return json.Marshal(map[string]any{})
+	}
+}
+
+// A machine that does not answer the remote check within its budget still
+// gets the folder attached, with no warning, and the attach does not wait
+// on what it learns from the folder after recording it: prod saw the check
+// run to the request's deadline, so the client timed out and nothing was
+// recorded. Not parallel: the budget is package state.
+func TestAttachProjectToDaemon_ASlowMachineStillRecordsTheCheckout(t *testing.T) {
+	SetCheckoutWarningBudget(t, 50*time.Millisecond)
+	f := newMachinesFixture(t)
+	slow := &slowReadsDisk{machinesDisk: f.disk, release: make(chan struct{})}
+	f.svc = newProjectService(t, f.repo, slow)
+	t.Cleanup(func() { close(slow.release) })
+
+	remote := "https://github.com/acme/s-" + uuid.NewString() + ".git"
+	p := f.project(t, "s", "/home/workspace/s-"+uuid.NewString(), f.cloud, &remote)
+	local := "/Users/me/s-" + uuid.NewString()
+	f.disk.folder(f.laptop, local, remote)
+
+	// The client gives up on an rpc after 10s.
+	const clientTimeout = 10 * time.Second
+	ctx, cancel := context.WithTimeout(f.ctx, clientTimeout)
+	defer cancel()
+	start := time.Now()
+	resp, err := f.svc.AttachProjectToDaemon(ctx, connect.NewRequest(&reliantv1.AttachProjectToDaemonRequest{
+		ProjectId: p.ID, DaemonId: f.laptop, Path: local,
+	}))
+	elapsed := time.Since(start)
+
+	require.NoError(t, err)
+	assert.Empty(t, resp.Msg.Warnings, "an unanswered remote check warns nothing")
+	assert.Equal(t, local, f.rows(t, p.ID)[f.laptop])
+	assert.Contains(t, f.disk.callsTo(f.laptop), "repo.discover", "the remote check was asked")
+	assert.Less(t, elapsed, clientTimeout/2, "the attach must answer well within the client's timeout")
+}
+
 func TestAttachProjectToDaemon_RefusesAnotherProjectsFolderAndAForeignMachine(t *testing.T) {
 	f := newMachinesFixture(t)
 	path := "/home/workspace/d-" + uuid.NewString()

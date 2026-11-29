@@ -3389,6 +3389,8 @@ RETURNS the new chat id (also its run id for list_runs, get_run, control_run and
 
 Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one.
 
+MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
+
 LIMITS: an agent-started run may start further runs, but only 3 levels deep, and the user may have at most 10 agent-started runs live at once. Past either limit this fails; finish or cancel something first.
 
 ---

@@ -67,8 +67,9 @@ service ObservabilityService {
     };
   }
 
-  // GetTrace returns every span of one trace, for the waterfall. Max range 7
-  // days (the traces TTL).
+  // GetTrace returns every span of one trace, for the waterfall, up to 10000
+  // spans and a reply size budget (GetTraceResponse.spans_omitted says what
+  // the budget left out). Max range 7 days (the traces TTL).
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -917,7 +918,9 @@ message GetTraceResponse {
   string trace_id = 1;
   // Ordered by start time.
   repeated Span spans = 2;
-  // True when the trace has more spans than the per-trace cap (10000).
+  // True when spans of the trace are missing from this reply: the trace has
+  // more spans than the per-trace cap (10000, span_limit_reached), or spans
+  // were left out to keep the reply under the size budget (spans_omitted).
   bool truncated = 3;
   // Stored spans in other traces that link to this trace. These are causal
   // references, NOT parent-child edges. Restricted to the same authorized org,
@@ -930,6 +933,16 @@ message GetTraceResponse {
   // instance_users, echoed exactly. Unset when the request named none, or
   // when this read could not apply it (controlplane.v1.InstanceScope).
   controlplane.v1.InstanceScope instance_scope = 6;
+  // Spans the server read but left out of this reply so that it stays under
+  // the reply size budget (about 6 MiB of JSON, below the 8 MiB a forge
+  // client reads). The spans kept are, in order: the root spans, error spans,
+  // the slowest spans, then the rest by start time; a kept span brings its
+  // ancestors with it, so the waterfall stays connected. When
+  // span_limit_reached is also set, the trace has more spans still.
+  int32 spans_omitted = 7;
+  // True when the trace has more spans than the per-trace cap (10000); the
+  // spans past the cap were never read, so spans_omitted does not count them.
+  bool span_limit_reached = 8;
 }
 
 message RelatedTrace {
