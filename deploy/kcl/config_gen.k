@@ -703,7 +703,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=9b73446417fc25262acfce517c5d46b4d8e21aeb93225281cc345d97eb22ea9e
+# forge:hash=bc080a71c4bc3e1dfea75c8205af459cc121689b067c65b3350bb6a0c6006f37
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -773,6 +773,8 @@ schema DaemonConfig:
     heavy_memory_high: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
+    # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
+    auto_update_soak: str = "4h"
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -780,6 +782,7 @@ schema DaemonConfig:
         child_priority != "", "child_priority = \"\" cannot reach the process: an empty RELIANT_CHILD_PRIORITY counts as unset, so it would load the default \"low\" — set a value, or change its default in the proto"
         heavy_commands != "", "heavy_commands = \"\" cannot reach the process: an empty RELIANT_HEAVY_COMMANDS counts as unset, so it would load the default \"go build,go test,go vet,go install,golangci-lint run,vitest,npx vitest,npm test,npm run test*,npm run build*,npm ci,forge generate,forge lint,reliant forge generate,reliant forge lint,make test*,task test*,docker build\" — set a value, or change its default in the proto"
         background_idle_reap != "", "background_idle_reap = \"\" cannot reach the process: an empty RELIANT_BACKGROUND_IDLE_REAP counts as unset, so it would load the default \"4h\" — set a value"
+        auto_update_soak != "", "auto_update_soak = \"\" cannot reach the process: an empty RELIANT_DAEMON_AUTO_UPDATE_SOAK counts as unset, so it would load the default \"4h\" — set a value"
 
 # forge:section env-map daemonConfigEnvMap
 # forge:hash=676e66c5731f3b4e320263f77a2afc832c3c0ef1200249925c9c8336d20f6ef5
@@ -832,7 +835,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=f8901b5835fbf5e433625d5fec3d14bea80382df9bc5b9c6a80c81e97d73a1d1
+        # forge:hash=d592b34d3b15d41311c4e7d9fa753258efe25679bc50ddc8a55c7c61a1aea268
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -867,6 +870,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_CPU_WEIGHT" = str(c.heavy_cpu_weight)
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
+        "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421

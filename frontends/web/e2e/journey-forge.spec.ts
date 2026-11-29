@@ -202,14 +202,8 @@ test.describe('the demo page-entry tour', () => {
     await expect(nav.getByTestId('nav-demo-home')).toHaveAttribute('href', '/forge/demo?section=home');
     await expect(nav.getByTestId('sidebar-home-button')).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByTestId('nav-demo-built')).toBeVisible();
-    // The demo shares the app's Agents and Find; account actions stay visible but inert.
-    for (const id of ['nav-agents', 'nav-find']) await expect(nav.getByTestId(id)).toBeVisible();
-    for (const id of ['nav-usage-billing', 'sidebar-settings-button']) {
-      const row = nav.getByTestId(id);
-      await expect(row).toBeVisible();
-      await expect(row).toHaveAttribute('aria-disabled', 'true');
-      await expect(row).not.toHaveAttribute('href');
-    }
+    // The app's own rows are not the demo's.
+    for (const id of ['nav-agents', 'nav-usage-billing', 'sidebar-settings-button', 'nav-find']) await expect(nav.getByTestId(id)).toHaveCount(0);
     // Observability drills in, and its header leads back to the Overview.
     await nav.getByTestId('nav-observability').click();
     await expect(page).toHaveURL(/\/forge\/p\/shop\/observability(\?|$)/);
