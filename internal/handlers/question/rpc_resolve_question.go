@@ -55,6 +55,13 @@ func (s *Service) ResolveQuestion(
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
 
+	// An async ask_question node's question: the node reads the answer from
+	// the row on a later run, so it is recorded and messaged to nobody — a
+	// message would restart the automation's finished chat run.
+	if question.Async && question.RecordAnswerOnly {
+		return s.recordAsyncAnswer(ctx, chat, question, userID, req.Msg.GetResponseData())
+	}
+
 	// Nothing waits on an async question: its answer is a message to the
 	// thread that asked.
 	if question.Async {
@@ -128,7 +135,7 @@ func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Questio
 	var response map[string]interface{}
 	if err := json.Unmarshal([]byte(responseData), &response); err != nil {
 		// If not JSON, use the raw string as the reply
-		_, err := s.deps.Repo.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
+		_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
 			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil)
 		return err
 	}
@@ -151,7 +158,7 @@ func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Questio
 		return nil
 	}
 
-	_, err := s.deps.Repo.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
+	_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil)
 	return err
 }

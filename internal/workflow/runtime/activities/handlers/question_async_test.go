@@ -1,0 +1,185 @@
+// Copyright (c) 2025 Reliant Labs
+package handlers
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+func newQuestionAsyncActivity(h *IdempotencyTestHelper) *QuestionAsyncActivity {
+	return NewQuestionAsyncActivity(QuestionAsyncDeps{
+		Store:     h.Repo(),
+		Writer:    questions.NewFromRepo(h.Repo()),
+		Questions: store.NewQuestionExtStore(h.Repo().ORM()),
+	})
+}
+
+func runQuestionAsync(t *testing.T, f *runEventFixture, a *QuestionAsyncActivity, chatID string, in QuestionAsyncInput) QuestionAsyncOutput {
+	t.Helper()
+	in.ChatID, in.WorkflowID, in.TemporalWorkflowID, in.ThreadID = chatID, chatID, chatID, chatID
+	if in.StepID == "" {
+		in.StepID = "ask"
+	}
+	var out QuestionAsyncOutput
+	require.NoError(t, f.h.ExecuteActivity(a.Execute, in, &out))
+	return out
+}
+
+// A keyed ask is one question per owner across runs: a later run (another
+// chat) asking with the key creates nothing and reads the same question, and
+// get, an answer and a withdraw all go through the key.
+func TestQuestionAsync_KeyDedupesAcrossChatsOfOneOwner(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, true)
+	ctx := context.Background()
+	laterChat := uuid.NewString()
+	require.NoError(t, f.h.Repo().CreateChat(ctx, &db.Chat{ID: laterChat, ProjectID: f.project, UserID: f.userID}))
+	a := newQuestionAsyncActivity(f.h)
+	const key = "pr:reliant-labs/forge#123@abc:review"
+	metadata := `{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve"},{"label":"Fix"},{"label":"Close"}]}]}`
+
+	none := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeGet})
+	assert.Equal(t, QuestionAsyncOutput{Status: AsyncQuestionStatusNone}, none)
+
+	first := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, Metadata: metadata})
+	assert.Equal(t, AsyncQuestionStatusPending, first.Status)
+	require.NotEmpty(t, first.QuestionID)
+
+	again := runQuestionAsync(t, f, a, laterChat, QuestionAsyncInput{Key: key, Metadata: metadata, Mode: AsyncQuestionModeAsk})
+	assert.Equal(t, first.QuestionID, again.QuestionID, "a later run's ask reads the question; it asks nothing new")
+	all, err := store.NewQuestionExtStore(f.h.Repo().ORM()).ListQuestionsByChat(ctx, laterChat)
+	require.NoError(t, err)
+	assert.Empty(t, all)
+
+	q, err := store.NewQuestionExtStore(f.h.Repo().ORM()).GetQuestion(ctx, first.QuestionID)
+	require.NoError(t, err)
+	assert.True(t, q.Async)
+	assert.True(t, q.RecordAnswerOnly)
+	assert.Equal(t, f.userID, *q.OwnerID)
+	assert.Empty(t, f.events(t), "an async question blocks no run")
+
+	answer := `{"answers":[{"question":"Merge it?","selected":["Approve"],"freetext":""}]}`
+	ok, err := questions.NewFromRepo(f.h.Repo()).AnswerQuestion(ctx, first.QuestionID, &answer, "reviewer-1")
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	got := runQuestionAsync(t, f, a, laterChat, QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeGet})
+	assert.Equal(t, AsyncQuestionStatusAnswered, got.Status)
+	assert.Equal(t, answer, got.ResponseData)
+	assert.Equal(t, "reviewer-1", got.AnsweredBy)
+	_, err = time.Parse(time.RFC3339, got.AnsweredAt)
+	require.NoError(t, err)
+
+	// Withdrawing an answered question keeps the answer.
+	kept := runQuestionAsync(t, f, a, laterChat, QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeWithdraw, WithdrawReason: "moot"})
+	assert.Equal(t, AsyncQuestionStatusAnswered, kept.Status)
+}
+
+func TestQuestionAsync_WithdrawThePendingKeyedQuestion(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	a := newQuestionAsyncActivity(f.h)
+	const key = "pr:reliant-labs/forge#9@old:review"
+
+	absent := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeWithdraw})
+	assert.Equal(t, AsyncQuestionStatusNone, absent.Status)
+
+	asked := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, Metadata: `{"type":"ask_user","questions":[{"question":"?"}]}`})
+	out := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeWithdraw, WithdrawReason: "The head moved."})
+	assert.Equal(t, asked.QuestionID, out.QuestionID)
+	assert.Equal(t, AsyncQuestionStatusWithdrawn, out.Status)
+	assert.NotEmpty(t, out.AnsweredAt)
+
+	q, err := store.NewQuestionExtStore(f.h.Repo().ORM()).GetQuestion(context.Background(), asked.QuestionID)
+	require.NoError(t, err)
+	assert.Equal(t, "The head moved.", *q.WithdrawnReason)
+
+	// Re-asking under the key reports the withdrawn question; a new head is a new key.
+	again := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key})
+	assert.Equal(t, AsyncQuestionStatusWithdrawn, again.Status)
+}
+
+// An unkeyed async ask is idempotent per step: a retried activity reports
+// the question the first attempt posted.
+func TestQuestionAsync_UnkeyedAskIsIdempotentPerStep(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	a := newQuestionAsyncActivity(f.h)
+	first := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{StepID: "notify"})
+	second := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{StepID: "notify"})
+	assert.Equal(t, first.QuestionID, second.QuestionID)
+	assert.Equal(t, AsyncQuestionStatusPending, second.Status)
+}
+
+func TestValidateAsyncQuestionArgs(t *testing.T) {
+	t.Parallel()
+	require.NoError(t, ValidateAsyncQuestionArgs("", ""))
+	require.NoError(t, ValidateAsyncQuestionArgs("ask", ""))
+	require.NoError(t, ValidateAsyncQuestionArgs("get", "k"))
+	require.Error(t, ValidateAsyncQuestionArgs("get", ""))
+	require.Error(t, ValidateAsyncQuestionArgs("withdraw", ""))
+	require.Error(t, ValidateAsyncQuestionArgs("delete", "k"))
+	long := make([]byte, MaxAsyncQuestionKeyLen+1)
+	for i := range long {
+		long[i] = 'k'
+	}
+	require.Error(t, ValidateAsyncQuestionArgs("ask", string(long)))
+}
+
+func TestAsyncQuestionState_AnsweredByFallsBackToTheOwner(t *testing.T) {
+	t.Parallel()
+	owner := "owner-1"
+	at := time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)
+	out := AsyncQuestionState(&db.Question{ID: "q", Status: db.QuestionStatusResolved, OwnerID: &owner, ResolvedAt: &at})
+	assert.Equal(t, QuestionAsyncOutput{QuestionID: "q", Status: AsyncQuestionStatusAnswered, AnsweredBy: owner, AnsweredAt: "2026-11-29T20:00:00Z"}, out)
+}
+
+// blindFirstLookup misses on its first by-key lookup, as an ask does that
+// read before a concurrent run's insert committed.
+type blindFirstLookup struct {
+	AsyncQuestionReader
+	looked bool
+}
+
+func (b *blindFirstLookup) GetQuestionByOwnerKey(ctx context.Context, ownerID, key string) (*db.Question, error) {
+	if !b.looked {
+		b.looked = true
+		return nil, nil
+	}
+	return b.AsyncQuestionReader.GetQuestionByOwnerKey(ctx, ownerID, key)
+}
+
+// Two asks with one key racing yield one question: the loser's insert fails
+// on the (owner_id, dedupe_key) index and it reports the winner's question.
+func TestQuestionAsync_ConcurrentAsksWithOneKeyYieldOneQuestion(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	const key = "pr:reliant-labs/forge#7@abc:review"
+	winner := runQuestionAsync(t, f, newQuestionAsyncActivity(f.h), f.chatID, QuestionAsyncInput{Key: key})
+
+	loser := NewQuestionAsyncActivity(QuestionAsyncDeps{
+		Store:     f.h.Repo(),
+		Writer:    questions.NewFromRepo(f.h.Repo()),
+		Questions: &blindFirstLookup{AsyncQuestionReader: store.NewQuestionExtStore(f.h.Repo().ORM())},
+	})
+	out := runQuestionAsync(t, f, loser, f.chatID, QuestionAsyncInput{Key: key, StepID: "ask-again"})
+	assert.Equal(t, winner.QuestionID, out.QuestionID)
+	assert.Equal(t, AsyncQuestionStatusPending, out.Status)
+
+	all, err := store.NewQuestionExtStore(f.h.Repo().ORM()).ListQuestionsByChat(context.Background(), f.chatID)
+	require.NoError(t, err)
+	assert.Len(t, all, 1)
+}

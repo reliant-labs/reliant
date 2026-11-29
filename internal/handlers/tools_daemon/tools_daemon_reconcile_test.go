@@ -174,6 +174,53 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	require.Equal(t, fresh.Path, rowOf(fresh).Path)
 }
 
+// A checkout an earlier restore recorded failed goes back to the restore on
+// every connect, even when something is at its path (a nested repository may
+// still be missing): the restore's clones are no-ops for what is there. A
+// checkout whose own clone failed for its user stays the user's to retry.
+func TestReconcileHandsACheckoutAnEarlierRestoreFailedBackToTheRestore(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+
+	ctx := context.Background()
+	const userID = "reconcile-restore-retry-user"
+	daemonID := uuid.NewString()
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	now := time.Now().UTC()
+	project := func(name string) *db.Project {
+		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
+			Path: "/home/workspace/projects/" + name + "-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
+		require.NoError(t, repo.CreateProject(ctx, p))
+		return p
+	}
+	refused, usersOwn := project("growth"), project("own")
+	recorded, err := repo.RecordFailedProjectDaemonRestoreInScope(ctx, refused.ID, daemonID, refused.Path, nil,
+		restoreFailurePrefix+"clone https://github.com/acme/growth.git into "+refused.Path+": workspace recovery finalization in progress; retry this operation", nil)
+	require.NoError(t, err)
+	require.True(t, recorded)
+	recorded, err = repo.RecordFailedProjectDaemonRestoreInScope(ctx, usersOwn.ID, daemonID, usersOwn.Path, nil, "clone failed: authentication failed", nil)
+	require.NoError(t, err)
+	require.True(t, recorded)
+
+	var checked []string
+	everythingExists := func(_ context.Context, path string) (projectPathState, error) {
+		checked = append(checked, path)
+		return projectPathState{Exists: true}, nil
+	}
+	missing, _, err := reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", everythingExists)
+	require.NoError(t, err)
+	require.Len(t, missing, 1)
+	require.Equal(t, refused.ID, missing[0].ID, "the failed restore is handed to the restore again")
+	require.Empty(t, checked, "neither failed row is overwritten from a path check")
+
+	for _, p := range []*db.Project{refused, usersOwn} {
+		rows, err := repo.ListProjectDaemonsForProject(ctx, p.ID)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, core.ProjectInstallFailed, rows[0].InstallState, "the reconcile itself writes neither row")
+	}
+}
+
 // A clone whose outcome was lost (the machine suspended mid-clone) would hold
 // its row in "installing" for good, and every machine call on that machine
 // would be refused with "still being cloned". Past staleInstallAfter the

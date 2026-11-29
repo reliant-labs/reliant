@@ -60,6 +60,9 @@ const (
 	// ClaimableServiceGetClaimFreeSiteProcedure is the fully-qualified name of the ClaimableService's
 	// GetClaimFreeSite RPC.
 	ClaimableServiceGetClaimFreeSiteProcedure = "/controlplane.v1.ClaimableService/GetClaimFreeSite"
+	// ClaimableServiceIssueClaimableCanaryPassProcedure is the fully-qualified name of the
+	// ClaimableService's IssueClaimableCanaryPass RPC.
+	ClaimableServiceIssueClaimableCanaryPassProcedure = "/controlplane.v1.ClaimableService/IssueClaimableCanaryPass"
 )
 
 // ClaimableServiceClient is a client for the controlplane.v1.ClaimableService service.
@@ -139,6 +142,19 @@ type ClaimableServiceClient interface {
 	// GetClaim is public and cannot make this determination. CompleteClaim
 	// re-checks in its transaction.
 	GetClaimFreeSite(context.Context, *connect.Request[v1.GetClaimFreeSiteRequest]) (*connect.Response[v1.GetClaimFreeSiteResponse], error)
+	// IssueClaimableCanaryPass mints a short-lived pass that exempts control-plane's
+	// own daily forge canary from the per-network and per-device claimable rate
+	// limits (docs/design/claimable-deploys.md §5). The canary sends it as the
+	// X-Forge-Claimable-Canary header on StartClaimableDeploy; everything else
+	// about the start (the proof of work, the content scan, the global breaker,
+	// expiry) is unchanged, and its deploys are marked canary and left out of the
+	// funnel metrics.
+	//
+	// Only a member (any role) of Reliant's own organization
+	// (observability.tenant_zero_org_id) may mint: PermissionDenied otherwise,
+	// FailedPrecondition when that org is not configured. The pass is stateless
+	// and expires 5 hours after it is issued.
+	IssueClaimableCanaryPass(context.Context, *connect.Request[v1.IssueClaimableCanaryPassRequest]) (*connect.Response[v1.IssueClaimableCanaryPassResponse], error)
 }
 
 // NewClaimableServiceClient constructs a client for the controlplane.v1.ClaimableService service.
@@ -195,6 +211,12 @@ func NewClaimableServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(claimableServiceMethods.ByName("GetClaimFreeSite")),
 			connect.WithClientOptions(opts...),
 		),
+		issueClaimableCanaryPass: connect.NewClient[v1.IssueClaimableCanaryPassRequest, v1.IssueClaimableCanaryPassResponse](
+			httpClient,
+			baseURL+ClaimableServiceIssueClaimableCanaryPassProcedure,
+			connect.WithSchema(claimableServiceMethods.ByName("IssueClaimableCanaryPass")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -207,6 +229,7 @@ type claimableServiceClient struct {
 	openClaimSession         *connect.Client[v1.OpenClaimSessionRequest, v1.OpenClaimSessionResponse]
 	completeClaim            *connect.Client[v1.CompleteClaimRequest, v1.CompleteClaimResponse]
 	getClaimFreeSite         *connect.Client[v1.GetClaimFreeSiteRequest, v1.GetClaimFreeSiteResponse]
+	issueClaimableCanaryPass *connect.Client[v1.IssueClaimableCanaryPassRequest, v1.IssueClaimableCanaryPassResponse]
 }
 
 // StartClaimableDeploy calls controlplane.v1.ClaimableService.StartClaimableDeploy.
@@ -242,6 +265,11 @@ func (c *claimableServiceClient) CompleteClaim(ctx context.Context, req *connect
 // GetClaimFreeSite calls controlplane.v1.ClaimableService.GetClaimFreeSite.
 func (c *claimableServiceClient) GetClaimFreeSite(ctx context.Context, req *connect.Request[v1.GetClaimFreeSiteRequest]) (*connect.Response[v1.GetClaimFreeSiteResponse], error) {
 	return c.getClaimFreeSite.CallUnary(ctx, req)
+}
+
+// IssueClaimableCanaryPass calls controlplane.v1.ClaimableService.IssueClaimableCanaryPass.
+func (c *claimableServiceClient) IssueClaimableCanaryPass(ctx context.Context, req *connect.Request[v1.IssueClaimableCanaryPassRequest]) (*connect.Response[v1.IssueClaimableCanaryPassResponse], error) {
+	return c.issueClaimableCanaryPass.CallUnary(ctx, req)
 }
 
 // ClaimableServiceHandler is an implementation of the controlplane.v1.ClaimableService service.
@@ -321,6 +349,19 @@ type ClaimableServiceHandler interface {
 	// GetClaim is public and cannot make this determination. CompleteClaim
 	// re-checks in its transaction.
 	GetClaimFreeSite(context.Context, *connect.Request[v1.GetClaimFreeSiteRequest]) (*connect.Response[v1.GetClaimFreeSiteResponse], error)
+	// IssueClaimableCanaryPass mints a short-lived pass that exempts control-plane's
+	// own daily forge canary from the per-network and per-device claimable rate
+	// limits (docs/design/claimable-deploys.md §5). The canary sends it as the
+	// X-Forge-Claimable-Canary header on StartClaimableDeploy; everything else
+	// about the start (the proof of work, the content scan, the global breaker,
+	// expiry) is unchanged, and its deploys are marked canary and left out of the
+	// funnel metrics.
+	//
+	// Only a member (any role) of Reliant's own organization
+	// (observability.tenant_zero_org_id) may mint: PermissionDenied otherwise,
+	// FailedPrecondition when that org is not configured. The pass is stateless
+	// and expires 5 hours after it is issued.
+	IssueClaimableCanaryPass(context.Context, *connect.Request[v1.IssueClaimableCanaryPassRequest]) (*connect.Response[v1.IssueClaimableCanaryPassResponse], error)
 }
 
 // NewClaimableServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -373,6 +414,12 @@ func NewClaimableServiceHandler(svc ClaimableServiceHandler, opts ...connect.Han
 		connect.WithSchema(claimableServiceMethods.ByName("GetClaimFreeSite")),
 		connect.WithHandlerOptions(opts...),
 	)
+	claimableServiceIssueClaimableCanaryPassHandler := connect.NewUnaryHandler(
+		ClaimableServiceIssueClaimableCanaryPassProcedure,
+		svc.IssueClaimableCanaryPass,
+		connect.WithSchema(claimableServiceMethods.ByName("IssueClaimableCanaryPass")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.ClaimableService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ClaimableServiceStartClaimableDeployProcedure:
@@ -389,6 +436,8 @@ func NewClaimableServiceHandler(svc ClaimableServiceHandler, opts ...connect.Han
 			claimableServiceCompleteClaimHandler.ServeHTTP(w, r)
 		case ClaimableServiceGetClaimFreeSiteProcedure:
 			claimableServiceGetClaimFreeSiteHandler.ServeHTTP(w, r)
+		case ClaimableServiceIssueClaimableCanaryPassProcedure:
+			claimableServiceIssueClaimableCanaryPassHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -424,4 +473,8 @@ func (UnimplementedClaimableServiceHandler) CompleteClaim(context.Context, *conn
 
 func (UnimplementedClaimableServiceHandler) GetClaimFreeSite(context.Context, *connect.Request[v1.GetClaimFreeSiteRequest]) (*connect.Response[v1.GetClaimFreeSiteResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ClaimableService.GetClaimFreeSite is not implemented"))
+}
+
+func (UnimplementedClaimableServiceHandler) IssueClaimableCanaryPass(context.Context, *connect.Request[v1.IssueClaimableCanaryPassRequest]) (*connect.Response[v1.IssueClaimableCanaryPassResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ClaimableService.IssueClaimableCanaryPass is not implemented"))
 }

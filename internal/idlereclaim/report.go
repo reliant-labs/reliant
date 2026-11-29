@@ -69,14 +69,17 @@ type Report struct {
 	StartedAt  time.Time `json:"started_at"`
 	FinishedAt time.Time `json:"finished_at"`
 	// The thresholds the pass applied.
-	ScratchStripIdle        string  `json:"scratch_strip_idle"`
-	ScratchRemoveIdle       string  `json:"scratch_remove_idle"`
-	WorktreeNodeModulesIdle string  `json:"worktree_node_modules_idle"`
-	ScratchRoot             string  `json:"scratch_root"`
-	WorktreeRoot            string  `json:"worktree_root"`
-	Scratch                 []Entry `json:"scratch"`
-	Worktrees               []Entry `json:"worktrees"`
-	Totals                  Totals  `json:"totals"`
+	ScratchStripIdle        string `json:"scratch_strip_idle"`
+	ScratchRemoveIdle       string `json:"scratch_remove_idle"`
+	WorktreeNodeModulesIdle string `json:"worktree_node_modules_idle"`
+	// StaleWork is how long daemon work went without activity before it
+	// stopped holding what the pass found idle; "" before it existed.
+	StaleWork    string  `json:"stale_work,omitempty"`
+	ScratchRoot  string  `json:"scratch_root"`
+	WorktreeRoot string  `json:"worktree_root"`
+	Scratch      []Entry `json:"scratch"`
+	Worktrees    []Entry `json:"worktrees"`
+	Totals       Totals  `json:"totals"`
 }
 
 func (rep *Report) total() {

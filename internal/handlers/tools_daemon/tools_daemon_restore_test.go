@@ -160,6 +160,48 @@ func TestRestorePoolMemberCheckouts_NoRemoteIsAFailure(t *testing.T) {
 	}
 }
 
+// A checkout an earlier restore recorded failed is restored again on the next
+// connect (prod 2026-11-29: four of a pool member's checkouts recorded failed
+// with a recovery finalization's refusal stayed failed, and off the member,
+// after the finalization was long over). A checkout whose own clone failed
+// for its user is not the restore's to retry.
+func TestRestorePoolMemberCheckouts_RetriesACheckoutAnEarlierRestoreFailed(t *testing.T) {
+	s, missing := newRestoreWorld()
+	s.rows[1].InstallState = core.ProjectInstallFailed
+	s.rows[1].InstallError = restoreFailurePrefix + "clone https://github.com/acme/app.git into /home/workspace/projects/app: workspace recovery finalization in progress; retry this operation"
+	s.rows[2].InstallError = "clone failed: authentication failed" // p-other: the user's own clone
+	var ran []cloneStep
+	run := func(_ context.Context, step cloneStep) error { ran = append(ran, step); return nil }
+
+	restorePoolMemberCheckouts(context.Background(), s, s, run, "d-1", "user-1", nil, missing)
+
+	if !reflect.DeepEqual(s.installed, []string{"p-multi", "p-single"}) {
+		t.Fatalf("recorded installed = %v, want p-multi and p-single (p-single's earlier restore failed; p-other's clone was the user's)", s.installed)
+	}
+	for _, step := range ran {
+		if strings.Contains(step.Repo, "acme/other") {
+			t.Fatalf("cloned %+v: a checkout whose own clone failed is not restored", step)
+		}
+	}
+	if len(s.failed) != 0 {
+		t.Fatalf("failed = %v, want none", s.failed)
+	}
+}
+
+// A checkout with nothing to clone it from, already recorded failed for that,
+// is not recorded again on every connect.
+func TestRestorePoolMemberCheckouts_NoRemoteIsRecordedOnce(t *testing.T) {
+	s, _ := newRestoreWorld()
+	s.repos = map[string][]*core.Repo{}
+	s.rows[0].InstallState = core.ProjectInstallFailed
+	s.rows[0].InstallError = restoreFailurePrefix + restoreNoRemoteReason
+	restorePoolMemberCheckouts(context.Background(), s, s, func(context.Context, cloneStep) error { return nil }, "d-1", "user-1", nil,
+		[]*db.Project{{ID: "p-multi", Path: "/home/workspace/projects/reliant-labs"}})
+	if len(s.failed) != 0 || len(s.installed) != 0 {
+		t.Fatalf("failed %v, installed %v; want the recorded failure left as it is", s.failed, s.installed)
+	}
+}
+
 // The root repository is cloned before anything nested inside it (a clone
 // needs an empty target), with the branch the machine's row records.
 func TestRestorePlan_RootFirst(t *testing.T) {

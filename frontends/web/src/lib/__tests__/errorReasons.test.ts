@@ -29,7 +29,7 @@ import { isAccountRequiredError } from "../accountRequired";
 import { sendOnExistingChat } from "../chatSendRouting";
 import { isDaemonConnectingError, isDaemonPendingError, isNoMachineError } from "../daemon-errors";
 import { isAlreadyResumedError, isQuotaResumeError, resumeErrorNeedsUpgrade } from "../daemon-resume";
-import { errorReason, errorScopes, hasErrorReason, type ErrorReason } from "../errorReasons";
+import { errorReason, errorScopes, errorSubAgentChatId, hasErrorReason, type ErrorReason } from "../errorReasons";
 import { isForgeAPIDisabled } from "../forgeApiDisabled";
 
 /** An error the switched servers send: the reason, and a message that names nothing. */
@@ -328,6 +328,19 @@ describe("entitlement readers never mean 'any reason at all'", () => {
     expect(isReasonedQuotaError(coupon)).toBe(false);
     expect(isEntitlementDenial(coupon)).toBe(false);
     expect(resumeErrorNeedsUpgrade(coupon)).toBe(false);
+  });
+});
+
+describe("errorSubAgentChatId", () => {
+  it("reads the chat a worktree_subagent_running refusal names", () => {
+    const err = reasoned("worktree_subagent_running", Code.FailedPrecondition, { "x-reliant-sub-agent-chat-id": "chat-1" });
+    expect(errorSubAgentChatId(err)).toBe("chat-1");
+  });
+
+  it("is null for another reason, and for a refusal that names none", () => {
+    expect(errorSubAgentChatId(reasoned("project_busy", Code.FailedPrecondition, { "x-reliant-sub-agent-chat-id": "chat-1" }))).toBeNull();
+    expect(errorSubAgentChatId(reasoned("worktree_subagent_running"))).toBeNull();
+    expect(errorSubAgentChatId(new Error("refused"))).toBeNull();
   });
 });
 
