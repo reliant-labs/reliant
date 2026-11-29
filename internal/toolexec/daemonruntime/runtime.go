@@ -505,6 +505,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	if opts.StorageReaper.Enabled {
 		client.diskGuard.Register(client.diskWatcher)
 	}
+	// Its refusal also says what the worktree sweep and the idle reclaim,
+	// which own the checkouts and scratch directories, did last.
+	client.diskGuard.SetStatus(diskGuardCleanupStatus)
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)

@@ -344,7 +344,7 @@ echo '{"Path":"github.com/reliant-labs/forge","Dir":"`+mod+`"}'
 // package is a quick no-op.
 func TestGolangciChangedPlan(t *testing.T) {
 	testkit.Slow(t, "runs scripts/golangci-changed.sh (git and go list subprocesses over a throwaway module)",
-		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh"))
+		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh"))
 	for _, tool := range []string{"bash", "git", "go"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -375,11 +375,16 @@ func TestGolangciChangedPlan(t *testing.T) {
 	write("go.mod", "module example.com/m\n\ngo 1.22\n")
 	write("scripts/golangci-changed.sh", string(readRepo(t, "scripts/golangci-changed.sh")))
 	write("scripts/lint-scope.sh", string(readRepo(t, "scripts/lint-scope.sh")))
+	// The script reads the pin from scripts/install-tools.sh --pin, and installs
+	// through it when PATH holds no golangci-lint at the pin. The fixture has no
+	// scripts/tool-versions.env, so an install fails at the sha256 check, before
+	// any download.
+	write("scripts/install-tools.sh", string(readRepo(t, "scripts/install-tools.sh")))
 	write("gone/gone.go", "package gone\n")
 	write("kept/kept.go", "package kept\n")
 	write("sdk/go/go.mod", "module example.com/m/sdk\n\ngo 1.22\n")
 	write("sdk/go/sdk.go", "package sdk\n")
-	sh("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh")
+	sh("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
 	sh("git", "init", "-q", "-b", "main")
 	sh("git", "add", "-A")
 	sh("git", "commit", "-qm", "base")
@@ -463,16 +468,18 @@ func TestGolangciChangedPlan(t *testing.T) {
 		}
 	}
 
-	// A golangci-lint that is not the pinned release fails before linting
-	// anything, naming the install command: another release reports other
-	// findings, so its pass would not predict the merge queue's.
+	// A golangci-lint that is not the pinned release is never run: the script
+	// installs the pinned one (scripts/install-tools.sh), and when that install
+	// fails it exits 2 naming the pin, before linting anything: another
+	// release reports other findings, so its pass would not predict the merge
+	// queue's.
 	_ = os.Remove(argsFile)
 	cmd = exec.Command("bash", "scripts/golangci-changed.sh", "--base", base)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+lint+":"+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=2.15.0")
 	b, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(b), "golangci-lint@v2.15.0") {
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(b), "could not install the pinned golangci-lint v2.15.0") {
 		t.Errorf("an unpinned golangci-lint: err=%v, want exit 2 naming the pinned install:\n%s", err, b)
 	}
 	if _, err := os.Stat(argsFile); err == nil {
@@ -480,7 +487,8 @@ func TestGolangciChangedPlan(t *testing.T) {
 	}
 
 	// No golangci-lint on PATH at all (a runner whose setup did not install
-	// it): exit 2 with the pinned install command, before any lint.
+	// it): the script installs the pin; that install failing exits 2 naming
+	// the pin, before any lint.
 	goBin, _ := exec.LookPath("go")
 	bare := filepath.Dir(goBin) + ":/usr/bin:/bin"
 	hidden := goBin != ""
@@ -495,8 +503,8 @@ func TestGolangciChangedPlan(t *testing.T) {
 		cmd.Env = append(os.Environ(), "PATH="+bare, "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=2.14.0")
 		b, err := cmd.CombinedOutput()
 		if !errors.As(err, &exit) || exit.ExitCode() != 2 ||
-			!strings.Contains(string(b), "golangci-lint is not on PATH; install the pinned v2.14.0: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0") {
-			t.Errorf("no golangci-lint on PATH: err=%v, want exit 2 with the pinned install command:\n%s", err, b)
+			!strings.Contains(string(b), "could not install the pinned golangci-lint v2.14.0") {
+			t.Errorf("no golangci-lint on PATH: err=%v, want exit 2 naming the pinned install:\n%s", err, b)
 		}
 	}
 
@@ -528,7 +536,7 @@ func TestGolangciChangedPlan(t *testing.T) {
 // fails with the finding named; the same module without it passes.
 func TestGolangciChangedFailsOnAG101(t *testing.T) {
 	testkit.Slow(t, "runs the real golangci-lint (go list and type-checking) over a throwaway module",
-		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", ".golangci.yml"))
+		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh", ".golangci.yml"))
 	for _, tool := range []string{"bash", "git", "go", "jq", "golangci-lint"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -560,8 +568,9 @@ func TestGolangciChangedFailsOnAG101(t *testing.T) {
 	write(".golangci.yml", string(readRepo(t, ".golangci.yml")))
 	write("scripts/golangci-changed.sh", string(readRepo(t, "scripts/golangci-changed.sh")))
 	write("scripts/lint-scope.sh", string(readRepo(t, "scripts/lint-scope.sh")))
+	write("scripts/install-tools.sh", string(readRepo(t, "scripts/install-tools.sh")))
 	write("kept/kept.go", "// Package kept is a fixture.\npackage kept\n")
-	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh")
+	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
 	must("git", "init", "-q", "-b", "main")
 	must("git", "add", "-A")
 	must("git", "commit", "-qm", "base")
@@ -624,7 +633,7 @@ func pinnedGolangci(t *testing.T) string {
 // names it and fails, naming the line. Once the caller moves off it, it passes.
 func TestGolangciChangedFailsOnANewDeprecationsUse(t *testing.T) {
 	testkit.Slow(t, "runs the real golangci-lint (go list and type-checking) over a throwaway module",
-		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", ".golangci.yml"))
+		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh", ".golangci.yml"))
 	for _, tool := range []string{"bash", "git", "go", "jq", "golangci-lint"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -656,9 +665,10 @@ func TestGolangciChangedFailsOnANewDeprecationsUse(t *testing.T) {
 	write(".golangci.yml", string(readRepo(t, ".golangci.yml")))
 	write("scripts/golangci-changed.sh", string(readRepo(t, "scripts/golangci-changed.sh")))
 	write("scripts/lint-scope.sh", string(readRepo(t, "scripts/lint-scope.sh")))
+	write("scripts/install-tools.sh", string(readRepo(t, "scripts/install-tools.sh")))
 	write("dep/dep.go", fmt.Sprintf(dep, ""))
 	write("user/user.go", "// Package user is a fixture.\npackage user\n\nimport \"example.com/m/dep\"\n\n// Answer answers.\nfunc Answer() int { return dep.Old() }\n")
-	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh")
+	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
 	must("git", "init", "-q", "-b", "main")
 	must("git", "add", "-A")
 	must("git", "commit", "-qm", "base")

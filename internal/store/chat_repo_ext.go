@@ -71,14 +71,19 @@ func GetLiveChatIDForWorktree(ctx context.Context, db orm.Context, worktreeID st
 // bound chats only.
 func GetLiveBoundThreadRunForWorktree(ctx context.Context, db orm.Context, worktreeID string) (*core.BoundThreadRun, error) {
 	var rows []struct {
-		ThreadID   string `bun:"thread_id"`
-		WorkflowID string `bun:"workflow_id"`
-		State      int32  `bun:"state"`
-		StopReason int32  `bun:"stop_reason"`
+		ThreadID    string `bun:"thread_id"`
+		ThreadTitle string `bun:"thread_title"`
+		ChatID      string `bun:"chat_id"`
+		ChatTitle   string `bun:"chat_title"`
+		WorkflowID  string `bun:"workflow_id"`
+		State       int32  `bun:"state"`
+		StopReason  int32  `bun:"stop_reason"`
 	}
-	err := db.Bun().NewRaw(`SELECT t.id AS thread_id, w.id AS workflow_id, w.state, w.stop_reason
+	err := db.Bun().NewRaw(`SELECT t.id AS thread_id, COALESCE(t.title, '') AS thread_title, t.chat_id, COALESCE(c.title, '') AS chat_title,
+	w.id AS workflow_id, w.state, w.stop_reason
 FROM threads t
 JOIN workflows w ON w.id = t.workflow_id AND w.chat_id = t.chat_id AND w.thread = t.id
+LEFT JOIN chats c ON c.id = t.chat_id
 WHERE t.worktree_id = ?0 AND (w.state IN (?1, ?2) OR (w.state = ?3 AND w.stop_reason = ?4))
 ORDER BY t.created_at DESC, t.id
 LIMIT 1`, worktreeID, int32(core.WorkflowStatePending), int32(core.WorkflowStateActive),
@@ -91,9 +96,12 @@ LIMIT 1`, worktreeID, int32(core.WorkflowStatePending), int32(core.WorkflowState
 	}
 	r := rows[0]
 	return &core.BoundThreadRun{
-		ThreadID:   r.ThreadID,
-		WorkflowID: r.WorkflowID,
-		Status:     core.WorkflowStatus{State: core.WorkflowState(r.State), StopReason: core.WorkflowStopReason(r.StopReason)},
+		ThreadID:    r.ThreadID,
+		ThreadTitle: r.ThreadTitle,
+		ChatID:      r.ChatID,
+		ChatTitle:   r.ChatTitle,
+		WorkflowID:  r.WorkflowID,
+		Status:      core.WorkflowStatus{State: core.WorkflowState(r.State), StopReason: core.WorkflowStopReason(r.StopReason)},
 	}, nil
 }
 
@@ -235,15 +243,28 @@ WHERE id = ?3`, state, archivedWorktreeName, now, chatID, core.ChatStateArchived
 	})
 }
 
+// updateChatUnreadSQL sets the unread flag only where it differs, so a chat
+// that already has it is not written, and its row is not locked.
+const updateChatUnreadSQL = `
+UPDATE chats SET unread = $1, updated_at = NOW()
+WHERE id = $2 AND unread IS DISTINCT FROM $1`
+
 // UpdateChatUnread sets the chat's unread flag and stamps updated_at. A chat
-// that does not exist is left alone.
+// that does not exist, or already has the flag, is left alone.
+//
+// Leaving a chat that already has it alone is what keeps a turn's parallel
+// approvals and questions from queueing on the chats row: each marks the chat
+// unread inside its own transaction, and an UPDATE holds the row lock until
+// that transaction commits, after its update-counter writes. Under READ
+// COMMITTED a writer that finds the flag already committed matches no row and
+// takes no lock; one that waited on a writer setting it re-checks the
+// committed row and skips it too.
 func UpdateChatUnread(ctx context.Context, db orm.Context, chatID string, unread bool) error {
-	row := &Chat{ID: chatID}
+	value := 0
 	if unread {
-		row.Unread = 1
+		value = 1
 	}
-	err := UpdateChatMasked(ctx, db, row, []string{ChatFieldUnread}, crud.NoReadBack())
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Exec(ctx, updateChatUnreadSQL, value, chatID); err != nil {
 		return fmt.Errorf("failed to update chat unread: %w", err)
 	}
 	return nil

@@ -17,6 +17,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { transport as appTransport } from "@/lib/connect";
 import { useTransport } from "@/lib/transportScope";
+import { appDatabaseServiceKeys } from "@/hooks/controlplane/app-database-service-hooks_gen";
 import { useForgeDomains } from "@/hooks/forge-domain-queries";
 import { useCloudEnvStatus, useCloudEnvStatuses, useEnvironmentShape, useEnvironmentShapes, useSetWorkloadRunState } from "@/hooks/forge-queries";
 import { invalidateAllObservability } from "@/hooks/observability-queries";
@@ -42,6 +43,7 @@ import { OverviewHome, type HostedByEnv, type OverviewHrefs, type OverviewRollba
 import { WorkloadDetail, type HostedObservation, type WorkloadActions, type WorkloadDetailSearch, type WorkloadRollback } from "./WorkloadDetail";
 import type { StripEnv } from "./workloadModel";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
+import { AppDeletionBanner } from "../Overview/AppDeletion";
 import { rowForRef } from "../../Layout/sidebar/shellProject";
 import { ProjectChats } from "../../Projects/ProjectChats";
 import { NoAppLanding } from "../../Projects/NoAppLanding";
@@ -219,6 +221,8 @@ function ProjectOverviewPage() {
   return (
     <div className="space-y-4" data-testid="console-overview">
       <CloudNotice availability={roster.live.data?.availability} detail={roster.live.data?.detail} />
+      {/* A scheduled deletion stops every environment: the app's front page says so first. */}
+      <AppDeletionBanner project={forgeProject} secretsHref={(envName) => href({ kind: "secrets" }, { env: envName })} />
       <OverviewHome
         project={forgeProject}
         env={env}
@@ -282,7 +286,11 @@ export function WorkloadPage() {
     mutationFn: (environmentId) => restartWorkload(transport, environmentId, name),
     // The pods roll over the next minute: re-read the workload (its generated
     // ListWorkloads/GetWorkload reads included) so the Pods table follows.
-    onSuccess: () => void invalidateAllObservability(queryClient),
+    // The panel editor's databases refresh with them on their generated keys.
+    onSuccess: () => {
+      void invalidateAllObservability(queryClient);
+      void queryClient.invalidateQueries({ queryKey: appDatabaseServiceKeys.listDashboardDatabases.all });
+    },
   });
   const runState = useSetWorkloadRunState();
   const lock = useObsReadOnly();

@@ -71,6 +71,9 @@ type RunExecutorContext struct {
 
 	// project is the chat's project, for resolveRunCheckout.
 	project *db.Project
+	// chat is the chat as read for this step: its pin replaces the run's
+	// launch-time session selector (chatDaemonSelector).
+	chat *db.Chat
 }
 
 // RemoteRunExecutor routes shell commands through the daemon via ToolExecutor.
@@ -327,6 +330,7 @@ func resolveRunExecutorContext(ctx context.Context, repo RunExecutorContextStore
 		ProjectName: project.Name,
 		NoMachine:   chat.NoMachine,
 		project:     project,
+		chat:        chat,
 	}
 	if chat.OrgID != nil {
 		execCtx.OrgID = *chat.OrgID

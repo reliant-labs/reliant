@@ -283,11 +283,12 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	// node/workflow-level selector > durable chat pin > worktree owner
 	// (set by resolveRunExecutorContext) > default resolution. Override the
 	// resolved binding only when the input actually carries a selector, and
-	// by the rule ExecuteTools applies: the chat's pin (a session selector)
-	// naming another machine than a branch workspace's owner is stale and
-	// yields to the owner (toolDaemonSelector).
+	// by the rule ExecuteTools applies: the run's launch-time session
+	// selector yields to the chat's pin as it is now (chatDaemonSelector),
+	// and a pin naming another machine than a branch workspace's owner is
+	// stale and yields to the owner (toolDaemonSelector).
 	if input.DaemonSelector != nil {
-		execCtx.DaemonSelector = toolDaemonSelector(execCtx.WorktreeDaemonID, input.DaemonSelector)
+		execCtx.DaemonSelector = toolDaemonSelector(execCtx.WorktreeDaemonID, chatDaemonSelector(execCtx.chat, input.DaemonSelector))
 	}
 	credentials, err := daemonpolicy.ParseCredentials(input.Credentials)
 	if err != nil {
