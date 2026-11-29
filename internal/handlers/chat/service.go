@@ -282,6 +282,26 @@ var fixtureQuestionResolver func(Repository) QuestionResolver
 // fixtureChatReads fills the chat reads: nil in every binary.
 var fixtureStores func(Repository) (ChatLists, StepExecutions)
 
+// fixtureBodyReads fills message and content-block reads for tests only.
+// Production must supply both roles explicitly.
+var fixtureBodyReads func(Repository, MessageReads, ContentBlockReads) (MessageReads, ContentBlockReads)
+
+func (s *Service) messageReads() MessageReads {
+	if fixtureBodyReads != nil {
+		reads, _ := fixtureBodyReads(s.deps.Repo, s.deps.MessageReads, s.deps.ContentBlockReads)
+		return reads
+	}
+	return s.deps.MessageReads
+}
+
+func (s *Service) contentBlockReads() ContentBlockReads {
+	if fixtureBodyReads != nil {
+		_, reads := fixtureBodyReads(s.deps.Repo, s.deps.MessageReads, s.deps.ContentBlockReads)
+		return reads
+	}
+	return s.deps.ContentBlockReads
+}
+
 // isMockStores reports a role the harness filled with its generated mock.
 func isMockStores(v any) bool {
 	switch m := v.(type) {
@@ -371,6 +391,9 @@ func New(deps Deps) (*Service, error) {
 		if isMockReads(deps.ChatViews) {
 			deps.ChatViews = views
 		}
+	}
+	if fixtureBodyReads != nil {
+		deps.MessageReads, deps.ContentBlockReads = fixtureBodyReads(deps.Repo, deps.MessageReads, deps.ContentBlockReads)
 	}
 	if err := deps.validateDeps(); err != nil {
 		return nil, err

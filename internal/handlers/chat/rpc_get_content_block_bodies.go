@@ -66,7 +66,7 @@ func (s *Service) GetContentBlockBodies(
 	}
 
 	ids := uniqueNonEmpty(req.Msg.BlockIds)
-	blocks, err := s.deps.ContentBlockReads.ListContentBlocksByIDs(ctx, ids)
+	blocks, err := s.contentBlockReads().ListContentBlocksByIDs(ctx, ids)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read content blocks"))
 	}
