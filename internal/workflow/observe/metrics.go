@@ -31,6 +31,11 @@ const (
 	// bounds a process's observe series at MaxSeriesPerProcess plus one
 	// overflow series per name.
 	MaxMetricsPerProcess = 128
+	// MaxRunSeries bounds the distinct {workflow, outcome, child} sets the
+	// run counter (telemetry.MetricWorkflowRuns) records per process. A new
+	// set past it is recorded with workflow=telemetry.ObserveMetricOther,
+	// keeping its outcome, so the failed share of all runs stays exact.
+	MaxRunSeries = 256
 )
 
 // MetricBase is the platform's attributes on every observe metric: which
@@ -50,16 +55,20 @@ func (b MetricBase) attributes() []attribute.KeyValue {
 	}
 }
 
-// Recorder emits observe metrics on one meter, with the cardinality caps, and
-// the feature's own counters. Safe for concurrent use.
+// Recorder emits observe metrics on one meter, with the cardinality caps, the
+// feature's own counters, and the platform's count of runs by how they ended
+// (CountRun). Safe for concurrent use.
 type Recorder struct {
 	meter metric.Meter
 
 	errors   metric.Int64Counter
 	overflow metric.Int64Counter
 	dropped  metric.Int64Counter
+	runs     metric.Int64Counter
 
 	mu          sync.Mutex
+	runSeries   map[attribute.Distinct]struct{}
+	maxRuns     int
 	instruments map[string]*instrument
 	series      map[string]map[attribute.Distinct]struct{}
 	total       int
@@ -84,6 +93,8 @@ func NewRecorder(meter metric.Meter) *Recorder {
 		perMetric:   MaxSeriesPerMetric,
 		perProcess:  MaxSeriesPerProcess,
 		maxNames:    MaxMetricsPerProcess,
+		runSeries:   map[attribute.Distinct]struct{}{},
+		maxRuns:     MaxRunSeries,
 	}
 	var err error
 	// An instrument the SDK refuses still comes back usable (a no-op).
@@ -99,7 +110,56 @@ func NewRecorder(meter metric.Meter) *Recorder {
 		metric.WithUnit("{observation}"),
 		metric.WithDescription("Node observations that were not stored, by reason; their spans and metrics were still emitted."))
 	handle(err)
+	r.runs, err = meter.Int64Counter(telemetry.MetricWorkflowRuns,
+		metric.WithUnit("{run}"),
+		metric.WithDescription("Workflow runs that reached a terminal status, by workflow, outcome (completed, failed, cancelled) and whether another run started them."))
+	handle(err)
 	return r
+}
+
+// RunEnd is a run's terminal status as CountRun counts it.
+type RunEnd struct {
+	// Workflow is the run's workflow name (telemetry.WorkflowDisplayName).
+	Workflow string
+	// Outcome is a telemetry.WorkflowRun* value; any other is not counted.
+	Outcome string
+	// Child reports a run another run started.
+	Child bool
+}
+
+// CountRun counts one run at its terminal status (telemetry.MetricWorkflowRuns).
+// The caller counts each run once. A {workflow, outcome, child} set new past
+// MaxRunSeries is counted under workflow=telemetry.ObserveMetricOther, which
+// keeps the outcome, and the point is counted as overflow.
+func (r *Recorder) CountRun(ctx context.Context, end RunEnd) {
+	switch end.Outcome {
+	case telemetry.WorkflowRunCompleted, telemetry.WorkflowRunFailed, telemetry.WorkflowRunCancelled:
+	default:
+		return
+	}
+	set := runSet(end.Workflow, end)
+	key := set.Equivalent()
+	r.mu.Lock()
+	_, seen := r.runSeries[key]
+	admitted := seen || len(r.runSeries) < r.maxRuns
+	if admitted && !seen {
+		r.runSeries[key] = struct{}{}
+	}
+	r.mu.Unlock()
+	if !admitted {
+		// The fallback sets are 3 outcomes x 2: bounded without a cap.
+		set = runSet(telemetry.ObserveMetricOther, end)
+		r.overflow.Add(ctx, 1, metric.WithAttributes(attribute.String(telemetry.AttrObserveMetric, telemetry.MetricWorkflowRuns)))
+	}
+	r.runs.Add(ctx, 1, metric.WithAttributeSet(set))
+}
+
+func runSet(workflow string, end RunEnd) attribute.Set {
+	return attribute.NewSet(
+		attribute.String(telemetry.AttrWorkflowRunWorkflow, workflow),
+		attribute.String(telemetry.AttrWorkflowRunOutcome, end.Outcome),
+		attribute.Bool(telemetry.AttrWorkflowRunChild, end.Child),
+	)
 }
 
 // handle reports an instrument the SDK refused (it still came back usable, a
