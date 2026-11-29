@@ -29,7 +29,6 @@ import {
   dashboards,
   data,
   deploymentsGroup,
-  gtmArea,
   observabilityArea,
   overview,
   securityGroup,
@@ -66,7 +65,6 @@ export const demoNav: NavConfig = withoutPages(
     items: [
       demoHomeRow,
       overview,
-      gtmArea,
       dashboards,
       observabilityArea,
       analyticsGroup,
