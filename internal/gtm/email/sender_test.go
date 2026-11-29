@@ -332,7 +332,7 @@ func TestExecute_ServiceRefusesAMismatchedApprovalTheApproverMissed(t *testing.T
 	sender := &recordingEmail{}
 	f := newFixture(t, approvedEmail(), sender)
 	doctored := approvedEmail()
-	doctored.BodyMD = "Not what is stored.\n"
+	doctored.BodyMD = "Not what is stored."
 	items := &recordingItems{Service: f.svc, doctor: func(it *gtm.Item) { it.BodyMD = doctored.BodyMD }}
 	approver := email.NewApprover(items, email.NewConnectionAccounts(f.conns))
 

@@ -393,6 +393,12 @@ func checkMessage(msg gtm.EmailMessage) error {
 	if len(msg.Subject) > maxSubjectBytes {
 		return svcerr.InvalidArgument("the subject is too long")
 	}
+	// The executor trims both (gtm.NormalizeEmailText): a subject or body it
+	// would change would go out other than as approved, so it is refused,
+	// never sent trimmed.
+	if gtm.NormalizeEmailText(msg.Subject) != msg.Subject || gtm.NormalizeEmailText(msg.BodyMD) != msg.BodyMD {
+		return gtm.ErrEmailNotNormalized
+	}
 	if _, err := gmail.Build(gmail.Message{To: msg.To, Subject: msg.Subject, Text: msg.BodyMD}); err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument("Gmail would refuse this message: "+err.Error()), err)
 	}

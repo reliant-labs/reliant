@@ -160,7 +160,7 @@ var testRun = gtm.EmailRun{RunID: "run-1", NodeID: "node-1", ToolCallID: "call-1
 var testMessage = gtm.EmailMessage{
 	To:      []string{"ann@example.com", "bo@example.com"},
 	Subject: "Launch week",
-	BodyMD:  "Hi,\n\nWe **shipped** it.\n",
+	BodyMD:  "Hi,\n\nWe **shipped** it.",
 }
 
 func TestGmailSend_SendsAsTheRunsOwner(t *testing.T) {
