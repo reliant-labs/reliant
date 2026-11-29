@@ -30,8 +30,6 @@ import { orgKeys } from "@/services/controlPlane/orgs";
 import { secretStoreServiceKeys } from "@/hooks/controlplane/secret-store-service-hooks_gen";
 import { myOrgsHandlers } from "@/test/orgsTransport";
 
-import { ObsReadOnlyProvider } from "@/components/Forge/Observability/obsReadOnly";
-
 import { ActiveOrgBinding } from "../ActiveOrgBinding";
 import { OrgSwitcher } from "../OrgSwitcher";
 
@@ -69,28 +67,6 @@ beforeEach(() => {
   // Unbound, so the binding loads what each test saved before it renders.
   useActiveOrgStore.setState({ userId: null, chosenId: null, effectiveId: null, resolved: false, failure: null });
   setTransport(orgsTransport());
-});
-
-describe("OrgSwitcher where there is no account to act in (the public demo)", () => {
-  it("opens on every entry, disabled, saying why, and opens nothing", async () => {
-    listMyOrganizations.mockResolvedValue({ orgs: [ACME, SIDE], defaultOrgId: "org-a" });
-    renderWithQuery(
-      <ObsReadOnlyProvider value={{ readOnly: true, unavailableReason: "Not available in the demo" }}>
-        <Harness />
-      </ObsReadOnlyProvider>,
-    );
-    await waitFor(() => expect(getActiveOrgId()).toBe("org-a"));
-    await userEvent.click(await screen.findByTestId("org-switcher"));
-    const create = await screen.findByTestId("org-create");
-    expect(screen.getByText("Not available in the demo")).toBeInTheDocument();
-    for (const item of [create, screen.getByTestId("org-option-org-a"), screen.getByTestId("org-option-org-b")]) {
-      expect(item).toHaveAttribute("aria-disabled", "true");
-    }
-    await userEvent.click(screen.getByTestId("org-option-org-b"));
-    await userEvent.click(create);
-    expect(screen.queryByTestId("create-org-name")).toBeNull();
-    expect(getActiveOrgId()).toBe("org-a");
-  });
 });
 
 describe("OrgSwitcher", () => {

@@ -5,7 +5,7 @@ import Tooltip from '../forge-ui/tooltip';
 import { isDev } from '../../lib/constants';
 import { openExternalLink } from '../../lib/open-link';
 import { BrandMark } from '../icons/BrandMark';
-import { stuckLoadEscape } from './stuckLoadEscape';
+import { authPath } from '@/lib/paths';
 
 const STUCK_THRESHOLD_MS = 5000;
 
@@ -19,12 +19,18 @@ export function LoadingSpinner() {
     return () => clearTimeout(t);
   }, []);
 
-  // Escape hatch when initialization stalls (e.g. backend 401s on a stale token):
-  // sign out, in its own module to keep this component decoupled from auth.
+  // Escape hatch when initialization stalls (e.g. backend 401s on a stale token).
+  // Imports authStore lazily to keep this component decoupled from auth.
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
-    await stuckLoadEscape.run();
+    try {
+      const { useAuthStore } = await import('../../store/authStore');
+      await useAuthStore.getState().signOut();
+    } catch {
+      // ignore — we'll force-redirect below either way
+    }
+    window.location.href = authPath();
   };
 
   return (
@@ -108,7 +114,7 @@ export function LoadingSpinner() {
               disabled={signingOut}
               className="text-foreground underline underline-offset-4 hover:no-underline disabled:opacity-50"
             >
-              {signingOut ? stuckLoadEscape.busyLabel : stuckLoadEscape.label}
+              {signingOut ? 'Signing out…' : 'Sign out'}
             </button>
           </div>
         )}
