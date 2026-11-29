@@ -268,11 +268,13 @@ func celMathIntOverloads() []cel.EnvOption {
 
 // ProgramOptions are applied to every program built from a workflow
 // expression: the cost limit (MaxEvalCost) and a per-call charge for the
-// functions whose work scales with their input.
+// functions whose work scales with their input, including ext.Encoders' JSON
+// and YAML overloads (encoderCostTrackers).
 func ProgramOptions() []cel.ProgramOption {
 	return []cel.ProgramOption{
 		cel.CostLimit(MaxEvalCost),
 		cel.CostTracking(costEstimator{}),
+		cel.CostTrackerOptions(encoderCostTrackers()...),
 	}
 }
 
