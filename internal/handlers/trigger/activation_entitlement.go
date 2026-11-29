@@ -17,9 +17,10 @@ const activationEntitlementTimeout = 5 * time.Second
 
 // entitlementOrgs is the org set an activation's card judges entitlement in
 // (activationOrgs: the row's org, and the existing trigger's when it
-// differs), sorted and without duplicates or blanks. It is part of the
-// snapshot, and so of the approval hash: a change in the set invalidates an
-// earlier approval. An error resolving the set leaves it empty.
+// differs), sorted and without duplicates or blanks. When the closure reaches
+// a gated tool it is part of the snapshot, and so of the approval hash: a
+// change in the set invalidates an earlier approval. An error resolving the
+// set leaves it empty.
 func entitlementOrgs(orgsOf func() ([]string, error)) []string {
 	if orgsOf == nil {
 		return nil
@@ -40,18 +41,20 @@ func entitlementOrgs(orgsOf func() ([]string, error)) []string {
 
 // gatedToolHidden returns whether the approval card for user's activation
 // must treat a tool as nonexistent: it is feature-gated and the owner is not
-// entitled to its feature in EVERY org of orgs. The card only discloses; it
+// entitled to its feature in EVERY org of orgsOf. The card only discloses; it
 // is not the gate. Each turn of a run re-checks entitlement as the run's
 // owner in the run's org (call_llm's entitledFeatures), and execution
 // refuses a call the turn did not entitle as an unknown tool, so the card
 // can only under-show, never grant.
 //
-// A name that is not gated is answered from the gated map alone, so the gate
-// is asked only for a gated name the caller passes, each (feature, org) at
-// most once. It fails closed: no gate, no org, a refusal or an error in any
-// org hides the tool.
-func (s *Service) gatedToolHidden(ctx context.Context, user string, orgs []string) func(name string) bool {
+// A name that is not gated is answered from the gated map alone, so orgsOf
+// is called (once) and the gate asked only for a gated name the caller
+// passes, each (feature, org) at most once. It fails closed: no gate, no org,
+// a refusal or an error in any org hides the tool.
+func (s *Service) gatedToolHidden(ctx context.Context, user string, orgsOf func() []string) func(name string) bool {
 	answers := map[featuregate.Feature]bool{}
+	var orgs []string
+	resolved := false
 	return func(name string) bool {
 		f, gated := tools.FeatureGate(name)
 		if !gated {
@@ -59,6 +62,9 @@ func (s *Service) gatedToolHidden(ctx context.Context, user string, orgs []strin
 		}
 		if entitled, asked := answers[f]; asked {
 			return !entitled
+		}
+		if !resolved {
+			orgs, resolved = orgsOf(), true
 		}
 		entitled := false
 		if s.deps.Gate != nil && len(orgs) > 0 {

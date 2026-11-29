@@ -3,7 +3,10 @@ package trigger
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,9 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -34,6 +39,13 @@ func gatedCardSummary(t *testing.T, gate featuregate.Gate, toolsConfig string) s
 // gatedCardSnapshot is gatedCardSummary's snapshot for an activation whose
 // org set (activationOrgs) resolves to orgs, or fails with orgsErr.
 func gatedCardSnapshot(t *testing.T, gate featuregate.Gate, toolsConfig string, orgs []string, orgsErr error) *activationSnapshot {
+	t.Helper()
+	return gatedCardSnapshotWith(t, gate, toolsConfig, func() ([]string, error) { return orgs, orgsErr })
+}
+
+// gatedCardSnapshotWith is gatedCardSnapshot with the org set resolved by
+// orgsOf.
+func gatedCardSnapshotWith(t *testing.T, gate featuregate.Gate, toolsConfig string, orgsOf func() ([]string, error)) *activationSnapshot {
 	t.Helper()
 	repo := &MockRepository{}
 	repo.ListSettingsByKeyFunc = func(context.Context, string, string) ([]*db.Setting, error) { return nil, nil }
@@ -64,7 +76,7 @@ nodes:
 		OrgMoves:       &MockOrgMoveResumer{},
 		Gate:           gate,
 	}))
-	snap, err := svc.activationSnapshot(context.Background(), "owner", &pb.TriggerDefinition{Workflow: "project://gated-card"}, root, func() ([]string, error) { return orgs, orgsErr })
+	snap, err := svc.activationSnapshot(context.Background(), "owner", &pb.TriggerDefinition{Workflow: "project://gated-card"}, root, orgsOf)
 	require.NoError(t, err)
 	return snap
 }
@@ -180,13 +192,16 @@ func errIf(fail bool) error {
 	return nil
 }
 
-// The org set is in the snapshot, sorted, and so in the approval hash: an
-// approval given under one org set does not match a card for another, while
-// the order activationOrgs lists them in does not matter.
+// When the closure reaches a gated tool, the org set is in the snapshot,
+// sorted, and so in the approval hash: an approval given under one org set
+// does not match a card for another, while the order activationOrgs lists
+// them in does not matter.
 func TestActivationApprovalHashBindsTheOrgSet(t *testing.T) {
+	tools.GateToolForTest(t, tools.ToolWebSearch, featuregate.GTM)
+	const reachesGated = "        preloaded_tools: [tag:web]\n        loadable_tools: [view]\n"
 	hash := func(orgs []string) string {
 		t.Helper()
-		snap := gatedCardSnapshot(t, nil, "        preloaded_tools: [fetch]\n        loadable_tools: []\n", orgs, nil)
+		snap := gatedCardSnapshot(t, nil, reachesGated, orgs, nil)
 		raw, err := activationApprovalRaw("definition", "previous", snap)
 		require.NoError(t, err)
 		return activationApprovalHash(raw, "title")
@@ -197,7 +212,53 @@ func TestActivationApprovalHashBindsTheOrgSet(t *testing.T) {
 	assert.NotEqual(t, one, hash([]string{gatedCardOtherOrg}), "another org changes the hash")
 	assert.NotEqual(t, one, hash(nil), "losing the org changes the hash")
 	assert.Equal(t, pair, hash([]string{gatedCardOtherOrg, gatedCardOrg, gatedCardOrg, ""}), "sorted, deduplicated, blanks dropped")
-	assert.Equal(t, []string{gatedCardOrg, gatedCardOtherOrg}, gatedCardSnapshot(t, nil, "        preloaded_tools: [fetch]\n        loadable_tools: []\n", []string{gatedCardOtherOrg, gatedCardOrg}, nil).EntitlementOrgs, "recorded sorted")
+	assert.Equal(t, []string{gatedCardOrg, gatedCardOtherOrg}, gatedCardSnapshot(t, nil, reachesGated, []string{gatedCardOtherOrg, gatedCardOrg}, nil).EntitlementOrgs, "recorded sorted")
+}
+
+// mainActivationSnapshot is activationSnapshot as main has it, before
+// feature gating: the struct whose JSON every approval hash on main is
+// built from.
+type mainActivationSnapshot struct {
+	Workflows       map[string]string
+	Presets         map[string]*preset.Preset
+	EffectiveInputs map[string]any
+	ToolBindings    any
+	Connection      any
+	Summary         []string
+	Capabilities    automationpolicy.Capabilities
+}
+
+// A closure that reaches no gated tool records no org set, asks for none,
+// and hashes byte for byte as main's code does, so deploying gating
+// re-asks no pending approval for a card without a gated tool.
+func TestActivationApprovalHashUnchangedWithoutAGatedTool(t *testing.T) {
+	tools.GateToolForTest(t, tools.ToolWebSearch, featuregate.GTM)
+	asked := false
+	gate := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }}
+	snap := gatedCardSnapshotWith(t, gate, "        preloaded_tools: [fetch]\n        loadable_tools: [view]\n", func() ([]string, error) {
+		asked = true
+		return []string{gatedCardOrg, gatedCardOtherOrg}, nil
+	})
+	assert.False(t, asked, "the org set is never resolved")
+	assert.Zero(t, gate.CallCount("Allowed"), "the gate is never asked")
+	assert.Nil(t, snap.EntitlementOrgs)
+
+	raw, err := activationApprovalRaw("definition", "previous", snap)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "EntitlementOrgs")
+
+	onMain, err := json.Marshal(struct {
+		Definition string
+		Previous   string
+		Closure    *mainActivationSnapshot
+	}{"definition", "previous", &mainActivationSnapshot{
+		Workflows: snap.Workflows, Presets: snap.Presets, EffectiveInputs: snap.EffectiveInputs,
+		ToolBindings: snap.ToolBindings, Connection: snap.Connection, Summary: snap.Summary, Capabilities: snap.Capabilities,
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, string(onMain), string(raw), "the raw form main hashes")
+	golden := sha256.Sum256(append(onMain, []byte("title")...))
+	assert.Equal(t, fmt.Sprintf("%x", golden), activationApprovalHash(raw, "title"), "the hash main computes")
 }
 
 // The card only discloses; it is not the gate. Whatever it showed, a run's
