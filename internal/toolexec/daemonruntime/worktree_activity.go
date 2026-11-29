@@ -606,20 +606,28 @@ func gitCheckoutScope(worktree string) []string {
 	if !filepath.IsAbs(gitDir) {
 		gitDir = filepath.Join(worktree, gitDir)
 	}
-	common := gitDir
-	if data, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-		if c := strings.TrimSpace(string(data)); c != "" {
-			if !filepath.IsAbs(c) {
-				c = filepath.Join(gitDir, c)
-			}
-			common = c
-		}
-	} else {
+	gitDir, err = filepath.EvalSymlinks(gitDir)
+	if err != nil {
+		return nil
+	}
+	data, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
+	if err != nil {
 		// A .git file may name a linked worktree's admin directory;
 		// without commondir its shared metadata scope is unknown.
 		return nil
 	}
-	return []string{worktree, filepath.Clean(gitDir), filepath.Clean(common)}
+	common := strings.TrimSpace(string(data))
+	if common == "" {
+		return nil
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(gitDir, common)
+	}
+	common, err = filepath.EvalSymlinks(common)
+	if err != nil {
+		return nil
+	}
+	return []string{worktree, gitDir, common}
 }
 
 // beginRecoveryWorkIn admits work that runs in dir ("" = the daemon's own

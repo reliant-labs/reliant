@@ -230,6 +230,75 @@ func TestGitPublishMissingCommonDirStaysUnknownScope(t *testing.T) {
 	}
 }
 
+func TestGitPublishLinkedMetadataScope(t *testing.T) {
+	for _, metadata := range []string{"empty", "whitespace", "common alias", "admin alias"} {
+		t.Run(metadata, func(t *testing.T) {
+			root := t.TempDir()
+			linked := filepath.Join(root, "linked")
+			admin := filepath.Join(root, "admin")
+			common := filepath.Join(root, "common")
+			for _, dir := range []string{linked, admin, common} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			gitDir, entry, leased := admin, "", common
+			switch metadata {
+			case "whitespace":
+				entry = " \t\n"
+			case "common alias", "admin alias":
+				target := common
+				if metadata == "admin alias" {
+					target, leased = admin, admin
+				}
+				alias := filepath.Join(root, "alias")
+				if err := os.Symlink(target, alias); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				entry = "../alias\n"
+				if metadata == "admin alias" {
+					gitDir, entry = alias, "../common\n"
+				}
+			}
+			if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(admin, "commondir"), []byte(entry), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+				paths := recoveryCommandPaths(command, []byte(`{"worktree":"`+linked+`","branch":"b"}`))
+				if metadata == "empty" || metadata == "whitespace" {
+					if paths != nil {
+						t.Fatalf("%s with %s commondir scope = %v, want unknown", command, metadata, paths)
+					}
+				} else {
+					resolved, err := filepath.EvalSymlinks(leased)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(paths) == 0 || !admissionConflict(paths, []string{resolved}) {
+						t.Fatalf("%s scope %v must include resolved metadata %s", command, paths, resolved)
+					}
+				}
+				gate := newTestRecoveryGate()
+				lease, err := gate.acquire([]string{leased})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				release, err := gate.begin(paths)
+				if err == nil {
+					release()
+				}
+				if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+					t.Fatalf("%s with %s commondir during metadata lease = %v, want recovery refusal", command, metadata, err)
+				}
+			}
+		})
+	}
+}
+
 // These write beyond the one path they name (a linked worktree's shared git
 // dir) or delete a whole checkout, so they stay refused during any lease.
 func TestOtherGitCommandsStayUnknownScope(t *testing.T) {
