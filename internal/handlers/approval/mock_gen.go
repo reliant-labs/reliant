@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=c33364291e733b58e629097bd7b63a4a1043bbd5dd968f404ac7c6536f08c0e5
+// forge:hash=c253ee79fe1353a43d260afab1da66df14343957027ade1bc147c339e04f6fd3
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -31,6 +31,7 @@ import (
 type MockRepository struct {
 	contractkit.Recorder
 	RunTxFunc                 func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
+	GetApprovalFunc           func(context.Context, string) (*db.Approval, error)
 	CreateChatUpdateFunc      func(context.Context, string, pb.ChatUpdateType, string, string) error
 	UpdateApprovalStatusFunc  func(context.Context, string, int32, *string, *string, *string) error
 	ListMessagesFunc          func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
@@ -46,6 +47,15 @@ func (m *MockRepository) RunTx(p0 context.Context, policy orm.TxPolicy, f func(c
 		return m.RunTxFunc(p0, policy, f)
 	}
 	return contractkit.MockNotSet("MockRepository", "RunTx")
+}
+
+// GetApproval records the call and delegates to GetApprovalFunc when set.
+func (m *MockRepository) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
+	m.Recorder.Record("GetApproval", ctx, id)
+	if m.GetApprovalFunc != nil {
+		return m.GetApprovalFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "GetApproval")
 }
 
 // CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
@@ -119,6 +129,26 @@ func (m *MockRepository) RunTxCalls() []MockRepositoryRunTxCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Policy, _ = c.Args[1].(orm.TxPolicy)
 		r.F, _ = c.Args[2].(func(ctx context.Context) error)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetApprovalCall is one recorded call of MockRepository.GetApproval, one
+// field per parameter.
+type MockRepositoryGetApprovalCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApproval").
+func (m *MockRepository) GetApprovalCalls() []MockRepositoryGetApprovalCall {
+	var out []MockRepositoryGetApprovalCall
+	for _, c := range m.Recorder.Calls("GetApproval") {
+		var r MockRepositoryGetApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

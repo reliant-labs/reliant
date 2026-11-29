@@ -16,6 +16,10 @@ import (
 type Repository interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 
+	// GetApproval joins RunTx's transaction, so the pending check and status
+	// update are serialized together even when Approvals uses another pool.
+	GetApproval(ctx context.Context, id string) (*db.Approval, error)
+
 	CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error
 
 	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error

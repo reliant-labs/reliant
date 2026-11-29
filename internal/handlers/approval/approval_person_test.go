@@ -37,7 +37,8 @@ func personApprovals() *approval.MockApprovals {
 
 func personRepo() *approval.MockRepository {
 	return &approval.MockRepository{
-		RunTxFunc: func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) },
+		GetApprovalFunc: personApprovals().GetApprovalFunc,
+		RunTxFunc:       func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) },
 		UpdateApprovalStatusFunc: func(context.Context, string, int32, *string, *string, *string) error {
 			return nil
 		},

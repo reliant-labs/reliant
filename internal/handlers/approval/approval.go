@@ -228,7 +228,7 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
 		resolved, skipped = nil, nil
 		for _, id := range ids {
-			approval, err := s.deps.Approvals.GetApproval(txCtx, id)
+			approval, err := s.deps.Repo.GetApproval(txCtx, id)
 			if err != nil {
 				return err
 			}
