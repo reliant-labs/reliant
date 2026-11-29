@@ -213,7 +213,17 @@ export function invalidateObsScope(client: QueryClient, scope: ObsScope | null):
   const named = scope ? scopeOf(scope) : undefined;
   return Promise.all([
     client.invalidateQueries({ queryKey: obsKeys.all(scope) }),
-    named === undefined ? undefined : client.invalidateQueries({ queryKey: observabilityServiceKeys.all, predicate: (query) => keyScope(query.queryKey) === named }),
+    // History refresh starts at initialPageParam, never a retained cursor/window.
+    // Reset refetches active histories itself; leave other service reads on the
+    // usual invalidation path, including the separately polled live log head.
+    named === undefined ? undefined : client.resetQueries({
+      queryKey: observabilityServiceKeys.all,
+      predicate: (query) => keyScope(query.queryKey) === named && query.meta?.obsPagedHistory === true,
+    }),
+    named === undefined ? undefined : client.invalidateQueries({
+      queryKey: observabilityServiceKeys.all,
+      predicate: (query) => keyScope(query.queryKey) === named && query.meta?.obsPagedHistory !== true,
+    }),
   ]).then(() => undefined);
 }
 
@@ -404,6 +414,7 @@ export function useSearchLogs(scope: ObsScope | null, filters: LogFilters, live:
   const client = useQueryClient();
   const query = useInfiniteQuery({
     queryKey,
+    meta: { obsPagedHistory: !live },
     // Keep rows on screen while switching modes, but only for this exact
     // request. Placeholder data never becomes a cached page or cursor.
     placeholderData: () => {
@@ -514,6 +525,7 @@ export function useListTraces(scope: ObsScope | null, filters: TraceFilters) {
   const generation = usePageGeneration(baseKey, !!scope);
   return useInfiniteQuery({
     queryKey: [...baseKey, generation],
+    meta: { obsPagedHistory: true },
     queryFn: async (context): Promise<ListTracesResult & { window: TimeWindow }> => {
       const page = context.pageParam;
       // Pin BEFORE page one, including on servers that do not echo the effective

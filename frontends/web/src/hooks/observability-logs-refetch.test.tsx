@@ -14,7 +14,7 @@ vi.mock("@/services/controlPlane/observability/ObsQuotaContext", () => ({
   useObsQuota: () => ({ polls: { subscribe: () => () => {} } }),
 }));
 
-import { useListTraces, useSearchLogs } from "./observability-queries";
+import { invalidateObsScope, useListTraces, useSearchLogs } from "./observability-queries";
 import { effectiveWindowOf } from "@/services/controlPlane/observability/api";
 import { observabilityServiceKeys } from "./controlplane/observability-service-hooks_gen";
 
@@ -103,6 +103,53 @@ it.each(["logs", "traces"] as const)("paginates %s over the first wire interval 
     await act(async () => { await hook.result.current.fetchNextPage(); });
     expect(intervals).toEqual([intervals[0], intervals[0]]);
     expect(rpc.mock.calls[1][0].pageToken).toBe("cursor");
+  } finally {
+    hook.unmount();
+    client.clear();
+  }
+});
+
+it.each(["logs", "traces"] as const)("refreshes %s scope from page one with fresh bounds", async (kind) => {
+  const initialNow = 1_800_000_000_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(initialNow);
+  const rpc = kind === "logs" ? searchLogs : listTraces;
+  rpc.mockImplementation(async (request) => ({
+    logs: [], traces: [], redGroups: [],
+    nextPageToken: request.pageToken ? "" : `cursor-${Date.now()}`,
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const scope = { orgId: "org", envIds: [], filters: [] };
+  const usePages = kind === "logs"
+    ? () => useSearchLogs(scope, { range: "1h", query: "", services: [], severities: [] }, false)
+    : () => useListTraces(scope, { range: "1h", rootSpanName: "", services: [], errorsOnly: false, minDurationMs: 0 });
+  const hook = renderHook(() => ({ ...usePages() }), { wrapper });
+  try {
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    await act(async () => { await hook.result.current.fetchNextPage(); });
+    await waitFor(() => expect(hook.result.current.data?.pages).toHaveLength(2));
+    // Model a retained history whose first page was evicted: its first param
+    // is now a cursor with the old absolute interval, not initialPageParam.
+    const history = client.getQueryCache().findAll({ queryKey: observabilityServiceKeys.all })[0];
+    const data = hook.result.current.data!;
+    act(() => {
+      client.setQueryData(history.queryKey, { pages: data.pages.slice(1), pageParams: data.pageParams.slice(1) });
+    });
+    const refreshNow = initialNow + 60_000;
+    clock.mockReturnValue(refreshNow);
+    await act(async () => { await invalidateObsScope(client, scope); });
+    await waitFor(() => expect(hook.result.current.data?.pages).toHaveLength(1));
+    expect(rpc).toHaveBeenCalledTimes(3);
+    const first = rpc.mock.calls[2][0];
+    expect(first.pageToken).toBe("");
+    expect(effectiveWindowOf({ effectiveTimeRange: first.scope.timeRange })).toEqual({
+      startMs: refreshNow - 3_600_000, endMs: refreshNow,
+    });
+    clock.mockReturnValue(refreshNow + 30_000);
+    await act(async () => { await hook.result.current.fetchNextPage(); });
+    expect(rpc).toHaveBeenCalledTimes(4);
+    expect(rpc.mock.calls[3][0].pageToken).toBe(`cursor-${refreshNow}`);
+    expect(rpc.mock.calls[3][0].scope.timeRange).toEqual(first.scope.timeRange);
   } finally {
     hook.unmount();
     client.clear();
