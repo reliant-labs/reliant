@@ -1103,21 +1103,33 @@ const (
 	ReleaseFindingCode_RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS ReleaseFindingCode = 8
 	// A frontend's p95 page load grew by more than max_p95_ratio.
 	ReleaseFindingCode_RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD ReleaseFindingCode = 9
+	// A static frontend's site audit of the release is worse for search than
+	// the same env's audit of the previous release: an SEO score (site-wide or
+	// a route's) dropped by more than seo_max_score_drop, or a new
+	// error-severity SEO finding appeared. Warns unless fail_on lists
+	// seo_regressed.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_SEO_REGRESSED ReleaseFindingCode = 10
+	// Likewise for accessibility: the score dropped by more than
+	// a11y_max_score_drop, or a new critical axe violation appeared. Warns
+	// unless fail_on lists a11y_regressed.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_A11Y_REGRESSED ReleaseFindingCode = 11
 )
 
 // Enum value maps for ReleaseFindingCode.
 var (
 	ReleaseFindingCode_name = map[int32]string{
-		0: "RELEASE_FINDING_CODE_UNSPECIFIED",
-		1: "RELEASE_FINDING_CODE_ERROR_RATE",
-		2: "RELEASE_FINDING_CODE_LATENCY",
-		3: "RELEASE_FINDING_CODE_NEW_ISSUE",
-		4: "RELEASE_FINDING_CODE_REGRESSED_ISSUE",
-		5: "RELEASE_FINDING_CODE_ALERT_FIRING",
-		6: "RELEASE_FINDING_CODE_WORKLOAD_RESTARTS",
-		7: "RELEASE_FINDING_CODE_BROWSER_ERRORS",
-		8: "RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS",
-		9: "RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD",
+		0:  "RELEASE_FINDING_CODE_UNSPECIFIED",
+		1:  "RELEASE_FINDING_CODE_ERROR_RATE",
+		2:  "RELEASE_FINDING_CODE_LATENCY",
+		3:  "RELEASE_FINDING_CODE_NEW_ISSUE",
+		4:  "RELEASE_FINDING_CODE_REGRESSED_ISSUE",
+		5:  "RELEASE_FINDING_CODE_ALERT_FIRING",
+		6:  "RELEASE_FINDING_CODE_WORKLOAD_RESTARTS",
+		7:  "RELEASE_FINDING_CODE_BROWSER_ERRORS",
+		8:  "RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS",
+		9:  "RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD",
+		10: "RELEASE_FINDING_CODE_SEO_REGRESSED",
+		11: "RELEASE_FINDING_CODE_A11Y_REGRESSED",
 	}
 	ReleaseFindingCode_value = map[string]int32{
 		"RELEASE_FINDING_CODE_UNSPECIFIED":             0,
@@ -1130,6 +1142,8 @@ var (
 		"RELEASE_FINDING_CODE_BROWSER_ERRORS":          7,
 		"RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS": 8,
 		"RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD":       9,
+		"RELEASE_FINDING_CODE_SEO_REGRESSED":           10,
+		"RELEASE_FINDING_CODE_A11Y_REGRESSED":          11,
 	}
 )
 
@@ -1419,7 +1433,7 @@ type QueryScope struct {
 	// Only the platform organization (tenant zero) has such telemetry, so any
 	// other org is refused PermissionDenied, as is a credential bound to one
 	// environment. It takes no env_ids and no project_id (both narrow by
-	// environment): sending either is InvalidArgument.
+	// environment): sending either is InvalidArgument (project_ids too).
 	PlatformScope bool `protobuf:"varint,8,opt,name=platform_scope,json=platformScope,proto3" json:"platform_scope,omitempty"`
 	// Narrow to these dev instances: reliant.instance.id, which the OTLP gateway
 	// stamps from a dev token's `sid` (dropping any a client sent). ANDed with
@@ -1433,6 +1447,25 @@ type QueryScope struct {
 	// nothing, never the whole scope. ANDed with instance_ids. Empty = not
 	// narrowed.
 	InstanceUsers []string `protobuf:"bytes,10,rep,name=instance_users,json=instanceUsers,proto3" json:"instance_users,omitempty"`
+	// Several forge projects at once: the union of their environments is in
+	// scope, as project_id's one project's would be. It is project_id's plural,
+	// so a scope names one or the other (InvalidArgument for both); empty =
+	// not narrowed by it, which is today's behaviour. Entries are non-empty: the
+	// project-less environments are named by project_id = "" alone. env_ids
+	// ANDs with it as with project_id: each must be a live environment of one
+	// of these projects. A project the org does not have adds no environment,
+	// and a set of only such projects reads nothing, never everything, so the
+	// answer does not say which projects exist. Projects authorize nothing:
+	// the caller is admitted to org_id, and a credential bound to one
+	// environment is still held to it.
+	//
+	// Like project_id, the set expands to every live environment of its
+	// projects, and a telemetry read compiles at most 500 environments: a set
+	// with more is InvalidArgument, as one project with more is. Name env_ids
+	// to read a subset.
+	//
+	// platform_scope takes no project_ids either.
+	ProjectIds    []string `protobuf:"bytes,11,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1526,6 +1559,13 @@ func (x *QueryScope) GetInstanceIds() []string {
 func (x *QueryScope) GetInstanceUsers() []string {
 	if x != nil {
 		return x.InstanceUsers
+	}
+	return nil
+}
+
+func (x *QueryScope) GetProjectIds() []string {
+	if x != nil {
+		return x.ProjectIds
 	}
 	return nil
 }
@@ -3862,7 +3902,9 @@ type GetTraceResponse struct {
 	TraceId string                 `protobuf:"bytes,1,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	// Ordered by start time.
 	Spans []*Span `protobuf:"bytes,2,rep,name=spans,proto3" json:"spans,omitempty"`
-	// True when the trace has more spans than the per-trace cap (10000).
+	// True when spans of the trace are missing from this reply: the trace has
+	// more spans than the per-trace cap (10000, span_limit_reached), or spans
+	// were left out to keep the reply under the size budget (spans_omitted).
 	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	// Stored spans in other traces that link to this trace. These are causal
 	// references, NOT parent-child edges. Restricted to the same authorized org,
@@ -3875,8 +3917,18 @@ type GetTraceResponse struct {
 	// instance_users, echoed exactly. Unset when the request named none, or
 	// when this read could not apply it (controlplane.v1.InstanceScope).
 	InstanceScope *v1.InstanceScope `protobuf:"bytes,6,opt,name=instance_scope,json=instanceScope,proto3" json:"instance_scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Spans the server read but left out of this reply so that it stays under
+	// the reply size budget (about 6 MiB of JSON, below the 8 MiB a forge
+	// client reads). The spans kept are, in order: the root spans, error spans,
+	// the slowest spans, then the rest by start time; a kept span brings its
+	// ancestors with it, so the waterfall stays connected. When
+	// span_limit_reached is also set, the trace has more spans still.
+	SpansOmitted int32 `protobuf:"varint,7,opt,name=spans_omitted,json=spansOmitted,proto3" json:"spans_omitted,omitempty"`
+	// True when the trace has more spans than the per-trace cap (10000); the
+	// spans past the cap were never read, so spans_omitted does not count them.
+	SpanLimitReached bool `protobuf:"varint,8,opt,name=span_limit_reached,json=spanLimitReached,proto3" json:"span_limit_reached,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetTraceResponse) Reset() {
@@ -3949,6 +4001,20 @@ func (x *GetTraceResponse) GetInstanceScope() *v1.InstanceScope {
 		return x.InstanceScope
 	}
 	return nil
+}
+
+func (x *GetTraceResponse) GetSpansOmitted() int32 {
+	if x != nil {
+		return x.SpansOmitted
+	}
+	return 0
+}
+
+func (x *GetTraceResponse) GetSpanLimitReached() bool {
+	if x != nil {
+		return x.SpanLimitReached
+	}
+	return false
 }
 
 type RelatedTrace struct {
@@ -12044,7 +12110,7 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\tTimeRange\x120\n" +
 	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
 	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12;\n" +
-	"\brelative\x18\x03 \x01(\v2\x1f.controlplane.v1.RelativeWindowR\brelative\"\x81\x03\n" +
+	"\brelative\x18\x03 \x01(\v2\x1f.controlplane.v1.RelativeWindowR\brelative\"\xa2\x03\n" +
 	"\n" +
 	"QueryScope\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1a\n" +
@@ -12058,7 +12124,9 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x0eplatform_scope\x18\b \x01(\bR\rplatformScope\x12!\n" +
 	"\finstance_ids\x18\t \x03(\tR\vinstanceIds\x12%\n" +
 	"\x0einstance_users\x18\n" +
-	" \x03(\tR\rinstanceUsersB\r\n" +
+	" \x03(\tR\rinstanceUsers\x12\x1f\n" +
+	"\vproject_ids\x18\v \x03(\tR\n" +
+	"projectIdsB\r\n" +
 	"\v_project_idJ\x04\b\x02\x10\x03R\x06env_id\"\xb0\x02\n" +
 	"\x16GetServiceGraphRequest\x121\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1b.controlplane.v1.QueryScopeR\x05scope\x12\x17\n" +
@@ -12315,14 +12383,16 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x06p99_ms\x18\a \x01(\x01R\x05p99Ms\"_\n" +
 	"\x0fGetTraceRequest\x121\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1b.controlplane.v1.QueryScopeR\x05scope\x12\x19\n" +
-	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\xbf\x02\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\x92\x03\n" +
 	"\x10GetTraceResponse\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12+\n" +
 	"\x05spans\x18\x02 \x03(\v2\x15.controlplane.v1.SpanR\x05spans\x12\x1c\n" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12D\n" +
 	"\x0erelated_traces\x18\x04 \x03(\v2\x1d.controlplane.v1.RelatedTraceR\rrelatedTraces\x128\n" +
 	"\x18related_traces_truncated\x18\x05 \x01(\bR\x16relatedTracesTruncated\x12E\n" +
-	"\x0einstance_scope\x18\x06 \x01(\v2\x1e.controlplane.v1.InstanceScopeR\rinstanceScope\"h\n" +
+	"\x0einstance_scope\x18\x06 \x01(\v2\x1e.controlplane.v1.InstanceScopeR\rinstanceScope\x12#\n" +
+	"\rspans_omitted\x18\a \x01(\x05R\fspansOmitted\x12,\n" +
+	"\x12span_limit_reached\x18\b \x01(\bR\x10spanLimitReached\"h\n" +
 	"\fRelatedTrace\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12$\n" +
@@ -13187,7 +13257,7 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x1bRELEASE_VERDICT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14RELEASE_VERDICT_PASS\x10\x01\x12\x18\n" +
 	"\x14RELEASE_VERDICT_FAIL\x10\x02\x12 \n" +
-	"\x1cRELEASE_VERDICT_INCONCLUSIVE\x10\x03*\xa9\x03\n" +
+	"\x1cRELEASE_VERDICT_INCONCLUSIVE\x10\x03*\xfa\x03\n" +
 	"\x12ReleaseFindingCode\x12$\n" +
 	" RELEASE_FINDING_CODE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fRELEASE_FINDING_CODE_ERROR_RATE\x10\x01\x12 \n" +
@@ -13198,7 +13268,10 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"&RELEASE_FINDING_CODE_WORKLOAD_RESTARTS\x10\x06\x12'\n" +
 	"#RELEASE_FINDING_CODE_BROWSER_ERRORS\x10\a\x120\n" +
 	",RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS\x10\b\x12*\n" +
-	"&RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD\x10\t*\xbf\x01\n" +
+	"&RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD\x10\t\x12&\n" +
+	"\"RELEASE_FINDING_CODE_SEO_REGRESSED\x10\n" +
+	"\x12'\n" +
+	"#RELEASE_FINDING_CODE_A11Y_REGRESSED\x10\v*\xbf\x01\n" +
 	"\x13FrontendReplayState\x12%\n" +
 	"!FRONTEND_REPLAY_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18FRONTEND_REPLAY_STATE_ON\x10\x01\x12\x1d\n" +

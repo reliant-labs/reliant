@@ -190,6 +190,36 @@ service ClaimableService {
       activity: {none: "a read of the claim preview for the signed-in caller; the claimable_deploys row is the record"}
     };
   }
+
+  // IssueClaimableCanaryPass mints a short-lived pass that exempts control-plane's
+  // own daily forge canary from the per-network and per-device claimable rate
+  // limits (docs/design/claimable-deploys.md §5). The canary sends it as the
+  // X-Forge-Claimable-Canary header on StartClaimableDeploy; everything else
+  // about the start (the proof of work, the content scan, the global breaker,
+  // expiry) is unchanged, and its deploys are marked canary and left out of the
+  // funnel metrics.
+  //
+  // Only a member (any role) of Reliant's own organization
+  // (observability.tenant_zero_org_id) may mint: PermissionDenied otherwise,
+  // FailedPrecondition when that org is not configured. The pass is stateless
+  // and expires 5 hours after it is issued.
+  rpc IssueClaimableCanaryPass(IssueClaimableCanaryPassRequest) returns (IssueClaimableCanaryPassResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "issues a stateless, short-lived pass and changes nothing; each issue is logged with the caller's user id"}
+    };
+  }
+}
+
+message IssueClaimableCanaryPassRequest {}
+
+message IssueClaimableCanaryPassResponse {
+  // The pass, for the X-Forge-Claimable-Canary header of StartClaimableDeploy.
+  // Opaque to the client.
+  string pass = 1;
+  // When the pass stops being honoured. A start after it is admitted, or
+  // throttled, under the ordinary limits.
+  google.protobuf.Timestamp expires_at = 2;
 }
 
 message StartClaimableDeployRequest {
