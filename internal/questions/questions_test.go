@@ -20,6 +20,8 @@ type fakeStore struct {
 	insertErr  error
 	resolveErr error
 	getErr     error
+	notPending bool
+	answeredBy string
 }
 
 func (f *fakeStore) InsertQuestion(_ context.Context, q *db.Question) error {
@@ -40,6 +42,29 @@ func (f *fakeStore) ResolveQuestion(_ context.Context, id string, _ *string, _ t
 	}
 	f.resolved = append(f.resolved, id)
 	return nil
+}
+
+func (f *fakeStore) AnswerPendingQuestion(_ context.Context, id string, _ *string, answeredBy string, _ time.Time) (bool, error) {
+	if f.resolveErr != nil {
+		return false, f.resolveErr
+	}
+	if f.notPending {
+		return false, nil
+	}
+	f.resolved = append(f.resolved, id)
+	f.answeredBy = answeredBy
+	return true, nil
+}
+
+func (f *fakeStore) WithdrawPendingAsyncQuestion(_ context.Context, id string, _ string) (bool, error) {
+	if f.resolveErr != nil {
+		return false, f.resolveErr
+	}
+	if f.notPending {
+		return false, nil
+	}
+	f.resolved = append(f.resolved, id)
+	return true, nil
 }
 
 type fakeUpdates struct {
@@ -138,4 +163,35 @@ func TestResolveQuestion_PutsTheResolvedQuestionOnTheFeed(t *testing.T) {
 	require.Equal(t, []core.QuestionUpdate{{QuestionID: "q1", ChatID: "chat-1", ThreadID: "th", Status: "resolved", Async: true, ToolCallID: call}}, feed.updates)
 
 	require.NoError(t, New(st, &fakeActivity{}, &fakeUpdates{err: errors.New("feed down")}).ResolveQuestion(context.Background(), "q1", nil))
+}
+
+// An answer to a pending question is recorded with who gave it and goes on
+// the chat's feed; one to a question no longer pending changes nothing and
+// announces nothing.
+func TestAnswerQuestion_RecordsOnlyAPendingQuestion(t *testing.T) {
+	st := &fakeStore{byID: map[string]*db.Question{"q1": {ID: "q1", ChatID: "chat-1"}}}
+	up := &fakeUpdates{}
+	ok, err := New(st, &fakeActivity{}, up).AnswerQuestion(context.Background(), "q1", nil, "user-1")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "user-1", st.answeredBy)
+	require.Len(t, up.updates, 1)
+	assert.Equal(t, "resolved", up.updates[0].Status)
+
+	st, up = &fakeStore{notPending: true}, &fakeUpdates{}
+	ok, err = New(st, &fakeActivity{}, up).AnswerQuestion(context.Background(), "q1", nil, "user-1")
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Empty(t, up.updates)
+}
+
+// A withdrawn question goes on the feed with its reason.
+func TestWithdrawQuestion_AnnouncesTheReason(t *testing.T) {
+	st := &fakeStore{byID: map[string]*db.Question{"q1": {ID: "q1", ChatID: "chat-1", Async: true}}}
+	up := &fakeUpdates{}
+	ok, err := New(st, &fakeActivity{}, up).WithdrawQuestion(context.Background(), "q1", "moot")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	require.Len(t, up.updates, 1)
+	assert.Equal(t, "moot", up.updates[0].WithdrawnReason)
 }

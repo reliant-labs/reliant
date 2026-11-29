@@ -46,10 +46,12 @@ type MessageWriter interface {
 	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
 }
 
-// Resolver resolves a question and announces the chat's activity.
+// Resolver resolves a question and announces the chat's activity; AnswerQuestion
+// also records who answered, and only a question still pending.
 // *questions.Service satisfies it.
 type Resolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
+	AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the

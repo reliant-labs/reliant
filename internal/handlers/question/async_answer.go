@@ -306,3 +306,34 @@ func formatAsyncTaskAnswer(asked []askuser.Question, answers []askuser.Answer) s
 	}
 	return strings.Join(parts, "\n\n")
 }
+
+// recordAsyncAnswer records answeredBy's answer on an async ask_question
+// node's question (record_answer_only) and nothing else: no thread is
+// messaged and no run woken, because the node reads the answer by key on a
+// later run of its workflow. An answer that lost a race with another answer,
+// or with the workflow withdrawing the question, is refused.
+func (s *Service) recordAsyncAnswer(
+	ctx context.Context,
+	chat *db.Chat,
+	question *db.Question,
+	answeredBy string,
+	responseData string,
+) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
+	var stored *string
+	if responseData != "" {
+		stored = &responseData
+	}
+	answered, err := s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
+	}
+	if !answered {
+		return nil, svcerr.FailedPrecondition("question already resolved")
+	}
+
+	// Answered, it leaves the user's inbox; no chat activity change says so.
+	if err := s.deps.Refetch.EmitUserRefetch(ctx, chat.UserID, core.RefetchInbox, core.RefetchOpts{ChatID: &chat.ID}); err != nil {
+		logging.WarnContext(ctx, "[Question] Failed to announce an answered question to the inbox", "error", err)
+	}
+	return connect.NewResponse(&reliantv1.ResolveQuestionResponse{Success: true}), nil
+}

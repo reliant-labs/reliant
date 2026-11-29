@@ -487,6 +487,21 @@ type QuestionCreateStore interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 }
 
+// AsyncQuestionWriter creates and withdraws questions and announces them on
+// their chat. *questions.Service satisfies it.
+type AsyncQuestionWriter interface {
+	CreateQuestion(ctx context.Context, question *db.Question) error
+	WithdrawQuestion(ctx context.Context, id, reason string) (bool, error)
+}
+
+// AsyncQuestionReader finds a question by its owner's key, by the step that
+// asked it, or by id. store.QuestionExtStore satisfies it.
+type AsyncQuestionReader interface {
+	GetQuestionByOwnerKey(ctx context.Context, ownerID string, key string) (*db.Question, error)
+	ListQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error)
+	GetQuestion(ctx context.Context, id string) (*db.Question, error)
+}
+
 // QuestionResolveStore is what QuestionResolveActivity reads and writes.
 type QuestionResolveStore interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
