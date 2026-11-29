@@ -367,11 +367,11 @@ func TestGmailSend_ReturnsByTheDeadline(t *testing.T) {
 
 func TestNewGmail_RequiresARunnerCredentialsAndRuns(t *testing.T) {
 	runner := httpaction.NewRunner(netguard.New())
-	_, err := email.NewGmail(email.Deps{Runner: runner, Runs: ownRuns()})
+	_, err := email.NewGmail(email.Deps{Runner: runner, Credentials: nil, Runs: ownRuns()})
 	require.Error(t, err, "no credential source: no Gmail")
-	_, err = email.NewGmail(email.Deps{Credentials: &fakeSource{}, Runs: ownRuns()})
+	_, err = email.NewGmail(email.Deps{Runner: nil, Credentials: &fakeSource{}, Runs: ownRuns()})
 	require.Error(t, err, "no runner: no Gmail")
-	_, err = email.NewGmail(email.Deps{Runner: runner, Credentials: &fakeSource{}})
+	_, err = email.NewGmail(email.Deps{Runner: runner, Credentials: &fakeSource{}, Runs: nil})
 	require.Error(t, err, "no run records: no Gmail")
 
 	var zero *email.Gmail

@@ -125,6 +125,7 @@ type Deps struct {
 	// the run is the acting user's, in the acting org.
 	Runs RunRecords
 	// Catalog resolves SendAction; nil is the builtin catalog.
+	// forge:optional-dep
 	Catalog ActionCatalog
 }
 
