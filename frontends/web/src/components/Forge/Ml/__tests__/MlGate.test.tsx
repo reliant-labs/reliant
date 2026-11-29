@@ -19,6 +19,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { mlKeys } from "@/hooks/ml-queries";
 import { MlApiProvider, type MlApi } from "@/services/controlPlane/ml/MlApiContext";
@@ -92,6 +93,34 @@ describe("the ML gate", () => {
     expect(screen.getByTestId("ml-access-demo")).toHaveAttribute("href", "https://demo.reliantlabs.io/forge/ml/machines");
     expect(mlApi.getMyOrgEntitlements).toHaveBeenCalledWith("org-1", expect.anything());
     expect(tracked).toEqual([{ name: "ml_access_page_viewed", props: { org_id: "org-1", view: "runs", source: "entitlement", requested: false } }]);
+  });
+
+  it.each(["machines", "stack", "recommendations", "runs", "models", "inference"] as const)("offers a direct email request on %s before the entitlement RPCs are deployed", async (view) => {
+    const mlApi = api({
+      getMyOrgEntitlements: vi.fn(async () => { throw new ConnectError("unknown method", Code.Unimplemented); }),
+      getMachines: vi.fn(),
+      getStack: vi.fn(),
+      listFindings: vi.fn(),
+      listRuns: vi.fn(),
+      listModels: vi.fn(),
+      listInferenceServices: vi.fn(),
+    });
+    renderGate(mlApi, view);
+    const request = await screen.findByRole("link", { name: "Request access" });
+    expect(request.getAttribute("href")).toMatch(/^mailto:support@reliantlabs\.io\?subject=ML%20early%20access&body=.*org-1/);
+    fireEvent.click(request);
+    expect(mlApi.requestOrgEntitlement).not.toHaveBeenCalled();
+    for (const read of [mlApi.getMachines, mlApi.getStack, mlApi.listFindings, mlApi.listRuns, mlApi.listModels, mlApi.listInferenceServices]) {
+      expect(read).not.toHaveBeenCalled();
+    }
+    expect(screen.queryByTestId("ml-gate-error")).toBeNull();
+    expect(screen.queryByTestId("ml-access-requested")).toBeNull();
+  });
+
+  it.each([Code.PermissionDenied, Code.Unauthenticated, Code.Unavailable])("does not treat entitlement error %s as an undeployed RPC", async (code) => {
+    renderGate(api({ getMyOrgEntitlements: vi.fn(async () => { throw new ConnectError("failed", code); }) }));
+    expect(await screen.findByTestId("ml-gate-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("ml-access-page")).toBeNull();
   });
 
   it("requests access, and says when", async () => {

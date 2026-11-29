@@ -17,7 +17,8 @@
  * ML reads disagree shows the access page instead of re-reading in a loop.
  *
  * A control plane that has no GetMyOrgEntitlements yet (Unimplemented) has
- * no ML either: the access page, whose request then falls back to email.
+ * no ML either: the access page offers a direct email request, without
+ * invoking the missing RequestOrgEntitlement RPC.
  *
  * In the demo shell the fixture pack answers every call, `ml` enabled
  * included, so the six pages render with no branch on the shell here.
@@ -117,8 +118,9 @@ export function MlGatedView({ view, app, onApp }: MlGatedViewProps) {
       </StateFrame>
     );
   }
-  // Unimplemented: a control plane with no entitlements has no ML either.
-  const unreadable = entitlement.error && mlErrorKind(entitlement.error) !== "no-data" ? entitlement.error : null;
+  // Unimplemented: keep access requests usable across control-plane deploys.
+  const requestViaEmail = !!entitlement.error && mlErrorKind(entitlement.error) === "no-data";
+  const unreadable = entitlement.error && !requestViaEmail ? entitlement.error : null;
   if (unreadable) {
     return (
       <StateFrame
@@ -136,9 +138,9 @@ export function MlGatedView({ view, app, onApp }: MlGatedViewProps) {
       </StateFrame>
     );
   }
-  if (refused || !ml?.enabled) {
+  if (requestViaEmail || refused || !ml?.enabled) {
     // Keyed by org: a request made for one org never shows, or disables the button, for another.
-    return <MlAccessPage key={orgId} orgId={orgId} entitlement={ml} view={view} source={refused ? "refused" : "entitlement"} onAlreadyEnabled={onAlreadyEnabled} />;
+    return <MlAccessPage key={orgId} orgId={orgId} entitlement={requestViaEmail ? null : ml} requestViaEmail={requestViaEmail} view={view} source={refused ? "refused" : "entitlement"} onAlreadyEnabled={onAlreadyEnabled} />;
   }
   return (
     <MlGateContext.Provider value={gate}>
