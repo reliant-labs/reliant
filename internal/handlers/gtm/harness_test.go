@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // testOrg is the org every scaffold row names: tenant zero, the allowlisted
@@ -24,7 +25,7 @@ const testOrg = "55949942-3ee9-4cfc-bb7c-817bdba75186"
 func mocked(t *testing.T) (*gtm.Service, *gtmsvc.MockService) {
 	t.Helper()
 	m := &gtmsvc.MockService{}
-	return gtm.NewTestGtm(t, gtm.WithGtmDeps(gtm.Deps{Service: m})), m
+	return gtm.NewTestGtm(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: m})), m
 }
 
 // sessionCtx is userID signed in to the app: a person-class credential.

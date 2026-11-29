@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm/library"
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The viewer matrix for GtmService: the real handler over the real domain
@@ -53,7 +54,7 @@ func matrixService(t *testing.T) (*gtm.Service, gtmsvc.Service) {
 	gate := featuregate.NewStatic(&configv1.GtmConfig{AllowedOrgIds: []string{orgA, orgB}}, membership)
 	env := storetest.New(t)
 	domain := gtmsvc.New(gtmsvc.Deps{Store: gtmsvc.NewStore(env.ORM), Gate: gate})
-	return gtm.NewTestGtm(t, gtm.WithGtmDeps(gtm.Deps{Service: domain})), domain
+	return gtm.NewTestGtm(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain})), domain
 }
 
 // rpcCall is one rpc called with a request valid by its rules, naming org
@@ -551,14 +552,14 @@ func TestGtmViewerMatrix(t *testing.T) {
 	})
 
 	t.Run("over a Connect client: the refusal, and the conflict detail on the wire", func(t *testing.T) {
-		_, carol := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Service: domain}), gtm.WithPrincipal(testkit.WithUserID("carol")))
+		_, carol := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain}), gtm.WithPrincipal(testkit.WithUserID("carol")))
 		_, err := carol.ListIdeas(context.Background(), connect.NewRequest(&pb.ListIdeasRequest{OrgId: orgC}))
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 		resp, err := carol.GetGtmAccess(context.Background(), connect.NewRequest(&pb.GetGtmAccessRequest{OrgId: orgC}))
 		require.NoError(t, err)
 		assert.False(t, resp.Msg.GetEnabled())
 
-		_, aliceClient := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Service: domain}), gtm.WithPrincipal(testkit.WithUserID("alice")))
+		_, aliceClient := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain}), gtm.WithPrincipal(testkit.WithUserID("alice")))
 		_, err = aliceClient.UpdateIdea(context.Background(), connect.NewRequest(&pb.UpdateIdeaRequest{
 			OrgId: orgA, Id: idea.Msg.GetIdea().GetId(), ExpectedRevision: 1, Title: proto.String("stale"),
 		}))
