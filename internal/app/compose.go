@@ -1583,6 +1583,7 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 // newQuestion constructs the question handler (internal/handlers/question).
 func (g *Graph) newQuestion() (*question.Service, error) {
 	return question.New(question.Deps{
+		Writer:    g.Messagewrite(),
 		Refetch:   g.chatUpdates(),
 		Logger:    g.Log,
 		Config:    g.Cfg,
