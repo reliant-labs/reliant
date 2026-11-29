@@ -486,6 +486,13 @@ func beginRecoveryCommand(name string, payload []byte) (func(), error) {
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
 		return func() {}, nil
 	}
+	return recoveryAdmissions.begin(recoveryCommandPaths(name, payload))
+}
+
+// recoveryCommandPaths is the path scope a daemon command is admitted under:
+// nil means unknown, which conflicts with every lease. A payload that does not
+// parse, or names no path, stays unknown (fail closed).
+func recoveryCommandPaths(name string, payload []byte) []string {
 	var paths []string
 	if name == WorktreeReclaimDecideCommand || name == WorktreeReclaimApproveCommand {
 		// It writes only the reclaim's own state (approvals.json), never a
@@ -511,7 +518,22 @@ func beginRecoveryCommand(name string, payload []byte) (func(), error) {
 			}
 		}
 	}
-	return recoveryAdmissions.begin(paths)
+	switch name {
+	case "repo.discover", "git.clone":
+		// repo.discover reads under its path only. git.clone writes only its
+		// destination and a hidden staging sibling that is renamed into
+		// place (cloneAtomically); an empty path (git.clone defaults it) or
+		// an unparsable payload stays unknown, which is refused during any
+		// lease. Without this scope a reclaim sweep refused every connect-time
+		// discover and restore clone on the machine, whatever path it named.
+		var req struct {
+			Path string `json:"path"`
+		}
+		if json.Unmarshal(payload, &req) == nil && req.Path != "" {
+			paths = []string{req.Path}
+		}
+	}
+	return paths
 }
 
 // beginRecoveryWorkIn admits work that runs in dir ("" = the daemon's own
