@@ -1007,7 +1007,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
 			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), repo, d.Integrations.GitHubAppSlug)),
+			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
 		WithDeliveryInbox(ws).
 		WithConnectionSecrets(d.Connections.Tokens).
@@ -1142,17 +1142,23 @@ var (
 )
 
 // worktreeSweepStore is what the sweep's auto-archive reads and writes: the
-// worktree queries and the one chat query that says whether a chat is bound.
-// Only the methods AutoArchiveStore names are called through it.
+// worktree queries and the two chat queries that say whether a chat, or a
+// sub-agent's live run, is bound. Only the methods AutoArchiveStore names are
+// called through it.
 type worktreeSweepStore struct {
 	store.WorktreeExtStore
 	chats interface {
 		GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error)
+		GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error)
 	}
 }
 
 func (s worktreeSweepStore) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
 	return s.chats.GetLiveChatIDForWorktree(ctx, worktreeID)
+}
+
+func (s worktreeSweepStore) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
+	return s.chats.GetLiveBoundThreadRunForWorktree(ctx, worktreeID)
 }
 
 // idleRetirementStore is what idle retirement reads (which worktrees a chat
@@ -1893,5 +1899,5 @@ type OrgPolicyAttendanceDeps struct {
 // call made for a chat is scoped with, so the preview of the automations
 // policy counts exactly the chats it will govern.
 func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (org_policy_impact.ChatAttendance, error) {
-	return handlers.Attendance{Store: tools.WithChats(d.Store)}, nil
+	return handlers.Attendance{Store: tools.WithChats(d.Store), Triggers: handlers.NewTriggerReads(d.Store.ORM())}, nil
 }

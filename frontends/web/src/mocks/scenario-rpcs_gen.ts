@@ -194,7 +194,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.FileSystemService
-  // forge:hash=5b1c3442260477ac73abf7430ee1db97928f53fd6ac986f45001c34deb3e0eec
+  // forge:hash=234e1bebb5dbb0f6a9e1d64c496d4e1801ff749378fe7e96c278081ae5b021ce
   & {
     "reliant.v1.FileSystemService/GetFileTree"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileTreeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileTreeResponseSchema>>;
     "reliant.v1.FileSystemService/GetFileContent"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileContentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileContentResponseSchema>>;
@@ -210,6 +210,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.FileSystemService/ListDirectory"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListDirectoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListDirectoryResponseSchema>>;
     "reliant.v1.FileSystemService/CreateDirectory"?: (req: import("@/gen/reliant/v1/filesystem_pb").CreateDirectoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").CreateDirectoryResponseSchema>>;
     "reliant.v1.FileSystemService/DownloadFile"?: (req: import("@/gen/reliant/v1/filesystem_pb").DownloadFileRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").DownloadFileResponseSchema>>;
+    "reliant.v1.FileSystemService/ListMachineDirectory"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryResponseSchema>>;
   }
 
   // forge:section reliant.v1.ForgeService
@@ -313,12 +314,14 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.PipelineService
-  // forge:hash=342ccb8f626ba04057b103e79a42e18884afe72a8dadc120893ebb0833da8f06
+  // forge:hash=dded8be9f53bcc5ce9954d8c67a198db62cacfa0389f73eea34bece4f183b2bb
   & {
     "reliant.v1.PipelineService/EnrolRepository"?: (req: import("@/gen/reliant/v1/pipeline_pb").EnrolRepositoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pipeline_pb").EnrolRepositoryResponseSchema>>;
     "reliant.v1.PipelineService/SetPipelineMode"?: (req: import("@/gen/reliant/v1/pipeline_pb").SetPipelineModeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pipeline_pb").SetPipelineModeResponseSchema>>;
     "reliant.v1.PipelineService/GetPipelineState"?: (req: import("@/gen/reliant/v1/pipeline_pb").GetPipelineStateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pipeline_pb").GetPipelineStateResponseSchema>>;
     "reliant.v1.PipelineService/ListQueue"?: (req: import("@/gen/reliant/v1/pipeline_pb").ListQueueRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pipeline_pb").ListQueueResponseSchema>>;
+    "reliant.v1.PipelineService/ListCapabilityGrants"?: (req: import("@/gen/reliant/v1/pipeline_pb").ListCapabilityGrantsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pipeline_pb").ListCapabilityGrantsResponseSchema>>;
+    "reliant.v1.PipelineService/RevokeCapabilityGrant"?: (req: import("@/gen/reliant/v1/pipeline_pb").RevokeCapabilityGrantRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pipeline_pb").RevokeCapabilityGrantResponseSchema>>;
   }
 
   // forge:section reliant.v1.PlanService
