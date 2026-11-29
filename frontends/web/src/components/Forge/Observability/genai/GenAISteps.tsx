@@ -2,7 +2,7 @@
 
 /**
  * The GenAI lens: a trace's agent, model and tool steps as a transcript-style
- * outline (genaiSteps.ts), each with its latency against the trace, tokens,
+ * outline (genaiTrace.ts), each with its latency against the trace, tokens,
  * time to first token and cost. Selecting a step selects its span; the
  * adjacent panel hides raw attributes, events and status text in this lens.
  *
@@ -33,7 +33,7 @@ import {
   type Step,
   type StepKind,
   type StepTotals,
-} from "./genaiSteps";
+} from "./genaiTrace";
 
 const KIND_ICON: Record<StepKind, typeof Bot> = {
   workflow: Workflow,

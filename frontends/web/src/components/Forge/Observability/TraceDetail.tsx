@@ -45,7 +45,7 @@ import { ClientSummary } from "./Client";
 import { traceBuildsOf, type TraceBuilds } from "./traceBuilds";
 import { Foldable } from "./detailDensity";
 import { GenAISteps } from "./genai/GenAISteps";
-import { hasGenAI } from "./genai/genaiSteps";
+import { hasGenAI } from "./genai/genaiTrace";
 
 export function TraceDetail({
   scope,
