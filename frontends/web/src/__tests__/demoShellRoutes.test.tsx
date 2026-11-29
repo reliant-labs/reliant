@@ -51,7 +51,7 @@ vi.mock("@/forgeConsolePages", async () => {
 // The Agents pages (demoAgentsRoutes.tsx), one test id each: the chat app reads the route itself.
 vi.mock("@/App", async () => {
   const { useRouterState } = await import("@tanstack/react-router");
-  return { default: () => <main data-testid="agents-app" data-pathname={useRouterState({ select: (s) => s.location.pathname })} /> };
+  return { default: function DemoAgentsApp() { return <main data-testid="agents-app" data-pathname={useRouterState({ select: (s) => s.location.pathname })} />; } };
 });
 vi.mock("@/components/inbox/InboxPage", () => ({ InboxPage: () => <main data-testid="agents-inbox" /> }));
 vi.mock("@/components/Connectors/ConnectorsPage", () => ({ ConnectorsPage: () => <main data-testid="agents-connectors" /> }));
