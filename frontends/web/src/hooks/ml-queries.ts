@@ -16,8 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteOrgIdOverride } from "@/lib/orgScope";
 import { currentOrgId } from "@/services/controlPlane/orgs";
 import { mlRetry, mlRetryDelay } from "@/services/controlPlane/ml/errors";
-import type { MlMethod, MlRequest } from "@/services/controlPlane/ml/mlApi";
-import { useMlApi, useLegacyMlApi } from "@/services/controlPlane/ml/MlApiContext";
+import { useMlApi } from "@/services/controlPlane/ml/MlApiContext";
 import { ML_FEATURE, type OrgEntitlement } from "@/services/controlPlane/ml/types";
 
 export const mlKeys = {
@@ -31,14 +30,7 @@ export const mlKeys = {
   runs: (orgId: string, project: string) => [...mlKeys.all(orgId), "runs", project] as const,
   models: (orgId: string, project: string) => [...mlKeys.all(orgId), "models", project] as const,
   inference: (orgId: string, project: string) => [...mlKeys.all(orgId), "inference", project] as const,
-  /** One rpc's answer to one request (the request is part of the key, so every distinct read caches apart). */
-  read: (orgId: string, method: string, req: unknown) => [...mlKeys.all(orgId), "read", method, requestKey(req)] as const,
 };
-
-/** A request as a cache key: JSON, with int64s (a Timestamp's seconds) as strings, which JSON cannot hold. */
-function requestKey(req: unknown): string {
-  return JSON.stringify(req, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value));
-}
 
 const READ = { retry: mlRetry, retryDelay: mlRetryDelay, staleTime: 30_000 } as const;
 
@@ -95,51 +87,35 @@ export function useRequestMlAccess(orgId: string | null) {
   });
 }
 
-/**
- * Any MlEarlyAccessService read for `orgId`, by its client method name
- * (`useMlRead(orgId, "getMlRun", { run })`), as an MlOutcome over the
- * generated response. Pass `enabled: false` to hold a read whose request is
- * not known yet.
- */
-export function useMlRead<M extends MlMethod>(orgId: string, method: M, req: MlRequest<M>, opts: { enabled?: boolean } = {}) {
-  const api = useMlApi();
-  return useQuery({
-    queryKey: mlKeys.read(orgId, method, req),
-    queryFn: ({ signal }) => api.read(orgId, method, req, { signal }),
-    enabled: !!orgId && (opts.enabled ?? true),
-    ...READ,
-  });
-}
-
 export function useMlMachines(orgId: string) {
-  const api = useLegacyMlApi();
+  const api = useMlApi();
   return useQuery({ queryKey: mlKeys.machines(orgId), queryFn: ({ signal }) => api.getMachines({ orgId }, { signal }), enabled: !!orgId, ...READ });
 }
 
 export function useMlStack(orgId: string) {
-  const api = useLegacyMlApi();
+  const api = useMlApi();
   return useQuery({ queryKey: mlKeys.stack(orgId), queryFn: ({ signal }) => api.getStack({ orgId }, { signal }), enabled: !!orgId, ...READ });
 }
 
 export function useMlFindings(orgId: string) {
-  const api = useLegacyMlApi();
+  const api = useMlApi();
   return useQuery({ queryKey: mlKeys.findings(orgId), queryFn: ({ signal }) => api.listFindings({ orgId }, { signal }), enabled: !!orgId, ...READ });
 }
 
 const projectReq = (orgId: string, project: string) => (project ? { orgId, project } : { orgId });
 
 export function useMlRuns(orgId: string, project = "") {
-  const api = useLegacyMlApi();
+  const api = useMlApi();
   return useQuery({ queryKey: mlKeys.runs(orgId, project), queryFn: ({ signal }) => api.listRuns(projectReq(orgId, project), { signal }), enabled: !!orgId, ...READ });
 }
 
 export function useMlModels(orgId: string, project = "") {
-  const api = useLegacyMlApi();
+  const api = useMlApi();
   return useQuery({ queryKey: mlKeys.models(orgId, project), queryFn: ({ signal }) => api.listModels(projectReq(orgId, project), { signal }), enabled: !!orgId, ...READ });
 }
 
 export function useMlInference(orgId: string, project = "") {
-  const api = useLegacyMlApi();
+  const api = useMlApi();
   return useQuery({
     queryKey: mlKeys.inference(orgId, project),
     queryFn: ({ signal }) => api.listInferenceServices(projectReq(orgId, project), { signal }),

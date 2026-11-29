@@ -17,14 +17,30 @@ import { transport as appTransport } from "@/lib/connect";
 import { useTransport } from "@/lib/transportScope";
 
 import * as ml from "./mlApi";
-import type { MlMethod, MlRequest, MlResponse } from "./mlApi";
-import type { CallOptions, EntitlementRequestResult, MlOutcome, OrgEntitlement } from "./types";
+import type {
+  CallOptions,
+  EntitlementRequestResult,
+  MlClusterRequest,
+  MlFinding,
+  MlInferenceService,
+  MlMachines,
+  MlModel,
+  MlOutcome,
+  MlProjectRequest,
+  MlRun,
+  MlStackComponent,
+  OrgEntitlement,
+} from "./types";
 
 export interface MlApi {
   getMyOrgEntitlements(orgId: string, opts?: CallOptions): Promise<OrgEntitlement[]>;
   requestOrgEntitlement(orgId: string, feature: string, note?: string): Promise<EntitlementRequestResult>;
-  /** Any MlEarlyAccessService rpc for `orgId`, by its client method name. */
-  read<M extends MlMethod>(orgId: string, method: M, req: MlRequest<M>, opts?: CallOptions): Promise<MlOutcome<MlResponse<M>>>;
+  getMachines(req: MlClusterRequest, opts?: CallOptions): Promise<MlOutcome<MlMachines>>;
+  getStack(req: MlClusterRequest, opts?: CallOptions): Promise<MlOutcome<MlStackComponent[]>>;
+  listFindings(req: MlClusterRequest, opts?: CallOptions): Promise<MlOutcome<MlFinding[]>>;
+  listRuns(req: MlProjectRequest, opts?: CallOptions): Promise<MlOutcome<MlRun[]>>;
+  listModels(req: MlProjectRequest, opts?: CallOptions): Promise<MlOutcome<MlModel[]>>;
+  listInferenceServices(req: MlProjectRequest, opts?: CallOptions): Promise<MlOutcome<MlInferenceService[]>>;
 }
 
 /** The real client on `transport`: a TransportScope's, or undefined for the app's. */
@@ -32,7 +48,12 @@ function apiOn(transport: Transport | undefined): MlApi {
   return {
     getMyOrgEntitlements: (orgId, opts) => ml.getMyOrgEntitlements(orgId, opts, transport),
     requestOrgEntitlement: (orgId, feature, note) => ml.requestOrgEntitlement(orgId, feature, note, transport),
-    read: (orgId, method, req, opts) => ml.readMl(orgId, method, req, opts, transport),
+    getMachines: (req, opts) => ml.getMachines(req, opts, transport),
+    getStack: (req, opts) => ml.getStack(req, opts, transport),
+    listFindings: (req, opts) => ml.listFindings(req, opts, transport),
+    listRuns: (req, opts) => ml.listRuns(req, opts, transport),
+    listModels: (req, opts) => ml.listModels(req, opts, transport),
+    listInferenceServices: (req, opts) => ml.listInferenceServices(req, opts, transport),
   };
 }
 
@@ -63,17 +84,4 @@ export function useMlApi(): MlApi {
   const provided = useContext(MlApiContext);
   const transport = useTransport(appTransport);
   return provided ?? mlApiOf(transport);
-}
-
-/** Original six-page reads on the current scope's transport. */
-export function useLegacyMlApi() {
-  const transport = useTransport(appTransport);
-  return {
-    getMachines: (req: Parameters<typeof ml.getMachines>[0], opts?: CallOptions) => ml.getMachines(req, opts, transport),
-    getStack: (req: Parameters<typeof ml.getStack>[0], opts?: CallOptions) => ml.getStack(req, opts, transport),
-    listFindings: (req: Parameters<typeof ml.listFindings>[0], opts?: CallOptions) => ml.listFindings(req, opts, transport),
-    listRuns: (req: Parameters<typeof ml.listRuns>[0], opts?: CallOptions) => ml.listRuns(req, opts, transport),
-    listModels: (req: Parameters<typeof ml.listModels>[0], opts?: CallOptions) => ml.listModels(req, opts, transport),
-    listInferenceServices: (req: Parameters<typeof ml.listInferenceServices>[0], opts?: CallOptions) => ml.listInferenceServices(req, opts, transport),
-  };
 }

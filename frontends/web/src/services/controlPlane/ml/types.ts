@@ -1,13 +1,14 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The plain types around the ML tab's reads (components/Forge/Ml): the
- * outcome of a read and the org's entitlement. The reads' own answers are
- * control-plane's `controlplane.v1.MlEarlyAccessService` messages as
- * generated (proto-vendor/controlplane/services/ml_early_access/v1, whose
- * header is the behaviour spec): each view's model file (components/Forge/Ml/
- * <area>/*Model.ts) derives what it draws from them, so there is no second
- * copy of a 30-rpc contract to keep in step.
+ * The plain types the ML tab (components/Forge/Ml) speaks: an org's
+ * accelerator machines, the ML stack found in its clusters, recommendations,
+ * training runs, model versions and inference services, as control-plane's
+ * `controlplane.v1.MlEarlyAccessService` reports them (control-plane
+ * proto/services/ml_early_access/v1/ml_early_access.proto, whose header is the
+ * behaviour spec; design: forge docs/proposals/ml-workloads.md §8). Times are
+ * epoch ms (null when the server sent none), enums are names, and nothing here
+ * knows the wire: wire.ts maps it.
  *
  * EARLY ACCESS, BY REQUEST. Every read answers one of three ways (MlOutcome):
  * the data; "not entitled" (the org has no "ml" entitlement, or lost it); or
