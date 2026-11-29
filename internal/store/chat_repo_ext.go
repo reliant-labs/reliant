@@ -243,15 +243,28 @@ WHERE id = ?3`, state, archivedWorktreeName, now, chatID, core.ChatStateArchived
 	})
 }
 
+// updateChatUnreadSQL sets the unread flag only where it differs, so a chat
+// that already has it is not written, and its row is not locked.
+const updateChatUnreadSQL = `
+UPDATE chats SET unread = $1, updated_at = NOW()
+WHERE id = $2 AND unread IS DISTINCT FROM $1`
+
 // UpdateChatUnread sets the chat's unread flag and stamps updated_at. A chat
-// that does not exist is left alone.
+// that does not exist, or already has the flag, is left alone.
+//
+// Leaving a chat that already has it alone is what keeps a turn's parallel
+// approvals and questions from queueing on the chats row: each marks the chat
+// unread inside its own transaction, and an UPDATE holds the row lock until
+// that transaction commits, after its update-counter writes. Under READ
+// COMMITTED a writer that finds the flag already committed matches no row and
+// takes no lock; one that waited on a writer setting it re-checks the
+// committed row and skips it too.
 func UpdateChatUnread(ctx context.Context, db orm.Context, chatID string, unread bool) error {
-	row := &Chat{ID: chatID}
+	value := 0
 	if unread {
-		row.Unread = 1
+		value = 1
 	}
-	err := UpdateChatMasked(ctx, db, row, []string{ChatFieldUnread}, crud.NoReadBack())
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Exec(ctx, updateChatUnreadSQL, value, chatID); err != nil {
 		return fmt.Errorf("failed to update chat unread: %w", err)
 	}
 	return nil
