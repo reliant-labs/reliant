@@ -82,7 +82,7 @@ var allowedSkillFrontmatterFields = map[string]struct{}{
 // reliant (configure reliant itself, build reliant workflows). General
 // methodology skills (code-review, debug, refactor, testing-methodology,
 // etc.) used to live here but have moved to forge as the canonical
-// source of truth — they're now surfaced via forgecli.ListSkills with
+// source of truth — they're now surfaced via forgeskills.ListSkills with
 // Emit="general" (or "both" for skills like debug that have a forge
 // addendum). The forge integration gates them on Emit instead of
 // forge.yaml so methodology continues to apply in any project.

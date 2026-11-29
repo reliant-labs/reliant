@@ -20,6 +20,7 @@
 import type { Monaco } from '@monaco-editor/react';
 import { configureMonacoTheme } from './monacoTheme';
 import { registerCELLanguage } from './monaco-cel-language';
+import { loadMonacoBundle } from './monacoBundleLoader';
 import { logger } from './logger';
 import * as React from 'react';
 
@@ -66,7 +67,7 @@ class MonacoManager {
 
   private async load(): Promise<Monaco> {
     const [{ monaco }, { loader }] = await Promise.all([
-      import('./monacoBundle'),
+      loadMonacoBundle(),
       import('@monaco-editor/react'),
     ]);
     // Before anything calls loader.init(): the loader reads `monaco` only on
