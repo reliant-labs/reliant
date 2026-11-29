@@ -34,18 +34,22 @@ type ObservabilityClient interface {
 type Deps struct {
 	// CP is the control plane's ObservabilityService (NewObservabilityClient).
 	// nil is ErrAnalyticsUnavailable.
+	// forge:optional-dep
 	CP ObservabilityClient
 	// Token returns the analytics access token (GtmConfig.analytics_token),
 	// read on every query. nil, or an empty token, is
 	// gtm.ErrAnalyticsUnavailable: the read fails closed.
+	// forge:optional-dep
 	Token func() string
 	// Envs resolves AnalyticsQuery.Environment to environment ids
 	// (NewEnvResolver over the same token). nil: a query naming an
 	// environment is refused (ErrEnvFilterUnavailable), never read across
 	// every environment.
+	// forge:optional-dep
 	Envs EnvResolver
 	// Log receives the causes the returned errors leave out. nil is
 	// slog.Default().
+	// forge:optional-dep
 	Log *slog.Logger
 }
 

@@ -25,7 +25,8 @@ func (c fixedClock) Now() time.Time { return c.t }
 
 // service is gtm.Service over a, as internal/app composes it.
 func service(a gtm.Analytics) gtm.Service {
-	return gtm.New(gtm.Deps{Gate: allowGate{}, Clock: fixedClock{to}, Analytics: a})
+	// ReadProductAnalytics reads no stored row, so there is no Store.
+	return gtm.New(gtm.Deps{Store: nil, Gate: allowGate{}, Clock: fixedClock{to}, Analytics: a})
 }
 
 var agent = gtm.Actor{UserID: "user-1", OrgID: tenantZero, Kind: gtm.ActorAgent}
