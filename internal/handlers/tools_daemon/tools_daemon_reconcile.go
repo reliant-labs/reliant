@@ -302,6 +302,17 @@ func reconcileProjectDaemons(
 			}
 			continue
 		}
+		if restoreFailed(prior) {
+			// An earlier restore could not put this pool member's checkout
+			// back (a recovery finalization refused its clone, the remote
+			// was down). That is the platform's record, not a clone the user
+			// asked for, so the restore tries it again on every connect,
+			// whatever is at the path: its clone of a repository already
+			// there is a no-op, and one of a missing nested repository runs.
+			missing = append(missing, project)
+			skipped++
+			continue
+		}
 		if prior != nil && (prior.InstallState != core.ProjectInstallInstalled || ospath.Clean(prior.Path) != ospath.Clean(project.Path)) {
 			// The machine's row says something the creation path cannot
 			// overrule: its checkout is elsewhere, or a clone is landing or
