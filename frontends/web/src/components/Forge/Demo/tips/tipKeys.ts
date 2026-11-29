@@ -51,7 +51,9 @@ export const DEMO_TIP_KEYS = [
   "metrics",
   "rpc",
   "graph",
-  "speed-insights",
+  "site-insights",
+  "site-insights-seo",
+  "site-insights-accessibility",
   "workload",
 ] as const;
 
@@ -142,8 +144,8 @@ export function demoTipKey(pathname: string, search: Record<string, unknown>): D
       return "experiments";
     case "obs-overview":
       return "obs-overview";
-    case "speed-insights":
-      return "speed-insights";
+    case "site-insights":
+      return page.view === "seo" ? "site-insights-seo" : page.view === "accessibility" ? "site-insights-accessibility" : "site-insights";
     // The Product analytics hub's dashboards are Analytics' tabs, not one of the app's dashboards.
     case "dashboard":
       return PEOPLE_DASHBOARD_KEYS.includes(page.key) ? "analytics" : "dashboards";

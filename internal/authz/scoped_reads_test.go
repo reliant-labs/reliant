@@ -51,6 +51,8 @@ var userScopedReads = map[string]string{
 	// Deprecated forwarders still decide visibility through workflowdrafts.
 	"ListWorkflowDraftsByUser": readRepoChecks,
 
+	// Deprecated owner-check forwarder; callers still decide org visibility.
+	"GetChatWithUserCheck":     readCallersFilter,
 	"ListArchivedChats":        readCallersFilter,
 	"ListChats":                readCallersFilter,
 	"ListMainWorktreesForUser": readCallersFilter,

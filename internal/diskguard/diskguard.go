@@ -14,7 +14,7 @@
 // What it does, per volume work writes to (every volume diskwatch watches
 // except the system one):
 //
-//   - past ReclaimAt (default 80% used) the volume is RECLAIMING: the guard
+//   - past ReclaimAt (default 75% used) the volume is RECLAIMING: the guard
 //     runs its Reclaimers at once and again every ReclaimEvery while it stays
 //     there, and the heartbeat says so — which makes the server's worktree
 //     sweep re-check this machine's kept workspaces now instead of after their
@@ -27,11 +27,13 @@
 //     new heavy command with (internal/heavyjob). Light commands, and work
 //     already running, are never touched.
 //
-// Why 80/70 and not 90: on 2026-11-06 a 629 GB cloud machine sat at 86% with
+// Why 75/70 and not 90: on 2026-11-06 a 629 GB cloud machine sat at 86% with
 // nothing acting (every trigger was at 90% or above), the next build burst
-// away from a full disk. Acting at 80% leaves the reclaimers ~125 GB of
-// headroom on that disk to work in, and at most a few minutes of extra
-// reclaim passes on a machine that is merely busy.
+// away from a full disk. Acting at 80% left the reclaimers ~125 GB of
+// headroom on that disk to work in; through 2026-11 an 878 GB build machine
+// still sat at 89% for a month, so the guard acts from 75% (the same line as
+// diskwatch's pressure bit), at the cost of a few more reclaim passes on a
+// machine that is merely busy.
 //
 // REFUSING_HEAVY clears ClearMargin below its threshold, so a cache filling and
 // trimming around a line does not flap. The state, and what the last pass
@@ -66,7 +68,7 @@ import (
 // from refusing on percentage alone — 5% of a 1 TB laptop disk is 50 GB, room
 // for any build.
 const (
-	DefaultReclaimAt         = 0.80
+	DefaultReclaimAt         = 0.75
 	DefaultReclaimTarget     = 0.70
 	DefaultRefuseAt          = 0.95
 	DefaultRefuseFreeCeiling = 20 * diskwatch.GiB
