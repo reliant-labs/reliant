@@ -20,7 +20,7 @@ describe("deprecated multi-project client compatibility", () => {
   });
 
   it("retains changes project labels and multi-project serialization", () => {
-    expect(listChangesRequest({ projects: ["shop", "docs", "shop"] })).toMatchObject({ projects: ["docs", "shop"] });
+    expect(listChangesRequest({ orgId: "org", projects: ["shop", "docs", "shop"] })).toMatchObject({ projects: ["docs", "shop"] });
     expect(changeOf({ project: "shop" }).project).toBe("shop");
     expect(changeOf({}).project).toBe("");
   });

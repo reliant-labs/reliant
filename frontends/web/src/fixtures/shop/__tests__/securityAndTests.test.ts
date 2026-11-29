@@ -408,8 +408,10 @@ describe("the demo transport's Security and Tests RPCs", () => {
   };
 
   it("serves every read the Security and Tests pages' clients make, and nothing else of theirs", () => {
-    // A client method added without a handler fails here, not as a "Sample data isn't available" page.
-    expect(Object.keys(controlPlaneVulnerabilityApi).sort()).toEqual(Object.keys(SECURITY_RPCS).sort());
+    // The deprecated portfolio export is retained for compatibility, not used by the pages.
+    // Any other client method added without a handler still fails here.
+    const securityPageReads = Object.keys(controlPlaneVulnerabilityApi).filter((method) => method !== "getVulnerabilityPortfolio");
+    expect(securityPageReads.sort()).toEqual(Object.keys(SECURITY_RPCS).sort());
     // Every generated TestsService read is a page's, but the ingest's HasCoverageBlob (CI asks it); the paged reads are their lists'.
     const pageReads = Object.keys(testsServiceQueries).filter((method) => !method.endsWith("Infinite") && method !== "hasCoverageBlob");
     expect(pageReads.sort()).toEqual(Object.keys(TESTS_RPCS).sort());
