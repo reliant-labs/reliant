@@ -131,32 +131,36 @@ func (s *Service) connCloneRunner(conn *daemonConnection, timeoutMs int32) clone
 		if err != nil {
 			return err
 		}
-		resp, err := s.sendCommandToConn(ctx, conn, &reliantv1.DaemonCommandRequest{
-			RequestId:   uuid.NewString(),
-			CommandType: "git.clone",
-			Payload:     payload,
-			TimeoutMs:   timeoutMs,
+		// A daemon finalizing a recovery refuses the clone before running
+		// any of it: wait for that to end, and return the refusal (it
+		// matches toolexec.ErrRecoveryFinalizing) if it does not.
+		return retryWhileRecovering(ctx, "git.clone", recoveryRefusalCloneBudget, func(ctx context.Context) error {
+			resp, err := s.sendCommandToConn(ctx, conn, &reliantv1.DaemonCommandRequest{
+				RequestId:   uuid.NewString(),
+				CommandType: "git.clone",
+				Payload:     payload,
+				TimeoutMs:   timeoutMs,
+			})
+			if err != nil {
+				select {
+				case <-conn.done:
+					return fmt.Errorf("%w: %w", errCloneConnectionGone, err)
+				default:
+				}
+				return err
+			}
+			if refusal := recoveryRefusalOf("git.clone", resp); refusal != nil {
+				return refusal
+			}
+			if !resp.GetSuccess() {
+				msg := strings.TrimSpace(resp.GetErrorMessage())
+				if msg == "" {
+					msg = "the machine reported no reason"
+				}
+				return fmt.Errorf("%s", msg)
+			}
+			return nil
 		})
-		if err != nil {
-			select {
-			case <-conn.done:
-				return fmt.Errorf("%w: %w", errCloneConnectionGone, err)
-			default:
-			}
-			return err
-		}
-		if !resp.GetSuccess() {
-			msg := strings.TrimSpace(resp.GetErrorMessage())
-			if msg == "" {
-				msg = "the machine reported no reason"
-			}
-			if strings.Contains(msg, toolexec.ErrRecoveryFinalizing.Error()) {
-				// Refused before it ran: patientClone waits it out.
-				return cloneRefusal(msg)
-			}
-			return fmt.Errorf("%s", msg)
-		}
-		return nil
 	}
 }
 
@@ -407,6 +411,13 @@ func (p *nestedClonePass) cloneOne(ctx context.Context, claim *core.NestedRepoCl
 		cloneURL := gitremote.TokenCloneURL(strings.TrimSpace(repo.RemoteURL))
 		if err := p.run(ctx, cloneStep{Repo: cloneURL, Path: ospath.Join(p.rootPath, rel)}); err != nil {
 			if ctx.Err() != nil || errors.Is(err, errCloneConnectionGone) {
+				return
+			}
+			if toolexec.IsRecoveryFinalizing(err) {
+				// Refused, not failed: nothing ran. Left claimed like a
+				// cut-off clone; the lease runs out and a later pass retries.
+				logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" nested clones: the daemon is finalizing a workspace's recovery; the clone is left for a later pass",
+					"projectID", p.projectID, "daemonID", p.daemonID, "repoID", repo.RepoID, "relativePath", rel)
 				return
 			}
 			cloneErr = boundReason(err.Error(), nestedFailureReasonMax)

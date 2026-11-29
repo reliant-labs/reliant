@@ -15,7 +15,7 @@ import (
 
 // refusal is the daemon's words for a clone it refused while finalizing a
 // worktree's recovery, as connCloneRunner returns them.
-var refusal = cloneRefusal(toolexec.ErrRecoveryFinalizing.Error())
+var cloneTestRefusal = cloneRefusal(toolexec.ErrRecoveryFinalizing.Error())
 
 // cloneWaitsNoTime replaces the wait between sends with one that advances a
 // fake clock and returns at once, so no test sleeps.
@@ -38,11 +38,11 @@ func cloneWaitsNoTime(t *testing.T) *[]time.Duration {
 }
 
 func TestCloneRefusalIsTheRecoveryRefusal(t *testing.T) {
-	if !errors.Is(refusal, toolexec.ErrRecoveryFinalizing) {
+	if !errors.Is(cloneTestRefusal, toolexec.ErrRecoveryFinalizing) {
 		t.Fatal("a refused clone must match toolexec.ErrRecoveryFinalizing")
 	}
-	if refusal.Error() != toolexec.ErrRecoveryFinalizing.Error() {
-		t.Fatalf("text = %q, want the daemon's words unchanged", refusal.Error())
+	if cloneTestRefusal.Error() != toolexec.ErrRecoveryFinalizing.Error() {
+		t.Fatalf("text = %q, want the daemon's words unchanged", cloneTestRefusal.Error())
 	}
 }
 
@@ -54,7 +54,7 @@ func TestPatientClone_SendsAgainAfterARefusal(t *testing.T) {
 	run := patientClone(func(context.Context, cloneStep) error {
 		sent++
 		if sent <= 2 {
-			return refusal
+			return cloneTestRefusal
 		}
 		return nil
 	})
@@ -89,7 +89,7 @@ func TestRestorePoolMemberCheckouts_RefusalOutlastingTheBudgetIsAClearFailure(t 
 	s, missing := newRestoreWorld()
 	run := patientClone(func(_ context.Context, step cloneStep) error {
 		if strings.Contains(step.Repo, "acme/app") {
-			return refusal
+			return cloneTestRefusal
 		}
 		return nil
 	})
@@ -125,7 +125,7 @@ func TestPatientClone_StopsWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sent := 0
-	err := patientClone(func(context.Context, cloneStep) error { sent++; cancel(); return refusal })(ctx, cloneStep{})
+	err := patientClone(func(context.Context, cloneStep) error { sent++; cancel(); return cloneTestRefusal })(ctx, cloneStep{})
 	if !errors.Is(err, context.Canceled) || sent != 1 {
 		t.Fatalf("err = %v after %d sends, want cancellation after 1", err, sent)
 	}
@@ -152,7 +152,7 @@ func TestRestorePoolMemberCheckouts_OverallDeadlineDuringEarlierRefusal(t *testi
 			if strings.Contains(step.Repo, "control-plane") && len(sent) == 2 {
 				return nil
 			}
-			return refusal
+			return cloneTestRefusal
 		})
 
 		restorePoolMemberCheckouts(ctx, s, s, run, "d-1", "user-1", nil, missing)

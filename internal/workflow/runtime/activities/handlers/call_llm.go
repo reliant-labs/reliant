@@ -4361,8 +4361,9 @@ func celStringValuePtr(c *reliantv1.CelString) *string {
 // than a branch workspace's owner: that checkout exists on its owner alone,
 // so the pinned machine has no directory to run in (or to repair). The pin
 // is stale — a run launched before its chat moved to the workspace's machine
-// carries the old one as session_daemon_id for its whole life — and the
-// owner wins. A selector the workflow or node configures is deliberate
+// carries the old one as session_daemon_id for its whole life, and a chat
+// row that still names it (chatDaemonSelector reads the row) is an old one —
+// and the owner wins. A selector the workflow or node configures is deliberate
 // routing and keeps its precedence, whatever it names.
 func toolDaemonSelector(worktreeDaemonID string, explicit *activitytypes.DaemonSelector) *toolexec.DaemonSelector {
 	selector := (*toolexec.DaemonSelector)(nil)
