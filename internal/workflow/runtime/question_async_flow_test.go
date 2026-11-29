@@ -1,0 +1,176 @@
+// Copyright (c) 2025 Reliant Labs
+package runtime
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
+)
+
+// asyncAskQuestionWorkflowBytes is a one-node workflow whose ask_question is
+// async, with its key and mode from the inputs, as control-plane's pr
+// workflow writes it.
+func asyncAskQuestionWorkflowBytes(t *testing.T) []byte {
+	t.Helper()
+	const metadata = `{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve"},{"label":"Fix"},{"label":"Close"}]}]}`
+	b, err := protojson.Marshal(&reliantv1.Workflow{
+		Name:  "async-ask-question",
+		Entry: []string{"ask"},
+		Nodes: []*reliantv1.Node{{
+			Id:   "ask",
+			Type: model.NodeTypeAskQuestion,
+			Args: &reliantv1.Node_AskQuestion{AskQuestion: &reliantv1.AskQuestionArgs{
+				Metadata:       &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: metadata}},
+				Async:          &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}},
+				Key:            &reliantv1.CelString{Value: &reliantv1.CelString_Expr{Expr: "{{ 'pr:' + inputs.pr + ':review' }}"}},
+				Mode:           &reliantv1.CelString{Value: &reliantv1.CelString_Expr{Expr: "{{ inputs.mode }}"}},
+				WithdrawReason: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: "The head moved."}},
+			}},
+		}},
+		Outputs: map[string]string{
+			"status":        "{{nodes.ask.status}}",
+			"question_id":   "{{nodes.ask.question_id}}",
+			"response":      "{{nodes.ask.response}}",
+			"has_feedback":  "{{nodes.ask.has_feedback}}",
+			"answered_by":   "{{nodes.ask.answered_by}}",
+			"answered_at":   "{{nodes.ask.answered_at}}",
+			"selected":      "{{nodes.ask.selected}}",
+			"response_data": "{{nodes.ask.response_data}}",
+			"auto_resolved": "{{has(nodes.ask.auto_resolved) ? nodes.ask.auto_resolved : false}}",
+		},
+	})
+	require.NoError(t, err)
+	return b
+}
+
+// runAsyncAskQuestionWorkflow runs it with the QuestionAsync activity
+// answering state, and returns the activities scheduled, the input the
+// QuestionAsync activity got, and the result.
+func runAsyncAskQuestionWorkflow(
+	t *testing.T,
+	inputs map[string]interface{},
+	state map[string]interface{},
+	configure func(env *testsuite.TestWorkflowEnvironment),
+) ([]string, map[string]interface{}, WorkflowResult) {
+	t.Helper()
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+
+	var scheduled []string
+	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
+		scheduled = append(scheduled, info.ActivityType.Name)
+	})
+	var questionID string
+	registerUnattendedTestActivities(t, env, asyncAskQuestionWorkflowBytes(t), &questionID)
+	var got map[string]interface{}
+	env.RegisterActivityWithOptions(
+		func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+			got = in
+			return state, nil
+		},
+		activity.RegisterOptions{Name: "QuestionAsync"},
+	)
+	if configure != nil {
+		configure(env)
+	}
+
+	env.ExecuteWorkflow(DynamicWorkflow, WorkflowInput{
+		ChatID:       "chat-async",
+		WorkflowName: "async-ask-question",
+		Inputs:       inputs,
+		ExecContext: &ExecutionContext{
+			WorkflowID:   "wf-async",
+			ChatID:       "chat-async",
+			Thread:       "thread-async",
+			ThreadMode:   model.ThreadModeNew,
+			WorkflowName: "async-ask-question",
+		},
+	})
+	require.NoError(t, env.GetWorkflowError())
+	var result WorkflowResult
+	require.NoError(t, env.GetWorkflowResult(&result))
+	return scheduled, got, result
+}
+
+// In an unattended run an async ask_question posts its question — it is not
+// auto-resolved — and completes at once with the question's state; an
+// answered one reports has_feedback and response as the blocking path would,
+// plus the option labels and the stored answer verbatim.
+func TestAsyncAskQuestion_UnattendedRunAsksAndReadsTheAnswer(t *testing.T) {
+	t.Parallel()
+	const answer = `{"answers":[{"question":"Merge it?","selected":["Fix"],"freetext":"rename the flag"}]}`
+	scheduled, got, result := runAsyncAskQuestionWorkflow(t,
+		map[string]interface{}{"unattended": true, "pr": "reliant-labs/forge#123", "mode": "get"},
+		map[string]interface{}{
+			"question_id": "q-1", "status": "answered", "response_data": answer,
+			"answered_by": "user-1", "answered_at": "2026-11-29T20:00:00Z",
+		}, nil)
+
+	assert.Contains(t, scheduled, "QuestionAsync")
+	assert.NotContains(t, scheduled, "QuestionCreate", "an async ask never takes the blocking path")
+	assert.Equal(t, "pr:reliant-labs/forge#123:review", got["key"])
+	assert.Equal(t, "get", got["mode"])
+	assert.Equal(t, "The head moved.", got["withdraw_reason"])
+
+	assert.Equal(t, "answered", result.Outputs["status"])
+	assert.Equal(t, "q-1", result.Outputs["question_id"])
+	assert.Equal(t, true, result.Outputs["has_feedback"])
+	assert.Equal(t, "rename the flag", result.Outputs["response"])
+	assert.Equal(t, []interface{}{"Fix"}, result.Outputs["selected"])
+	assert.Equal(t, answer, result.Outputs["response_data"])
+	assert.Equal(t, "user-1", result.Outputs["answered_by"])
+	assert.Equal(t, "2026-11-29T20:00:00Z", result.Outputs["answered_at"])
+	assert.Equal(t, false, result.Outputs["auto_resolved"])
+}
+
+// A pending question reports pending with no answer.
+func TestAsyncAskQuestion_PendingHasNoAnswer(t *testing.T) {
+	t.Parallel()
+	_, _, result := runAsyncAskQuestionWorkflow(t,
+		map[string]interface{}{"pr": "reliant-labs/forge#123", "mode": "ask"},
+		map[string]interface{}{"question_id": "q-1", "status": "pending"}, nil)
+	assert.Equal(t, "pending", result.Outputs["status"])
+	assert.Equal(t, false, result.Outputs["has_feedback"])
+	assert.Equal(t, "", result.Outputs["response"])
+	assert.Equal(t, "", result.Outputs["response_data"])
+	assert.Equal(t, []interface{}{}, result.Outputs["selected"])
+}
+
+// A history recorded before the async path (no ask-question-async marker)
+// replays what that build did: an unattended run auto-resolved the node.
+func TestAsyncAskQuestion_HistoryWithoutTheMarkerKeepsTheOldPath(t *testing.T) {
+	t.Parallel()
+	scheduled, _, result := runAsyncAskQuestionWorkflow(t,
+		map[string]interface{}{"unattended": true, "pr": "reliant-labs/forge#123", "mode": "ask"},
+		map[string]interface{}{"status": "pending"},
+		func(env *testsuite.TestWorkflowEnvironment) {
+			env.OnGetVersion(askQuestionAsyncChangeID, workflow.DefaultVersion, askQuestionAsyncVersion).Return(workflow.DefaultVersion)
+		})
+	assert.NotContains(t, scheduled, "QuestionAsync")
+	assert.Equal(t, true, result.Outputs["auto_resolved"])
+}
+
+func TestValidateAskQuestionAsync(t *testing.T) {
+	t.Parallel()
+	require.NoError(t, validateAskQuestionAsync("", ""))
+	require.NoError(t, validateAskQuestionAsync("withdraw", "k"))
+	require.Error(t, validateAskQuestionAsync("get", ""))
+	require.Error(t, validateAskQuestionAsync("remove", "k"))
+}
+
+func TestSelectedOptions(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []interface{}{"A", "B"}, selectedOptions(`{"answers":[{"selected":["A","Continue","B"]}]}`))
+	assert.Equal(t, []interface{}{}, selectedOptions("plain text"))
+}

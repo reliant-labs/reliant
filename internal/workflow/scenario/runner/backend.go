@@ -145,6 +145,11 @@ type Runner struct {
 	// seam for how a run reported its ending.
 	onWorkflowStatus func(in map[string]interface{})
 
+	// onRecordedFailure, when set, sees every node failure the run put on
+	// record (RecordToleratedFailure) — a test seam for what the run's
+	// outcome will read as a handled failure.
+	onRecordedFailure func(in map[string]interface{})
+
 	// launchedBy, when set, makes the run the launch run this trigger event
 	// fired (WorkflowInput.Trigger and the launch-run input): a test seam for
 	// what only such a run does, such as reporting to its `check:`.
@@ -2214,6 +2219,32 @@ func (r *Runner) registerActivities(
 		activity.RegisterOptions{Name: "QuestionCreate"},
 	)
 
+	// An async ask_question node (async: true) runs QuestionAsync instead and
+	// completes with the question's state. The mock says that state: status
+	// (pending, answered, withdrawn or none; answered when it gives an
+	// answer, else pending), and for an answer response and/or selected — or
+	// response_data verbatim — turned into the answer payload the question
+	// service stores, so the runtime derives has_feedback, response and
+	// selected from it as it does in production.
+	env.RegisterActivityWithOptions(
+		func(_ context.Context, in handlers.QuestionAsyncInput) (map[string]interface{}, error) {
+			if err := guard.check(); err != nil {
+				return nil, err
+			}
+			id := in.NodePath
+			if id == "" {
+				id = in.StepID
+				if in.LoopNodeID != "" && in.LoopNodeID != in.StepID {
+					id = in.LoopNodeID + "." + in.StepID
+				}
+			}
+			out := events.next(id)
+			rec.recordCompleted(id, out)
+			return scenarioAsyncQuestionState(id, out)
+		},
+		activity.RegisterOptions{Name: "QuestionAsync"},
+	)
+
 	for _, name := range infrastructureActivities {
 		env.RegisterActivityWithOptions(
 			func(_ context.Context, _ interface{}) (map[string]interface{}, error) {
@@ -2267,6 +2298,9 @@ func (r *Runner) registerActivities(
 	// The scenario's verdict comes from the node's {failed, error} outputs.
 	env.RegisterActivityWithOptions(
 		func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+			if r.onRecordedFailure != nil {
+				r.onRecordedFailure(in)
+			}
 			msg, _ := in["error"].(string)
 			return nil, temporal.NewNonRetryableApplicationError(msg, "ToleratedFailure", nil)
 		},

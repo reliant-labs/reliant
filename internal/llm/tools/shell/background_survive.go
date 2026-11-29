@@ -538,6 +538,9 @@ func (m *BackgroundManager) adopt(rec journalRecord, a *adoption, lines []Output
 	proc := a.proc
 	process.cancelFunc = func() { _ = proc.Kill() }
 	process.tree = proctree.Default().Reattach(rec.PID, rec.Cgroup, proctree.Owner{ChatID: rec.ChatID, Command: rec.Command})
+	// A credsandbox init is undumpable: the ledger the old image kept of what
+	// it holds went with that image, so enter it again from the journal.
+	process.tree.Reaccount(rec.Footprint)
 	process.identity = a.identity
 	process.activity = NewOutputActivity(m.now)
 	process.oomSnap = bgMemReader.SnapshotOOMKills()

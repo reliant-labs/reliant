@@ -38,8 +38,8 @@ func TestNext_Thresholds(t *testing.T) {
 		u    diskwatch.Usage
 		want reliantv1.DiskGuardState
 	}{
-		{"below reclaim", none, at(small, 0.79), none},
-		{"at reclaim", none, at(small, 0.80), reclaim},
+		{"below reclaim", none, at(small, 0.74), none},
+		{"at reclaim", none, at(small, 0.75), reclaim},
 		{"the 2026-11-06 machine: 629G at 86% reclaims", none, at(629*gib, 0.86), reclaim},
 		{"between", none, at(small, 0.94), reclaim},
 		{"at refuse", none, at(small, 0.95), refuseAll},
@@ -50,7 +50,7 @@ func TestNext_Thresholds(t *testing.T) {
 		// reclaim works down to the 70% target.
 		{"refusal holds just below", refuseAll, at(small, 0.935), refuseAll},
 		{"refusal clears past the margin", refuseAll, at(small, 0.925), reclaim},
-		{"reclaim holds just below the trigger", reclaim, at(small, 0.785), reclaim},
+		{"reclaim holds just below the trigger", reclaim, at(small, 0.735), reclaim},
 		{"reclaim holds above the target", reclaim, at(small, 0.71), reclaim},
 		{"reclaim clears under the target", reclaim, at(small, 0.69), none},
 		{"a cleared refusal reclaims down to the target", refuseAll, at(small, 0.75), reclaim},
@@ -159,10 +159,10 @@ func (r *fakeReclaimer) count() int {
 }
 
 // waitPass waits for a reclaim pass to finish recording its outcome.
-func waitPass(t *testing.T, g *Guard, r *fakeReclaimer) {
+func waitPass(t *testing.T, g *Guard, done <-chan struct{}) {
 	t.Helper()
 	select {
-	case <-r.done:
+	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no reclaim pass ran")
 	}
@@ -196,7 +196,7 @@ func TestGuard_RefusesPastTheThresholdAndRecoversWhenSpaceReturns(t *testing.T) 
 
 	src.set(cacheVolume(0.97))
 	g.Check(ctx)
-	waitPass(t, g, r)
+	waitPass(t, g, r.done)
 	why := g.HeavyRefusal()
 	for _, want := range []string{
 		`"build caches & docker" volume is 97% full`, // which volume, how full
@@ -271,7 +271,7 @@ func TestGuard_ReclaimsOnEntryThenAtMostEveryInterval(t *testing.T) {
 
 	src.set(cacheVolume(0.91))
 	g.Check(ctx)
-	waitPass(t, g, r)
+	waitPass(t, g, r.done)
 	g.Check(ctx)
 	now = now.Add(30 * time.Minute)
 	g.Check(ctx)
@@ -280,7 +280,7 @@ func TestGuard_ReclaimsOnEntryThenAtMostEveryInterval(t *testing.T) {
 	}
 	now = now.Add(31 * time.Minute)
 	g.Check(ctx)
-	waitPass(t, g, r)
+	waitPass(t, g, r.done)
 	if r.count() != 2 {
 		t.Fatalf("reclaim passes = %d, want a second once the interval passed", r.count())
 	}
@@ -321,6 +321,51 @@ func TestNilGuardIsInert(t *testing.T) {
 	}
 }
 
+// emptyReclaimer is a pass that frees nothing.
+type emptyReclaimer struct{ done chan struct{} }
+
+func (r emptyReclaimer) Reclaim(context.Context) (uint64, string, error) {
+	defer func() { r.done <- struct{}{} }()
+	return 0, "", nil
+}
+
+// A cache pass that freed nothing is reported as that, not as a verdict on the
+// whole disk, and the checkouts' own clean-ups say what they did: on
+// 2026-11-28 "nothing was safe to remove" was read as the reclaim judging 727
+// worktrees unsafe, when the pass it reported never looks at a checkout.
+func TestGuard_AnEmptyCachePassIsNotReportedAsTheWholeDisk(t *testing.T) {
+	src := &fakeSource{}
+	r := emptyReclaimer{done: make(chan struct{}, 10)}
+	g := New(Config{}, src, r)
+	calls := 0
+	g.SetStatus(func() []string {
+		calls++
+		return []string{"the worktree sweep at 19:10 UTC reclaimed 0 of 727 worktrees", "the idle clean-up at 19:00 UTC freed nothing"}
+	})
+	src.set(cacheVolume(0.97))
+	g.Check(context.Background())
+	waitPass(t, g, r.done)
+	why := g.HeavyRefusal()
+	if strings.Contains(why, "nothing was safe to remove") {
+		t.Errorf("an empty cache pass must not read as the verdict on the whole disk:\n%s", why)
+	}
+	for _, want := range []string{
+		"the pass over the build caches, docker and temporary files found nothing to trim",
+		"Checkouts and scratch directories have clean-ups of their own: the worktree sweep at 19:10 UTC reclaimed 0 of 727 worktrees; the idle clean-up at 19:00 UTC freed nothing.",
+	} {
+		if !strings.Contains(why, want) {
+			t.Errorf("refusal is missing %q:\n%s", want, why)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("status read %d times for one refusal, want 1", calls)
+	}
+	g.SetStatus(nil)
+	if why := g.HeavyRefusal(); strings.Contains(why, "clean-ups of their own") {
+		t.Errorf("no status, no status line:\n%s", why)
+	}
+}
+
 func TestGuard_WithNothingToReclaimTheRefusalClaimsNoCleanUp(t *testing.T) {
 	src := &fakeSource{}
 	g := New(Config{}, src)
@@ -334,7 +379,7 @@ func TestGuard_WithNothingToReclaimTheRefusalClaimsNoCleanUp(t *testing.T) {
 	r := newFakeReclaimer()
 	g.Register(r)
 	g.Check(context.Background())
-	waitPass(t, g, r)
+	waitPass(t, g, r.done)
 	if why := g.HeavyRefusal(); !strings.Contains(why, "Reclaimed automatically") {
 		t.Fatalf("a registered reclaimer runs and is reported:\n%s", why)
 	}

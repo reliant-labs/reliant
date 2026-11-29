@@ -93,6 +93,9 @@ type InlineWorkflowExecutor struct {
 	// childFailure is armed for a ref'd child that declares on_failure
 	// (child_on_failure.go); nil otherwise.
 	childFailure *childFailureScope
+	// outcome and outcomeNode are the last completed terminal declaration in
+	// the body's evaluated graph, and its node (child_outcome.go).
+	outcome, outcomeNode string
 	// bodyInputs and bodyNodeOutputs are the child's own inputs and node
 	// outputs as its graph ran, which its on_failure handler reads.
 	bodyInputs      map[string]interface{}
@@ -682,6 +685,11 @@ func (e *InlineWorkflowExecutor) Execute() (map[string]interface{}, error) {
 	failureScope := e.beginChildFailureScope()
 	outputs, err := e.executeSubWorkflow()
 	e.finishChildFailureScope(failureScope, err)
+	// A body that ended on a declared failure is recorded, or fails the
+	// node when it propagates its outcome (child_outcome.go).
+	if err == nil {
+		err = e.settleDeclaredOutcome()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("sub-workflow %s failed: %w", e.subWorkflowName, err)
 	}
@@ -965,7 +973,8 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 				events = append(events, skipEvt)
 				continue
 			}
-			e.childFailure.noteOutcome(node)
+			// The verdict this node declares, at entry (child_outcome.go).
+			e.noteOutcome(node)
 
 			// Handle loop nodes
 			if node.GetType() == model.NodeTypeLoop {
@@ -1448,17 +1457,12 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 		return nil, fmt.Errorf("failed to evaluate ask_question node config: %w", err)
 	}
 
-	metadata := ""
-	if args := model.GetAskQuestionArgs(evalResult); args != nil {
-		metadata = model.CelStringValue(args.GetMetadata())
-	}
-
 	threadID := ""
 	if e.execContext != nil {
 		threadID = e.execContext.Thread
 	}
 
-	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecution{
+	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecutionArgs(askQuestionExecution{
 		ChatID:        e.chatID,
 		WorkflowID:    e.workflowID,
 		ThreadID:      threadID,
@@ -1466,10 +1470,9 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 		LoopNodeID:    e.loopNodeID,
 		LoopIteration: e.loopIteration,
 		NodePath:      joinNodePath(e.nodePath(), node.GetId()),
-		Metadata:      metadata,
 		Unattended:    IsUnattended(workflowInputs),
 		Logger:        e.logger,
-	})
+	}, evalResult))
 }
 
 // parseQuestionResponse converts the raw question response data into a map with has_feedback/response keys.

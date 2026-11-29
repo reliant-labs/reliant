@@ -163,6 +163,9 @@ func ParseAutoArchiveMode(v string) AutoArchiveMode {
 // store.WorktreeExtStore and store.ChatExtStore together satisfy it.
 type AutoArchiveStore interface {
 	GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error)
+	// GetLiveBoundThreadRunForWorktree is a sub-agent thread bound to the
+	// worktree whose latest run is live, nil when none.
+	GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error)
 	ArchiveWorktree(ctx context.Context, id string) error
 	// WorktreeRunActivities says, per worktree, whether a chat run is going
 	// in it and when anything last happened in it.
@@ -1353,6 +1356,19 @@ func (s *Sweeper) archiveFinished(ctx context.Context, userID string, wt *core.W
 		logging.DebugContext(ctx, "[WorktreeSweep] skipped auto-archive", "worktreeID", wt.ID, "reason", "bound to live chat", "chatID", chatID)
 		return
 	}
+	// A sub-agent spawned into the worktree binds its thread, not a chat:
+	// while its run is live it is still working there (owner, 2026-11-27).
+	run, err := a.store.GetLiveBoundThreadRunForWorktree(ctx, wt.ID)
+	if err != nil {
+		s.archiveErrors.Add(1)
+		logging.WarnContext(ctx, "[WorktreeSweep] could not check bound sub-agents", "worktreeID", wt.ID, "error", err)
+		return
+	}
+	if run != nil {
+		s.blockedByChat.Add(1)
+		logging.DebugContext(ctx, "[WorktreeSweep] skipped auto-archive", "worktreeID", wt.ID, "reason", "bound to live sub-agent run", "threadID", run.ThreadID, "workflowID", run.WorkflowID)
+		return
+	}
 	s.candidates.Add(1)
 	if a.mode != AutoArchiveOn {
 		logging.InfoContext(ctx, "[WorktreeSweep] would auto-archive finished worktree", "worktreeID", wt.ID, "name", wt.Name, "path", wt.Path)
@@ -1533,11 +1549,14 @@ func logBatch(ctx context.Context, t target, results []worktreereclaim.Result, r
 			inRun++
 		}
 	}
-	var shedBytes int64
+	var shedBytes, keptBytes int64
 	for _, r := range results {
 		outcomes[string(r.Outcome)]++
 		if r.Outcome == worktreereclaim.OutcomeHeld {
 			held[string(r.Reason)]++
+			if r.Reason == worktreereclaim.ReasonKept {
+				keptBytes += r.SizeBytes
+			}
 		}
 		if r.Landed {
 			landed++
@@ -1557,6 +1576,14 @@ func logBatch(ctx context.Context, t target, results []worktreereclaim.Result, r
 		"outcomes", outcomes, "held", held, "landed", landed, "recoverable_idle", recoverable,
 		"in_run", inRun, "not_reclaimable", notReclaimable,
 		"shed_rows", shed, "shed_bytes", shedBytes)
+	if keptBytes > 0 {
+		// Safe to remove, and held only by the user's archive setting: on
+		// 2026-11-13 ~104 GiB of a 629 GB machine sat in such rows and
+		// nothing named the setting as the cause (reliant#2762).
+		logging.InfoContext(ctx, "[WorktreeSweep] archived worktrees kept by archive setting", "daemonID", t.daemonID,
+			"setting", "worktree.archive_cleanup_mode=always_keep", "rows", held[string(worktreereclaim.ReasonKept)], "bytes", keptBytes,
+			"fix", `set "When you archive a workspace" to "Clean up automatically" in Settings → Workspaces → Cleanup settings`)
+	}
 }
 
 // ptrString is *p, or "" for nil.
