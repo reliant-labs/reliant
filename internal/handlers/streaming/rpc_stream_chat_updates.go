@@ -262,15 +262,9 @@ func (s *Service) StreamChatUpdates(
 			// viewer's owner (or an admin) may have made it private. Each
 			// must end the stream within one interval rather than at the
 			// next reconnect.
-			refreshed, err := s.deps.ChatRows.GetChatRow(ctx, chatID)
-			switch {
-			case svcerr.IsNotFound(err):
-				return svcerr.NotFound("chat")
-			case err != nil:
-				// Fails closed: the client reopens, and the open decides.
-				logging.WarnContext(ctx, LOG_PREFIX_STREAM_CHAT+" Could not re-read the chat; ending its stream",
-					"userID", userID, "chatID", shortID(chatID), "error", err)
-				return svcerr.Unavailable("could not re-check access to the chat")
+			refreshed, err := s.recheckChatRow(ctx, userID, chatID)
+			if err != nil {
+				return err
 			}
 			chat = refreshed
 			if !stillReadable(ctx, userID, chat) {
@@ -425,6 +419,32 @@ func (s *Service) sendSingleChatUpdate(update db.ChatUpdate, latestSeq int64, se
 		return err
 	}
 	return nil
+}
+
+// recheckChatRow re-reads an open stream's chat for its periodic access
+// re-check. A chat that is gone ends the stream as NotFound, and a read that
+// failed while the stream is live ends it as Unavailable (authz fails closed:
+// the client reopens, and the open decides). A read that failed because the
+// stream's own context ended (the client disconnected, or its deadline
+// passed, as the tick fired) is that ending, not a server fault: it returns
+// the context's error, which svcerr maps to Canceled or DeadlineExceeded, and
+// logs at debug.
+func (s *Service) recheckChatRow(ctx context.Context, userID, chatID string) (*db.ChatRow, error) {
+	chat, err := s.deps.ChatRows.GetChatRow(ctx, chatID)
+	switch {
+	case err == nil:
+		return chat, nil
+	case svcerr.IsNotFound(err):
+		return nil, svcerr.NotFound("chat")
+	case ctx.Err() != nil:
+		logging.DebugContext(ctx, LOG_PREFIX_STREAM_CHAT+" Stream ended during its access re-check",
+			"userID", userID, "chatID", shortID(chatID), "error", err)
+		return nil, svcerr.Wrap(ctx.Err())
+	default:
+		logging.WarnContext(ctx, LOG_PREFIX_STREAM_CHAT+" Could not re-read the chat; ending its stream",
+			"userID", userID, "chatID", shortID(chatID), "error", err)
+		return nil, svcerr.Unavailable("could not re-check access to the chat")
+	}
 }
 
 // stillReadable is whether an open chat stream may go on: the read decision

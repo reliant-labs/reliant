@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new tables only; nothing existing is read or changed
 
 -- Migration: create_gtm
--- Created: 2026-11-28T20:31:49Z
+-- Created: 2026-11-29T08:18:27Z
 --
 -- GTM inside Reliant (proto/reliant/v1/gtm.proto, GtmService): strategies
 -- and their campaigns, channels, ideas, items (posts, emails, videos: the

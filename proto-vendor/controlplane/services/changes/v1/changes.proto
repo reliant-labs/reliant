@@ -452,6 +452,9 @@ message Change {
   ChangeDeclaration declaration = 21;
   // Whether the environment needs a person's approval to launch or ramp up.
   bool approval_required = 22;
+  // The forge project (forge.yaml name) of the change's environment; "" for a
+  // project-less environment.
+  string project = 23;
 }
 
 // ChangeAudience: who is eligible. The context attribute must be one of in.
@@ -589,13 +592,18 @@ message ChangeEvent {
 }
 
 message ListChangesRequest {
+  option (buf.validate.message).cel = {
+    id: "list_changes_request.project_exclusive"
+    message: "set project or projects, not both"
+    expression: "!has(this.project) || size(this.projects) == 0"
+  };
   string org_id = 1 [(buf.validate.field).string = {
     min_len: 1
     max_len: 128
   }];
   // Filters, AND-combined; unset does not filter.
   optional string environment_id = 2 [(buf.validate.field).string.max_len = 128];
-  // A project (forge.yaml name) of the org.
+  // A project (forge.yaml name) of the org. "" does not filter.
   optional string project = 3 [(buf.validate.field).string.max_len = 128];
   // Unset or 0 = 100; max 500.
   int32 page_size = 4 [
@@ -604,6 +612,17 @@ message ListChangesRequest {
   ];
   // next_page_token from the previous page.
   string page_token = 5 [(buf.validate.field).string.max_len = 512];
+  // The changes of any of these projects' environments, in the same
+  // (environment, key) order: one list across several selected projects
+  // (Change.project labels each row). Not with `project`; empty does not
+  // filter. A project the org does not have adds no change. Each row is still
+  // held to the caller's authority on its environment.
+  repeated string projects = 6 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
 }
 
 message ListChangesResponse {

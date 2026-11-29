@@ -244,7 +244,41 @@ func TestRunEventEmitterQueries(t *testing.T) {
 	}
 }
 
-// TestLockChatForRunEventBlocksOtherTransactions: the row lock one transaction
+// TestLockChatForRunEventDoesNotWaitOnChatReferences: the lock does not
+// conflict with the FOR KEY SHARE lock an insert into a table referencing
+// chats holds (a message, a tool call, a user update) for its whole
+// transaction. A FOR UPDATE on the chats row did: it waited on every such
+// writer, which in turn waited on the chat's update counter the locker held,
+// and that cycle deadlocked a turn's parallel approvals in prod (2026-11-29).
+func TestLockChatForRunEventDoesNotWaitOnChatReferences(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	seedChat(t, env, "chat-keyshare")
+
+	referencer, err := env.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = referencer.Rollback() }()
+	// What the foreign-key check of an insert into messages takes on its
+	// parent row, held until the inserting transaction ends.
+	if _, err := referencer.ExecContext(ctx, `SELECT id FROM chats WHERE id = $1 FOR KEY SHARE`, "chat-keyshare"); err != nil {
+		t.Fatal(err)
+	}
+
+	err = env.ORM.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(1), func(ctx context.Context) error {
+		lockCtx, cancelLock := context.WithTimeout(ctx, 5*time.Second)
+		defer cancelLock()
+		return store.LockChatForRunEvent(lockCtx, env.ORM, "chat-keyshare")
+	})
+	if err != nil {
+		t.Fatalf("lock the chat's run events while a writer references the chat: %v (it waited on the writer's FOR KEY SHARE)", err)
+	}
+}
+
+// TestLockChatForRunEventBlocksOtherTransactions: the lock one transaction
 // takes holds a second transaction's lock on the same chat until it commits.
 func TestLockChatForRunEventBlocksOtherTransactions(t *testing.T) {
 	t.Parallel()
@@ -277,9 +311,9 @@ func TestLockChatForRunEventBlocksOtherTransactions(t *testing.T) {
 			return nil
 		})
 	}()
-	// Release only once the second transaction is queued on the row lock, so
+	// Release only once the second transaction is queued on the lock, so
 	// the ordering below is the lock's and not the scheduler's.
-	testkit.Eventually(t, "the second transaction to wait on the row lock", func() bool {
+	testkit.Eventually(t, "the second transaction to wait on the lock", func() bool {
 		var waiting int
 		err := env.ORM.Bun().NewRaw(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(ctx, &waiting)
 		return err == nil && waiting > 0
@@ -289,7 +323,7 @@ func TestLockChatForRunEventBlocksOtherTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if at := <-acquired; at.Before(releasedAt) {
-		t.Fatalf("second transaction took the row lock at %v, before the holder committed at %v", at, releasedAt)
+		t.Fatalf("second transaction took the lock at %v, before the holder committed at %v", at, releasedAt)
 	}
 }
 

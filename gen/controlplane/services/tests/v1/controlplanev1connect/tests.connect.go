@@ -96,8 +96,8 @@ type TestsServiceClient interface {
 	// the flaky and quarantined counts and the last run. The console's Tests
 	// Overview and the project Overview's Tests card read it.
 	GetTestSummary(context.Context, *connect.Request[v1.GetTestSummaryRequest]) (*connect.Response[v1.GetTestSummaryResponse], error)
-	// ListTestRuns lists recorded runs of one project, newest first. Every
-	// filter is optional. Paged.
+	// ListTestRuns lists recorded runs of one project, or of several merged
+	// into one list (projects), newest first. Every filter is optional. Paged.
 	//
 	// forge:custom — a run is not an entity of the generic CRUD kit: it is
 	// recorded by RecordTestRun and read through the org-scoped, grant-checked
@@ -125,7 +125,8 @@ type TestsServiceClient interface {
 	// the releases list's Tests column read it.
 	GetReleaseTests(context.Context, *connect.Request[v1.GetReleaseTestsRequest]) (*connect.Response[v1.GetReleaseTestsResponse], error)
 	// ListFlakyTests lists the project's tests that are, or were, flaky, by
-	// flake state. Every filter is optional. Paged.
+	// flake state, or several projects' merged into one list (projects).
+	// Every filter is optional. Paged.
 	ListFlakyTests(context.Context, *connect.Request[v1.ListFlakyTestsRequest]) (*connect.Response[v1.ListFlakyTestsResponse], error)
 	// GetTest returns one test: its outcomes over its last runs, its flake
 	// state and events, its failure signatures grouped, and its quarantine
@@ -349,8 +350,8 @@ type TestsServiceHandler interface {
 	// the flaky and quarantined counts and the last run. The console's Tests
 	// Overview and the project Overview's Tests card read it.
 	GetTestSummary(context.Context, *connect.Request[v1.GetTestSummaryRequest]) (*connect.Response[v1.GetTestSummaryResponse], error)
-	// ListTestRuns lists recorded runs of one project, newest first. Every
-	// filter is optional. Paged.
+	// ListTestRuns lists recorded runs of one project, or of several merged
+	// into one list (projects), newest first. Every filter is optional. Paged.
 	//
 	// forge:custom — a run is not an entity of the generic CRUD kit: it is
 	// recorded by RecordTestRun and read through the org-scoped, grant-checked
@@ -378,7 +379,8 @@ type TestsServiceHandler interface {
 	// the releases list's Tests column read it.
 	GetReleaseTests(context.Context, *connect.Request[v1.GetReleaseTestsRequest]) (*connect.Response[v1.GetReleaseTestsResponse], error)
 	// ListFlakyTests lists the project's tests that are, or were, flaky, by
-	// flake state. Every filter is optional. Paged.
+	// flake state, or several projects' merged into one list (projects).
+	// Every filter is optional. Paged.
 	ListFlakyTests(context.Context, *connect.Request[v1.ListFlakyTestsRequest]) (*connect.Response[v1.ListFlakyTestsResponse], error)
 	// GetTest returns one test: its outcomes over its last runs, its flake
 	// state and events, its failure signatures grouped, and its quarantine

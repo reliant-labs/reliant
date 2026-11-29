@@ -121,7 +121,7 @@ func Copy(srcRoot, dstRoot string, entries []string) Result {
 			continue
 		}
 		if err == nil {
-			err = copyEntry(src, dst, info)
+			err = copyEntry(src, dst, info, isNodeModules(entry))
 		}
 		nodeModules := err == nil && info.IsDir() && isNodeModules(entry)
 		if nodeModules {
@@ -141,7 +141,9 @@ func Copy(srcRoot, dstRoot string, entries []string) Result {
 	return res
 }
 
-func copyEntry(src, dst string, info fs.FileInfo) error {
+// copyEntry copies one entry. linkShared is set for a node_modules: see
+// copier.linkShared.
+func copyEntry(src, dst string, info fs.FileInfo, linkShared bool) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -156,12 +158,34 @@ func copyEntry(src, dst string, info fs.FileInfo) error {
 	if cloneTree(src, dst) {
 		return nil
 	}
-	return copyTree(src, dst, info)
+	return copier{linkShared: linkShared}.tree(src, dst, info)
 }
 
-// copyTree is the portable fallback: a recursive copy that recreates
-// symlinks rather than following them and keeps permission bits.
-func copyTree(src, dst string, info fs.FileInfo) error {
+// copier is the portable fallback's settings.
+type copier struct {
+	// linkShared hard-links a file that already has more than one name
+	// instead of copying it. In a node_modules those are the files pnpm
+	// linked from its store: the copy then costs nothing on disk, exactly
+	// as a pnpm install in the destination would. Copying them byte for byte
+	// gave every worktree whose node_modules was copied a private copy of
+	// every package (Linux has no clone to fall back on; see cloneTree). A
+	// file with one name is the source checkout's own and is copied, so the
+	// destination never shares a file only the source had. Where the link
+	// fails (another filesystem), the file is copied.
+	linkShared bool
+}
+
+// copyTree copies byte for byte (copier.tree with nothing linked).
+func copyTree(src, dst string, info fs.FileInfo) error { return copier{}.tree(src, dst, info) }
+
+// copyEntries copies byte for byte (copier.entries with nothing linked).
+func copyEntries(src, dst string, entries []fs.DirEntry) error {
+	return copier{}.entries(src, dst, entries)
+}
+
+// tree is a recursive copy that recreates symlinks rather than following
+// them and keeps permission bits.
+func (c copier) tree(src, dst string, info fs.FileInfo) error {
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(src)
@@ -177,8 +201,11 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 		if err != nil {
 			return err
 		}
-		return copyEntries(src, dst, entries)
+		return c.entries(src, dst, entries)
 	case info.Mode().IsRegular():
+		if c.linkShared && sharedInode(info) && os.Link(src, dst) == nil {
+			return nil
+		}
 		return copyFile(src, dst, info.Mode().Perm())
 	default:
 		// Sockets, FIFOs and devices have no meaningful copy; a dev server's
@@ -187,7 +214,7 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 	}
 }
 
-// copyEntries copies the listed children of src into dst.
+// entries copies the listed children of src into dst.
 //
 // The source is a live tree, not a snapshot: a dev server's cache, an npm
 // install, or git's detached maintenance in a nested repository can delete a
@@ -195,10 +222,10 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 // had nothing left to copy, so it is skipped. Failing on it would fail the
 // whole entry and leave the destination half-copied. Any other error,
 // including one on the destination side, still fails the copy.
-func copyEntries(src, dst string, entries []fs.DirEntry) error {
+func (c copier) entries(src, dst string, entries []fs.DirEntry) error {
 	for _, entry := range entries {
 		child := filepath.Join(src, entry.Name())
-		err := copyChild(child, filepath.Join(dst, entry.Name()), entry)
+		err := c.child(child, filepath.Join(dst, entry.Name()), entry)
 		if err != nil && goneFromSource(child) {
 			continue
 		}
@@ -209,12 +236,12 @@ func copyEntries(src, dst string, entries []fs.DirEntry) error {
 	return nil
 }
 
-func copyChild(src, dst string, entry fs.DirEntry) error {
+func (c copier) child(src, dst string, entry fs.DirEntry) error {
 	info, err := entry.Info()
 	if err != nil {
 		return err
 	}
-	return copyTree(src, dst, info)
+	return c.tree(src, dst, info)
 }
 
 func goneFromSource(path string) bool {

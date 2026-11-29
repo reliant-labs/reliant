@@ -92,13 +92,17 @@ func idleReclaimNote(workingDir string) string {
 	return sharedIdleRecords().Note(workingDir)
 }
 
-// recoveryLease adapts the admission lease to idlereclaim.Lease.
-func recoveryLease(ctx context.Context, paths []string) (idlereclaim.Lease, error) {
-	l, err := AcquireWorktreeRecovery(ctx, paths)
-	if err != nil {
-		return nil, err
+// idleRecoveryLease adapts the admission lease to idlereclaim.Lease: work
+// stuck for staleWork no longer holds a path the pass found idle
+// (AcquireIdleRecovery).
+func idleRecoveryLease(staleWork time.Duration) func(context.Context, []string) (idlereclaim.Lease, error) {
+	return func(ctx context.Context, paths []string) (idlereclaim.Lease, error) {
+		l, err := AcquireIdleRecovery(ctx, paths, staleWork)
+		if err != nil {
+			return nil, err
+		}
+		return l, nil
 	}
-	return l, nil
 }
 
 // runIdleReclaim runs the idle reclaim until ctx is done, when its mode says
@@ -112,7 +116,7 @@ func runIdleReclaim(ctx context.Context, cfg idlereclaim.Config, reaperEnabled b
 	use, chat, _ := sharedScratchUses()
 	wtUse := sharedWorktreeUse()
 	r.Records = sharedIdleRecords()
-	r.Acquire = recoveryLease
+	r.Acquire = idleRecoveryLease(cfg.StaleWork)
 	r.ScratchUse = use.LastUse
 	r.ChatUse = chat.LastUse
 	r.WorktreeUse = wtUse.LastUse

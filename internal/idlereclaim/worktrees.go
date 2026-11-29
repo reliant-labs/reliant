@@ -213,8 +213,10 @@ func checkoutNewest(ctx context.Context, checkout string) (newest time.Time, unm
 			unmeasured = "too large to inspect completely"
 			return fs.SkipAll
 		}
-		if info, err := d.Info(); err == nil && info.ModTime().After(newest) {
-			newest = info.ModTime()
+		if info, err := d.Info(); err == nil {
+			if mod := entryActivity(p, d, info); mod.After(newest) {
+				newest = mod
+			}
 		}
 		if d.IsDir() && p != checkout && (d.Name() == ".git" || d.Name() == "node_modules") {
 			return fs.SkipDir
