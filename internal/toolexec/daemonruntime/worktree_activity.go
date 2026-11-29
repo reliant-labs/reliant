@@ -606,7 +606,9 @@ func gitCheckoutScope(worktree string) []string {
 			}
 			common = c
 		}
-	} else if !os.IsNotExist(err) {
+	} else {
+		// A .git file may name a linked worktree's admin directory;
+		// without commondir its shared metadata scope is unknown.
 		return nil
 	}
 	return []string{worktree, filepath.Clean(gitDir), filepath.Clean(common)}

@@ -146,6 +146,43 @@ func TestGitPublishIsAdmittedByItsCheckoutAndGitDirs(t *testing.T) {
 	}
 }
 
+func TestGitPublishMissingCommonDirStaysUnknownScope(t *testing.T) {
+	root := t.TempDir()
+	linked := filepath.Join(root, "linked")
+	common := filepath.Join(root, "repo", ".git")
+	admin := filepath.Join(common, "worktrees", "feature")
+	for _, dir := range []string{linked, admin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: "+admin+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+		t.Run(command, func(t *testing.T) {
+			paths := recoveryCommandPaths(command, []byte(`{"worktree":"`+linked+`","branch":"b"}`))
+			if paths != nil {
+				t.Fatalf("missing commondir scope = %v, want unknown", paths)
+			}
+			gate := newTestRecoveryGate()
+			lease, err := gate.acquire([]string{common})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lease.Release()
+			release, err := gate.begin(paths)
+			if err == nil {
+				release()
+			}
+			if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+				t.Fatalf("publish with missing commondir during a common-directory lease = %v, want recovery refusal", err)
+			}
+		})
+	}
+}
+
 // These write beyond the one path they name (a linked worktree's shared git
 // dir) or delete a whole checkout, so they stay refused during any lease.
 func TestOtherGitCommandsStayUnknownScope(t *testing.T) {
