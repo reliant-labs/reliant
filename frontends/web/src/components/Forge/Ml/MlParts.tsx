@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * What the six ML pages share: the page frame (title, the "Early access"
- * label on Runs, Models and Inference), the states every read can land in
- * (loading, no data yet, a failure, not entitled), a code block for KCL and
- * commands, and a pod-start breakdown.
+ * What the ML pages share: the page frame (breadcrumbs, title, the "Early
+ * access" label on Training, Evals, Models and Inference), the states every
+ * read can land in (loading, no data yet, a failure, not entitled), and a
+ * code block for KCL and commands. The chart, table and timeline kit is
+ * ./kit.
  *
  * NOT ENTITLED IS NOT AN ERROR. A read answering FEATURE_NOT_ENTITLED (the
  * entitlement was revoked since the gate read it) reports it to the gate
@@ -12,21 +13,37 @@
  */
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { Cpu, RefreshCw } from "lucide-react";
+
+import { ChevronRight, Cpu, RefreshCw } from "lucide-react";
+
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import Button from "@/components/forge-ui/button";
+
 import Card from "@/components/forge-ui/card";
+
 import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
+
 import Tag from "@/components/forge-ui/tag";
+
 import { mlErrorKind } from "@/services/controlPlane/ml/errors";
-import type { MlOutcome, MlPodStartBreakdown } from "@/services/controlPlane/ml/types";
+
+import Link from "@/components/forge-ui/link";
+
+import type { MlOutcome } from "@/services/controlPlane/ml/types";
+
 import { obsErrorMessage } from "@/services/controlPlane/observability/errors";
 
-import { ML_EARLY_ACCESS_VIEWS, ML_VIEW_LABELS, type MlView } from "../Console/paths";
-import { Header } from "../Console/consolePageFrame";
+import { ML_EARLY_ACCESS_VIEWS, ML_VIEW_LABELS, orgPath, type MlView } from "../Console/paths";
+
 import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
+
+import type { MlPodStartBreakdown } from "@/services/controlPlane/ml/types";
+
 import { seconds } from "./mlModel";
+
+
+
 
 /** What the gate hands its pages: the org they read, and how to say the org is not entitled after all. */
 export interface MlGate {
@@ -43,24 +60,84 @@ export function useMlGate(): MlGate {
 }
 
 const SUBTITLES: Record<MlView, string> = {
-  machines: "Accelerator nodes in your connected clusters, by pool: allocation against use, and health with its evidence.",
-  stack: "The ML components found in each cluster: adopted where they exist, installed only where they are missing.",
-  recommendations: "What to fix first, worst first, with the evidence and the change that fixes it.",
-  runs: "Training runs, newest first.",
-  models: "Model versions by digest: the run that produced each, its evals, and where it serves.",
-  inference: "Inference services: serving latency, throughput, cold starts and each release's verdict.",
+  overview: "What is running, what is wasting money, and what is broken, across your clusters.",
+  runs: "Experiments, runs and their phases: progress, goodput, cost and what went wrong.",
+  evals: "Every candidate against production on the release-gate suite: deltas, significance and gates.",
+  models: "Model versions by digest: where each came from, how it evaluates, and where it serves.",
+  inference: "Serving SLOs, latency by stage, engine saturation, cost per token and each revision's verdict.",
+  fleet: "Accelerators by pool and node: allocation against use, health from DCGM and node-problem-detector, and idle cost.",
+  queues: "Kueue quotas and usage, what waits and why, preemptions, and where pod start time goes.",
+  recommendations: "What to fix first, by money and GPU-hours at stake, with the evidence and the change that fixes it.",
+  setup: "Per cluster: which telemetry and ML components are in place, adopted where they exist, installed only where missing.",
 };
 
-/** One ML page: its header (with the early-access label where it applies), then the body. */
-export function MlFrame({ view, controls, children }: { view: MlView; controls?: ReactNode; children: ReactNode }) {
+export interface MlCrumb {
+  label: string;
+  href?: string;
+}
+
+/**
+ * One ML page: breadcrumbs (`ML › Training › llama-8b-support-v3 › sft`),
+ * its header (the early-access label where it applies), then the body. A
+ * drill-down passes its own `title`, `meta` and `crumbs`; a view's list page
+ * passes none and gets its label and subtitle.
+ */
+export function MlFrame({
+  view,
+  title,
+  subtitle,
+  meta,
+  crumbs,
+  actions,
+  controls,
+  children,
+  testId,
+}: {
+  view: MlView | "machines" | "stack";
+  title?: string;
+  subtitle?: ReactNode;
+  meta?: ReactNode;
+  crumbs?: readonly MlCrumb[];
+  actions?: ReactNode;
+  controls?: ReactNode;
+  children: ReactNode;
+  testId?: string;
+}) {
+  view = view === "machines" ? "fleet" : view === "stack" ? "setup" : view;
   const early = ML_EARLY_ACCESS_VIEWS.includes(view);
+  const trail: MlCrumb[] = [{ label: "ML", href: orgPath({ kind: "ml", view: "overview" }) }, { label: ML_VIEW_LABELS[view], href: orgPath({ kind: "ml", view }) }, ...(crumbs ?? [])];
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[var(--page-max)] space-y-4" data-testid={`ml-page-${view}`}>
-      <Header
-        title={ML_VIEW_LABELS[view]}
-        subtitle={SUBTITLES[view]}
-        meta={early ? <Tag title="Early access: what this page shows may change">Early access</Tag> : undefined}
-      />
+    <div className="mx-auto w-full min-w-0 max-w-screen-2xl space-y-4" data-testid={testId ?? `ml-page-${view}`}>
+      <div className="space-y-1">
+        {/* A view's own page is already named by the console's top bar; a drill-down carries its path. */}
+        {crumbs && crumbs.length > 0 && (
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-meta text-ink-muted" data-testid="ml-crumbs">
+          {trail.map((crumb, i) => (
+            <span key={`${i}-${crumb.label}`} className="flex items-center gap-1">
+              {i > 0 && <ChevronRight className="h-3 w-3" aria-hidden="true" />}
+              {crumb.href && i < trail.length - 1 ? (
+                <Link href={crumb.href} className="hover:text-ink hover:underline">
+                  {crumb.label}
+                </Link>
+              ) : (
+                <span className={i === trail.length - 1 ? "text-ink" : undefined}>{crumb.label}</span>
+              )}
+            </span>
+          ))}
+        </nav>
+        )}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-title text-ink">{title ?? ML_VIEW_LABELS[view]}</h1>
+              {early && <Tag title="Early access: what this page shows may change">Early access</Tag>}
+              {meta}
+            </div>
+            {(subtitle ?? (title ? undefined : SUBTITLES[view])) && <p className="text-ui text-ink-muted">{subtitle ?? SUBTITLES[view]}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      </div>
       {controls}
       {children}
     </div>
@@ -126,11 +203,14 @@ function NotEntitled() {
   return null;
 }
 
+/** What <MlRead> draws: an ML read's outcome under React Query's loading and failure fields (an ML rpc's, or a telemetry read's, kit/telemetry.ts). */
+export type MlQuery<T> = Pick<UseQueryResult<MlOutcome<T>, unknown>, "data" | "error" | "isLoading" | "isFetching" | "refetch">;
+
 /**
  * One ML read, in its states: loading, a failure, not entitled (reported to
  * the gate), no data yet, or `children` with the data.
  */
-export function MlRead<T>({ query, what, children }: { query: UseQueryResult<MlOutcome<T>, unknown>; what: string; children: (data: T) => ReactNode }) {
+export function MlRead<T>({ query, what, children }: { query: MlQuery<T>; what: string; children: (data: T) => ReactNode }) {
   if (query.isLoading) {
     return (
       <Card padding="none">

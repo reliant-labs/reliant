@@ -11,7 +11,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
-import { createShopTransport } from "@/fixtures/shop";
+import { shopScenario } from "@/fixtures/shop";
+import { legacyMlHandlers } from "@/fixtures/shop/handlers/ml";
+import { createMockTransport } from "@reliantlabs/forge-web-runtime/mock-transport";
+const createShopTransport = () => createMockTransport({ scenario: { ...shopScenario(), handlers: { ...shopScenario().handlers, ...legacyMlHandlers() } }, readOnly: true });
 import {
   ML_BAD_DEVICE,
   ML_BAD_NODE,
@@ -34,15 +37,23 @@ vi.mock("@/services/controlPlane/orgs", () => ({ currentOrgId: async () => DEMO_
 vi.mock("../../Observability/charts/UPlotChart", () => ({ UPlotChart: ({ label }: { label: string }) => <figure data-testid="chart" aria-label={label} /> }));
 
 import { fixLabel } from "../MlRecommendationsPage";
-import { MlGatedView } from "../MlRoute";
+import { MlMachinesPage } from "../MlMachinesPage";
+import { MlStackPage } from "../MlStackPage";
+import { MlRecommendationsPage } from "../MlRecommendationsPage";
+import { MlRunsPage } from "../MlRunsPage";
+import { MlModelsPage } from "../MlModelsPage";
+import { MlInferencePage } from "../MlInferencePage";
+import { MlGateContext } from "../MlParts";
 import { PLANNED_KCL_LABEL } from "../MlStackPage";
 
-function renderView(view: MlView) {
+function renderView(view: MlView | "machines" | "stack") {
   const scope = createTransportScope({ id: `ml-${view}`, transport: createShopTransport(), queryClient: createAppQueryClient(), readOnly: true });
   scope.queryClient.setDefaultOptions({ queries: { retry: false } });
   render(
     <TransportScopeProvider scope={scope}>
-      <MlGatedView view={view} app="" onApp={() => {}} />
+      <MlGateContext.Provider value={{ orgId: DEMO_ORG, reportNotEntitled: () => {} }}>
+        {view === "machines" ? <MlMachinesPage /> : view === "stack" ? <MlStackPage /> : view === "recommendations" ? <MlRecommendationsPage /> : view === "runs" ? <MlRunsPage app="" onApp={() => {}} /> : view === "models" ? <MlModelsPage app="" onApp={() => {}} /> : <MlInferencePage app="" onApp={() => {}} />}
+      </MlGateContext.Provider>
     </TransportScopeProvider>,
   );
 }
