@@ -173,6 +173,8 @@ describe("the paged logs read", () => {
   it("pins page one and sends its effective response window and cursor for page two", async () => {
     const now = RESOLVED.endMs + HOUR;
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const generation = "00000000-0000-4000-8000-000000000001";
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(generation);
     const { arrivals, client, wrapper } = setup();
     const { result } = renderHook(() => useSearchLogs(SCOPE, FILTERS, false), { wrapper });
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
@@ -193,19 +195,24 @@ describe("the paged logs read", () => {
     expect(second.scope).toMatchObject({ orgId: "org", projectId: "shop", envIds: ["env-prod"] });
     expect(result.current.data!.pages.map((p) => p.records[0]!.body)).toEqual(["newest", "older"]);
 
-    // The generated paged key stays relative even though the wire read is pinned.
+    // The generated prefix stays relative; the activation generation isolates cached pages.
     const keys = client.getQueryCache().getAll().map((q) => q.queryKey);
-    expect(keys).toEqual([observabilityServiceKeys.searchLogsInfinite(searchLogsRequest({
+    expect(keys).toEqual([[...observabilityServiceKeys.searchLogsInfinite(searchLogsRequest({
       ...SCOPE, ...FILTERS, window: { lastMs: HOUR }, limit: first.pageSize,
-    }))]);
+    })), generation]]);
     const refreshedAt = now + 10_000;
     clock.mockReturnValue(refreshedAt);
     await act(async () => void (await invalidateObsScope(client, SCOPE)));
-    expect(arrivals).toHaveLength(4);
+    expect(arrivals).toHaveLength(3);
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
     const refreshedFirst = arrivals[2]!.request as SearchLogsRequest;
     expect(refreshedFirst.pageToken).toBe("");
     expect(seconds(refreshedFirst.scope?.timeRange?.start) * 1000).toBe(refreshedAt - HOUR);
     expect(seconds(refreshedFirst.scope?.timeRange?.end) * 1000).toBe(refreshedAt);
+    // Refresh resets history; only an explicit next-page read follows the new cursor.
+    await act(async () => void (await result.current.fetchNextPage()));
+    expect(arrivals).toHaveLength(4);
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
     expect(arrivals[3]!.request).toEqual(second);
   });
 });
