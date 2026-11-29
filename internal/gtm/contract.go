@@ -448,19 +448,25 @@ type Deps struct {
 	// Gate decides GTM entitlement (featuregate.Gate).
 	Gate Gate
 	// Clock is the time source; nil is the wall clock.
+	// forge:optional-dep
 	Clock Clock
 	// Analytics runs product-analytics templates; nil means analytics is not
 	// configured, and ReadProductAnalytics is ErrUnavailable.
+	// forge:optional-dep
 	Analytics Analytics
 	// Email sends approved emails; nil means email is not configured, and
 	// SendItemEmail is ErrUnavailable.
+	// forge:optional-dep
 	Email Email
 	// Connections computes channels' connection_state; nil is UNKNOWN.
+	// forge:optional-dep
 	Connections Connections
 	// Assets holds asset bytes; nil means assets are not configured, and
 	// every byte-touching asset method is ErrAssetsUnavailable.
+	// forge:optional-dep
 	Assets AssetStore
 	// Attachments reads chat attachments; nil makes AttachFromAttachment
 	// ErrAttachmentsUnavailable.
+	// forge:optional-dep
 	Attachments Attachments
 }
