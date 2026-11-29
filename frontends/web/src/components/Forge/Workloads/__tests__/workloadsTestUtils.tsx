@@ -2,7 +2,8 @@
 
 /**
  * Renders the Overview or a workload the way the console does — a query
- * client, the ObservabilityApi and ReleasesApi seams (fixtures), and URL state
+ * client, the ObservabilityApi seam and the fixture ledger served as
+ * DeployService (ReleasesFixtureScope), and URL state
  * held in component state so a test can click and assert on what changed.
  * Every test file mocks `@tanstack/react-router`'s useNavigate (forge-ui Link
  * needs it).
@@ -16,11 +17,12 @@ import type { DomainsState } from "@/hooks/forge-domain-queries";
 import { createTestQueryClient } from "@/test/renderWithQuery";
 import { ObservabilityApiProvider, type ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 import { observabilityFixtureTransport } from "@/test/observabilityFixtures";
-import { ReleasesApiProvider } from "@/services/forge/ReleasesApiContext";
+import { mockTransport } from "@/lib/test-utils";
 import { RepoMetaProvider, type RepoMetaApi } from "@/services/forge/RepoMetaContext";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
 
 import { createReleasesFixtureApi } from "../../Releases/__fixtures__/releaseFixtures";
+import { releasesFixtureHandlers } from "../../Releases/__fixtures__/releaseFixtureTransport";
 import { fixtureVulnerabilityApi } from "../../Security/fixtures";
 import { vulnerabilityTransport, type VulnerabilityReads } from "../../Security/vulnService";
 import { OverviewHome, type HostedByEnv, type OverviewRollback, type OverviewSearch } from "../OverviewHome";
@@ -44,8 +46,13 @@ export function WorkloadsProviders({
   obsRef.current = obs;
   const vulnsRef = useRef(vulns);
   vulnsRef.current = vulns;
-  const [scope] = useState(() =>
-    createTransportScope({
+  const [scope] = useState(() => {
+    const handlers = releasesFixtureHandlers(createReleasesFixtureApi());
+    const releases = mockTransport(handlers);
+    const observability = observabilityFixtureTransport(() => obsRef.current, Date.now());
+    const pick = (method: { parent: { typeName: string }; name: string }) =>
+      `${method.parent.typeName}/${method.name}` in handlers ? releases : observability;
+    return createTransportScope({
       id: "workloads-fixtures",
       transport: vulnerabilityTransport(
         {
@@ -54,17 +61,18 @@ export function WorkloadsProviders({
           getVulnerability: (req) => vulnsRef.current.getVulnerability(req),
           getReleaseVulnerabilities: (req) => vulnsRef.current.getReleaseVulnerabilities(req),
         },
-        observabilityFixtureTransport(() => obsRef.current, Date.now())
+        {
+          unary: (method, ...rest) => pick(method).unary(method, ...rest),
+          stream: (method, ...rest) => pick(method).stream(method, ...rest),
+        }
       ),
       queryClient: createTestQueryClient(),
-    })
-  );
+    });
+  });
   return (
     <TransportScopeProvider scope={scope}>
       <ObservabilityApiProvider api={obs}>
-        <ReleasesApiProvider api={createReleasesFixtureApi()}>
-          <RepoMetaProvider api={repoMeta}>{children}</RepoMetaProvider>
-        </ReleasesApiProvider>
+        <RepoMetaProvider api={repoMeta}>{children}</RepoMetaProvider>
       </ObservabilityApiProvider>
     </TransportScopeProvider>
   );

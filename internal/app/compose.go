@@ -29,6 +29,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -576,6 +577,7 @@ func (g *Graph) newAgentRuns() (*agentruns.Runs, error) {
 	return NewAgentRuns(AgentRunsDeps{
 		Launcher: g.RunLauncher(),
 		Runs:     g.WorkerRun(),
+		DB:       g.Database(),
 	})
 }
 
@@ -1241,24 +1243,28 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Chats:            chataccess.NewFromORM(g.Database().ORM()),
 		ChatRows:         store.NewChatExtStore(g.Database().ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(g.Database().ORM()),
 		QuestionResolver: questions.NewFromRepo(g.Database()),
 		Workflows:        store.NewWorkflowExtStore(g.Database().ORM()),
 		Worktrees:        store.NewWorktreeExtStore(g.Database().ORM()),
 		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
-		Questions:     store.NewQuestionExtStore(g.Database().ORM()),
-		Spawns:        store.NewToolCallExtStore(g.Database().ORM()),
-		Selections:    store.NewChatSelectionExtStore(g.Database().ORM()),
-		Messages:      store.NewMessageExtStore(g.Database().ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(g.Database().ORM()),
-		Senders:       store.NewThreadExtStore(g.Database().ORM()),
-		Backoff:       g.Providerbackoff(),
-		Temporal:      g.TemporalClient().Client,
-		Pause:         g.PauseService(),
-		Router:        g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:   local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
-		Orgs:          g.OrgResolver(),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
-		AgentMessages: store.NewAgentMessageExtStore(g.Database().ORM()),
+		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
+		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
+		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
+		Messages:          store.NewMessageExtStore(g.Database().ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),
+		MessageReads:      store.NewMessageExtStore(g.Database().ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(g.Database().ORM()),
+		Senders:           store.NewThreadExtStore(g.Database().ORM()),
+		Backoff:           g.Providerbackoff(),
+		Temporal:          g.TemporalClient().Client,
+		Pause:             g.PauseService(),
+		Router:            g.APIDaemonRouter().NATSDaemonRouter,
+		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		Orgs:              g.OrgResolver(),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
+		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
 	})
 }
 
@@ -2136,6 +2142,29 @@ func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 		return nil, err
 	}
 	return chatprlinks.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newMessagewrite constructs the transactional message writer
+// (internal/messagewrite) over the generated stores. Tx and Updates are the
+// repository: its RunTx keeps the retry classification, and its
+// CreateChatUpdate publishes after the commit of the context it is handed.
+func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
+	o := g.Database().ORM()
+	svc, err := messagewrite.New(messagewrite.Deps{
+		Tx:          g.Database(),
+		Order:       store.NewMessageOrderCounterExtStore(o),
+		Messages:    store.NewMessageExtStore(o),
+		Windows:     store.NewContextWindowExtStore(o),
+		Threads:     store.NewThreadExtStore(o),
+		Workflows:   store.NewWorkflowExtStore(o),
+		Blocks:      store.NewMessageContentBlockExtStore(o),
+		Attachments: store.NewAttachmentExtStore(o),
+		Updates:     g.Database(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return messagewrite.NewServiceWithForgeMiddleware(svc), nil
 }
 
 func (g *Graph) newCallerControlPlane() (*CallerControlPlane, error) {

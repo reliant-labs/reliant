@@ -6,7 +6,7 @@
  * never an empty or "not available" state.
  *
  * The pages run as the demo runs them: no API provider and no scope, so
- * their reads (the generated VulnerabilityService hooks, controlPlaneTestApi,
+ * their reads (the generated VulnerabilityService and TestsService hooks,
  * fetchCoverageSource) read the shop pack over the app's transport.
  */
 

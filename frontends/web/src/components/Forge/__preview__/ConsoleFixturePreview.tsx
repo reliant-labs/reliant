@@ -14,6 +14,10 @@
  * (ForgePanePreview, ReleasesPreview, WorkloadsPreview) map their query
  * strings to a console path, and their pickers (case, scheme, dark) to
  * PreviewControls.
+ *
+ * The static site's page (Services/SiteDetail.tsx) is the `service` route at
+ * the pack's site: /forge/p/shop/services/shop-web (prod: two live custom
+ * domains and one issuing its certificate; staging: one verifying).
  */
 
 import { useEffect, useMemo, type ReactNode } from "react";
@@ -56,6 +60,7 @@ import { TestsRunPage } from "../Tests/TestsRunPage";
 import { TestsRunsPage } from "../Tests/TestsRunsPage";
 import { OverviewPage, WorkloadPage } from "../Workloads/WorkloadPages";
 import { ForgeLandingRoute, LegacyCommandRoute, LegacyDomainsRoute, LegacyEnvRoute, OrgObservabilityRoute } from "../Console/ForgeEntryRoutes";
+import { MlRoute } from "../Ml/MlRoute";
 import { OrgConsoleLayout } from "../Org";
 import { ForgeDomainsPage } from "../Domains/ForgeDomainsPage";
 import { ForgeEnvPage } from "../EnvPage/ForgeEnvPage";
@@ -123,6 +128,7 @@ function buildRouter(path: string) {
     experiment: ExperimentPage,
     orgLayout: OrgConsoleLayout,
     orgObservability: OrgObservabilityRoute,
+    orgMl: MlRoute,
     landing: ForgeLandingRoute,
     legacyEnv: LegacyEnvRoute,
     legacyDomains: LegacyDomainsRoute,

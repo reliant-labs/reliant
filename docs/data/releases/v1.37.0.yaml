@@ -1,0 +1,17 @@
+version: "v1.37.0"
+date: "2026-11-29"
+title: "1 new feature, 1 fix and 1 other change"
+summary: "Every pull request merged since v1.36.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "github: the bot token may name workflows, so the pipeline can merge a PR that touches .github/workflows"
+        description: "[#3987](https://github.com/reliant-labs/reliant/pull/3987)"
+  - title: "Changed"
+    items:
+      - title: "feat(web): vulnerabilities, usage and analytics across several projects (#3976)"
+        description: "[#3983](https://github.com/reliant-labs/reliant/pull/3983)"
+  - title: "Fixed"
+    items:
+      - title: "credsandbox: keep pnpm's store on the command's mount so installs hard-link"
+        description: "[#3988](https://github.com/reliant-labs/reliant/pull/3988)"
