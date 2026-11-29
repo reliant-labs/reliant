@@ -56,11 +56,13 @@ func TestArchive_RefusesWhileASubAgentRunIsLive(t *testing.T) {
 					t.Fatal("the worktree was archived under a live sub-agent")
 					return nil
 				}
-				repo.ListChatsFunc = func(context.Context, core.ChatFilters) ([]*core.Chat, error) {
+				chats := &worktree.MockChats{ListChatsFunc: func(context.Context, core.ChatFilters) ([]*core.Chat, error) {
 					t.Fatal("the workspace's chats were archived under a live sub-agent")
 					return nil, nil
-				}
-				svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
+				}}
+				deps := subAgentGuardDeps(repo)
+				deps.Chats = chats
+				svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(deps)))
 
 				err := archive(t, svc, rpc, ownWorktreeID)
 
@@ -89,8 +91,9 @@ func TestArchive_ProceedsWithNoLiveSubAgent(t *testing.T) {
 			repo.GetLiveBoundThreadRunForWorktreeFunc = func(context.Context, string) (*core.BoundThreadRun, error) { return nil, nil }
 			archived := ""
 			repo.ArchiveWorktreeFunc = func(_ context.Context, id string) error { archived = id; return nil }
-			repo.ListChatsFunc = func(context.Context, core.ChatFilters) ([]*core.Chat, error) { return nil, nil }
-			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
+			deps := subAgentGuardDeps(repo)
+			deps.Chats = &worktree.MockChats{ListChatsFunc: func(context.Context, core.ChatFilters) ([]*core.Chat, error) { return nil, nil }}
+			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(deps)))
 
 			require.NoError(t, archive(t, svc, rpc, ownWorktreeID))
 			assert.Equal(t, ownWorktreeID, archived)
