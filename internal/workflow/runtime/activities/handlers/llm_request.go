@@ -164,6 +164,33 @@ type llmCallSpec struct {
 	// models never come from the registry: they are synthesized per request
 	// from the daemons' published inventories.
 	Local *LocalModelSpec
+
+	// providers is where the call reads the providers it may draw on and
+	// builds the default account's driver. The zero value is the process's.
+	providers providerSource
+}
+
+// providerSource is what an LLM call reads the user's providers from and
+// builds the provider's default-account driver with. Each nil field is the
+// process's own (lookupAvailableDrivers, drivers.GetDriver); a test sets
+// them on its own call, so it never swaps package state other tests read.
+type providerSource struct {
+	lookup    func(ctx context.Context, scope drivers.Scope) (models.AvailableDrivers, error)
+	getDriver func(ctx context.Context, scope drivers.Scope, preferences models.Preferences, opts ...llm.DriverOption) (llm.Driver, error)
+}
+
+func (p providerSource) lookupAvailable(ctx context.Context, scope drivers.Scope) (models.AvailableDrivers, error) {
+	if p.lookup != nil {
+		return p.lookup(ctx, scope)
+	}
+	return lookupAvailableDrivers(ctx, scope)
+}
+
+func (p providerSource) defaultDriver(ctx context.Context, scope drivers.Scope, preferences models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
+	if p.getDriver != nil {
+		return p.getDriver(ctx, scope, preferences, opts...)
+	}
+	return drivers.GetDriver(ctx, scope, preferences, opts...)
 }
 
 // scope is the drivers.Scope every account read of this call uses: the
@@ -192,13 +219,9 @@ func chatOrgID(chat *db.Chat) string {
 // events, and whether a person has taken a turn in a chat.
 type AttendanceStore interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
-	GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error)
 	// ChatPersonTurnAt is when a person last sent a message into the chat,
 	// nil when nobody has.
 	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
-	// GetTrigger reads the trigger that launched an unattended run, for its
-	// unattended-funding stamp.
-	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
 }
 
 // attendance is who is behind a call made for a chat (org-provider-accounts
@@ -248,13 +271,13 @@ const maxAttendanceLineage = 8
 // "org_only". A run whose attendance could not be decided, or whose
 // trigger cannot be read, is unattended with anySource false: org-funded
 // sources only, never the person's own (fail closed).
-func chatAttendance(ctx context.Context, store AttendanceStore, chat *db.Chat) attendance {
-	verdict, root := attendedFrom(ctx, store, chat)
+func chatAttendance(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) attendance {
+	verdict, root := attendedFrom(ctx, store, trig, chat)
 	switch verdict {
 	case verdictAttended:
 		return attendance{attended: true}
 	case verdictUnattended:
-		return attendance{anySource: triggerMaySpendAnySource(ctx, store, root)}
+		return attendance{anySource: triggerMaySpendAnySource(ctx, trig, root)}
 	default:
 		return attendance{}
 	}
@@ -265,11 +288,11 @@ func chatAttendance(ctx context.Context, store AttendanceStore, chat *db.Chat) a
 // that predates the stamp (NULL), may draw on every source; org_only may not.
 // A trigger that cannot be read, or one deleted since it fired (the launch
 // keeps its kind, not its trigger), gets the org's sources only (fail closed).
-func triggerMaySpendAnySource(ctx context.Context, store AttendanceStore, root *db.Chat) bool {
-	if root == nil || root.TriggerID == nil {
+func triggerMaySpendAnySource(ctx context.Context, trig AttendanceTriggers, root *db.Chat) bool {
+	if root == nil || root.TriggerID == nil || trig == nil {
 		return false
 	}
-	t, err := store.GetTrigger(ctx, *root.TriggerID)
+	t, err := trig.GetTrigger(ctx, *root.TriggerID)
 	if err != nil || t == nil {
 		logging.WarnContext(ctx, "Could not read the trigger's unattended funding; using only the org's sources", "triggerID", *root.TriggerID, "error", err)
 		return false
@@ -277,15 +300,15 @@ func triggerMaySpendAnySource(ctx context.Context, store AttendanceStore, root *
 	return !t.UnattendedFunding.OrgOnly()
 }
 
-func chatAttended(ctx context.Context, store AttendanceStore, chat *db.Chat) attendanceVerdict {
-	verdict, _ := attendedFrom(ctx, store, chat)
+func chatAttended(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) attendanceVerdict {
+	verdict, _ := attendedFrom(ctx, store, trig, chat)
 	return verdict
 }
 
 // attendedFrom is chatAttended, with the chat the verdict was read from: for
 // a resolved unattended run, the chat the stored trigger launched (the
 // lineage root of an agent-started run).
-func attendedFrom(ctx context.Context, store AttendanceStore, chat *db.Chat) (attendanceVerdict, *db.Chat) {
+func attendedFrom(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) (attendanceVerdict, *db.Chat) {
 	for range maxAttendanceLineage {
 		if chat == nil {
 			return verdictAttended, nil
@@ -298,7 +321,7 @@ func attendedFrom(ctx context.Context, store AttendanceStore, chat *db.Chat) (at
 		if !triggered && launched != core.TriggerEventKindAgentStartRun {
 			return verdictAttended, nil
 		}
-		if store == nil {
+		if store == nil || trig == nil {
 			return verdictUnknown, nil
 		}
 		at, err := store.ChatPersonTurnAt(ctx, chat.ID)
@@ -313,7 +336,7 @@ func attendedFrom(ctx context.Context, store AttendanceStore, chat *db.Chat) (at
 			return verdictUnattended, chat
 		}
 		// agent.start_run: the lineage root decides.
-		event, err := store.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chat.ID)
+		event, err := trig.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chat.ID)
 		if err != nil {
 			logging.WarnContext(ctx, "Could not read an agent-started run's launch; using only the org's sources", "chatID", chat.ID, "error", err)
 			return verdictUnknown, nil
@@ -520,7 +543,7 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 		// configured.
 		// A store failure says nothing about what the user has connected, so it
 		// must not read as "connect a provider", which is terminal.
-		availableDrivers, lerr := lookupAvailableDriversWithRetry(ctx, spec.scope())
+		availableDrivers, lerr := lookupAvailableDriversWithRetry(ctx, spec.providers.lookupAvailable, spec.scope())
 		if lerr != nil {
 			return nil, lerr
 		}
@@ -793,7 +816,7 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 			} else {
 				// The provider's default account, from the same scope the
 				// router saw.
-				driver, err = drivers.GetDriver(ctx, spec.scope(), preferences, driverOpts...)
+				driver, err = spec.providers.defaultDriver(ctx, spec.scope(), preferences, driverOpts...)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("failed to get LLM driver: %w", err)

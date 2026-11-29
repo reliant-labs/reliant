@@ -237,6 +237,65 @@ export type GeneratedObservabilityReads =
   | "listFrontendReplay";
 
 /**
+ * DeliveryInsightsService (the release ledger, DORA) and ActivityService (the
+ * activity feed) run on their generated hooks too (hooks/observability-queries.ts
+ * useReleases/useDoraMetrics/useActivity). They stay on ObservabilityApi as the
+ * model-level contract; fixtures/shop/handlers/delivery.ts and activity.ts
+ * serve them to the hooks.
+ */
+export type GeneratedDeliveryActivityReads = "listReleases" | "getDoraMetrics" | "listActivity";
+
+/**
+ * RumService's reads: the list, a session and its timeline on its generated
+ * hooks (hooks/controlplane/rum-service-hooks_gen.ts), the replay's pages on
+ * the nearest TransportScope's client (Sessions/ReplayPlayer.tsx). The shop
+ * pack's wire handlers (fixtures/shop/handlers/rum.ts) serve them from this
+ * contract; the context does not hand them out.
+ */
+export type GeneratedRumReads = "listSessions" | "getSession" | "getSessionTimeline" | "getSessionReplay";
+
+/**
+ * DashboardService: every read and write runs on its generated hooks
+ * (hooks/dashboard-queries.ts, hooks/controlplane/dashboard-service-hooks_gen.ts),
+ * so the context hands none of it out. It stays on ObservabilityApi as the
+ * model-level contract the shop fixture pack and test fakes implement; its wire
+ * handlers (fixtures/shop/handlers/dashboards.ts) serve them to the hooks.
+ */
+export type GeneratedDashboardCalls =
+  | "listDashboards"
+  | "listDashboardTemplates"
+  | "getDashboard"
+  | "saveDashboard"
+  | "saveDashboardAsCopy"
+  | "listDashboardVersions"
+  | "restoreDashboardVersion"
+  | "archiveDashboard"
+  | "starDashboard"
+  | "recordDashboardView"
+  | "promoteDashboardToCode";
+
+/**
+ * AlertingService: every read and write runs on its generated hooks
+ * (hooks/observability-queries.ts, hooks/controlplane/alerting-service-hooks_gen.ts),
+ * so the context hands none of it out. It stays on ObservabilityApi as the
+ * model-level contract the shop fixture pack and test fakes implement; its wire
+ * handlers (fixtures/shop/handlers/alerting.ts) serve them to the hooks.
+ */
+export type GeneratedAlertingCalls =
+  | "listAlerts"
+  | "listAlertHistory"
+  | "listSilences"
+  | "createSilence"
+  | "expireSilence"
+  | "listReceivers"
+  | "createReceiver"
+  | "updateReceiver"
+  | "deleteReceiver"
+  | "testReceiver"
+  | "listNotifications"
+  | "markNotificationsRead";
+
+/**
  * IssuesService's calls, which the views make through its generated hooks
  * (hooks/controlplane/issues-service-hooks_gen.ts) and imperative writes; like
  * GeneratedObservabilityReads, on ObservabilityApi only as the model-level
@@ -255,7 +314,7 @@ export type GeneratedIssuesCalls =
   | "linkIssueChat";
 
 /** What a view may call through the context: everything but the calls on generated hooks. */
-export type ObservabilityContextApi = Omit<ObservabilityApi, GeneratedObservabilityReads | GeneratedIssuesCalls>;
+export type ObservabilityContextApi = Omit<ObservabilityApi, GeneratedObservabilityReads | GeneratedDeliveryActivityReads | GeneratedRumReads | GeneratedDashboardCalls | GeneratedAlertingCalls | GeneratedIssuesCalls>;
 
 /** The provided api, else the real client on the nearest TransportScope's transport, else on the app's. */
 export function useObservabilityApi(): ObservabilityContextApi {

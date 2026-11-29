@@ -4,7 +4,7 @@
  * The seam between the Tests pages (components/Forge/Tests) and the
  * TestsService reads they make.
  *
- * The same shape as VulnerabilityApiContext: component tests and the preview
+ * Component tests and the preview
  * hand it the in-memory fixture (components/Forge/Tests/fixtures.ts), and
  * production never provides anything but the real client (testApi.ts), which
  * calls the control plane directly with the user's session. The default is
@@ -28,6 +28,7 @@ export interface TestApi {
   getReleaseTests: typeof tests.getReleaseTests;
   listFlakyTests: typeof tests.listFlakyTests;
   getTest: typeof tests.getTest;
+  getTestPortfolio: typeof tests.getTestPortfolio;
 }
 
 /**
@@ -45,6 +46,7 @@ function apiOn(transport: Transport | undefined): TestApi {
     getReleaseTests: (req, opts) => tests.getReleaseTests(req, opts, transport),
     listFlakyTests: (req, opts) => tests.listFlakyTests(req, opts, transport),
     getTest: (req, opts) => tests.getTest(req, opts, transport),
+    getTestPortfolio: (req, opts) => tests.getTestPortfolio(req, opts, transport),
   };
 }
 

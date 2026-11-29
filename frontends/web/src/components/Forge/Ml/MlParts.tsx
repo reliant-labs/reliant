@@ -13,20 +13,37 @@
  */
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
+
 import { ChevronRight, Cpu, RefreshCw } from "lucide-react";
+
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import Button from "@/components/forge-ui/button";
+
 import Card from "@/components/forge-ui/card";
+
 import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
+
 import Tag from "@/components/forge-ui/tag";
+
 import { mlErrorKind } from "@/services/controlPlane/ml/errors";
+
 import Link from "@/components/forge-ui/link";
+
 import type { MlOutcome } from "@/services/controlPlane/ml/types";
+
 import { obsErrorMessage } from "@/services/controlPlane/observability/errors";
 
 import { ML_EARLY_ACCESS_VIEWS, ML_VIEW_LABELS, orgPath, type MlView } from "../Console/paths";
+
 import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
+
+import type { MlPodStartBreakdown } from "@/services/controlPlane/ml/types";
+
+import { seconds } from "./mlModel";
+
+
+
 
 /** What the gate hands its pages: the org they read, and how to say the org is not entitled after all. */
 export interface MlGate {
@@ -76,7 +93,7 @@ export function MlFrame({
   children,
   testId,
 }: {
-  view: MlView;
+  view: MlView | "machines" | "stack";
   title?: string;
   subtitle?: ReactNode;
   meta?: ReactNode;
@@ -86,6 +103,7 @@ export function MlFrame({
   children: ReactNode;
   testId?: string;
 }) {
+  view = view === "machines" ? "fleet" : view === "stack" ? "setup" : view;
   const early = ML_EARLY_ACCESS_VIEWS.includes(view);
   const trail: MlCrumb[] = [{ label: "ML", href: orgPath({ kind: "ml", view: "overview" }) }, { label: ML_VIEW_LABELS[view], href: orgPath({ kind: "ml", view }) }, ...(crumbs ?? [])];
   return (
@@ -229,5 +247,64 @@ export function CodeBlock({ code, label, testId }: { code: string; label: string
       <figcaption className="text-meta font-medium text-ink-muted">{label}</figcaption>
       <pre className="max-h-80 overflow-auto whitespace-pre rounded-md border border-border/60 bg-surface-sunken px-3 py-2 font-mono text-code text-ink">{code}</pre>
     </figure>
+  );
+}
+
+/**
+ * Where a pod's start time goes: one bar split by each stage's p50 share, and
+ * the stages' p50 and p95 in a table under it. The bar is one hue at stepped
+ * opacity: the stages are one series' parts, not separate series.
+ */
+export function StageBreakdown({ breakdown, title = "Pod start", testId }: { breakdown: MlPodStartBreakdown; title?: string; testId?: string }) {
+  const total = breakdown.stages.reduce((sum, stage) => sum + stage.p50Seconds, 0);
+  // A data colour (web-styling: inline style is how data colours are painted).
+  const alphas = [1, 0.8, 0.6, 0.45, 0.3, 0.2];
+  const fill = (index: number) => ({ backgroundColor: `hsl(var(--chart-1) / ${alphas[index % alphas.length]})` });
+  return (
+    <div className="space-y-2" data-testid={testId}>
+      <p className="text-meta text-ink-muted">
+        {title}
+        {breakdown.workload && (
+          <>
+            {" "}
+            of <span className="font-mono text-ink">{breakdown.workload}</span>
+          </>
+        )}{" "}
+        · {breakdown.sampleCount} {breakdown.sampleCount === 1 ? "start" : "starts"} · p50 {seconds(total)} in total
+      </p>
+      {total > 0 && (
+        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-sunken" role="img" aria-label={`${title}: ${breakdown.stages.map((s) => `${s.name} ${seconds(s.p50Seconds)}`).join(", ")}`}>
+          {breakdown.stages.map((stage, index) => (
+            <span
+              key={stage.name}
+              className={index > 0 ? "h-full border-l border-surface" : "h-full"}
+              style={{ ...fill(index), width: `${(stage.p50Seconds / total) * 100}%` }}
+              title={`${stage.name}: p50 ${seconds(stage.p50Seconds)}`}
+            />
+          ))}
+        </div>
+      )}
+      <table className="w-full text-ui">
+        <thead>
+          <tr className="text-left text-meta text-ink-muted">
+            <th className="py-1 font-medium">Stage</th>
+            <th className="py-1 text-right font-medium">p50</th>
+            <th className="py-1 text-right font-medium">p95</th>
+          </tr>
+        </thead>
+        <tbody>
+          {breakdown.stages.map((stage, index) => (
+            <tr key={stage.name} className="border-t border-border-subtle">
+              <td className="py-1 text-ink">
+                <span className="mr-2 inline-block h-2 w-2 rounded-full" style={fill(index)} aria-hidden="true" />
+                {stage.name}
+              </td>
+              <td className="py-1 text-right tabular-nums text-ink">{seconds(stage.p50Seconds)}</td>
+              <td className="py-1 text-right tabular-nums text-ink-muted">{seconds(stage.p95Seconds)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

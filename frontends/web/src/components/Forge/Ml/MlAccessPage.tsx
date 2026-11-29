@@ -53,6 +53,8 @@ export interface MlAccessPageProps {
   orgId: string;
   /** The org's ml entitlement as the server last reported it; null when it could not be read. */
   entitlement: OrgEntitlement | null;
+  /** Use support directly when the server does not implement entitlement RPCs yet. */
+  requestViaEmail?: boolean;
   /** The ML page that was asked for. */
   view: MlView;
   /** Why the page is shown: the entitlement says so, or an ML read refused (a revocation since). */
@@ -65,7 +67,7 @@ export interface MlAccessPageProps {
  * The request's state belongs to `orgId`: the gate keys this page by org, so a
  * request made for one org never answers for the next.
  */
-export function MlAccessPage({ orgId, entitlement, view, source, onAlreadyEnabled }: MlAccessPageProps) {
+export function MlAccessPage({ orgId, entitlement, requestViaEmail = false, view, source, onAlreadyEnabled }: MlAccessPageProps) {
   const request = useRequestMlAccess(orgId);
   const requestedAtMs = request.data?.entitlement.requestedAtMs ?? entitlement?.requestedAtMs ?? null;
   const requested = requestedAtMs !== null;
@@ -107,7 +109,8 @@ export function MlAccessPage({ orgId, entitlement, view, source, onAlreadyEnable
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="primary"
-            onClick={() => request.mutate(undefined, { onSuccess: (result) => result.alreadyEnabled && onAlreadyEnabled?.() })}
+            href={requestViaEmail ? mlSupportMailto(orgId) : undefined}
+            onClick={requestViaEmail ? undefined : () => request.mutate(undefined, { onSuccess: (result) => result.alreadyEnabled && onAlreadyEnabled?.() })}
             loading={request.isPending}
             disabled={requested || request.data?.alreadyEnabled === true}
             data-testid="ml-access-request"

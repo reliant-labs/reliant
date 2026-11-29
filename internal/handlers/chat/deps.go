@@ -47,6 +47,10 @@ type Questions interface {
 type Messages interface {
 	FindMessage(ctx context.Context, id string) (*core.Message, error)
 	LatestTurnInThread(ctx context.Context, threadID string) (*core.Message, error)
+	// ClaimUserActivation records a message as the user's activation (their
+	// first typed message ever) once, durably, and reports whether this call
+	// did (user_first_message).
+	ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error)
 }
 
 // ToolBlocks reads tool-call and tool-result content blocks by tool call id.
@@ -54,6 +58,18 @@ type Messages interface {
 type ToolBlocks interface {
 	FindToolBlock(ctx context.Context, toolCallID string, blockType reliantv1.ContentBlockType) (*core.MessageContentBlock, error)
 	ListToolBlocks(ctx context.Context, toolCallID string, blockType reliantv1.ContentBlockType) ([]*core.MessageContentBlock, error)
+}
+
+// MessageReads reads messages by ID for GetToolResult.
+// store.MessageExtStore satisfies it.
+type MessageReads interface {
+	ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error)
+}
+
+// ContentBlockReads reads content blocks by ID for GetContentBlockBodies.
+// store.MessageContentBlockExtStore satisfies it.
+type ContentBlockReads interface {
+	ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error)
 }
 
 // Spawns reads the spawn tree a branch inherits and a resumed run is rebuilt
@@ -75,6 +91,13 @@ type durableState struct {
 	Spawns
 }
 
+// TriggerReads reads the launch event of a chat, which a restart rebuilds its
+// WorkflowInput from (launch.LoadChatTrigger). store.TriggerEventExtStore
+// satisfies it.
+type TriggerReads interface {
+	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
 	// AssignUnassignedOrg stamps the caller's projects and chats that have
@@ -82,9 +105,6 @@ type Repository interface {
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
 	// Chat rows: listing and search, delete, and the state, unread,
 	// adoption and machine flags the handlers flip.
-	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
-	SearchChats(ctx context.Context, filters db.ChatSearchFilters) ([]*db.Chat, error)
-	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 	DeleteChat(ctx context.Context, id string) error
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
@@ -108,10 +128,6 @@ type Repository interface {
 	ListForkedThreadIDs(ctx context.Context, threadIDs []string) ([]string, error)
 	ThreadAwaitsReply(ctx context.Context, threadID string) (bool, error)
 	CountMessagesInThread(ctx context.Context, threadID string) (int, error)
-	// ClaimUserActivation records a message as the user's activation (their
-	// first typed message ever) once, durably, and reports whether this call
-	// did (user_first_message).
-	ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error)
 	ListTranscriptSiblingMessagesInRange(ctx context.Context, chatID, mainThreadID string, fromSeq int64, toSeq *int64, limit int) ([]*db.Message, error)
 	GetWorkflowByThread(ctx context.Context, chatID, thread string) (*db.Workflow, error)
 	ListWorkflowsByChat(ctx context.Context, chatID string) ([]*db.Workflow, error)
@@ -120,13 +136,13 @@ type Repository interface {
 	ListMessages(ctx context.Context, chatID string, opts db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksForMessages(ctx context.Context, messageIDs []string) ([]*db.MessageContentBlock, error)
 	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
-	ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*db.MessageContentBlock, error)
-	ListMessagesByIDs(ctx context.Context, ids []string) ([]*db.Message, error)
 
 	// Plans and their tasks.
-	CreatePlan(ctx context.Context, plan *db.Plan) error
-	CreateTask(ctx context.Context, task *db.Task) error
 	ListPlansByChatID(ctx context.Context, chatID string) ([]*db.Plan, error)
+	// CopyChatPlansToThread copies every plan of a chat, with its tasks, onto
+	// one thread as pending, in one statement (a branch inherits its source
+	// chat's plans).
+	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
 	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
 	// CopyChatPlans gives toThreadID a pending copy of every plan of
 	// fromChatID, with their tasks, in one statement (BranchChat).
@@ -135,7 +151,6 @@ type Repository interface {
 	// Step executions the workflow view renders.
 	GetStepExecutionsForChat(ctx context.Context, chatID string) ([]*db.ChatStepExecution, error)
 	GetBasicStepExecutionsForChat(ctx context.Context, chatID string) ([]*db.ChatStepExecution, error)
-	ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*db.StepExecution, error)
 
 	// The chat and user update logs.
 	GetLatestUpdateSequence(ctx context.Context, chatID string) (int64, error)
@@ -160,7 +175,6 @@ type Repository interface {
 	// unexported or anonymous roles, so their methods are written out here.
 	GetWorkflowCheckpoint(ctx context.Context, workflowID string) (*db.WorkflowCheckpoint, error)
 	ListToolGrants(ctx context.Context, chatID string) ([]*db.ToolGrant, error)
-	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 	// CreateNumberedMessage appends a message the handler builds itself (the
 	// branch repair), numbered from the counters.
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
@@ -226,4 +240,18 @@ type ChatViews interface {
 // *questions.Service satisfies it.
 type QuestionResolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
+}
+
+// ChatLists lists, searches and pages chats with their computed state.
+// store.ChatsWithActivityExtStore satisfies it.
+type ChatLists interface {
+	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+	SearchChats(ctx context.Context, filters db.ChatSearchFilters) ([]*db.Chat, error)
+	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
+}
+
+// StepExecutions reads the step execution records a workflow node ran.
+// store.StepExecutionExtStore satisfies it.
+type StepExecutions interface {
+	ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*db.StepExecution, error)
 }

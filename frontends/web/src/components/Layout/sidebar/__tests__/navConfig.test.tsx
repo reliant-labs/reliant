@@ -145,7 +145,7 @@ describe("the hybrid nav's shape", () => {
       "obs-errors",
       "obs-alerts",
       "obs-traces",
-      "speed-insights",
+      "site-insights",
       "obs-sessions",
     ]);
     // Drilling in lands on the Overview, not the Service graph.
@@ -261,6 +261,9 @@ describe("drill-in is derived from the route", () => {
     [newChatPath(), "agents"],
     [runsPath(), "agents"],
     [logs, "observability"],
+    [consolePath("shopfront", { kind: "site-insights" }), "observability"],
+    [consolePath("shopfront", { kind: "site-insights", view: "seo" }), "observability"],
+    // The old name still names the page.
     [consolePath("shopfront", { kind: "speed-insights" }), "observability"],
     [orgPath({ kind: "obs-view", view: "traces" }), "observability"],
     [orgPath({ kind: "ml", view: "runs" }), "ml"],
@@ -294,7 +297,7 @@ describe("drill-in is derived from the route", () => {
     renderAt(consolePath("shopfront", { kind: "obs-view", view: "logs" }));
     expect(screen.getByText("Performance & issues")).toBeInTheDocument();
     expect(screen.queryByTestId("nav-performance")).toBeNull();
-    for (const id of ["obs-errors", "obs-alerts", "obs-traces", "speed-insights", "obs-sessions"]) expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
+    for (const id of ["obs-errors", "obs-alerts", "obs-traces", "site-insights", "obs-sessions"]) expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
   });
 
   it("is Observability's on its Overview page, with the Overview row lit", () => {

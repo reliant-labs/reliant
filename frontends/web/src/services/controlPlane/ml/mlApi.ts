@@ -21,17 +21,40 @@
  */
 
 import { Code, ConnectError, type Client, type Transport } from "@connectrpc/connect";
+
 import type { DescService } from "@bufbuild/protobuf";
 
 import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+
 import { OrganizationService } from "@/gen/controlplane/services/organization/v1/organization_pb";
+
 import { transport as appTransport } from "@/lib/connect";
 
 import { getControlPlaneClient } from "../client";
+
 import { CONTROL_PLANE_API_URL } from "../config";
+
 import { outcomeOfError } from "./errors";
+
 import type { CallOptions, EntitlementRequestResult, MlOutcome, OrgEntitlement } from "./types";
+
 import { entitlementsOf, requestResultOf } from "./wire";
+
+import type {
+  MlClusterRequest,
+  MlFinding,
+  MlInferenceService,
+  MlMachines,
+  MlModel,
+  MlProjectRequest,
+  MlRun,
+  MlStackComponent,
+} from "./types";
+
+import { findingsOf, inferenceOf, machinesOf, modelsOf, runsOf, stackOf } from "./wire";
+
+
+
 
 /** The generated MlEarlyAccessService client. */
 export type MlClient = Client<typeof MlEarlyAccessService>;
@@ -76,4 +99,38 @@ export async function readMl<M extends MlMethod>(
   } catch (error) {
     return outcomeOfError<MlResponse<M>>(error);
   }
+}
+
+
+
+async function outcome<T>(read: () => Promise<T>): Promise<MlOutcome<T>> {
+  try {
+    return { kind: "ok", data: await read() };
+  } catch (error) {
+    return outcomeOfError<T>(error);
+  }
+}
+
+export function getMachines(req: MlClusterRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlMachines>> {
+  return outcome(async () => machinesOf(await client(MlEarlyAccessService, transport).getMlMachines(req, opts)));
+}
+
+export function getStack(req: MlClusterRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlStackComponent[]>> {
+  return outcome(async () => stackOf(await client(MlEarlyAccessService, transport).getMlStack(req, opts)));
+}
+
+export function listFindings(req: MlClusterRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlFinding[]>> {
+  return outcome(async () => findingsOf(await client(MlEarlyAccessService, transport).listMlFindings(req, opts)));
+}
+
+export function listRuns(req: MlProjectRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlRun[]>> {
+  return outcome(async () => runsOf(await client(MlEarlyAccessService, transport).listMlRuns(req, opts)));
+}
+
+export function listModels(req: MlProjectRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlModel[]>> {
+  return outcome(async () => modelsOf(await client(MlEarlyAccessService, transport).listMlModels(req, opts)));
+}
+
+export function listInferenceServices(req: MlProjectRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlInferenceService[]>> {
+  return outcome(async () => inferenceOf(await client(MlEarlyAccessService, transport).listMlInferenceServices(req, opts)));
 }

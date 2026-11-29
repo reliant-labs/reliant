@@ -64,3 +64,16 @@ export function useMlApi(): MlApi {
   const transport = useTransport(appTransport);
   return provided ?? mlApiOf(transport);
 }
+
+/** Original six-page reads on the current scope's transport. */
+export function useLegacyMlApi() {
+  const transport = useTransport(appTransport);
+  return {
+    getMachines: (req: Parameters<typeof ml.getMachines>[0], opts?: CallOptions) => ml.getMachines(req, opts, transport),
+    getStack: (req: Parameters<typeof ml.getStack>[0], opts?: CallOptions) => ml.getStack(req, opts, transport),
+    listFindings: (req: Parameters<typeof ml.listFindings>[0], opts?: CallOptions) => ml.listFindings(req, opts, transport),
+    listRuns: (req: Parameters<typeof ml.listRuns>[0], opts?: CallOptions) => ml.listRuns(req, opts, transport),
+    listModels: (req: Parameters<typeof ml.listModels>[0], opts?: CallOptions) => ml.listModels(req, opts, transport),
+    listInferenceServices: (req: Parameters<typeof ml.listInferenceServices>[0], opts?: CallOptions) => ml.listInferenceServices(req, opts, transport),
+  };
+}

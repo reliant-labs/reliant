@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ospath"
 	"github.com/reliant-labs/reliant/internal/projectfacts"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // reconcileTotalTimeout bounds the entire per-connect reconcile pass so a
@@ -56,8 +57,9 @@ type daemonPathChecker func(ctx context.Context, path string) (projectPathState,
 // (Success=false) only when the requested path is not a directory, so a
 // successful response means the clone really exists on this daemon's disk.
 //
-// It returns errReconcileInterrupted when a check met a transport failure:
-// the pass stopped there, and runConnectWork retries it once the link proves
+// It returns errReconcileInterrupted when a check met a transport failure, or
+// a daemon still refusing it for a recovery finalization (which is not a
+// missing path), or the restore was refused the same way: the pass stopped there, and runConnectWork retries it once the link proves
 // ready again. Only a complete pass goes on to restore missing checkouts.
 func (s *Service) reconcileProjectDaemonsOnConnect(ctx context.Context, conn *daemonConnection) error {
 	if conn == nil {
@@ -67,35 +69,7 @@ func (s *Service) reconcileProjectDaemonsOnConnect(ctx context.Context, conn *da
 	ctx, cancel := context.WithTimeout(ctx, reconcileTotalTimeout)
 	defer cancel()
 
-	check := func(ctx context.Context, path string) (projectPathState, error) {
-		// forge_apps: the probe already walks the checkout, so it also
-		// refreshes the forge apps of the repos it finds (projectfacts).
-		payload, err := json.Marshal(map[string]any{"path": path, "max_depth": 1, "forge_apps": true})
-		if err != nil {
-			return projectPathState{}, err
-		}
-		resp, err := s.sendCommandToConn(ctx, conn, &reliantv1.DaemonCommandRequest{
-			RequestId:   uuid.NewString(),
-			CommandType: "repo.discover",
-			Payload:     payload,
-			TimeoutMs:   reconcilePerCommandTimeoutMs,
-		})
-		if err != nil {
-			return projectPathState{}, err
-		}
-		if !resp.GetSuccess() {
-			// repo.discover only fails when the path is not a directory — a
-			// clean "not on this daemon" signal, not a transport failure.
-			return projectPathState{Exists: false}, nil
-		}
-		forgeApps, forgeAppsKnown := projectfacts.ParseForgeApps(resp.GetPayload())
-		return projectPathState{
-			Exists:         true,
-			RemoteURL:      rootRemoteFromDiscover(resp.GetPayload()),
-			ForgeApps:      forgeApps,
-			ForgeAppsKnown: forgeAppsKnown,
-		}, nil
-	}
+	check := s.connPathChecker(conn)
 
 	missing, err := s.reconcileAndWatch(ctx, conn, check)
 	if err != nil {
@@ -103,12 +77,66 @@ func (s *Service) reconcileProjectDaemonsOnConnect(ctx context.Context, conn *da
 	}
 	// A pool member whose disk came up empty gets its checkouts back
 	// (tools_daemon_restore.go). Its own, longer, budget: clones are slow.
-	s.restoreCheckoutsOnConnect(conn, missing)
+	restoreRefused := s.restoreCheckoutsOnConnect(conn, missing)
 	// Nested repositories still to clone into a checkout whose root is
 	// there (tools_daemon_nested_clone.go), each on its own budget.
 	// Each pass authorizes its project against the machine's scope itself.
 	s.resumeNestedClonesOnConnect(ctx, conn, check)
+	if restoreRefused {
+		// The daemon was finalizing a recovery the whole restore budget: the
+		// checkouts it left are retried by another pass, not left to the
+		// next reconnect.
+		return fmt.Errorf("%w: %w", errReconcileInterrupted, toolexec.ErrRecoveryFinalizing)
+	}
 	return nil
+}
+
+// connPathChecker is the daemonPathChecker that asks the daemon behind conn
+// with repo.discover. It fails (an error, never {Exists: false}) when the
+// daemon refuses the command for a recovery finalization: nothing ran, so the
+// refusal says nothing about the path (see recovery_refusal.go).
+func (s *Service) connPathChecker(conn *daemonConnection) daemonPathChecker {
+	return func(ctx context.Context, path string) (projectPathState, error) {
+		// forge_apps: the probe already walks the checkout, so it also
+		// refreshes the forge apps of the repos it finds (projectfacts).
+		payload, err := json.Marshal(map[string]any{"path": path, "max_depth": 1, "forge_apps": true})
+		if err != nil {
+			return projectPathState{}, err
+		}
+		var state projectPathState
+		err = retryWhileRecovering(ctx, "repo.discover", recoveryRefusalBudget, func(ctx context.Context) error {
+			resp, err := s.sendCommandToConn(ctx, conn, &reliantv1.DaemonCommandRequest{
+				RequestId:   uuid.NewString(),
+				CommandType: "repo.discover",
+				Payload:     payload,
+				TimeoutMs:   reconcilePerCommandTimeoutMs,
+			})
+			if err != nil {
+				return err
+			}
+			if refusal := recoveryRefusalOf("repo.discover", resp); refusal != nil {
+				return refusal
+			}
+			if !resp.GetSuccess() {
+				// repo.discover only fails when the path is not a directory — a
+				// clean "not on this daemon" signal, not a transport failure.
+				state = projectPathState{Exists: false}
+				return nil
+			}
+			forgeApps, forgeAppsKnown := projectfacts.ParseForgeApps(resp.GetPayload())
+			state = projectPathState{
+				Exists:         true,
+				RemoteURL:      rootRemoteFromDiscover(resp.GetPayload()),
+				ForgeApps:      forgeApps,
+				ForgeAppsKnown: forgeAppsKnown,
+			}
+			return nil
+		})
+		if err != nil {
+			return projectPathState{}, err
+		}
+		return state, nil
+	}
 }
 
 // reconcileAndWatch runs the reconcile pass for conn's machine and starts the

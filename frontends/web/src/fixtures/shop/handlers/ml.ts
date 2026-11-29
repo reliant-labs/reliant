@@ -17,15 +17,37 @@
  */
 
 import { create, type DescMethod } from "@bufbuild/protobuf";
+
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
-import { ML_DOMAINS, MERGED_METHODS, type MlDomain, type MlMethodName } from "../model/ml";
+import { ML_DOMAINS, MERGED_METHODS, type MlDomain, type MlMethodName } from "../model/ml/index";
+
 import { demoNow } from "../shopStory";
+
 import { withMessageRequests } from "./defaults";
+
 import { DEMO_SCOPE, scopedToDemo, type PackScope } from "./scope";
+
+import {
+  GetMlMachinesResponseSchema,
+  GetMlStackResponseSchema,
+  ListMlFindingsResponseSchema,
+  ListMlInferenceServicesResponseSchema,
+  ListMlModelsResponseSchema,
+  ListMlRunsResponseSchema,
+  type GetMlMachinesRequest,
+  type GetMlStackRequest,
+  type ListMlFindingsRequest,
+} from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+
+import { shopMlAnswers } from "../model/ml";
+
+
+
 
 /** The RPCs served here: every method of MlEarlyAccessService, by its full name. */
 export const ML_RPCS: Readonly<Record<MlMethodName, string>> = Object.fromEntries(
@@ -68,5 +90,33 @@ export function mlHandlers(now: () => number = demoNow, scope: PackScope = DEMO_
   for (const method of MlEarlyAccessService.methods) {
     handlers[`${MlEarlyAccessService.typeName}/${method.name}`] = (req: unknown) => answerMl(method, req, now);
   }
+  return withMessageRequests(scopedToDemo(handlers, [MlEarlyAccessService], scope), [MlEarlyAccessService]);
+}
+
+
+
+const rpc = (method: string) => `${MlEarlyAccessService.typeName}/${method}`;
+
+/** The RPCs served here: every read of MlEarlyAccessService. */
+const LEGACY_ML_RPCS = {
+  getMlMachines: rpc("GetMlMachines"),
+  getMlStack: rpc("GetMlStack"),
+  listMlFindings: rpc("ListMlFindings"),
+  listMlRuns: rpc("ListMlRuns"),
+  listMlModels: rpc("ListMlModels"),
+  listMlInferenceServices: rpc("ListMlInferenceServices"),
+} as const;
+
+export function legacyMlHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE): MockHandlers {
+  const answers = shopMlAnswers(scope.app, now);
+  const handlers: MockHandlers = {
+    [LEGACY_ML_RPCS.getMlMachines]: (req: GetMlMachinesRequest) => create(GetMlMachinesResponseSchema, answers.machines(req.clusterId || undefined)),
+    [LEGACY_ML_RPCS.getMlStack]: (req: GetMlStackRequest) => create(GetMlStackResponseSchema, answers.stack(req.clusterId || undefined)),
+    [LEGACY_ML_RPCS.listMlFindings]: (req: ListMlFindingsRequest) => create(ListMlFindingsResponseSchema, answers.findings(req.clusterId || undefined)),
+    // `project` is a scope selector: another app's is answered empty before these run, and every answer is the pack's app.
+    [LEGACY_ML_RPCS.listMlRuns]: () => create(ListMlRunsResponseSchema, answers.runs()),
+    [LEGACY_ML_RPCS.listMlModels]: () => create(ListMlModelsResponseSchema, answers.models()),
+    [LEGACY_ML_RPCS.listMlInferenceServices]: () => create(ListMlInferenceServicesResponseSchema, answers.inference()),
+  };
   return withMessageRequests(scopedToDemo(handlers, [MlEarlyAccessService], scope), [MlEarlyAccessService]);
 }

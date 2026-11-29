@@ -230,12 +230,26 @@ export const DEMO_TIPS: Record<DemoTipKey, DemoTip> = {
     command: "forge obs status prod",
     target: tid("obs-alert-CheckoutP95High"),
   },
-  "speed-insights": {
-    title: "Speed insights",
+  "site-insights": {
+    title: "Site insights",
     body: "How fast each page of your site loads and responds for real visitors, on desktop and mobile. The worst-scoring pages come first, so you know where speeding things up helps people most.",
     help: "Your agent can query the same page-load measurements before it changes a slow page.",
     command: "forge obs query prod --sql \"<select>\"",
     target: tid("speed-insights-routes"),
+  },
+  "site-insights-seo": {
+    title: "SEO",
+    body: "After every release, each page of your site is checked the way search engines and link previews read it. The worst pages come first: open one for what to fix and how its link looks in Slack, X and LinkedIn.",
+    help: "Your agent can audit the built site locally before the next release, with the same rules.",
+    command: "forge site audit dist",
+    target: tid("site-insights-seo-routes"),
+  },
+  "site-insights-accessibility": {
+    title: "Accessibility",
+    body: "After every release, each page of your site is checked for what keeps people using a screen reader, a keyboard or a magnifier out. Each issue names the element, the route and how to fix it, most serious first.",
+    help: "Your agent can fix an issue from its element and rule, and check the page again before the next release.",
+    command: "forge site audit dist --browser",
+    target: tid("site-insights-a11y-routes"),
   },
   sessions: {
     title: "Sessions",

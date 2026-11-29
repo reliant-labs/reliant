@@ -159,6 +159,27 @@ func TestGetGitHubBotToken_ChecksPassesThroughWhenNamed(t *testing.T) {
 	}
 }
 
+// workflows passes through when named (the PR pipeline merges a pull request
+// that touches .github/workflows/ as the bot); it is never in the default.
+func TestGetGitHubBotToken_WorkflowsPassesThroughWhenNamed(t *testing.T) {
+	perms := map[string]string{"contents": "write", "pull_requests": "write", "Workflows": "Write"}
+	src := &fakeBotTokens{tok: mintedBotToken()}
+	svc, authority := botSvc(t, src)
+	if _, err := svc.GetGitHubBotToken(context.Background(),
+		botReq(daemonBearer(t, authority), "acme", "api", perms)); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"contents": "write", "pull_requests": "write", "workflows": "write"}
+	if len(src.got.Permissions) != len(want) {
+		t.Fatalf("minted with %+v, want %+v", src.got.Permissions, want)
+	}
+	for name, level := range want {
+		if src.got.Permissions[name] != level {
+			t.Errorf("minted with %+v, want %+v", src.got.Permissions, want)
+		}
+	}
+}
+
 // An unknown permission is refused, and the refusal names the whole allowed set.
 func TestGetGitHubBotToken_UnknownPermissionNamesAllowedSet(t *testing.T) {
 	src := &fakeBotTokens{tok: mintedBotToken()}
@@ -166,7 +187,7 @@ func TestGetGitHubBotToken_UnknownPermissionNamesAllowedSet(t *testing.T) {
 	_, err := svc.GetGitHubBotToken(context.Background(), botReq(daemonBearer(t, authority), "acme", "api",
 		map[string]string{"administration": "write"}))
 	wantCode(t, err, connect.CodeInvalidArgument, "")
-	const allowed = "(allowed: issues, pull_requests, contents, actions, checks)"
+	const allowed = "(allowed: issues, pull_requests, contents, actions, checks, workflows)"
 	if !strings.Contains(err.Error(), allowed) {
 		t.Errorf("err = %v, want it to list %s", err, allowed)
 	}
@@ -179,7 +200,7 @@ func TestGetGitHubBotToken_UnknownPermissionNamesAllowedSet(t *testing.T) {
 // control-plane internal/gitcredential/installation.go: the closed set
 // control-plane's minter accepts. Change it only when that file changes.
 var controlPlaneInstallationPermissions = map[string]bool{
-	"issues": true, "pull_requests": true, "contents": true, "checks": true, "actions": true,
+	"issues": true, "pull_requests": true, "contents": true, "checks": true, "actions": true, "workflows": true,
 }
 
 // Every name this handler admits must be one control-plane mints, or a request
@@ -194,14 +215,15 @@ func TestBotPermissionNamesAreASubsetOfControlPlanes(t *testing.T) {
 
 func TestGetGitHubBotToken_InvalidRequestsMintNothing(t *testing.T) {
 	cases := map[string]*connect.Request[reliantv1.GetGitHubBotTokenRequest]{
-		"no owner":         botReq("", "", "api", nil),
-		"no repo":          botReq("", "acme", "", nil),
-		"path in repo":     botReq("", "acme", "api/../x", nil),
-		"dot repo":         botReq("", "acme", "..", nil),
-		"unknown perm":     botReq("", "acme", "api", map[string]string{"administration": "write"}),
-		"statuses":         botReq("", "acme", "api", map[string]string{"statuses": "write"}),
-		"admin level":      botReq("", "acme", "api", map[string]string{"contents": "admin"}),
-		"workflows (wide)": botReq("", "acme", "api", map[string]string{"workflows": "write"}),
+		"no owner":        botReq("", "", "api", nil),
+		"no repo":         botReq("", "acme", "", nil),
+		"path in repo":    botReq("", "acme", "api/../x", nil),
+		"dot repo":        botReq("", "acme", "..", nil),
+		"unknown perm":    botReq("", "acme", "api", map[string]string{"administration": "write"}),
+		"statuses":        botReq("", "acme", "api", map[string]string{"statuses": "write"}),
+		"admin level":     botReq("", "acme", "api", map[string]string{"contents": "admin"}),
+		"secrets (wide)":  botReq("", "acme", "api", map[string]string{"secrets": "write"}),
+		"workflows admin": botReq("", "acme", "api", map[string]string{"workflows": "admin"}),
 	}
 	for name, req := range cases {
 		t.Run(name, func(t *testing.T) {

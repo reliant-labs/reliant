@@ -26,7 +26,7 @@ import { searchLogs } from "@/services/controlPlane/observability/api";
 import { eventQuery, subjectFilters, subjectOfAlertLabels, type SubjectRef } from "@/services/controlPlane/ml/telemetry";
 
 import { createShopTransport } from "..";
-import { RUNS } from "../model/ml";
+import { RUNS } from "../model/ml/index";
 import { DEMO_ORG, resetDemoNowForTests } from "../shopStory";
 
 const NOW = Date.UTC(2026, 10, 26, 15, 0, 0);

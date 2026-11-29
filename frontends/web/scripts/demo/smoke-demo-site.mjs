@@ -134,7 +134,7 @@ const pages = [
   `${home}/observability/logs`,
   `${home}/observability/dashboards`,
   `${home}/observability/alerts`,
-  `${home}/speed-insights`,
+  `${home}/site-insights`,
   `${home}/security/vulnerabilities`,
   `${home}/security/sboms`,
   `${home}/tests`,
@@ -184,7 +184,7 @@ const navDrill = {
     pages: [
       `${home}/observability`,
       ...["graph", "metrics", "logs", "rpc", "profiles", "errors", "alerts", "traces", "sessions"].map((view) => `${home}/observability/${view}`),
-      `${home}/speed-insights`,
+      `${home}/site-insights`,
     ],
   },
   // An org page, not one of the app's: its rows lead to /forge/ml/<view>.

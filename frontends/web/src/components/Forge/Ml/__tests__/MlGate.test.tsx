@@ -20,6 +20,7 @@ import "@/components/Forge/Ml/__tests__/jsdomShims";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { mlKeys } from "@/hooks/ml-queries";
 import { MlApiProvider, type MlApi } from "@/services/controlPlane/ml/MlApiContext";
@@ -28,6 +29,10 @@ import type { MlOutcome, OrgEntitlement } from "@/services/controlPlane/ml/types
 const tracked = vi.hoisted(() => [] as { name: string; props?: Record<string, unknown> }[]);
 vi.mock("@/lib/analytics", () => ({ trackEvent: (name: string, props?: Record<string, unknown>) => tracked.push({ name, props }) }));
 vi.mock("@/services/controlPlane/orgs", () => ({ currentOrgId: async () => "org-1" }));
+vi.mock("@/services/controlPlane/ml/errors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/controlPlane/ml/errors")>()),
+  mlRetryDelay: () => 0,
+}));
 // The org route's org, when a test switches orgs (undefined: the tab's org, org-1).
 const routeOrg = vi.hoisted(() => ({ current: undefined as string | undefined }));
 vi.mock("@/lib/orgScope", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/orgScope")>()), useRouteOrgIdOverride: () => routeOrg.current }));
@@ -86,6 +91,29 @@ describe("the ML gate", () => {
     expect(tracked).toEqual([{ name: "ml_access_page_viewed", props: { org_id: "org-1", view: "runs", source: "entitlement", requested: false } }]);
   });
 
+  it.each(["fleet", "setup", "recommendations", "runs", "models", "inference"] as const)("offers a direct email request on %s before the entitlement RPCs are deployed", async (view) => {
+    const mlApi = api({
+      getMyOrgEntitlements: vi.fn(async () => { throw new ConnectError("unknown method", Code.Unimplemented); }),
+      read: vi.fn() as MlApi["read"],
+    });
+    renderGate(mlApi, view);
+    const request = await screen.findByRole("link", { name: "Request access" });
+    expect(request.getAttribute("href")).toMatch(/^mailto:support@reliantlabs\.io\?subject=ML%20early%20access&body=.*org-1/);
+    fireEvent.click(request);
+    expect(mlApi.requestOrgEntitlement).not.toHaveBeenCalled();
+    for (const read of [mlApi.read]) {
+      expect(read).not.toHaveBeenCalled();
+    }
+    expect(screen.queryByTestId("ml-gate-error")).toBeNull();
+    expect(screen.queryByTestId("ml-access-requested")).toBeNull();
+  });
+
+  it.each([Code.PermissionDenied, Code.Unauthenticated, Code.Unavailable])("does not treat entitlement error %s as an undeployed RPC", async (code) => {
+    renderGate(api({ getMyOrgEntitlements: vi.fn(async () => { throw new ConnectError("failed", code); }) }));
+    expect(await screen.findByTestId("ml-gate-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("ml-access-page")).toBeNull();
+  });
+
   it("requests access, and says when", async () => {
     const mlApi = api();
     renderGate(mlApi);
@@ -136,6 +164,31 @@ describe("the ML gate", () => {
     server.entitlement = { ...ENABLED, grantedAtMs: 2 };
     server.refuse = false;
     await act(() => client.invalidateQueries({ queryKey: mlKeys.entitlements("org-1") }));
+    expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
+    expect(screen.queryByTestId("ml-access-page")).toBeNull();
+  });
+
+  it("recovers via Retry when a refusal's entitlement refresh fails with a cached grant", async () => {
+    const server = { failRefresh: false, refuse: false };
+    const mlApi = api({
+      getMyOrgEntitlements: vi.fn(async () => {
+        if (server.failRefresh) throw new Error("temporarily unavailable");
+        return [ENABLED];
+      }),
+      read: vi.fn(async () => (server.refuse ? { kind: "not-entitled" as const } : NO_DATA)),
+    });
+    const { client } = renderGate(mlApi, "setup");
+    expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
+
+    server.failRefresh = true;
+    server.refuse = true;
+    await act(() => client.invalidateQueries({ queryKey: [...mlKeys.all("org-1"), "read"] }));
+    expect(await screen.findByTestId("ml-gate-error")).toBeInTheDocument();
+    expect(client.getQueryData(mlKeys.entitlements("org-1"))).toEqual([ENABLED]);
+
+    server.failRefresh = false;
+    server.refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
     expect(screen.queryByTestId("ml-access-page")).toBeNull();
   });
@@ -194,6 +247,52 @@ describe("the ML gate", () => {
     expect(screen.queryByTestId("ml-access-requested")).toBeNull();
     expect(screen.getByTestId("ml-access-request")).toBeEnabled();
     expect(screen.getByTestId("ml-access-request")).toHaveTextContent("Request access");
+  });
+
+  it.each(["requested", "failed", "enabled"] as const)("isolates a pending org-a request that later becomes %s across cached org switches", async (outcome) => {
+    routeOrg.current = "org-a";
+    let resolve!: (value: Awaited<ReturnType<MlApi["requestOrgEntitlement"]>>) => void;
+    let reject!: (error: Error) => void;
+    const pending = new Promise<Awaited<ReturnType<MlApi["requestOrgEntitlement"]>>>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    let orgAEntitlement = DISABLED;
+    const mlApi = api({
+      getMyOrgEntitlements: vi.fn(async (orgId) => [orgId === "org-a" ? orgAEntitlement : DISABLED]),
+      requestOrgEntitlement: vi.fn(() => pending),
+    });
+    const { switchOrg } = renderGate(mlApi, "setup");
+    fireEvent.click(await screen.findByTestId("ml-access-request"));
+    await waitFor(() => expect(mlApi.requestOrgEntitlement).toHaveBeenCalledWith("org-a", "ml", undefined));
+
+    const expectUnrequested = async () => {
+      expect(await screen.findByTestId("ml-access-page")).toHaveAttribute("data-requested", "false");
+      expect(screen.getByTestId("ml-access-request")).toBeEnabled();
+      expect(screen.queryByTestId("ml-access-failed")).toBeNull();
+      expect(screen.queryByTestId("ml-access-enabled")).toBeNull();
+    };
+    switchOrg("org-b");
+    await expectUnrequested();
+    switchOrg("org-a");
+    await expectUnrequested();
+    switchOrg("org-b");
+    await expectUnrequested();
+
+    if (outcome === "enabled") orgAEntitlement = ENABLED;
+    await act(async () => {
+      if (outcome === "failed") reject(new Error("org-a request failed"));
+      else resolve({
+        entitlement: outcome === "enabled" ? ENABLED : { ...DISABLED, requestedAtMs: Date.UTC(2026, 10, 25) },
+        alreadyEnabled: outcome === "enabled",
+        alreadyRequested: false,
+      });
+    });
+    await expectUnrequested();
+    switchOrg("org-a");
+    if (outcome === "requested") expect(await screen.findByTestId("ml-access-requested")).toBeInTheDocument();
+    else if (outcome === "enabled") expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
+    else await expectUnrequested();
   });
 
   it("shows the empty state, not rows, when the data does not exist yet", async () => {
