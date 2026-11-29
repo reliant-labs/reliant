@@ -12,6 +12,7 @@ import (
 
 	forgedb "github.com/reliant-labs/reliant/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // allLaunchKinds is every TriggerEventKind a chat can be launched by.
@@ -112,13 +113,13 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 		"an insert that does not name origin stores NULL, not USER")
 
 	project := "test-project"
-	sidebar, err := repo.ListChats(ctx, ChatFilters{UserID: "test-user", ProjectID: &project, Limit: 100, SidebarOnly: true})
+	sidebar, err := store.ListChats(ctx, repo.ORM(), ChatFilters{UserID: "test-user", ProjectID: &project, Limit: 100, SidebarOnly: true})
 	require.NoError(t, err)
 	listed := map[string]bool{}
 	for _, c := range sidebar {
 		listed[c.ID] = true
 	}
-	searched, err := repo.SearchChats(ctx, ChatSearchFilters{UserID: "test-user", SearchQuery: "run", Limit: 100})
+	searched, err := store.SearchChats(ctx, repo.ORM(), ChatSearchFilters{UserID: "test-user", SearchQuery: "run", Limit: 100})
 	require.NoError(t, err)
 	found := map[string]bool{}
 	for _, c := range searched {
@@ -127,7 +128,7 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 
 	for _, kind := range allLaunchKinds {
 		id := "old-" + string(kind)
-		chat, err := repo.GetChat(ctx, id)
+		chat, err := store.GetChat(ctx, repo.ORM(), id)
 		require.NoError(t, err)
 		person := kind == core.TriggerEventKindChatStart
 		assert.Equal(t, core.ChatOriginOf(kind), chat.Origin, "%s: the view derives the launcher's origin", id)
@@ -135,7 +136,7 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 		assert.Equal(t, person, listed[id], "%s: ListChats", id)
 		assert.Equal(t, person, found[id], "%s: SearchChats", id)
 	}
-	noEvent, err := repo.GetChat(ctx, "old-no-event")
+	noEvent, err := store.GetChat(ctx, repo.ORM(), "old-no-event")
 	require.NoError(t, err)
 	assert.Equal(t, core.ChatOriginUser, noEvent.Origin)
 	assert.True(t, listed["old-no-event"], "a chat with no launch event is a conversation")
@@ -144,7 +145,7 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 	// Archived runs stay out of the Archived tab too.
 	require.NoError(t, repo.UpdateChatState(ctx, "old-"+string(core.TriggerEventKindSchedule), ChatStateArchived, ""))
 	require.NoError(t, repo.UpdateChatState(ctx, "old-"+string(core.TriggerEventKindChatStart), ChatStateArchived, ""))
-	archived, _, err := repo.ListArchivedChats(ctx, "test-user", nil, ArchivedChatPage{})
+	archived, _, err := store.ListArchivedChats(ctx, repo.ORM(), "test-user", nil, ArchivedChatPage{})
 	require.NoError(t, err)
 	archivedIDs := map[string]bool{}
 	for _, a := range archived {
@@ -157,7 +158,7 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 	createActivityTestChat(t, repo, "new-user")
 	setTestChatOrigin(t, repo, "new-user", core.ChatOriginUser)
 	attachLaunchEvent(t, repo, "new-user", core.TriggerEventKindChatStart, now)
-	recorded, err := repo.GetChat(ctx, "new-user")
+	recorded, err := store.GetChat(ctx, repo.ORM(), "new-user")
 	require.NoError(t, err)
 	assert.Equal(t, core.ChatOriginUser, recorded.Origin)
 }

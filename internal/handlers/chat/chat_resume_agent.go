@@ -64,7 +64,7 @@ func isResumableStoppedAgent(thread *db.Thread, chat *db.Chat) bool {
 // still finds out.
 func (s *Service) stoppedAgentResumability(ctx context.Context, chat *db.Chat, thread *db.Thread) stoppedAgentResumability {
 	var r stoppedAgentResumability
-	if rootRun, err := s.deps.Repo.GetWorkflow(ctx, chat.MainThreadID()); err == nil && rootRun != nil {
+	if rootRun, err := s.deps.Workflows.LoadWorkflow(ctx, chat.MainThreadID()); err == nil && rootRun != nil {
 		r.runLive = rootRun.Status.Live()
 	}
 
@@ -285,7 +285,7 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.deps.Repo, chat.ID),
+		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
 		Resume:       resume,
 	})
 	if err != nil {

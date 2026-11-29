@@ -53,7 +53,7 @@ func TestListTriggerEvents_PaginatesTiedOccurredAt(t *testing.T) {
 	var seen []string
 	var cursor *core.TriggerEventCursor
 	for page := 0; page < 10; page++ {
-		items, hasMore, err := repo.ListTriggerEvents(ctx, core.TriggerEventFilters{
+		items, hasMore, err := store.ListTriggerEventsPage(ctx, repo.ORM(), core.TriggerEventFilters{
 			UserID: "test-user", TriggerID: tr.ID, Limit: 2, After: cursor,
 		})
 		require.NoError(t, err)
@@ -83,7 +83,7 @@ func TestListTriggerEvents_OutcomeFilter(t *testing.T) {
 	feedEvent(t, repo, "ev-f", tr.ID, "test-user", core.TriggerEventFailed, base.Add(-time.Minute))
 
 	list := func(outcomes ...core.TriggerEventOutcome) []string {
-		items, _, err := repo.ListTriggerEvents(ctx, core.TriggerEventFilters{
+		items, _, err := store.ListTriggerEventsPage(ctx, repo.ORM(), core.TriggerEventFilters{
 			UserID: "test-user", TriggerID: tr.ID, Limit: 10, Outcomes: outcomes,
 		})
 		require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestListTriggerEvents_JoinsRunState(t *testing.T) {
 	// A skipped firing has no run, and a launched firing whose chat is gone has none either.
 	feedEvent(t, repo, "ev-skipped", tr.ID, "test-user", core.TriggerEventSkipped, base.Add(time.Hour))
 
-	items, _, err := repo.ListTriggerEvents(ctx, core.TriggerEventFilters{UserID: "test-user", TriggerID: tr.ID, Limit: 50})
+	items, _, err := store.ListTriggerEventsPage(ctx, repo.ORM(), core.TriggerEventFilters{UserID: "test-user", TriggerID: tr.ID, Limit: 50})
 	require.NoError(t, err)
 	require.Len(t, items, 9)
 
@@ -170,7 +170,7 @@ func TestListTriggerEvents_ScopedToUser(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Microsecond)
 	feedEvent(t, repo, "ev-mine", tr.ID, "test-user", core.TriggerEventSkipped, base)
 
-	items, _, err := repo.ListTriggerEvents(ctx, core.TriggerEventFilters{UserID: "someone-else", TriggerID: tr.ID, Limit: 10})
+	items, _, err := store.ListTriggerEventsPage(ctx, repo.ORM(), core.TriggerEventFilters{UserID: "someone-else", TriggerID: tr.ID, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, items, "another user must never read this trigger's firings")
 
@@ -178,7 +178,7 @@ func TestListTriggerEvents_ScopedToUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, recent)
 
-	_, _, err = repo.ListTriggerEvents(ctx, core.TriggerEventFilters{TriggerID: tr.ID, Limit: 10})
+	_, _, err = store.ListTriggerEventsPage(ctx, repo.ORM(), core.TriggerEventFilters{TriggerID: tr.ID, Limit: 10})
 	assert.Error(t, err, "an empty user must be refused, not read as 'all users'")
 }
 
@@ -227,12 +227,12 @@ func TestTriggerNamesJoined(t *testing.T) {
 	project, err := repo.GetProjectWithUserCheck(ctx, "test-project", "test-user")
 	require.NoError(t, err)
 
-	got, err := repo.GetTrigger(ctx, named.ID)
+	got, err := store.GetTrigger(ctx, repo.ORM(), named.ID)
 	require.NoError(t, err)
 	assert.Equal(t, project.Name, got.ProjectName)
 	assert.Equal(t, "build-box", got.DaemonName)
 
-	listed, err := repo.ListTriggers(ctx, core.TriggerFilters{UserID: "test-user"})
+	listed, err := store.ListTriggersForUser(ctx, repo.ORM(), core.TriggerFilters{UserID: "test-user"})
 	require.NoError(t, err)
 	byID := map[string]*core.Trigger{}
 	for _, tr := range listed {
@@ -271,17 +271,17 @@ func TestFiringsSinceLastSuccess_StopsAtTheNewestSuccessAndIsNotWindowed(t *test
 		feedEvent(t, repo, fmt.Sprintf("ev-fail-%02d", i), tr.ID, "test-user", core.TriggerEventFailed, base.Add(time.Duration(i+2)*time.Minute))
 	}
 
-	got, err := repo.FiringsSinceLastSuccess(ctx, "test-user", []string{tr.ID}, 500)
+	got, err := store.FiringsSinceLastSuccess(ctx, repo.ORM(), "test-user", []string{tr.ID}, 500)
 	require.NoError(t, err)
 	require.Len(t, got[tr.ID], 15, "only the failures after the success, beyond the 10-firing window")
 	assert.Equal(t, "ev-fail-14", got[tr.ID][0].Event.ID, "newest first")
 	assert.Equal(t, "ev-fail-00", got[tr.ID][14].Event.ID, "the oldest is the episode's first failure")
 
-	capped, err := repo.FiringsSinceLastSuccess(ctx, "test-user", []string{tr.ID}, 3)
+	capped, err := store.FiringsSinceLastSuccess(ctx, repo.ORM(), "test-user", []string{tr.ID}, 3)
 	require.NoError(t, err)
 	assert.Len(t, capped[tr.ID], 3)
 
-	other, err := repo.FiringsSinceLastSuccess(ctx, "someone-else", []string{tr.ID}, 500)
+	other, err := store.FiringsSinceLastSuccess(ctx, repo.ORM(), "someone-else", []string{tr.ID}, 500)
 	require.NoError(t, err)
 	assert.Empty(t, other[tr.ID], "scoped to the user")
 }
@@ -297,13 +297,13 @@ func TestTrigger_NotifyOnCompleteRoundTrips(t *testing.T) {
 	tr.NotifyOnComplete = true
 	require.NoError(t, triggertest.Create(ctx, repo, tr))
 
-	got, err := repo.GetTrigger(ctx, tr.ID)
+	got, err := store.GetTrigger(ctx, repo.ORM(), tr.ID)
 	require.NoError(t, err)
 	assert.True(t, got.NotifyOnComplete)
 
 	got.NotifyOnComplete = false
 	require.NoError(t, triggertest.Update(ctx, repo, got))
-	got, err = repo.GetTrigger(ctx, tr.ID)
+	got, err = store.GetTrigger(ctx, repo.ORM(), tr.ID)
 	require.NoError(t, err)
 	assert.False(t, got.NotifyOnComplete)
 }

@@ -46,7 +46,7 @@ func toolsConfig(permission string, preloaded, loadable, spawn []string) *relian
 // workflow recorded for the thread, and returns its output.
 func (f *noMachineFixture) turn(t *testing.T, cfg *reliantv1.ToolsConfig, grants []string) *reliantv1.CallLLMOutput {
 	t.Helper()
-	callLLM := NewCallLLMActivity(CallLLMDeps{Store: f.h.Repo(), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: f.h.Repo(), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: f.callLLM.driverResolver, MCPBinder: f.callLLM.mcpBinder})
+	callLLM := NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: f.h.Repo(), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: f.callLLM.driverResolver, MCPBinder: f.callLLM.mcpBinder})
 	var output CallLLMOutput
 	require.NoError(t, f.h.ExecuteActivity(callLLM.Execute, ActivityInput{
 		Runtime: RuntimeContext{ChatID: f.chat.ID, Thread: f.chat.ID, ToolGrants: grants},
@@ -81,7 +81,7 @@ func serverToolExecutor(repo *db.Repo) toolexec.ToolExecutor {
 func (f *noMachineFixture) execute(t *testing.T, executor toolexec.ToolExecutor, caps *reliantv1.ToolCapabilities, calls ...message.ToolCall) *ExecuteToolsOutput {
 	t.Helper()
 	var output ExecuteToolsOutput
-	require.NoError(t, f.h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: f.h.Repo(), Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM())}).Execute, ExecuteToolsInput{
+	require.NoError(t, f.h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(f.h.Repo()), Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM())}).Execute, ExecuteToolsInput{
 		ChatID:       f.chat.ID,
 		Thread:       f.chat.ID,
 		Capabilities: caps,
@@ -162,6 +162,7 @@ func TestCapabilities_SurviveAFreshWorkerBetweenCallLLMAndExecuteTools(t *testin
 // call_llm and execute_tools share no memory: the spawn offer and its presets
 // — what the workflow dispatches against — and the tier all ride the record.
 func TestCapabilities_FireTriggerCannotEscapeParentTierOrUnattendedPolicy(t *testing.T) {
+	t.Parallel()
 	f := setupNoMachineFixture(t, false)
 	cfg := toolsConfig(tools.PermissionOrchestrator, []string{tools.ToolView}, []string{"*"}, nil)
 	capped := throughHistory(t, f.turnAs(t, cfg, RuntimeContext{SpawnDepth: 1, ParentPermission: tools.PermissionMutating}).GetCapabilities())

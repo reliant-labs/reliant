@@ -24,6 +24,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 
 vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https://cp.test", hasControlPlane: true }));
 
+import { DeployCustomDomainState } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { ObservabilityBillingService } from "@/gen/controlplane/services/observability_billing/v1/observability_billing_pb";
 import { SecretStoreService } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
@@ -32,9 +33,10 @@ import { listActivity } from "@/services/controlPlane/observability/activityApi"
 import { getEnvironmentStatus, listEnvironmentPromotions, listProjectEnvironments } from "@/services/forge/cloudEnvs";
 import { listDomains } from "@/services/forge/domains";
 import { getEnvironmentShape, getLiveView } from "@/services/forge/live";
-import { getProjectRelease, getPromotionRollout, listProjectReleases, listReleasePromotions } from "@/services/forge/releases";
+import { DEPLOY_RUN_LIST_LIMIT, toDeployRunDetail, toDeployRuns } from "@/services/forge/deployAttempts";
+import { PROMOTIONS_PAGE, RELEASE_LIST_LIMIT, toPromotionRollout, toProjectRelease, toProjectReleases, toReleasePromotions } from "@/services/forge/releases";
 import { envPromotionRows } from "@/components/Forge/Releases/envPromotionsModel";
-import { listSecrets } from "@/services/forge/secretStore";
+import { listingOf } from "@/services/forge/secretStore";
 
 import { DEMO_DOMAINS, DEMO_ENVS, DEMO_PROJECT, DEMO_RELEASES, DEMO_SECRETS, DEMO_WORKLOADS, consoleScenarioHandlers } from "../handlers/console";
 import { DEMO_DEFAULT_SERVICES } from "../handlers/defaults";
@@ -48,6 +50,21 @@ import { describePromotion } from "@/components/Forge/Observability/releaseMarke
 
 const { OPTIONAL: LABEL_OPTIONAL, REPEATED: LABEL_REPEATED } = FieldDescriptorProto_Label;
 const { MESSAGE: TYPE_MESSAGE, STRING: TYPE_STRING } = FieldDescriptorProto_Type;
+
+// The Releases pages' reads (hooks/release-queries.ts): the request each
+// generated hook sends, mapped as its `select` maps it.
+const deployOver = (t: typeof transport) => createClient(DeployService, t);
+const listReleasePromotions = async (t: typeof transport, environmentId: string) =>
+  toReleasePromotions(await deployOver(t).listPromotions({ environmentId, limit: PROMOTIONS_PAGE }));
+const getPromotionRollout = async (t: typeof transport, environmentId: string, promotionId: string) =>
+  toPromotionRollout(await deployOver(t).getRollout({ environmentId, promotionId }));
+const listProjectReleases = async (t: typeof transport, project: string) =>
+  toProjectReleases(await deployOver(t).listReleases({ project, limit: RELEASE_LIST_LIMIT }), project);
+const getProjectRelease = async (t: typeof transport, project: string, version: string) =>
+  toProjectRelease(await deployOver(t).getRelease({ project, version }));
+const listDeployRuns = async (t: typeof transport, project: string, environmentName?: string) =>
+  toDeployRuns(await deployOver(t).listDeployAttempts({ project, environmentName, limit: DEPLOY_RUN_LIST_LIMIT }));
+const getDeployRun = async (t: typeof transport, id: string) => toDeployRunDetail(await deployOver(t).getDeployAttempt({ id }), id);
 
 beforeEach(() => {
   setTransport(null);
@@ -154,7 +171,6 @@ describe("the console's sample data, on the demo's transport", () => {
   });
 
   it("Deploys: one per promotion, newest first, and a staging build that failed before it cut a release", async () => {
-    const { listDeployRuns, getDeployRun } = await import("@/services/forge/deployAttempts");
     const runs = await listDeployRuns(transport, DEMO_PROJECT);
     // One per promotion in every env's ledger, plus the failed build.
     const promotions = (await Promise.all(DEMO_ENVS.map((env) => listReleasePromotions(transport, env.id)))).flat();
@@ -187,11 +203,12 @@ describe("the console's sample data, on the demo's transport", () => {
   });
 
   it("Secrets: names per environment, never a value", async () => {
-    const prod = await listSecrets(transport, "env-prod");
+    const secretsClient = createClient(SecretStoreService, transport);
+    const prod = listingOf(await secretsClient.listSecrets({ environmentId: "env-prod" }));
     expect(prod.secrets.map((s) => s.name)).toEqual([...DEMO_SECRETS.map((s) => s.name)].sort());
     expect(prod.protected).toBe(true);
     // dev is missing the webhook secret and the mail key: the matrix shows the gap.
-    const dev = await listSecrets(transport, "env-dev");
+    const dev = listingOf(await secretsClient.listSecrets({ environmentId: "env-dev" }));
     expect(dev.secrets.map((s) => s.name)).not.toContain("PAYMENTS_WEBHOOK_SECRET");
 
     const client = createClient(SecretStoreService, (await import("@/lib/connect")).transport);
@@ -207,6 +224,19 @@ describe("the console's sample data, on the demo's transport", () => {
     expect(domains.map((d) => d.hostname)).toEqual(DEMO_DOMAINS.map((d) => d.hostname));
     expect(domains.find((d) => d.hostname === "shop.example.com")?.state).toBe("live");
     expect(domains.find((d) => d.hostname === "staging.shop.example.com")?.state).toBe("verifying");
+    expect(domains.find((d) => d.hostname === "sale.shop.example.com")?.state).toBe("issuing");
+  });
+
+  it("GetStatus: the storefront's custom domains on its static deployment, none on a backend", async () => {
+    const deploy = createClient(DeployService, transport);
+    const prod = (await deploy.getStatus({ environmentId: "env-prod" })).deployments;
+    const site = prod.find((d) => d.deployment?.name === "shop-web")?.deployment?.observed?.domains ?? [];
+    expect(site.map((d) => [d.domain, d.state])).toEqual([
+      ["shop.example.com", DeployCustomDomainState.LIVE],
+      ["shop.example.co.uk", DeployCustomDomainState.LIVE],
+      ["sale.shop.example.com", DeployCustomDomainState.ISSUING],
+    ]);
+    expect(prod.find((d) => d.deployment?.name === "api")?.deployment?.observed?.domains).toEqual([]);
   });
 
   it("Activity: promotions, a release cut, a triage and a rotation, newest first", async () => {

@@ -46,6 +46,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/netports"
+	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
 	"github.com/reliant-labs/reliant/internal/proctree"
 	"github.com/reliant-labs/reliant/internal/repo"
@@ -319,6 +320,13 @@ type Guards struct {
 	// HeavyShare is the CPUs each slotted command may use; zero derives
 	// it from the slot pool (heavyjob.DefaultShare).
 	HeavyShare int
+	// HeavyCPUWeight is the cpu.weight each slotted command's cgroup is
+	// lowered to; zero is heavyjob.DefaultCPUWeight, 100 or more is none.
+	HeavyCPUWeight int
+	// HeavyMemoryHigh is the memory.high, in bytes, each slotted command's
+	// cgroup is bounded by; zero derives it (heavyjob.DefaultMemoryHigh),
+	// negative sets none.
+	HeavyMemoryHigh int64
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
@@ -485,16 +493,26 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// An Inbox approval (worktree.reclaim_approve) runs with the same roots,
 	// thresholds and mode.
 	setReclaimSweepConfig(opts.WorktreeReclaim)
+	// The caches only this daemon creates (the merge queue's job caches),
+	// pruned on the same poll in either mode (pipeline_job_prune.go).
+	registerOwnCaches(client.diskWatcher)
 	go client.diskWatcher.RunReaper(ctx)
 	// Scratch directories and idle worktrees' node_modules, on its own
 	// schedule; mode auto runs it where the storage reaper runs.
 	go runIdleReclaim(ctx, opts.IdleReclaim, opts.StorageReaper.Enabled, opts.WorktreeReclaim.Mode)
+	// pnpm's stores, kept at the mode this daemon's installs hard-link
+	// (internal/pnpmstore): one install under a narrower umask otherwise
+	// makes every later one copy those packages.
+	go pnpmstore.Run(ctx, pnpmStoreRoots()...)
 	// The disk guard reclaims with the same pass, at once, when a volume
 	// crosses its reclaim threshold — where the routine runs at all: a
 	// person's own machine is left alone unless they enabled it.
 	if opts.StorageReaper.Enabled {
 		client.diskGuard.Register(client.diskWatcher)
 	}
+	// Its refusal also says what the worktree sweep and the idle reclaim,
+	// which own the checkouts and scratch directories, did last.
+	client.diskGuard.SetStatus(diskGuardCleanupStatus)
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
@@ -623,6 +641,7 @@ func describeIncumbentDaemon(dataDir string) string {
 }
 
 func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards Guards, mcpOpts ...mcp.ManagerOption) (*daemonClient, error) {
+	configureGates(host)
 	// Resolve CWD: the platform's working directory (DAEMON_WORKING_DIR, used
 	// in Docker and on pods), else os.Getwd().
 	cwd := strings.TrimSpace(host.WorkingDir)
@@ -678,6 +697,9 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// registered in Start: forge's storage reaper, where the reaper routine
 	// is enabled.
 	diskGuard := diskguard.New(guards.Disk, diskWatcher)
+	// A node's preflight refuses this machine while the guard refuses heavy
+	// work (cmd_machine_preflight.go).
+	SetPreflightDiskGuard(diskGuard)
 
 	// Every agent on this machine runs its commands through this daemon, so
 	// this is where their heavy ones (builds, test suites, codegen) are held
@@ -713,8 +735,10 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	forkWatch := forkwatch.New(forkWatchCfg)
 
 	heavyGate, err := heavyjob.New(heavyjob.Config{
-		Commands: guards.HeavyCommands,
-		Share:    guards.HeavyShare,
+		Commands:   guards.HeavyCommands,
+		Share:      guards.HeavyShare,
+		CPUWeight:  guards.HeavyCPUWeight,
+		MemoryHigh: guards.HeavyMemoryHigh,
 		// The slot pool is forge's, read from forge's own variables
 		// (FORGE_SLOTS_DIR, FORGE_HEAVY_SLOTS) exactly as forge's lanes
 		// read them, so both draw on one machine-wide budget.

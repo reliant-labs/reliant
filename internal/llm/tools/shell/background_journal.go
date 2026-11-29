@@ -93,6 +93,11 @@ type journalRecord struct {
 	PGID       int    `json:"pgid,omitempty"`
 	Cgroup     string `json:"cgroup,omitempty"`
 	FileOutput bool   `json:"file_output,omitempty"`
+	// Footprint is what the process holds when it is a credsandbox init
+	// (proctree.Tree.Footprint), so the image a self-update execs into can
+	// enter it in the process ledger again (adopt): undumpable, an init it
+	// cannot account for holds every worktree reclaim on the machine.
+	Footprint []string `json:"footprint,omitempty"`
 	// HandedOff marks a running process an image handed to the next one
 	// across a self-update's exec, to be read on from the offsets
 	// (background_survive.go).
@@ -215,6 +220,7 @@ func (j *BackgroundJournal) recordStart(process *BackgroundProcess) error {
 		PGID:           process.identity.PGID,
 		Cgroup:         process.tree.Cgroup(),
 		FileOutput:     process.fileOut != nil,
+		Footprint:      process.tree.Footprint(),
 	}
 	process.outputMu.RUnlock()
 

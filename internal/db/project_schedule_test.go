@@ -77,7 +77,7 @@ func (f *deleteFixture) decided() core.ProjectDecision {
 
 func (f *deleteFixture) trigger(t *testing.T, id string) *core.Trigger {
 	t.Helper()
-	tr, err := f.repo.GetTrigger(f.ctx, id)
+	tr, err := store.GetTrigger(f.ctx, f.repo.ORM(), id)
 	require.NoError(t, err)
 	return tr
 }
@@ -86,7 +86,7 @@ func (f *deleteFixture) listed(t *testing.T) (projects, chats bool) {
 	t.Helper()
 	ps, err := f.repo.ListProjects(f.ctx, ProjectFilters{UserID: f.owner})
 	require.NoError(t, err)
-	cs, err := f.repo.ListChats(f.ctx, ChatFilters{UserID: f.owner, Limit: 100})
+	cs, err := store.ListChats(f.ctx, f.repo.ORM(), ChatFilters{UserID: f.owner, Limit: 100})
 	require.NoError(t, err)
 	return len(ps) == 1, len(cs) == 1
 }
@@ -167,9 +167,9 @@ func TestProjectPurgeRunsAfterTheWindowOnce(t *testing.T) {
 	assert.Zero(t, res.Failed)
 	_, err = f.repo.GetProject(f.ctx, f.project)
 	require.Error(t, err, "the purged project is gone")
-	_, err = f.repo.GetTrigger(f.ctx, f.enabledTrigger)
+	_, err = store.GetTrigger(f.ctx, f.repo.ORM(), f.enabledTrigger)
 	assert.ErrorIs(t, err, core.ErrTriggerNotFound)
-	_, err = f.repo.GetChat(f.ctx, f.chat)
+	_, err = store.GetChat(f.ctx, f.repo.ORM(), f.chat)
 	assert.Error(t, err, "its chat is gone")
 
 	// Idempotent: a second pass finds nothing, and so does a restore.
@@ -295,7 +295,7 @@ func TestAClaimedPurgeThatFailsIsResumedByTheWorker(t *testing.T) {
 	require.ErrorContains(t, err, "the chat batch fails", "the batches stop part way")
 	_, err = f.repo.GetProject(f.ctx, f.project)
 	require.NoError(t, err, "what is left stays, hidden and claimed")
-	_, err = f.repo.GetChat(f.ctx, f.chat)
+	_, err = store.GetChat(f.ctx, f.repo.ORM(), f.chat)
 	require.NoError(t, err, "the chat's batch rolled back")
 	var messages int
 	require.NoError(t, f.repo.ORM().Bun().NewRaw(`SELECT count(*) FROM messages WHERE chat_id = ?`, f.chat).Scan(f.ctx, &messages))
@@ -311,7 +311,7 @@ func TestAClaimedPurgeThatFailsIsResumedByTheWorker(t *testing.T) {
 	assert.Equal(t, 1, res.Purged, "the worker resumes it after the lease")
 	_, err = f.repo.GetProject(f.ctx, f.project)
 	require.Error(t, err, "the project is gone")
-	_, err = f.repo.GetChat(f.ctx, f.chat)
+	_, err = store.GetChat(f.ctx, f.repo.ORM(), f.chat)
 	assert.Error(t, err, "its chat is gone")
 }
 
@@ -495,7 +495,7 @@ func TestTriggerWritesSerializeWithScheduling(t *testing.T) {
 		release()
 		require.NoError(t, receive(t, f.ctx, done))
 		assert.ErrorIs(t, receive(t, f.ctx, creating), core.ErrProjectScheduledForDeletion)
-		_, err := f.repo.GetTrigger(f.ctx, created)
+		_, err := store.GetTrigger(f.ctx, f.repo.ORM(), created)
 		assert.ErrorIs(t, err, core.ErrTriggerNotFound)
 	})
 
@@ -531,7 +531,7 @@ func TestTriggerWritesSerializeWithScheduling(t *testing.T) {
 		})
 		receive(t, f.ctx, ready)
 		enabling := make(chan error, 1)
-		go func() { enabling <- f.repo.SetTriggerEnabled(f.ctx, f.userPaused, true) }()
+		go func() { enabling <- store.EnableTrigger(f.ctx, f.repo.ORM(), f.userPaused, true) }()
 		awaitLockWait(t, f)
 		release()
 		require.NoError(t, receive(t, f.ctx, done))
@@ -551,7 +551,7 @@ func TestTriggerWritesSerializeWithScheduling(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{f.enabledTrigger}, resumed, "restore turns on only what the delete paused")
 		assert.False(t, f.trigger(t, f.userPaused).Enabled)
-		require.NoError(t, f.repo.SetTriggerEnabled(f.ctx, f.userPaused, true), "after the restore it can be turned on again")
+		require.NoError(t, store.EnableTrigger(f.ctx, f.repo.ORM(), f.userPaused, true), "after the restore it can be turned on again")
 	})
 }
 

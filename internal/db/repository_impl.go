@@ -14,7 +14,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -28,6 +27,72 @@ import (
 
 // ==================== Chats ====================
 
+// GetChat returns the chat with its computed state.
+//
+// Deprecated: use store.ChatsWithActivityExtStore.GetChat.
+func (r *Repo) GetChat(ctx context.Context, id string) (*Chat, error) {
+	return store.GetChat(ctx, r.ORM(), id)
+}
+
+// GetChatWithUserCheck returns the chat only when userID owns it.
+//
+// Deprecated: use store.ChatsWithActivityExtStore.GetChatWithUserCheck.
+func (r *Repo) GetChatWithUserCheck(ctx context.Context, id, userID string) (*Chat, error) {
+	return store.GetChatWithUserCheck(ctx, r.ORM(), id, userID)
+}
+
+// GetLiveChatIDForWorktree returns one non-archived bound chat, or an empty string.
+//
+// Deprecated: use store.ChatExtStore.GetLiveChatIDForWorktree.
+func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
+	return store.GetLiveChatIDForWorktree(ctx, r.ORM(), worktreeID)
+}
+
+// ListWorktreeIDsWithRunningChat reports which of worktreeIDs have a run going
+// in them: a bound chat's run, or a bound thread's own (store.WorktreeRunActivities).
+//
+// Deprecated: use store.ChatExtStore.ListWorktreeIDsWithRunningChat.
+func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
+	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
+}
+
+// ResolveThreadAmbientMemoryExclusion reads and latches the thread's memory exclusion policy.
+//
+// Deprecated: use store.ThreadExtStore.ResolveThreadAmbientMemoryExclusion.
+func (r *Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return store.ResolveThreadAmbientMemoryExclusion(ctx, r.ORM(), chatID, threadID, requested)
+}
+
+// Deprecated: use store.ChatsWithActivityExtStore.ListChats.
+func (r *Repo) ListChats(ctx context.Context, filters core.ChatFilters) ([]*core.Chat, error) {
+	return store.ListChats(ctx, r.ORM(), filters)
+}
+
+// Deprecated: use store.ChatsWithActivityExtStore.SearchChats.
+func (r *Repo) SearchChats(ctx context.Context, filters core.ChatSearchFilters) ([]*core.Chat, error) {
+	return store.SearchChats(ctx, r.ORM(), filters)
+}
+
+// Deprecated: use store.ChatsWithActivityExtStore.ListArchivedChats.
+func (r *Repo) ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page core.ArchivedChatPage) ([]*core.ArchivedChatInfo, bool, error) {
+	return store.ListArchivedChats(ctx, r.ORM(), userID, org, page)
+}
+
+// Deprecated: use store.MessageContentBlockExtStore.ListContentBlocksByIDs.
+func (r *Repo) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error) {
+	return store.ListContentBlocksByIDs(ctx, r.ORM(), ids)
+}
+
+// Deprecated: use store.MessageExtStore.ListMessagesByIDs.
+func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error) {
+	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
+}
+
+// Deprecated: use store.StepExecutionExtStore.ListStepExecutionRecordsForChat.
+func (r *Repo) ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*core.StepExecution, error) {
+	return store.ListStepExecutionRecordsForChat(ctx, r.ORM(), chatID, nodePath, limit)
+}
+
 func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 	if chat == nil {
 		return fmt.Errorf("chat cannot be nil")
@@ -35,41 +100,11 @@ func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 	return store.InsertChat(ctx, r.ORM(), chat)
 }
 
-func (r *Repo) GetChat(ctx context.Context, id string) (*Chat, error) {
-	if id == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-
-	return store.GetChat(ctx, r.ORM(), id)
-}
-
-// GetChatRow reads a chat's own row from the chats table — no activity view —
-// for a caller that needs none of the activity-derived fields (ChatRow).
-func (r *Repo) GetChatRow(ctx context.Context, id string) (*ChatRow, error) {
-	if id == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.GetChatRow(ctx, r.ORM(), id)
-}
-
-// GetLiveChatIDForWorktree returns a non-archived chat bound to this worktree,
-// or an empty string when it is unused.
-func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
-	return store.GetLiveChatIDForWorktree(ctx, r.ORM(), worktreeID)
-}
-
-// ListWorktreeIDsWithRunningChat reports which of worktreeIDs have a run going
-// in them: a bound chat's run, or a bound thread's own (store.WorktreeRunActivities).
-func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
-	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
-}
-
-func (r *Repo) ListChats(ctx context.Context, filters ChatFilters) ([]*Chat, error) {
-	return store.ListChats(ctx, r.ORM(), filters)
-}
-
-func (r *Repo) SearchChats(ctx context.Context, filters ChatSearchFilters) ([]*Chat, error) {
-	return store.SearchChats(ctx, r.ORM(), filters)
+// GetLiveBoundThreadRunForWorktree returns a sub-agent thread bound to this
+// worktree whose latest run is still live (pending, active or paused), or nil
+// (store.GetLiveBoundThreadRunForWorktree).
+func (r *Repo) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
+	return store.GetLiveBoundThreadRunForWorktree(ctx, r.ORM(), worktreeID)
 }
 
 func (r *Repo) UpdateChat(ctx context.Context, chat *Chat) error {
@@ -87,12 +122,6 @@ func (r *Repo) DeleteChat(ctx context.Context, id string) error {
 		return fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.RemoveChat(ctx, r.ORM(), id)
-}
-
-// ListArchivedChats lists the user's archived chats, a page of them when
-// page.Limit is set; the bool says whether more follow.
-func (r *Repo) ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page ArchivedChatPage) ([]*ArchivedChatInfo, bool, error) {
-	return store.ListArchivedChats(ctx, r.ORM(), userID, org, page)
 }
 
 // ListRuns is the cross-cutting run list, scoped to filters.UserID.
@@ -731,16 +760,6 @@ func (r *Repo) CountMessagesInThread(ctx context.Context, threadID string) (int,
 	return r.countMessages(ctx, orm.WhereEq(store.MessageFieldThreadID, threadID))
 }
 
-// ClaimUserActivation records messageID as userID's activation when it is
-// their first typed message ever and no activation is recorded, reporting
-// whether this call recorded it (store.ClaimUserActivation).
-func (r *Repo) ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error) {
-	if userID == "" || chatID == "" || messageID == "" {
-		return false, fmt.Errorf("user, chat and message IDs are required")
-	}
-	return store.ClaimUserActivation(ctx, r.ORM(), userID, chatID, messageID)
-}
-
 // GetMessagesByContextWindow loads messages from a specific context window.
 // This is used by the threads package for CW chain resolution.
 func (r *Repo) GetMessagesByContextWindow(ctx context.Context, contextWindowID string, maxOrdinal *int64) ([]*Message, error) {
@@ -831,18 +850,6 @@ func (r *Repo) ListContentBlocksForMessages(ctx context.Context, messageIDs []st
 		return []*MessageContentBlock{}, nil
 	}
 	return store.ListContentBlocksForMessages(ctx, r.ORM(), messageIDs)
-}
-
-// ListContentBlocksByIDs reads blocks by primary key, in one query. An id no
-// row holds is absent from the result.
-func (r *Repo) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*MessageContentBlock, error) {
-	return store.ListContentBlocksByIDs(ctx, r.ORM(), ids)
-}
-
-// ListMessagesByIDs reads messages by primary key, in one query. An id no
-// row holds is absent from the result.
-func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*Message, error) {
-	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
 }
 
 // DeleteMessage deletes a message and cascades to content blocks (ON DELETE CASCADE)
@@ -1618,21 +1625,46 @@ func (r *Repo) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, 
 // project has no record. Prefer it (and GetProjectPresetsJSON) to
 // store.GetProjectConfigRecord whenever that column is all a caller needs: the
 // full row carries every indexed skill body and can run to tens of MB.
+//
+// A value this Repo read before is served again while the record is
+// unchanged (catalogColumnCache).
 func (r *Repo) GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error) {
 	if projectID == "" {
 		return nil, fmt.Errorf("project ID cannot be empty")
 	}
-	return store.GetProjectWorkflowsJSON(ctx, r.ORM(), projectID)
+	return r.projectConfigColumn(ctx, "project.workflows", projectID, store.GetProjectWorkflowsJSONVersioned)
 }
 
 // GetProjectPresetsJSON reads one column of the project config record: the
 // synced .reliant/presets. It returns svcerr.NotFound when the
-// project has no record.
+// project has no record. Cached as GetProjectWorkflowsJSON is.
 func (r *Repo) GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error) {
 	if projectID == "" {
 		return nil, fmt.Errorf("project ID cannot be empty")
 	}
-	return store.GetProjectPresetsJSON(ctx, r.ORM(), projectID)
+	return r.projectConfigColumn(ctx, "project.presets", projectID, store.GetProjectPresetsJSONVersioned)
+}
+
+// projectConfigColumn reads one JSON column of projectID's config record
+// through the catalog column cache, svcerr.NotFound when there is none.
+func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string,
+	versioned func(ctx context.Context, db orm.Context, projectID string) (*string, string, bool, error),
+) (*string, error) {
+	value, found, err := r.catalogColumns().read(ctx, catalogColumnKey{column: column, projectID: projectID}, catalogColumnReads{
+		version: func(ctx context.Context) (string, bool, error) {
+			return store.ProjectConfigVersion(ctx, r.ORM(), projectID)
+		},
+		versioned: func(ctx context.Context) (*string, string, bool, error) {
+			return versioned(ctx, r.ORM(), projectID)
+		},
+	}, r.fillsCatalogColumns(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, store.MissingProjectConfig()
+	}
+	return value, nil
 }
 
 func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
@@ -2023,6 +2055,26 @@ func (r *Repo) ListPlansByChatID(ctx context.Context, chatID string) ([]*Plan, e
 	}
 
 	return store.ListPlansByChatID(ctx, r.ORM(), chatID)
+}
+
+// CopyChatPlansToThread copies every plan of sourceChatID, with its tasks,
+// onto targetThreadID as pending, in one statement, and returns how many
+// plans and tasks it wrote (store.CopyChatPlansToThread).
+func (r *Repo) CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error) {
+	if sourceChatID == "" {
+		return 0, 0, fmt.Errorf("source chat ID cannot be empty")
+	}
+	if targetThreadID == "" {
+		return 0, 0, fmt.Errorf("target thread ID cannot be empty")
+	}
+	return store.CopyChatPlansToThread(ctx, r.ORM(), sourceChatID, targetThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
+}
+
+// CopyChatPlans gives toThreadID a pending copy of every plan of fromChatID
+// and of their tasks, in one statement (store.CopyChatPlans). A branch
+// starts with its source chat's plans this way.
+func (r *Repo) CopyChatPlans(ctx context.Context, fromChatID, toThreadID string) error {
+	return store.CopyChatPlans(ctx, r.ORM(), fromChatID, toThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
 }
 
 // ==================== Tasks ====================
@@ -2458,10 +2510,6 @@ func (r *Repo) CreateWorkflow(ctx context.Context, workflow *Workflow) error {
 	})
 }
 
-func (r *Repo) GetWorkflow(ctx context.Context, id string) (*Workflow, error) {
-	return store.LoadWorkflow(ctx, r.ORM(), id)
-}
-
 func (r *Repo) GetWorkflowByThread(ctx context.Context, chatID, thread string) (*Workflow, error) {
 	return store.FindWorkflowByThread(ctx, r.ORM(), chatID, thread)
 }
@@ -2500,7 +2548,7 @@ func (r *Repo) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newS
 		if !ok {
 			return nil // CAS failed, nothing to emit
 		}
-		wf, err := r.GetWorkflow(txCtx, id)
+		wf, err := store.LoadWorkflow(txCtx, r.ORM(), id)
 		if err != nil {
 			return err
 		}
@@ -2563,7 +2611,7 @@ func (r *Repo) CancelStoppedSpawn(ctx context.Context, workflowID string) (bool,
 			return fmt.Errorf("resolve the mailboxes of stopped spawn %s: %w", workflowID, err)
 		}
 		if resolved > 0 {
-			if wf, err := r.GetWorkflow(txCtx, workflowID); err == nil && wf != nil && wf.ChatID != "" {
+			if wf, err := store.LoadWorkflow(txCtx, r.ORM(), workflowID); err == nil && wf != nil && wf.ChatID != "" {
 				r.announceAgentMailboxChanged(txCtx, wf.ChatID)
 			}
 		}
@@ -2598,7 +2646,7 @@ func (r *Repo) AbandonFailedWorkflowStart(ctx context.Context, id string) (bool,
 		if err != nil || !ok {
 			return err
 		}
-		wf, err := r.GetWorkflow(txCtx, id)
+		wf, err := store.LoadWorkflow(txCtx, r.ORM(), id)
 		if err != nil {
 			return err
 		}
@@ -2622,7 +2670,7 @@ func (r *Repo) UpdateWorkflowStatus(ctx context.Context, id string, status Workf
 		if err := store.UpdateWorkflowStatus(txCtx, r.ORM(), id, status); err != nil {
 			return err
 		}
-		wf, err := r.GetWorkflow(txCtx, id)
+		wf, err := store.LoadWorkflow(txCtx, r.ORM(), id)
 		if err != nil {
 			return err
 		}
@@ -2645,7 +2693,7 @@ func (r *Repo) EnsureWorkflowRunning(ctx context.Context, workflowID, chatID str
 	if workflowID == "" {
 		return
 	}
-	wf, err := r.GetWorkflow(ctx, workflowID)
+	wf, err := store.LoadWorkflow(ctx, r.ORM(), workflowID)
 	if err != nil || wf == nil {
 		return // Workflow not tracked yet (WorkflowStatus "started" hasn't fired)
 	}
@@ -2766,90 +2814,6 @@ func (r *Repo) LockUserOrgs(ctx context.Context, userID string, reads ...OrgRead
 	return store.LockUserOrgs(ctx, r.ORM(), userID, reads...)
 }
 
-func (r *Repo) GetTrigger(ctx context.Context, id string) (*core.Trigger, error) {
-	if id == "" {
-		return nil, fmt.Errorf("trigger ID cannot be empty")
-	}
-	return store.GetTrigger(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListTriggers(ctx context.Context, f core.TriggerFilters) ([]*core.Trigger, error) {
-	if f.UserID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty; use ListAllTriggers to list every user's triggers")
-	}
-	return store.ListTriggersForUser(ctx, r.ORM(), f)
-}
-
-func (r *Repo) DeleteTrigger(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("trigger ID cannot be empty")
-	}
-	return store.RemoveTrigger(ctx, r.ORM(), id)
-}
-
-func (r *Repo) SetTriggerEnabled(ctx context.Context, id string, enabled bool) error {
-	if id == "" {
-		return fmt.Errorf("trigger ID cannot be empty")
-	}
-	return r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		// Turning a trigger on locks its project first: refused while the
-		// project is scheduled for deletion (store.LockProjectsForWrite).
-		if enabled {
-			if err := r.lockTriggerProjects(ctx, id, "", true); err != nil {
-				return err
-			}
-		}
-		if err := store.LockTrigger(ctx, r.ORM(), id); err != nil {
-			return err
-		}
-		before, err := store.GetTrigger(ctx, r.ORM(), id)
-		if err != nil {
-			return err
-		}
-		if revision, ok := automationpolicy.Revision(ctx); ok && !before.UpdatedAt.Equal(revision) {
-			return svcerr.FailedPrecondition("Activation changed after approval; request a new approval")
-		}
-		if err := store.SetTriggerEnabled(ctx, r.ORM(), id, enabled); err != nil {
-			return err
-		}
-		after, err := store.GetTrigger(ctx, r.ORM(), id)
-		if err != nil {
-			return err
-		}
-		op := "pause"
-		if enabled {
-			op = "enable"
-		}
-		return store.RecordTriggerChange(ctx, r.ORM(), op, before, after)
-	})
-}
-
-// lockTriggerProjects takes the key share a trigger write needs on its
-// projects before the trigger's own row lock (store.LockProjectsForWrite):
-// the project it is in now and, when it moves, toProjectID. Only a write
-// that leaves the trigger on, or moves it, is admitted against a deletion;
-// one that leaves it off, in place, locks nothing. The database's admission
-// re-decides under the same lock in the write itself, so a trigger that moved
-// between this read and its row lock is still refused.
-func (r *Repo) lockTriggerProjects(ctx context.Context, triggerID, toProjectID string, enabled bool) error {
-	current, err := store.TriggerProjectID(ctx, r.ORM(), triggerID)
-	if err != nil {
-		return err
-	}
-	if !enabled && (toProjectID == "" || toProjectID == current) {
-		return nil
-	}
-	return store.LockProjectsForWrite(ctx, r.ORM(), current, toProjectID)
-}
-
-func (r *Repo) LockActivationDependencies(ctx context.Context, userID, projectID string) error {
-	return store.LockActivationDependencies(ctx, r.ORM(), userID, projectID)
-}
-
-func (r *Repo) ListTriggerChanges(ctx context.Context, userID, triggerID string) ([]core.TriggerChange, error) {
-	return store.TriggerChanges(ctx, r.ORM(), userID, triggerID)
-}
-
 // CreateTriggerEvent records one firing. The insert is ON CONFLICT
 // (kind, dedupe_key) DO NOTHING, so created=false means a firing for that
 // key already existed and nothing was written. That constraint is what
@@ -2875,22 +2839,6 @@ func (r *Repo) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEve
 	return store.GetTriggerEventByDedupe(ctx, r.ORM(), kind, dedupeKey)
 }
 
-func (r *Repo) GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.GetTriggerEventByChatID(ctx, r.ORM(), chatID)
-}
-
-// GetTriggerEventByChat returns the event of the given kind that launched
-// chatID (core.ErrTriggerEventNotFound when none did).
-func (r *Repo) GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.GetTriggerEventByChat(ctx, r.ORM(), kind, chatID)
-}
-
 // UpdateTriggerEventOutcome is store.UpdateTriggerEventOutcome.
 //
 // Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventOutcome; a launch reads the
@@ -2913,18 +2861,6 @@ func (r *Repo) UpdateTriggerEventPayload(ctx context.Context, id string, payload
 	return store.UpdateTriggerEventPayload(ctx, r.ORM(), id, payload)
 }
 
-// ListTriggerEvents returns one page of the trigger's firings newest first,
-// each with the run it launched, and whether more follow.
-func (r *Repo) ListTriggerEvents(ctx context.Context, f core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error) {
-	if f.TriggerID == "" {
-		return nil, false, fmt.Errorf("trigger ID cannot be empty")
-	}
-	if f.UserID == "" {
-		return nil, false, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.ListTriggerEventsPage(ctx, r.ORM(), f)
-}
-
 // ClaimRunEvents leases up to max undispatched events until leaseUntil.
 //
 // Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
@@ -2936,59 +2872,12 @@ func (r *Repo) ClaimRunEvents(ctx context.Context, now, leaseUntil time.Time, ma
 	return store.ClaimRunEvents(ctx, r.ORM(), now, leaseUntil, max)
 }
 
-// FiringsSinceLastSuccess returns each trigger's firings since its newest
-// success, newest first, capped at perTrigger: the current failure episode.
-// The events carry no body (payload, sender, origin): an episode is counted.
-func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, triggerIDs []string, perTrigger int) (map[string][]*core.TriggerEventWithRun, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// FiringsSinceLastUnmanagedSuccess returns the legacy inbox failure episode.
-// Attention-managed actors are excluded before the success boundary and cap;
-// callers needing diagnostic health continue to use the unfiltered reads.
-func (r *Repo) FiringsSinceLastUnmanagedSuccess(ctx context.Context, userID string, triggerIDs []string, perTrigger int) (map[string][]*core.TriggerEventWithRun, error) {
-	return store.FiringsSinceLastUnmanagedSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// GetLatestTriggerEvent returns the trigger's latest firing, optionally
-// filtered by outcome, and (nil, nil) when it has never fired.
-func (r *Repo) GetLatestTriggerEvent(ctx context.Context, triggerID string, outcome *core.TriggerEventOutcome) (*core.TriggerEvent, error) {
-	if triggerID == "" {
-		return nil, fmt.Errorf("trigger ID cannot be empty")
-	}
-	return store.GetLatestTriggerEvent(ctx, r.ORM(), triggerID, outcome)
-}
-
-func (r *Repo) SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error {
-	if id == "" {
-		return fmt.Errorf("trigger ID cannot be empty")
-	}
-	return store.SetTriggerWebhookTokenHash(ctx, r.ORM(), id, hash)
-}
-
-func (r *Repo) GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error) {
-	if id == "" {
-		return nil, core.ErrTriggerNotFound
-	}
-	return store.GetTriggerWebhookCredentials(ctx, r.ORM(), id)
-}
-
 // ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
 //
 // Deprecated: use store.TriggerEventExtStore.ClaimPendingTriggerEvent; a launch reads the
 // ledger through launch.Deps.TriggerEvents.
 func (r *Repo) ClaimPendingTriggerEvent(ctx context.Context, id string, payload map[string]any, def *core.TriggerEventDefinition) (bool, error) {
 	return store.ClaimPendingTriggerEvent(ctx, r.ORM(), id, payload, def)
-}
-
-func (r *Repo) ListTriggerRegistrations(ctx context.Context, userID string, triggerIDs []string) (map[string]*core.TriggerRegistration, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.ListTriggerRegistrationsForUser(ctx, r.ORM(), userID, triggerIDs)
 }
 
 // ==================== Step Executions ====================
@@ -3014,12 +2903,6 @@ func (r *Repo) GetStepExecutionsForChat(ctx context.Context, chatID string) ([]*
 // ListRunNodeExecutions returns bounded diagnostics for one workflow subtree.
 func (r *Repo) ListRunNodeExecutions(ctx context.Context, workflowID string, limit int) ([]*StepExecution, error) {
 	return store.ListRunNodeExecutions(ctx, r.ORM(), workflowID, limit)
-}
-
-// ListStepExecutionRecordsForChat returns full step rows (inputs, output,
-// error), newest first, optionally scoped to one node and what ran inside it.
-func (r *Repo) ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*StepExecution, error) {
-	return store.ListStepExecutionRecordsForChat(ctx, r.ORM(), chatID, nodePath, limit)
 }
 
 func (r *Repo) ListWorkflowsByStatus(ctx context.Context, status WorkflowStatus) ([]*Workflow, error) {
@@ -3065,11 +2948,6 @@ func (r *Repo) GetThread(ctx context.Context, id string) (*Thread, error) {
 		return nil, fmt.Errorf("thread ID cannot be empty")
 	}
 	return store.GetThread(ctx, r.ORM(), id)
-}
-
-// ResolveThreadAmbientMemoryExclusion fails closed on persistence errors.
-func (r *Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return store.ResolveThreadAmbientMemoryExclusion(ctx, r.ORM(), chatID, threadID, requested)
 }
 
 func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {

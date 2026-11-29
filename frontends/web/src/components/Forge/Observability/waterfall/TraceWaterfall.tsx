@@ -86,11 +86,17 @@ function serviceColor(slot: number | undefined): string {
 export function TraceWaterfall({
   spans,
   truncated,
+  spansOmitted = 0,
+  spanLimitReached = false,
   selectedSpanId,
   onSelect,
 }: {
   spans: Span[];
   truncated: boolean;
+  /** Spans the server left out of the reply to stay under its size budget. */
+  spansOmitted?: number;
+  /** The trace has more spans than the server's per-trace cap. */
+  spanLimitReached?: boolean;
   selectedSpanId: string | undefined;
   onSelect: (spanId: string) => void;
 }) {
@@ -198,7 +204,7 @@ export function TraceWaterfall({
           </span>{" "}
           · Total {formatDuration(total)}
           {truncated || extent?.startClipped ? "+" : ""}
-          {truncated && <span> — the server returned the first spans only; the trace is longer than shown.</span>}
+          {truncated && spansOmitted === 0 && <span> — the server returned the first spans only; the trace is longer than shown.</span>}
         </p>
         {hasCollapsible && (
           <div className="flex flex-wrap gap-1 [&>button]:touch:min-h-[44px]" role="group" aria-label="Expand and collapse spans">
@@ -230,6 +236,12 @@ export function TraceWaterfall({
           </div>
         )}
       </div>
+      {spansOmitted > 0 && (
+        <p role="status" className="rounded-md border border-border bg-surface-sunken px-3 py-2 text-xs text-ink-muted" data-testid="trace-truncated">
+          Trace truncated: {spansOmitted.toLocaleString()} span{spansOmitted === 1 ? "" : "s"} omitted to keep the reply small. The root, error and slowest
+          spans are kept first{spanLimitReached ? "; the trace also has more spans than the server reads" : ""}.
+        </p>
+      )}
 
       <div className="overflow-hidden rounded-md border border-border/60 bg-surface-sunken">
         {/* The time ruler. Decorative: every bar's row says its own offset and duration. */}
