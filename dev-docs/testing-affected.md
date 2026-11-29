@@ -368,7 +368,7 @@ so it cannot disagree with a local run:
   package-level var or an option) so it keeps running before every merge.
 - **To run the release tier before merging**, run the package without
   `-short` (`task test -- ./internal/<pkg>/...`), or run the whole gate on a
-  commit: `task release:gate -- <sha>` (`RG_ONLY=test,integration` for a
+  commit: `task release:gate -- <sha>` (`RG_ONLY=test-go,integration` for a
   subset, never recorded), or `gh workflow run ci.yml --ref <branch>`.
 - **A red main is surfaced.** `gate-health.yml` audits main's newest CI run
   after every run on main, and keeps one issue labelled `ci:main-red` open while
