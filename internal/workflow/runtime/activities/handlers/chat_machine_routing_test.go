@@ -14,7 +14,58 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
+
+// `reliant chat set-machine` (SetChatDaemon) moves a chat while its run lives.
+// The run's session selector is the pin as it was at launch, so routing by it
+// kept every later turn on the old machine (prod, 2026-11-28: five turns on
+// cicd after the move to ovh-build-1). The workspace check and the tool call
+// both go to the machine the chat names now.
+func TestExecuteTools_LiveRunFollowsTheChatsMachineMove(t *testing.T) {
+	t.Parallel()
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	ctx := context.Background()
+	user, project, chat := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	dir := t.TempDir()
+	h.CreateTestProjectWithPath(ctx, project, user, dir)
+	h.CreateTestChat(ctx, chat, project, user)
+	launchedOn, movedTo := "cicd", "ovh-build-1"
+	for _, id := range []string{launchedOn, movedTo} {
+		require.NoError(t, h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user}))
+		require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, project, id, dir, nil))
+	}
+	run := func() (workspace, tool string) {
+		t.Helper()
+		executor := &daemonLikeExecutor{}
+		var output ExecuteToolsOutput
+		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+			ChatID: chat, Thread: chat, ProjectPath: dir,
+			ToolCalls: []message.ToolCall{bashCall("hostname")},
+			// The run's session_daemon_id, snapshotted when it launched.
+			DaemonSelector: &activitytypes.DaemonSelector{ID: launchedOn, Session: true},
+		}, &output)
+		require.NoError(t, err)
+		require.Len(t, output.ToolResults, 1)
+		require.False(t, output.ToolResults[0].GetIsError(), output.ToolResults[0].GetContent())
+		require.Len(t, executor.requests, 1)
+		require.Len(t, executor.selectors, 1)
+		require.NotNil(t, executor.selectors[0])
+		require.NotNil(t, executor.requests[0].DaemonSelector)
+		return executor.selectors[0].ID, executor.requests[0].DaemonSelector.ID
+	}
+
+	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &launchedOn))
+	workspace, tool := run()
+	assert.Equal(t, launchedOn, workspace)
+	assert.Equal(t, launchedOn, tool)
+
+	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &movedTo))
+	workspace, tool = run()
+	assert.Equal(t, movedTo, workspace, "the workspace check runs on the chat's machine as it is now")
+	assert.Equal(t, movedTo, tool, "the tool call runs on the chat's machine as it is now")
+}
 
 // An in-flight run from before launch-time pinning has no session selector.
 // The migration (or another send) can pin its chat, but the run's snapshotted

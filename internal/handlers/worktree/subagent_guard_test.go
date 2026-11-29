@@ -49,7 +49,7 @@ func TestArchive_RefusesWhileASubAgentRunIsLive(t *testing.T) {
 					t.Fatal("the workspace's chats were archived under a live sub-agent")
 					return nil, nil
 				}
-				svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
+				svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(subAgentGuardDeps(repo))))
 
 				err := archive(t, svc, rpc, ownWorktreeID)
 
@@ -79,7 +79,7 @@ func TestArchive_ProceedsWithNoLiveSubAgent(t *testing.T) {
 			archived := ""
 			repo.ArchiveWorktreeFunc = func(_ context.Context, id string) error { archived = id; return nil }
 			repo.ListChatsFunc = func(context.Context, core.ChatFilters) ([]*core.Chat, error) { return nil, nil }
-			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
+			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(subAgentGuardDeps(repo))))
 
 			require.NoError(t, archive(t, svc, rpc, ownWorktreeID))
 			assert.Equal(t, ownWorktreeID, archived)
@@ -98,23 +98,23 @@ func TestArchive_FailsClosedWhenTheSubAgentLookupFails(t *testing.T) {
 		t.Fatal("archived after the sub-agent lookup failed")
 		return nil
 	}
-	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
+	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(subAgentGuardDeps(repo))))
 
 	err := archive(t, svc, "ArchiveWorktree", ownWorktreeID)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInternal, svcerr.Code(err))
 }
 
-// Supply every required role explicitly; the row read follows the repository
-// programmed by each test, while unused collaborators fail on unexpected calls.
-func subAgentGuardDeps(repo *worktree.MockRepository) worktree.Deps {
+// Keep every required dependency explicit; WithReadRoles programs the row
+// reads against the same repository the test controls.
+func subAgentGuardDeps(repo worktree.Repository) worktree.Deps {
 	return worktree.Deps{
 		Logger:         slog.Default(),
 		Config:         &config.Config{},
 		Repo:           repo,
 		Refetch:        &worktree.MockUserRefetch{},
 		Chats:          &worktree.MockChats{},
-		Rows:           &worktree.MockRows{GetWorktreeFunc: repo.GetWorktree},
+		Rows:           &worktree.MockRows{},
 		Projects:       projectaccesstest.For(repo),
 		ProjectRows:    &worktree.MockProjectReader{},
 		Repos:          &worktree.MockRepoLister{},

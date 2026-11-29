@@ -211,8 +211,9 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 	// on one chat, and under SERIALIZABLE each commit on the chats row or the
 	// update counters aborts the others with 40001. The correctness argument
 	// is the same lock-based one (counter row locks, an idempotent unread
-	// UPDATE, EmitBlocked's count after its FOR UPDATE on the chat). The
-	// idempotency read was already outside the transaction, so the level
+	// UPDATE that skips a chat already unread, EmitBlocked's count after its
+	// advisory lock on the chat's run events). The idempotency read was
+	// already outside the transaction, so the level
 	// never protected it.
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
 		if err := a.writer.CreateQuestion(txCtx, question); err != nil {

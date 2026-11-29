@@ -2,8 +2,6 @@
 package runtime
 
 import (
-	"strings"
-
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	temporalotel "go.temporal.io/sdk/contrib/opentelemetry"
@@ -199,18 +197,7 @@ func spawnRunTelemetry(ctx workflow.Context, childWorkflowID, parentWorkflowID, 
 // by: "builtin://agent" and "agent" are both "agent", a project workflow's
 // path is its file's name without the extension.
 func workflowDisplayName(ref string) string {
-	name := ref
-	if i := strings.Index(name, "://"); i >= 0 {
-		name = name[i+3:]
-	}
-	if i := strings.LastIndex(name, "/"); i >= 0 {
-		name = name[i+1:]
-	}
-	name = strings.TrimSuffix(strings.TrimSuffix(name, ".yaml"), ".yml")
-	if name == "" {
-		return ref
-	}
-	return name
+	return telemetry.WorkflowDisplayName(ref)
 }
 
 // withPreset is rt naming preset as its agent's, as a copy: a context's
