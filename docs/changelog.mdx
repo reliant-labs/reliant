@@ -13,6 +13,46 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.38.0" description="November 29, 2026">
+### 1 new feature, 3 fixes and 1 other change
+
+Every pull request merged since v1.37.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **workflow: a failed run marks its span Error and counts reliant.workflow.runs by outcome** [#4001](https://github.com/reliant-labs/reliant/pull/4001)
+
+#### Changed
+
+- **web: BillingService storage and project-cost reads, and DaemonService's machine→org map, run on generated hooks** [#3720](https://github.com/reliant-labs/reliant/pull/3720)
+
+#### Fixed
+
+- **tools_daemon: a daemon's recovery-finalization refusal is not a missing checkout; restore never marks it failed** [#4003](https://github.com/reliant-labs/reliant/pull/4003)
+- **daemonruntime: repo.discover and git.clone are admitted by the path they name, not refused during every recovery lease on the machine** [#4004](https://github.com/reliant-labs/reliant/pull/4004)
+- **errors: a database or step timeout no longer reads as the AI provider timing out** [#3998](https://github.com/reliant-labs/reliant/pull/3998)
+
+</Update>
+
+<Update label="v1.37.0" description="November 29, 2026">
+### 1 new feature, 1 fix and 1 other change
+
+Every pull request merged since v1.36.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **github: the bot token may name workflows, so the pipeline can merge a PR that touches .github/workflows** [#3987](https://github.com/reliant-labs/reliant/pull/3987)
+
+#### Changed
+
+- **feat(web): vulnerabilities, usage and analytics across several projects (#3976)** [#3983](https://github.com/reliant-labs/reliant/pull/3983)
+
+#### Fixed
+
+- **credsandbox: keep pnpm's store on the command's mount so installs hard-link** [#3988](https://github.com/reliant-labs/reliant/pull/3988)
+
+</Update>
+
 <Update label="v1.36.0" description="November 28, 2026">
 ### 6 new features, 10 fixes and 11 other changes
 

@@ -577,6 +577,7 @@ func (g *Graph) newAgentRuns() (*agentruns.Runs, error) {
 	return NewAgentRuns(AgentRunsDeps{
 		Launcher: g.RunLauncher(),
 		Runs:     g.WorkerRun(),
+		DB:       g.Database(),
 	})
 }
 

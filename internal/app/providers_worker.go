@@ -458,10 +458,12 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 	return &WorkerRun{svc}, nil
 }
 
-// AgentRunsDeps is the launcher and the run service the run tools use.
+// AgentRunsDeps is the launcher and the run service the run tools use, and
+// the database start_run checks a machine it names against.
 type AgentRunsDeps struct {
 	Launcher *launch.Launcher
 	Runs     *WorkerRun
+	DB       *db.Repo
 }
 
 // NewAgentRuns is what start_run, control_run and send_to_run execute
@@ -470,7 +472,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(d.DB), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the
