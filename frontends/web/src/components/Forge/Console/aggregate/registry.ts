@@ -62,18 +62,6 @@ const AGGREGATE_PAGES: Partial<Record<ConsolePage["kind"], LazyExoticComponent<A
   overview: lazyAggregate(() => import("../ProjectsOverview"), "ProjectsOverviewPage"),
   tests: lazyAggregate(() => import("../../Tests/TestsAggregatePages"), "TestsAggregatePage"),
   "tests-coverage": lazyAggregate(() => import("../../Tests/TestsAggregatePages"), "CoverageAggregatePage"),
-  "tests-runs": lazyAggregate(() => import("../../Tests/TestsListAggregatePages"), "RunsAggregatePage"),
-  "tests-flaky": lazyAggregate(() => import("../../Tests/TestsListAggregatePages"), "FlakyAggregatePage"),
-  releases: lazyAggregate(() => import("../../Releases/ReleasesAggregatePage"), "ReleasesAggregatePage"),
-  experiments: lazyAggregate(() => import("../../Experiments/ExperimentsAggregatePage"), "ExperimentsAggregatePage"),
-  environments: lazyAggregate(() => import("../../Overview/EnvironmentsAggregatePage"), "EnvironmentsAggregatePage"),
-  vulnerabilities: lazyAggregate(() => import("../../Security/VulnerabilitiesAggregatePage"), "VulnerabilitiesAggregatePage"),
-  usage: lazyAggregate(() => import("../../Usage/UsageAggregatePage"), "UsageAggregatePage"),
-  analytics: lazyAggregate(() => import("../../Analytics/AnalyticsAggregatePages"), "AnalyticsAggregatePage"),
-  events: lazyAggregate(() => import("../../Analytics/AnalyticsAggregatePages"), "EventsAggregatePage"),
-  "site-insights": lazyAggregate(() => import("../../Analytics/AnalyticsAggregatePages"), "SiteInsightsAggregatePage"),
-  // The legacy name redirects to site-insights; while its URL is on screen it shows the same page.
-  "speed-insights": lazyAggregate(() => import("../../Analytics/AnalyticsAggregatePages"), "SiteInsightsAggregatePage"),
 };
 
 /** The kinds with an aggregate page, for tests and diagnostics. */

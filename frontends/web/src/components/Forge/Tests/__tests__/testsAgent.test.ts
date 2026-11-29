@@ -79,7 +79,6 @@ describe("the flaky-test subject", () => {
       quarantinedMs: null,
       quarantine: { path: "ci/quarantine/go/internal/inventory/TestInventoryReserve.yaml", issueUrl: "https://github.com/acme/shopfront/issues/9", reason: "races the clock", signature: "", expiresMs: Date.UTC(2026, 10, 1), overdue: true },
       issueUrl: "",
-      project: "shopfront",
     } satisfies TestFlake;
     const subject = flakyTestSubject(flake, { signatures: [] });
     expect(subject.issueUrl).toBe("https://github.com/acme/shopfront/issues/9");

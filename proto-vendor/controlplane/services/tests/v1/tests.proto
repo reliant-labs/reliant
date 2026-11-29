@@ -100,8 +100,8 @@ service TestsService {
     };
   }
 
-  // ListTestRuns lists recorded runs of one project, or of several merged
-  // into one list (projects), newest first. Every filter is optional. Paged.
+  // ListTestRuns lists recorded runs of one project, newest first. Every
+  // filter is optional. Paged.
   //
   // forge:custom — a run is not an entity of the generic CRUD kit: it is
   // recorded by RecordTestRun and read through the org-scoped, grant-checked
@@ -164,8 +164,7 @@ service TestsService {
   }
 
   // ListFlakyTests lists the project's tests that are, or were, flaky, by
-  // flake state, or several projects' merged into one list (projects).
-  // Every filter is optional. Paged.
+  // flake state. Every filter is optional. Paged.
   rpc ListFlakyTests(ListFlakyTestsRequest) returns (ListFlakyTestsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -631,9 +630,6 @@ message TestFlake {
   TestQuarantine quarantine = 10;
   // The flake issue, when the project files them.
   string issue_url = 11;
-  // The forge project the test belongs to: with test.id, the GetTest
-  // address. Empty from servers before this field.
-  string project = 12;
 }
 
 // TestFlakeEvent is one event that drove a flake state.
@@ -826,41 +822,11 @@ message TestHostHealth {
 }
 
 message ListTestRunsRequest {
-  option (buf.validate.message).cel = {
-    id: "list_test_runs.project_exclusive"
-    message: "set project or projects, not both"
-    expression: "this.project == '' || size(this.projects) == 0"
-  };
-  option (buf.validate.message).cel = {
-    id: "list_test_runs.project_required"
-    message: "set project or projects"
-    expression: "this.project != '' || size(this.projects) > 0"
-  };
-  option (buf.validate.message).cel = {
-    id: "list_test_runs.release_one_project"
-    message: "release_version names a release of one project: set project, not projects"
-    expression: "!has(this.release_version) || size(this.projects) == 0"
-  };
-  // The forge project. Exactly one of project and projects is set.
-  string project = 1 [(buf.validate.field).string.max_len = 256];
-  // Several forge projects, each at most once: their runs merged into one
-  // list, newest first across all of them (the same order as one project's;
-  // TestRunSummary.project names each run's). Exactly one of project and
-  // projects is set; release_version needs project. A project the org does
-  // not have contributes no run. A caller bound to some environments lists
-  // the runs of the environments of these projects they may read, and is
-  // refused only when they may read none of them. Servers before this field
-  // refuse a request without project (InvalidArgument).
-  repeated string projects = 12 [(buf.validate.field).repeated = {
-    max_items: 50
-    unique: true
-    items: {
-      string: {
-        min_len: 1
-        max_len: 256
-      }
-    }
-  }];
+  // The forge project. Required.
+  string project = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 256
+  ];
   // Every filter below is `optional`: unset means no filter.
   optional string branch = 2 [(buf.validate.field).string.max_len = 256];
   optional string git_commit = 3 [(buf.validate.field).string.max_len = 64];
@@ -1114,35 +1080,11 @@ message GetReleaseTestsResponse {
 }
 
 message ListFlakyTestsRequest {
-  option (buf.validate.message).cel = {
-    id: "list_flaky_tests.project_exclusive"
-    message: "set project or projects, not both"
-    expression: "this.project == '' || size(this.projects) == 0"
-  };
-  option (buf.validate.message).cel = {
-    id: "list_flaky_tests.project_required"
-    message: "set project or projects"
-    expression: "this.project != '' || size(this.projects) > 0"
-  };
-  // The forge project. Exactly one of project and projects is set.
-  // forge:lint-disable-next-line forgeconv-list-filter-optional: the scope, not a filter; required unless projects is set (the message's CEL rules), and `optional` would be a buf-breaking presence change for v1 clients.
-  string project = 1 [(buf.validate.field).string.max_len = 256];
-  // Several forge projects, each at most once: their flaky tests merged into
-  // one list in the response's order across all of them (TestFlake.project
-  // names each test's). Exactly one of project and projects is set. A
-  // project the org does not have contributes no test. Authorized like
-  // project: across the whole org. Servers before this field refuse a
-  // request without project (InvalidArgument).
-  repeated string projects = 8 [(buf.validate.field).repeated = {
-    max_items: 50
-    unique: true
-    items: {
-      string: {
-        min_len: 1
-        max_len: 256
-      }
-    }
-  }];
+  // The forge project. Required.
+  string project = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 256
+  ];
   // Every filter below is `optional`: unset means no filter.
   //
   // Unset: every state but HEALTHY.

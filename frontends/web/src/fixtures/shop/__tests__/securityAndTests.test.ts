@@ -373,19 +373,6 @@ describe("the demo's Tests answers across several projects", () => {
     expect(portfolio.projects).toEqual([]);
     expect(portfolio.totals.projectsWithRuns).toBe(0);
   });
-
-  it("answers the merged runs and flaky lists (projects) with shop's, each row naming its project, and nothing for a set without shop", async () => {
-    const alone = await api().listTestRuns({ ...req, filters: {} });
-    const runs = await api().listTestRuns({ orgId: null, project: "", projects: ["shop", "docs"], filters: {} });
-    expect(runs.runs.map((run) => run.runId)).toEqual(alone.runs.map((run) => run.runId));
-    expect(new Set(runs.runs.map((run) => run.project))).toEqual(new Set(["shop"]));
-    expect(runs.totalCount).toBe(alone.totalCount);
-    const flaky = await api().listFlakyTests({ orgId: null, project: "", projects: ["docs", "shop"], filters: {} });
-    expect(flaky.tests.length).toBeGreaterThan(0);
-    expect(new Set(flaky.tests.map((flake) => flake.project))).toEqual(new Set(["shop"]));
-    const none = await api().listTestRuns({ orgId: null, project: "", projects: ["docs", "mobile-api"], filters: {} });
-    expect(none.runs).toEqual([]);
-  });
 });
 
 describe("the demo's coverage source", () => {
@@ -408,7 +395,6 @@ describe("the demo transport's Security and Tests RPCs", () => {
     listVulnerabilities: () => controlPlaneVulnerabilityApi.listVulnerabilities({ ...req, filters: {} }),
     getVulnerability: () => controlPlaneVulnerabilityApi.getVulnerability({ ...req, advisoryId: SHOP_ADVISORIES[0]!.advisory.id }),
     getReleaseVulnerabilities: () => controlPlaneVulnerabilityApi.getReleaseVulnerabilities({ ...req, version: VERSIONS[0]! }),
-    getVulnerabilityPortfolio: () => controlPlaneVulnerabilityApi.getVulnerabilityPortfolio({ orgId: null, projects: ["shop", "docs"] }),
     getTestSummary: () => testsApi.getTestSummary(req),
     listTestRuns: () => testsApi.listTestRuns({ ...req, filters: {} }),
     getTestRun: async () => testsApi.getTestRun({ ...req, runId: (await testsApi.listTestRuns({ ...req, filters: {} })).runs[0]!.runId }),

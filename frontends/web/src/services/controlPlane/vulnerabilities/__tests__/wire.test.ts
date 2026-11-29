@@ -19,12 +19,11 @@ import {
 import {
   EnvironmentVulnerabilitySummarySchema,
   GetReleaseVulnerabilitiesResponseSchema,
-  GetVulnerabilityPortfolioResponseSchema,
   GetVulnerabilitySummaryResponseSchema,
   ListVulnerabilitiesResponseSchema,
 } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
 
-import { findingPageOf, listRequest, portfolioOf, portfolioRequest, releaseOf, scanStateOf, severityOf, summaryOf, summaryRequest } from "../wire";
+import { findingPageOf, listRequest, releaseOf, scanStateOf, severityOf, summaryOf, summaryRequest } from "../wire";
 
 type EnvInit = Exclude<MessageInitShape<typeof EnvironmentVulnerabilitySummarySchema>, { $typeName: string }>;
 
@@ -143,45 +142,5 @@ describe("vulnerability wire mapping", () => {
       orgId: "org-1",
     });
     expect(summaryRequest({ orgId: null, project: "shop" })).toEqual({ project: "shop" });
-  });
-});
-
-describe("the portfolio (GetVulnerabilityPortfolio)", () => {
-  it("maps each row and the totals, and a row with no data never reads as scanned", () => {
-    const res = portfolioOf(
-      create(GetVulnerabilityPortfolioResponseSchema, {
-        projects: [
-          {
-            project: "shop",
-            hasData: true,
-            narrowed: true,
-            counts: { critical: 2, high: 1 },
-            inProdCounts: { critical: 1 },
-            kevCount: 1,
-            fixableCount: 2,
-            blockingCount: 1,
-            exemptCount: 3,
-            coverage: { artifacts: 4, withSbom: 3, scanned: 3 },
-            scanState: WireScanState.SCANNED,
-            lastScannedAt: timestampFromMs(1_000),
-            environmentsCounted: 3,
-            prodEnvironmentsCounted: 1,
-          },
-          { project: "docs", hasData: false, scanState: WireScanState.SCANNED },
-        ],
-        totals: { projects: 2, projectsWithData: 1, projectsNarrowed: 1, counts: { critical: 2, high: 1 }, kevCount: 1, scanState: WireScanState.SCANNED },
-        truncated: true,
-      })
-    );
-    expect(res.projects[0]).toMatchObject({ project: "shop", narrowed: true, kev: 1, exempt: 3, scanState: "scanned", lastScannedMs: 1_000, coverage: { artifacts: 4, withSbom: 3, scanned: 3 } });
-    expect(res.projects[0]!.inProdCounts.critical).toBe(1);
-    expect(res.projects[1]).toMatchObject({ project: "docs", hasData: false, scanState: "none" });
-    expect(res.totals).toMatchObject({ projects: 2, projectsWithData: 1, projectsNarrowed: 1, kev: 1, scanState: "scanned" });
-    expect(res.truncated).toBe(true);
-  });
-
-  it("names each project once, and leaves the org out when it is the caller's default", () => {
-    expect(portfolioRequest({ orgId: null, projects: ["shop", "docs", "shop"] })).toEqual({ projects: ["shop", "docs"], orgId: undefined });
-    expect(portfolioRequest({ orgId: "org-1", projects: [] })).toEqual({ projects: [], orgId: "org-1" });
   });
 });

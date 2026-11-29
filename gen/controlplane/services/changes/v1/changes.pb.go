@@ -355,11 +355,8 @@ type Change struct {
 	Declaration *ChangeDeclaration `protobuf:"bytes,21,opt,name=declaration,proto3" json:"declaration,omitempty"`
 	// Whether the environment needs a person's approval to launch or ramp up.
 	ApprovalRequired bool `protobuf:"varint,22,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
-	// The forge project (forge.yaml name) of the change's environment; "" for a
-	// project-less environment.
-	Project       string `protobuf:"bytes,23,opt,name=project,proto3" json:"project,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Change) Reset() {
@@ -544,13 +541,6 @@ func (x *Change) GetApprovalRequired() bool {
 		return x.ApprovalRequired
 	}
 	return false
-}
-
-func (x *Change) GetProject() string {
-	if x != nil {
-		return x.Project
-	}
-	return ""
 }
 
 // ChangeAudience: who is eligible. The context attribute must be one of in.
@@ -1376,18 +1366,12 @@ type ListChangesRequest struct {
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// Filters, AND-combined; unset does not filter.
 	EnvironmentId *string `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3,oneof" json:"environment_id,omitempty"`
-	// A project (forge.yaml name) of the org. "" does not filter.
+	// A project (forge.yaml name) of the org.
 	Project *string `protobuf:"bytes,3,opt,name=project,proto3,oneof" json:"project,omitempty"`
 	// Unset or 0 = 100; max 500.
 	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// next_page_token from the previous page.
-	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// The changes of any of these projects' environments, in the same
-	// (environment, key) order: one list across several selected projects
-	// (Change.project labels each row). Not with `project`; empty does not
-	// filter. A project the org does not have adds no change. Each row is still
-	// held to the caller's authority on its environment.
-	Projects      []string `protobuf:"bytes,6,rep,name=projects,proto3" json:"projects,omitempty"`
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1455,13 +1439,6 @@ func (x *ListChangesRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
-}
-
-func (x *ListChangesRequest) GetProjects() []string {
-	if x != nil {
-		return x.Projects
-	}
-	return nil
 }
 
 type ListChangesResponse struct {
@@ -3792,7 +3769,7 @@ var File_services_changes_v1_changes_proto protoreflect.FileDescriptor
 
 const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\n" +
-	"!services/changes/v1/changes.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\a\n" +
+	"!services/changes/v1/changes.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc9\a\n" +
 	"\x06Change\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12%\n" +
@@ -3822,8 +3799,7 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\x14 \x01(\tR\tupdatedBy\x12D\n" +
 	"\vdeclaration\x18\x15 \x01(\v2\".controlplane.v1.ChangeDeclarationR\vdeclaration\x12+\n" +
-	"\x11approval_required\x18\x16 \x01(\bR\x10approvalRequired\x12\x18\n" +
-	"\aproject\x18\x17 \x01(\tR\aproject\">\n" +
+	"\x11approval_required\x18\x16 \x01(\bR\x10approvalRequired\">\n" +
 	"\x0eChangeAudience\x12\x1c\n" +
 	"\tattribute\x18\x01 \x01(\tR\tattribute\x12\x0e\n" +
 	"\x02in\x18\x02 \x03(\tR\x02in\"G\n" +
@@ -3894,15 +3870,14 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	" \x01(\tR\n" +
 	"approvedBy\x129\n" +
 	"\n" +
-	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xed\x01\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xd1\x01\n" +
 	"\x12ListChangesRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12*\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tH\x00R\renvironmentId\x88\x01\x01\x12\x1d\n" +
 	"\aproject\x18\x03 \x01(\tH\x01R\aproject\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x1a\n" +
-	"\bprojects\x18\x06 \x03(\tR\bprojectsB\x11\n" +
+	"page_token\x18\x05 \x01(\tR\tpageTokenB\x11\n" +
 	"\x0f_environment_idB\n" +
 	"\n" +
 	"\b_project\"p\n" +

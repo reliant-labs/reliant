@@ -786,7 +786,7 @@ function runsPage(req: RunsRequest, now: number, app: string): WireListRunsRespo
 
 const STATES = { healthy: WireFlakeState.HEALTHY, suspected: WireFlakeState.SUSPECTED, flaky: WireFlakeState.FLAKY, quarantined: WireFlakeState.QUARANTINED, fixed: WireFlakeState.FIXED, removed: WireFlakeState.REMOVED } as const;
 
-function flakyPage(req: FlakyRequest, now: number, app: string): WireListFlakyResponse {
+function flakyPage(req: FlakyRequest, now: number): WireListFlakyResponse {
   const { state, minScore, package: pkg } = req.filters;
   const rows = flakes(now).filter(
     (f) =>
@@ -795,8 +795,7 @@ function flakyPage(req: FlakyRequest, now: number, app: string): WireListFlakyRe
       (!pkg || f.test!.package === pkg || f.test!.package.endsWith(`/${pkg}`))
   );
   const page = pageOf(rows, req, 50);
-  // TestFlake.project names each test's project: a list across projects (ListFlakyTests.projects) labels its rows by it.
-  return { tests: page.rows.map((f) => ({ ...f, project: app })), nextPageToken: page.next };
+  return { tests: page.rows, nextPageToken: page.next };
 }
 
 /** TestsService's reads over shop's story, request by request, as WIRE messages; a refusal (NotFound, InvalidArgument) is a thrown ConnectError. */
@@ -841,7 +840,7 @@ export function shopTestsAnswers(now: number = demoNow(), app: string = DEMO_PRO
     getCoverage: (req) => coverage.coverageResponse(req),
     getFileCoverage: (req) => coverage.fileCoverageResponse(req),
     getReleaseTests: (req) => releaseTests(req.version, now),
-    listFlakyTests: (req) => flakyPage(req, now, app),
+    listFlakyTests: (req) => flakyPage(req, now),
     getTest: (req) => testDetail(req.testId, now),
     getTestPortfolio: (req) =>
       portfolioWire(
