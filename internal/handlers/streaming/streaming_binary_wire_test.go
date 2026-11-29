@@ -87,7 +87,21 @@ func TestStreamChatUpdates_BinaryConnectQuietInitialSync(t *testing.T) {
 	// Synthetic update data approximates the observed uncompressed sizes; it
 	// does not recreate their contents or browser-side decoding cost.
 	repo := wireSizedRepo{catchupChatRepo: newCatchupChatRepo(42), payload: `{"data":"` + strings.Repeat("x", 650000) + `"}`}
-	svc := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{Repo: repo, Deltas: noopHub{}})))
+	defaults := defaultTestConfig(t)
+	svc := NewTestStreaming(t, WithStreamingDeps(Deps{
+		Logger:     defaults.logger,
+		Config:     defaults.cfg,
+		Repo:       repo,
+		Senders:    &MockSenders{},
+		Projects:   &MockProjects{},
+		ChatRows:   repo,
+		Heads:      repo,
+		UserLog:    &MockUserLog{},
+		OrgFeed:    &MockOrgFeed{},
+		Siblings:   repo,
+		SpawnCalls: repo,
+		Deltas:     noopHub{},
+	}))
 	svc.heartbeatInterval = time.Hour
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
