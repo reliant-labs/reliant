@@ -238,6 +238,10 @@ export async function addTypeDefinitions(monaco: Monaco): Promise<void> {
  * Delegates to the centralized language features service
  */
 export function configureMonacoDiagnostics(monaco: Monaco): void {
+  // The forge demo's Monaco has no TypeScript language service to configure
+  // (lib/monacoDemoBundle.ts).
+  if (!("typescript" in monaco)) return;
+
   // Initialize the language features service (handles TypeScript config, validation, etc.)
   initializeLanguageFeatures(monaco, {
     enableDefinition: true,
