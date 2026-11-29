@@ -937,6 +937,15 @@ const SURFACES: Surface[] = [
     ready: (page) => page.getByTestId('service-instances').first(),
   },
   {
+    // A static site's page (Site insights R2, R3): its header, Site insights card, deploys,
+    // domains, traffic, usage and configuration, on prod (the environment with a live custom
+    // domain). Ready once the last section, GetStaticSite's configuration, has drawn.
+    name: 'shell-site-detail',
+    path: '/forge/p/shop/services/shop-web',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('site-configuration-list').first(),
+  },
+  {
     name: 'shell-services-charts',
     path: '/forge/p/shop/services?view=charts',
     on: ['desktop'],

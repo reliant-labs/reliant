@@ -5,6 +5,8 @@ import { HTTPError } from './http-error';
 export interface ToastOptions {
   /** Toasts sharing an id replace each other in place (loading -> success/error). */
   id?: string | number;
+  /** error() only: the toast's button, in place of Copy (say, "Open chat"). */
+  action?: { label: string; onClick: () => void };
   duration?: number;
   dismissible?: boolean;
   position?:
@@ -51,7 +53,7 @@ class ToastManager {
       duration: options?.duration || 6000,
       dismissible: true,
       description,
-      action: {
+      action: options?.action ?? {
         label: 'Copy',
         onClick: () => {
           const fullMessage = description ? `${message}\n${description}` : message;

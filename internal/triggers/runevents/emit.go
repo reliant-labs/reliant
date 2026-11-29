@@ -115,8 +115,9 @@ func EmitTerminal(ctx context.Context, store Store, t Terminal, now time.Time) (
 // one stuck run into a burst of triggered runs.
 //
 // Call it inside the transaction that inserts the approval or question row.
-// It row-locks the chat so two concurrent creations cannot both see the other
-// as absent.
+// It takes the chat's run-event lock (Store.LockChatForRunEvent, an advisory
+// lock, not a lock on the chats row) so two concurrent creations cannot both
+// see the other as absent.
 func EmitBlocked(ctx context.Context, store Store, b Blocked, now time.Time) (bool, error) {
 	chat, ok, err := ownerWantsEvents(ctx, store, b.ChatID)
 	if err != nil || !ok {

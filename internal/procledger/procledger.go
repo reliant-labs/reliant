@@ -7,10 +7,13 @@
 // /proc/<pid>/fd reads EACCES for everyone, this daemon included, and
 // internal/worktreereclaim cannot see what it holds open. But its code is the
 // daemon's own, and what it holds is what the daemon handed it at start: its
-// working directory, its executable, and the files on its stdio and extra
-// descriptors. internal/proctree records that here when the init starts and
-// forgets it once the daemon has reaped it, so a sandboxed command in one
-// workspace does not hold every other workspace's retirement (reliant#1998).
+// working directory, its executable, the files on its stdio and extra
+// descriptors, and the directories its sandbox lets the command write
+// (credsandbox.Holds: its writable_checkouts and hand-offs). internal/proctree
+// records that here when the init starts (Prepare, or AccountInit for an init
+// started outside a Tree; Reaccount after a self-update's exec) and forgets it
+// once the daemon has reaped it, so a sandboxed command in one workspace does
+// not hold every other workspace's retirement (reliant#1998).
 //
 // An entry names one process for good: a pid alone could be recycled into a
 // stranger's process after the init is reaped, so it is matched together with

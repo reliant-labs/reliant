@@ -15,6 +15,19 @@ func SetGitCheckBudget(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { gitCheckBudget = prev })
 }
 
+// SetCheckoutWarningBudget shrinks how long an attach waits for the folder's
+// git remote, for one test. Not parallel-safe: package state.
+func SetCheckoutWarningBudget(t *testing.T, d time.Duration) {
+	t.Helper()
+	prev := checkoutWarningBudget
+	checkoutWarningBudget = d
+	t.Cleanup(func() { checkoutWarningBudget = prev })
+}
+
+// WaitForCheckoutFacts blocks until everything s's attaches learn from their
+// checkouts after their response has finished.
+func (s *Service) WaitForCheckoutFacts() { s.checkoutFacts.Wait() }
+
 // WaitForPurges blocks until every immediate purge s started after its
 // request returned has finished.
 func (s *Service) WaitForPurges() { s.purges.Wait() }

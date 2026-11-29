@@ -113,6 +113,40 @@ func TestStartRun_InheritsTheCallersNoMachine(t *testing.T) {
 	assert.Empty(t, starter.calls()[0].DaemonID)
 }
 
+// machine_id names another of the user's machines: the starter gets it to
+// check and place the run on, beside the caller's own.
+func TestStartRun_MachineIDIsPassedToTheStarter(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	daemon := "cicd"
+	require.NoError(t, repo.UpdateChatActiveDaemon(context.Background(), callerID, &daemon))
+
+	starter := &fakeRunStarter{}
+	resp := startRunCall(t, repo, starter, callerID, "toolu_m", StartRunParams{Workflow: "builtin://agent", Message: "go", MachineID: " ovh-build-1 "})
+	require.False(t, resp.IsError, resp.Content)
+	require.Len(t, starter.calls(), 1)
+	assert.Equal(t, "ovh-build-1", starter.calls()[0].MachineID)
+	assert.Equal(t, "cicd", starter.calls()[0].DaemonID, "the caller's machine is still reported; the starter decides")
+}
+
+// A no-machine run cannot reach a machine by naming one.
+func TestStartRun_NoMachineCallerCannotNameAMachine(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	_, err := repo.DB.SQLDB().Exec(`UPDATE chats SET no_machine = true WHERE id = $1`, callerID)
+	require.NoError(t, err)
+
+	starter := &fakeRunStarter{}
+	resp := startRunCall(t, repo, starter, callerID, "toolu_nm2", StartRunParams{Workflow: "builtin://agent", Message: "go", MachineID: "ovh-build-1"})
+	require.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "omit machine_id")
+	assert.Empty(t, starter.calls())
+}
+
 func TestStartRun_ExplicitProjectOverridesTheDefault(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)
