@@ -20,7 +20,11 @@ type Session struct {
 	CMD    *pty.Cmd
 	// sandboxed is the shell of a credentials-none session on Unix, started
 	// on the PTY in the credential sandbox (startShell); CMD is nil then.
-	sandboxed  *exec.Cmd
+	sandboxed *exec.Cmd
+	// forgetInit drops the sandboxed shell's init from the daemon's process
+	// ledger once it has been waited for (proctree.AccountInit); nil for
+	// any other session.
+	forgetInit func()
 	Conn       *websocket.Conn
 	WorkingDir string
 	CreatedAt  time.Time
@@ -47,7 +51,11 @@ func (s *Session) wait() error {
 	case s.CMD != nil:
 		return s.CMD.Wait()
 	case s.sandboxed != nil:
-		return s.sandboxed.Wait()
+		err := s.sandboxed.Wait()
+		if s.forgetInit != nil {
+			s.forgetInit()
+		}
+		return err
 	}
 	return errors.New("terminal: session has no process")
 }

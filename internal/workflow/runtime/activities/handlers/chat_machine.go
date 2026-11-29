@@ -9,15 +9,28 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-// chatDaemonSelector fills only a missing run selector from the durable chat
-// pin. Workflow inputs are immutable snapshots: a live workflow can have no
-// session_daemon_id even after launch-time pinning/backfill pins its chat.
-// Letting that nil reach the router reselects from the user's machines on
-// every call; registering/reconnecting another machine then moves its tools.
+// chatDaemonSelector is the run selector with the durable chat pin applied.
+// The pin is the chat's machine, read at activity time, and it decides where
+// the chat's pin routes:
+//
+//   - A missing selector is filled from it. Workflow inputs are immutable
+//     snapshots: a live workflow can have no session_daemon_id even after
+//     launch-time pinning/backfill pins its chat. Letting that nil reach the
+//     router reselects from the user's machines on every call;
+//     registering/reconnecting another machine then moves its tools.
+//   - A session selector (session_daemon_id, the pin as it was when the run
+//     launched) yields to it. Moving the chat (SetChatDaemon: the chat
+//     header's machine picker, `reliant chat set-machine`) promises that its
+//     next turn runs on the new machine; a live run that kept routing by its
+//     launch-time snapshot ran every later turn on the old one.
+//
 // Explicit workflow/node selectors remain explicit, and threadBoundExplicit
 // still makes a spawned thread's own worktree authoritative.
 func chatDaemonSelector(chat *db.Chat, explicit *types.DaemonSelector) *types.DaemonSelector {
-	if explicit != nil || chat == nil || chat.NoMachine || chat.ActiveDaemonID == nil || *chat.ActiveDaemonID == "" {
+	if explicit != nil && !explicit.Session {
+		return explicit
+	}
+	if chat == nil || chat.NoMachine || chat.ActiveDaemonID == nil || *chat.ActiveDaemonID == "" {
 		return explicit
 	}
 	return &types.DaemonSelector{ID: *chat.ActiveDaemonID, Session: true}

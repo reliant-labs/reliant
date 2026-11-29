@@ -25,6 +25,21 @@ func TestChatDaemonSelector(t *testing.T) {
 			assert.Same(t, explicit, chatDaemonSelector(chat, explicit))
 		}
 	})
+	// SetChatDaemon (`reliant chat set-machine`, the header's machine picker)
+	// says the chat's next turn runs on the new machine. A live run's
+	// session_daemon_id is the pin as it was at launch, so the chat row as it
+	// is now replaces it.
+	t.Run("a moved chat's pin replaces the run's launch-time session pin", func(t *testing.T) {
+		moved := "ovh-build-1"
+		launchedOn := &types.DaemonSelector{ID: "cicd", Session: true}
+		sel := chatDaemonSelector(&db.Chat{ActiveDaemonID: &moved}, launchedOn)
+		require.NotNil(t, sel)
+		assert.Equal(t, moved, sel.ID)
+		assert.True(t, sel.Session, "the pin stays a session pin, so a workspace owner still wins over it")
+		// A chat with no pin (its machine was removed) keeps the run's.
+		assert.Same(t, launchedOn, chatDaemonSelector(&db.Chat{}, launchedOn))
+		assert.Same(t, launchedOn, chatDaemonSelector(nil, launchedOn))
+	})
 	t.Run("thread checkout still beats inherited chat pin", func(t *testing.T) {
 		sel := toolDaemonSelector("thread-owner", threadBoundExplicit(true, "thread-owner", chatDaemonSelector(chat, nil)))
 		require.NotNil(t, sel)

@@ -248,6 +248,25 @@ func TestResolveMaxAttempts(t *testing.T) {
 			want: inlineSaveMessageMaxAttempts,
 		},
 		{
+			// A turn's approvals on a contended chat timed out at 30s an
+			// attempt, and every attempt rendered as a terminal red card
+			// because the ladder resolved to unknown.
+			name: "ApprovalCreate reports the approval flow's ladder",
+			info: activity.Info{
+				ActivityType:        activity.Type{Name: "ApprovalCreate"},
+				StartToCloseTimeout: 30 * time.Second,
+			},
+			want: humanWaitCreateMaxAttempts,
+		},
+		{
+			name: "QuestionCreate reports the question flow's ladder",
+			info: activity.Info{
+				ActivityType:        activity.Type{Name: "QuestionCreate"},
+				StartToCloseTimeout: 30 * time.Second,
+			},
+			want: humanWaitCreateMaxAttempts,
+		},
+		{
 			// The router shares the graph step's heartbeat but runs its own
 			// 3-attempt ladder (router_executor.go), so it must report 3 —
 			// not the step's 5, and no longer 0. Under-reporting as unknown

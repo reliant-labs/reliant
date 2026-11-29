@@ -77,8 +77,10 @@ describe("the demo scenario, through the console's real client", () => {
     expect(normalize(await wire.listTraces(traces))).toEqual(normalize(await fixtures.listTraces(traces)));
 
     const trace = { ...scope, window, traceId: TRACE };
-    // The wire always carries the related-traces fields; the fixture leaves them out when empty.
-    expect(normalize(await wire.getTrace(trace))).toEqual(normalize({ relatedTraces: [], relatedTracesTruncated: false, ...(await fixtures.getTrace(trace)) }));
+    // The wire always carries the related-traces and omitted-span fields; the fixture leaves them out when empty.
+    expect(normalize(await wire.getTrace(trace))).toEqual(
+      normalize({ relatedTraces: [], relatedTracesTruncated: false, spansOmitted: 0, spanLimitReached: false, ...(await fixtures.getTrace(trace)) }),
+    );
 
     const logs = { ...scope, window, query: "", services: [], severities: [], traceId: TRACE, limit: 100 };
     const fromWire = await wire.searchLogs(logs);
