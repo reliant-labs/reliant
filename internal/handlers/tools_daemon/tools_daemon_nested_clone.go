@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gitremote"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ospath"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // ── Cloning a project's nested repositories ────────────────────────────
@@ -148,6 +149,10 @@ func (s *Service) connCloneRunner(conn *daemonConnection, timeoutMs int32) clone
 			msg := strings.TrimSpace(resp.GetErrorMessage())
 			if msg == "" {
 				msg = "the machine reported no reason"
+			}
+			if strings.Contains(msg, toolexec.ErrRecoveryFinalizing.Error()) {
+				// Refused before it ran: patientClone waits it out.
+				return cloneRefusal(msg)
 			}
 			return fmt.Errorf("%s", msg)
 		}

@@ -111,7 +111,7 @@ func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*d
 		case <-ctx.Done():
 		}
 	}()
-	run := s.connCloneRunner(conn, restoreCloneTimeoutMs)
+	run := patientClone(s.connCloneRunner(conn, restoreCloneTimeoutMs))
 	restorePoolMemberCheckouts(ctx, restoreAdapter{s.deps.Repo, s.deps.Installs}, s.deps.Pools, run, conn.daemonID, conn.userID, scope, missing)
 }
 
