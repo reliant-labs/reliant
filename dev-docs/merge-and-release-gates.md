@@ -597,7 +597,8 @@ one table.
   A release cut on another machine finds this one.
 
 A record names its steps, their seconds, the forge pin and the host. A run of
-only some steps (`RG_ONLY=lint,test`) is never recorded.
+only some steps (`RG_ONLY=lint,test-go`; `npm` always joins it, and a name
+that is no step is refused) is never recorded.
 
 **The release cut.** A release has three steps:
 
