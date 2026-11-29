@@ -289,6 +289,8 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         traceId: trace.traceId,
         spans: trace.spans.map(wireSpan),
         truncated: trace.truncated,
+        spansOmitted: trace.spansOmitted ?? 0,
+        spanLimitReached: trace.spanLimitReached ?? false,
         relatedTraces: (trace.relatedTraces ?? []).map((r) => ({ ...r })),
         relatedTracesTruncated: trace.relatedTracesTruncated ?? false,
       });

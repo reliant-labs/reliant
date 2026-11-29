@@ -247,6 +247,8 @@ export function TraceDetail({
             <TraceWaterfall
               spans={spans}
               truncated={trace.data?.truncated ?? false}
+              spansOmitted={trace.data?.spansOmitted ?? 0}
+              spanLimitReached={trace.data?.spanLimitReached ?? false}
               selectedSpanId={selected?.spanId}
               onSelect={(next) => navigate({ span: next }, { replace: true })}
             />
