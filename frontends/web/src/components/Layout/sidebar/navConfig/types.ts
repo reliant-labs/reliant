@@ -20,16 +20,6 @@
  * A config's `footer` holds the rows under the nav's hairline (Usage &
  * billing, Help, Settings). `sectionPages` are pages whose own section list takes the
  * nav column on their routes (Settings), reached by a plain link, not a drill-in.
- *
- * DISABLED. A host that shows an item it cannot serve (the public demo: the
- * account's pages, Forge/Demo/demoNavConfig.ts) names it in the config's
- * `disabled`, by id or by the console page a row opens. The renderer draws
- * it from its own label and icon, grayed out and inert: no link, no click,
- * out of the tab order, `aria-disabled` with the reason as its tooltip, never
- * current; a group does not open, an area does not drill in, a slot draws
- * its `label`/`icon` instead of its widget. Nothing is hidden: the item is
- * where the app draws it. A config without `disabled` (the app's,
- * hybrid.ts) draws exactly as before.
  */
 
 import type { ReactNode } from "react";
@@ -130,7 +120,7 @@ export interface NavRow extends NavItemBase {
   /**
    * The kind of console page the row opens, when it always opens one kind
    * (Services, Usage, Site insights…). It is what a host that does not serve
-   * a page disables by (NavConfig `disabled.pages`); rows that open no
+   * a page prunes by (navConfig/prune.ts `withoutPages`); rows that open no
    * console page, or several kinds, leave it unset.
    */
   page?: ConsolePage["kind"];
@@ -192,33 +182,13 @@ export interface NavHeading extends NavItemBase {
 export interface NavSlot extends NavItemBase {
   kind: "slot";
   slot: NavSlotId;
-  /**
-   * Drawn when the host disables the slot (NavConfig `disabled`): the row it
-   * stands for, in place of its widget (Help). The app's widget draws its
-   * own, so these must match what it renders. Without a label a disabled
-   * slot draws nothing.
-   */
-  label?: string;
-  icon?: ReactNode;
 }
 
 export type NavItem = NavRow | NavGroup | NavArea | NavHeading | NavSlot;
-
-/** The items a host draws but cannot serve (see DISABLED above). */
-export interface NavDisabled {
-  /** Items by id, at any depth (`usage-billing`, `slot-help`). */
-  ids?: readonly string[];
-  /** Rows by the console page they open (NavRow `page`), wherever they are. */
-  pages?: readonly ConsolePage["kind"][];
-  /** Why: the disabled item's tooltip ("Not available in the demo"). */
-  reason: string;
-}
 
 export interface NavConfig {
   items: readonly NavItem[];
   footer: readonly NavItem[];
   /** Pages whose own sections take the nav column on their routes (Settings); reached by a plain link. */
   sectionPages?: readonly NavArea[];
-  /** Items drawn grayed out and inert, with a reason; the app's config sets none. */
-  disabled?: NavDisabled;
 }
