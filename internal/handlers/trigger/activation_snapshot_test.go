@@ -562,4 +562,4 @@ func TestActivationSnapshotStillRefusesAnInvalidChild(t *testing.T) {
 }
 
 // noActivationOrg is the org of an activation that has none.
-func noActivationOrg() string { return "" }
+func noActivationOrg() []string { return nil }

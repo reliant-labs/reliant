@@ -16,13 +16,16 @@ const activationEntitlementTimeout = 5 * time.Second
 
 // gatedToolHidden returns whether the approval card for user's activation
 // must treat a tool as nonexistent: it is feature-gated and the owner is not
-// entitled to its feature in the activation's org. A name that is not gated
-// is answered from the gated map alone, so the gate (and orgOf) is asked only
-// for a gated name the caller passes, and each feature at most once. It fails
-// closed: no gate, no org, a refusal or an error hides the tool.
-func (s *Service) gatedToolHidden(ctx context.Context, user string, orgOf func() string) func(name string) bool {
+// entitled to its feature in every org the activation may act in. A name that
+// is not gated is answered from the gated map alone, so the gate (and orgsOf)
+// is asked only for a gated name the caller passes, and each feature at most
+// once per org. It fails closed: no gate, no org, a refusal in any org or an
+// error hides the tool. The card is disclosure, not the gate: every turn of a
+// run re-checks entitlement in the run's org.
+func (s *Service) gatedToolHidden(ctx context.Context, user string, orgsOf func() []string) func(name string) bool {
 	answers := map[featuregate.Feature]bool{}
-	org, orgResolved := "", false
+	var orgs []string
+	orgsResolved := false
 	return func(name string) bool {
 		f, gated := tools.FeatureGate(name)
 		if !gated {
@@ -33,19 +36,34 @@ func (s *Service) gatedToolHidden(ctx context.Context, user string, orgOf func()
 		}
 		entitled := false
 		if s.deps.Gate != nil {
-			if !orgResolved {
-				org, orgResolved = orgOf(), true
+			if !orgsResolved {
+				orgs, orgsResolved = orgsOf(), true
 			}
-			ctx, cancel := context.WithTimeout(ctx, activationEntitlementTimeout)
-			allowed, err := s.deps.Gate.Allowed(ctx, f, user, org)
-			cancel()
-			if err != nil {
-				logging.WarnContext(ctx, "[trigger] could not establish whether the activating owner is entitled to a feature; its tools are not named",
-					"user_id", user, "feature", string(f), "error", err)
+			entitled = len(orgs) > 0
+			for _, org := range orgs {
+				if !s.entitledIn(ctx, f, user, org) {
+					entitled = false
+					break
+				}
 			}
-			entitled = err == nil && allowed
 		}
 		answers[f] = entitled
 		return !entitled
 	}
+}
+
+// entitledIn asks the gate whether user is entitled to f in org; an error is
+// a refusal.
+func (s *Service) entitledIn(ctx context.Context, f featuregate.Feature, user, org string) bool {
+	if org == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, activationEntitlementTimeout)
+	defer cancel()
+	allowed, err := s.deps.Gate.Allowed(ctx, f, user, org)
+	if err != nil {
+		logging.WarnContext(ctx, "[trigger] could not establish whether the activating owner is entitled to a feature; its tools are not named",
+			"user_id", user, "feature", string(f), "org_id", org, "error", err)
+	}
+	return err == nil && allowed
 }

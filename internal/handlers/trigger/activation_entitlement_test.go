@@ -25,6 +25,13 @@ const gatedCardOrg = "55949942-3ee9-4cfc-bb7c-817bdba75186"
 // tools, with gate deciding entitlement.
 func gatedCardSummary(t *testing.T, gate featuregate.Gate, toolsConfig string) string {
 	t.Helper()
+	return strings.Join(gatedCardSnapshot(t, gate, toolsConfig, gatedCardOrg).Summary, "\n")
+}
+
+// gatedCardSnapshot is that card's snapshot for an activation that may act
+// in orgs.
+func gatedCardSnapshot(t *testing.T, gate featuregate.Gate, toolsConfig string, orgs ...string) *activationSnapshot {
+	t.Helper()
 	repo := &MockRepository{}
 	repo.ListSettingsByKeyFunc = func(context.Context, string, string) ([]*db.Setting, error) { return nil, nil }
 	root, err := wfyaml.ParseWorkflow([]byte(`name: gated-card
@@ -54,9 +61,9 @@ nodes:
 		OrgMoves:       &MockOrgMoveResumer{},
 		Gate:           gate,
 	}))
-	snap, err := svc.activationSnapshot(context.Background(), "owner", &pb.TriggerDefinition{Workflow: "project://gated-card"}, root, func() string { return gatedCardOrg })
+	snap, err := svc.activationSnapshot(context.Background(), "owner", &pb.TriggerDefinition{Workflow: "project://gated-card"}, root, func() []string { return orgs })
 	require.NoError(t, err)
-	return strings.Join(snap.Summary, "\n")
+	return snap
 }
 
 // The approval card names a feature-gated tool only to an owner entitled to
@@ -84,6 +91,21 @@ func TestActivationCardNamesGatedToolsOnlyToEntitledOwners(t *testing.T) {
 			assert.Equal(t, strings.ReplaceAll(summary, tools.ToolWebSearch, ""), summary)
 		})
 	}
+
+	t.Run("entitlement must hold in every org the activation may act in", func(t *testing.T) {
+		const otherOrg = "8a1d7a52-61a4-4b6c-9a57-0d1f3c2e9b40"
+		onlyFirst := &featuregate.MockGate{AllowedFunc: func(_ context.Context, _ featuregate.Feature, _, org string) (bool, error) {
+			return org == gatedCardOrg, nil
+		}}
+		for _, orgs := range [][]string{{gatedCardOrg, otherOrg}, {otherOrg, gatedCardOrg}} {
+			snap := gatedCardSnapshot(t, onlyFirst, byTag, orgs...)
+			assert.NotContains(t, strings.Join(snap.Summary, "\n"), tools.ToolWebSearch, "orgs %v", orgs)
+			assert.Equal(t, orgs, snap.EntitlementOrgs, "the org set is in the approval hash")
+		}
+		everywhere := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }}
+		assert.Contains(t, strings.Join(gatedCardSnapshot(t, everywhere, byTag, gatedCardOrg, otherOrg).Summary, "\n"), tools.ToolWebSearch)
+		assert.NotContains(t, strings.Join(gatedCardSnapshot(t, everywhere, byTag).Summary, "\n"), tools.ToolWebSearch, "no resolved org names no gated tool")
+	})
 
 	t.Run("a declaration that reaches no gated tool never asks", func(t *testing.T) {
 		gate := &featuregate.MockGate{}
