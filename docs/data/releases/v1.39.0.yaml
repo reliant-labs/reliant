@@ -1,0 +1,21 @@
+version: "v1.39.0"
+date: "2026-11-29"
+title: "1 new feature, 1 fix and 3 other changes"
+summary: "Every pull request merged since v1.38.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "web: the public demo shows the app's Agents and Inbox on sample data, still with no sign-in code"
+        description: "[#3940](https://github.com/reliant-labs/reliant/pull/3940)"
+  - title: "Changed"
+    items:
+      - title: "auth: rehearse synthetic identity import in a local worktree"
+        description: "[#4018](https://github.com/reliant-labs/reliant/pull/4018)"
+      - title: "streaming: verify quiet initial binary delivery"
+        description: "[#3767](https://github.com/reliant-labs/reliant/pull/3767)"
+      - title: "contract: re-vendor control-plane's public contract at 0c9c010635c0"
+        description: "[#3989](https://github.com/reliant-labs/reliant/pull/3989)"
+  - title: "Fixed"
+    items:
+      - title: "pnpmstore: keep pnpm store files at the mode installs hard-link"
+        description: "[#4020](https://github.com/reliant-labs/reliant/pull/4020)"

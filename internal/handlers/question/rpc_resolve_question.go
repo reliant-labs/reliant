@@ -55,6 +55,13 @@ func (s *Service) ResolveQuestion(
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
 
+	// An async ask_question node's question: the node reads the answer from
+	// the row on a later run, so it is recorded and messaged to nobody — a
+	// message would restart the automation's finished chat run.
+	if question.Async && question.RecordAnswerOnly {
+		return s.recordAsyncAnswer(ctx, chat, question, userID, req.Msg.GetResponseData())
+	}
+
 	// Nothing waits on an async question: its answer is a message to the
 	// thread that asked.
 	if question.Async {

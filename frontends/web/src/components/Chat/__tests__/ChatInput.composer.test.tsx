@@ -20,7 +20,7 @@ import { useAttachmentStore } from "../../../store/attachmentStore";
 import { useWorkspaceStateStore } from "../../../store/workspaceStateStore";
 import { useChatParamsStore } from "../../../store/chatParamsStore";
 import { foldCount } from "../composerPriority";
-import { fixedSession, SessionProvider } from "../../../lib/session";
+import { useAuthStore } from "../../../store/authStore";
 import { legacyPasteDraftKey } from "../useLongPaste";
 import { fetchAttachmentBlob } from "../../../hooks/attachment-queries";
 
@@ -199,15 +199,11 @@ describe("long paste", () => {
     const original = useAttachmentStore.getState().attachFile;
     const attachFile = vi.fn(async (_session: string, file: File) => textAttachment("migrated", file.name));
     useAttachmentStore.setState({ attachFile });
-    const u1 = fixedSession({ id: "u1" });
+    act(() => useAuthStore.setState({ user: { id: "u1" } as never }));
     try {
       // A new chat in p2: p1's paste is neither attached nor removed.
       act(() => useProjectStore.setState({ currentProject: { id: "p2" } as never }));
-      const view = renderWithQuery(
-        <SessionProvider auth={u1}>
-          <ChatInput onSend={vi.fn()} attachmentDraftId="new-chat:project:p2" />
-        </SessionProvider>,
-      );
+      const view = renderWithQuery(<ChatInput onSend={vi.fn()} attachmentDraftId="new-chat:project:p2" />);
       await act(async () => {});
       expect(attachFile).not.toHaveBeenCalled();
       expect(JSON.parse(localStorage.getItem(p1Key)!)).toEqual([{ id: 1, text: "p1's private paste" }]);
@@ -215,16 +211,15 @@ describe("long paste", () => {
 
       // Back in p1, its own new chat takes it.
       act(() => useProjectStore.setState({ currentProject: { id: "p1" } as never }));
-      renderWithQuery(
-        <SessionProvider auth={u1}>
-          <ChatInput onSend={vi.fn()} attachmentDraftId="new-chat:project:p1" />
-        </SessionProvider>,
-      );
+      renderWithQuery(<ChatInput onSend={vi.fn()} attachmentDraftId="new-chat:project:p1" />);
       await waitFor(() => expect(attachFile).toHaveBeenCalledTimes(1));
       expect(attachFile.mock.calls[0][0]).toBe("new-chat:project:p1");
     } finally {
       localStorage.removeItem(p1Key);
-      act(() => useAttachmentStore.setState({ attachFile: original }));
+      act(() => {
+        useAttachmentStore.setState({ attachFile: original });
+        useAuthStore.setState({ user: null } as never);
+      });
     }
   });
 

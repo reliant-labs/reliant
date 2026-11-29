@@ -121,6 +121,11 @@ func validateHandlerStructure(wf *reliantv1.Workflow, kind handlerKind, mainIDs 
 func rejectWaitingNodes(node *reliantv1.Node, kind handlerKind, path []string, result *Result) {
 	switch node.GetType() {
 	case model.NodeTypeApproval, model.NodeTypeAskQuestion:
+		// An async ask_question waits for nobody: it posts the question to
+		// the owner's Inbox and completes, so a failure handler may ask.
+		if askQuestionIsAsync(node) {
+			return
+		}
 		result.AddErrorWithSuggestion(CategoryStructure, path, "type",
 			fmt.Sprintf("a %s node cannot be part of %s: the run %s and nobody is answering", node.GetType(), kind.field, kind.ended),
 			kind.waitSuggestion)
