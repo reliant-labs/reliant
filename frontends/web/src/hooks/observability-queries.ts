@@ -346,12 +346,11 @@ export const LOG_PAGE_SIZE = 200;
 export const LIVE_TAIL_MS = 5_000;
 
 /**
- * A later page's request: the first page's, asked over the window the server
- * resolved for the first page (absolute, so the page token stays valid), with
- * the cursor.
+ * Every page sends absolute bounds: pinned at fetch time for page one, then
+ * carried with the cursor for later pages so the page token stays valid.
  */
-function pageRequest<R extends { scope?: object; pageToken?: string }>(first: R, page: PageParam | null): R {
-  return page ? { ...first, scope: { ...first.scope, timeRange: wireTimeRange(page.window) }, pageToken: page.cursor } : first;
+function pageRequest<R extends { scope?: object; pageToken?: string }>(first: R, page: PageParam): R {
+  return { ...first, scope: { ...first.scope, timeRange: wireTimeRange(page.window) }, pageToken: page.cursor };
 }
 
 /**
