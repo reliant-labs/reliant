@@ -417,6 +417,7 @@ func TestLaunchGenerateTitleIsOptional(t *testing.T) {
 		GenerateTitle: true,
 	})
 	require.NoError(t, err)
+	launcher.waitForTitleStarts()
 	assert.Contains(t, withTitle.startedIDs(), "generate-title-"+result.Chat.ID)
 
 	without := &fakeStarter{}
@@ -453,7 +454,7 @@ func TestLaunchValidationFailureLeavesNoChat(t *testing.T) {
 	require.ErrorAs(t, err, &validationErr,
 		"an unrunnable workflow is a validation failure, not an internal error — retrying cannot help")
 
-	chats, listErr := repo.ListChats(ctx, db.ChatFilters{
+	chats, listErr := store.ListChats(ctx, repo.ORM(), db.ChatFilters{
 		UserID:    launchTestUserID,
 		ProjectID: &projectID,
 		Limit:     10,

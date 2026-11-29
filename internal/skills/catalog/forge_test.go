@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	forgeskills "github.com/reliant-labs/forge/pkg/skills"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
 	"github.com/stretchr/testify/require"
@@ -31,7 +31,7 @@ func ensureForgeYaml(t *testing.T, projectRoot string) {
 
 // isolateHome points HOME at a fresh temp dir for the duration of the test
 // so user-installed ~/.forge/skills/ (or other home-scoped skill sources)
-// don't leak into discovery. Discover now always calls forgecli.ListSkills
+// don't leak into discovery. Discover now always calls forgeskills.ListSkills
 // regardless of forge.yaml, so dev-machine state under HOME can otherwise
 // silently change assertions about which skills surface.
 func isolateHome(t *testing.T) {
@@ -356,7 +356,7 @@ func TestDiscoverForgeSkills_PreAdoptionEntry(t *testing.T) {
 	require.LessOrEqual(t, len([]rune(entry.Description)), 150, "the description must fit the listing budget whole")
 
 	require.True(t, strings.HasPrefix(entry.Body, forgePreAdoptionPreamble), "body leads with the pre-adoption preamble")
-	startHere, err := forgecli.RenderSkill(dir, forgeStartHerePath, forgecli.RenderSkillOptions{Audience: "forge"})
+	startHere, err := forgeskills.RenderSkill(dir, forgeStartHerePath, forgeskills.RenderSkillOptions{Audience: "forge"})
 	require.NoError(t, err)
 	require.Equal(t, forgePreAdoptionPreamble+string(startHere), entry.Body,
 		"the rest of the body is the start-here, rendered as `reliant forge agent skill load forge` prints it")
@@ -473,7 +473,7 @@ func TestForgeSkillsForInput_SharedSkillsDiscoveredOnce(t *testing.T) {
 // take the same rewrite. The pinned forge's list is cached, so the input stays
 // untouched.
 func TestSpellForgeDescriptions_RespellsCommandsLikeTheBodies(t *testing.T) {
-	in := []forgecli.Skill{{Path: "greenfield", Description: "`forge project new` with every service; see forge/forge and forge's docs"}}
+	in := []forgeskills.Skill{{Path: "greenfield", Description: "`forge project new` with every service; see forge/forge and forge's docs"}}
 	out := spellForgeDescriptions(in)
 	require.Equal(t, "`"+forgepin.CLIName()+" project new` with every service; see forge/forge and forge's docs", out[0].Description)
 	require.Equal(t, "`forge project new` with every service; see forge/forge and forge's docs", in[0].Description)

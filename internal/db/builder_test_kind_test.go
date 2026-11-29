@@ -64,7 +64,7 @@ func TestBuilderTestRunIsNotListedInSidebar(t *testing.T) {
 	}
 
 	project := "test-project"
-	chats, err := repo.ListChats(ctx, ChatFilters{UserID: "test-user", ProjectID: &project, Limit: 100, SidebarOnly: true})
+	chats, err := store.ListChats(ctx, repo.ORM(), ChatFilters{UserID: "test-user", ProjectID: &project, Limit: 100, SidebarOnly: true})
 	require.NoError(t, err)
 	got := map[string]bool{}
 	for _, c := range chats {
@@ -100,7 +100,7 @@ func TestListRuns_BuilderTestsExcludedByDefaultAndIncludedWhenFiltered(t *testin
 	assert.Equal(t, []string{"test", "legacy", "real"}, list("builder.test", "chat.start"))
 
 	// The per-workflow "last run" rollup is the same real-history view.
-	last, err := repo.LastRunPerWorkflow(ctx, RunListFilters{UserID: "test-user"})
+	last, err := store.LastRunPerWorkflow(ctx, repo.ORM(), RunListFilters{UserID: "test-user"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"agent"}, listRunIDs(last))
 }

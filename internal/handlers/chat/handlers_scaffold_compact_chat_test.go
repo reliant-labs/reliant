@@ -15,7 +15,7 @@ import (
 func TestCompactChat_Generated(t *testing.T) {
 	t.Parallel()
 
-	svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{TriggerReads: &chat.MockTriggerReads{}, Repo: newChatRepo(), Chats: chataccesstest.For(newChatRepo())}))
+	svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{ChatLists: &chat.MockChatLists{}, StepExecutions: &chat.MockStepExecutions{}, TriggerReads: &chat.MockTriggerReads{}, MessageReads: &chat.MockMessageReads{}, ContentBlockReads: &chat.MockContentBlockReads{}, Repo: newChatRepo(), Chats: chataccesstest.For(newChatRepo())}))
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.CompactChatRequest, pb.CompactChatResponse]{
 		{

@@ -23,11 +23,13 @@ import {
   QueryPanelResponseSchema,
   SearchLogsResponseSchema,
   type GetServiceGraphRequest,
+  type ListTracesRequest,
   type QueryPanelRequest,
   type SearchLogsRequest,
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
 import { observabilityServiceKeys } from "@/hooks/controlplane/observability-service-hooks_gen";
 import { ts } from "@/fixtures/shop/handlers/wire";
+import { transport as appTransport } from "@/lib/connect";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
 import { searchLogsRequest } from "@/services/controlPlane/observability/api";
 import { obsReadInterceptor } from "@/services/controlPlane/observability/obsInterceptors";
@@ -36,7 +38,7 @@ import { resetObsQuotaStore } from "@/services/controlPlane/observability/quotaS
 import { resetObsReadScheduler } from "@/services/controlPlane/observability/readScheduler";
 import type { ObsScope, Panel } from "@/services/controlPlane/observability/types";
 
-import { invalidateObsScope, panelQueryKey, useSearchLogs, useServiceGraph, usePanelQuery, type LogFilters } from "../observability-queries";
+import { invalidateObsScope, panelQueryKey, useListTraces, useSearchLogs, useServiceGraph, usePanelQuery, type LogFilters } from "../observability-queries";
 
 const SCOPE: ObsScope = { orgId: "org", projectId: "shop", envIds: ["env-prod"], filters: [] };
 const HOUR = 3_600_000;
@@ -49,7 +51,7 @@ const RESOLVED = { startMs: Date.UTC(2026, 10, 10, 14), endMs: Date.UTC(2026, 10
 interface Arrival {
   method: string;
   panel: string | null;
-  request: QueryPanelRequest | SearchLogsRequest | GetServiceGraphRequest;
+  request: QueryPanelRequest | SearchLogsRequest | GetServiceGraphRequest | ListTracesRequest;
 }
 
 function setup() {
@@ -65,6 +67,10 @@ function setup() {
         getServiceGraph: (request, ctx) => {
           note("getServiceGraph", request, ctx);
           return {};
+        },
+        listTraces: (request, ctx) => {
+          note("listTraces", request, ctx);
+          return { nextPageToken: request.pageToken ? "" : "traces-2" };
         },
         searchLogs: (request, ctx) => {
           note("searchLogs", request, ctx);
@@ -215,4 +221,26 @@ describe("the paged logs read", () => {
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
     expect(arrivals[3]!.request).toEqual(second);
   });
+});
+
+it("routes both pages of logs and traces through each query client's transport", async () => {
+  const appRead = vi.spyOn(appTransport, "unary").mockRejectedValue(new Error("unexpected app transport read"));
+  const logScope = setup();
+  const traceScope = setup();
+  const logs = renderHook(() => useSearchLogs(SCOPE, FILTERS, false), { wrapper: logScope.wrapper });
+  const traces = renderHook(() => useListTraces(SCOPE, {
+    range: "1h", rootSpanName: "", services: [], errorsOnly: false, minDurationMs: 0,
+  }), { wrapper: traceScope.wrapper });
+  await waitFor(() => {
+    expect(logs.result.current.data?.pages).toHaveLength(1);
+    expect(traces.result.current.data?.pages).toHaveLength(1);
+  });
+  await act(async () => {
+    await Promise.all([logs.result.current.fetchNextPage(), traces.result.current.fetchNextPage()]);
+  });
+  expect(logScope.arrivals.map(({ method, request }) => [method, (request as SearchLogsRequest).pageToken]))
+    .toEqual([["searchLogs", ""], ["searchLogs", "page-2"]]);
+  expect(traceScope.arrivals.map(({ method, request }) => [method, (request as ListTracesRequest).pageToken]))
+    .toEqual([["listTraces", ""], ["listTraces", "traces-2"]]);
+  expect(appRead).not.toHaveBeenCalled();
 });

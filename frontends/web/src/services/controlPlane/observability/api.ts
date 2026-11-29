@@ -426,6 +426,8 @@ export function toTrace(res: GetTraceResponse, traceId: string): Trace {
     traceId: res.traceId || traceId,
     spans: res.spans.map(mapSpan),
     truncated: res.truncated,
+    spansOmitted: res.spansOmitted,
+    spanLimitReached: res.spanLimitReached,
     relatedTraces: res.relatedTraces.map((ref) => ({ traceId: ref.traceId, spanId: ref.spanId, linkedSpanId: ref.linkedSpanId })),
     relatedTracesTruncated: res.relatedTracesTruncated,
   };

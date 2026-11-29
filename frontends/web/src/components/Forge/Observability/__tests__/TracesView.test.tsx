@@ -348,6 +348,22 @@ describe("trace waterfall", () => {
     expect(harness.current()).toMatchObject({ trace: linkedTrace, span: "d".repeat(16), envs: ["prod"], range: "1h" });
   });
 
+  it("says how many spans the server's size budget left out instead of dropping them silently", async () => {
+    const api = createFixtureApi();
+    api.getTrace = vi.fn(async (req) => ({ ...fixtureTrace(req.traceId, Date.now()), truncated: true, spansOmitted: 42 }));
+    renderPanel(api, { view: "traces", trace: FIXTURE_TRACE_ID });
+    expect(await screen.findByTestId("trace-truncated")).toHaveTextContent("Trace truncated: 42 spans omitted");
+    expect(screen.getByTestId("trace-waterfall-summary")).not.toHaveTextContent("first spans only");
+  });
+
+  it("keeps the span-cap notice for a server that predates the size budget", async () => {
+    const api = createFixtureApi();
+    api.getTrace = vi.fn(async (req) => ({ ...fixtureTrace(req.traceId, Date.now()), truncated: true }));
+    renderPanel(api, { view: "traces", trace: FIXTURE_TRACE_ID });
+    expect(await screen.findByTestId("trace-waterfall-summary")).toHaveTextContent("first spans only");
+    expect(screen.queryByTestId("trace-truncated")).toBeNull();
+  });
+
   it("shows each service's own build on the span where the trace enters it", async () => {
     renderPanel(createFixtureApi(), { view: "traces", trace: FIXTURE_TRACE_ID });
     const tree = await screen.findByRole("tree", { name: "Spans of this trace" });
