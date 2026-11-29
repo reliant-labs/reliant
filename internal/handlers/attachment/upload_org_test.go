@@ -115,13 +115,13 @@ func (controlPlaneDown) Named(context.Context, string, string) (string, error) {
 // no org stamped, so no org-scoped read can take it.
 func TestUploadsStampNoneWhenMembershipIsUnavailable(t *testing.T) {
 	var stored []*db.Attachment
-	svc := NewTestAttachment(t, WithAttachmentDeps(Deps{
-		Attachments: &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error {
-			stored = append(stored, a)
-			return nil
-		}},
-		Orgs: controlPlaneDown{},
-	}))
+	deps := newTestAttachmentDeps(defaultTestConfig(t))
+	deps.Attachments = &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error {
+		stored = append(stored, a)
+		return nil
+	}}
+	deps.Orgs = controlPlaneDown{}
+	svc := NewTestAttachment(t, WithAttachmentDeps(deps))
 	ctx := auth.WithUser(context.Background(), "uploader", "user", "")
 
 	_, err := svc.UploadAttachment(ctx, connect.NewRequest(&pb.UploadAttachmentRequest{
@@ -143,9 +143,11 @@ func TestUploadsStampNoneWhenMembershipIsUnavailable(t *testing.T) {
 // records none, whatever the request names.
 func TestUploadsWithoutOrgsRecordNone(t *testing.T) {
 	var stored *db.Attachment
-	svc := NewTestAttachment(t, WithAttachmentDeps(Deps{Attachments: &MockAttachmentStore{
+	deps := newTestAttachmentDeps(defaultTestConfig(t))
+	deps.Attachments = &MockAttachmentStore{
 		InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error { stored = a; return nil },
-	}}))
+	}
+	svc := NewTestAttachment(t, WithAttachmentDeps(deps))
 	ctx := auth.WithUser(context.Background(), "uploader", "user", "")
 	_, err := svc.UploadAttachment(ctx, connect.NewRequest(&pb.UploadAttachmentRequest{
 		Filename: "a.png", Content: []byte{1}, MimeType: "image/png", OrgId: ptr.Of("org-a"),
@@ -183,10 +185,10 @@ func TestUploadsAndAgentMediaStampTheSameOrgs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			resolver := orgs.New(src)
 			var stored *db.Attachment
-			svc := NewTestAttachment(t, WithAttachmentDeps(Deps{
-				Attachments: &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error { stored = a; return nil }},
-				Orgs:        resolver,
-			}))
+			deps := newTestAttachmentDeps(defaultTestConfig(t))
+			deps.Attachments = &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error { stored = a; return nil }}
+			deps.Orgs = resolver
+			svc := NewTestAttachment(t, WithAttachmentDeps(deps))
 			ctx := authz.WithMembership(auth.WithUser(context.Background(), "owner", "user", ""), resolver)
 
 			var uploadOrg *string
