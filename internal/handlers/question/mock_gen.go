@@ -356,7 +356,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockResolver
-// forge:hash=8255f46f714a4d989aa21bf93ee0d2835ad06204a154cd270a91801072f43b9a
+// forge:hash=f95063a420f652771fa3de0eb9a1512cbec4efb86b3849ea9cf72e4fce78a3f9
 
 // MockResolver is a test mock for the Resolver interface.
 //
@@ -368,6 +368,7 @@ var _ MessageWriter = (*MockMessageWriter)(nil)
 type MockResolver struct {
 	contractkit.Recorder
 	ResolveQuestionFunc func(context.Context, string, *string) error
+	AnswerQuestionFunc  func(context.Context, string, *string, string) (bool, error)
 }
 
 // ResolveQuestion records the call and delegates to ResolveQuestionFunc when set.
@@ -377,6 +378,15 @@ func (m *MockResolver) ResolveQuestion(ctx context.Context, id string, responseD
 		return m.ResolveQuestionFunc(ctx, id, responseData)
 	}
 	return contractkit.MockNotSet("MockResolver", "ResolveQuestion")
+}
+
+// AnswerQuestion records the call and delegates to AnswerQuestionFunc when set.
+func (m *MockResolver) AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error) {
+	m.Recorder.Record("AnswerQuestion", ctx, id, responseData, answeredBy)
+	if m.AnswerQuestionFunc != nil {
+		return m.AnswerQuestionFunc(ctx, id, responseData, answeredBy)
+	}
+	return false, contractkit.MockNotSet("MockResolver", "AnswerQuestion")
 }
 
 // MockResolverResolveQuestionCall is one recorded call of MockResolver.ResolveQuestion, one
@@ -396,6 +406,30 @@ func (m *MockResolver) ResolveQuestionCalls() []MockResolverResolveQuestionCall 
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.ResponseData, _ = c.Args[2].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverAnswerQuestionCall is one recorded call of MockResolver.AnswerQuestion, one
+// field per parameter.
+type MockResolverAnswerQuestionCall struct {
+	Ctx          context.Context
+	ID           string
+	ResponseData *string
+	AnsweredBy   string
+}
+
+// AnswerQuestionCalls returns every recorded AnswerQuestion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AnswerQuestion").
+func (m *MockResolver) AnswerQuestionCalls() []MockResolverAnswerQuestionCall {
+	var out []MockResolverAnswerQuestionCall
+	for _, c := range m.Recorder.Calls("AnswerQuestion") {
+		var r MockResolverAnswerQuestionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.ResponseData, _ = c.Args[2].(*string)
+		r.AnsweredBy, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

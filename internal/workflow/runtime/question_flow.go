@@ -2,11 +2,15 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 type askQuestionExecution struct {
@@ -21,7 +25,28 @@ type askQuestionExecution struct {
 	NodePath   string
 	Metadata   string
 	Unattended bool
-	Logger     log.Logger
+	// Async, Key, Mode and WithdrawReason are the node's async args
+	// (question_async_flow.go).
+	Async          bool
+	Key            string
+	Mode           string
+	WithdrawReason string
+	Logger         log.Logger
+}
+
+// askQuestionExecutionArgs fills the node's own args into exec from its
+// evaluated config.
+func askQuestionExecutionArgs(exec askQuestionExecution, evalResult *reliantv1.Node) askQuestionExecution {
+	args := model.GetAskQuestionArgs(evalResult)
+	if args == nil {
+		return exec
+	}
+	exec.Metadata = model.CelStringValue(args.GetMetadata())
+	exec.Async = model.CelBoolValue(args.GetAsync())
+	exec.Key = strings.TrimSpace(model.CelStringValue(args.GetKey()))
+	exec.Mode = strings.TrimSpace(model.CelStringValue(args.GetMode()))
+	exec.WithdrawReason = model.CelStringValue(args.GetWithdrawReason())
+	return exec
 }
 
 // autoResolveUnattendedQuestion is what an ask_question node returns when the run
@@ -51,6 +76,11 @@ func autoResolveUnattendedQuestion() map[string]interface{} {
 
 func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecution) (map[string]interface{}, error) {
 	const questionTimeout = 24 * time.Hour
+
+	// Async: post the question and complete at once, attended or not.
+	if input.Async && askQuestionIsAsync(ctx) {
+		return executeAskQuestionAsync(ctx, input)
+	}
 
 	// Unattended: never create the questions row, never wait. There is nobody to
 	// ask, so a pending row would only be a gate that can never be lifted.
