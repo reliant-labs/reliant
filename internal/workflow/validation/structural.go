@@ -329,6 +329,9 @@ func validateNodeArgs(node *reliantv1.Node, nodePath []string, result *Result) {
 	case model.NodeTypeGitPublish:
 		validateGitPublishNode(node, nodePath, result)
 
+	case model.NodeTypeAskQuestion:
+		validateAskQuestionNode(node, nodePath, result)
+
 	case model.NodeTypeReview:
 		validateReviewNode(node, nodePath, result)
 

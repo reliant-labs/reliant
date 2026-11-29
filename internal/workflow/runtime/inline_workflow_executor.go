@@ -1457,17 +1457,12 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 		return nil, fmt.Errorf("failed to evaluate ask_question node config: %w", err)
 	}
 
-	metadata := ""
-	if args := model.GetAskQuestionArgs(evalResult); args != nil {
-		metadata = model.CelStringValue(args.GetMetadata())
-	}
-
 	threadID := ""
 	if e.execContext != nil {
 		threadID = e.execContext.Thread
 	}
 
-	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecution{
+	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecutionArgs(askQuestionExecution{
 		ChatID:        e.chatID,
 		WorkflowID:    e.workflowID,
 		ThreadID:      threadID,
@@ -1475,10 +1470,9 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 		LoopNodeID:    e.loopNodeID,
 		LoopIteration: e.loopIteration,
 		NodePath:      joinNodePath(e.nodePath(), node.GetId()),
-		Metadata:      metadata,
 		Unattended:    IsUnattended(workflowInputs),
 		Logger:        e.logger,
-	})
+	}, evalResult))
 }
 
 // parseQuestionResponse converts the raw question response data into a map with has_feedback/response keys.

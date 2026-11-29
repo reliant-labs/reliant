@@ -2814,6 +2814,13 @@ func (r *Repo) LockUserOrgs(ctx context.Context, userID string, reads ...OrgRead
 	return store.LockUserOrgs(ctx, r.ORM(), userID, reads...)
 }
 
+// LockUserOrgsShared is LockUserOrgs in shared mode
+// (store.LockUserOrgsShared): it excludes the backfill, the moves and every
+// exclusive holder, but not another shared one.
+func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...OrgRead) error {
+	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
+}
+
 // CreateTriggerEvent records one firing. The insert is ON CONFLICT
 // (kind, dedupe_key) DO NOTHING, so created=false means a firing for that
 // key already existed and nothing was written. That constraint is what

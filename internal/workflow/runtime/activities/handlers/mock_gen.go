@@ -9163,6 +9163,198 @@ func (m *MockQuestionCreateStore) UpdateChatUnreadCalls() []MockQuestionCreateSt
 // Compile-time check.
 var _ QuestionCreateStore = (*MockQuestionCreateStore)(nil)
 
+// forge:section MockAsyncQuestionWriter
+// forge:hash=d760ed93637559c74212367de790e9a50039a7d2110b61f22a3c0287a56fe3b0
+
+// MockAsyncQuestionWriter is a test mock for the AsyncQuestionWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAsyncQuestionWriter.<Method>Func not set" error.
+type MockAsyncQuestionWriter struct {
+	contractkit.Recorder
+	CreateQuestionFunc   func(context.Context, *db.Question) error
+	WithdrawQuestionFunc func(context.Context, string, string) (bool, error)
+}
+
+// CreateQuestion records the call and delegates to CreateQuestionFunc when set.
+func (m *MockAsyncQuestionWriter) CreateQuestion(ctx context.Context, question *db.Question) error {
+	m.Recorder.Record("CreateQuestion", ctx, question)
+	if m.CreateQuestionFunc != nil {
+		return m.CreateQuestionFunc(ctx, question)
+	}
+	return contractkit.MockNotSet("MockAsyncQuestionWriter", "CreateQuestion")
+}
+
+// WithdrawQuestion records the call and delegates to WithdrawQuestionFunc when set.
+func (m *MockAsyncQuestionWriter) WithdrawQuestion(ctx context.Context, id string, reason string) (bool, error) {
+	m.Recorder.Record("WithdrawQuestion", ctx, id, reason)
+	if m.WithdrawQuestionFunc != nil {
+		return m.WithdrawQuestionFunc(ctx, id, reason)
+	}
+	return false, contractkit.MockNotSet("MockAsyncQuestionWriter", "WithdrawQuestion")
+}
+
+// MockAsyncQuestionWriterCreateQuestionCall is one recorded call of MockAsyncQuestionWriter.CreateQuestion, one
+// field per parameter.
+type MockAsyncQuestionWriterCreateQuestionCall struct {
+	Ctx      context.Context
+	Question *db.Question
+}
+
+// CreateQuestionCalls returns every recorded CreateQuestion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateQuestion").
+func (m *MockAsyncQuestionWriter) CreateQuestionCalls() []MockAsyncQuestionWriterCreateQuestionCall {
+	var out []MockAsyncQuestionWriterCreateQuestionCall
+	for _, c := range m.Recorder.Calls("CreateQuestion") {
+		var r MockAsyncQuestionWriterCreateQuestionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Question, _ = c.Args[1].(*db.Question)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAsyncQuestionWriterWithdrawQuestionCall is one recorded call of MockAsyncQuestionWriter.WithdrawQuestion, one
+// field per parameter.
+type MockAsyncQuestionWriterWithdrawQuestionCall struct {
+	Ctx    context.Context
+	ID     string
+	Reason string
+}
+
+// WithdrawQuestionCalls returns every recorded WithdrawQuestion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WithdrawQuestion").
+func (m *MockAsyncQuestionWriter) WithdrawQuestionCalls() []MockAsyncQuestionWriterWithdrawQuestionCall {
+	var out []MockAsyncQuestionWriterWithdrawQuestionCall
+	for _, c := range m.Recorder.Calls("WithdrawQuestion") {
+		var r MockAsyncQuestionWriterWithdrawQuestionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Reason, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AsyncQuestionWriter = (*MockAsyncQuestionWriter)(nil)
+
+// forge:section MockAsyncQuestionReader
+// forge:hash=cbb5db106370caef2a2cdadc23bcd3837dd737526821e00172d2c78cfc9ea3b1
+
+// MockAsyncQuestionReader is a test mock for the AsyncQuestionReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAsyncQuestionReader.<Method>Func not set" error.
+type MockAsyncQuestionReader struct {
+	contractkit.Recorder
+	GetQuestionByOwnerKeyFunc                func(context.Context, string, string) (*db.Question, error)
+	ListQuestionsByWorkflowStepIterationFunc func(context.Context, string, string, int) ([]*db.Question, error)
+	GetQuestionFunc                          func(context.Context, string) (*db.Question, error)
+}
+
+// GetQuestionByOwnerKey records the call and delegates to GetQuestionByOwnerKeyFunc when set.
+func (m *MockAsyncQuestionReader) GetQuestionByOwnerKey(ctx context.Context, ownerID string, key string) (*db.Question, error) {
+	m.Recorder.Record("GetQuestionByOwnerKey", ctx, ownerID, key)
+	if m.GetQuestionByOwnerKeyFunc != nil {
+		return m.GetQuestionByOwnerKeyFunc(ctx, ownerID, key)
+	}
+	return nil, contractkit.MockNotSet("MockAsyncQuestionReader", "GetQuestionByOwnerKey")
+}
+
+// ListQuestionsByWorkflowStepIteration records the call and delegates to ListQuestionsByWorkflowStepIterationFunc when set.
+func (m *MockAsyncQuestionReader) ListQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error) {
+	m.Recorder.Record("ListQuestionsByWorkflowStepIteration", ctx, workflowID, stepID, iteration)
+	if m.ListQuestionsByWorkflowStepIterationFunc != nil {
+		return m.ListQuestionsByWorkflowStepIterationFunc(ctx, workflowID, stepID, iteration)
+	}
+	return nil, contractkit.MockNotSet("MockAsyncQuestionReader", "ListQuestionsByWorkflowStepIteration")
+}
+
+// GetQuestion records the call and delegates to GetQuestionFunc when set.
+func (m *MockAsyncQuestionReader) GetQuestion(ctx context.Context, id string) (*db.Question, error) {
+	m.Recorder.Record("GetQuestion", ctx, id)
+	if m.GetQuestionFunc != nil {
+		return m.GetQuestionFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockAsyncQuestionReader", "GetQuestion")
+}
+
+// MockAsyncQuestionReaderGetQuestionByOwnerKeyCall is one recorded call of MockAsyncQuestionReader.GetQuestionByOwnerKey, one
+// field per parameter.
+type MockAsyncQuestionReaderGetQuestionByOwnerKeyCall struct {
+	Ctx     context.Context
+	OwnerID string
+	Key     string
+}
+
+// GetQuestionByOwnerKeyCalls returns every recorded GetQuestionByOwnerKey call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetQuestionByOwnerKey").
+func (m *MockAsyncQuestionReader) GetQuestionByOwnerKeyCalls() []MockAsyncQuestionReaderGetQuestionByOwnerKeyCall {
+	var out []MockAsyncQuestionReaderGetQuestionByOwnerKeyCall
+	for _, c := range m.Recorder.Calls("GetQuestionByOwnerKey") {
+		var r MockAsyncQuestionReaderGetQuestionByOwnerKeyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerID, _ = c.Args[1].(string)
+		r.Key, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall is one recorded call of MockAsyncQuestionReader.ListQuestionsByWorkflowStepIteration, one
+// field per parameter.
+type MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall struct {
+	Ctx        context.Context
+	WorkflowID string
+	StepID     string
+	Iteration  int
+}
+
+// ListQuestionsByWorkflowStepIterationCalls returns every recorded ListQuestionsByWorkflowStepIteration call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListQuestionsByWorkflowStepIteration").
+func (m *MockAsyncQuestionReader) ListQuestionsByWorkflowStepIterationCalls() []MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall {
+	var out []MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall
+	for _, c := range m.Recorder.Calls("ListQuestionsByWorkflowStepIteration") {
+		var r MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		r.StepID, _ = c.Args[2].(string)
+		r.Iteration, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAsyncQuestionReaderGetQuestionCall is one recorded call of MockAsyncQuestionReader.GetQuestion, one
+// field per parameter.
+type MockAsyncQuestionReaderGetQuestionCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetQuestionCalls returns every recorded GetQuestion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetQuestion").
+func (m *MockAsyncQuestionReader) GetQuestionCalls() []MockAsyncQuestionReaderGetQuestionCall {
+	var out []MockAsyncQuestionReaderGetQuestionCall
+	for _, c := range m.Recorder.Calls("GetQuestion") {
+		var r MockAsyncQuestionReaderGetQuestionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AsyncQuestionReader = (*MockAsyncQuestionReader)(nil)
+
 // forge:section MockQuestionResolveStore
 // forge:hash=5a5b1e7f9c1006b634c9b365fdb51078145fcf706d7d76f35268f33e77293e6c
 
