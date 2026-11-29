@@ -21,6 +21,17 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
+func subAgentGuardDeps(repo *worktree.MockRepository) worktree.Deps {
+	return worktree.WithReadRoles(worktree.Deps{
+		Logger: slog.Default(), Config: &config.Config{}, Repo: repo,
+		Refetch: &worktree.MockUserRefetch{}, Chats: &worktree.MockChats{},
+		Rows: &worktree.MockRows{}, Projects: projectaccesstest.For(repo),
+		ProjectRows: &worktree.MockProjectReader{}, Repos: &worktree.MockRepoLister{},
+		Daemons: &worktree.MockDaemonReader{}, Recoveries: &worktree.MockRecoveries{},
+		GitCredentials: &worktree.StubGitCredentials{},
+	})
+}
+
 // The UI's Archive (ArchiveWorktree, and DeleteWorktree of a live workspace)
 // refuses while a sub-agent spawned into the workspace has a live run, as the
 // worktree tool's delete and the sweep's auto-archive do (reliant#3939): it
@@ -101,30 +112,11 @@ func TestArchive_FailsClosedWhenTheSubAgentLookupFails(t *testing.T) {
 		t.Fatal("archived after the sub-agent lookup failed")
 		return nil
 	}
-	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(subAgentGuardDeps(repo))))
+	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
 
 	err := archive(t, svc, "ArchiveWorktree", ownWorktreeID)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInternal, svcerr.Code(err))
-}
-
-// Keep every required dependency explicit; WithReadRoles programs the row
-// reads against the same repository the test controls.
-func subAgentGuardDeps(repo worktree.Repository) worktree.Deps {
-	return worktree.Deps{
-		Logger:         slog.Default(),
-		Config:         &config.Config{},
-		Repo:           repo,
-		Refetch:        &worktree.MockUserRefetch{},
-		Chats:          &worktree.MockChats{},
-		Rows:           &worktree.MockRows{},
-		Projects:       projectaccesstest.For(repo),
-		ProjectRows:    &worktree.MockProjectReader{},
-		Repos:          &worktree.MockRepoLister{},
-		Daemons:        &worktree.MockDaemonReader{},
-		Recoveries:     &worktree.MockRecoveries{},
-		GitCredentials: &worktree.StubGitCredentials{},
-	}
 }
 
 func archive(t *testing.T, svc *worktree.Service, rpc, id string) error {

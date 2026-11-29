@@ -53,6 +53,7 @@ var userScopedReads = map[string]string{
 
 	// Deprecated chat read forwarders retain the store's owner scope; callers
 	// must decide each row's org visibility before showing or acting on it.
+	"GetChatWithUserCheck":     readCallersFilter,
 	"ListArchivedChats":        readCallersFilter,
 	"ListChats":                readCallersFilter,
 	"SearchChats":              readCallersFilter,
