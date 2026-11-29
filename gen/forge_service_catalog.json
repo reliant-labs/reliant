@@ -59,6 +59,7 @@
         "Llmusage",
         "MCP",
         "Message",
+        "Messagewrite",
         "ModelEndpoint",
         "NATSConn",
         "ORM",
@@ -67960,10 +67961,13 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database"
+        "Database",
+        "Messagewrite"
       ],
-      "providers": [],
-      "resolution": "unresolved"
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "QueuedDelivery",
@@ -70391,14 +70395,6 @@
     {
       "code": "binding_unresolved",
       "component": "Question.Refetch",
-      "source": {
-        "path": "internal/handlers/question/service.go",
-        "symbol": "New"
-      }
-    },
-    {
-      "code": "binding_unresolved",
-      "component": "Question.Writer",
       "source": {
         "path": "internal/handlers/question/service.go",
         "symbol": "New"
