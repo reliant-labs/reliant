@@ -3,7 +3,10 @@ package forgetest
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,20 +93,57 @@ func TestUnscopedAuthAuditRecognisesTheCallerResolvers(t *testing.T) {
 		"the audit's caller resolvers are the //forge:resolves-caller declarations")
 
 	require.Positive(t, got.AuthenticatedRPCs)
+	scaffold := scaffoldStubRPCs(t, root)
 	for _, rpc := range got.UnscopedRPCs {
+		if scaffold[rpc.String()] {
+			continue
+		}
 		assert.Fail(t, "an implemented authenticated rpc resolves no caller",
 			"%s: scope it with one of the caller resolvers, or say why it is global with // forge:auth-unscoped-ok: <reason>", rpc)
 	}
 	var stubs []string
 	for _, rpc := range got.UnimplementedRPCs {
+		if scaffold[rpc.String()] {
+			continue
+		}
 		stubs = append(stubs, rpc.String())
 	}
 	assert.ElementsMatch(t, stubRPCs, stubs,
 		"the stubs the audit does not judge are exactly the known ones")
 	// The audit still judges everything else: without the resolvers it
 	// would count none of these as scoped.
-	assert.GreaterOrEqual(t, got.ScopedRPCs, got.AuthenticatedRPCs-len(stubRPCs)-4, // the four acknowledged CatalogService rpcs
+	assert.GreaterOrEqual(t, got.ScopedRPCs, got.AuthenticatedRPCs-len(stubRPCs)-len(scaffold)-4, // the four acknowledged CatalogService rpcs
 		"every authenticated rpc but the stubs and the acknowledged global ones resolves its caller")
+}
+
+// unwiredStubRE is the marker forge stamps on every scaffolded handler stub.
+var unwiredStubRE = regexp.MustCompile(`(?m)^// forge:gen unwired-stub symbol=(\w+)\.(\w+)$`)
+
+// scaffoldStubRPCs is every rpc whose handler is still forge's scaffold stub:
+// the unwired-stub marker over a body answering svcerr.ScaffoldStub, which is
+// CodeUnimplemented on the wire and touches no data. The pinned forge's audit
+// does not recognize that body as unimplemented and reports it unscoped (fixed
+// in forge #3140); a newer one lists it under unimplemented_rpcs. Either way it
+// is a stub, so it is held to neither list. Implementing it removes the marker,
+// and from then on the audit judges it.
+func scaffoldStubRPCs(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(root, "internal", "handlers", "*", "rpc_*.go"))
+	require.NoError(t, err)
+	out := map[string]bool{}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		require.NoError(t, err)
+		if !strings.Contains(string(src), "svcerr.ScaffoldStub(") {
+			continue
+		}
+		for _, m := range unwiredStubRE.FindAllStringSubmatch(string(src), -1) {
+			// gtm.CheckClaims is GtmService/CheckClaims.
+			svc := strings.ToUpper(m[1][:1]) + m[1][1:] + "Service"
+			out[svc+"/"+m[2]] = true
+		}
+	}
+	return out
 }
 
 // auditRPC is one rpc in the audit's unscoped_auth details.

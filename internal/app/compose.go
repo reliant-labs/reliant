@@ -29,6 +29,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -63,6 +64,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
+	"github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -576,6 +578,7 @@ func (g *Graph) newAgentRuns() (*agentruns.Runs, error) {
 	return NewAgentRuns(AgentRunsDeps{
 		Launcher: g.RunLauncher(),
 		Runs:     g.WorkerRun(),
+		DB:       g.Database(),
 	})
 }
 
@@ -1119,6 +1122,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		CoverageSource:     g.CoverageSource(),
 		PullRequestRecord:  g.PullRequestRecord(),
 		ChatTrace:          g.ChatTrace(),
+		Gtm:                g.Gtm(),
 		Pipeline:           g.Pipeline(),
 	})
 }
@@ -1241,24 +1245,28 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Chats:            chataccess.NewFromORM(g.Database().ORM()),
 		ChatRows:         store.NewChatExtStore(g.Database().ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(g.Database().ORM()),
 		QuestionResolver: questions.NewFromRepo(g.Database()),
 		Workflows:        store.NewWorkflowExtStore(g.Database().ORM()),
 		Worktrees:        store.NewWorktreeExtStore(g.Database().ORM()),
 		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
-		Questions:     store.NewQuestionExtStore(g.Database().ORM()),
-		Spawns:        store.NewToolCallExtStore(g.Database().ORM()),
-		Selections:    store.NewChatSelectionExtStore(g.Database().ORM()),
-		Messages:      store.NewMessageExtStore(g.Database().ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(g.Database().ORM()),
-		Senders:       store.NewThreadExtStore(g.Database().ORM()),
-		Backoff:       g.Providerbackoff(),
-		Temporal:      g.TemporalClient().Client,
-		Pause:         g.PauseService(),
-		Router:        g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:   local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
-		Orgs:          g.OrgResolver(),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
-		AgentMessages: store.NewAgentMessageExtStore(g.Database().ORM()),
+		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
+		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
+		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
+		Messages:          store.NewMessageExtStore(g.Database().ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),
+		MessageReads:      store.NewMessageExtStore(g.Database().ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(g.Database().ORM()),
+		Senders:           store.NewThreadExtStore(g.Database().ORM()),
+		Backoff:           g.Providerbackoff(),
+		Temporal:          g.TemporalClient().Client,
+		Pause:             g.PauseService(),
+		Router:            g.APIDaemonRouter().NATSDaemonRouter,
+		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		Orgs:              g.OrgResolver(),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
+		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
 	})
 }
 
@@ -1577,6 +1585,7 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 // newQuestion constructs the question handler (internal/handlers/question).
 func (g *Graph) newQuestion() (*question.Service, error) {
 	return question.New(question.Deps{
+		Writer:    g.Messagewrite(),
 		Refetch:   g.chatUpdates(),
 		Logger:    g.Log,
 		Config:    g.Cfg,
@@ -1760,6 +1769,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 		Logger:  g.Log,
 		Config:  g.Cfg,
 		Repo:    g.Database(),
+		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
 	})
@@ -2140,6 +2150,29 @@ func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	return chatprlinks.NewServiceWithForgeMiddleware(svc), nil
 }
 
+// newMessagewrite constructs the transactional message writer
+// (internal/messagewrite) over the generated stores. Tx and Updates are the
+// repository: its RunTx keeps the retry classification, and its
+// CreateChatUpdate publishes after the commit of the context it is handed.
+func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
+	o := g.Database().ORM()
+	svc, err := messagewrite.New(messagewrite.Deps{
+		Tx:          g.Database(),
+		Order:       store.NewMessageOrderCounterExtStore(o),
+		Messages:    store.NewMessageExtStore(o),
+		Windows:     store.NewContextWindowExtStore(o),
+		Threads:     store.NewThreadExtStore(o),
+		Workflows:   store.NewWorkflowExtStore(o),
+		Blocks:      store.NewMessageContentBlockExtStore(o),
+		Attachments: store.NewAttachmentExtStore(o),
+		Updates:     g.Database(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return messagewrite.NewServiceWithForgeMiddleware(svc), nil
+}
+
 func (g *Graph) newCallerControlPlane() (*CallerControlPlane, error) {
 	return NewCallerControlPlane(CallerControlPlaneDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
@@ -2170,5 +2203,13 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		Store:    g.Database(),
 		Now:      nil, // optional — no provider
 		Grants:   capabilityGrants,
+	})
+}
+
+// newGtm constructs the gtm handler (internal/handlers/gtm).
+func (g *Graph) newGtm() (*gtm.Service, error) {
+	return gtm.New(gtm.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
 	})
 }

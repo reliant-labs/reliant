@@ -44,6 +44,7 @@ func TestWorktreeReclaimDefaultReachesEveryServerRoot(t *testing.T) {
 				"RELIANT_WORKTREE_RECLAIM":               tc.wantMode,
 				"RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE":    "24h",
 				"RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE": "120h",
+				"RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE":  "72h",
 			} {
 				got, ok := env[name]
 				require.True(t, ok, "the projected env has no %s: %v", name, env)
@@ -52,7 +53,7 @@ func TestWorktreeReclaimDefaultReachesEveryServerRoot(t *testing.T) {
 
 			// Load the root config from the variables as projected.
 			isolateServerAPIConfigEnv(t)
-			for _, name := range []string{"RELIANT_WORKTREE_RECLAIM", "RELIANT_WORKTREE_RECLAIM_ROOTS", "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE", "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE"} {
+			for _, name := range []string{"RELIANT_WORKTREE_RECLAIM", "RELIANT_WORKTREE_RECLAIM_ROOTS", "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE", "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE", "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE"} {
 				v, _ := env[name].(string)
 				t.Setenv(name, v)
 			}
@@ -64,6 +65,7 @@ func TestWorktreeReclaimDefaultReachesEveryServerRoot(t *testing.T) {
 			require.Equal(t, tc.want, sweep.Mode)
 			require.Equal(t, worktreereclaim.DefaultCleanIdle, sweep.CleanIdle)
 			require.Equal(t, worktreereclaim.DefaultApprovalIdle, sweep.ApprovalIdle)
+			require.Equal(t, worktreereclaim.DefaultCaptureIdle, sweep.CaptureIdle)
 		})
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 )
 
 // ============================================================================
@@ -131,6 +132,9 @@ type WorkflowStatusActivity struct {
 	// trackerFor returns the product-event tracker for a user; analytics.ForUser
 	// outside tests.
 	trackerFor func(ctx context.Context, userID string) analytics.Tracker
+	// runMetrics counts runs by how they ended (recordRunEnd); nil is the
+	// process's wfobserve.DefaultRecorder.
+	runMetrics *wfobserve.Recorder
 }
 
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
@@ -312,6 +316,10 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 			logging.WarnContext(ctx, "[WorkflowStatus] Failed to emit workflow executions refetch", "error", err)
 		}
 	}
+
+	// Last, on the attempt that succeeds: an attempt that failed above is
+	// retried, and a run is counted once.
+	a.recordRunEnd(ctx, input)
 
 	return WorkflowStatusOutput{Success: true}, nil
 }
@@ -1126,9 +1134,12 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 		presets = selectedPresetNames(chat.SelectedPresets)
 	}
 
-	var projectID string
+	// The origin is read off the chat just loaded; a failed load sends
+	// unknown (an empty Origin) rather than failing the status update.
+	var projectID, origin string
 	if chat != nil {
 		projectID = chat.ProjectID
+		origin = core.ChatOriginLabel(chat.Origin)
 	}
 
 	metrics := analytics.WorkflowMetrics{
@@ -1141,6 +1152,7 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 		Presets:      presets,
 		PresetTypes:  classifyPresetTypes(presets),
 		IsChild:      isChild,
+		Origin:       origin,
 	}
 
 	trackerFor := a.trackerFor

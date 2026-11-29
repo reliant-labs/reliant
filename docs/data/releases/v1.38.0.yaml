@@ -1,0 +1,21 @@
+version: "v1.38.0"
+date: "2026-11-29"
+title: "1 new feature, 3 fixes and 1 other change"
+summary: "Every pull request merged since v1.37.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "workflow: a failed run marks its span Error and counts reliant.workflow.runs by outcome"
+        description: "[#4001](https://github.com/reliant-labs/reliant/pull/4001)"
+  - title: "Changed"
+    items:
+      - title: "web: BillingService storage and project-cost reads, and DaemonService's machine→org map, run on generated hooks"
+        description: "[#3720](https://github.com/reliant-labs/reliant/pull/3720)"
+  - title: "Fixed"
+    items:
+      - title: "tools_daemon: a daemon's recovery-finalization refusal is not a missing checkout; restore never marks it failed"
+        description: "[#4003](https://github.com/reliant-labs/reliant/pull/4003)"
+      - title: "daemonruntime: repo.discover and git.clone are admitted by the path they name, not refused during every recovery lease on the machine"
+        description: "[#4004](https://github.com/reliant-labs/reliant/pull/4004)"
+      - title: "errors: a database or step timeout no longer reads as the AI provider timing out"
+        description: "[#3998](https://github.com/reliant-labs/reliant/pull/3998)"

@@ -248,7 +248,7 @@ export function observabilityHandlers(fixtures: ObservabilityApi = createShopApi
     ...deliveryHandlers(fixtures),
     ...issuesHandlers(fixtures, { clock }),
     ...userHandlers(fixtures),
-    ...rumHandlers(fixtures),
+    ...rumHandlers(fixtures, { clock }),
     ...dashboardsHandlers(fixtures),
     // The demo has no billing: answered as a control plane without the billing API.
     ...observabilityBillingHandlers(),
@@ -289,6 +289,8 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         traceId: trace.traceId,
         spans: trace.spans.map(wireSpan),
         truncated: trace.truncated,
+        spansOmitted: trace.spansOmitted ?? 0,
+        spanLimitReached: trace.spanLimitReached ?? false,
         relatedTraces: (trace.relatedTraces ?? []).map((r) => ({ ...r })),
         relatedTracesTruncated: trace.relatedTracesTruncated ?? false,
       });

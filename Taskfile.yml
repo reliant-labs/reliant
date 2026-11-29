@@ -469,6 +469,19 @@ tasks:
       - '{{.SLOT}} go test {{.GO_TEST_VET}} -race -coverprofile=coverage.out -covermode=atomic ./...'
       - go tool cover -html=coverage.out -o coverage.html
 
+  coverage:raise-floor:
+    # The release gate's coverage step holds total Go coverage to the floor in
+    # coverage-floor.txt (scripts/release-gate.sh, scripts/coverage-floor.sh).
+    # This moves the floor up to the newest release-gate record's measured
+    # number on origin/main, minus 0.5 points of headroom, and never down:
+    # lowering takes `-- --lower --reason "<why>"`. `-- --to <percent>` sets
+    # the measured number by hand. Commit the file it changes.
+    desc: "Raise coverage-floor.txt to the newest release-gate record's Go coverage minus 0.5 (never lowers it without -- --lower --reason)"
+    cmds:
+      - |
+        pct=$(./scripts/release-gate.sh coverage) || { echo "coverage:raise-floor: no release-gate record measured coverage yet; pass -- --to <percent>"; pct=""; }
+        ./scripts/coverage-floor.sh raise ${pct:+--to "$pct"} {{.CLI_ARGS}}
+
   bench:
     desc: Run Go benchmarks (go test -bench=. across the module)
     cmds:
@@ -606,6 +619,21 @@ tasks:
     desc: "The merge tier: affected tests + build + scoped lint (+ generate/docs checks when their inputs changed), ~5 min"
     cmds:
       - ./scripts/merge-gate.sh {{.CLI_ARGS}}
+
+  tools:
+    # The pinned release tools the merge gate runs, linked into the gitignored
+    # .tools/bin: golangci-lint at the pinned forge's release, sha256-checked
+    # against scripts/tool-versions.env, from the shared tool cache when it
+    # holds it. scripts/merge-gate.sh and scripts/golangci-changed.sh run it
+    # themselves; this is for running golangci-lint by hand.
+    desc: "Install the merge gate's pinned golangci-lint into .tools/bin (sha256-checked, shared cache)"
+    cmds:
+      - ./scripts/install-tools.sh {{.CLI_ARGS}}
+
+  tools:test:
+    desc: Self-test of scripts/install-tools.sh (a cached entry links with no download, a checksum mismatch installs nothing, an unwritable shared cache falls back to the checkout's) against a fake fetch
+    cmds:
+      - ./scripts/test-install-tools.sh
 
   ci:golangci:
     # golangci-lint on the Go packages the diff from --base changed, findings on

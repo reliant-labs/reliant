@@ -1017,7 +1017,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// the workflow loads so load-time templates see it too; it is a
 	// RuntimeInjectedInput so schema validation and defaults leave it alone.
 	if input.Trigger != nil {
-		input.Inputs[wfcel.TriggerInputKey] = input.Trigger.CELValue()
+		trigger := *input.Trigger
+		trigger.LaunchDefinition = nil
+		input.Inputs[wfcel.TriggerInputKey] = trigger.CELValue()
 	}
 
 	// Get execution context (required)
@@ -1203,6 +1205,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	defer caught.capture()
 
 	// STEP 5: Load workflow definition (YAML and JSON)
+	rootPin := rootCatalogPin(input)
 	loadedWf, err := loadWorkflowDefinition(ctx, input)
 	if err != nil {
 		// Notify user of the workflow parsing/loading error
@@ -1219,6 +1222,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Publish recorded provenance only after the actual root load confirms
+	// the same pin, origin and raw bytes. Neither an old activity result
+	// nor a later unpinned chat turn can supply launch evidence.
+	if input.Trigger != nil && input.Trigger.LaunchDefinition != nil {
+		input.Trigger = confirmLaunchDefinition(input.Trigger, rootPin, loadedWf)
+		input.Inputs[wfcel.TriggerInputKey] = input.Trigger.CELValue()
+	}
 
 	// Parse the placeholder-resolved workflow to get input schemas
 	wfWithPlaceholders, err := LoadWorkflow(loadedWf.WorkflowJSON)
@@ -3625,6 +3635,8 @@ type LoadedWorkflow struct {
 	// CatalogPin is the project catalog the load resolved against
 	// (catalog_pin.go); empty from a worker that predates pins.
 	CatalogPin string `json:"catalog_pin,omitempty"`
+	// ProjectDefinition is the origin and raw-byte hash returned by the loader.
+	ProjectDefinition *types.ProjectDefinition `json:"project_definition,omitempty"`
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
@@ -5246,11 +5258,15 @@ func executeAskUserInline(
 	toolCallID := tc.GetId()
 	rawInput := tc.GetInput()
 
-	// Unwrap __reliant_tool_meta__ envelope if present
+	// Unwrap __reliant_tool_meta__ envelope if present. An explicit outer
+	// task value takes precedence over the inner value, even when false.
 	var envelope map[string]interface{}
+	var outerTask, hasOuterTask bool
 	if err := json.Unmarshal([]byte(rawInput), &envelope); err == nil {
 		if _, hasMeta := envelope["__reliant_tool_meta__"]; hasMeta {
 			if inner, ok := envelope["input"].(string); ok {
+				_, hasOuterTask = envelope["task"]
+				outerTask = askUserInputFlag(envelope, "task")
 				rawInput = inner
 			}
 		}
@@ -5290,6 +5306,16 @@ func executeAskUserInline(
 				)
 			}
 		}
+	}
+	// A task is a to-do for the user, not a question (ask_user_task.go). It
+	// is orthogonal to blocking: only the wording the model and the user see
+	// changes, never the path.
+	task := askUserInputFlag(toolInput, "task")
+	if hasOuterTask {
+		task = outerTask
+	}
+	if task {
+		metaObj["task"] = true
 	}
 	metaBytes, _ := json.Marshal(metaObj)
 	metadata := string(metaBytes)
@@ -5338,6 +5364,7 @@ func executeAskUserInline(
 		return askUserAsync(ctx, toolCallID, askUserQuestionInput{
 			chatID: chatID, workflowID: workflowID, temporalWorkflowID: temporalWorkflowID, threadID: threadID,
 			stepID: stepID, loopNodeID: loopNodeID, loopIteration: loopIteration, metadata: string(asyncMeta),
+			task: task,
 		}, logger)
 	}
 
@@ -5378,7 +5405,7 @@ func executeAskUserInline(
 		logger.Debug("[AskUser] Already resolved (replay)", "questionID", createOutput.QuestionID)
 		return map[string]interface{}{
 			"tool_call_id": toolCallID,
-			"content":      formatAskUserResponse("reply", createOutput.ResponseData),
+			"content":      formatAskUserResult("reply", createOutput.ResponseData, task),
 		}
 	}
 
@@ -5443,7 +5470,7 @@ func executeAskUserInline(
 	// question, so it stops reading as pending, and hand the model a result
 	// that says what happened; its next call_llm reads the input.
 	if yield != askUserYieldNone {
-		return resolveYieldedAskUser(ctx, toolCallID, createOutput.QuestionID, yield, logger)
+		return resolveYieldedAskUser(ctx, toolCallID, createOutput.QuestionID, yield, task, logger)
 	}
 
 	// STEP 4: On timeout, resolve in DB
@@ -5460,9 +5487,13 @@ func executeAskUserInline(
 			logger.Warn("[AskUser] Failed to resolve question as timeout",
 				"questionID", createOutput.QuestionID, "error", err)
 		}
+		content := "The user did not respond in time."
+		if task {
+			content = askUserTaskTimedOut
+		}
 		return map[string]interface{}{
 			"tool_call_id": toolCallID,
-			"content":      "The user did not respond in time.",
+			"content":      content,
 		}
 	}
 
@@ -5472,7 +5503,7 @@ func executeAskUserInline(
 	}
 	return map[string]interface{}{
 		"tool_call_id": toolCallID,
-		"content":      formatAskUserResponse(action, responseData),
+		"content":      formatAskUserResult(action, responseData, task),
 	}
 }
 
