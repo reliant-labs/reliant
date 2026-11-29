@@ -11,7 +11,10 @@
 #       what it judges. Holds one host heavy slot for the whole run. A sha with
 #       a green full record is not re-run unless --force (a hotfix gate's PASS
 #       is not one: `run` runs the whole gate over it). RG_ONLY=<step,...> runs a
-#       subset and is never recorded.
+#       subset and is never recorded; npm, every other step's dependency, always
+#       joins it.
+#   release-gate.sh steps [--part <part>]
+#       Print the steps `run` would execute (RG_ONLY applied), one per line.
 #   release-gate.sh check [<rev>]
 #       Is <rev> (default HEAD) release-ready? exit 0 green | 1 red | 3 no
 #       record. A green on a first-parent ancestor (at most 50 back) also
@@ -77,7 +80,7 @@
 #   demo-size    task demo:bundle-size (the forge demo bundle against
 #                frontends/web/scripts/demo/bundle-budget.json; it gates here
 #                only, a pull request pastes its --report-only table)
-#   typecheck    frontends/web's `npm run typecheck` (tsc -b, tests included)
+#   typecheck    frontends/web's `npm run typecheck` (tsgo -b, tests included)
 #   vet          go vet ./...
 #   test-go      task test -- <packages>  (Go -race -count=1 without -short:
 #                every slow test; ./..., or this shard's packages)
@@ -315,6 +318,40 @@ cmd_coverage() {
   return 3
 }
 
+# selected_steps prints, one per line, the steps a run executes: its part's,
+# the hotfix gate's, or every step, narrowed to RG_ONLY. npm is the dependency
+# of every other step (each part starts with it, PART_STEPS): the private
+# checkout has no node_modules of its own, so a step selected without it failed
+# as a red ("dependencies are not installed", typecheck rc 127; obs 84bc5326).
+# So it joins any RG_ONLY. A name that is no step is refused: it used to run
+# nothing and report the run green.
+selected_steps() {
+  local part=$1 hbase=$2 s
+  local -a steps
+  if [ -n "$part" ]; then read -r -a steps <<<"${PART_STEPS[$part]}"; else steps=("${STEPS[@]}"); fi
+  [ -z "$hbase" ] || steps=("${HOTFIX_STEPS[@]}")
+  if [ -z "${RG_ONLY:-}" ]; then
+    printf '%s\n' "${steps[@]}"
+    return 0
+  fi
+  for s in ${RG_ONLY//,/ }; do
+    [[ " ${steps[*]} " == *" $s "* ]] || die "RG_ONLY names '$s', which is not a step (${steps[*]})"
+  done
+  for s in "${steps[@]}"; do
+    if [ "$s" = npm ] || [[ ",$RG_ONLY," == *",$s,"* ]]; then echo "$s"; fi
+  done
+}
+
+# release-gate.sh steps [--part <part>]: print what `run` would execute.
+cmd_steps() {
+  local part=""
+  if [ "${1:-}" = --part ]; then
+    part=${2:-}
+    [ -n "${PART_STEPS[$part]:-}" ] || die "unknown part '$part' (${!PART_STEPS[*]})"
+  fi
+  selected_steps "$part" ""
+}
+
 cmd_run() {
   local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase=""
   while [ $# -gt 0 ]; do
@@ -334,6 +371,8 @@ cmd_run() {
     [[ "$shard" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] || die "--shard must be I/N with 1 <= I <= N (got '$shard')"
     [ "$part" = go ] || die "only --part go is sharded"
   fi
+  local selected
+  selected=$(selected_steps "$part" "$hbase") || exit 2
   rev=${1:-}
   if [ -z "$rev" ]; then git fetch -q origin main || die "cannot fetch origin main"; rev=origin/main; fi
   sha=$(resolve "$rev")
@@ -378,8 +417,7 @@ cmd_run() {
   echo "release-gate: $(git log --oneline -1 "$sha" | cut -c1-100)"
   echo "release-gate: private checkout $snap, logs $L (queued ${slot_wait}s for a heavy slot)"
   steps_json="[]"
-  if [ -n "$part" ]; then read -r -a steps <<<"${PART_STEPS[$part]}"; else steps=("${STEPS[@]}"); fi
-  [ -z "$hbase" ] || steps=("${HOTFIX_STEPS[@]}")
+  mapfile -t steps <<<"$selected"
   # The test steps record into ONE run of forge's test record in the private
   # checkout (.forge/tests/runs/<id>/: test-go as lane unit, test-web as
   # frontend, integration, e2e; scripts/test-capture.sh). The record never
@@ -391,7 +429,6 @@ cmd_run() {
     [ -z "$test_run" ] || echo "release-gate: test lanes record into $test_run"
   fi
   for step in "${steps[@]}"; do
-    if [ -n "${RG_ONLY:-}" ] && ! echo ",$RG_ONLY," | grep -q ",$step,"; then continue; fi
     s=$(date +%s)
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
     (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && run_step "$step") >"$L/$step.log" 2>&1
@@ -733,6 +770,7 @@ pinned_forge_bin() {
 sub=${1:-}; [ $# -gt 0 ] && shift
 case "$sub" in
   run) cmd_run "$@" ;;
+  steps) cmd_steps "$@" ;;
   check) cmd_check "$@" ;;
   latest) cmd_latest "$@" ;;
   coverage) cmd_coverage "$@" ;;
@@ -744,5 +782,5 @@ case "$sub" in
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
-  *) die "unknown command '$sub' (run, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
+  *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac

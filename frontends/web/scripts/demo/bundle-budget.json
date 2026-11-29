@@ -1,12 +1,13 @@
 {
   "$comment": "The forge demo bundle's size ceilings, in KiB of gzip (level 9), checked by bundle-size.mjs in the release gate (task demo:bundle-size). initial = the entry plus index.html's modulepreload and stylesheet links; total = every JS and CSS file the build emits. Rule (plan 'phase 3-4' section 1.8, reliant#3462): each ceiling is the baseline's size plus a small margin, initial about +5% and total about +56 KiB, rounded up to 10 KiB. To move a ceiling: measure main (task demo:bundle-size -- --report-only), apply the rule, update baseline and both ceilings together, and say why in the pull request.",
   "baseline": {
-    "commit": "7b310f62c",
-    "date": "2026-11-28",
-    "initial_gzip_kib": 490.9,
-    "total_gzip_kib": 5130.7,
-    "rule": "initial_gzip_kib = baseline + ~5% (490.9 -> 520); total_gzip_kib = baseline + ~56 KiB (5130.7 -> 5190)"
+    "commit": "991c0d37e7 + main f7da76c937",
+    "date": "2026-11-29",
+    "initial_gzip_kib": 489.8,
+    "total_gzip_kib": 2990.1,
+    "rule": "initial_gzip_kib = baseline + ~5% (489.8 -> 520); total_gzip_kib = baseline + ~56 KiB, plus the measured ML pages awaiting re-land (2990.1 + 244 + 56 -> 3300)",
+    "why": "Measured the merged demo build with both main's Agents and Inbox lazy pages (dev-docs/demo-inventory.md, \"Bundle size\") and this PR's SQL/pgsql-only Monaco bundle (src/lib/monacoDemoBundle.ts, through monacoBundleLoader.demo.ts). This preserves main's demo graph pruning and 520 KiB initial ceiling while lowering its 5190 KiB total ceiling after removing the app's other languages and language-service workers. The ceiling also holds the ML pages (#3693, #3726), reverted by #4011/#4013 and awaiting re-land: measured on 34d9348d77 they add 244 KiB (fixture world 109, pages 93, generated pb 21). demo-size runs only in the release gate, so a re-land that does not fit would turn main red again. The next ceiling move after the re-land re-baselines by the plain rule."
   },
   "initial_gzip_kib": 520,
-  "total_gzip_kib": 5190
+  "total_gzip_kib": 3300
 }

@@ -4,10 +4,13 @@
  * MONACO REACHES THE APP ONE WAY: lazily, through lib/monacoManager.
  *
  *   1. Only lib/monacoBundle.ts imports `monaco-editor` as a value. It is the
- *      editor itself, megabytes of it.
- *   2. Only lib/monacoManager.ts imports lib/monacoBundle, and only with
+ *      editor itself, megabytes of it. (lib/monacoDemoBundle.ts is the forge
+ *      demo's smaller one, and the same rules hold for it.)
+ *   2. Only lib/monacoBundleLoader.ts imports lib/monacoBundle, and only with
  *      `import()`: a static import would put the editor in whatever chunk
- *      imported it, the entry included.
+ *      imported it, the entry included. Its demo twin,
+ *      lib/monacoBundleLoader.demo.ts, imports lib/monacoDemoBundle the same
+ *      way. lib/monacoManager.ts is the loader's one caller.
  *   3. `@monaco-editor/*` is imported as a value only with `import()`, and
  *      only by lib/monacoManager.ts and components/shared/MonacoEditor.tsx.
  *      @monaco-editor/react's `<Editor>` makes the loader fetch Monaco itself
@@ -25,6 +28,9 @@ import { describe, expect, it } from "vitest";
 const SRC = join(__dirname, "..", "..");
 
 const BUNDLE = "lib/monacoBundle.ts";
+const DEMO_BUNDLE = "lib/monacoDemoBundle.ts";
+const LOADER = "lib/monacoBundleLoader.ts";
+const DEMO_LOADER = "lib/monacoBundleLoader.demo.ts";
 const MANAGER = "lib/monacoManager.ts";
 const EDITOR = "components/shared/MonacoEditor.tsx";
 
@@ -59,6 +65,8 @@ function importSites(): ImportSite[] {
 }
 
 const isBundle = (specifier: string) => /(^|\/)monacoBundle(\.ts)?$/.test(specifier);
+const isDemoBundle = (specifier: string) => /(^|\/)monacoDemoBundle(\.ts)?$/.test(specifier);
+const isLoader = (specifier: string) => /(^|\/)monacoBundleLoader(\.ts)?$/.test(specifier);
 const describeSite = (site: ImportSite) => `${site.file}: ${site.kind} import of ${site.specifier}`;
 
 describe("Monaco imports", () => {
@@ -66,17 +74,29 @@ describe("Monaco imports", () => {
 
   it("finds the imports it guards (the scan is not vacuous)", () => {
     expect(sites.some((site) => site.file === BUNDLE && site.specifier === "monaco-editor")).toBe(true);
-    expect(sites.some((site) => site.file === MANAGER && isBundle(site.specifier) && site.kind === "dynamic")).toBe(true);
+    expect(sites.some((site) => site.file === DEMO_BUNDLE && site.specifier.startsWith("monaco-editor/"))).toBe(true);
+    expect(sites.some((site) => site.file === LOADER && isBundle(site.specifier) && site.kind === "dynamic")).toBe(true);
+    expect(sites.some((site) => site.file === DEMO_LOADER && isDemoBundle(site.specifier) && site.kind === "dynamic")).toBe(true);
+    expect(sites.some((site) => site.file === MANAGER && isLoader(site.specifier))).toBe(true);
     expect(sites.some((site) => site.file === EDITOR && site.specifier === "@monaco-editor/react" && site.kind === "dynamic")).toBe(true);
   });
 
-  it("only lib/monacoBundle.ts imports monaco-editor as a value", () => {
-    const offenders = sites.filter((site) => site.specifier.startsWith("monaco-editor") && site.file !== BUNDLE);
+  it("only lib/monacoBundle.ts (and the demo's lib/monacoDemoBundle.ts) imports monaco-editor as a value", () => {
+    const offenders = sites.filter((site) => site.specifier.startsWith("monaco-editor") && site.file !== BUNDLE && site.file !== DEMO_BUNDLE);
     expect(offenders.map(describeSite)).toEqual([]);
   });
 
-  it("only lib/monacoManager.ts imports lib/monacoBundle, and lazily", () => {
-    const offenders = sites.filter((site) => isBundle(site.specifier) && (site.file !== MANAGER || site.kind !== "dynamic"));
+  it("only lib/monacoBundleLoader.ts imports lib/monacoBundle (its demo twin lib/monacoDemoBundle), and lazily", () => {
+    const offenders = sites.filter(
+      (site) =>
+        (isBundle(site.specifier) && (site.file !== LOADER || site.kind !== "dynamic")) ||
+        (isDemoBundle(site.specifier) && (site.file !== DEMO_LOADER || site.kind !== "dynamic")),
+    );
+    expect(offenders.map(describeSite)).toEqual([]);
+  });
+
+  it("only lib/monacoManager.ts imports the loader", () => {
+    const offenders = sites.filter((site) => isLoader(site.specifier) && site.file !== MANAGER);
     expect(offenders.map(describeSite)).toEqual([]);
   });
 
