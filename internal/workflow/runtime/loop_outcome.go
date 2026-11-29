@@ -79,9 +79,9 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 	// node, not the loop around it.
 	recordFailedNode(ctx, scope.NodePath, iteration+1)
 	if parallel && parallelContinues(la) {
-		// The loop goes on past the failed iteration, so the failure is a
-		// handled one: put it on record, as the default does.
-		e.recordDeclaredFailure(ctx, scope)
+		// Opt-in propagation must record the handled failure even for histories
+		// predating default recording, or continue would silently swallow it.
+		recordNodeFailure(ctx, scope, loopDeclaredFailureText)
 	}
 	return &ChildDeclaredFailureError{NodePath: scope.NodePath, Via: model.NodeTypeLoop}
 }

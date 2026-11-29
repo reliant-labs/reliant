@@ -271,3 +271,17 @@ func TestLoopDeclaredFailure_PropagatedFailureAParallelLoopContinuesPastIsRecord
 	assert.Equal(t, "each.blocked", run.recorded[0]["node_path"])
 	assert.EqualValues(t, 1, run.recorded[0]["loop_iteration"])
 }
+
+func TestLoopDeclaredFailure_PropagatedContinueRecordsWithDefaultVersion(t *testing.T) {
+	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    parallel: true\n    propagate_outcome: true\n    on_failure: continue\n"), map[string]versionOverride{
+		"loop-declared-failure-record": {max: 1, returns: workflow.DefaultVersion},
+	})
+	require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
+	texts := savedTexts(run.res)
+	assert.GreaterOrEqual(t, indexContaining(texts, "after loop"), 0, "%q", texts)
+	assert.Equal(t, -1, indexContaining(texts, "parent handler:"), "%q", texts)
+	require.Len(t, run.recorded, 1, "the continued failure must remain handled: %+v", run.recorded)
+	assert.Equal(t, "each.blocked", run.recorded[0]["node_path"])
+	assert.EqualValues(t, 1, run.recorded[0]["loop_iteration"])
+	assert.Equal(t, "declared the loop iteration's outcome: failure", run.recorded[0]["error"])
+}
