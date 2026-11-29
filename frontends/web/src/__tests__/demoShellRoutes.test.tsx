@@ -46,6 +46,23 @@ vi.mock("@/forgeConsolePages", async () => {
   const names = ["overview", "workload", "releases", "release", "observabilityView", "dashboards", "dashboard", "environments", "environment", "secrets", "domains", "activity", "data", "storage", "siteInsights", "orgObservability", "landing", "legacyEnv", "legacyDomains", "legacyCommand"];
   return { forgeConsolePages: { layout: Outlet, console: Outlet, orgLayout: Outlet, ...Object.fromEntries(names.map((n) => [n, page(n)])) }, preloadForgeConsole: () => {} };
 });
+// The Agents pages (demoAgentsRoutes.tsx), one test id each: the chat app reads the route itself.
+vi.mock("@/App", async () => {
+  const { useRouterState } = await import("@tanstack/react-router");
+  return { default: function DemoAgentsApp() { return <main data-testid="agents-app" data-pathname={useRouterState({ select: (s) => s.location.pathname })} />; } };
+});
+vi.mock("@/components/inbox/InboxPage", () => ({ InboxPage: () => <main data-testid="agents-inbox" /> }));
+vi.mock("@/components/Connectors/ConnectorsPage", () => ({ ConnectorsPage: () => <main data-testid="agents-connectors" /> }));
+vi.mock("@/components/Settings/cloud/machines", async () => {
+  const { useParams } = await import("@tanstack/react-router");
+  return { MachinesSection: () => <main data-testid="agents-sandboxes" data-machine={(useParams({ strict: false }) as { machineId?: string }).machineId ?? ""} /> };
+});
+vi.mock("@/components/workflows/WorkflowsShell", async () => ({ WorkflowsLayout: (await import("@tanstack/react-router")).Outlet }));
+vi.mock("@/components/workflows/list/WorkflowsListPage", () => ({ WorkflowsListPage: () => <main data-testid="agents-workflows" /> }));
+vi.mock("@/components/workflows/detail/WorkflowDetailPage", () => ({ WorkflowDetailPage: () => <main data-testid="agents-workflow" /> }));
+vi.mock("@/components/runs/RunsPage", () => ({ RunsPage: () => <main data-testid="agents-runs" /> }));
+vi.mock("@/components/runs/RunDetailPage", () => ({ RunDetailPage: () => <main data-testid="agents-run" /> }));
+vi.mock("@/components/workflows/AutomationRedirectPage", () => ({ AutomationRedirectPage: () => <main data-testid="agents-automation" /> }));
 vi.mock("@/demoBundle/DemoConsoleProviders", () => ({ DemoConsoleProviders: ({ children }: { children: React.ReactNode }) => children }));
 // The boot installs the demo transport through a lazy import() whose fixture
 // chain (sample metrics, traces, scenarios) is still loading when the file's
