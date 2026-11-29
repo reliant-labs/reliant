@@ -59,6 +59,7 @@
         "Llmusage",
         "MCP",
         "Message",
+        "Messagewrite",
         "ModelEndpoint",
         "NATSConn",
         "ORM",
@@ -67951,6 +67952,20 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Question",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/question.MessageWriter",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
