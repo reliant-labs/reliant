@@ -146,6 +146,53 @@ func TestGitPublishIsAdmittedByItsCheckoutAndGitDirs(t *testing.T) {
 	}
 }
 
+func TestGitPublishSymlinkScopeConflictsWithResolvedTarget(t *testing.T) {
+	for _, alias := range []string{"checkout", "git directory"} {
+		t.Run(alias, func(t *testing.T) {
+			root := t.TempDir()
+			checkout := filepath.Join(root, "checkout")
+			target := filepath.Join(root, "target")
+			if err := os.MkdirAll(checkout, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(target, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link, dest := filepath.Join(checkout, ".git"), filepath.Join(target, ".git")
+			if alias == "checkout" {
+				checkout = filepath.Join(root, "alias")
+				link, dest = checkout, target
+			}
+			if err := os.Symlink(dest, link); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+				paths := recoveryCommandPaths(command, []byte(`{"worktree":"`+checkout+`","branch":"b"}`))
+				resolved, err := filepath.EvalSymlinks(dest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !admissionConflict(paths, []string{resolved}) || len(paths) == 0 {
+					t.Fatalf("%s scope %v must include resolved target %s", command, paths, resolved)
+				}
+				gate := newTestRecoveryGate()
+				lease, err := gate.acquire([]string{resolved})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				release, err := gate.begin(paths)
+				if err == nil {
+					release()
+				}
+				if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+					t.Fatalf("%s through %s during a resolved-target lease = %v, want recovery refusal", command, alias, err)
+				}
+			}
+		})
+	}
+}
+
 func TestGitPublishMissingCommonDirStaysUnknownScope(t *testing.T) {
 	root := t.TempDir()
 	linked := filepath.Join(root, "linked")

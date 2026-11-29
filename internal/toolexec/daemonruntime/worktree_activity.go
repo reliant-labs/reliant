@@ -575,14 +575,22 @@ func gitCheckoutScope(worktree string) []string {
 	if worktree == "" || !filepath.IsAbs(worktree) {
 		return nil
 	}
-	dotGit := filepath.Join(worktree, ".git")
+	// Git follows checkout and metadata aliases. Resolve both before
+	// bounding its writes: .git can point outside the checkout entirely.
+	worktree, err := filepath.EvalSymlinks(worktree)
+	if err != nil {
+		return nil
+	}
+	dotGit, err := filepath.EvalSymlinks(filepath.Join(worktree, ".git"))
+	if err != nil {
+		return nil
+	}
 	fi, err := os.Lstat(dotGit)
 	if err != nil {
 		return nil
 	}
 	if fi.IsDir() {
-		// The repository's own directory is inside the checkout.
-		return []string{worktree}
+		return []string{worktree, dotGit}
 	}
 	if !fi.Mode().IsRegular() {
 		return nil
