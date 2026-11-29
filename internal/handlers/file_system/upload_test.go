@@ -473,6 +473,16 @@ func TestBeginFileUpload_LegacyDaemon(t *testing.T) {
 		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
 	})
 
+	t.Run("overwrite asks for an update", func(t *testing.T) {
+		router := legacyMachine(t, map[string]bool{"a.txt": true}, nil)
+		_, err := env.service(t, router, nil).BeginFileUpload(fsProxyContext(), connect.NewRequest(&pb.BeginFileUploadRequest{
+			ProjectId: env.projectID, Filename: "a.txt", Size: 1, OnConflict: pb.UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_OVERWRITE,
+		}))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		assert.Contains(t, err.Error(), "Update Reliant on")
+		assert.Equal(t, []string{daemon.UploadBeginCommand}, router.commands(), "no stat, no write")
+	})
+
 	t.Run("a large file asks for an update", func(t *testing.T) {
 		router := legacyMachine(t, nil, nil)
 		_, err := env.service(t, router, nil).BeginFileUpload(fsProxyContext(), connect.NewRequest(&pb.BeginFileUploadRequest{
@@ -520,16 +530,33 @@ func TestUploadFileChunk_LegacyWritesTheWholeFile(t *testing.T) {
 		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
 	})
 
-	t.Run("overwrite replaces it", func(t *testing.T) {
-		router := legacyMachine(t, map[string]bool{"a.txt": true}, nil)
-		resp, err := env.service(t, router, nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
-			ProjectId: env.projectID, UploadId: legacyID("", "a.txt", size, daemon.UploadConflictOverwrite), Data: data,
-		}))
-		require.NoError(t, err)
-		assert.Equal(t, "a.txt", resp.Msg.GetCommittedPath())
-		var sent struct{ Path string }
-		assert.Equal(t, "fs.write_binary_file", router.last(t, &sent))
-		assert.Equal(t, filepath.Join(env.base, "a.txt"), sent.Path)
+	// fs.write_binary_file follows a symlink at the destination or in a
+	// parent (os.WriteFile), so a replacement could land outside the
+	// workspace or in .git: an older daemon is never sent one, whatever the
+	// destination, and the client is told to update or keep both.
+	t.Run("overwrite is refused before anything reaches the machine", func(t *testing.T) {
+		for _, name := range []string{"a.txt", "linked-dir-escape.txt", "new.txt"} {
+			router := legacyMachine(t, map[string]bool{"a.txt": true}, nil)
+			_, err := env.service(t, router, nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
+				ProjectId: env.projectID, UploadId: legacyID("escape", name, size, daemon.UploadConflictOverwrite), Data: data,
+			}))
+			assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%s: %v", name, err)
+			assert.Contains(t, err.Error(), "Update Reliant on")
+			assert.Empty(t, router.commands(), name)
+		}
+	})
+
+	t.Run("a forged id over the configured cap is refused", func(t *testing.T) {
+		api := &config.ApiServerConfig{MaxWorkspaceUploadSize: 4}
+		for _, policy := range []string{daemon.UploadConflictFail, daemon.UploadConflictRename} {
+			router := legacyMachine(t, nil, nil)
+			_, err := env.service(t, router, api).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
+				ProjectId: env.projectID, UploadId: legacyID("", "a.txt", size, policy), Data: data,
+			}))
+			assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "%s: %v", policy, err)
+			assert.Contains(t, err.Error(), "4 bytes")
+			assert.Empty(t, router.commands(), policy)
+		}
 	})
 
 	t.Run("rename takes the first free name", func(t *testing.T) {
@@ -564,14 +591,14 @@ func TestUploadFileChunk_LegacyWritesTheWholeFile(t *testing.T) {
 		for _, dir := range []string{"../..", "/etc", ".git"} {
 			router := legacyMachine(t, nil, nil)
 			_, err := env.service(t, router, nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
-				ProjectId: env.projectID, UploadId: legacyID(dir, "passwd", size, daemon.UploadConflictOverwrite), Data: data,
+				ProjectId: env.projectID, UploadId: legacyID(dir, "passwd", size, daemon.UploadConflictFail), Data: data,
 			}))
 			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "%s: %v", dir, err)
 			assert.Empty(t, router.commands(), dir)
 		}
 		router := legacyMachine(t, nil, nil)
 		_, err := env.service(t, router, nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
-			ProjectId: env.projectID, UploadId: legacyID("", "../x", size, daemon.UploadConflictOverwrite), Data: data,
+			ProjectId: env.projectID, UploadId: legacyID("", "../x", size, daemon.UploadConflictFail), Data: data,
 		}))
 		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 		assert.Empty(t, router.commands())

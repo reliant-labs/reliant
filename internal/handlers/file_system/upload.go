@@ -37,8 +37,8 @@ import (
 const (
 	// uploadChunkSize is the piece size BeginFileUpload tells the client to
 	// send. 1 MiB is ~1.4 MB of base64 on the server→daemon leg, which a slow
-	// machine link still carries well inside the 15s the direct API host's
-	// gateway allows a unary request.
+	// machine link still carries well inside the 110s the direct API host's
+	// gateway allows a FileSystemService request (control-plane#3731).
 	uploadChunkSize = 1 << 20
 	// uploadMaxChunkBytes is the largest piece UploadFileChunk accepts, so a
 	// later client may send bigger pieces without a server change.
@@ -63,10 +63,19 @@ const (
 // timeout) arrives before the rpc is cancelled. A chunk carries up to 4 MiB
 // to a possibly slow machine, and a commit may copy a 2 GiB part file across
 // filesystems before it links it into place.
+//
+// Every deadline must also fit the production gateway's route for
+// /reliant.v1.FileSystemService on the direct API host: 110s
+// (FILE_SYSTEM_ROUTE_TIMEOUT, control-plane#3731), or the gateway drops the
+// response of a request the server is still serving. The commit's 100s
+// budget makes its deadline 105s, as GetFilePreview's and DownloadFile's are
+// (TestFileSystemRPCDeadlinesFitTheGatewayRoute). A same-filesystem commit is
+// a hard link and takes milliseconds; only a cross-filesystem copy slower
+// than that times out, and the daemon's budget ends it first, classified.
 const (
 	uploadBeginTimeoutMs  int32 = 25_000
 	uploadChunkTimeoutMs  int32 = 55_000
-	uploadCommitTimeoutMs int32 = 115_000
+	uploadCommitTimeoutMs int32 = 100_000
 	uploadAbortTimeoutMs  int32 = 25_000
 	uploadStatusTimeoutMs int32 = 25_000
 	legacyStatTimeoutMs   int32 = 10_000
@@ -387,6 +396,9 @@ func (s *Service) beginLegacyUpload(ctx context.Context, userID string, scope wo
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("Update Reliant on %s to upload files larger than %s",
 			s.machineName(ctx, scope.target), formatUploadBytes(legacyUploadMaxSize)))
 	}
+	if policy == daemon.UploadConflictOverwrite {
+		return nil, s.legacyOverwriteRefused(ctx, scope)
+	}
 	st, err := s.statUploadDest(ctx, userID, scope, dest.abs)
 	if err != nil {
 		return nil, err
@@ -411,12 +423,31 @@ type legacyWriteResponse struct {
 	Created bool `json:"created"`
 }
 
+// legacyOverwriteRefused is the refusal of the overwrite policy on a daemon
+// without the staged-upload commands. Its only replacing write,
+// fs.write_binary_file, is os.WriteFile: it follows a symlink at the
+// destination or in a parent, so a replacement could land outside the
+// workspace or inside .git, and the server's lexical confinement cannot see
+// that. Keeping both copies (rename) still works there.
+func (s *Service) legacyOverwriteRefused(ctx context.Context, scope workspaceScope) error {
+	return svcerr.FailedPrecondition(fmt.Sprintf("Update Reliant on %s to replace a file by upload, or keep both copies",
+		s.machineName(ctx, scope.target)))
+}
+
 // uploadLegacyChunk is UploadFileChunk for a legacy id: the one chunk is the
 // whole file, written by the commands an older daemon has. fail creates it
-// only where nothing is (fs.create_binary_file), overwrite replaces it
-// (fs.write_binary_file), and rename creates it under the first free
-// "name (n).ext".
-func (s *Service) uploadLegacyChunk(ctx context.Context, userID string, scope workspaceScope, u legacyUpload, offset int64, data []byte) (*pb.UploadFileChunkResponse, error) {
+// only where nothing is (fs.create_binary_file), and rename creates it under
+// the first free "name (n).ext". overwrite is refused (legacyOverwriteRefused),
+// as is a file over the server's configured cap (maxSize): the id is
+// client-constructible, so neither check BeginFileUpload made is assumed.
+func (s *Service) uploadLegacyChunk(ctx context.Context, userID string, scope workspaceScope, u legacyUpload, offset int64, data []byte, maxSize int64) (*pb.UploadFileChunkResponse, error) {
+	if u.Size > maxSize {
+		return nil, svcerr.InvalidArgument(fmt.Sprintf("%s is %s; files up to %s can be uploaded",
+			u.Name, formatUploadBytes(u.Size), formatUploadBytes(maxSize)))
+	}
+	if u.Policy == daemon.UploadConflictOverwrite {
+		return nil, s.legacyOverwriteRefused(ctx, scope)
+	}
 	if offset != 0 {
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("%s: this machine takes the file in one piece, from offset 0: 0 bytes received", daemon.UploadOffsetMarker))
 	}
@@ -431,16 +462,12 @@ func (s *Service) uploadLegacyChunk(ctx context.Context, userID string, scope wo
 
 	var placed uploadDest
 	switch u.Policy {
-	case daemon.UploadConflictOverwrite, daemon.UploadConflictFail:
+	case daemon.UploadConflictFail:
 		dest, err := scope.resolveUploadDest(u.Dir, u.Name)
 		if err != nil {
 			return nil, err
 		}
-		command := daemon.CreateBinaryFileCommand
-		if u.Policy == daemon.UploadConflictOverwrite {
-			command = "fs.write_binary_file"
-		}
-		if err := write(command, dest); err != nil {
+		if err := write(daemon.CreateBinaryFileCommand, dest); err != nil {
 			return nil, err
 		}
 		placed = dest

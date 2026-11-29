@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -158,7 +159,11 @@ func isDirectory(path string) bool {
 //     "name (2).ext", … until a name is free.
 //   - UploadConflictOverwrite: part is linked (or copied) to a temporary file
 //     beside dest and renamed over it, so dest is never seen half-written.
-//     A directory at dest is refused.
+//     The replacement takes the permission bits of the file it replaces (a
+//     0600 .env stays private, an executable stays executable). A directory
+//     or a symbolic link at dest is refused: replacing a link with a file
+//     would silently change what it was, and following it could leave the
+//     workspace.
 func PlaceUpload(part, dest, policy string) (string, bool, error) {
 	switch policy {
 	case "", UploadConflictFail:
@@ -238,13 +243,32 @@ func placeReplace(part, dest string) (string, bool, error) {
 	if isDirectory(dest) {
 		return "", false, refusedPath("%s is a directory", dest)
 	}
-	_, statErr := os.Lstat(dest)
-	created := errors.Is(statErr, fs.ErrNotExist)
+	existing, statErr := os.Lstat(dest)
+	switch {
+	case errors.Is(statErr, fs.ErrNotExist):
+		existing = nil
+	case statErr != nil:
+		return "", false, fmt.Errorf("checking %s: %w", dest, statErr)
+	case existing.Mode()&fs.ModeSymlink != 0:
+		return "", false, refusedPath("%s is a symbolic link", dest)
+	case !existing.Mode().IsRegular():
+		return "", false, refusedPath("%s is not a regular file", dest)
+	}
+	created := existing == nil
 	dir := filepath.Dir(dest)
 	tmp, tmpInfo, err := linkToTemp(dir, part)
 	if err != nil {
 		if tmp, tmpInfo, err = copyToTemp(dir, part); err != nil {
 			return "", false, fmt.Errorf("copying the upload beside %s: %w", dest, err)
+		}
+	}
+	if existing != nil && runtime.GOOS != "windows" {
+		// tmp may share part's inode (a hard link); part is discarded after
+		// placement, so its mode is free to change. Windows has only a
+		// read-only bit, which would make part impossible to remove.
+		if err := os.Chmod(tmp, existing.Mode().Perm()); err != nil {
+			removeIfSame(tmp, tmpInfo)
+			return "", false, fmt.Errorf("keeping the permissions of %s: %w", dest, err)
 		}
 	}
 	if err := os.Rename(tmp, dest); err != nil {
