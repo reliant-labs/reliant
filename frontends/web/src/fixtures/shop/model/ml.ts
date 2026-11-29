@@ -203,7 +203,7 @@ function machines(now: number): { clusters: ClusterInit[]; pools: PoolInit[]; ob
         acceleratorsTotal: sum(h100Nodes, "acceleratorCount"),
         acceleratorsAllocated: sum(h100Nodes, "acceleratorsAllocated"),
         acceleratorsIdle: 0,
-        nodes: h100Nodes,
+        nodes: h100Nodes.map((n) => ({ ...n, clusterId: ML_TRAIN_CLUSTER })),
         utilization: hourly(now, (t, i) => {
           const ago = now - t;
           const train = ago <= RUN_V3_AGO ? 16 : 0;
@@ -221,7 +221,7 @@ function machines(now: number): { clusters: ClusterInit[]; pools: PoolInit[]; ob
         acceleratorsTotal: sum(l4Nodes, "acceleratorCount"),
         acceleratorsAllocated: sum(l4Nodes, "acceleratorsAllocated"),
         acceleratorsIdle: 2,
-        nodes: l4Nodes,
+        nodes: l4Nodes.map((n) => ({ ...n, clusterId: ML_SERVE_CLUSTER })),
         utilization: hourly(now, (t, i) => {
           const notebook = now - t <= NOTEBOOK_AGO ? 2 : 0;
           return { util: ((6 * VLLM_PEAK_UTIL * dailyLoad(t)) / 12) + wiggle(i, 0.8), allocated: ((6 + notebook) / 12) * 100 };
