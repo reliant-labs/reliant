@@ -202,6 +202,9 @@ func (m *Manager) makeRoomForSession() {
 	}
 }
 
+// LastActiveAt is when the session last saw input or output.
+func (s *Session) LastActiveAt() time.Time { return s.lastActive() }
+
 // lastActive returns when the session last saw input or output.
 func (s *Session) lastActive() time.Time {
 	s.mu.Lock()

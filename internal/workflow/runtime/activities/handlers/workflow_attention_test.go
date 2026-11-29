@@ -28,7 +28,7 @@ func TestRecordAttentionDurableFailureAndIdentity(t *testing.T) {
 			return core.AttentionResult{}, wantErr
 		},
 	}
-	a := NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: store, Attention: attention})
+	a := NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: store, Triggers: &MockStatusTriggers{}, Attention: attention})
 	in := WorkflowStatusInput{ChatID: "actual", Status: "failed", LaunchRun: true, Attention: &core.AttentionUpdate{ChatID: "forged", Phase: "start"}}
 	_, err := a.recordAttention(context.Background(), in)
 	require.ErrorIs(t, err, wantErr)
@@ -51,13 +51,14 @@ func (s unavailableReceiptStore) SetLaunchEventRunStatus(context.Context, string
 }
 
 func TestAttentionReceiptFailureRollsBackCompletedLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newStreakFixture(t, false)
 	ctx := context.Background()
 	chatID := f.launch(core.TriggerEventKindSchedule, db.Active())
 	in := WorkflowStatusInput{ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://agent", Status: "completed", Outcome: "failure", LaunchRun: true, Thread: chatID,
 		Attention: &core.AttentionUpdate{RunID: uuid.NewString(), StartedAt: time.Now().UTC(), Key: "incident", Phase: "finish", State: "action_required"}}
 	var out WorkflowStatusOutput
-	err := f.h.ExecuteActivity(NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: f.h.Repo(), Runs: unavailableReceiptStore{NewRunRecords(f.h.Repo().ORM())}}).Execute, in, &out)
+	err := f.h.ExecuteActivity(NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: f.h.Repo(), Triggers: NewTriggerReads(f.h.Repo().ORM()), Runs: unavailableReceiptStore{NewRunRecords(f.h.Repo().ORM())}}).Execute, in, &out)
 	require.Error(t, err)
 	wf, err := store.LoadWorkflow(ctx, f.h.Repo().ORM(), chatID)
 	require.NoError(t, err)
@@ -74,6 +75,7 @@ func (s unavailableAttentionStore) ApplyAttentionUpdate(context.Context, core.At
 }
 
 func TestAttentionSuccessfulEscalationPersistsAtomically(t *testing.T) {
+	t.Parallel()
 	for _, lost := range []bool{false, true} {
 		t.Run(map[bool]string{false: "committed", true: "lost-write"}[lost], func(t *testing.T) {
 			f := newStreakFixture(t, false)
@@ -106,6 +108,7 @@ func TestAttentionSuccessfulEscalationPersistsAtomically(t *testing.T) {
 }
 
 func TestAttentionTerminalPersistenceLossKeepsLegacyFailureVisible(t *testing.T) {
+	t.Parallel()
 	f := newStreakFixture(t, false)
 	ctx := context.Background()
 	chatID := f.launch(core.TriggerEventKindSchedule, db.Active())
@@ -139,6 +142,7 @@ func TestAttentionTerminalPersistenceLossKeepsLegacyFailureVisible(t *testing.T)
 // Real status bookkeeping remains failed (including semantic failure routing),
 // while a newer repair owner controls whether that incident pages its human.
 func TestAttentionPreservesFailedOutcomeWhileRepairOwnsIncident(t *testing.T) {
+	t.Parallel()
 	f := newStreakFixture(t, false)
 	ctx := context.Background()
 	observer := f.launch(core.TriggerEventKindSchedule, db.Active())

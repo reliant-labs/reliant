@@ -358,9 +358,12 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	// first turn); the worker above has no router either, so the activity
 	// settles as skipped_no_daemon_router without touching a filesystem.
 	chatSvc, err := chat.New(chat.Deps{
+		ChatLists:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
 		Repo:             s.Repo,
+		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
 		ChatRows:         store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),

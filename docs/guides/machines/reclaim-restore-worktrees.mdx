@@ -23,7 +23,7 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     ```
 
     ```text terminal
-    mode dry-run, pass finished 2026-11-20 09:52:48: 2 worktrees; auto-safe 1 (0K), needs approval 1 (0K), held 0, reclaimed 0 (- freed)
+    mode dry-run, pass finished 2026-11-20 09:52:48: 2 worktrees; auto-safe 1 (0K), auto-capture 0 (-), needs approval 1 (0K), held 0, reclaimed 0 (- freed)
 
     CLASS           OUTCOME            SIZE  IDLE      PATH                    KEY                 WHY
     auto_safe       would_reclaim      0K    144h0m0s  .../app-feature-done    p-dfe9d53e8fd8995f  clean, HEAD on a remote, idle 144h0m0s
@@ -33,7 +33,8 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     ```
 
     - **`auto_safe`**: clean, with HEAD on a remote, idle for a day. Reclaimed without asking.
-    - **`needs_approval`**: holds work only it has (uncommitted changes, unpushed commits, commits on no branch), idle for about five days. Removed only after a person approves it.
+    - **`auto_capture`**: its only unsaved work is commits on no remote, commits on no branch, or files a tool writes (`.forge/`, `gen/`, `*_gen.go`, `*_gen.json`, `*-hooks.ts`, an untracked `node_modules` or build output, a file marked `Code generated ... DO NOT EDIT.`), idle for three days. Captured, then reclaimed without asking: the capture holds every byte of that work, so `reliant worktree restore` brings it back.
+    - **`needs_approval`**: holds other work only it has (a hand edit to any other file, with or without unpushed commits beside it), idle for about five days. Removed only after a person approves it.
     - **`held`**: kept, with the reason in **WHY**. A worktree a process is using is one example.
 
     Main checkouts and clones are never reclaimed. `reliant worktree reclaim report` prints the last pass's report again, and `--roots path[:depth]` limits the scan to the directories you name.
@@ -52,7 +53,7 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     auto_safe  would_reclaim  0K  144h0m0s  .../app-feature-done  p-dfe9d53e8fd8995f  captured at refs/reliant/reclaimed/p-dfe9d53e8fd8995f/1763632368000000000-1a2b3c4d and verified; nothing was removed. Try a restore elsewhere: reliant worktree restore refs/reliant/reclaimed/p-dfe9d53e8fd8995f/1763632368000000000-1a2b3c4d --repo /home/you/src/app/.git --to <new dir>
     ```
 
-    Run that `restore` with a `--to` directory that does not exist yet. The original worktree is still at its own path. When you are done, remove the trial worktree with `git worktree remove <new dir>` and the capture with `git update-ref -d <ref>`. A worktree with work only it holds is not captured, because a real pass captures one only after a person approves it. These trial captures are keyed by the worktree's path. A chat's workspace never applies one on its own: it was never removed, so it has nothing to put back.
+    Run that `restore` with a `--to` directory that does not exist yet. The original worktree is still at its own path. When you are done, remove the trial worktree with `git worktree remove <new dir>` and the capture with `git update-ref -d <ref>`. A worktree with work only it holds (`auto_capture` or `needs_approval`) is not captured by a trial: only `auto_safe` ones are. These trial captures are keyed by the worktree's path. A chat's workspace never applies one on its own: it was never removed, so it has nothing to put back.
   </Step>
 
   <Step title="Decide on worktrees that hold unsaved work">
@@ -88,7 +89,7 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     [diskwatch] Worktree reclaim scheduled on its own (RELIANT_WORKTREE_RECLAIM=on) interval=6h0m0s pressure_interval=30m0s
     ```
 
-    Build-cache trimming stays off unless you also set `RELIANT_STORAGE_REAPER=on`. `RELIANT_WORKTREE_RECLAIM` takes `off`, `dry-run` or `on`. The idle times are `RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE` (default `24h`, at least `1h`) and `RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE` (default `120h`, at least `24h`). Under a service manager, set them in the unit's environment ([run the daemon on your own server](/guides/machines/run-agents-on-your-own-server)).
+    Build-cache trimming stays off unless you also set `RELIANT_STORAGE_REAPER=on`. `RELIANT_WORKTREE_RECLAIM` takes `off`, `dry-run` or `on`. The idle times are `RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE` (default `24h`, at least `1h`) and `RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE` (default `120h`, at least `24h`), and `RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE` for `auto_capture` (default `72h`, at least `24h`; `off` proposes those worktrees for approval instead). Under a service manager, set them in the unit's environment ([run the daemon on your own server](/guides/machines/run-agents-on-your-own-server)).
   </Step>
 
   <Step title="Find a reclaimed worktree's capture">

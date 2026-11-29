@@ -13,6 +13,9 @@ type SweepConfig struct {
 	Roots        []SweepRoot
 	CleanIdle    time.Duration
 	ApprovalIdle time.Duration
+	// CaptureIdle is SweepOptions.CaptureIdle: negative when the
+	// auto-capture class is off.
+	CaptureIdle time.Duration
 }
 
 const (
@@ -21,13 +24,15 @@ const (
 	DefaultSweepMode = SweepDryRun
 	minCleanIdle     = time.Hour
 	minApprovalIdle  = 24 * time.Hour
+	minCaptureIdle   = 24 * time.Hour
 )
 
 // ParseSweepConfig turns the typed config strings (RELIANT_WORKTREE_RECLAIM*)
 // into a SweepConfig. A value it cannot use falls back to its default, or is
 // raised to its minimum, and is named in the returned warnings; it never
-// stops the daemon.
-func ParseSweepConfig(mode, roots, cleanIdle, approvalIdle string) (SweepConfig, []string) {
+// stops the daemon. captureIdle is a Go duration, or "off" to turn the
+// auto-capture class off.
+func ParseSweepConfig(mode, roots, cleanIdle, approvalIdle, captureIdle string) (SweepConfig, []string) {
 	var warnings []string
 	cfg := SweepConfig{Mode: DefaultSweepMode, Roots: ParseSweepRoots(roots)}
 	if strings.TrimSpace(mode) != "" {
@@ -45,6 +50,15 @@ func ParseSweepConfig(mode, roots, cleanIdle, approvalIdle string) (SweepConfig,
 	cfg.ApprovalIdle, w = parseSweepDuration("RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE", approvalIdle, DefaultApprovalIdle, minApprovalIdle)
 	if w != "" {
 		warnings = append(warnings, w)
+	}
+	switch strings.ToLower(strings.TrimSpace(captureIdle)) {
+	case "off", "never":
+		cfg.CaptureIdle = -1
+	default:
+		cfg.CaptureIdle, w = parseSweepDuration("RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE", captureIdle, DefaultCaptureIdle, minCaptureIdle)
+		if w != "" {
+			warnings = append(warnings, w)
+		}
 	}
 	return cfg, warnings
 }

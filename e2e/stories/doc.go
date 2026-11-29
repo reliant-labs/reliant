@@ -1,4 +1,4 @@
-// Package stories contains end-to-end story tests. The tests require their
-// build tags; this package declaration also lets untagged vet and short-test
-// invocations include the directory without enabling the end-to-end suite.
+// Package stories contains build-tagged end-to-end story tests.
+// This file keeps the package loadable by ordinary vet and short-test commands
+// without enabling the end-to-end suite.
 package stories
