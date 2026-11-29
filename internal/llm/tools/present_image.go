@@ -343,7 +343,8 @@ func presentImageSummary(output PresentImageOutput) string {
 }
 
 // owner resolves the owner of the chat receiving the attachment reference,
-// and the org stamped on the attachment (the chat's, or nil for none).
+// and the org stamped on the attachment (AttachmentOrg: the chat's, once the
+// owner is verified a member of it now; nil otherwise).
 // Never substitute the request-context identity: it may belong to another
 // user, and a missing chat or failed lookup must not create an attachment.
 func (t *presentImageTool) owner(tc *rctx.ToolContext) (string, *string) {
@@ -354,5 +355,5 @@ func (t *presentImageTool) owner(tc *rctx.ToolContext) (string, *string) {
 	if err != nil || chat == nil {
 		return "", nil
 	}
-	return chat.UserID, orgOf(chat)
+	return chat.UserID, AttachmentOrg(tc.Context, chat.UserID, chat)
 }

@@ -10,7 +10,8 @@
 -- which chat it came from or was sent in, and not that the owner is a member
 -- still. The upload RPCs stamp the org the request names once the caller is
 -- verified a live member of it (an unverifiable request stamps none); the
--- agent's media tools stamp the org of the chat they ran in.
+-- agent's media tools stamp the org of the chat they ran in, on the same
+-- condition: the owner is verified a live member of it when it is stored.
 --
 -- An id, no foreign key, as on every other org-scoped table
 -- (20261110033439_org_id_workflows_triggers_runs).
