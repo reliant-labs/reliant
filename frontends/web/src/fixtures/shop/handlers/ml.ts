@@ -25,6 +25,7 @@ import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_acces
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
 import { ML_DOMAINS, MERGED_METHODS, type MlDomain, type MlMethodName } from "../model/ml/index";
+import { ML_PROJECT } from "../model/ml/world";
 
 import { demoNow } from "../shopStory";
 
@@ -85,10 +86,35 @@ export function answerMl(method: DescMethod, req: unknown, now: () => number, do
   return create(method.output, mergeAnswers(answers) as never);
 }
 
+/** Each `project` field in `message` that names `from`, renamed `to` (a message's own fields and its lists, recursively). */
+function renameProject<T>(message: T, from: string, to: string): T {
+  if (Array.isArray(message)) {
+    for (const item of message) renameProject(item, from, to);
+  } else if (message && typeof message === "object" && !(message instanceof Uint8Array)) {
+    const record = message as Record<string, unknown>;
+    for (const [key, value] of Object.entries(record)) {
+      if (key === "project" && value === from) record[key] = to;
+      else if (value && typeof value === "object") renameProject(value, from, to);
+    }
+  }
+  return message;
+}
+
+/**
+ * The pack's MlEarlyAccessService handlers. The world is written for the demo's
+ * app (ML_PROJECT, `shop`); for another app (the forge tour's sample) a read
+ * naming the pack's app asks the world for its own, and the answer names the
+ * pack's app back, as every other handler of the pack answers for `scope.app`.
+ */
 export function mlHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE): MockHandlers {
   const handlers: MockHandlers = {};
   for (const method of MlEarlyAccessService.methods) {
-    handlers[`${MlEarlyAccessService.typeName}/${method.name}`] = (req: unknown) => answerMl(method, req, now);
+    handlers[`${MlEarlyAccessService.typeName}/${method.name}`] = (req: unknown) => {
+      if (scope.app === ML_PROJECT) return answerMl(method, req, now);
+      const asked = req as { project?: string };
+      const ownReq = asked.project === scope.app ? { ...asked, project: ML_PROJECT } : req;
+      return renameProject(answerMl(method, ownReq, now), ML_PROJECT, scope.app);
+    };
   }
   return withMessageRequests(scopedToDemo(handlers, [MlEarlyAccessService], scope), [MlEarlyAccessService]);
 }

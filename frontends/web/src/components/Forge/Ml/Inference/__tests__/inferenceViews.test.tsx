@@ -8,7 +8,7 @@
  */
 
 import "@/components/Forge/Ml/__tests__/jsdomShims";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/lib/query-client";
@@ -42,11 +42,23 @@ function show(view: "inference" | "queues", sub: string[] = [], q: Record<string
   );
 }
 
-beforeEach(() => resetDemoNowForTests());
+// The pack is built at NOW, and the views read relative windows (the last 24h, the trace's range) from the clock:
+// pin the clock to NOW, or the story's charts and traces fall out of the window as the calendar moves on.
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  resetDemoNowForTests();
+});
 afterEach(() => {
   cleanup();
   resetDemoNowForTests();
+  vi.useRealTimers();
 });
+
+/** An LLM request trace opens on the GenAI lens's AI steps (TraceDetail); its spans are the Waterfall lens's. */
+async function waterfall() {
+  fireEvent.click(await screen.findByTestId("trace-lens-waterfall"));
+  return screen.findByTestId("waterfall");
+}
 
 describe("the Inference pages", () => {
   it("lists the services with links to each", async () => {
@@ -80,12 +92,12 @@ describe("the Inference pages", () => {
     cleanup();
     show("inference", [SERVICES.prod.id], { tab: "traces", sel: TRACES.slowRequest });
     expect(await screen.findByTestId("trace-detail")).toBeInTheDocument();
-    expect(await screen.findByTestId("waterfall")).toHaveTextContent("epp.schedule");
+    expect(await waterfall()).toHaveTextContent("epp.schedule");
   });
 
   it("draws a request trace on its own page", async () => {
     show("inference", ["traces", TRACES.slowRequest]);
-    expect(await screen.findByTestId("waterfall")).toHaveTextContent("llm_request");
+    expect(await waterfall()).toHaveTextContent("llm_request");
   });
 });
 

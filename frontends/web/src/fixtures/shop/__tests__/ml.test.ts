@@ -1,13 +1,18 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The demo's ML pages' answers (model/ml.ts, served by handlers/ml.ts) and
- * the org's ML entitlement (handlers/organization.ts), asked through a real
- * Connect client over the shop pack's transport, read-only guard included:
- * the story's key facts hold, every answer names the same clusters and the
- * same model digests, nothing happens after the page load, every answer
- * survives protobuf binary, and a read outside the pack is answered empty.
- * Requesting access is refused, as every demo write is.
+ * The org's ML entitlement (handlers/organization.ts) and the ML reads' scope,
+ * asked through a real Connect client over the shop pack's transport,
+ * read-only guard included: requesting access is refused, as every demo write
+ * is, and a read outside the pack is answered empty.
+ *
+ * The early-access pages' own story (model/ml.ts) is no longer what the pack
+ * serves: the pack answers from the ML fixture world (model/ml/, held by
+ * mlWorld.test.ts). That story's facts are still asked here, of the handlers
+ * that serve it (handlers/ml.ts legacyMlHandlers, the same layering
+ * Forge/Ml/__tests__/MlPages.test.tsx renders those pages over): every answer
+ * names the same clusters and model digests, nothing happens after the page
+ * load, and every answer survives protobuf binary.
  */
 
 import { toBinary, type DescMessage, type Message } from "@bufbuild/protobuf";
@@ -31,7 +36,10 @@ import {
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { OrganizationService } from "@/gen/controlplane/services/organization/v1/organization_pb";
 
-import { createShopTransport, SHOP_READ_ONLY_MESSAGE } from "..";
+import { createMockTransport } from "@reliantlabs/forge-web-runtime/mock-transport";
+
+import { createShopTransport, shopScenario, SHOP_READ_ONLY_MESSAGE } from "..";
+import { legacyMlHandlers } from "../handlers/ml";
 import {
   ML_BAD_DEVICE,
   ML_BAD_NODE,
@@ -61,13 +69,18 @@ function timestamps(value: unknown, out: { path: string; ms: number }[] = [], pa
 }
 
 let transport: Transport;
+/** The pack's ML reads: the ML fixture world. */
+let world: Client<typeof MlEarlyAccessService>;
+/** The early-access pages' story (model/ml.ts), over the same pack. */
 let ml: Client<typeof MlEarlyAccessService>;
 let org: Client<typeof OrganizationService>;
 
 beforeAll(() => {
   resetDemoNowForTests(NOW);
   transport = createShopTransport();
-  ml = createClient(MlEarlyAccessService, transport);
+  world = createClient(MlEarlyAccessService, transport);
+  const scenario = shopScenario();
+  ml = createClient(MlEarlyAccessService, createMockTransport({ scenario: { ...scenario, handlers: { ...scenario.handlers, ...legacyMlHandlers() } }, readOnly: true }));
   org = createClient(OrganizationService, transport);
 });
 
@@ -246,19 +259,22 @@ describe("the demo's ML story", () => {
 
   it("answers another org's or another app's read empty", async () => {
     const foreign = { orgId: "org-someone-else" };
-    expect((await ml.getMlMachines(foreign)).pools).toEqual([]);
-    expect((await ml.listMlFindings(foreign)).findings).toEqual([]);
+    expect((await world.getMlFleet(foreign)).pools).toEqual([]);
+    expect((await world.listMlFindings(foreign)).findings).toEqual([]);
+    expect((await world.listMlRuns(foreign)).runs).toEqual([]);
     expect((await org.getMyOrgEntitlements(foreign)).features).toEqual([]);
-    expect((await ml.listMlRuns({ ...req, project: "not-shop" })).runs).toEqual([]);
-    expect((await ml.listMlModels({ ...req, project: "not-shop" })).models).toEqual([]);
-    expect((await ml.listMlRuns({ ...req, project: "shop" })).runs).toHaveLength(3);
+    expect((await world.listMlRuns({ ...req, project: "not-shop" })).runs).toEqual([]);
+    expect((await world.listMlModels({ ...req, project: "not-shop" })).models).toEqual([]);
+    expect((await world.listMlRuns({ ...req, project: "shop" })).runs.length).toBeGreaterThan(0);
   });
 
   it("tells the same story for the forge tour's sample, every id prefixed", async () => {
     const sample = createClient(MlEarlyAccessService, createShopTransport({ app: "sample_shop", org: null, idPrefix: "sample_" }));
     const { runs } = await sample.listMlRuns({ orgId: "org-anyones", project: "sample_shop" });
-    expect(runs.every((r) => r.project === "sample_shop" && r.id.startsWith("sample_") && r.clusterId.startsWith("sample_"))).toBe(true);
-    const machines = await sample.getMlMachines({ orgId: "org-anyones", clusterId: `sample_${ML_TRAIN_CLUSTER}` });
-    expect(machines.clusters.map((c) => c.clusterId)).toEqual([`sample_${ML_TRAIN_CLUSTER}`]);
+    expect(runs.length).toBe((await world.listMlRuns({ ...req, project: "shop" })).runs.length);
+    expect(runs.every((r) => r.project === "sample_shop" && r.id.startsWith("sample_"))).toBe(true);
+    const { pools } = await sample.getMlFleet({ orgId: "org-anyones" });
+    expect(pools.length).toBeGreaterThan(0);
+    expect(pools.every((p) => p.clusterId.startsWith("sample_"))).toBe(true);
   });
 });
