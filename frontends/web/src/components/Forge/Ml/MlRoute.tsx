@@ -93,8 +93,10 @@ export function MlGatedView({ view, app, onApp }: MlGatedViewProps) {
     if (!refusal) return;
     // Another org: the latch was never about it (its reads were dropped with the switch).
     if (refusal.orgId !== orgId) setRefusal(null);
-    else if (ml && refusalSettled(refusal, ml)) recover(refusal.orgId);
-  }, [refusal, orgId, ml, recover]);
+    // A failed refresh leaves the previous grant cached. Release the latch
+    // while the error frame offers Retry, so a successful retry can reopen ML.
+    else if (entitlement.error || (ml && refusalSettled(refusal, ml))) recover(refusal.orgId);
+  }, [refusal, orgId, ml, entitlement.error, recover]);
   const refused = refusal !== null && refusal.orgId === orgId;
   const onAlreadyEnabled = useCallback(() => {
     if (orgId) recover(orgId);

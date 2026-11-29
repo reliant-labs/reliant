@@ -75,6 +75,8 @@ export function useRequestMlAccess(orgId: string | null) {
   const api = useMlApi();
   const qc = useQueryClient();
   return useMutation({
+    // Changing org resets the observer, including pending/error/result state.
+    mutationKey: [...mlKeys.all(orgId ?? ""), "request-access"],
     mutationFn: (note?: string) => api.requestOrgEntitlement(orgId!, ML_FEATURE, note),
     onSuccess: (result) => {
       if (!orgId) return;
