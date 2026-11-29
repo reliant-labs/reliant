@@ -14,7 +14,7 @@ import {
   hasGenAI,
   STEP_KEYS,
   type Step,
-} from "../genaiSteps";
+} from "../genaiTrace";
 
 const T0 = Date.parse("2026-11-27T10:00:00Z");
 

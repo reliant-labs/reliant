@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Reliant Labs
 
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Span } from "@/services/controlPlane/observability/types";
+import { renderWithQuery } from "@/test/renderWithQuery";
 import { TraceDetail } from "./TraceDetail";
 
 vi.mock("@/hooks/observability-queries", () => ({
@@ -63,7 +64,7 @@ function SelectedTrace() {
 
 describe("AI trace detail content safety", () => {
   it("hides raw span content throughout the detail view after selecting an AI step", () => {
-    const { container } = render(<SelectedTrace />);
+    const { container } = renderWithQuery(<SelectedTrace />);
     fireEvent.click(screen.getByTestId("genai-step"));
     expect(screen.getByTestId("span-details")).toBeTruthy();
     expect(container.innerHTML).not.toContain("PRIVATE_");
