@@ -16,5 +16,5 @@ func (s *Service) CreateItem(
 	ctx context.Context,
 	req *connect.Request[pb.CreateItemRequest],
 ) (*connect.Response[pb.CreateItemResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("CreateItem"))
+	return nil, svcerr.Unimplemented("CreateItem is not implemented yet")
 }

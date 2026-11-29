@@ -16,5 +16,5 @@ func (s *Service) UpdateChannel(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateChannelRequest],
 ) (*connect.Response[pb.UpdateChannelResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("UpdateChannel"))
+	return nil, svcerr.Unimplemented("UpdateChannel is not implemented yet")
 }

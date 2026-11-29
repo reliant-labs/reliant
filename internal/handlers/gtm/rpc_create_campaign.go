@@ -16,5 +16,5 @@ func (s *Service) CreateCampaign(
 	ctx context.Context,
 	req *connect.Request[pb.CreateCampaignRequest],
 ) (*connect.Response[pb.CreateCampaignResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("CreateCampaign"))
+	return nil, svcerr.Unimplemented("CreateCampaign is not implemented yet")
 }

@@ -16,5 +16,5 @@ func (s *Service) GetPositioning(
 	ctx context.Context,
 	req *connect.Request[pb.GetPositioningRequest],
 ) (*connect.Response[pb.GetPositioningResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetPositioning"))
+	return nil, svcerr.Unimplemented("GetPositioning is not implemented yet")
 }

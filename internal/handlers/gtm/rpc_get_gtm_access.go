@@ -16,5 +16,5 @@ func (s *Service) GetGtmAccess(
 	ctx context.Context,
 	req *connect.Request[pb.GetGtmAccessRequest],
 ) (*connect.Response[pb.GetGtmAccessResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetGtmAccess"))
+	return nil, svcerr.Unimplemented("GetGtmAccess is not implemented yet")
 }

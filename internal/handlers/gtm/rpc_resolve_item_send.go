@@ -16,5 +16,5 @@ func (s *Service) ResolveItemSend(
 	ctx context.Context,
 	req *connect.Request[pb.ResolveItemSendRequest],
 ) (*connect.Response[pb.ResolveItemSendResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ResolveItemSend"))
+	return nil, svcerr.Unimplemented("ResolveItemSend is not implemented yet")
 }

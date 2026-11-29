@@ -63,13 +63,13 @@ export const ORG_ROLES: readonly OrgRole[] = ["member", "admin", "owner"];
  * and ActivityService's generated keys (each request names its org). An org
  * switch drops them (ActiveOrgBinding) by these prefixes, not the service
  * root: the person's own org list lives under OrganizationService's root
- * too, and survives a switch.
+ * too, and survives a switch. An rpc's `.all` prefixes its Infinite read as
+ * well, so `listMembershipActivity.all` covers the paged audit log.
  */
 export const ORG_MEMBER_READS: readonly QueryKey[] = [
   organizationServiceKeys.listMembers.all,
   organizationServiceKeys.listInvitations.all,
   activityServiceKeys.listMembershipActivity.all,
-  activityServiceKeys.listMembershipActivityInfinite.all,
 ];
 
 export interface OrgMember {

@@ -16,5 +16,5 @@ func (s *Service) GetAsset(
 	ctx context.Context,
 	req *connect.Request[pb.GetAssetRequest],
 ) (*connect.Response[pb.GetAssetResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetAsset"))
+	return nil, svcerr.Unimplemented("GetAsset is not implemented yet")
 }

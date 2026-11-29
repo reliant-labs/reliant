@@ -16,5 +16,5 @@ func (s *Service) ListAssets(
 	ctx context.Context,
 	req *connect.Request[pb.ListAssetsRequest],
 ) (*connect.Response[pb.ListAssetsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListAssets"))
+	return nil, svcerr.Unimplemented("ListAssets is not implemented yet")
 }

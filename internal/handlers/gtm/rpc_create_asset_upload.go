@@ -16,5 +16,5 @@ func (s *Service) CreateAssetUpload(
 	ctx context.Context,
 	req *connect.Request[pb.CreateAssetUploadRequest],
 ) (*connect.Response[pb.CreateAssetUploadResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("CreateAssetUpload"))
+	return nil, svcerr.Unimplemented("CreateAssetUpload is not implemented yet")
 }

@@ -16,5 +16,5 @@ func (s *Service) DeleteAsset(
 	ctx context.Context,
 	req *connect.Request[pb.DeleteAssetRequest],
 ) (*connect.Response[pb.DeleteAssetResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("DeleteAsset"))
+	return nil, svcerr.Unimplemented("DeleteAsset is not implemented yet")
 }

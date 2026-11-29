@@ -16,5 +16,5 @@ func (s *Service) CreateChannel(
 	ctx context.Context,
 	req *connect.Request[pb.CreateChannelRequest],
 ) (*connect.Response[pb.CreateChannelResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("CreateChannel"))
+	return nil, svcerr.Unimplemented("CreateChannel is not implemented yet")
 }

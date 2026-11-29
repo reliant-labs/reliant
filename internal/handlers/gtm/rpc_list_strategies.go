@@ -16,5 +16,5 @@ func (s *Service) ListStrategies(
 	ctx context.Context,
 	req *connect.Request[pb.ListStrategiesRequest],
 ) (*connect.Response[pb.ListStrategiesResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListStrategies"))
+	return nil, svcerr.Unimplemented("ListStrategies is not implemented yet")
 }

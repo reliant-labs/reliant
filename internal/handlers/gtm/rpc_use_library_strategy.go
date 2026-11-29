@@ -16,5 +16,5 @@ func (s *Service) UseLibraryStrategy(
 	ctx context.Context,
 	req *connect.Request[pb.UseLibraryStrategyRequest],
 ) (*connect.Response[pb.UseLibraryStrategyResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("UseLibraryStrategy"))
+	return nil, svcerr.Unimplemented("UseLibraryStrategy is not implemented yet")
 }

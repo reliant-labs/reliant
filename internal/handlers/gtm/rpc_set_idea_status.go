@@ -16,5 +16,5 @@ func (s *Service) SetIdeaStatus(
 	ctx context.Context,
 	req *connect.Request[pb.SetIdeaStatusRequest],
 ) (*connect.Response[pb.SetIdeaStatusResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("SetIdeaStatus"))
+	return nil, svcerr.Unimplemented("SetIdeaStatus is not implemented yet")
 }

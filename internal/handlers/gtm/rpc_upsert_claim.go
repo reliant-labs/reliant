@@ -16,5 +16,5 @@ func (s *Service) UpsertClaim(
 	ctx context.Context,
 	req *connect.Request[pb.UpsertClaimRequest],
 ) (*connect.Response[pb.UpsertClaimResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("UpsertClaim"))
+	return nil, svcerr.Unimplemented("UpsertClaim is not implemented yet")
 }

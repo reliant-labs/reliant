@@ -16,5 +16,5 @@ func (s *Service) CreateStrategy(
 	ctx context.Context,
 	req *connect.Request[pb.CreateStrategyRequest],
 ) (*connect.Response[pb.CreateStrategyResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("CreateStrategy"))
+	return nil, svcerr.Unimplemented("CreateStrategy is not implemented yet")
 }

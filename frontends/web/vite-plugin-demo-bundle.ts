@@ -176,6 +176,79 @@ export function demoSubstitutes(): Plugin {
   };
 }
 
+/**
+ * MONACO'S LANGUAGE WORKERS. The demo's one editor is the dashboards'
+ * statement editor (Forge/Observability/Dashboards/QueryEditor.tsx: `sql` and
+ * `pgsql`), Monarch languages whose models run on Monaco's editor worker. The
+ * CSS, HTML, JSON and TypeScript language features stay in the bundle
+ * (lib/monacoTheme.ts configures TypeScript's defaults for every editor), but
+ * each starts its worker only for a model of its own language, which no demo
+ * page creates. So the demo leaves their workers out, about 2 MiB of gzip and
+ * most of the demo's total. Vite emits a worker for two spellings, and both
+ * become a constructor that throws, saying why:
+ *
+ *   - lib/monacoBundle.ts's `…/<name>.worker?worker` imports (its
+ *     MonacoEnvironment.getWorker): each resolves to a stub module;
+ *   - each feature's own factory in its workerManager,
+ *     `new Worker(new URL("<name>.worker.js", import.meta.url))`.
+ *
+ * Monaco's editor worker is untouched. A workerManager that no longer has
+ * that factory (a Monaco upgrade) fails the build, rather than quietly
+ * shipping the workers again.
+ */
+export const MONACO_LANGUAGE_WORKER_MANAGER = /\/monaco-editor\/esm\/vs\/languages\/features\/(css|html|json|typescript)\/workerManager\.js$/;
+
+/** lib/monacoBundle.ts's import of a language feature's worker: `monaco-editor/languages/features/<feature>/<name>.worker?worker`. */
+export const MONACO_LANGUAGE_WORKER_IMPORT = /^monaco-editor\/languages\/features\/(css|html|json|typescript)\/([\w-]+)\.worker\?worker$/;
+
+const MONACO_WORKER_FACTORY = /new Worker\(\s*new URL\(\s*(["'])([\w.-]+\.worker\.js)\1\s*,\s*import\.meta\.url\s*\)\s*(?:,\s*\{[^{}]*\}\s*)?\)/g;
+
+const NO_WORKER = "\0reliant-demo-no-monaco-worker:";
+
+const noWorkerWhy = (feature: string, worker: string) =>
+  `The forge demo ships no Monaco ${feature} language worker (${worker}): its only editor is the dashboards' SQL editor (vite-plugin-demo-bundle.ts).`;
+
+/** `code` (a Monaco language feature's workerManager) with its worker factory throwing; null when it has none. */
+export function withoutLanguageWorker(code: string, feature: string): string | null {
+  let found = 0;
+  const out = code.replace(MONACO_WORKER_FACTORY, (_match, _quote, worker: string) => {
+    found++;
+    return `(() => { throw new Error(${JSON.stringify(noWorkerWhy(feature, worker))}); })()`;
+  });
+  return found > 0 ? out : null;
+}
+
+/** The module a `?worker` import of a language worker resolves to in the demo: a Worker class that throws. */
+export function noWorkerModule(feature: string, worker: string): string {
+  return `export default class NoMonacoLanguageWorker { constructor() { throw new Error(${JSON.stringify(noWorkerWhy(feature, `${worker}.worker`))}); } }\n`;
+}
+
+export function demoMonacoLanguageWorkers(): Plugin {
+  return {
+    name: "reliant:demo-monaco-language-workers",
+    apply: "build",
+    enforce: "pre",
+    resolveId(source) {
+      const m = MONACO_LANGUAGE_WORKER_IMPORT.exec(source);
+      return m ? `${NO_WORKER}${m[1]}/${m[2]}` : null;
+    },
+    load(id) {
+      if (!id.startsWith(NO_WORKER)) return null;
+      const [feature, worker] = id.slice(NO_WORKER.length).split("/");
+      return noWorkerModule(feature, worker);
+    },
+    transform(code, id) {
+      const feature = MONACO_LANGUAGE_WORKER_MANAGER.exec(id.split("?")[0].split(path.sep).join("/"))?.[1];
+      if (!feature) return null;
+      const out = withoutLanguageWorker(code, feature);
+      if (out === null) {
+        this.error(`${id} has no \`new Worker(new URL("….worker.js", import.meta.url))\` to leave out of the forge demo (vite-plugin-demo-bundle.ts MONACO'S LANGUAGE WORKERS): Monaco changed shape; update the pattern.`);
+      }
+      return { code: out, map: null };
+    },
+  };
+}
+
 export interface DemoBundleReport {
   chunks: { fileName: string; bytes: number; modules: string[] }[];
   assets: { fileName: string; bytes: number }[];

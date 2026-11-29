@@ -16,5 +16,5 @@ func (s *Service) ConfirmAssetUpload(
 	ctx context.Context,
 	req *connect.Request[pb.ConfirmAssetUploadRequest],
 ) (*connect.Response[pb.ConfirmAssetUploadResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ConfirmAssetUpload"))
+	return nil, svcerr.Unimplemented("ConfirmAssetUpload is not implemented yet")
 }

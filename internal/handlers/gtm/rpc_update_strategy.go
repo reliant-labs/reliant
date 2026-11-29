@@ -16,5 +16,5 @@ func (s *Service) UpdateStrategy(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateStrategyRequest],
 ) (*connect.Response[pb.UpdateStrategyResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("UpdateStrategy"))
+	return nil, svcerr.Unimplemented("UpdateStrategy is not implemented yet")
 }

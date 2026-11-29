@@ -16,5 +16,5 @@ func (s *Service) CheckClaims(
 	ctx context.Context,
 	req *connect.Request[pb.CheckClaimsRequest],
 ) (*connect.Response[pb.CheckClaimsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("CheckClaims"))
+	return nil, svcerr.Unimplemented("CheckClaims is not implemented yet")
 }

@@ -16,5 +16,5 @@ func (s *Service) UpdateIdea(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateIdeaRequest],
 ) (*connect.Response[pb.UpdateIdeaResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("UpdateIdea"))
+	return nil, svcerr.Unimplemented("UpdateIdea is not implemented yet")
 }

@@ -16,5 +16,5 @@ func (s *Service) ListClaims(
 	ctx context.Context,
 	req *connect.Request[pb.ListClaimsRequest],
 ) (*connect.Response[pb.ListClaimsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListClaims"))
+	return nil, svcerr.Unimplemented("ListClaims is not implemented yet")
 }

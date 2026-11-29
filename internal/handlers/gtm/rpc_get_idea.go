@@ -16,5 +16,5 @@ func (s *Service) GetIdea(
 	ctx context.Context,
 	req *connect.Request[pb.GetIdeaRequest],
 ) (*connect.Response[pb.GetIdeaResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetIdea"))
+	return nil, svcerr.Unimplemented("GetIdea is not implemented yet")
 }

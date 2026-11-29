@@ -16,5 +16,5 @@ func (s *Service) UpdatePositioning(
 	ctx context.Context,
 	req *connect.Request[pb.UpdatePositioningRequest],
 ) (*connect.Response[pb.UpdatePositioningResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("UpdatePositioning"))
+	return nil, svcerr.Unimplemented("UpdatePositioning is not implemented yet")
 }

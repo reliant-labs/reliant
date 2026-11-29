@@ -11,7 +11,7 @@ import { speedscopeStatic } from "./vite-plugin-speedscope";
 import { preloadGeistLatin } from "./vite-plugin-preload-fonts";
 import { securityTxt } from "./vite-plugin-security-txt";
 import { otelProxy } from "./vite-plugin-otel-proxy";
-import { demoBundleGuard, demoSubstitutes } from "./vite-plugin-demo-bundle";
+import { demoBundleGuard, demoMonacoLanguageWorkers, demoSubstitutes } from "./vite-plugin-demo-bundle";
 import { fixtureEntryGuard } from "./vite-plugin-fixture-entry-guard";
 import { timeoutLoadFactor } from "./vitest-load";
 
@@ -571,7 +571,7 @@ function demoConfig(app: ViteUserConfig): ViteUserConfig {
   const groups = output.codeSplitting.groups.filter((group) => group.name !== "vendor-monaco");
   return {
     ...app,
-    plugins: [demoSubstitutes(), ...(app.plugins ?? []), demoDocument(), demoBundleGuard()],
+    plugins: [demoSubstitutes(), demoMonacoLanguageWorkers(), ...(app.plugins ?? []), demoDocument(), demoBundleGuard()],
     define: { ...app.define, __WEB_TARGET__: JSON.stringify("demo") },
     build: {
       ...app.build,

@@ -1,8 +1,8 @@
 // yours: scaffolded once, never touched again — forge will not overwrite this file.
 // ONE RPC PER FILE, no package-level identifiers, so two RPCs' owners never collide; CRUD RPCs are
 // tested in handlers_crud_test.go.
-// TestCreateCampaign_Generated: rows for `tdd.RunRPCCases`. The scaffold row is SELF-DESTRUCTING: it matches only
-// forge's stub sentinel (not a bare CodeUnimplemented), so it fails once you implement CreateCampaign —
+// TestCreateCampaign_Generated: rows for `tdd.RunRPCCases`. The scaffold row asserts CreateCampaign still
+// answers CodeUnimplemented (svcerr.Unimplemented, which forge's audit lists as a stub), so it fails once you implement CreateCampaign —
 // replace it then with Check / WantErr rows. Depth: `forge skill load testing/patterns`.
 package gtm_test
 
@@ -35,7 +35,7 @@ func TestCreateCampaign_Generated(t *testing.T) {
 			Req:  connect.NewRequest(&pb.CreateCampaignRequest{}),
 			Ctx:  gtm.AuthedContext(t), // authenticated test claims (UserID "test-user", role "admin")
 			// replace with Check: func(t *testing.T, resp *connect.Response[pb.CreateCampaignResponse]) {...}, or WantErr: connect.CodeInvalidArgument
-			WantScaffoldStub: true,
+			WantErr: connect.CodeUnimplemented,
 		},
 	}, svc.CreateCampaign)
 }

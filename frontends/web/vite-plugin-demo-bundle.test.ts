@@ -4,7 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { reliantOnlyRule, twinOf } from "./vite-plugin-demo-bundle";
+import {
+  MONACO_LANGUAGE_WORKER_IMPORT,
+  MONACO_LANGUAGE_WORKER_MANAGER,
+  noWorkerModule,
+  reliantOnlyRule,
+  twinOf,
+  withoutLanguageWorker,
+} from "./vite-plugin-demo-bundle";
 
 const root = __dirname;
 const at = (rel: string) => path.join(root, rel);
@@ -109,4 +116,32 @@ describe("demo twins", () => {
     const missing = Object.keys(twinExports).filter((name) => !(name in realExports) && name !== "SAMPLE_DATA_UNAVAILABLE");
     expect(missing, `${twin} exports names ${realFile} does not`).toEqual([]);
   }, 30_000);
+});
+
+describe("Monaco's language workers in the demo", () => {
+  const monaco = path.dirname(fs.realpathSync(at("node_modules/monaco-editor/package.json")));
+  const features = ["css", "html", "json", "typescript"];
+
+  it("drops every language feature's own worker factory, and only that", () => {
+    for (const feature of features) {
+      const file = path.join(monaco, "esm/vs/languages/features", feature, "workerManager.js");
+      expect(MONACO_LANGUAGE_WORKER_MANAGER.exec(file.split(path.sep).join("/"))?.[1]).toBe(feature);
+      const code = fs.readFileSync(file, "utf8");
+      const out = withoutLanguageWorker(code, feature);
+      expect(out, `${feature}: no worker factory found; Monaco changed shape`).not.toBeNull();
+      expect(out).not.toMatch(/new Worker\(/);
+      expect(out).not.toMatch(/new URL\(/);
+      expect(out).toContain(`The forge demo ships no Monaco ${feature} language worker`);
+      expect(out!.length - code.length).toBeLessThan(400);
+    }
+    expect(MONACO_LANGUAGE_WORKER_MANAGER.test(path.join(monaco, "esm/vs/editor/editor.worker.js").split(path.sep).join("/"))).toBe(false);
+    expect(withoutLanguageWorker("export const x = 1;", "json")).toBeNull();
+  });
+
+  it("stubs lib/monacoBundle.ts's language-worker imports, never the editor worker", () => {
+    const imports = [...fs.readFileSync(at("src/lib/monacoBundle.ts"), "utf8").matchAll(/from "([^"]+\?worker)"/g)].map((m) => m[1]);
+    expect(imports.filter((s) => MONACO_LANGUAGE_WORKER_IMPORT.test(s)).map((s) => MONACO_LANGUAGE_WORKER_IMPORT.exec(s)![1]).sort()).toEqual(features);
+    expect(imports.filter((s) => !MONACO_LANGUAGE_WORKER_IMPORT.test(s))).toEqual(["monaco-editor/editor/editor.worker?worker"]);
+    expect(noWorkerModule("typescript", "ts")).toMatch(/^export default class \w+ \{ constructor\(\) \{ throw new Error\(/);
+  });
 });

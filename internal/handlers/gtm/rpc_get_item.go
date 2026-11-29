@@ -16,5 +16,5 @@ func (s *Service) GetItem(
 	ctx context.Context,
 	req *connect.Request[pb.GetItemRequest],
 ) (*connect.Response[pb.GetItemResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetItem"))
+	return nil, svcerr.Unimplemented("GetItem is not implemented yet")
 }

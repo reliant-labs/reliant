@@ -4,11 +4,14 @@
  * The Inference and Queues pages mounted on the shop fixture pack through the
  * real gate (MlGatedView) and client: the list, a service's tabs, a request
  * trace, and the queues page with its pending reasons. The router's search
- * and navigate are stubbed (the URL is the page's state).
+ * and navigate are stubbed (the URL is the page's state). The wall clock is
+ * pinned to the pack's instant: a page reads its window ("the last 24
+ * hours") from the wall clock, so a pack pinned alone would leave the world's
+ * telemetry outside the window once the real date moves past NOW.
  */
 
 import "@/components/Forge/Ml/__tests__/jsdomShims";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/lib/query-client";
@@ -42,11 +45,22 @@ function show(view: "inference" | "queues", sub: string[] = [], q: Record<string
   );
 }
 
-beforeEach(() => resetDemoNowForTests());
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  resetDemoNowForTests();
+});
 afterEach(() => {
   cleanup();
   resetDemoNowForTests();
+  vi.useRealTimers();
 });
+
+/** A request trace opens on the GenAI lens's AI steps (it has gen_ai spans); its waterfall is the other lens. */
+async function waterfall() {
+  fireEvent.click(await screen.findByTestId("trace-lens-waterfall"));
+  return screen.findByTestId("waterfall");
+}
 
 describe("the Inference pages", () => {
   it("lists the services with links to each", async () => {
@@ -80,12 +94,12 @@ describe("the Inference pages", () => {
     cleanup();
     show("inference", [SERVICES.prod.id], { tab: "traces", sel: TRACES.slowRequest });
     expect(await screen.findByTestId("trace-detail")).toBeInTheDocument();
-    expect(await screen.findByTestId("waterfall")).toHaveTextContent("epp.schedule");
+    expect(await waterfall()).toHaveTextContent("epp.schedule");
   });
 
   it("draws a request trace on its own page", async () => {
     show("inference", ["traces", TRACES.slowRequest]);
-    expect(await screen.findByTestId("waterfall")).toHaveTextContent("llm_request");
+    expect(await waterfall()).toHaveTextContent("llm_request");
   });
 });
 

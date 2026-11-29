@@ -16,5 +16,5 @@ func (s *Service) ListChannels(
 	ctx context.Context,
 	req *connect.Request[pb.ListChannelsRequest],
 ) (*connect.Response[pb.ListChannelsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListChannels"))
+	return nil, svcerr.Unimplemented("ListChannels is not implemented yet")
 }
