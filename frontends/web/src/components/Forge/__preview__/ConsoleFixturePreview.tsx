@@ -14,6 +14,10 @@
  * (ForgePanePreview, ReleasesPreview, WorkloadsPreview) map their query
  * strings to a console path, and their pickers (case, scheme, dark) to
  * PreviewControls.
+ *
+ * The static site's page (Services/SiteDetail.tsx) is the `service` route at
+ * the pack's site: /forge/p/shop/services/shop-web (prod: two live custom
+ * domains and one issuing its certificate; staging: one verifying).
  */
 
 import { useEffect, useMemo, type ReactNode } from "react";
@@ -36,7 +40,7 @@ import { ServicePage, ServicesPage } from "../Services/ServicesPages";
 import { ProjectUsagePage } from "../Usage/ProjectUsagePage";
 import { AnalyticsPage } from "../Analytics/AnalyticsPage";
 import { EventsMetricsPage } from "../Analytics/EventsMetricsPage";
-import { SpeedInsightsPage } from "../Analytics/SpeedInsightsPage";
+import { SiteInsightsPage } from "../Analytics/SiteInsightsPage";
 import { ObservabilityViewPage } from "../Console/ConsolePages";
 import { SecretsPage } from "../Console/SecretsPage";
 import { DataPage } from "../Data/DataPage";
@@ -56,6 +60,7 @@ import { TestsRunPage } from "../Tests/TestsRunPage";
 import { TestsRunsPage } from "../Tests/TestsRunsPage";
 import { OverviewPage, WorkloadPage } from "../Workloads/WorkloadPages";
 import { ForgeLandingRoute, LegacyCommandRoute, LegacyDomainsRoute, LegacyEnvRoute, OrgObservabilityRoute } from "../Console/ForgeEntryRoutes";
+import { MlRoute } from "../Ml/MlRoute";
 import { OrgConsoleLayout } from "../Org";
 import { ForgeDomainsPage } from "../Domains/ForgeDomainsPage";
 import { ForgeEnvPage } from "../EnvPage/ForgeEnvPage";
@@ -118,11 +123,12 @@ function buildRouter(path: string) {
     usage: ProjectUsagePage,
     events: EventsMetricsPage,
     analytics: AnalyticsPage,
-    speedInsights: SpeedInsightsPage,
+    siteInsights: SiteInsightsPage,
     experiments: ExperimentsPage,
     experiment: ExperimentPage,
     orgLayout: OrgConsoleLayout,
     orgObservability: OrgObservabilityRoute,
+    orgMl: MlRoute,
     landing: ForgeLandingRoute,
     legacyEnv: LegacyEnvRoute,
     legacyDomains: LegacyDomainsRoute,
@@ -175,6 +181,16 @@ const SCHEMES = ["professional-blue", "refined-neutral", "modern-teal", "slate",
  * colour scheme and dark mode, each a key of the harness's own URL
  * (`case`, `scheme`, `dark`), so a screenshot of any state is a link.
  */
+/**
+ * Whether the harness's pickers show: in local dev unless `?devtools=0`, and
+ * anywhere else only with `?devtools=1`, so a shared link opens on the page
+ * alone (and a screenshot can drop them).
+ */
+export function previewControlsShown(search: string, dev: boolean): boolean {
+  const flag = new URLSearchParams(search).get("devtools");
+  return flag === null ? dev : flag !== "0";
+}
+
 export function PreviewControls({
   base,
   cases,
@@ -199,6 +215,7 @@ export function PreviewControls({
     document.documentElement.setAttribute("data-color-scheme", scheme);
   }, [dark, scheme]);
   const go = (next: Record<string, unknown>) => void navigate({ to: base, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
+  if (!previewControlsShown(typeof window === "undefined" ? "" : window.location.search, import.meta.env.DEV)) return null;
   return (
     <div className="fixed bottom-3 right-3 z-50 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border bg-surface/95 px-3 py-2 shadow" data-testid="preview-controls">
       {children}

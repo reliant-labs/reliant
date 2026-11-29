@@ -9,6 +9,9 @@
  *     _forgeOrg                             OrgConsoleLayout: the org's nav (no app chosen)
  *       /forge/observability                org-wide Observability (?project= → that app's)
  *       /forge/observability/$view          errors · sessions · logs · traces · metrics · profiles · dashboards · alerts
+ *       /forge/ml                           → /forge/ml/machines
+ *       /forge/ml/$view                     the ML tab: machines · stack · recommendations · runs · models · inference
+ *                                           (?app= narrows runs, models, inference); gated per org on "ml"
  *     /forge/env/$env, /forge/domains,
  *     /forge/topology, …                    → the retired URLs, redirected
  *     /forge/p/$project                     ConsoleLayout: nav, top bar, scope
@@ -28,7 +31,9 @@
  *       /usage                              what the app's hosting costs this month
  *       /events                             Product analytics › Events & metrics
  *       /analytics, /analytics/$tab          Analytics: the built-in dashboards as tabs (U6c)
- *       /speed-insights                     web vitals per page (U6c)
+ *       /site-insights, /site-insights/$view
+ *                                           Site insights: speed (web vitals per page), seo, accessibility
+ *       /speed-insights                     → /site-insights (its old name), search kept
  *       /experiments, /experiments/$changeId  Forge Changes (remote config, rollouts, A/B tests)
  *       /security/vulnerabilities           Security: the findings of the scope's releases
  *       /security/vulnerabilities/$advisory one advisory across the project
@@ -48,8 +53,8 @@
  *
  * The org form (`form: 'org'`, mounted under `/o/$org` by routes.tsx; control-plane
  * docs/design/unified-shell-and-projects.md §3.1) is the same tree with the
- * two paths the design moves: the console at `/apps/$project` and the org
- * Observability at `/observability[/$view]`. The entries and retired paths
+ * paths the design moves: the console at `/apps/$project`, the org
+ * Observability at `/observability[/$view]` and ML at `/ml[/$view]`. The entries and retired paths
  * keep their `/forge/…` paths there: harmless, and one tree shape for both.
  * The moved paths are typed as today's, so both forms register the same
  * route types (the pages read params without a route id).
@@ -61,7 +66,7 @@ import { usagePath } from './lib/paths'
 import { inOrgOfPath } from './lib/paths/org'
 import { memberOnly } from './lib/routeOrg'
 
-import { isAnalyticsTab, isAuthTab, isObsNavView, OBS_NAV_VIEWS, orgUsagePath } from './components/Forge/Console/paths'
+import { isAnalyticsTab, isAuthTab, isMlView, isObsNavView, isSiteInsightsView, ML_VIEWS, mlViewOf, OBS_NAV_VIEWS, orgUsagePath, SITE_INSIGHTS_SEGMENT, SPEED_INSIGHTS_SEGMENT } from './components/Forge/Console/paths'
 import {
   forgeConsoleActivitySearchSchema,
   forgeConsoleAnalyticsSearchSchema,
@@ -83,12 +88,14 @@ import {
   forgeConsoleTestsRunsSearchSchema,
   forgeConsoleTestsSearchSchema,
   forgeConsoleServicesSearchSchema,
+  forgeConsoleSiteInsightsSearchSchema,
   forgeConsoleStorageSearchSchema,
   forgeConsoleUsersSearchSchema,
   forgeConsoleVulnerabilitiesSearchSchema,
   forgeConsoleWorkloadSearchSchema,
   forgeLegacyEnvSearchSchema,
   forgeLegacySearchSchema,
+  forgeOrgMlSearchSchema,
   forgeOrgObsSearchSchema,
   forgeResolveSearchSchema,
   projectsCarrySearchSchema,
@@ -141,8 +148,10 @@ export interface ForgeConsoleComponents {
   events: RouteComponent
   /** Analytics (U6c): the built-in Product analytics dashboards as tabs, plus Events & metrics. */
   analytics: RouteComponent
-  /** Speed insights (U6c): web vitals per page. */
-  speedInsights: RouteComponent
+  /** Site insights: speed (web vitals per page; it was Speed insights), SEO and accessibility. */
+  siteInsights?: RouteComponent
+  /** @deprecated Use siteInsights. Renders only on the legacy /speed-insights route. */
+  speedInsights?: RouteComponent
   /** Experiments: the project's Forge Changes, and one change. */
   experiments: RouteComponent
   experiment: RouteComponent
@@ -168,6 +177,8 @@ export interface ForgeConsoleComponents {
   orgLayout: RouteComponent
   /** /forge/observability and /forge/observability/$view: org-wide Observability. */
   orgObservability: RouteComponent
+  /** /forge/ml/$view[/$]: the ML tab (overview · training · evals · models · inference · fleet · queues · recommendations · setup) and its drill-downs, early access by request. */
+  orgMl: RouteComponent
   /** /forge: to the Apps list, or the entry that resolves a project and redirects (ForgeEntryRoutes.tsx). */
   landing: RouteComponent
   legacyEnv: RouteComponent
@@ -222,6 +233,46 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
     component: components.orgObservability,
+  })
+
+  // The ML tab (components/Forge/Ml): one route for its pages and one for
+  // their drill-downs (`/forge/ml/runs/<run>/phases/<phase>`), each gated on
+  // the org's "ml" entitlement by the page itself. The bare segment, and a
+  // view that is not one (a hand-edited URL), land on its first page; a
+  // retired view segment (`machines`, `stack`) lands on the view it became.
+  const mlViewRedirect = (pathname: string, searchStr: string, view: string | undefined, depth: number) => {
+    const target = mlViewOf(view) ?? ML_VIEWS[0]
+    const parts = pathname.replace(/\/$/, '').split('/')
+    parts.splice(parts.length - depth, 1, target)
+    return redirect({ href: `${parts.join('/')}${searchStr}`, replace: true })
+  }
+  const orgMlIndexRoute = createRoute({
+    getParentRoute: () => orgLayoutRoute,
+    path: (inOrg ? '/ml' : '/forge/ml') as '/forge/ml',
+    beforeLoad: memberOnly(({ location }) => {
+      throw redirect({ href: `${location.pathname.replace(/\/?$/, `/${ML_VIEWS[0]}`)}${location.searchStr}`, replace: true })
+    }),
+  })
+  const orgMlRoute = createRoute({
+    getParentRoute: () => orgLayoutRoute,
+    path: (inOrg ? '/ml/$view' : '/forge/ml/$view') as '/forge/ml/$view',
+    validateSearch: forgeOrgMlSearchSchema,
+    beforeLoad: memberOnly(({ params, location }) => {
+      if (isMlView(params.view)) return
+      throw mlViewRedirect(location.pathname, location.searchStr, params.view, 1)
+    }),
+    component: components.orgMl,
+  })
+  const orgMlDrillRoute = createRoute({
+    getParentRoute: () => orgLayoutRoute,
+    path: (inOrg ? '/ml/$view/$' : '/forge/ml/$view/$') as '/forge/ml/$view/$',
+    validateSearch: forgeOrgMlSearchSchema,
+    beforeLoad: memberOnly(({ params, location }) => {
+      if (isMlView(params.view)) return
+      const depth = 1 + (params._splat ?? '').split('/').filter(Boolean).length
+      throw mlViewRedirect(location.pathname, location.searchStr, params.view, depth)
+    }),
+    component: components.orgMl,
   })
 
   // ── Entries that resolve a project and redirect ──
@@ -446,10 +497,33 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     }),
     component: components.analytics,
   })
+  const siteInsightsRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: SITE_INSIGHTS_SEGMENT,
+    validateSearch: forgeConsoleSiteInsightsSearchSchema,
+    component: components.siteInsights,
+  })
+  // A view that is not one (a hand-edited URL) lands on the first, Speed.
+  const siteInsightsViewRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: `${SITE_INSIGHTS_SEGMENT}/$view`,
+    validateSearch: forgeConsoleSiteInsightsSearchSchema,
+    beforeLoad: memberOnly(({ params, location }) => {
+      if (isSiteInsightsView(params.view)) return
+      throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
+    }),
+    component: components.siteInsights,
+  })
+  // Legacy callers keep their Speed page on its original route and search
+  // contract. Only hosts supplying Site insights redirect old bookmarks to it.
   const speedInsightsRoute = createRoute({
     getParentRoute: () => consoleRoute,
-    path: 'speed-insights',
-    validateSearch: forgeConsoleServicesSearchSchema,
+    path: SPEED_INSIGHTS_SEGMENT,
+    validateSearch: components.speedInsights ? forgeConsoleServicesSearchSchema : forgeConsoleSiteInsightsSearchSchema,
+    beforeLoad: memberOnly(({ location }) => {
+      if (components.speedInsights || !components.siteInsights) return
+      throw redirect({ href: `${location.pathname.replace(/\/speed-insights\/?$/, `/${SITE_INSIGHTS_SEGMENT}`)}${location.searchStr}`, replace: true })
+    }),
     component: components.speedInsights,
   })
   // Forge Changes: remote config, gradual rollouts and A/B tests
@@ -554,7 +628,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
 
   return layoutRoute.addChildren([
     landingRoute,
-    orgLayoutRoute.addChildren([orgObservabilityRoute, orgObservabilityViewRoute]),
+    orgLayoutRoute.addChildren([orgObservabilityRoute, orgObservabilityViewRoute, orgMlIndexRoute, orgMlRoute, orgMlDrillRoute]),
     legacyEnvRoute,
     legacyDomainsRoute,
     legacyCommandRoute('/forge/topology'),
@@ -588,6 +662,8 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       eventsRoute,
       analyticsRoute,
       analyticsTabRoute,
+      siteInsightsRoute,
+      siteInsightsViewRoute,
       speedInsightsRoute,
       experimentsRoute,
       experimentRoute,

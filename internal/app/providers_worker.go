@@ -46,7 +46,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
-	"github.com/reliant-labs/reliant/internal/integrations/ghcontents"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -401,23 +400,27 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),
 		ChatRows:         store.NewChatExtStore(d.DB.ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(d.DB.ORM()),
 		QuestionResolver: questions.NewFromRepo(d.DB),
 		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
 		Worktrees:        store.NewWorktreeExtStore(d.DB.ORM()),
 		ProjectRows:      store.NewProjectExtStore(d.DB.ORM()), TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
-		Questions:     store.NewQuestionExtStore(d.DB.ORM()),
-		Spawns:        store.NewToolCallExtStore(d.DB.ORM()),
-		Selections:    store.NewChatSelectionExtStore(d.DB.ORM()),
-		Messages:      store.NewMessageExtStore(d.DB.ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(d.DB.ORM()),
-		Senders:       store.NewThreadExtStore(d.DB.ORM()),
-		Backoff:       d.Backoff,
-		Temporal:      d.Temporal.Client,
-		Pause:         d.Pause,
-		Router:        d.Router,
-		LocalModels:   local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
-		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		Questions:         store.NewQuestionExtStore(d.DB.ORM()),
+		Spawns:            store.NewToolCallExtStore(d.DB.ORM()),
+		Selections:        store.NewChatSelectionExtStore(d.DB.ORM()),
+		Messages:          store.NewMessageExtStore(d.DB.ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		MessageReads:      store.NewMessageExtStore(d.DB.ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		Senders:           store.NewThreadExtStore(d.DB.ORM()),
+		Backoff:           d.Backoff,
+		Temporal:          d.Temporal.Client,
+		Pause:             d.Pause,
+		Router:            d.Router,
+		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
+		AgentMessages:     store.NewAgentMessageExtStore(d.DB.ORM()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -457,10 +460,12 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 	return &WorkerRun{svc}, nil
 }
 
-// AgentRunsDeps is the launcher and the run service the run tools use.
+// AgentRunsDeps is the launcher and the run service the run tools use, and
+// the database start_run checks a machine it names against.
 type AgentRunsDeps struct {
 	Launcher *launch.Launcher
 	Runs     *WorkerRun
+	DB       *db.Repo
 }
 
 // NewAgentRuns is what start_run, control_run and send_to_run execute
@@ -469,7 +474,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.WithRepo(d.DB)), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the
@@ -978,27 +983,44 @@ func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config 
 }
 
 // workerServerActionHandlers binds the pipeline's server actions this
-// worker implements: the pr.* actions (internal/pipeline/practions), over
+// worker implements: the pr.* actions (internal/pipeline/practions), with
+// pr.verdict's approve check and reliant/pipeline.request_grant@1 over the
+// capability grants (internal/pipeline/grants), over
 // the worker's database, GitHub through the integration catalog with the
-// run's credentials (writes recorded in the write ledger, as an action
-// node's are), and the Inbox as async questions.
+// run's credentials (metadata only; writes recorded in the write ledger, as
+// an action node's are), a PR's changed files from a daemon of its gate pool
+// (pipelineFiles), and the Inbox as async questions.
 func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.CredentialSource) (map[string]serveraction.Handler, error) {
 	var runner writeledger.Runner = httpaction.NewRunner(netguard.New())
 	if d.WriteLedger != nil {
 		runner = d.WriteLedger.Wrap(runner)
 	}
+	capabilityGrants, err := pipelineGrants(d.DB)
+	if err != nil {
+		return nil, err
+	}
+	files, err := pipelineFiles(d.DB, d.Router)
+	if err != nil {
+		return nil, err
+	}
 	actions, err := practions.New(practions.Deps{
 		Store:  d.DB,
 		GitHub: &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
+		Files:  files,
 		Inbox: practions.QuestionInbox{
 			Writer: questions.NewFromRepo(d.DB), Reader: store.NewQuestionExtStore(d.DB.ORM()), Refetch: d.DB.UpdateWriter(),
 		},
+		Grants: capabilityGrants,
 		Logger: slog.Default(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return actions.Handlers(), nil
+	handlers := actions.Handlers()
+	for name, h := range capabilityGrants.Handlers() {
+		handlers[name] = h
+	}
+	return handlers, nil
 }
 
 // NewTemporalWorker is the Temporal worker on the shared task queue
@@ -1128,14 +1150,10 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo.ORM()), nil))
 	records := prrecords.Deps{Store: store.NewPrRecordExtStore(repo.ORM()), Scope: prrecords.NewScope(d.Integrations.PRRecordRepositories)}
 	if d.Pipeline.GetEnabled() {
+		// A base-branch push only leaves pipeline.yaml pending here: the
+		// worker's PipelineConfigRefresh reads it on a gate pool daemon,
+		// which webhook delivery never waits on.
 		records.Pipeline = repo
-		tokens, err := gitTokens(d.ControlPlane)
-		if err != nil {
-			return nil, err
-		}
-		if tokens != nil {
-			records.Contents = ghcontents.NewInstrumented(ghcontents.Deps{Tokens: tokens})
-		}
 	}
 	if !records.Scope.Empty() || records.Pipeline != nil {
 		relay.WithDeliveryConsumer(webhook.PRRecordConsumer(prrecords.NewInstrumented(records)))

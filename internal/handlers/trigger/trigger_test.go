@@ -45,8 +45,12 @@ type fakeTriggerBackend struct {
 	// returned as the sync's.
 	syncHook  func(ctx context.Context) error
 	deleteErr error
-	fireErr   error
-	nextFire  *time.Time
+	// deleteHook, when set, runs first on every Delete, outside the
+	// backend's lock, as the real Temporal call runs inside the caller's
+	// transaction.
+	deleteHook func(ctx context.Context, id string)
+	fireErr    error
+	nextFire   *time.Time
 	// nextFireHook, when set, answers NextFireAt instead of nextFire.
 	nextFireHook func(ctx context.Context, triggerID string) (*time.Time, error)
 
@@ -76,7 +80,10 @@ func (b *fakeTriggerBackend) Sync(ctx context.Context, triggerID string) error {
 	return nil
 }
 
-func (b *fakeTriggerBackend) Delete(_ context.Context, id string) error {
+func (b *fakeTriggerBackend) Delete(ctx context.Context, id string) error {
+	if b.deleteHook != nil {
+		b.deleteHook(ctx, id)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.deleteErr != nil {

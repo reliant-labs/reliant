@@ -36,7 +36,9 @@
  *   /forge/p/:project/events                  Product analytics › Events & metrics
  *   /forge/p/:project/analytics[/:tab]        Analytics: the built-in Product analytics dashboards as
  *                                             tabs (overview · users · product · acquisition) + events
- *   /forge/p/:project/speed-insights          Speed insights: web vitals per page
+ *   /forge/p/:project/site-insights[/:view]   Site insights: speed (web vitals per page, the default),
+ *                                             seo · accessibility (`site`: one site's service.name)
+ *   /forge/p/:project/speed-insights          → site-insights (its old name; redirected, search kept)
  *   /forge/p/:project/experiments             Experiments: the project's Forge Changes
  *                                             (remote config, rollouts, A/B tests)
  *   /forge/p/:project/experiments/:changeId   one change (`who` opens it on a "Who gets it?" answer)
@@ -137,13 +139,55 @@ export function isObsNavView(value: string | undefined): value is ObsNavView {
   return (OBS_NAV_VIEWS as readonly string[]).includes(value ?? "");
 }
 
-/** The pages of the org console (not inside one app): org-wide Observability. */
-export type OrgPage = { kind: "observability" } | { kind: "obs-view"; view: ObsNavView };
+/**
+ * The ML tab's pages (Forge/Ml; ml-spec 02-views §1), in nav order. All are
+ * org pages: clusters belong to the org, and Training, Models and Inference
+ * narrow to one app with their own `?app=` filter. The first is where ML
+ * opens (`/forge/ml` lands there). "runs" keeps its path segment and reads
+ * "Training": the console's own "Runs" are workflow runs.
+ */
+export const ML_VIEWS = ["overview", "runs", "evals", "models", "inference", "fleet", "queues", "recommendations", "setup"] as const;
+export type MlView = (typeof ML_VIEWS)[number];
+
+export const ML_VIEW_LABELS: Record<MlView, string> = {
+  overview: "Overview",
+  runs: "Training",
+  evals: "Evals",
+  models: "Models",
+  inference: "Inference",
+  fleet: "Fleet",
+  queues: "Queues",
+  recommendations: "Recommendations",
+  setup: "Setup",
+};
+
+/** The ML pages labelled "Early access" in the nav and their header (owner, slice 0). */
+export const ML_EARLY_ACCESS_VIEWS: readonly MlView[] = ["runs", "evals", "models", "inference"];
+
+/** Retired view segments (slice 0's demo) and the view each now is. */
+const ML_VIEW_ALIASES: Readonly<Record<string, MlView>> = { machines: "fleet", stack: "setup", training: "runs" };
+
+export function isMlView(value: string | undefined): value is MlView {
+  return (ML_VIEWS as readonly string[]).includes(value ?? "");
+}
+
+/** The view a path segment names, a retired one included; null for none. */
+export function mlViewOf(value: string | undefined): MlView | null {
+  if (isMlView(value)) return value;
+  return ML_VIEW_ALIASES[value ?? ""] ?? null;
+}
+
+/** The pages of the org console (not inside one app): org-wide Observability, and the ML tab. */
+export type OrgPage =
+  | { kind: "observability" }
+  | { kind: "obs-view"; view: ObsNavView }
+  /** `sub` is the drill-down under the view: `["llama-8b-support-v3", "phases", "sft"]`. */
+  | { kind: "ml"; view: MlView; sub?: readonly string[] };
 
 /**
  * The path of an org page. Its org form (flag `web.org_routes` on) is
- * `/o/<org>/observability[/<view>]` (design §3.1): withOrg rewrites it
- * (lib/paths/org.ts, orgFormOf).
+ * `/o/<org>/observability[/<view>]` and `/o/<org>/ml/<view>[/<sub>…]` (design
+ * §3.1): withOrg rewrites it (lib/paths/org.ts, orgFormOf).
  */
 export function orgPath(page: OrgPage, ctx?: PathContext): string {
   switch (page.kind) {
@@ -151,13 +195,23 @@ export function orgPath(page: OrgPage, ctx?: PathContext): string {
       return withOrg(`${FORGE_ROOT}/observability`, ctx);
     case "obs-view":
       return withOrg(`${FORGE_ROOT}/observability/${page.view}`, ctx);
+    case "ml": {
+      const sub = (page.sub ?? []).filter(Boolean).map((s) => `/${encodeURIComponent(s)}`).join("");
+      return withOrg(`${FORGE_ROOT}/ml/${page.view}${sub}`, ctx);
+    }
   }
 }
 
 /** Which org page `pathname` is, or null for any other path. The inverse of orgPath. */
 export function orgPageOf(pathname: string): OrgPage | null {
   const parts = orgFreePath(pathname).split("/").filter(Boolean);
-  if (parts[0] !== "forge" || parts[1] !== "observability") return null;
+  if (parts[0] !== "forge") return null;
+  if (parts[1] === "ml") {
+    if (parts.length < 3 || !isMlView(parts[2])) return null;
+    const sub = parts.slice(3).map(safeDecode);
+    return sub.length ? { kind: "ml", view: parts[2], sub } : { kind: "ml", view: parts[2] };
+  }
+  if (parts[1] !== "observability") return null;
   if (parts.length === 2) return { kind: "observability" };
   return parts.length === 3 && isObsNavView(parts[2]) ? { kind: "obs-view", view: parts[2] } : null;
 }
@@ -199,7 +253,13 @@ export type ConsolePage =
    * segment; omitted, the first (Product overview).
    */
   | { kind: "analytics"; tab?: AnalyticsTab }
-  /** Speed insights (U6c): web vitals per page, from the browser runtime's RUM spans (Analytics/SpeedInsightsPage.tsx). */
+  /**
+   * Site insights (Analytics/SiteInsightsPage.tsx): Speed (web vitals per
+   * page, from the browser runtime's RUM spans), SEO and Accessibility. The
+   * view is a path segment; omitted, Speed.
+   */
+  | { kind: "site-insights"; view?: SiteInsightsView }
+  /** @deprecated Use site-insights. The legacy page keeps its redirecting URL. */
   | { kind: "speed-insights" }
   /** Auth (U6d): who can sign in, and how (Users/AuthPage.tsx). Omitted tab: users. */
   | { kind: "auth"; tab?: AuthTab }
@@ -262,6 +322,18 @@ export function isAnalyticsTab(value: string | undefined): value is AnalyticsTab
   return (ANALYTICS_TABS as readonly string[]).includes(value ?? "");
 }
 
+/** Site insights' views, in tab order: Speed (the default, the bare segment), then the two audits. */
+export const SITE_INSIGHTS_VIEWS = ["speed", "seo", "accessibility"] as const;
+export type SiteInsightsView = (typeof SITE_INSIGHTS_VIEWS)[number];
+export const SITE_INSIGHTS_VIEW_LABELS: Record<SiteInsightsView, string> = { speed: "Speed", seo: "SEO", accessibility: "Accessibility" };
+/** The path segment of Site insights, and of its old name (redirected to it). */
+export const SITE_INSIGHTS_SEGMENT = "site-insights";
+export const SPEED_INSIGHTS_SEGMENT = "speed-insights";
+
+export function isSiteInsightsView(value: string | undefined): value is SiteInsightsView {
+  return (SITE_INSIGHTS_VIEWS as readonly string[]).includes(value ?? "");
+}
+
 
 /**
  * The Tests section's path segments: `/forge/p/<app>/tests[/<page>]` (forge
@@ -301,7 +373,10 @@ export function isTestsPage(page: ConsolePage): boolean {
  * (the metrics explorer). Both resolve to the obs-view page they are, so
  * consolePageOf reads them back as that page.
  */
-export type ConsoleTarget = ConsolePage | { kind: "dashboards" } | { kind: "metrics" };
+export type ConsoleTarget =
+  | ConsolePage
+  | { kind: "dashboards" }
+  | { kind: "metrics" };
 
 /** The page a target names. */
 export function pageOfTarget(target: ConsoleTarget): ConsolePage {
@@ -372,8 +447,10 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/events`;
     case "analytics":
       return !page.tab || page.tab === ANALYTICS_TABS[0] ? `${base}/analytics` : `${base}/analytics/${page.tab}`;
+    case "site-insights":
+      return !page.view || page.view === SITE_INSIGHTS_VIEWS[0] ? `${base}/${SITE_INSIGHTS_SEGMENT}` : `${base}/${SITE_INSIGHTS_SEGMENT}/${page.view}`;
     case "speed-insights":
-      return `${base}/speed-insights`;
+      return `${base}/${SPEED_INSIGHTS_SEGMENT}`;
     case "extension":
       return `${base}/${encodeURIComponent(page.segment)}`;
     case "experiments":
@@ -417,6 +494,9 @@ export const analyticsPath = (app: string, tab?: AnalyticsTab, ctx?: PathContext
 export const dataPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "data" }, ctx);
 /** Services' charts view (U6e): every workload's charts. */
 export const servicesChartsPath = (app: string, ctx?: PathContext) => withSearch(servicesPath(app, ctx), { view: "charts" });
+/** Site insights: `speed` (the default), `seo` or `accessibility`. */
+export const siteInsightsPath = (app: string, view?: SiteInsightsView, ctx?: PathContext) => consolePath(app, { kind: "site-insights", view }, ctx);
+/** @deprecated Speed insights is Site insights' Speed view: use siteInsightsPath. */
 export const speedInsightsPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "speed-insights" }, ctx);
 export const metricsPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "metrics" }, ctx);
 export const obsViewPath = (app: string, view: ObsNavView, ctx?: PathContext) => consolePath(app, { kind: "obs-view", view }, ctx);
@@ -527,8 +607,14 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
       case "activity":
       case "usage":
       case "events":
-      case "speed-insights":
         return sub ? null : { kind: section };
+      case SITE_INSIGHTS_SEGMENT:
+        if (!sub) return { kind: "site-insights" };
+        return isSiteInsightsView(sub) && !dashKind ? { kind: "site-insights", view: sub } : null;
+      // Keep the deprecated target round-trip intact for hosts that still render
+      // the legacy component. The main app's route redirects to Site insights.
+      case SPEED_INSIGHTS_SEGMENT:
+        return sub ? null : { kind: "speed-insights" };
       case SECURITY_SEGMENT:
         if (sub === SECURITY_PAGES.vulnerabilities && !dashKey) {
           return dashKind ? { kind: "vulnerability", advisory: safeDecode(dashKind) } : { kind: "vulnerabilities" };

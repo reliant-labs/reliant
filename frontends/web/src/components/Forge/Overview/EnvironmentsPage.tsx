@@ -28,7 +28,9 @@
  * The skeleton holds the table's shape so nothing jumps when the rows land.
  *
  * Last, the databases this app's deleted environments kept (Keep data), with
- * Purge (RetainedDatabases.tsx); absent when there are none.
+ * Purge (RetainedDatabases.tsx); absent when there are none. Then the app's
+ * danger zone, Delete app, and above the table the banner of a deletion that
+ * is scheduled, with Cancel (AppDeletion.tsx).
  */
 
 import { useCallback, useMemo } from "react";
@@ -55,6 +57,7 @@ import { CloudNotice } from "../SourceNotices";
 import { jobRows, OVERVIEW_RANGE } from "../Workloads/workloadModel";
 import { EnvironmentList, type EnvironmentRow, type EnvLinks } from "./EnvironmentList";
 import { currentPromotion, summarizeEnvironment } from "./environmentSummary";
+import { AppDeletionBanner, DeleteAppSection } from "./AppDeletion";
 import { RetainedDatabases } from "./RetainedDatabases";
 
 /**
@@ -129,6 +132,8 @@ export function EnvironmentsPage() {
     [href]
   );
   const rows = useEnvironmentRows(backendEnvs, forgeProject, linkOf);
+  // A protected environment's own step-up is its Secrets page's "Confirm to edit".
+  const secretsHref = useCallback((env: string) => href({ kind: "secrets" }, { env }), [href]);
   // A failed read lists nothing; it is not "no environments recorded".
   const unread = deployStatusUnread(roster.live);
 
@@ -168,6 +173,8 @@ export function EnvironmentsPage() {
 
       <CloudNotice availability={roster.live.data?.availability} detail={roster.live.data?.detail} />
 
+      <AppDeletionBanner project={forgeProject} secretsHref={secretsHref} />
+
       {rows.length === 0 && unread ? (
         <DeployStatusUnread state={unread} testId="forge-environments-unread" />
       ) : rows.length === 0 && previewsOnly ? (
@@ -206,6 +213,8 @@ export function EnvironmentsPage() {
       {!previewsOnly && checkoutEnvs.length > 0 && <UnregisteredEnvs envs={checkoutEnvs} onOpen={openEnv} />}
 
       {!previewsOnly && <RetainedDatabases project={forgeProject} />}
+
+      {!previewsOnly && <DeleteAppSection project={forgeProject} secretsHref={secretsHref} />}
     </div>
   );
 }
