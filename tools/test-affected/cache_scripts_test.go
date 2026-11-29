@@ -108,7 +108,8 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start, end := "mem_kib=$(awk", "\n[ -n \"$base\" ]"
+	// The memory budget alone: the CPU budget after it reads mem_gib.
+	start, end := "mem_kib=$(awk", "# ── the gate's CPU budget"
 	_, rest, ok := strings.Cut(string(b), start)
 	if !ok {
 		t.Fatalf("merge-gate missing the memory budget %q", start)
@@ -137,11 +138,14 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 		{[]string{"MG_MEM_GIB=16"}, "1"},
 		{[]string{"MG_MEM_GIB=64"}, "0"},
 		{[]string{"MG_MEM_GIB=64", "MG_GEN_ALONE_GIB=128"}, "1"},
-		{[]string{"MG_MEM_GIB=0"}, "0"}, // unknown size: the concurrent default
+		{[]string{"MG_MEM_GIB=0"}, "0"},                        // unknown size: the concurrent default
+		{[]string{"MG_MEM_GIB=lots"}, "0"},                     // not a count: unknown
+		{[]string{"MG_MEM_GIB=16", "MG_GEN_ALONE_GIB=x"}, "1"}, // not a count: the default 32
 	} {
 		cmd := exec.Command("bash", "-c", start+block+"\necho \"$gen_alone\"")
 		cmd.Env = append(os.Environ(), tc.env...)
-		out, err := cmd.CombinedOutput()
+		// CPU-budget diagnostics belong on stderr, not in the result.
+		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("%v: %v\n%s", tc.env, err, out)
 		}

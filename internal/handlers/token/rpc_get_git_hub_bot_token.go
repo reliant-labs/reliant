@@ -38,11 +38,15 @@ var githubName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 // recover a run stuck on a runner as the bot rather than as a person
 // (control-plane#2861). checks is never in the default either: the PR pipeline
 // names it to post the pipeline/cp-merge check run as the App rather than as a
-// person (control-plane#3110). control-plane's own mint allowlist already admits
-// checks; every name here must be in it, or the mint is refused upstream.
-// control-plane mints these only for a user who can push.
+// person (control-plane#3110). workflows is never in the default either: GitHub
+// refuses an App token without it any write that creates or updates a file
+// under .github/workflows/, a merge included, so the PR pipeline names it to
+// merge such a pull request as the bot. Every name here must be in
+// control-plane's own mint allowlist, or the mint is refused upstream (a
+// control plane older than its workflows entry refuses workflows; the caller
+// falls back). control-plane mints these only for a user who can push.
 var botPermissionNames = map[string]bool{
-	"issues": true, "pull_requests": true, "contents": true, "actions": true, "checks": true,
+	"issues": true, "pull_requests": true, "contents": true, "actions": true, "checks": true, "workflows": true,
 }
 
 // GetGitHubBotToken mints a GitHub App installation token for one repository,
@@ -66,7 +70,7 @@ func (s *Service) GetGitHubBotToken(
 	for name, level := range req.Msg.GetPermissions() {
 		name, level = strings.ToLower(strings.TrimSpace(name)), strings.ToLower(strings.TrimSpace(level))
 		if !botPermissionNames[name] {
-			return nil, svcerr.InvalidArgument("permission " + name + " is not available to the bot (allowed: issues, pull_requests, contents, actions, checks)")
+			return nil, svcerr.InvalidArgument("permission " + name + " is not available to the bot (allowed: issues, pull_requests, contents, actions, checks, workflows)")
 		}
 		if level != "read" && level != "write" {
 			return nil, svcerr.InvalidArgument("permission " + name + " must be read or write")

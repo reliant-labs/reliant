@@ -26,7 +26,7 @@ func worktreeSweep(cfg worktreereclaim.SweepConfig) diskwatch.WorktreeSweep {
 				return
 			}
 			rep := r.SweepMachine(ctx, worktreereclaim.SweepOptions{
-				Mode: cfg.Mode, Roots: cfg.Roots, CleanIdle: cfg.CleanIdle, ApprovalIdle: cfg.ApprovalIdle,
+				Mode: cfg.Mode, Roots: cfg.Roots, CleanIdle: cfg.CleanIdle, ApprovalIdle: cfg.ApprovalIdle, CaptureIdle: cfg.CaptureIdle,
 				Trigger: trigger, Pressure: pressure, ApprovedOnly: approvedOnly, Version: version.Get().Version,
 			})
 			logSweep(ctx, rep)
@@ -58,7 +58,7 @@ func logSweep(ctx context.Context, rep worktreereclaim.SweepReport) {
 	}
 	t := rep.Totals
 	logging.InfoContext(ctx, "[worktreereclaim] Sweep finished", "mode", rep.Mode, "trigger", rep.Trigger, "approved_only", rep.ApprovedOnly,
-		"seen", t.Seen, "auto_safe", t.AutoSafe, "auto_safe_bytes", t.AutoSafeBytes, "needs_approval", t.NeedsApproval,
+		"seen", t.Seen, "auto_safe", t.AutoSafe, "auto_safe_bytes", t.AutoSafeBytes, "auto_capture", t.AutoCapture, "auto_capture_bytes", t.AutoCaptureBytes, "needs_approval", t.NeedsApproval,
 		"needs_approval_bytes", t.NeedsApprovalBytes, "held", t.Held, "deferred", t.Deferred, "reclaimed", t.Reclaimed,
 		"reclaimed_bytes", t.ReclaimedBytes, "clones", len(rep.Clones), "duration", rep.FinishedAt.Sub(rep.StartedAt).Round(time.Second))
 }
