@@ -67,6 +67,14 @@ var defaultRebuildable = []string{
 	// The checkout's scratch directory. A git repository inside it is still a
 	// nested repository (see toolClone), and data under it is still data.
 	"/tmp",
+	// Build output under its other names (a second Vite outDir such as
+	// frontends/web/dist-demo, Vite's cache, Go test binaries), forge's test
+	// runs (.forge/tests/runs/<id>/: one run's capture, rewritten by the
+	// next) and the lock files beside forge's state documents. Holding them
+	// as data kept 126 worktrees on one machine (2026-11-28); the owner
+	// counts them as rebuildable.
+	"dist-*", ".vite", "out", "build", "*.test",
+	".forge/tests", ".forge/*.lock",
 }
 
 // neverRebuildable are paths that hold application data. They hold a worktree

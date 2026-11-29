@@ -769,7 +769,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x12chrome_browser_url\x18\x11 \x01(\tBh\x82\xce\x18d\n" +
 	"\x1aRELIANT_CHROME_BROWSER_URL*FDevTools URL of an already-running browser for the chrome-devtools MCPR\x10chromeBrowserUrl\x12\x93\x01\n" +
 	"\x0fdisk_reclaim_at\x18\x14 \x01(\tBk\x82\xce\x18g\n" +
-	"\x17RELIANT_DISK_RECLAIM_AT*LDisk use (percent, or off) past which the daemon reclaims space (default 80)R\rdiskReclaimAt\x12\x98\x01\n" +
+	"\x17RELIANT_DISK_RECLAIM_AT*LDisk use (percent, or off) past which the daemon reclaims space (default 75)R\rdiskReclaimAt\x12\x98\x01\n" +
 	"\x0edisk_refuse_at\x18\x15 \x01(\tBr\x82\xce\x18n\n" +
 	"\x16RELIANT_DISK_REFUSE_AT*TDisk use (percent, or off) past which the daemon refuses heavy commands (default 95)R\fdiskRefuseAt\x12\xe4\x02\n" +
 	"\x0eheavy_commands\x18\x16 \x03(\tB\xbc\x02\x82\xce\x18\xb7\x02\n" +

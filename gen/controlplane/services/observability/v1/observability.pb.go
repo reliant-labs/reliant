@@ -3888,7 +3888,9 @@ type GetTraceResponse struct {
 	TraceId string                 `protobuf:"bytes,1,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	// Ordered by start time.
 	Spans []*Span `protobuf:"bytes,2,rep,name=spans,proto3" json:"spans,omitempty"`
-	// True when the trace has more spans than the per-trace cap (10000).
+	// True when spans of the trace are missing from this reply: the trace has
+	// more spans than the per-trace cap (10000, span_limit_reached), or spans
+	// were left out to keep the reply under the size budget (spans_omitted).
 	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	// Stored spans in other traces that link to this trace. These are causal
 	// references, NOT parent-child edges. Restricted to the same authorized org,
@@ -3901,8 +3903,18 @@ type GetTraceResponse struct {
 	// instance_users, echoed exactly. Unset when the request named none, or
 	// when this read could not apply it (controlplane.v1.InstanceScope).
 	InstanceScope *v1.InstanceScope `protobuf:"bytes,6,opt,name=instance_scope,json=instanceScope,proto3" json:"instance_scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Spans the server read but left out of this reply so that it stays under
+	// the reply size budget (about 6 MiB of JSON, below the 8 MiB a forge
+	// client reads). The spans kept are, in order: the root spans, error spans,
+	// the slowest spans, then the rest by start time; a kept span brings its
+	// ancestors with it, so the waterfall stays connected. When
+	// span_limit_reached is also set, the trace has more spans still.
+	SpansOmitted int32 `protobuf:"varint,7,opt,name=spans_omitted,json=spansOmitted,proto3" json:"spans_omitted,omitempty"`
+	// True when the trace has more spans than the per-trace cap (10000); the
+	// spans past the cap were never read, so spans_omitted does not count them.
+	SpanLimitReached bool `protobuf:"varint,8,opt,name=span_limit_reached,json=spanLimitReached,proto3" json:"span_limit_reached,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetTraceResponse) Reset() {
@@ -3975,6 +3987,20 @@ func (x *GetTraceResponse) GetInstanceScope() *v1.InstanceScope {
 		return x.InstanceScope
 	}
 	return nil
+}
+
+func (x *GetTraceResponse) GetSpansOmitted() int32 {
+	if x != nil {
+		return x.SpansOmitted
+	}
+	return 0
+}
+
+func (x *GetTraceResponse) GetSpanLimitReached() bool {
+	if x != nil {
+		return x.SpanLimitReached
+	}
+	return false
 }
 
 type RelatedTrace struct {
@@ -12343,14 +12369,16 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x06p99_ms\x18\a \x01(\x01R\x05p99Ms\"_\n" +
 	"\x0fGetTraceRequest\x121\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1b.controlplane.v1.QueryScopeR\x05scope\x12\x19\n" +
-	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\xbf\x02\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\x92\x03\n" +
 	"\x10GetTraceResponse\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12+\n" +
 	"\x05spans\x18\x02 \x03(\v2\x15.controlplane.v1.SpanR\x05spans\x12\x1c\n" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12D\n" +
 	"\x0erelated_traces\x18\x04 \x03(\v2\x1d.controlplane.v1.RelatedTraceR\rrelatedTraces\x128\n" +
 	"\x18related_traces_truncated\x18\x05 \x01(\bR\x16relatedTracesTruncated\x12E\n" +
-	"\x0einstance_scope\x18\x06 \x01(\v2\x1e.controlplane.v1.InstanceScopeR\rinstanceScope\"h\n" +
+	"\x0einstance_scope\x18\x06 \x01(\v2\x1e.controlplane.v1.InstanceScopeR\rinstanceScope\x12#\n" +
+	"\rspans_omitted\x18\a \x01(\x05R\fspansOmitted\x12,\n" +
+	"\x12span_limit_reached\x18\b \x01(\bR\x10spanLimitReached\"h\n" +
 	"\fRelatedTrace\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12$\n" +

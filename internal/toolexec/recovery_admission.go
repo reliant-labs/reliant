@@ -34,10 +34,10 @@ func IsRecoveryFinalizing(err error) bool {
 	return errors.Is(err, ErrRecoveryFinalizing)
 }
 
-// isRecoveryRefusalText reports whether a daemon's failure text is its
+// IsRecoveryRefusalText reports whether a daemon's failure text is its
 // ErrRecoveryFinalizing refusal. A handler may have wrapped it, so the text is
 // matched anywhere in the message.
-func isRecoveryRefusalText(text string) bool {
+func IsRecoveryRefusalText(text string) bool {
 	return strings.Contains(text, ErrRecoveryFinalizing.Error())
 }
 

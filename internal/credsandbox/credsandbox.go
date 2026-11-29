@@ -195,12 +195,34 @@ type Overlay struct {
 // copies stay open until something closes them: Release.
 var sandboxFiles sync.Map // *exec.Cmd -> []*os.File
 
+// sandboxHolds are the directories, besides its working directory, that a
+// wrapped command's sandbox makes its own (Plan.Writable and
+// Plan.Passthrough: its checkouts, the writable_checkouts it declared, its
+// hand-offs), keyed by the *exec.Cmd until Release.
+var sandboxHolds sync.Map // *exec.Cmd -> []string
+
+// Holds is every directory cmd's sandbox makes writable or keeps real for it
+// besides its working directory: the checkouts and hand-offs it may use. The
+// init is undumpable, so a worktree retirement cannot read this from /proc;
+// the daemon records it beside the init's own footprint
+// (internal/procledger) so a sandboxed command holds exactly the workspaces
+// it may write, and no other. Nil for a command Wrap did not sandbox, and
+// after Release: read it between Wrap and Release.
+func Holds(cmd *exec.Cmd) []string {
+	v, ok := sandboxHolds.Load(cmd)
+	if !ok {
+		return nil
+	}
+	return append([]string(nil), v.([]string)...)
+}
+
 // Release closes the parent's copies of the descriptors Apply handed cmd's
 // helper. Call it once cmd.Start has returned, whether it succeeded (the
 // child holds its own copies by then) or failed; it is idempotent, and a
 // no-op for a command Apply did not rewrite. It never closes the caller's
 // own ExtraFiles.
 func Release(cmd *exec.Cmd) {
+	sandboxHolds.Delete(cmd)
 	v, ok := sandboxFiles.LoadAndDelete(cmd)
 	if !ok {
 		return
@@ -430,7 +452,10 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 	if len(plan.Conflicts) > 0 && Available(self) == nil {
 		return conflictRefusal(plan.Conflicts)
 	}
-	return Apply(cmd, self, plan)
+	if refusal = Apply(cmd, self, plan); refusal == "" && IsInit(cmd) {
+		sandboxHolds.Store(cmd, cleanAbs(append(append([]string(nil), plan.Writable...), plan.Passthrough...)))
+	}
+	return refusal
 }
 
 // conflictRefusal is what a command reports when a credential helper the git

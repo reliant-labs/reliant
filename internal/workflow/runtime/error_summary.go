@@ -272,6 +272,9 @@ func extractInfrastructureSummary(errLower string) string {
 	case strings.Contains(errLower, "driver: bad connection"):
 		return "Lost the database connection — retrying automatically"
 
+	case isDatabaseTimeout(errLower):
+		return databaseTimeoutSummary
+
 	// A restart, failover or maintenance window: the step waits for the
 	// database and carries on (db_outage.go).
 	case dbconn.UnavailableText(errLower):
@@ -283,7 +286,80 @@ func extractInfrastructureSummary(errLower string) string {
 	// storage one, and isNetworkFailure / the provider patterns below already
 	// classify them correctly — claiming them here would relabel a real
 	// network diagnosis as a database problem and send the user the wrong way.
+	// Only the database's own timeout wording (isDatabaseTimeout) is claimed.
 	return ""
+}
+
+// databaseTimeoutSummary is a statement the database did not finish before
+// the step's deadline: most often a wait for a row another transaction holds.
+const databaseTimeoutSummary = "The database took too long to answer, so this step timed out"
+
+// databaseTimeoutSignals are timeouts only the database layer words this way.
+// pgconn reports a statement its context cut short as "timeout: <ctx err>"
+// (pgconn.errTimeout); Postgres itself cancels one with SQLSTATE 57014
+// (statement_timeout) or 55P03 (lock_timeout). The prod card that read
+// "Request to the AI provider timed out" was the first: an approval's
+// "update chats: timeout: context deadline exceeded", waiting on a row lock,
+// in a step that never calls a provider.
+var databaseTimeoutSignals = []string{
+	"timeout: context deadline exceeded",
+	"canceling statement due to statement timeout",
+	"canceling statement due to lock timeout",
+	"sqlstate 57014",
+	"sqlstate 55p03",
+}
+
+func isDatabaseTimeout(errLower string) bool {
+	for _, signal := range databaseTimeoutSignals {
+		if strings.Contains(errLower, signal) {
+			return true
+		}
+	}
+	return false
+}
+
+// llmActivityTypes are the activities that call an AI provider. Only their
+// timeouts may be summarized as the provider's.
+var llmActivityTypes = map[string]bool{
+	callLLMActivityName: true,
+}
+
+// toolActivityTypes run an agent's tool calls.
+var toolActivityTypes = map[string]bool{
+	executeToolsActivityName: true,
+}
+
+// failedActivityFrame names the activity in Temporal's "activity error"
+// frame, which a failure carries once it reaches the workflow.
+var failedActivityFrame = regexp.MustCompile(`activity error \(type: ([^,)]+),`)
+
+// failedActivityType is the activity errMsg's Temporal frame names, or ""
+// when it names none (a failure reported from inside the activity).
+func failedActivityType(errMsg string) string {
+	if m := failedActivityFrame.FindStringSubmatch(errMsg); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+// stepTimeoutSummary is a timeout in a step that calls no AI provider:
+// saying the provider timed out would send the user to the wrong place.
+// activityType is known and not in llmActivityTypes.
+func stepTimeoutSummary(activityType string) string {
+	if toolActivityTypes[strings.TrimPrefix(activityType, "V2_")] {
+		return "A tool call took too long and timed out"
+	}
+	return "A workflow step took too long and timed out"
+}
+
+// isStepTimeout reports a timeout in a known activity that calls no AI
+// provider. With no activity known it is false, and the provider patterns
+// keep their reading: that is every LLM path's error before this existed.
+func isStepTimeout(activityType, errLower string) bool {
+	if activityType == "" || llmActivityTypes[strings.TrimPrefix(activityType, "V2_")] {
+		return false
+	}
+	return strings.Contains(errLower, "timeout") || strings.Contains(errLower, "deadline exceeded")
 }
 
 // extractLLMErrorSummary extracts a clean, user-friendly error summary from a
@@ -292,7 +368,19 @@ func extractInfrastructureSummary(errLower string) string {
 // and known error patterns.
 //
 // Returns an empty string if no recognizable LLM error is found.
+//
+// The activity that failed is read from errMsg's Temporal frame; a caller
+// that knows it without one (the activity wrapper) uses
+// extractActivityErrorSummary.
 func extractLLMErrorSummary(errMsg string) string {
+	return extractActivityErrorSummary(failedActivityType(errMsg), errMsg)
+}
+
+// extractActivityErrorSummary is extractLLMErrorSummary for a failure of
+// activityType ("" when unknown). Knowing the activity decides what a
+// timeout means: only an activity that calls an AI provider can have timed
+// out at the provider.
+func extractActivityErrorSummary(activityType, errMsg string) string {
 	// A provider usage window names its own reset time; the generic
 	// "Rate limited by the AI provider" below would drop it.
 	if summary := chatmarkers.ProviderUsageLimitSummary(errMsg); summary != "" {
@@ -360,6 +448,12 @@ func extractLLMErrorSummary(errMsg string) string {
 		}
 		// Unknown error type but we have the JSON — still better than the raw mess
 		return fmt.Sprintf("AI provider error: %s", errorMessage)
+	}
+
+	// A timeout in a step that calls no AI provider is that step's, never
+	// the provider's: an approval or tool that ran out of time.
+	if isStepTimeout(activityType, errLower) {
+		return stepTimeoutSummary(activityType)
 	}
 
 	// Fallback: check for known error patterns in the raw string

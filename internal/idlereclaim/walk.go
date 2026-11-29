@@ -148,8 +148,8 @@ func scanDir(ctx context.Context, dir string) dirScan {
 			}
 			return fs.SkipAll
 		}
-		if info.ModTime().After(s.Newest) {
-			s.Newest = info.ModTime()
+		if mod := entryActivity(p, d, info); mod.After(s.Newest) {
+			s.Newest = mod
 		}
 		if !d.IsDir() {
 			if d.Name() == ".git" && info.Mode().IsRegular() {
@@ -192,6 +192,36 @@ func scanDir(ctx context.Context, dir string) dirScan {
 	sort.Strings(s.Targets)
 	sort.Slice(s.GitRoots, func(i, j int) bool { return s.GitRoots[i].Path < s.GitRoots[j].Path })
 	return s
+}
+
+// gitDirFiles are what git rewrites when a repository is used: a commit,
+// checkout, merge, rebase, reset, fetch or add.
+var gitDirFiles = []string{"HEAD", "index", "ORIG_HEAD", "FETCH_HEAD", "COMMIT_EDITMSG", "packed-refs", filepath.Join("logs", "HEAD")}
+
+// entryActivity is the last use an entry of a walk shows: its modification
+// time, except for a .git directory, whose own time is not use. Any git
+// command that reads the working tree without --no-optional-locks (a plain
+// `git status`, an editor's or a watcher's poll) creates and removes
+// index.lock in it; on one machine a poller did so every five seconds in
+// checkouts untouched for a week, so their scratch directories never went. A
+// .git directory's use is the files git rewrites when it is used.
+func entryActivity(p string, d fs.DirEntry, info fs.FileInfo) time.Time {
+	if d.IsDir() && d.Name() == ".git" {
+		return gitDirActivity(p)
+	}
+	return info.ModTime()
+}
+
+// gitDirActivity is the newest modification time of gitDirFiles in the git
+// directory gitDir.
+func gitDirActivity(gitDir string) time.Time {
+	var newest time.Time
+	for _, name := range gitDirFiles {
+		if info, err := os.Lstat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(newest) {
+			newest = info.ModTime()
+		}
+	}
+	return newest
 }
 
 // isBuildOutput reports whether the directory p, named name, is a build's

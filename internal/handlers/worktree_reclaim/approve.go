@@ -80,7 +80,7 @@ func (s *Service) sendApprovals(ctx context.Context, userID, daemonID string, de
 	for _, i := range approved {
 		p := shown[decisions[i].Key]
 		if p.GetRowId() != "" {
-			chat, err := s.deps.Repo.GetLiveChatIDForWorktree(ctx, p.GetRowId())
+			chat, err := s.deps.Chats.GetLiveChatIDForWorktree(ctx, p.GetRowId())
 			switch {
 			case err != nil:
 				refuse(results[i], "unverified", "could not check whether a chat is still open in it; approve again")
@@ -92,7 +92,7 @@ func (s *Service) sendApprovals(ctx context.Context, userID, daemonID string, de
 			// A sub-agent spawned into the workspace binds its thread, not a
 			// chat. While its run is live it is working there (owner,
 			// 2026-11-27); a finished one does not block.
-			run, err := s.deps.Repo.GetLiveBoundThreadRunForWorktree(ctx, p.GetRowId())
+			run, err := s.deps.Chats.GetLiveBoundThreadRunForWorktree(ctx, p.GetRowId())
 			switch {
 			case err != nil:
 				refuse(results[i], "unverified", "could not check whether a sub-agent is still working in it; approve again")
