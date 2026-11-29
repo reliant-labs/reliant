@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -37,15 +38,29 @@ type recoveryAdmission struct {
 	// managedUse continues admission after a start command returns: it vetoes
 	// a lease while a managed background process or terminal session runs
 	// inside one of the leased paths. It samples the registries afresh, so a
-	// process's whole lifetime counts, not just its start command.
-	managedUse func(leased []string) error
+	// process's whole lifetime counts, not just its start command. Managed
+	// work last active before staleBefore (non-zero) does not veto.
+	managedUse func(leased []string, staleBefore time.Time) error
 	// processUse inspects every live process's cwd, executable, open and
 	// mapped files. nil means worktreereclaim.CheckProcessUse.
 	processUse func(context.Context, []string) error
+	// now is the gate's clock; nil means time.Now.
+	now func() time.Time
+	// staleLogged names the admitted work already logged as stale.
+	staleLogged map[uint64]bool
+}
+
+func (g *recoveryAdmission) clock() time.Time {
+	if g.now != nil {
+		return g.now()
+	}
+	return time.Now()
 }
 
 // admissionScope is what one admitted piece of daemon work may touch.
 type admissionScope struct {
+	// started is when the work was admitted.
+	started time.Time
 	// paths are canonical. Empty means unknown, which conflicts with every
 	// lease.
 	paths []string
@@ -99,7 +114,10 @@ type WorktreeRecoveryLease struct {
 	id       uint64
 	paths    []string
 	deadline time.Time
-	released bool // gate.mu
+	// staleBefore, when set, is the cutoff before which admitted and
+	// managed work no longer holds the leased paths (AcquireIdleRecovery).
+	staleBefore time.Time
+	released    bool // gate.mu
 }
 
 // AcquireWorktreeRecovery excludes overlapping new work for a short final
@@ -107,7 +125,29 @@ type WorktreeRecoveryLease struct {
 // sessions/processes are checked afresh, including detached executions whose
 // initial daemon command has already returned. Restart destroys all leases.
 func AcquireWorktreeRecovery(ctx context.Context, paths []string) (*WorktreeRecoveryLease, error) {
-	lease, err := recoveryAdmissions.acquire(paths)
+	return acquireChecked(ctx, paths, time.Time{})
+}
+
+// AcquireIdleRecovery is AcquireWorktreeRecovery for the idle reclaim
+// (internal/idlereclaim), whose paths it already found unused for days: daemon
+// work admitted more than staleAfter ago, and a managed background process or
+// terminal session with no activity for staleAfter, no longer hold them. Such
+// work is stuck, not working: a command handler that never returned, a
+// process of a chat whose run is stuck "running" (the background reaper never
+// stops those). What it still does is seen anyway: a live process with its
+// cwd or a file in the paths fails every Check, and a file it writes there
+// restarts the idle reclaim's clock. New work is refused while the lease is
+// held, as for any lease. staleAfter <= 0 is AcquireWorktreeRecovery.
+func AcquireIdleRecovery(ctx context.Context, paths []string, staleAfter time.Duration) (*WorktreeRecoveryLease, error) {
+	var staleBefore time.Time
+	if staleAfter > 0 {
+		staleBefore = recoveryAdmissions.clock().Add(-staleAfter)
+	}
+	return acquireChecked(ctx, paths, staleBefore)
+}
+
+func acquireChecked(ctx context.Context, paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
+	lease, err := recoveryAdmissions.acquireSince(paths, staleBefore)
 	if err != nil {
 		return nil, err
 	}
@@ -205,11 +245,36 @@ func (g *recoveryAdmission) admit(scope admissionScope) (func(), error) {
 	}
 	g.next++
 	id := g.next
+	scope.started = g.clock()
 	g.work[id] = scope
 	var once sync.Once
-	return func() { once.Do(func() { g.mu.Lock(); delete(g.work, id); g.mu.Unlock() }) }, nil
+	return func() {
+		once.Do(func() { g.mu.Lock(); delete(g.work, id); delete(g.staleLogged, id); g.mu.Unlock() })
+	}, nil
+}
+
+// logStale names, once, admitted work an idle lease passed over because it
+// was admitted before the stale cutoff: a handler that has not returned in
+// days is a defect worth finding. Called with g.mu held.
+func (g *recoveryAdmission) logStale(id uint64, work admissionScope, leased []string) {
+	if g.staleLogged[id] {
+		return
+	}
+	if g.staleLogged == nil {
+		g.staleLogged = map[uint64]bool{}
+	}
+	g.staleLogged[id] = true
+	logging.Warn("[recovery] Daemon work admitted long ago no longer holds an idle path",
+		"admitted", work.started, "age", g.clock().Sub(work.started).Round(time.Minute),
+		"work_paths", work.paths, "runs_in", work.cwd, "leased", leased)
 }
 func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, error) {
+	return g.acquireSince(paths, time.Time{})
+}
+
+// acquireSince is acquire where work admitted, or managed work last active,
+// before staleBefore (non-zero) does not hold the paths.
+func (g *recoveryAdmission) acquireSince(paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("recovery paths required")
 	}
@@ -223,13 +288,18 @@ func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for _, work := range g.work {
-		if work.conflicts(canonical) {
-			return nil, errors.New("workspace has active daemon work")
+	for id, work := range g.work {
+		if !work.conflicts(canonical) {
+			continue
 		}
+		if !staleBefore.IsZero() && work.started.Before(staleBefore) {
+			g.logStale(id, work, canonical)
+			continue
+		}
+		return nil, errors.New("workspace has active daemon work")
 	}
 	if g.managedUse != nil {
-		if err := g.managedUse(canonical); err != nil {
+		if err := g.managedUse(canonical, staleBefore); err != nil {
 			return nil, err
 		}
 	}
@@ -239,7 +309,7 @@ func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, err
 		}
 	}
 	g.next++
-	lease := &WorktreeRecoveryLease{gate: g, id: g.next, paths: canonical, deadline: time.Now().Add(2 * time.Minute)}
+	lease := &WorktreeRecoveryLease{gate: g, id: g.next, paths: canonical, deadline: time.Now().Add(2 * time.Minute), staleBefore: staleBefore}
 	g.leases[lease.id] = lease
 	return lease, nil
 }
@@ -281,31 +351,48 @@ func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, err
 // (fanotify FAN_OPEN_PERM needs CAP_SYS_ADMIN; so does a mount-namespace
 // barrier). Capture-before-delete, in the all-worktrees reclaim redesign,
 // makes such a write recoverable rather than closing the window.
-func managedRecoveryUse(leased []string) error {
-	return managedUseIn(leased, managedWorkSnapshot())
+func managedRecoveryUse(leased []string, staleBefore time.Time) error {
+	return managedUseIn(leased, managedWorkSnapshot(), staleBefore)
 }
 
-// managedWork is one running background process or open terminal session, and
-// the directory it was started in ("" = the daemon's own).
-type managedWork struct{ kind, dir string }
+// managedWork is one running background process or open terminal session, the
+// directory it was started in ("" = the daemon's own), and when it last
+// showed life (zero: unknown, never stale).
+type managedWork struct {
+	kind, dir string
+	last      time.Time
+}
 
 func managedWorkSnapshot() []managedWork {
 	var work []managedWork
-	for _, p := range shell.GetBackgroundManager().GetAllProcesses() {
+	bm := shell.GetBackgroundManager()
+	for _, p := range bm.GetAllProcesses() {
 		if p.StatusSafe() == "running" {
-			work = append(work, managedWork{kind: "background process", dir: p.WorkingDir})
+			// Its last output or agent use; its start when it has no
+			// activity clock (one recovered from a previous daemon).
+			last := bm.ReapOutlook(p).LastActive
+			if last.IsZero() || last.Unix() <= 0 {
+				last = p.StartTime
+			}
+			work = append(work, managedWork{kind: "background process", dir: p.WorkingDir, last: last})
 		}
 	}
 	if tm := terminalManager(); tm != nil {
 		for _, s := range tm.ListSessions() {
-			work = append(work, managedWork{kind: "terminal session", dir: s.WorkingDir})
+			work = append(work, managedWork{kind: "terminal session", dir: s.WorkingDir, last: s.LastActiveAt()})
 		}
 	}
 	return work
 }
 
-func managedUseIn(leased []string, work []managedWork) error {
+// managedUseIn is the managed-use veto over work. Work last active before
+// staleBefore (non-zero) does not veto: what such a process still does in the
+// paths is seen by process inspection.
+func managedUseIn(leased []string, work []managedWork, staleBefore time.Time) error {
 	for _, w := range work {
+		if !staleBefore.IsZero() && !w.last.IsZero() && w.last.Before(staleBefore) {
+			continue
+		}
 		scope, err := cwdScope(w.dir)
 		if err != nil {
 			// Where it runs cannot be established, so it may run here.
@@ -331,7 +418,7 @@ func (l *WorktreeRecoveryLease) Check(ctx context.Context) error {
 		return err
 	}
 	if l.gate.managedUse != nil {
-		if err := l.gate.managedUse(l.paths); err != nil {
+		if err := l.gate.managedUse(l.paths, l.staleBefore); err != nil {
 			return err
 		}
 	}
@@ -399,6 +486,13 @@ func beginRecoveryCommand(name string, payload []byte) (func(), error) {
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
 		return func() {}, nil
 	}
+	return recoveryAdmissions.begin(recoveryCommandPaths(name, payload))
+}
+
+// recoveryCommandPaths is the path scope a daemon command is admitted under:
+// nil means unknown, which conflicts with every lease. A payload that does not
+// parse, or names no path, stays unknown (fail closed).
+func recoveryCommandPaths(name string, payload []byte) []string {
 	var paths []string
 	if name == WorktreeReclaimDecideCommand || name == WorktreeReclaimApproveCommand {
 		// It writes only the reclaim's own state (approvals.json), never a
@@ -417,14 +511,29 @@ func beginRecoveryCommand(name string, payload []byte) (func(), error) {
 		}
 		if json.Unmarshal(payload, &req) == nil {
 			switch name {
-			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", "fs.mkdir", "fs.delete", "fs.get_tree":
+			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree":
 				if req.Path != "" {
 					paths = []string{req.Path}
 				}
 			}
 		}
 	}
-	return recoveryAdmissions.begin(paths)
+	switch name {
+	case "repo.discover", "git.clone":
+		// repo.discover reads under its path only. git.clone writes only its
+		// destination and a hidden staging sibling that is renamed into
+		// place (cloneAtomically); an empty path (git.clone defaults it) or
+		// an unparsable payload stays unknown, which is refused during any
+		// lease. Without this scope a reclaim sweep refused every connect-time
+		// discover and restore clone on the machine, whatever path it named.
+		var req struct {
+			Path string `json:"path"`
+		}
+		if json.Unmarshal(payload, &req) == nil && req.Path != "" {
+			paths = []string{req.Path}
+		}
+	}
+	return paths
 }
 
 // beginRecoveryWorkIn admits work that runs in dir ("" = the daemon's own

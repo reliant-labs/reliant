@@ -58,7 +58,7 @@ func TestApprovalRPCs_RepositoryFailureCodes(t *testing.T) {
 		})
 		t.Run("ListApprovalsByChat, reading the chat: "+tc.name, func(t *testing.T) {
 			t.Parallel()
-			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Chats: &approval.MockChats{
+			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: &approval.MockRepository{}, Approvals: &approval.MockApprovals{}, Chats: &approval.MockChats{
 				GetChatRowFunc: func(context.Context, string) (*db.ChatRow, error) { return nil, tc.err },
 			}}))
 			_, err := svc.ListApprovalsByChat(approval.AuthedContext(t), connect.NewRequest(&pb.ListApprovalsByChatRequest{ChatId: "chat-1"}))

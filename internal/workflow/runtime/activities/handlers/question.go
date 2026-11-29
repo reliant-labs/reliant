@@ -78,6 +78,14 @@ type QuestionCreateActivity struct {
 	writer    QuestionWriter
 	questions QuestionsByStep
 	runEvents runevents.Store
+	updates   UserRefetcher
+}
+
+// WithUpdates sets what tells the owner's inbox an async question arrived; nil
+// announces nothing.
+func (a *QuestionCreateActivity) WithUpdates(u UserRefetcher) *QuestionCreateActivity {
+	a.updates = u
+	return a
 }
 
 // NewQuestionCreateActivity creates a new QuestionCreateActivity
@@ -203,8 +211,9 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 	// on one chat, and under SERIALIZABLE each commit on the chats row or the
 	// update counters aborts the others with 40001. The correctness argument
 	// is the same lock-based one (counter row locks, an idempotent unread
-	// UPDATE, EmitBlocked's count after its FOR UPDATE on the chat). The
-	// idempotency read was already outside the transaction, so the level
+	// UPDATE that skips a chat already unread, EmitBlocked's count after its
+	// advisory lock on the chat's run events). The idempotency read was
+	// already outside the transaction, so the level
 	// never protected it.
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
 		if err := a.writer.CreateQuestion(txCtx, question); err != nil {
@@ -226,8 +235,8 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 		// in the user's inbox, which no activity change announces, so the
 		// inbox is told to re-read.
 		if input.Async {
-			if chat, err := chatviews.Of(a.repo).GetChat(txCtx, input.ChatID); err == nil && chat != nil {
-				if err := a.repo.EmitUserRefetch(txCtx, chat.UserID, db.RefetchInbox, db.RefetchOpts{ChatID: &input.ChatID}); err != nil {
+			if chat, err := chatviews.Of(a.repo).GetChat(txCtx, input.ChatID); err == nil && chat != nil && a.updates != nil {
+				if err := a.updates.EmitUserRefetch(txCtx, chat.UserID, db.RefetchInbox, db.RefetchOpts{ChatID: &input.ChatID}); err != nil {
 					logger.Warn("[QuestionCreate] Failed to announce an async question to the inbox", "error", err, "chatID", input.ChatID)
 				}
 			}

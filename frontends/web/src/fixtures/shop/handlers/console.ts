@@ -40,11 +40,12 @@ import {
   DeployVerdict,
   DomainSource,
 } from "@/gen/controlplane/controlplane/v1/deploy_pb";
-import { ActivityActorKind, ActivityEventSchema, ActivityService } from "@/gen/controlplane/services/activity/v1/activity_pb";
+import { ActivityService, type ActivityEventSchema } from "@/gen/controlplane/services/activity/v1/activity_pb";
 import { DeployChangeKind, DeployCommitComparisonState, DeployObjectComparisonState, DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { DomainService } from "@/gen/controlplane/services/domain/v1/domain_pb";
 import { SecretAuthorKind, SecretStoreService } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 
+import { wireActivityEvent } from "./activity";
 import { completed } from "./defaults";
 import { shopActivity } from "../model/activity";
 import { DEMO_ENVS, DEMO_PROJECT, DEMO_SCOPE, demoEnvId, inProject, type DemoEnvId, type PackScope } from "./scope";
@@ -68,7 +69,7 @@ import {
 
 const REPO = DEMO_REPO;
 /** The forge every release was cut with (provenance, deploy attempts, recorded test runs). */
-export const FORGE_VERSION = "v1.0.17";
+export const FORGE_VERSION = "v1.11.1";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -176,6 +177,24 @@ export const DEMO_DOMAINS = [
     target: "shop-web",
     state: DeployCustomDomainState.VERIFYING,
     age: 20 * MINUTE,
+  },
+  // The storefront's other prod hostnames (its site page's Domains): one
+  // serving, one waiting on its certificate.
+  {
+    id: "dom-shop-uk",
+    hostname: "shop.example.co.uk",
+    env: "env-prod",
+    target: "shop-web",
+    state: DeployCustomDomainState.LIVE,
+    age: 12 * DAY,
+  },
+  {
+    id: "dom-sale",
+    hostname: "sale.shop.example.com",
+    env: "env-prod",
+    target: "shop-web",
+    state: DeployCustomDomainState.ISSUING,
+    age: 25 * MINUTE,
   },
 ] as const;
 
@@ -375,6 +394,12 @@ function deployments(envId: EnvId) {
             )
           : "",
         urlServingPath: w.tier === DeployTier.STATIC ? DeployServingPath.EDGE : DeployServingPath.INGRESS,
+        // The site's custom domains, as the control plane converges them (the
+        // static site's page reads them; the Domains page reads DomainService).
+        domains:
+          w.tier === DeployTier.STATIC
+            ? DEMO_DOMAINS.filter((d) => d.env === envId && d.target === w.name).map((d) => ({ domain: d.hostname, state: d.state, servingPath: DeployServingPath.EDGE }))
+            : [],
       },
     },
     verdict: DeployVerdict.CONVERGED,
@@ -385,6 +410,7 @@ function deployments(envId: EnvId) {
 
 function domain(d: (typeof DEMO_DOMAINS)[number]) {
   const live = d.state === DeployCustomDomainState.LIVE;
+  const verified = live || d.state === DeployCustomDomainState.ISSUING;
   return {
     id: d.id,
     hostname: d.hostname,
@@ -392,7 +418,7 @@ function domain(d: (typeof DEMO_DOMAINS)[number]) {
     source: DomainSource.EXTERNAL,
     createdAt: ago(d.age),
     updatedAt: ago(live ? d.age - HOUR : 2 * MINUTE),
-    verifiedAt: live ? ago(d.age - 20 * MINUTE) : undefined,
+    verifiedAt: verified ? ago(d.age - 20 * MINUTE) : undefined,
     liveSince: live ? ago(d.age - HOUR) : undefined,
     servingPath: d.target === "api" ? DeployServingPath.INGRESS : DeployServingPath.EDGE,
     requiredRecords: [
@@ -406,8 +432,8 @@ function domain(d: (typeof DEMO_DOMAINS)[number]) {
         type: "CNAME",
         name: d.hostname,
         value: "sites-edge.example.net",
-        resolved: live,
-        detail: live ? "" : "Not visible from our resolvers yet. DNS can take a few minutes.",
+        resolved: verified,
+        detail: verified ? "" : "Not visible from our resolvers yet. DNS can take a few minutes.",
       },
     ],
     binding: {
@@ -424,18 +450,7 @@ function domain(d: (typeof DEMO_DOMAINS)[number]) {
 
 /** The activity feed on the wire: the same events the observability views read (model/activity.ts). */
 function activity(app: string): MessageInitShape<typeof ActivityEventSchema>[] {
-  const kinds = { user: ActivityActorKind.USER, machine: ActivityActorKind.MACHINE, system: ActivityActorKind.SYSTEM, unknown: ActivityActorKind.UNSPECIFIED } as const;
-  return shopActivity(demoNow(), app).map((e) => ({
-    id: e.id,
-    at: timestampFromMs(e.atMs),
-    actor: { ...e.actor, kind: kinds[e.actor.kind] },
-    verb: e.verb,
-    target: e.target,
-    env: e.env ?? undefined,
-    via: e.via,
-    detail: e.detail,
-    project: e.project,
-  }));
+  return shopActivity(demoNow(), app).map(wireActivityEvent);
 }
 
 // ── Deploys ─────────────────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/ospath"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // ── Restoring a pool member's checkouts ────────────────────────────────
@@ -89,10 +90,12 @@ type cloneStep struct {
 type cloneRunner func(ctx context.Context, step cloneStep) error
 
 // restoreCheckoutsOnConnect restores, on the machine behind conn, the
-// checkouts the reconcile pass found missing. Runs off the connect path.
-func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*db.Project) {
+// checkouts the reconcile pass found missing. Runs off the connect path. It
+// reports true when the daemon refused a clone for a recovery finalization
+// that outlasted the wait: those checkouts are not restored yet.
+func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*db.Project) bool {
 	if conn == nil || len(missing) == 0 {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), restoreTotalTimeout)
 	defer cancel()
@@ -102,7 +105,7 @@ func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*d
 	if err != nil {
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: skipped; could not tell which organization's projects the machine holds",
 			"error", err, "daemonID", conn.daemonID)
-		return
+		return false
 	}
 	go func() {
 		select {
@@ -112,7 +115,7 @@ func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*d
 		}
 	}()
 	run := s.connCloneRunner(conn, restoreCloneTimeoutMs)
-	restorePoolMemberCheckouts(ctx, restoreAdapter{s.deps.Repo, s.deps.Installs}, s.deps.Pools, run, conn.daemonID, conn.userID, scope, missing)
+	return restorePoolMemberCheckouts(ctx, restoreAdapter{s.deps.Repo, s.deps.Installs}, s.deps.Pools, run, conn.daemonID, conn.userID, scope, missing)
 }
 
 // restorePoolMemberCheckouts is the testable core: when daemonID is a member
@@ -126,21 +129,26 @@ func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*d
 // placement reads as "connected; checking its checkout": the member is
 // waited for, not passed over. Success stamps the row verified; a failure
 // marks it failed with the reason, which placement then reports.
-func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore, pools RestorePools, run cloneRunner, daemonID, userID string, scope *core.OrgScope, missing []*db.Project) {
+//
+// A clone the daemon refuses for a recovery finalization (the run error
+// matches toolexec.ErrRecoveryFinalizing) did not fail: nothing ran. The row is
+// left installed and unverified, the pass stops (the refusal covers every
+// path on the machine) and reports true, so the caller retries the restore.
+func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore, pools RestorePools, run cloneRunner, daemonID, userID string, scope *core.OrgScope, missing []*db.Project) (refused bool) {
 	member, err := isPoolMember(ctx, store, pools, daemonID, userID)
 	if err != nil {
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: could not tell whether the machine is a pool member",
 			"error", err, "daemonID", daemonID)
-		return
+		return false
 	}
 	if !member {
-		return
+		return false
 	}
 	rows, err := store.ListProjectDaemonsForDaemon(ctx, daemonID)
 	if err != nil {
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: failed to list the machine's projects",
 			"error", err, "daemonID", daemonID)
-		return
+		return false
 	}
 	installed := map[string]*core.ProjectDaemon{}
 	for _, r := range rows {
@@ -150,7 +158,7 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 	}
 	for _, project := range missing {
 		if ctx.Err() != nil {
-			return
+			return refused
 		}
 		row := installed[project.ID]
 		if row == nil || !scope.Includes(project.OrgID) {
@@ -174,6 +182,11 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 				break
 			}
 		}
+		if failure != nil && toolexec.IsRecoveryFinalizing(failure) {
+			logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: the daemon is still finalizing a workspace's recovery; the checkout is left for the next pass",
+				"daemonID", daemonID, "projectID", project.ID, "path", row.Path, "reason", failure.Error())
+			return true
+		}
 		if failure != nil {
 			failRestore(ctx, store, project, row, daemonID, scope, failure.Error())
 			continue
@@ -194,6 +207,7 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: put a pool member's checkout back",
 			"daemonID", daemonID, "projectID", project.ID, "path", row.Path, "repos", len(steps))
 	}
+	return false
 }
 
 // failRestore marks the row failed with why, so the member's install state

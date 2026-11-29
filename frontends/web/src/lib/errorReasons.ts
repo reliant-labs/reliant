@@ -61,6 +61,12 @@ export const ERROR_REASONS = [
   "approval_not_pending",
   /** The operator turned the forge rpc surface off (internal/grpc/forge_api_disabled.go). */
   "forge_api_disabled",
+  /** ListMachineDirectory on a machine whose daemon predates it; updating Reliant there fixes it (handlers/file_system). FailedPrecondition. */
+  "machine_browse_unsupported",
+  /** ListMachineDirectory on a path that is a file; open it instead (handlers/file_system). FailedPrecondition. */
+  "not_a_directory",
+  /** Archiving a workspace a sub-agent is still running in; the message names it, SUB_AGENT_CHAT_HEADER its chat (handlers/worktree subagent_guard.go). FailedPrecondition. */
+  "worktree_subagent_running",
   // ── reliant: client version floor (internal/errreason.UpgradeRequired) ──
   /** This app is older than the minimum the server serves; it must reload or update. FailedPrecondition. */
   "upgrade_required",
@@ -141,6 +147,17 @@ export const ERROR_REASONS = [
   // ── control-plane: git credentials (internal/gitcredential; reliant token_git.go) ──
   /** No git provider account is connected for the user. */
   "git_credential_not_connected",
+  /** The stored git credential was rejected by the provider; the user must reconnect. */
+  "git_credential_needs_reconnect",
+  /** The deployment holds no usable GitHub App (FailedPrecondition). */
+  "github_app_not_configured",
+  /** The caller's own GitHub account cannot reach that App installation (FailedPrecondition). */
+  "github_installation_not_visible",
+  // ── control-plane: an org's GitHub App installations (OrganizationService, handlers/organization/github_app.go) ──
+  /** A tampered, expired or someone else's install state (InvalidArgument). Start again. */
+  "github_install_state_invalid",
+  /** The installation is linked to another org; unlink it there first (FailedPrecondition). */
+  "github_installation_linked_elsewhere",
   // ── control-plane: claimable deploys (internal/claimable; the /claim page) ──
   /** The deploy was already claimed: the first completion wins. */
   "claimable_claimed",
@@ -273,6 +290,12 @@ const REASON_HEADER = "x-forge-error-reason";
  */
 const ERROR_SCOPES_HEADER = "x-forge-error-scopes";
 
+/**
+ * The chat a `worktree_subagent_running` refusal's sub-agent belongs to
+ * (errreason.SubAgentChatHeader): where the user stops it.
+ */
+const SUB_AGENT_CHAT_HEADER = "x-reliant-sub-agent-chat-id";
+
 function asConnectError(err: unknown): ConnectError | null {
   return err instanceof ConnectError ? err : null;
 }
@@ -299,6 +322,16 @@ export function errorReason(err: unknown): string | null {
 export function hasErrorReason(err: unknown, reasons: ErrorReason | readonly ErrorReason[]): boolean {
   const wanted: readonly string[] = typeof reasons === "string" ? [reasons] : reasons;
   return reasonsOf(err).some((r) => wanted.includes(r));
+}
+
+/**
+ * The chat a `worktree_subagent_running` refusal names (the running
+ * sub-agent's, where the user stops it), or null for any other error and for
+ * a refusal that names none.
+ */
+export function errorSubAgentChatId(err: unknown): string | null {
+  if (!hasErrorReason(err, "worktree_subagent_running")) return null;
+  return asConnectError(err)?.metadata.get(SUB_AGENT_CHAT_HEADER) || null;
 }
 
 /**

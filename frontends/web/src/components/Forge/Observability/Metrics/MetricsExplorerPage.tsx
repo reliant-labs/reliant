@@ -38,7 +38,7 @@ import Card from "@/components/forge-ui/card";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Button from "@/components/forge-ui/button";
 import { useDashboardIndex } from "@/hooks/dashboard-queries";
-import { obsKeys, useMetric, useMetricCatalog, useMetricExemplars, useObservabilityOrg, useReleases } from "@/hooks/observability-queries";
+import { invalidateObsScope, useMetric, useMetricCatalog, useMetricExemplars, useObservabilityOrg, useReleases } from "@/hooks/observability-queries";
 import { useDebounce } from "@/hooks/useDebounce";
 import { cn } from "@/lib/utils";
 import type { DashboardRef } from "@/services/controlPlane/observability/dashboardTypes";
@@ -297,7 +297,7 @@ export function MetricsExplorer({ project, org: orgPlace, env, environments, sea
   // ── Comparison and markers ──
   const releases = useReleaseMarkers(scope, range, environments, true);
   const delivery = useMemo(() => (scope ? deliveryScopeOf(scope, environments) : null), [scope, environments]);
-  const promotions = useReleases(delivery, "days:30", () => ({ startMs: Date.now() - 30 * 86_400_000, endMs: Date.now() }), { enabled: !!envId });
+  const promotions = useReleases(delivery, 30 * 86_400_000, { enabled: !!envId });
   const now = Date.now();
   const target = compareTarget(state.compare, range, promotions.data?.promotions ?? [], envId, now);
   const releaseTarget = compareTarget("release", range, promotions.data?.promotions ?? [], envId, now);
@@ -347,7 +347,7 @@ export function MetricsExplorer({ project, org: orgPlace, env, environments, sea
     if (groupBy.includes(field) || groupBy.length >= 3) return;
     onPanel({ ...state.panel, groupBy: [...groupBy, field] });
   };
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: obsKeys.all(scope) });
+  const refresh = () => void invalidateObsScope(queryClient, scope);
 
   // ── Page-level states ──
   if (org.isLoading) return <ObsLoadingRows testId="metrics-org-loading" />;

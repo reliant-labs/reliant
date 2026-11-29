@@ -65,6 +65,34 @@ type dirScan struct {
 	GitRoots []gitRoot
 }
 
+// without is s less the targets and git roots inside any of dirs.
+func (s dirScan) without(dirs []string) dirScan {
+	if len(dirs) == 0 {
+		return s
+	}
+	inside := func(p string) bool {
+		for _, d := range dirs {
+			if within(d, p) {
+				return true
+			}
+		}
+		return false
+	}
+	out := s
+	out.Targets, out.GitRoots = nil, nil
+	for _, t := range s.Targets {
+		if !inside(t) {
+			out.Targets = append(out.Targets, t)
+		}
+	}
+	for _, g := range s.GitRoots {
+		if !inside(g.Path) {
+			out.GitRoots = append(out.GitRoots, g)
+		}
+	}
+	return out
+}
+
 // unmeasured is why a scan cannot vouch for the directory, or "".
 func (s dirScan) unmeasured() string {
 	switch {
@@ -120,8 +148,8 @@ func scanDir(ctx context.Context, dir string) dirScan {
 			}
 			return fs.SkipAll
 		}
-		if info.ModTime().After(s.Newest) {
-			s.Newest = info.ModTime()
+		if mod := entryActivity(p, d, info); mod.After(s.Newest) {
+			s.Newest = mod
 		}
 		if !d.IsDir() {
 			if d.Name() == ".git" && info.Mode().IsRegular() {
@@ -166,6 +194,36 @@ func scanDir(ctx context.Context, dir string) dirScan {
 	return s
 }
 
+// gitDirFiles are what git rewrites when a repository is used: a commit,
+// checkout, merge, rebase, reset, fetch or add.
+var gitDirFiles = []string{"HEAD", "index", "ORIG_HEAD", "FETCH_HEAD", "COMMIT_EDITMSG", "packed-refs", filepath.Join("logs", "HEAD")}
+
+// entryActivity is the last use an entry of a walk shows: its modification
+// time, except for a .git directory, whose own time is not use. Any git
+// command that reads the working tree without --no-optional-locks (a plain
+// `git status`, an editor's or a watcher's poll) creates and removes
+// index.lock in it; on one machine a poller did so every five seconds in
+// checkouts untouched for a week, so their scratch directories never went. A
+// .git directory's use is the files git rewrites when it is used.
+func entryActivity(p string, d fs.DirEntry, info fs.FileInfo) time.Time {
+	if d.IsDir() && d.Name() == ".git" {
+		return gitDirActivity(p)
+	}
+	return info.ModTime()
+}
+
+// gitDirActivity is the newest modification time of gitDirFiles in the git
+// directory gitDir.
+func gitDirActivity(gitDir string) time.Time {
+	var newest time.Time
+	for _, name := range gitDirFiles {
+		if info, err := os.Lstat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(newest) {
+			newest = info.ModTime()
+		}
+	}
+	return newest
+}
+
 // isBuildOutput reports whether the directory p, named name, is a build's
 // output by the manifest beside it.
 func isBuildOutput(p, name string) bool {
@@ -175,18 +233,6 @@ func isBuildOutput(p, name string) bool {
 	}
 	info, err := os.Lstat(filepath.Join(filepath.Dir(p), manifest))
 	return err == nil && info.Mode().IsRegular()
-}
-
-// enclosingGitRoot is the innermost git root that p is inside, or nil.
-func enclosingGitRoot(roots []gitRoot, p string) *gitRoot {
-	var best *gitRoot
-	for i := range roots {
-		r := &roots[i]
-		if within(r.Path, p) && (best == nil || len(r.Path) > len(best.Path)) {
-			best = r
-		}
-	}
-	return best
 }
 
 // within reports whether p is root or under it.

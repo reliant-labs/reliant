@@ -31,10 +31,10 @@ func (m *managedRegistry) set(work ...managedWork) {
 	m.work = work
 }
 
-func (m *managedRegistry) use(leased []string) error {
+func (m *managedRegistry) use(leased []string, staleBefore time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return managedUseIn(leased, m.work)
+	return managedUseIn(leased, m.work, staleBefore)
 }
 
 // gateWithRegistry is a gate whose managed-use check is the production one
@@ -134,7 +134,7 @@ func TestRecoveryAdmissionManagedWorkWithUnknownDirHolds(t *testing.T) {
 	workspace := t.TempDir()
 	// A name longer than NAME_MAX: resolving it fails with ENAMETOOLONG.
 	unresolvable := filepath.Join(t.TempDir(), strings.Repeat("a", 300), "shell")
-	if err := managedUseIn([]string{workspace}, []managedWork{{kind: "terminal session", dir: unresolvable}}); err == nil {
+	if err := managedUseIn([]string{workspace}, []managedWork{{kind: "terminal session", dir: unresolvable}}, time.Time{}); err == nil {
 		t.Fatal("a session whose directory cannot be resolved did not hold the worktree")
 	}
 }
@@ -174,7 +174,7 @@ func TestRecoveryAdmissionProcessInspectionHoldsAndFailsClosed(t *testing.T) {
 func TestRecoveryAdmissionFreshCheckRetainsManagedVeto(t *testing.T) {
 	g := newTestRecoveryGate()
 	var running atomic.Bool
-	g.managedUse = func([]string) error {
+	g.managedUse = func([]string, time.Time) error {
 		if running.Load() {
 			return errRecoveryAdmission
 		}
