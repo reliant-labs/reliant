@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds a nullable column; nothing existing is changed
 
 -- Migration: attachments_org_id
--- Created: 2026-11-28T20:45:09Z
+-- Created: 2026-11-29T19:14:06Z
 --
 -- An attachment records an organization at creation, so a read that acts in
 -- one org (GTM's attach-from-chat, store.GetAttachmentForUserInOrg) can take
@@ -21,8 +21,8 @@
 -- backfill from. An org-scoped read never matches a NULL row.
 --
 -- The CHECK is added NOT VALID, so the ACCESS EXCLUSIVE lock covers only the
--- catalog change; 20261128204510_attachments_org_id_validate validates it.
--- 20261128204511_attachments_user_org_index adds the (user_id, org_id)
+-- catalog change; 20261129191407_attachments_org_id_validate validates it.
+-- 20261129191408_attachments_user_org_index adds the (user_id, org_id)
 -- index CONCURRENTLY, in a file of its own. lock_timeout bounds the wait
 -- behind a long transaction.
 SET LOCAL lock_timeout = '5s';

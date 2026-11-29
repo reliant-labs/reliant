@@ -1,9 +1,9 @@
 -- forge:backward-compatible — validates the org_id CHECK on existing rows; every existing row has org_id NULL, which satisfies it, and nothing is written.
 
 -- Migration: attachments_org_id_validate
--- Created: 2026-11-28T20:45:09Z
+-- Created: 2026-11-29T19:14:06Z
 --
--- 20261128204509_attachments_org_id added attachments_org_id_not_blank NOT
+-- 20261129191406_attachments_org_id added attachments_org_id_not_blank NOT
 -- VALID. Validate it here, in its own transaction: VALIDATE CONSTRAINT holds
 -- SHARE UPDATE EXCLUSIVE, which blocks neither reads nor writes while it
 -- scans.
