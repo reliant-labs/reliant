@@ -3,6 +3,7 @@ package tools_daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -114,7 +115,7 @@ func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*d
 		case <-ctx.Done():
 		}
 	}()
-	run := s.connCloneRunner(conn, restoreCloneTimeoutMs)
+	run := patientClone(s.connCloneRunner(conn, restoreCloneTimeoutMs))
 	return restorePoolMemberCheckouts(ctx, restoreAdapter{s.deps.Repo, s.deps.Installs}, s.deps.Pools, run, conn.daemonID, conn.userID, scope, missing)
 }
 
@@ -177,12 +178,24 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 		}
 		var failure error
 		for _, step := range steps {
+			if ctx.Err() != nil {
+				return
+			}
 			if err := run(ctx, step); err != nil {
 				failure = fmt.Errorf("clone %s into %s: %w", step.Repo, step.Path, err)
 				break
 			}
 		}
-		if failure != nil && toolexec.IsRecoveryFinalizing(failure) {
+		// An interrupted pass leaves checkouts unverified for the next
+		// connect, rather than recording an enduring clone failure.
+		if ctx.Err() != nil {
+			return
+		}
+		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			return
+		}
+		var exhausted *cloneRefusedTooLongError
+		if failure != nil && toolexec.IsRecoveryFinalizing(failure) && !errors.As(failure, &exhausted) {
 			logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: the daemon is still finalizing a workspace's recovery; the checkout is left for the next pass",
 				"daemonID", daemonID, "projectID", project.ID, "path", row.Path, "reason", failure.Error())
 			return true
