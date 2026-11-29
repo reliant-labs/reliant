@@ -231,6 +231,8 @@ func TestMergeProjectsMovesEverythingOntoTheTarget(t *testing.T) {
 		('r-src-root', $1, 'shop', '.', $3, $3), ('r-src-lib', $1, 'lib', 'lib', $3, $3), ('r-tgt-root', $2, 'shop', '.', $3, $3)`,
 		mergeSource, mergeTarget, mergeNow)
 	f.exec(`INSERT INTO repo_forge_apps (repo_id, subpath, forge_name, created_at, updated_at) VALUES ('r-src-root', 'app', 'shop', $1, $1)`, mergeNow)
+	f.exec(`INSERT INTO project_daemon_repos (project_id, daemon_id, repo_id, state)
+		VALUES ($1, 'd-src', 'r-src-root', 'installed')`, mergeSource)
 
 	f.exec(`INSERT INTO project_machine_catalogs (project_id, daemon_id, workflows_json, pushed_at, updated_at) VALUES
 		($1, 'd-other', 'source', $3, $3), ($2, 'd-other', 'target', $3, $3), ($1, 'd-src', 'source-own', $3, $3)`, mergeSource, mergeTarget, mergeNow)
@@ -259,11 +261,11 @@ func TestMergeProjectsMovesEverythingOntoTheTarget(t *testing.T) {
 	}
 
 	// The counts: 3 chats, 2 worktrees (main and feat), 1 trigger, 2 repos,
-	// the checkout on d-src, and 7 other rows (the attachment of c-other, the
-	// config, two catalogs, the setting, two detachments). The preview said
+	// the checkout on d-src, and 8 other rows (the attachment of c-other, the
+	// config, two catalogs, the setting, two detachments, one nested clone). The preview said
 	// the same.
 	want := core.ProjectMergeCounts{
-		Chats: 3, Worktrees: 2, Triggers: 1, Repos: 2, OtherRows: 7,
+		Chats: 3, Worktrees: 2, Triggers: 1, Repos: 2, OtherRows: 8,
 		Checkouts: []core.ProjectMergeCheckout{{DaemonID: "d-src", InstallState: core.ProjectInstallInstalled}},
 	}
 	for name, got := range map[string]core.ProjectMergeCounts{"merge": result.Counts, "preview": preview.Counts} {
@@ -330,6 +332,11 @@ func TestMergeProjectsMovesEverythingOntoTheTarget(t *testing.T) {
 	}
 	if n := f.count(`SELECT count(*) FROM repo_forge_apps WHERE repo_id = 'r-tgt-root' AND subpath = 'app'`); n != 1 {
 		t.Errorf("the duplicate repo's forge app did not move to the target's root repo")
+	}
+
+	if n := f.count(`SELECT count(*) FROM project_daemon_repos
+		WHERE project_id = $1 AND daemon_id = 'd-src' AND repo_id = 'r-tgt-root' AND state = 'installed'`, mergeTarget); n != 1 {
+		t.Errorf("the nested clone did not follow its checkout and the target's twin repo")
 	}
 
 	// Per-project and per-machine records: the target's win.

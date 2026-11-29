@@ -135,6 +135,8 @@ var projectMergeColumns = []projectMergeColumn{
 			`UPDATE worktree_recovery_checkouts c SET repo_id = p.dst
 			FROM (` + projectMergeRepoPairs + `) p
 			WHERE c.repo_id = p.src`,
+			`UPDATE project_daemon_repos c SET repo_id = p.dst
+			FROM (` + projectMergeRepoPairs + `) p WHERE c.repo_id = p.src`,
 			`DELETE FROM repos s USING repos t
 			WHERE s.project_id = ?0 AND t.project_id = ?1 AND t.relative_path = s.relative_path`,
 			`UPDATE repos SET project_id = ?1, updated_at = NOW() WHERE project_id = ?0`,
@@ -224,7 +226,12 @@ var projectMergeColumns = []projectMergeColumn{
 		steps: []string{
 			`DELETE FROM project_daemon_detachments d WHERE d.project_id = ?1
 				AND EXISTS (SELECT 1 FROM project_daemons pd WHERE pd.project_id = ?0 AND pd.daemon_id = d.daemon_id)`,
-			projectMergeMoveStep("project_daemons"),
+			`INSERT INTO project_daemons (project_id, daemon_id, path, default_branch, cloned_at,
+				install_state, install_error, install_request_id, verified_at, clone_started_at)
+			SELECT ?1, daemon_id, path, default_branch, cloned_at, install_state, install_error,
+				install_request_id, verified_at, clone_started_at FROM project_daemons WHERE project_id = ?0`,
+			projectMergeMoveStep("project_daemon_repos"),
+			`DELETE FROM project_daemons WHERE project_id = ?0`,
 		},
 	},
 	{
@@ -265,6 +272,73 @@ var projectMergeColumns = []projectMergeColumn{
 		steps: projectMergeDedupeSteps("command_favorites", "user_id", "command_key"), other: true,
 	},
 
+	{
+		table: "project_daemon_repos", column: "project_id", policy: projectMergeMove,
+		why:   "Nested clone state follows its checkout: the project_daemons step creates the target parent before moving it.",
+		other: true,
+	},
+	{
+		table: "insights_model_calls_daily", column: "project_id", policy: projectMergeLeave,
+		why: "Historical usage rollups retain the project where usage was incurred, as llm_call_usage does.",
+	},
+	{
+		table: "insights_model_calls_member_daily", column: "project_id", policy: projectMergeLeave,
+		why: "Historical member usage retains its original project, as llm_call_usage does.",
+	},
+	{
+		table: "insights_tool_calls_daily", column: "project_id", policy: projectMergeLeave,
+		why: "Historical tool usage retains its original project, as tool_call_usage does.",
+	},
+	{
+		table: "insights_tool_calls_member_daily", column: "project_id", policy: projectMergeLeave,
+		why: "Historical member tool usage retains its original project, as tool_call_usage does.",
+	},
+	{
+		table: "pipeline_repos", column: "project_id", policy: projectMergeMove,
+		why:   "Pipeline enrolments follow the project; repository identity is globally unique.",
+		steps: []string{projectMergeMoveStep("pipeline_repos")}, other: true,
+	},
+	{
+		table: "pipeline_project_settings", column: "project_id", policy: projectMergeDedupe,
+		why:   "The target's project settings win, as project_configs does.",
+		steps: projectMergeDedupeSteps("pipeline_project_settings"), other: true,
+	},
+	{table: "pipeline_setting_changes", column: "project_id", policy: projectMergeLeave,
+		why: "Append-only audit of the settings and project that authorized a decision."},
+	{table: "pipeline_decisions", column: "project_id", policy: projectMergeLeave,
+		why: "Append-only decision ledger records the authority in force at the time."},
+	{table: "pipeline_attempts", column: "project_id", policy: projectMergeMove,
+		why: "Attempts follow their pipeline repository.", steps: []string{projectMergeMoveStep("pipeline_attempts")}, other: true},
+	{table: "pr_pipeline", column: "project_id", policy: projectMergeMove,
+		why: "Active PR state follows its enrolled repository.", steps: []string{projectMergeMoveStep("pr_pipeline")}, other: true},
+	{table: "queue_batches", column: "project_id", policy: projectMergeMove,
+		why: "Queue state follows its enrolled repository.", steps: []string{projectMergeMoveStep("queue_batches")}, other: true},
+	{table: "queue_entries", column: "project_id", policy: projectMergeMove,
+		why: "Queue entries follow their enrolled repository.", steps: []string{projectMergeMoveStep("queue_entries")}, other: true},
+	{table: "main_health", column: "project_id", policy: projectMergeMove,
+		why: "Repository health follows its enrolled repository.", steps: []string{projectMergeMoveStep("main_health")}, other: true},
+	{table: "flaky_tests", column: "project_id", policy: projectMergeMove,
+		why: "Flake records follow their enrolled repository.", steps: []string{projectMergeMoveStep("flaky_tests")}, other: true},
+	{table: "pr_head_verdicts", column: "project_id", policy: projectMergeMove,
+		why: "Verdicts follow the PR state.", steps: []string{projectMergeMoveStep("pr_head_verdicts")}, other: true},
+	{table: "pr_records", column: "project_id", policy: projectMergeMove,
+		why: "Observed pull requests follow the project.", steps: []string{projectMergeMoveStep("pr_records")}, other: true},
+	{table: "pr_record_heads", column: "project_id", policy: projectMergeMove,
+		why: "Observed heads follow their pull requests.", steps: []string{projectMergeMoveStep("pr_record_heads")}, other: true},
+	{table: "pr_record_checks", column: "project_id", policy: projectMergeMove,
+		why: "Observed checks follow their pull requests.", steps: []string{projectMergeMoveStep("pr_record_checks")}, other: true},
+	{table: "pr_record_reviews", column: "project_id", policy: projectMergeMove,
+		why: "Observed reviews follow their pull requests.", steps: []string{projectMergeMoveStep("pr_record_reviews")}, other: true},
+	{table: "pr_record_deliveries", column: "project_id", policy: projectMergeMove,
+		why: "Delivery receipts follow their pull requests.", steps: []string{projectMergeMoveStep("pr_record_deliveries")}, other: true},
+	{table: "incidents", column: "project_id", policy: projectMergeLeave,
+		why: "Incident history records where a fingerprint was observed, as attention_incidents does."},
+	{table: "releases", column: "project_id", policy: projectMergeLeave,
+		why: "A published version belongs to the project that released it, not the target's version namespace."},
+	{table: "release_artifacts", column: "project_id", policy: projectMergeLeave,
+		why: "Immutable artifacts stay with their original release."},
+	{table: "release_env_steps", column: "project_id", policy: projectMergeLeave,
+		why: "Promotion history stays with its original release."},
 	{
 		table: "user_updates", column: "project_id", policy: projectMergeLeave,
 		why: "The user's update stream, already delivered: a log, not content, and on a long-lived " +
@@ -318,6 +392,14 @@ type projectMergeRef struct {
 var projectMergeRepoRefs = []projectMergeRef{
 	{"repo_forge_apps", "repo_id", "re-pointed to the target's twin repo, unless it records that subpath already"},
 	{"worktree_recovery_checkouts", "repo_id", "re-pointed to the target's twin repo"},
+	{"project_daemon_repos", "repo_id", "re-pointed to the target's twin repo before its checkout moves"},
+	{"pipeline_capability_grants", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
+	{"pipeline_setting_changes", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
+	{"pr_pipeline", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
+	{"queue_batches", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
+	{"queue_entries", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
+	{"main_health", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
+	{"flaky_tests", "repo_id", "pipeline_repos identity, not a repos row; unchanged"},
 }
 
 // projectMergeWorktreeRefs is every column holding a worktree id. The main

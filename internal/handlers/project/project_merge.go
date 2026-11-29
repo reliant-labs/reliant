@@ -56,7 +56,7 @@ func (s *Service) ownWritableProject(ctx context.Context, userID, id string) (*d
 		}
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load the project"))
 	}
-	if p.UserID != userID {
+	if !authz.CanAccessPersonal(userID, p.UserID) {
 		return nil, core.ErrProjectNotFound
 	}
 	if err := authz.WriteProjectDenial(ctx, userID, p); err != nil {

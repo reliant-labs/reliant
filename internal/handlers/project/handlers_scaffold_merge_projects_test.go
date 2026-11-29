@@ -5,6 +5,7 @@ package project_test
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	project "github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // TestMergeProjects_Generated holds who may merge (as the preview admits),
@@ -66,6 +68,11 @@ func TestMergeProjects_Generated(t *testing.T) {
 		},
 	}
 	svc := project.NewTestProject(t, withDeps(project.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
+		ProjectRows: store, Machines: &project.MockDaemonReader{}, Repos: &project.MockRepoLister{},
+		Lookups: &project.MockProjectLookups{}, Installs: &project.MockDaemonInstalls{},
+		Detachments: &project.MockDetachments{}, Purges: &project.MockProjectPurges{},
+		ProjectConfigs: &project.MockProjectConfigs{}, Ledger: &project.MockMoveLedger{}, Shared: &project.MockSharedProjects{},
 		Repo: store, Projects: projectaccesstest.For(store), Merges: merges, Now: func() time.Time { return now },
 	}))
 	req := func(source, target string) *connect.Request[pb.MergeProjectsRequest] {

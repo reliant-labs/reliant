@@ -69,7 +69,7 @@ var _ CloneDispatcher = (*cloneStubControlPlane)(nil)
 func newFromRepoService(t *testing.T, cp *cloneStubControlPlane) (*Service, *db.Repo, func()) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{},
 		Repo: repo, Projects: projectaccesstest.For(repo),
 		Router:       &createProjectRowRouter{resolveID: "daemon-abc"},
 		ControlPlane: cp,
