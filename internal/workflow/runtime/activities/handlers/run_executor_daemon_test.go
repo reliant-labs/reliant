@@ -218,7 +218,7 @@ func TestExecuteRunStep_ASessionPinFollowsTheChatsMove(t *testing.T) {
 			require.NoError(t, json.Unmarshal(raw, &input))
 
 			executor := &selectorRecordingExecutor{}
-			act := NewExecuteRunStepActivity(repo, workspaceRowsOf(repo), executor, nil)
+			act := NewExecuteRunStepActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo), executor, nil)
 			env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 			env.RegisterActivity(act.Execute)
 			_, err = env.ExecuteActivity(act.Execute, input)

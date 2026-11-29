@@ -277,7 +277,7 @@ func TestEnsureBatchWorkspace_ResumedSubAgentGetsItsHandArchivedWorktreeBack(t *
 	executor.ensure = func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
 		return &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspacePresent, Path: req.Path}, nil
 	}
-	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())}).
+	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())}).
 		WithWorktreeReviver(store.NewWorktreeExtStore(f.repo.ORM()))
 	rtx := &types.RuntimeContext{ChatID: f.chatID, Thread: spawned.ThreadID, ProjectPath: "/home/u/projects/p"}
 	calls := []message.ToolCall{bashCall("git status")}

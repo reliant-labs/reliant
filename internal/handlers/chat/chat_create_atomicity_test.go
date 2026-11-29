@@ -69,7 +69,7 @@ var _ Repository = (*failAfterUserUpdateRepo)(nil)
 // ORM keeps the real database handle visible to the launcher's thread service
 // while CreateUserUpdate still goes through the failure-injecting wrapper.
 func (r *failAfterUserUpdateRepo) ORM() *orm.Client {
-	return r.Repository.(*db.Repo).ORM()
+	return r.Repository.(interface{ ORM() *orm.Client }).ORM()
 }
 
 func (r *failAfterUserUpdateRepo) CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error {
