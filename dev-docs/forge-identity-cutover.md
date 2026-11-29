@@ -23,6 +23,43 @@ currently binds the operator identity, not the separate Reliant end-user one.
 The [hosted import gate](https://github.com/reliant-labs/control-plane/blob/main/internal/deploy/identity_tenant_zero_render_test.go)
 is still off in prod.
 
+## Run the local password-import rehearsal
+
+From a **disposable Reliant worktree**, start its dev API and host-run Zitadel
+(no control plane, frontend, seed, cluster deploy, or hosted telemetry):
+
+```sh
+scripts/forge.sh env up dev --watch --no-deploy --no-seed --no-install \
+  --telemetry=local --target reliant-migrate --target reliant-api-server \
+  -D host_runner=go-run
+```
+
+Once it is ready, in a second shell in that worktree, run the following with
+Python 3, the `bcrypt` package, and a Forge CLI whose
+`cloud identity import --help` lists `--expect-host-issuer`. If the project's
+pin does not include it yet, use `FORGE_BIN` with a local build containing
+[the importer fix](https://github.com/reliant-labs/forge/pull/3141); do not run
+an unguarded import.
+
+```sh
+python3 .reliant/tools/identity-import-rehearsal.py
+```
+
+The script accepts no input file, environment, or URL. It generates a new
+synthetic UUID, `.test` address, password, and bcrypt hash on each run. It maps
+that synthetic source row to Forge JSONL in a private temporary directory and
+uses the existing Forge importer on dev's host IdP. It checks that a dry run
+predicts creation but sign-in still fails, that apply creates one account, and
+that reapplying the same row reports it unchanged. Finally, it checks the
+original password signs in, `/auth/session` returns the original UUID, and the
+cookie authenticates `ChatService/ListChats`. It logs out and deletes the
+fixture; the synthetic account remains only in this disposable worktree's dev
+IdP. Stop your stack with Ctrl-C and discard the worktree when done.
+
+This covers the local password slice of R5, not a live source export, hosted
+control-plane import, existing product data, or either provider round trip.
+Keep those checklist items open.
+
 ## Evidence required before switching sign-in
 
 Record the tested release identifiers, environment, date, and pass/fail for

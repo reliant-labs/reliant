@@ -67,7 +67,7 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 	createCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 30 * time.Second,
 		RetryPolicy: &temporal.RetryPolicy{
-			MaximumAttempts: 3,
+			MaximumAttempts: humanWaitCreateMaxAttempts,
 		},
 	})
 

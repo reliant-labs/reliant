@@ -476,7 +476,7 @@ func (m *MockDaemonReader) GetDaemonCalls() []MockDaemonReaderGetDaemonCall {
 var _ DaemonReader = (*MockDaemonReader)(nil)
 
 // forge:section MockRepository
-// forge:hash=df352c9df9de0bf66f1aaca08c54c00ea94617cf47550b2deb62f9e4e30cd29f
+// forge:hash=8b95ae774b6c2f15c49e551c38bc7826d7352f1caace3c6b4c0f4a77efdd4eb5
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -487,26 +487,26 @@ var _ DaemonReader = (*MockDaemonReader)(nil)
 // canonical "MockRepository.<Method>Func not set" error.
 type MockRepository struct {
 	contractkit.Recorder
-	ListWorktreesFunc                 func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error)
-	UnarchiveWorktreeFunc             func(context.Context, string) error
-	UpdateWorktreeCleanupMetadataFunc func(context.Context, string, *db.CleanupMetadata) error
-	MergeWorktreeCleanupMetadataFunc  func(context.Context, string, func(m *db.CleanupMetadata, archived bool) bool) error
-	ListProjectDaemonsForProjectFunc  func(context.Context, string) ([]*db.ProjectDaemon, error)
-	ListChatsFunc                     func(context.Context, db.ChatFilters) ([]*db.Chat, error)
-	UpdateChatStateFunc               func(context.Context, string, db.ChatState, string) error
-	LockChatRunControlFunc            func(context.Context, string) (func(), error)
-	CreateWorktreeFunc                func(context.Context, *db.Worktree) error
-	UpdateWorktreeFunc                func(context.Context, *db.Worktree) error
-	ArchiveWorktreeFunc               func(context.Context, string) error
-	GetLiveWorktreeByNameFunc         func(context.Context, string, string) (*db.Worktree, error)
-	ListWorktreesByBranchFunc         func(context.Context, string, string) ([]*db.Worktree, error)
-	SettleCheckoutTeardownFunc        func(context.Context, string, string, string) (*db.CheckoutTeardown, error)
-	GetRepoByProjectAndPathFunc       func(context.Context, string, string) (*core.Repo, error)
-	CreateRepoFunc                    func(context.Context, *core.Repo) error
-	ListReposByProjectFunc            func(context.Context, string) ([]*core.Repo, error)
-	UpdateProjectFunc                 func(context.Context, *db.Project, string) error
-	GetDaemonFunc                     func(context.Context, string) (*db.Daemon, error)
-	GetWorktreeFunc                   func(context.Context, string) (*db.Worktree, error)
+	ListWorktreesFunc                    func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error)
+	UnarchiveWorktreeFunc                func(context.Context, string) error
+	UpdateWorktreeCleanupMetadataFunc    func(context.Context, string, *db.CleanupMetadata) error
+	MergeWorktreeCleanupMetadataFunc     func(context.Context, string, func(m *db.CleanupMetadata, archived bool) bool) error
+	ListProjectDaemonsForProjectFunc     func(context.Context, string) ([]*db.ProjectDaemon, error)
+	GetLiveBoundThreadRunForWorktreeFunc func(context.Context, string) (*core.BoundThreadRun, error)
+	UpdateChatStateFunc                  func(context.Context, string, db.ChatState, string) error
+	LockChatRunControlFunc               func(context.Context, string) (func(), error)
+	CreateWorktreeFunc                   func(context.Context, *db.Worktree) error
+	UpdateWorktreeFunc                   func(context.Context, *db.Worktree) error
+	ArchiveWorktreeFunc                  func(context.Context, string) error
+	GetLiveWorktreeByNameFunc            func(context.Context, string, string) (*db.Worktree, error)
+	ListWorktreesByBranchFunc            func(context.Context, string, string) ([]*db.Worktree, error)
+	SettleCheckoutTeardownFunc           func(context.Context, string, string, string) (*db.CheckoutTeardown, error)
+	GetRepoByProjectAndPathFunc          func(context.Context, string, string) (*core.Repo, error)
+	CreateRepoFunc                       func(context.Context, *core.Repo) error
+	ListReposByProjectFunc               func(context.Context, string) ([]*core.Repo, error)
+	UpdateProjectFunc                    func(context.Context, *db.Project, string) error
+	GetDaemonFunc                        func(context.Context, string) (*db.Daemon, error)
+	GetWorktreeFunc                      func(context.Context, string) (*db.Worktree, error)
 }
 
 // ListWorktrees records the call and delegates to ListWorktreesFunc when set.
@@ -554,13 +554,13 @@ func (m *MockRepository) ListProjectDaemonsForProject(ctx context.Context, proje
 	return nil, contractkit.MockNotSet("MockRepository", "ListProjectDaemonsForProject")
 }
 
-// ListChats records the call and delegates to ListChatsFunc when set.
-func (m *MockRepository) ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error) {
-	m.Recorder.Record("ListChats", ctx, filters)
-	if m.ListChatsFunc != nil {
-		return m.ListChatsFunc(ctx, filters)
+// GetLiveBoundThreadRunForWorktree records the call and delegates to GetLiveBoundThreadRunForWorktreeFunc when set.
+func (m *MockRepository) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
+	m.Recorder.Record("GetLiveBoundThreadRunForWorktree", ctx, worktreeID)
+	if m.GetLiveBoundThreadRunForWorktreeFunc != nil {
+		return m.GetLiveBoundThreadRunForWorktreeFunc(ctx, worktreeID)
 	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListChats")
+	return nil, contractkit.MockNotSet("MockRepository", "GetLiveBoundThreadRunForWorktree")
 }
 
 // UpdateChatState records the call and delegates to UpdateChatStateFunc when set.
@@ -793,21 +793,21 @@ func (m *MockRepository) ListProjectDaemonsForProjectCalls() []MockRepositoryLis
 	return out
 }
 
-// MockRepositoryListChatsCall is one recorded call of MockRepository.ListChats, one
+// MockRepositoryGetLiveBoundThreadRunForWorktreeCall is one recorded call of MockRepository.GetLiveBoundThreadRunForWorktree, one
 // field per parameter.
-type MockRepositoryListChatsCall struct {
-	Ctx     context.Context
-	Filters db.ChatFilters
+type MockRepositoryGetLiveBoundThreadRunForWorktreeCall struct {
+	Ctx        context.Context
+	WorktreeID string
 }
 
-// ListChatsCalls returns every recorded ListChats call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListChats").
-func (m *MockRepository) ListChatsCalls() []MockRepositoryListChatsCall {
-	var out []MockRepositoryListChatsCall
-	for _, c := range m.Recorder.Calls("ListChats") {
-		var r MockRepositoryListChatsCall
+// GetLiveBoundThreadRunForWorktreeCalls returns every recorded GetLiveBoundThreadRunForWorktree call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetLiveBoundThreadRunForWorktree").
+func (m *MockRepository) GetLiveBoundThreadRunForWorktreeCalls() []MockRepositoryGetLiveBoundThreadRunForWorktreeCall {
+	var out []MockRepositoryGetLiveBoundThreadRunForWorktreeCall
+	for _, c := range m.Recorder.Calls("GetLiveBoundThreadRunForWorktree") {
+		var r MockRepositoryGetLiveBoundThreadRunForWorktreeCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Filters, _ = c.Args[1].(db.ChatFilters)
+		r.WorktreeID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -1164,7 +1164,7 @@ func (m *MockUserRefetch) EmitUserRefetchCalls() []MockUserRefetchEmitUserRefetc
 var _ UserRefetch = (*MockUserRefetch)(nil)
 
 // forge:section MockChats
-// forge:hash=8e058bc3a5483861c034f4f69fdee0188a92d8ebe04c250ae7097efba3f90dba
+// forge:hash=bcf4e5d813bc9da4131f1fa4f6fdc89915521cdb6615c9bae7cce2be8556de53
 
 // MockChats is a test mock for the Chats interface.
 //
@@ -1175,7 +1175,8 @@ var _ UserRefetch = (*MockUserRefetch)(nil)
 // canonical "MockChats.<Method>Func not set" error.
 type MockChats struct {
 	contractkit.Recorder
-	GetChatFunc func(context.Context, string) (*db.Chat, error)
+	GetChatFunc   func(context.Context, string) (*db.Chat, error)
+	ListChatsFunc func(context.Context, db.ChatFilters) ([]*db.Chat, error)
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -1185,6 +1186,15 @@ func (m *MockChats) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockChats", "GetChat")
+}
+
+// ListChats records the call and delegates to ListChatsFunc when set.
+func (m *MockChats) ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error) {
+	m.Recorder.Record("ListChats", ctx, filters)
+	if m.ListChatsFunc != nil {
+		return m.ListChatsFunc(ctx, filters)
+	}
+	return nil, contractkit.MockNotSet("MockChats", "ListChats")
 }
 
 // MockChatsGetChatCall is one recorded call of MockChats.GetChat, one
@@ -1202,6 +1212,26 @@ func (m *MockChats) GetChatCalls() []MockChatsGetChatCall {
 		var r MockChatsGetChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatsListChatsCall is one recorded call of MockChats.ListChats, one
+// field per parameter.
+type MockChatsListChatsCall struct {
+	Ctx     context.Context
+	Filters db.ChatFilters
+}
+
+// ListChatsCalls returns every recorded ListChats call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChats").
+func (m *MockChats) ListChatsCalls() []MockChatsListChatsCall {
+	var out []MockChatsListChatsCall
+	for _, c := range m.Recorder.Calls("ListChats") {
+		var r MockChatsListChatsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Filters, _ = c.Args[1].(db.ChatFilters)
 		out = append(out, r)
 	}
 	return out

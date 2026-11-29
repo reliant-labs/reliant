@@ -501,9 +501,9 @@ func firstNonEmpty(a, b string) string {
 
 func printSweepReport(w io.Writer, rep worktreereclaim.SweepReport) {
 	t := rep.Totals
-	fmt.Fprintf(w, "mode %s, pass finished %s: %d worktrees; auto-safe %d (%s), needs approval %d (%s), held %d, reclaimed %d (%s freed)\n\n",
+	fmt.Fprintf(w, "mode %s, pass finished %s: %d worktrees; auto-safe %d (%s), auto-capture %d (%s), needs approval %d (%s), held %d, reclaimed %d (%s freed)\n\n",
 		rep.Mode, rep.FinishedAt.Local().Format(time.DateTime), t.Seen, t.AutoSafe, humanBytes(t.AutoSafeBytes),
-		t.NeedsApproval, humanBytes(t.NeedsApprovalBytes), t.Held, t.Reclaimed, humanBytes(t.ReclaimedBytes))
+		t.AutoCapture, humanBytes(t.AutoCaptureBytes), t.NeedsApproval, humanBytes(t.NeedsApprovalBytes), t.Held, t.Reclaimed, humanBytes(t.ReclaimedBytes))
 	for _, b := range rep.Blockers {
 		fmt.Fprintf(w, "BLOCKED: %s\n", b)
 	}

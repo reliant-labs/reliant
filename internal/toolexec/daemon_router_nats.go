@@ -1421,7 +1421,7 @@ func (r *NATSDaemonRouter) sendDaemonCommandData(ctx context.Context, userID, da
 			// said nothing.
 			return nil, fmt.Errorf("daemon command %q failed: %s", commandType, resp.ErrorMessage)
 		}
-		if isRecoveryRefusalText(resp.ErrorMessage) {
+		if IsRecoveryRefusalText(resp.ErrorMessage) {
 			noteRecoveryRefusal(recoveryRefusedCommand)
 		}
 		return nil, DaemonReportedFailure(commandType, resp.ErrorMessage)
@@ -1446,7 +1446,7 @@ func (e daemonReportedFailure) Is(target error) bool {
 	case errDaemonReportedFailure:
 		return true
 	case ErrRecoveryFinalizing:
-		return isRecoveryRefusalText(string(e))
+		return IsRecoveryRefusalText(string(e))
 	}
 	return false
 }
@@ -1457,7 +1457,7 @@ func (e daemonReportedFailure) Is(target error) bool {
 // the RPC edge and the process logger write the refusal at the user-error
 // level whatever code the handler wrapped it in.
 func (e daemonReportedFailure) RetryableRefusal() bool {
-	return isRecoveryRefusalText(string(e))
+	return IsRecoveryRefusalText(string(e))
 }
 
 // ErrorClass implements svcerr.Classed. A path the daemon reports missing on
@@ -1482,7 +1482,7 @@ func (e daemonReportedFailure) RetryableRefusal() bool {
 // prod for exec.bg_list and forge.topology polls (reliant#2429); it is counted
 // in DaemonRecoveryAdmissionRefusedTotal instead.
 func (e daemonReportedFailure) ErrorClass() svcerr.Class {
-	if IsMissingPathText(string(e)) || isCredentialRefusalText(string(e)) || isRecoveryRefusalText(string(e)) {
+	if IsMissingPathText(string(e)) || isCredentialRefusalText(string(e)) || IsRecoveryRefusalText(string(e)) {
 		return svcerr.ClassUser
 	}
 	return svcerr.ClassNone

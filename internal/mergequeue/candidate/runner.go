@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 // Runner runs a repository's regen command in a checkout. A command that ran
@@ -68,7 +69,16 @@ func (r SandboxRunner) Run(ctx context.Context, dir, command string) (string, er
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 10 * time.Second
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		// The sandbox's init is undumpable: enter what it holds in the
+		// daemon's ledger, or it holds every worktree reclaim on the machine
+		// while regen runs (internal/procledger).
+		forget := proctree.AccountInit(cmd)
+		credsandbox.Release(cmd)
+		err = cmd.Wait()
+		forget()
+	}
 	switch {
 	case err == nil:
 		return out.String(), nil
