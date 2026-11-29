@@ -225,11 +225,13 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // sign-in service, its users).
   "identity",
   "controlplane.v1.IdentityService",
-  "dashboards",
   "deploy-usage",
   // Generated DeployService reads (hooks/controlplane): usage rows, the collection policy's environments.
   "controlplane.v1.DeployService",
   "onboarding",
+  // RumService's reads on generated keys: the session list, a session, its
+  // timeline and the replay evidence, each scoped by its request's org.
+  "controlplane.v1.RumService",
   // Every BillingService read on its generated keys: the billing dashboard,
   // the wallet and Reliant overviews, compute eligibility, the hosting
   // agreement and budget, machine pricing.
@@ -241,6 +243,10 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // silences, receivers and notifications, each scoped by its request's org.
   "controlplane.v1.AlertingService",
   "cp",
+  // AppDatabaseService's generated reads: the databases a postgres panel may
+  // read. (The data browser's reads are keyed by reader, "data-browser", and
+  // evicted when the reader changes, not by org.)
+  "controlplane.v1.AppDatabaseService",
   // Every DaemonService read on its generated keys: a machine's detail,
   // preview template and port-access rules.
   "controlplane.v1.DaemonService",
@@ -248,6 +254,11 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // profiles, signals, filter values, metrics, workloads, release health and
   // each frontend's replay switch, every one scoped by its request's org.
   "controlplane.v1.ObservabilityService",
+  // Every DashboardService read on its generated keys: the index, templates,
+  // one dashboard and its versions, each scoped by its request's org.
+  "controlplane.v1.DashboardService",
+  // Legacy dashboard keys may still be restored from a persisted cache.
+  "dashboards",
   // IssuesService's reads on generated keys: the inbox (scoped by its
   // request's org), an issue, its events and its timeline.
   "controlplane.v1.IssuesService",
@@ -260,6 +271,8 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // hooks/changes-queries.ts: the page's org, then ChangesService's reads.
   "changes",
   "controlplane.v1.ChangesService",
+  // hooks/test-queries.ts: every TestsService read on its generated keys, each naming its org.
+  "controlplane.v1.TestsService",
   // The managed secret store's reads (hooks/forge-queries.ts): an
   // environment's secrets and their version histories.
   "controlplane.v1.SecretStoreService",
