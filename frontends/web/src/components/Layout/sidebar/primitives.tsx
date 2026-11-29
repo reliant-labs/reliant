@@ -171,17 +171,6 @@ function routedClick(onNavigate: (() => void) | undefined) {
   };
 }
 
-/**
- * A disabled row's target (`disabled`, the reason): not a link and not a
- * button, so it has no href, runs nothing and is out of the tab order, but it
- * is named and says why (`aria-disabled`, the reason as its tooltip). It is
- * grayed with the muted text token and keeps no hover. `role`: what it would
- * be working (a group's header is a button, anything else a link).
- */
-function disabledTarget(disabled: string, role: "link" | "button") {
-  return { role, "aria-disabled": "true" as const, title: disabled, "data-disabled": "" };
-}
-
 export interface SidebarRowProps {
   icon: ReactNode;
   label: string;
@@ -208,11 +197,6 @@ export interface SidebarRowProps {
   className?: string;
   /** More content inside the button, after the trail (a live region). */
   children?: ReactNode;
-  /**
-   * Why the row does nothing here: it is drawn grayed out and inert, with
-   * this as its tooltip (`href`, `onClick` and `current` are ignored).
-   */
-  disabled?: string;
 }
 
 /** A nav row: Inbox, Apps, Workflows, Search, Settings, More projects. */
@@ -223,16 +207,14 @@ export function SidebarRow({
   href,
   trail,
   action,
-  current: currentProp = false,
+  current = false,
   expanded,
   ariaLabel,
   testId,
   onboardingId,
   className,
   children,
-  disabled,
 }: SidebarRowProps) {
-  const current = currentProp && !disabled;
   const content = (
     <>
       <span
@@ -254,20 +236,6 @@ export function SidebarRow({
     "data-onboarding": onboardingId,
   };
   const target = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left";
-  if (disabled) {
-    return (
-      <div className={cn("flex h-[var(--row-h)] min-w-0 items-center rounded-md text-ui", className)}>
-        <span
-          {...shared}
-          {...disabledTarget(disabled, expanded === undefined ? "link" : "button")}
-          className={cn(target, "cursor-not-allowed text-muted-foreground")}
-        >
-          {content}
-        </span>
-        {action && <span className="flex shrink-0 items-center pr-1">{action}</span>}
-      </div>
-    );
-  }
   return (
     <div
       className={cn(
@@ -323,11 +291,6 @@ export interface SidebarSubRowProps {
   /** The accessible name, when the trail is only a hint (a shortcut); defaults to the content. */
   ariaLabel?: string;
   testId?: string;
-  /**
-   * Why the row does nothing here: it is drawn grayed out and inert, with
-   * this as its tooltip (`href`, `onClick` and `current` are ignored).
-   */
-  disabled?: string;
 }
 
 /** A row nested under a nav row: an app's console sections, the Workflows area's tabs. */
@@ -337,14 +300,12 @@ export function SidebarSubRow({
   icon,
   href,
   onClick,
-  current: currentProp = false,
+  current = false,
   expanded,
   trail,
   ariaLabel,
   testId,
-  disabled,
 }: SidebarSubRowProps) {
-  const current = currentProp && !disabled;
   const content = (
     <>
       {icon && (
@@ -365,22 +326,6 @@ export function SidebarSubRow({
       )}
     </>
   );
-  if (disabled) {
-    return (
-      <span
-        {...disabledTarget(disabled, expanded === undefined ? "link" : "button")}
-        aria-expanded={expanded}
-        aria-label={ariaLabel ?? label}
-        data-testid={testId}
-        className={cn(
-          "flex h-[var(--row-h)] w-full min-w-0 cursor-not-allowed items-center gap-2 rounded-md pr-2 text-left text-ui text-muted-foreground",
-          SUB_INDENT[depth],
-        )}
-      >
-        {content}
-      </span>
-    );
-  }
   const target = cn(
     "flex h-[var(--row-h)] w-full min-w-0 items-center gap-2 rounded-md pr-2 text-left text-ui transition-colors hover:bg-foreground/5 hover:text-foreground",
     SUB_INDENT[depth],

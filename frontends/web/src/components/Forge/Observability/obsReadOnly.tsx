@@ -17,15 +17,6 @@ export interface ObsReadOnly {
   readOnly: boolean;
   /** Why, for a disabled control's title. */
   reason?: string;
-  /**
-   * Set where the shell's own controls that need a real account have nothing
-   * to act on: switching or creating an org, choosing several projects, adding
-   * a project or an app. They stay on screen, disabled, with this as their
-   * title. Only the public demo's root sets it (Forge/Demo/demoPath.ts
-   * DEMO_UNAVAILABLE); a read-only sample scope does not, so the signed-in
-   * app's chrome is unchanged around it.
-   */
-  unavailableReason?: string;
 }
 
 const ObsReadOnlyContext = createContext<ObsReadOnly>({ readOnly: false });

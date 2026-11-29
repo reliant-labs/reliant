@@ -37,4 +37,16 @@ type Question struct {
 	// the chat's owner (every row answered before the column), and it is nil
 	// while pending or when the system resolved it.
 	AnsweredBy *string
+	// OwnerID is the run owner an async ask_question node's question is
+	// scoped to (the chat's user); nil on every other question.
+	OwnerID *string
+	// DedupeKey is an async ask_question node's key: unique per OwnerID,
+	// across chats, so a later run finds the same question. nil when the
+	// node gave none, and on every other question.
+	DedupeKey *string
+	// RecordAnswerOnly marks an async ask_question node's question: its answer
+	// is recorded on the row and messaged to no thread, since the node reads
+	// it (by key) on a later run. An ask_user async question has it false,
+	// and its answer is delivered to the thread that asked.
+	RecordAnswerOnly bool
 }

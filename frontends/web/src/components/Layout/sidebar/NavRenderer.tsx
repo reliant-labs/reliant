@@ -18,10 +18,6 @@
  * same size, weight, colour and indent, and an icon (`icon`, else
  * `flatIcon`). The nested nav keeps its hierarchy: deeper rows step in, dim,
  * and go bare.
- *
- * DISABLED (NavConfig `disabled`, navConfig/types.ts). An item the host
- * names there is drawn where it always is, from its own label and icon, but
- * inert (renderDisabled). With no `disabled`, nothing here changes.
  */
 
 import { useState, type ReactNode } from "react";
@@ -30,7 +26,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { externalMark } from "./navConfig/items";
-import { activeArea, backHref, childrenOf, disabledReason, hrefOf, isCurrent, visibleItems } from "./navConfig/model";
+import { activeArea, backHref, childrenOf, hrefOf, isCurrent, visibleItems } from "./navConfig/model";
 import type { NavArea, NavBadge, NavConfig, NavCtx, NavGroup, NavItem, NavRow, NavSlotId } from "./navConfig/types";
 import { SidebarFooter, SidebarRow, SidebarSubLabel, SidebarSubRow } from "./primitives";
 
@@ -135,38 +131,8 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
     return out;
   }
 
-  /**
-   * An item the host disables (NavConfig `disabled`): its own label and icon,
-   * inert and grayed, with the reason as its tooltip. No href, no click, no
-   * trail widget or badge, no action, never current; a group never opens and
-   * an area never drills in (an area keeps its ›, which is its shape). A slot
-   * draws the row it stands for (NavSlot `label`/`icon`), or nothing without one.
-   */
-  function renderDisabled(item: Exclude<NavItem, { kind: "heading" }>, depth: Depth, where: "nav" | "footer" | "drill", reason: string): ReactNode {
-    const testId = testIdOf(item);
-    if (item.kind === "slot" && !item.label) return null;
-    const label = item.label ?? "";
-    const icon = item.kind === "slot" ? (flat || depth === 0 ? item.icon : undefined) : rowIcon(item, depth);
-    const trail = item.kind === "area" ? <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden="true" /> : undefined;
-    const expanded = item.kind === "group" ? false : undefined;
-    const row =
-      where === "footer" && item.kind !== "group" ? (
-        <SidebarRow key={item.id} icon={item.icon} label={label} trail={trail} testId={testId} disabled={reason} />
-      ) : (
-        <SidebarSubRow key={item.id} label={label} depth={rowDepth(depth)} icon={icon} expanded={expanded} trail={trail} testId={testId} disabled={reason} />
-      );
-    if (item.kind !== "group") return row;
-    return (
-      <div key={item.id} data-testid={`${testId}-group`} data-tour={item.tour}>
-        {row}
-      </div>
-    );
-  }
-
   function renderItem(item: NavItem, depth: Depth, where: "nav" | "footer" | "drill"): ReactNode {
     const testId = testIdOf(item);
-    const reason = item.kind === "heading" ? undefined : disabledReason(item, config);
-    if (reason && item.kind !== "heading") return renderDisabled(item, depth, where, reason);
     switch (item.kind) {
       case "heading":
         return (
