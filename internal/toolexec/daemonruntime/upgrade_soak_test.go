@@ -61,6 +61,21 @@ func TestAutoUpdateWaitsOutItsSoak(t *testing.T) {
 	assert.EqualValues(t, 1, s.su.applies.Load())
 }
 
+// The rollback override disables the soak, not the quiet-moment safeguard.
+func TestAutoUpdateZeroSoakInstallsAtFirstQuietMoment(t *testing.T) {
+	s, _ := soakingDaemon(t, "1.27.0")
+	s.d.host.AutoUpdateSoak = 0
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+
+	s.clock.advance(selfQuietIdle - time.Second)
+	s.probe.waitForPolls(t, 5)
+	assert.Zero(t, s.su.applies.Load(), "zero soak must still wait for an idle machine")
+	s.clock.advance(time.Second)
+	s.waitInstalled(t)
+	assert.EqualValues(t, 1, s.su.applies.Load())
+}
+
 // A security release is not held: it installs at the first quiet moment.
 func TestAutoUpdateSecurityReleaseSkipsTheSoak(t *testing.T) {
 	s, _ := soakingDaemon(t, "1.27.0")
@@ -85,8 +100,16 @@ func TestSoakFirstSeenSurvivesARestart(t *testing.T) {
 
 	second, _ := soakingDaemon(t, "1.27.0")
 	second.d.bootCfg.DataDir = dataDir
-	second.clock.advance(3 * time.Hour)
+	second.clock.advance(delay / 2)
 	assert.Equal(t, want, second.d.soakUntil("1.27.0"), "a restarted daemon keeps the first-seen time")
+	second.start(t)
+	waitForUpgradeState(t, second.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	second.clock.advance(delay - delay/2 - time.Second)
+	second.probe.waitForPolls(t, 5)
+	assert.Zero(t, second.su.applies.Load(), "restart must not bypass the persisted soak")
+	second.clock.advance(time.Second)
+	second.waitInstalled(t)
+	assert.EqualValues(t, 1, second.su.applies.Load(), "restart must not reset the soak clock")
 
 	other, _ := soakingDaemon(t, "1.27.0")
 	other.d.bootCfg.DataDir = t.TempDir()
