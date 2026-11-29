@@ -12,16 +12,9 @@
 
 import type { Transport } from "@connectrpc/connect";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { DurationSchema, type Duration } from "@bufbuild/protobuf/wkt";
+import { DurationSchema, TimestampSchema, type Duration, type Timestamp } from "@bufbuild/protobuf/wkt";
 
-import {
-  DeliveryInsightsService,
-  type GetDoraMetricsRequestSchema,
-  type GetDoraMetricsResponse,
-  type ListReleasesRequestSchema,
-  type ListReleasesResponse,
-  type ReleaseMarker as WirePromotion,
-} from "@/gen/controlplane/services/delivery_insights/v1/delivery_insights_pb";
+import { DeliveryInsightsService, type ReleaseMarker as WirePromotion } from "@/gen/controlplane/services/delivery_insights/v1/delivery_insights_pb";
 import {
   ObservabilityService,
   ReleaseFindingCode as WireFindingCode,
@@ -34,7 +27,7 @@ import {
 
 import { getControlPlaneClient } from "../client";
 import { obsCall } from "./obsInterceptors";
-import { msOf, relativeWindow, wireTimeRange, type ObsWindow } from "./api";
+import { msOf, relativeWindow, wireTimeRange } from "./api";
 import {
   RELEASES_LIMIT,
   type DeliveryScope,
@@ -55,23 +48,24 @@ function client(transport?: Transport) {
   return getControlPlaneClient(DeliveryInsightsService, transport);
 }
 
+function timestamp(ms: number): Timestamp {
+  const seconds = Math.floor(ms / 1000);
+  return create(TimestampSchema, { seconds: BigInt(seconds), nanos: Math.round((ms - seconds * 1000) * 1e6) });
+}
+
 /** A Duration as milliseconds; an unset one (no value to report) as null. */
 export function durationMs(d: Duration | undefined): number | null {
   if (!d) return null;
   return Number(d.seconds) * 1000 + d.nanos / 1e6;
 }
 
-/**
- * The DeliveryScope on the wire. Only the shared fields: services and filters
- * are reserved there. The window is absolute, or relative to the server's
- * clock (DeliveryTimeRange.relative, control-plane#3500).
- */
-export function wireDeliveryScope(s: DeliveryScope, window: ObsWindow | undefined) {
+/** The DeliveryScope on the wire. Only the shared fields: services and filters are reserved there. */
+export function wireDeliveryScope(s: DeliveryScope, window: TimeWindow | undefined) {
   return {
     orgId: s.orgId,
     projectId: s.projectId || undefined,
     envIds: s.envIds,
-    timeRange: window ? wireTimeRange(window) : undefined,
+    timeRange: window ? { start: timestamp(window.startMs), end: timestamp(window.endMs) } : undefined,
   };
 }
 
@@ -92,19 +86,12 @@ function mapPromotion(p: WirePromotion): Promotion {
 }
 
 /** Promotions in `window` (required by the server), oldest first; the newest `limit` when there are more. */
-export function releasesRequest(req: DeliveryScope & { window: ObsWindow; limit?: number }): MessageInitShape<typeof ListReleasesRequestSchema> {
-  return {
+export async function listReleases(req: DeliveryScope & { window: TimeWindow; limit?: number }, transport?: Transport): Promise<PromotionList> {
+  const res = await client(transport).listReleases({
     scope: wireDeliveryScope(req, req.window),
     limit: Math.min(req.limit ?? RELEASES_LIMIT.default, RELEASES_LIMIT.max),
-  };
-}
-
-export function toPromotionList(res: ListReleasesResponse): PromotionList {
+  });
   return { promotions: res.releases.map(mapPromotion), truncated: res.truncated };
-}
-
-export async function listReleases(req: DeliveryScope & { window: TimeWindow; limit?: number }, transport?: Transport): Promise<PromotionList> {
-  return toPromotionList(await client(transport).listReleases(releasesRequest(req)));
 }
 
 /**
@@ -112,18 +99,11 @@ export async function listReleases(req: DeliveryScope & { window: TimeWindow; li
  * with a deployment counted as failed when rolled back within
  * `failureWindowHours` (0: the server's 24).
  */
-export function doraMetricsRequest(req: DeliveryScope & { window?: ObsWindow; failureWindowHours?: number }): MessageInitShape<typeof GetDoraMetricsRequestSchema> {
-  return {
+export async function getDoraMetrics(req: DeliveryScope & { window?: TimeWindow; failureWindowHours?: number }, transport?: Transport): Promise<DoraMetrics> {
+  const res = await client(transport).getDoraMetrics({
     scope: wireDeliveryScope(req, req.window),
     failureWindowHours: req.failureWindowHours ?? 0,
-  };
-}
-
-export async function getDoraMetrics(req: DeliveryScope & { window?: TimeWindow; failureWindowHours?: number }, transport?: Transport): Promise<DoraMetrics> {
-  return toDoraMetrics(await client(transport).getDoraMetrics(doraMetricsRequest(req)));
-}
-
-export function toDoraMetrics(res: GetDoraMetricsResponse): DoraMetrics {
+  });
   const df = res.deploymentFrequency;
   const lt = res.leadTime;
   const cfr = res.changeFailureRate;
@@ -190,26 +170,13 @@ const FINDING_CODE_OF: Record<WireFindingCode, ReleaseFindingCode | null> = {
   [WireFindingCode.BROWSER_ERRORS]: null,
   [WireFindingCode.BROWSER_FAILED_REQUESTS]: null,
   [WireFindingCode.BROWSER_PAGE_LOAD]: null,
-};
-
-/**
- * The site-audit codes by wire number: control-plane's release-health enum
- * gains RELEASE_FINDING_CODE_SEO_REGRESSED = 10 and
- * RELEASE_FINDING_CODE_A11Y_REGRESSED = 11 (control-plane#3877), which the
- * vendored proto predates. TODO: switch to WireFindingCode.SEO_REGRESSED /
- * .A11Y_REGRESSED (and fold these into FINDING_CODE_OF) after the next
- * control-plane proto re-vendor.
- */
-export const WIRE_FINDING_SEO_REGRESSED = 10;
-export const WIRE_FINDING_A11Y_REGRESSED = 11;
-const SITE_AUDIT_FINDING_CODE_OF: Record<number, ReleaseFindingCode> = {
-  [WIRE_FINDING_SEO_REGRESSED]: "seo_regressed",
-  [WIRE_FINDING_A11Y_REGRESSED]: "a11y_regressed",
+  [WireFindingCode.SEO_REGRESSED]: "seo_regressed",
+  [WireFindingCode.A11Y_REGRESSED]: "a11y_regressed",
 };
 
 /** A wire finding code as this console names it; null for one it does not know (a newer server). */
 export function findingCodeOf(code: number): ReleaseFindingCode | null {
-  return (FINDING_CODE_OF as Record<number, ReleaseFindingCode | null>)[code] ?? SITE_AUDIT_FINDING_CODE_OF[code] ?? null;
+  return (FINDING_CODE_OF as Record<number, ReleaseFindingCode | null>)[code] ?? null;
 }
 
 function windowOf(r: WireTimeRange | undefined): TimeWindow | null {

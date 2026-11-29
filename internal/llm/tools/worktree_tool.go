@@ -41,7 +41,7 @@ type WorktreeParams struct {
 	BaseBranchRepo string `json:"base_branch_repo,omitempty" jsonschema:"description=Multi-repo projects: the one repository (its name or relative path) that starts from base_branch; every other repository starts from its own default branch. Use it for a branch that exists in one repository only, such as a pull request's branch."`
 
 	// Exact paths to copy from the source repo — never searched for.
-	CopyFiles []string `json:"copy_files,omitempty" jsonschema:"description=Exact paths relative to the project root to copy into the new worktree (e.g. .env or web/node_modules). Each path is copied as-is; nothing is searched for."`
+	CopyFiles []string `json:"copy_files,omitempty" jsonschema:"description=Exact paths relative to the project root to copy into the new worktree (e.g. .env or web/.env.local). Each path is copied as-is; nothing is searched for. Prefer a pnpm install in the new worktree over copying node_modules."`
 
 	// Force creation by deleting existing worktree/branch
 	Force bool `json:"force,omitempty" jsonschema:"description=Delete a stale branch of the same name in each repository before creating it"`
@@ -210,6 +210,8 @@ FILE COPYING:
   from this checkout). When that install may not match the new checkout's
   lockfile, the result says so and names the install to run: run it before
   building or testing, or the errors come from stale packages, not from the branch
+- In a copied node_modules the files pnpm linked from its store are hard-linked
+  again, never byte-copied; only a file the source checkout alone has is copied
 - A new worktree has no node_modules unless one is copied. With pnpm, prefer
   installing in the worktree (pnpm install --offline --frozen-lockfile links from
   the machine's store, usually in about a second) over copying or symlinking

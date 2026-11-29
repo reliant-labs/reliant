@@ -121,7 +121,8 @@ func (s *Service) restoreCheckoutsOnConnect(conn *daemonConnection, missing []*d
 
 // restorePoolMemberCheckouts is the testable core: when daemonID is a member
 // of one of userID's pools, re-clone every project in missing that the
-// machine's project_daemons rows say is installed and that is in scope (the
+// machine's project_daemons rows say is installed, or that an earlier restore
+// recorded failed (restoreFailed), and that is in scope (the
 // machine's org's projects). The clone is recorded only while the project is
 // still in scope, re-read under its row lock: a project moved out of the
 // machine's org while the clone ran is not recorded on it.
@@ -151,17 +152,17 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 			"error", err, "daemonID", daemonID)
 		return false
 	}
-	installed := map[string]*core.ProjectDaemon{}
+	restorable := map[string]*core.ProjectDaemon{}
 	for _, r := range rows {
-		if r != nil && r.InstallState == core.ProjectInstallInstalled {
-			installed[r.ProjectID] = r
+		if r != nil && (r.InstallState == core.ProjectInstallInstalled || restoreFailed(r)) {
+			restorable[r.ProjectID] = r
 		}
 	}
 	for _, project := range missing {
 		if ctx.Err() != nil {
 			return refused
 		}
-		row := installed[project.ID]
+		row := restorable[project.ID]
 		if row == nil || !scope.Includes(project.OrgID) {
 			continue
 		}
@@ -173,7 +174,11 @@ func restorePoolMemberCheckouts(ctx context.Context, store CheckoutRestoreStore,
 		}
 		steps := restorePlan(project, row, repos)
 		if len(steps) == 0 {
-			failRestore(ctx, store, project, row, daemonID, scope, "its checkout is gone and the project has no remote to clone it from")
+			if row.InstallError == restoreFailurePrefix+restoreNoRemoteReason {
+				// Already recorded, by an earlier connect.
+				continue
+			}
+			failRestore(ctx, store, project, row, daemonID, scope, restoreNoRemoteReason)
 			continue
 		}
 		var failure error
@@ -232,7 +237,7 @@ func failRestore(ctx context.Context, store CheckoutRestoreStore, project *db.Pr
 	logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: could not put a pool member's checkout back",
 		"daemonID", daemonID, "projectID", project.ID, "reason", reason)
 	recorded, err := store.RecordFailedProjectDaemonRestoreInScope(ctx, project.ID, daemonID, row.Path, row.DefaultBranch,
-		"restoring the checkout on this pool member failed: "+reason, scope)
+		restoreFailurePrefix+reason, scope)
 	switch {
 	case err != nil:
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: could not record the failure",
@@ -241,6 +246,27 @@ func failRestore(ctx context.Context, store CheckoutRestoreStore, project *db.Pr
 		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" restore: the project was detached from the machine or moved out of its organization meanwhile; the failure is not recorded",
 			"daemonID", daemonID, "projectID", project.ID)
 	}
+}
+
+// restoreFailurePrefix starts the install error failRestore records, and is
+// how a checkout the restore could not put back is told from a clone that
+// failed for its user (restoreFailed). Rows earlier releases wrote carry the
+// same text, so it is never reworded.
+const restoreFailurePrefix = "restoring the checkout on this pool member failed: "
+
+// restoreNoRemoteReason is why a checkout with nothing to clone it from is not
+// restored.
+const restoreNoRemoteReason = "its checkout is gone and the project has no remote to clone it from"
+
+// restoreFailed reports whether row is a checkout the restore recorded failed
+// (failRestore). That record is the platform's, not the outcome of a clone the
+// user asked for, so it is not final: every connect of the machine hands the
+// project to the restore again (reconcileProjectDaemons), and a failure that
+// has cleared since (a recovery finalization that refused the clone, a remote
+// that was down) no longer keeps the member's checkout off it for good. A
+// re-run clone of a repository already there succeeds without cloning.
+func restoreFailed(row *core.ProjectDaemon) bool {
+	return row != nil && row.InstallState == core.ProjectInstallFailed && strings.HasPrefix(row.InstallError, restoreFailurePrefix)
 }
 
 // isPoolMember reports whether daemonID's labels match one of userID's pools.

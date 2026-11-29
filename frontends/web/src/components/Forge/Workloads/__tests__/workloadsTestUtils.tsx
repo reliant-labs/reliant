@@ -9,22 +9,19 @@
  * needs it).
  */
 
-import { useRef, useState, type ComponentProps, type ReactElement } from "react";
+import { useState, type ComponentProps, type ReactElement } from "react";
 import { render, type RenderResult } from "@testing-library/react";
 import { vi } from "vitest";
 
 import type { DomainsState } from "@/hooks/forge-domain-queries";
 import { createTestQueryClient } from "@/test/renderWithQuery";
-import { ObservabilityApiProvider, type ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
-import { observabilityFixtureTransport } from "@/test/observabilityFixtures";
-import { mockTransport } from "@/lib/test-utils";
+import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 import { RepoMetaProvider, type RepoMetaApi } from "@/services/forge/RepoMetaContext";
-import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
+import { VulnerabilityApiProvider, type VulnerabilityApi } from "@/services/controlPlane/vulnerabilities/VulnerabilityApiContext";
 
 import { createReleasesFixtureApi } from "../../Releases/__fixtures__/releaseFixtures";
-import { releasesFixtureHandlers } from "../../Releases/__fixtures__/releaseFixtureTransport";
+import { ReleasesTestScope } from "../../Releases/__tests__/releasesTestUtils";
 import { fixtureVulnerabilityApi } from "../../Security/fixtures";
-import { vulnerabilityTransport, type VulnerabilityReads } from "../../Security/vulnService";
 import { OverviewHome, type HostedByEnv, type OverviewRollback, type OverviewSearch } from "../OverviewHome";
 import { WorkloadDetail, type HostedObservation, type WorkloadActions, type WorkloadDetailSearch } from "../WorkloadDetail";
 import type { StripEnv } from "../workloadModel";
@@ -38,47 +35,20 @@ export function WorkloadsProviders({
 }: {
   obs: ObservabilityApi;
   repoMeta?: RepoMetaApi;
-  /** The Overview's Vulnerabilities card's reads, served under a TransportScope; every other service stays on the app's transport. */
-  vulns?: VulnerabilityReads;
+  /** The Overview's Vulnerabilities card's reads. */
+  vulns?: VulnerabilityApi;
   children: ReactElement;
 }) {
-  const obsRef = useRef(obs);
-  obsRef.current = obs;
-  const vulnsRef = useRef(vulns);
-  vulnsRef.current = vulns;
-  const [scope] = useState(() => {
-    const handlers = releasesFixtureHandlers(createReleasesFixtureApi());
-    const releases = mockTransport(handlers);
-    const observability = observabilityFixtureTransport(() => obsRef.current, Date.now());
-    const pick = (method: { parent: { typeName: string }; name: string }) =>
-      `${method.parent.typeName}/${method.name}` in handlers ? releases : observability;
-    return createTransportScope({
-      id: "workloads-fixtures",
-      transport: vulnerabilityTransport(
-        {
-          getVulnerabilitySummary: (req) => vulnsRef.current.getVulnerabilitySummary(req),
-          listVulnerabilities: (req) => vulnsRef.current.listVulnerabilities(req),
-          getVulnerability: (req) => vulnsRef.current.getVulnerability(req),
-          getReleaseVulnerabilities: (req) => vulnsRef.current.getReleaseVulnerabilities(req),
-        },
-        {
-          unary: (method, ...rest) => pick(method).unary(method, ...rest),
-          stream: (method, ...rest) => pick(method).stream(method, ...rest),
-        }
-      ),
-      queryClient: createTestQueryClient(),
-    });
-  });
   return (
-    <TransportScopeProvider scope={scope}>
-      <ObservabilityApiProvider api={obs}>
+    <ReleasesTestScope api={createReleasesFixtureApi()} obs={obs} client={createTestQueryClient()}>
+      <VulnerabilityApiProvider api={vulns}>
         <RepoMetaProvider api={repoMeta}>{children}</RepoMetaProvider>
-      </ObservabilityApiProvider>
-    </TransportScopeProvider>
+      </VulnerabilityApiProvider>
+    </ReleasesTestScope>
   );
 }
 
-function wrap(obs: ObservabilityApi, ui: ReactElement, repoMeta?: RepoMetaApi, vulns?: VulnerabilityReads): RenderResult {
+function wrap(obs: ObservabilityApi, ui: ReactElement, repoMeta?: RepoMetaApi, vulns?: VulnerabilityApi): RenderResult {
   return render(
     <WorkloadsProviders obs={obs} repoMeta={repoMeta} vulns={vulns}>
       {ui}
@@ -111,7 +81,7 @@ export function renderOverview({
   domains?: DomainsState;
   rollback?: OverviewRollback;
   envsUnread?: ComponentProps<typeof OverviewHome>["envsUnread"];
-  vulns?: VulnerabilityReads;
+  vulns?: VulnerabilityApi;
 } = {}): Harness<OverviewSearch> & { navigateTo: ReturnType<typeof vi.fn> } {
   let latest = search;
   const navigateTo = vi.fn();
