@@ -245,7 +245,7 @@ export function observabilityHandlers(fixtures: ObservabilityApi = createShopApi
   return {
     ...observabilityServiceHandlers(fixtures, clock),
     ...alertingHandlers(fixtures, { clock }),
-    ...deliveryHandlers(fixtures, { clock }),
+    ...deliveryHandlers(fixtures),
     ...issuesHandlers(fixtures, { clock }),
     ...userHandlers(fixtures),
     ...rumHandlers(fixtures, { clock }),
