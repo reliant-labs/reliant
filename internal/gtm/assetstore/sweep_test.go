@@ -230,6 +230,42 @@ func TestSweepReadyStagingPages(t *testing.T) {
 	}
 }
 
+// A capped READY pass resumes where it stopped: a cleaned READY row stays
+// READY, so restarting from the oldest every pass would recheck the same
+// rows and never reach the last of a burst before it aged out of the
+// window. Here the cap is 100 and 101 assets share one created_at; the
+// second pass reaches the 101st, and the third starts over from the oldest.
+func TestSweepReadyStagingResumesPastItsCap(t *testing.T) {
+	e := newSweepEnv(t)
+	var rows []*store.GtmAsset
+	for i := range 101 {
+		rows = append(rows, e.asset(t, orgA, fmt.Sprintf("b-%03d", i), gtm.AssetReady, 25*time.Hour))
+	}
+	sw := assetstore.NewSweeper(assetstore.SweeperDeps{DB: e.env.ORM, Assets: assetstore.New(e.mem)})
+	assetstore.SetMaxSweepRows(sw, 100)
+
+	res, err := sw.SweepStalePending(context.Background(), e.now)
+	require.NoError(t, err)
+	assert.Equal(t, 100, res.StagingDeleted, "the first pass stops at its cap")
+	_, _, staging := e.exists(t, rows[100])
+	require.True(t, staging, "the 101st is past the first pass's cap")
+
+	res, err = sw.SweepStalePending(context.Background(), e.now)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.StagingDeleted, "the second pass resumes past the first's rows")
+	for _, row := range rows {
+		_, _, staging := e.exists(t, row)
+		require.False(t, staging, row.ID)
+	}
+
+	// The traversal reached the window's end, so the next starts over: a
+	// leftover that reappears on the oldest row is found again.
+	require.NoError(t, e.mem.Put(rows[0].ObjectKey+".upload", pngBytes, "image/png"))
+	res, err = sw.SweepStalePending(context.Background(), e.now)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.StagingDeleted, "a finished traversal restarts from the oldest")
+}
+
 func TestSweepStalePendingPages(t *testing.T) {
 	e := newSweepEnv(t)
 	var rows []*store.GtmAsset
