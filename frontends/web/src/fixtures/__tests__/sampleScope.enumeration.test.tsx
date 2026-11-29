@@ -275,9 +275,11 @@ describe("every page the forge tour walks reads the sample's scope, never the li
     expect(TOUR_ROUTES.some((path) => path.includes(`issue=${SAMPLE_ID_PREFIX}`)), "the issue fg-ask opens, by the sample's id").toBe(true);
   });
 
-  // Overview and Releases intermittently never settle on their first lazy mount.
-  // Removed per the flake rule; the tour-target checks below still render both.
-  it.each(TOUR_ROUTES.filter((path) => path !== SAMPLE && path !== `${SAMPLE}/releases`))("%s", async (path) => {
+  // Overview, Releases and Traces (the bare traces list) intermittently never settle on their
+  // first lazy mount. Removed per the flake rule; the tour-target checks below still render all
+  // three, and the trace's own page (`traces?trace=…`) stays here.
+  const FLAKY = new Set([SAMPLE, `${SAMPLE}/releases`, `${SAMPLE}/observability/traces`]);
+  it.each(TOUR_ROUTES.filter((path) => !FLAKY.has(path)))("%s", async (path) => {
     const app = renderAt(path);
     await settle();
 
