@@ -270,32 +270,6 @@ container engine's socket), sees only its own processes, and has no capabilities
 write its working directory, and on macOS and Windows only the environment is scrubbed. Never tell an agent to look
 elsewhere for a token; publish with a ` + "`git_publish`" + ` node.
 
-### A third-party agent CLI on Reliant's gateway
-
-Deprecated: ` + "`llm_gateway`" + ` keeps working throughout v1 and is slated for removal in a future major. Do not
-add it to new workflows.
-
-A ` + "`run`" + ` node with ` + "`llm_gateway`" + ` runs its command with a short-lived step key for the LLM gateway, billed to the
-run's organization's Reliant credits: capped to ` + "`budget_usd`" + ` ($5 by default, $50 at most), to ` + "`models`" + ` (the first is
-the CLI's main model), and to the node's ` + "`timeout`" + ` plus the run step's 30-minute machine wait plus 2 minutes (at most 12h),
-then revoked when the step ends. For
-` + "`cli: claude-code`" + ` the command gets ` + "`ANTHROPIC_BASE_URL`" + ` and ` + "`ANTHROPIC_AUTH_TOKEN`" + ` (and the model variables), and
-` + "`ANTHROPIC_API_KEY`" + `, ` + "`CLAUDE_CODE_OAUTH_TOKEN`" + ` and the Bedrock/Vertex settings are removed; the key is redacted from
-its output. The node's ` + "`env:`" + ` may not set those names. ` + "`nodes.<id>.llm_gateway.spend_usd`" + ` is what was metered as of
-the step's end; it is final only when ` + "`spend_known`" + ` is true (false: some calls were still settling, so the figure may be low).
-A machine whose daemon is too old, a deployment that cannot issue keys, or an org out of
-credits refuses the step (exit -1) without running the command.
-
-` + "```yaml" + `
-- id: bench
-  type: run
-  timeout: 20m
-  args:
-    command: claude -p "fix the failing test" --output-format json
-    credentials: none
-    llm_gateway: {cli: claude-code, budget_usd: 2}
-` + "```" + `
-
 ### Threading
 
 Modes: ` + "`inherit`" + ` (default), ` + "`new`" + `, ` + "`fork`" + `
@@ -659,10 +633,10 @@ on_failure:
 ` + "```" + `
 
 - **It runs when** a node's error was not handled (a config that will not evaluate, a sub-workflow that failed, an agent that never produced its response and ended the step), or the graph reached a node that declares ` + bt + `outcome: failure` + bt + `. It does not run when the run completes, pauses (a step that exhausts its retries pauses the run, it does not fail it), or is cancelled.
-- **` + bt + `failure` + bt + `** exists only inside the handler: ` + bt + `failure.node_id` + bt + `, ` + bt + `failure.node_path` + bt + ` (dotted, through loops and sub-workflows), ` + bt + `failure.error` + bt + ` (one line), ` + bt + `failure.error_code` + bt + ` (` + bt + `node_error` + bt + `, ` + bt + `outcome` + bt + ` or ` + bt + `panic` + bt + `), ` + bt + `failure.attempt` + bt + ` (the loop iteration, 1 if none). ` + bt + `inputs` + bt + ` are the run's. ` + bt + `nodes` + bt + ` are the outputs the run had produced when it failed, as a read-only copy.
+- **` + bt + `failure` + bt + `** exists only inside the handler: ` + bt + `failure.node_id` + bt + `, ` + bt + `failure.node_path` + bt + ` (dotted, through loops and sub-workflows), ` + bt + `failure.error` + bt + ` (one line), ` + bt + `failure.error_code` + bt + ` (` + bt + `node_error` + bt + `, ` + bt + `outcome` + bt + `, ` + bt + `panic` + bt + ` or ` + bt + `run_timeout` + bt + `), ` + bt + `failure.attempt` + bt + ` (the loop iteration, 1 if none). ` + bt + `inputs` + bt + ` are the run's. ` + bt + `nodes` + bt + ` are the outputs the run had produced when it failed, as a read-only copy.
 - **Guard every ` + bt + `nodes.<main node>` + bt + ` read** with ` + bt + `has()` + bt + ` or ` + bt + `.?` + bt + `: whichever node failed, the ones after it never ran, and validation rejects an unguarded read. A handler node may not reuse a main-graph node id, and ` + bt + `on_failure` + bt + ` itself is a reserved id.
 - **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no ` + bt + `outputs` + bt + `, ` + bt + `inputs` + bt + ` or nested ` + bt + `on_failure` + bt + `. It can contain actions, ` + bt + `save_message` + bt + `, sub-workflows and agents, but no ` + bt + `approval` + bt + ` or ` + bt + `ask_question` + bt + `: nobody is answering.
-- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with ` + bt + `outcome: failure` + bt + `.
+- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with ` + bt + `outcome: failure` + bt + `. In a child started by a ` + bt + `workflow:` + bt + ` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is ` + bt + `failure_handled` + bt + ` (not ` + bt + `succeeded` + bt + `), naming the declaring node. Set ` + bt + `propagate_outcome: true` + bt + ` on the ` + bt + `workflow:` + bt + ` node to make it fail the parent too.
 - **Tell a person once.** The Autopilot pack's ` + bt + `builtin://autopilot-failure-note` + bt + ` posts one comment per pull request head commit (or issue): it searches the thread for its own marker first, posts nothing if the thread cannot be read, and writes as whoever the run acts as.
 - **Test it.** A scenario names the handler's nodes ` + bt + `on_failure.<node>` + bt + ` in ` + bt + `events` + bt + `, ` + bt + `reached` + bt + `, ` + bt + `completed` + bt + ` and ` + bt + `messages` + bt + `, and asserts ` + bt + `expect.on_failure: {ran, node_id, node_path, error_code, attempt, error_contains, handler_failed}` + bt + `.
 - **Releasing something?** on_failure never runs for a cancelled run. A lease, claim or label the run takes must be released in ` + bt + `finally:` + bt + `, below.

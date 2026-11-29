@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatviews"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
@@ -25,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 )
 
 // ============================================================================
@@ -114,21 +117,36 @@ type WorkflowStatusOutput struct {
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
 	repo      WorkflowStatusStore
+	triggers  StatusTriggers
 	runs      RunRecords
 	workflows WorkflowRuns
 	attention AttentionRecorder
+	// runEvents records the terminal run event (deps.RunEvents).
+	runEvents runevents.Store
+	// updates announces the run's change to the chat's clients (deps.Updates).
+	updates ChatRefetcher
+	// pauser pauses a trigger whose run an org policy refused; nil pauses
+	// nothing (deps.TriggerPauser).
+	pauser TriggerPauser
 	// trackerFor returns the product-event tracker for a user; analytics.ForUser
 	// outside tests.
 	trackerFor func(ctx context.Context, userID string) analytics.Tracker
+	// runMetrics counts runs by how they ended (recordRunEnd); nil is the
+	// process's wfobserve.DefaultRecorder.
+	runMetrics *wfobserve.Recorder
 }
 
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
 		repo:       deps.Repo,
+		triggers:   deps.Triggers,
 		runs:       deps.Runs,
 		workflows:  deps.Workflows,
 		attention:  deps.Attention,
+		runEvents:  deps.RunEvents,
+		updates:    deps.Updates,
+		pauser:     deps.Pauser,
 		trackerFor: analytics.ForUser,
 	}
 }
@@ -142,7 +160,7 @@ func (a *WorkflowStatusActivity) Name() string {
 func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStatusInput) (WorkflowStatusOutput, error) {
 	// A worker built without a database cannot record a run's outcome: say so
 	// (Temporal retries the activity) rather than dereference a missing store.
-	if a.repo == nil || a.runs == nil || a.workflows == nil {
+	if a.repo == nil || a.triggers == nil || a.runs == nil || a.workflows == nil || a.runEvents == nil {
 		return WorkflowStatusOutput{}, errors.New("workflow status: the run record store is not configured")
 	}
 	// How the run ended, judged before the status write it lands with.
@@ -292,9 +310,15 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	}
 
 	// Emit refetch signal so frontend updates workflow executions without polling
-	if err := a.repo.EmitChatRefetch(ctx, input.ChatID, db.RefetchWorkflowExecutions); err != nil {
-		logging.WarnContext(ctx, "[WorkflowStatus] Failed to emit workflow executions refetch", "error", err)
+	if a.updates != nil {
+		if err := a.updates.EmitChatRefetch(ctx, input.ChatID, db.RefetchWorkflowExecutions); err != nil {
+			logging.WarnContext(ctx, "[WorkflowStatus] Failed to emit workflow executions refetch", "error", err)
+		}
 	}
+
+	// Last, on the attempt that succeeds: an attempt that failed above is
+	// retried, and a run is counted once.
+	a.recordRunEnd(ctx, input)
 
 	return WorkflowStatusOutput{Success: true}, nil
 }
@@ -339,7 +363,7 @@ func (a *WorkflowStatusActivity) completionNotifies(ctx context.Context, input W
 	if input.Outcome == model.OutcomeFailure || !input.LaunchRun {
 		return true
 	}
-	chat, err := a.repo.GetChat(ctx, input.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, input.ChatID)
 	if err != nil || chat == nil {
 		// Unknown origin: surface the result rather than silently drop it.
 		logging.WarnContext(ctx, "[WorkflowStatus] Could not read chat launch kind; notifying", "chat_id", input.ChatID, "error", err)
@@ -350,7 +374,7 @@ func (a *WorkflowStatusActivity) completionNotifies(ctx context.Context, input W
 	}
 	// An unattended automation run stays silent unless its automation opted in.
 	if triggerID := automationTrigger(chat); triggerID != "" {
-		trigger, err := a.repo.GetTrigger(ctx, triggerID)
+		trigger, err := a.triggers.GetTrigger(ctx, triggerID)
 		return err == nil && trigger != nil && trigger.NotifyOnComplete
 	}
 	return false
@@ -369,7 +393,7 @@ func (a *WorkflowStatusActivity) failureNotifies(ctx context.Context, input Work
 	if !input.LaunchRun {
 		return true
 	}
-	chat, err := a.repo.GetChat(ctx, input.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, input.ChatID)
 	if err != nil || chat == nil {
 		return true
 	}
@@ -377,7 +401,7 @@ func (a *WorkflowStatusActivity) failureNotifies(ctx context.Context, input Work
 	if triggerID == "" {
 		return true
 	}
-	firings, err := a.repo.FiringsSinceLastSuccess(ctx, chat.UserID, []string{triggerID}, triggers.EpisodeFirings)
+	firings, err := a.triggers.FiringsSinceLastSuccess(ctx, chat.UserID, []string{triggerID}, triggers.EpisodeFirings)
 	if err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Could not read trigger firings; notifying", "chat_id", input.ChatID, "error", err)
 		return true
@@ -441,12 +465,6 @@ func (a *WorkflowStatusActivity) setRunOutcome(ctx context.Context, input Workfl
 	return a.runs.SetWorkflowRunOutcome(ctx, input.WorkflowID, input.resolved.outcome)
 }
 
-// policyTriggerPauser pauses a trigger with a system reason; paused is false
-// when it was already paused. *db.Repo satisfies it.
-type policyTriggerPauser interface {
-	PauseTrigger(ctx context.Context, id, reason string) (paused bool, err error)
-}
-
 // pauseTriggerRefusedByPolicy pauses, once, the trigger whose unattended
 // launch run an org policy ended (control-plane docs/design/org-policies.md
 // §5.1): every later fire would meet the same verdict, and without the pause
@@ -463,11 +481,10 @@ func (a *WorkflowStatusActivity) pauseTriggerRefusedByPolicy(ctx context.Context
 	if !ok {
 		return
 	}
-	pauser, ok := a.repo.(policyTriggerPauser)
-	if !ok {
+	if a.pauser == nil {
 		return
 	}
-	chat, err := a.repo.GetChat(ctx, input.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, input.ChatID)
 	if err != nil || chat == nil {
 		return
 	}
@@ -475,7 +492,7 @@ func (a *WorkflowStatusActivity) pauseTriggerRefusedByPolicy(ctx context.Context
 	if triggerID == "" {
 		return
 	}
-	paused, err := pauser.PauseTrigger(ctx, triggerID, core.TriggerPausedOrgPolicy)
+	paused, err := a.pauser.SystemPauseTrigger(ctx, triggerID, core.TriggerPausedOrgPolicy)
 	switch {
 	case err != nil:
 		logging.WarnContext(ctx, "[WorkflowStatus] Could not pause a trigger an org policy refused; its next refused run pauses it",
@@ -753,7 +770,7 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 			SpawnedByNodeID: spawnedByNodeID,
 			LoopIteration:   input.LoopIteration,
 			CreatedAt:       time.Now().UTC(),
-			OwnerUserID:     resolveRunOwner(ctx, a.workflows, a.repo, nil, input.ChatID),
+			OwnerUserID:     resolveRunOwner(ctx, a.workflows, chatviews.Of(a.repo), nil, input.ChatID),
 		}
 
 		// Root workflow - thread already exists from ChatService
@@ -792,7 +809,7 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 				SpawnedByNodeID: spawnedByNodeID,
 				LoopIteration:   input.LoopIteration,
 				CreatedAt:       time.Now().UTC(),
-				OwnerUserID:     resolveRunOwner(ctx, a.workflows, a.repo, &parentID, input.ChatID),
+				OwnerUserID:     resolveRunOwner(ctx, a.workflows, chatviews.Of(a.repo), &parentID, input.ChatID),
 			}
 			if createErr := a.repo.CreateWorkflow(ctx, childWorkflow); createErr != nil {
 				return fmt.Errorf("child workflow %s does not exist (lookup: %v) and create-on-missing failed: %w", input.WorkflowID, err, createErr)
@@ -917,7 +934,7 @@ func (a *WorkflowStatusActivity) emitTerminal(ctx context.Context, input Workflo
 				"chatID", input.ChatID, "error", err)
 		}
 	}
-	_, err := runevents.EmitTerminal(ctx, a.repo, runevents.Terminal{
+	_, err := runevents.EmitTerminal(ctx, a.runEvents, runevents.Terminal{
 		ChatID:       input.ChatID,
 		WorkflowID:   input.WorkflowID,
 		WorkflowName: input.WorkflowName,
@@ -1088,7 +1105,7 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 
 	var userID string
 	var presets []string
-	chat, err := a.repo.GetChat(ctx, input.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, input.ChatID)
 	if err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to load chat for analytics", "chatID", input.ChatID, "error", err)
 	} else {
@@ -1096,9 +1113,12 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 		presets = selectedPresetNames(chat.SelectedPresets)
 	}
 
-	var projectID string
+	// The origin is read off the chat just loaded; a failed load sends
+	// unknown (an empty Origin) rather than failing the status update.
+	var projectID, origin string
 	if chat != nil {
 		projectID = chat.ProjectID
+		origin = core.ChatOriginLabel(chat.Origin)
 	}
 
 	metrics := analytics.WorkflowMetrics{
@@ -1111,6 +1131,7 @@ func (a *WorkflowStatusActivity) trackAnalytics(ctx context.Context, input Workf
 		Presets:      presets,
 		PresetTypes:  classifyPresetTypes(presets),
 		IsChild:      isChild,
+		Origin:       origin,
 	}
 
 	trackerFor := a.trackerFor

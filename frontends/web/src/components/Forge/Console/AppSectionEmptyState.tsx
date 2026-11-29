@@ -14,7 +14,7 @@ import { ProjectEmptyCta } from "@/components/EmptyState/ProjectEmptyCta";
 
 import { learnSectionOf } from "./consoleLearn";
 import { consoleNavEntries } from "./consoleNavRegistry";
-import { PAGE_SUBTITLES } from "./groupedNav";
+import { PAGE_SUBTITLES } from "./consoleCrumbs";
 import { OBS_NAV_LABELS, type ConsolePage } from "./paths";
 
 /** The page's name and what it shows, in the nav's words. */
@@ -57,8 +57,8 @@ function describe(page: ConsolePage): { title: string; shows: string } {
       return { title: "Events & metrics", shows: PAGE_SUBTITLES.events };
     case "analytics":
       return { title: "Analytics", shows: PAGE_SUBTITLES.analytics };
-    case "speed-insights":
-      return { title: "Speed insights", shows: PAGE_SUBTITLES["speed-insights"] };
+    case "site-insights":
+      return { title: "Site insights", shows: PAGE_SUBTITLES["site-insights"] };
     case "vulnerabilities":
     case "vulnerability":
       return { title: "Vulnerabilities", shows: "The known vulnerabilities in what your app's releases ship" };

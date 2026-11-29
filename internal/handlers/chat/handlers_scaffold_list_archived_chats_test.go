@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -29,7 +30,8 @@ func TestListArchivedChats_Generated(t *testing.T) {
 	var mu sync.Mutex
 	asked := map[string]db.ArchivedChatPage{}
 	repo := newChatRepo()
-	repo.ListArchivedChatsFunc = func(_ context.Context, userID string, _ *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error) {
+	lists := &chat.MockChatLists{}
+	lists.ListArchivedChatsFunc = func(_ context.Context, userID string, _ *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error) {
 		if userID == "other-user" {
 			return nil, false, errors.New("store unavailable")
 		}
@@ -46,7 +48,7 @@ func TestListArchivedChats_Generated(t *testing.T) {
 		defer mu.Unlock()
 		return asked[userID]
 	}
-	svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{Repo: repo, Questions: &chat.MockQuestions{}, Spawns: &chat.MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &chat.MockMailbox{}, AgentMessages: &chat.MockAgentMessages{}, Messages: &chat.MockMessages{}, ToolBlocks: &chat.MockToolBlocks{}, Senders: &chat.MockSenders{}}))
+	svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{StepExecutions: &chat.MockStepExecutions{}, TriggerReads: &chat.MockTriggerReads{}, MessageReads: &chat.MockMessageReads{}, ContentBlockReads: &chat.MockContentBlockReads{}, Repo: repo, ChatLists: lists, Chats: chataccesstest.For(repo), Questions: &chat.MockQuestions{}, Spawns: &chat.MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &chat.MockMailbox{}, AgentMessages: &chat.MockAgentMessages{}, Messages: &chat.MockMessages{}, ToolBlocks: &chat.MockToolBlocks{}, Senders: &chat.MockSenders{}}))
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.ListArchivedChatsRequest, pb.ListArchivedChatsResponse]{
 		{

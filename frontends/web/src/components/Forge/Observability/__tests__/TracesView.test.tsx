@@ -275,14 +275,15 @@ describe("trace waterfall", () => {
       const getTrace = vi.spyOn(api, "getTrace");
       renderPanel(api, { view: "traces", trace: FIXTURE_TRACE_ID, range: "1h" });
       await screen.findByTestId("trace-detail");
+      // The request names the range relative to the server's now; the fixture server resolves it at `now`.
       expect(getTrace).toHaveBeenLastCalledWith(expect.objectContaining({
         envIds: ["env-prod"],
         window: { startMs: now - 60 * 60_000, endMs: now },
-      }), expect.objectContaining({ signal: expect.anything() }));
+      }));
       await user.selectOptions(screen.getByTestId("obs-range"), "15m");
       await waitFor(() => expect(getTrace).toHaveBeenLastCalledWith(expect.objectContaining({
         window: { startMs: now - 15 * 60_000, endMs: now },
-      }), expect.objectContaining({ signal: expect.anything() })));
+      })));
       expect(getTrace).toHaveBeenCalledTimes(2);
     } finally { clock.mockRestore(); }
   });
@@ -348,6 +349,22 @@ describe("trace waterfall", () => {
     expect(within(await screen.findByRole("tree")).getAllByRole("treeitem")).toHaveLength(9);
     await user.click(within(related).getByRole("button"));
     expect(harness.current()).toMatchObject({ trace: linkedTrace, span: "d".repeat(16), envs: ["prod"], range: "1h" });
+  });
+
+  it("says how many spans the server's size budget left out instead of dropping them silently", async () => {
+    const api = createFixtureApi();
+    api.getTrace = vi.fn(async (req) => ({ ...fixtureTrace(req.traceId, Date.now()), truncated: true, spansOmitted: 42 }));
+    renderPanel(api, { view: "traces", trace: FIXTURE_TRACE_ID });
+    expect(await screen.findByTestId("trace-truncated")).toHaveTextContent("Trace truncated: 42 spans omitted");
+    expect(screen.getByTestId("trace-waterfall-summary")).not.toHaveTextContent("first spans only");
+  });
+
+  it("keeps the span-cap notice for a server that predates the size budget", async () => {
+    const api = createFixtureApi();
+    api.getTrace = vi.fn(async (req) => ({ ...fixtureTrace(req.traceId, Date.now()), truncated: true }));
+    renderPanel(api, { view: "traces", trace: FIXTURE_TRACE_ID });
+    expect(await screen.findByTestId("trace-waterfall-summary")).toHaveTextContent("first spans only");
+    expect(screen.queryByTestId("trace-truncated")).toBeNull();
   });
 
   it("shows each service's own build on the span where the trace enters it", async () => {

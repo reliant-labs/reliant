@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 // A run that completed only because its failure path ran (run_outcome
@@ -33,7 +34,7 @@ func TestFailureEpisode_AHandledFailureDoesNotEndIt(t *testing.T) {
 		Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "nightly", Message: "go", DaemonID: "d",
 		CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateTrigger(ctx, tr))
+	require.NoError(t, triggertest.Create(ctx, repo, tr))
 	base := now.Add(-time.Hour)
 
 	fire := func(id string, at time.Time, outcome core.TriggerEventOutcome) {
@@ -66,7 +67,7 @@ func TestFailureEpisode_AHandledFailureDoesNotEndIt(t *testing.T) {
 	}
 	episode := func() ([]string, Streak) {
 		t.Helper()
-		got, err := repo.FiringsSinceLastSuccess(ctx, user, []string{tr.ID}, 500)
+		got, err := store.FiringsSinceLastSuccess(ctx, repo.ORM(), user, []string{tr.ID}, 500)
 		require.NoError(t, err)
 		ids := make([]string, 0, len(got[tr.ID]))
 		for _, f := range got[tr.ID] {

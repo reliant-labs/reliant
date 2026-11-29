@@ -32,7 +32,7 @@ func (s *Service) chatBelongsToUser(ctx context.Context, chatID string) error {
 	if err != nil {
 		return svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if !authz.CanWriteChat(ctx, userID, chat) {
+	if !authz.CanOwnChat(ctx, userID, chat) {
 		return svcerr.NotFound("approval")
 	}
 	return nil
@@ -43,6 +43,10 @@ func (s *Service) chatBelongsToUser(ctx context.Context, chatID string) error {
 // waiting on it ended. Clients branch on it to drop the approval and show
 // the message, which says what happened.
 const ReasonApprovalNotPending = "approval_not_pending"
+
+// ReasonGrantApprovedAlone is the error reason for approving a pipeline
+// capability-grant card in a batch: it is approved only on its own.
+const ReasonGrantApprovedAlone = "grant_approved_alone"
 
 // notActionable is the error for acting on a, which is no longer pending.
 func notActionable(a *db.Approval) error {
@@ -78,19 +82,13 @@ func resolvedMessage(a *db.Approval) string {
 	}
 }
 
-// retiredToolApprovalType is the approval_type of a row recorded by the
-// removed integration action approval prompt: 1, the reserved
-// APPROVAL_TYPE_TOOL. Retire it with runtime's actionApprovalRemovedChangeID.
-const retiredToolApprovalType = 1
-
 // answeredByItsRun reports whether denying a reaches the model through its own
-// run. A tool-call approval (and a row the removed prompt recorded) asks about
-// one call, and the run waiting on it answers that call in ExecuteTools with
-// the refusal, so a denial message — a tool_result for every call in the turn,
-// including calls that still run — would contradict and duplicate it.
+// run. A tool-call approval asks about one call, and the run waiting on it
+// answers that call in ExecuteTools with the refusal, so a denial message — a
+// tool_result for every call in the turn, including calls that still run —
+// would contradict and duplicate it.
 func answeredByItsRun(a *db.Approval) bool {
-	return a.ApprovalType == retiredToolApprovalType ||
-		a.ApprovalType == int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL)
+	return a.ApprovalType == int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL)
 }
 
 // decision is what the person decided about one or more approvals.
@@ -165,8 +163,11 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 	// A connection proposal is approved only by making its connection, one
 	// at a time: a batch leaves it pending, and approving it alone needs the
 	// connection, checked against the proposal (connection_proposal.go).
+	//
+	// A capability-grant card gives an automation standing power, so it is
+	// approved only on its own too: a batch leaves it pending.
 	if d.approved {
-		var held *db.Approval
+		var held, heldGrant *db.Approval
 		kept := ids[:0:0]
 		for _, id := range ids {
 			approval, err := s.deps.Repo.GetApproval(ctx, id)
@@ -175,6 +176,12 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			}
 			p := approval.ConnectionProposal()
 			switch {
+			case approval.CapabilityGrantRequest() != nil:
+				if len(ids) > 1 {
+					heldGrant = approval
+					continue
+				}
+				kept = append(kept, id)
 			case p == nil:
 				kept = append(kept, id)
 			case len(ids) > 1 || d.connectionID == "":
@@ -193,6 +200,13 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 				return "", 0, 0, notActionable(held)
 			}
 			return "", 0, 0, connectionRequired(held.ConnectionProposal())
+		}
+		if len(kept) == 0 && heldGrant != nil {
+			if heldGrant.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldGrant)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"A pipeline capability grant gives an automation standing power: approve it on its own, not with others."), ReasonGrantApprovedAlone)
 		}
 		ids = kept
 	}
@@ -233,6 +247,18 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			}
 			if err := s.deps.Repo.UpdateApprovalStatus(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
+			}
+			// Approving a capability-grant card is what makes the grant,
+			// recorded with the approver: the card and its grants commit
+			// together, and a grant refused (the approver does not own the
+			// activation and the pool) leaves the card pending.
+			if d.approved && approval.CapabilityGrantRequest() != nil {
+				if s.deps.Grants == nil {
+					return svcerr.FailedPrecondition("pipeline capability grants cannot be made on this server; nothing was granted")
+				}
+				if _, err := s.deps.Grants.GrantApproved(txCtx, userID, approval); err != nil {
+					return err
+				}
 			}
 			updateData := map[string]interface{}{
 				"update_type":   "approval",
@@ -294,6 +320,9 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 		signal["denial_reason"] = *denialReason
 	}
 	for _, approval := range resolved {
+		if approval.CapabilityGrantRequest() != nil && approval.TemporalWorkflowID == "" {
+			continue // no run waits on a capability-grant card
+		}
 		if d.approved && approval.ConnectionProposal() != nil {
 			proposal := make(map[string]interface{}, len(signal)+1)
 			for k, v := range signal {

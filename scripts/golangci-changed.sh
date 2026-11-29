@@ -40,10 +40,14 @@
 #
 # Which golangci-lint: the pinned forge's templates.GolangciLintVersion, read
 # from the forge module's source the way the setup action reads it, or
-# GOLANGCI_LINT_VERSION when set. A golangci-lint on PATH that reports another
-# release fails the script (exit 2) and names the install command: a
-# different release reports different findings (v2.14.0 turned months-old
-# lines red), so a local pass would not predict the queue's.
+# GOLANGCI_LINT_VERSION when set. When PATH holds no golangci-lint at that
+# release, it installs it first (scripts/install-tools.sh: the release tarball,
+# sha256-checked against scripts/tool-versions.env, or a checked copy from the
+# shared tool cache, linked into .tools/bin and put first on PATH). If that
+# fails, the script exits 2 without executing any checkout-local tool.
+# A different release also fails and names the install command: it reports different
+# findings (v2.14.0 turned months-old lines red), so a local pass would not
+# predict the queue's.
 #
 # golangci-lint's machine-wide lock: without a flag, a second golangci-lint
 # anywhere on the machine (another agent's forge lint, an editor) makes it
@@ -111,16 +115,24 @@ echo "golangci-changed: ${#pkgs[@]} changed package(s) since ${base}:"
 printf '  %s\n' "${pkgs[@]}"
 [ "$plan" -eq 0 ] || exit 0
 
-pin="${GOLANGCI_LINT_VERSION:-}"
-if [ -z "$pin" ]; then
-  # As the setup action's "Read the golangci-lint pin" step reads it.
-  fdir="$(go mod download -json github.com/reliant-labs/forge | jq -r .Dir)" ||
-    { echo "golangci-changed: cannot locate the pinned forge module to read its golangci-lint pin" >&2; exit 2; }
-  pin="$(sed -n 's/^const GolangciLintVersion = "v\([0-9][0-9.]*\)"$/\1/p' "${fdir}/internal/templates/toolversions.go" 2>/dev/null)"
-  [ -n "$pin" ] || { echo "golangci-changed: no GolangciLintVersion in ${fdir}/internal/templates/toolversions.go (the pinned forge moved it?)" >&2; exit 2; }
-fi
+# As the setup action's "Read the golangci-lint pin" step reads it
+# (scripts/install-tools.sh --pin: GOLANGCI_LINT_VERSION, else the forge module's).
+pin="$(scripts/install-tools.sh --pin golangci-lint)" || exit 2
 pin="${pin#v}"
-install="go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v${pin}"
+install="task tools (scripts/install-tools.sh, into .tools/bin)"
+# The pinned release in .tools/bin (task tools), first on PATH. It is (re)installed,
+# checked against scripts/tool-versions.env's sha256s first, when this checkout
+# already links one (so nothing unchecked runs from there) or when PATH holds no
+# golangci-lint at the pin (pr-fix's runners, a fresh machine). One at the pin
+# on PATH (CI's setup action) is used as it is, with no download.
+at_pin() { case "$(golangci-lint version 2>&1)" in *"has version ${pin} "*|*"has version v${pin} "*|*"has version ${pin}") return 0 ;; esac; return 1; }
+if [ -e .tools/bin/golangci-lint ] || [ -L .tools/bin/golangci-lint ] || ! { command -v golangci-lint >/dev/null && at_pin; }; then
+  GOLANGCI_LINT_VERSION="v${pin}" scripts/install-tools.sh golangci-lint >&2 || {
+    echo "golangci-changed: could not install the pinned golangci-lint v${pin} (above)" >&2
+    exit 2
+  }
+fi
+PATH="$(pwd)/.tools/bin:${PATH}"
 command -v golangci-lint >/dev/null || { echo "golangci-changed: golangci-lint is not on PATH; install the pinned v${pin}: ${install} (CI: the setup action's golangci input)" >&2; exit 2; }
 ver="$(golangci-lint version 2>&1)" || true
 echo "$ver"
@@ -128,4 +140,97 @@ case "$ver" in
   *"has version ${pin} "*|*"has version v${pin} "*|*"has version ${pin}") ;;
   *) echo "golangci-changed: $(command -v golangci-lint) is not golangci-lint ${pin}, the pinned forge's release that the merge queue lints with; install it: ${install}" >&2; exit 2 ;;
 esac
-GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" exec golangci-lint run "$lock" --new-from-rev="$base" --whole-files "${pkgs[@]}"
+rc=0
+GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" --new-from-rev="$base" --whole-files "${pkgs[@]}" || rc=$?
+
+# ── deprecations: staticcheck's SA1019 where the diff deprecates ────────────
+# A declaration this diff marks `Deprecated:` (by hand, or in the code a proto
+# `deprecated = true` generates) turns every use of it into an SA1019 finding,
+# in files the diff did not change, so the pass above, which reports only the
+# changed files, never sees them; the release gate's whole-module lint did
+# (#3005: #2930 deprecated ListMessagesResponse.Total, and
+# internal/handlers/chat/rpc_list_messages.go, untouched, still wrote it). So
+# for each declaration the diff deprecates, staticcheck runs over the packages
+# that declare or import it and name it, and fails on an SA1019 finding
+# there. Usually none: then it costs only the scan.
+#
+# deprecated_names prints "<dir> <name>" for each: the first identifier of the
+# declaration a `Deprecated:` line the diff adds documents (the next code line
+# after the comment, or the same line for a trailing comment). A deprecated
+# block (`const (`) names nothing and is left to the release gate.
+deprecated_names() {
+  local f lines
+  for f in $changed; do
+    case "$f" in sdk/go/*|*/testdata/*) continue ;; esac
+    [ -f "$f" ] || continue
+    if git cat-file -e "${base}:${f}" 2>/dev/null; then
+      lines=$(git diff -U0 "$base" -- "$f" | awk '
+        /^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next }
+        /^\+\+\+/ { next }
+        /^\+/ { if ($0 ~ /Deprecated:/) print n; n++; next }
+        /^-/ { next }')
+    else
+      lines=$(grep -n 'Deprecated:' "$f" | cut -d: -f1 || true)
+    fi
+    [ -n "$lines" ] || continue
+    # shellcheck disable=SC2086 # one word per line number
+    awk -v lines=" $(printf '%s ' $lines)" -v dir="$(dirname "$f")" '
+      function name(s) {
+        if (match(s, /^[[:space:]]*func[[:space:]]*(\([^)]*\)[[:space:]]*)?[A-Za-z_][A-Za-z0-9_]*/)) { s = substr(s, 1, RLENGTH); sub(/.*[^A-Za-z0-9_]/, "", s); return s }
+        if (s ~ /^[[:space:]]*(type|var|const)[[:space:]]*\(/) return ""
+        if (match(s, /^[[:space:]]*(type|var|const)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) { s = substr(s, 1, RLENGTH); sub(/.*[^A-Za-z0-9_]/, "", s); return s }
+        if (match(s, /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*/)) { s = substr(s, 1, RLENGTH); gsub(/[[:space:]]/, "", s); return s }
+        return ""
+      }
+      index(lines, " " NR " ") {
+        if ($0 !~ /^[[:space:]]*\/\//) { n = name($0); if (n != "") print dir, n; next }
+        want = 1; next
+      }
+      want && ($0 ~ /^[[:space:]]*\/\// || $0 ~ /^[[:space:]]*$/) { next }
+      want { n = name($0); if (n != "") print dir, n; want = 0 }
+    ' "$f"
+  done | sort -u
+}
+deps=$(deprecated_names)
+if [ -n "$deps" ]; then
+  names=$(echo "$deps" | awk '{ print $2 }' | sort -u | paste -sd'|' -)
+  echo "golangci-changed: the diff deprecates: $(echo "$deps" | awk '{ print $1 "." $2 }' | tr '\n' ' ')"
+  declared=$(echo "$deps" | awk '{ print "./" $1 }' | sort -u)
+  # shellcheck disable=SC2086 # one word per directory
+  dep_paths=$(go list -e -f '{{.ImportPath}}' $declared | sort -u) ||
+    { echo "golangci-changed: go list over the deprecating packages failed" >&2; exit 2; }
+  graph=$(go list -e -f '{{.Dir}}{{"\t"}}{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./...) ||
+    { echo "golangci-changed: go list ./... failed; cannot find who uses what the diff deprecates" >&2; exit 2; }
+  users=()
+  while IFS=$'\t' read -r dir imports; do
+    [ -n "$dir" ] || continue
+    hit=0
+    for p in $dep_paths; do case " $imports " in *" $p "*) hit=1; break ;; esac; done
+    [ "$hit" = 1 ] || continue
+    # Only a package whose source names a deprecated identifier can use it.
+    grep -qwE "$names" "$dir"/*.go 2>/dev/null || continue
+    users+=("$(printf '%s\n' "$dir" | sed "s|^$(pwd -P)/|./|")")
+  done <<<"$graph"
+  if [ "${#users[@]}" -eq 0 ]; then
+    echo "golangci-changed: no package uses what the diff deprecates"
+  else
+    echo "golangci-changed: staticcheck SA1019 over ${#users[@]} package(s) that use it:"
+    printf '  %s\n' "${users[@]}"
+    report=$(mktemp)
+    drc=0
+    GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" --enable-only staticcheck \
+      --output.text.path /dev/null --output.json.path "$report" "${users[@]}" || drc=$?
+    if [ "$drc" -gt 1 ] || ! jq -e 'has("Issues")' "$report" >/dev/null 2>&1; then
+      echo "golangci-changed: the SA1019 pass could not run (golangci-lint exit ${drc})" >&2
+      rm -f "$report"; exit 2
+    fi
+    found=$(jq -r '.Issues[]? | select(.Text | startswith("SA1019")) | "\(.Pos.Filename):\(.Pos.Line):\(.Pos.Column): \(.Text) (staticcheck)"' "$report")
+    rm -f "$report"
+    if [ -n "$found" ]; then
+      echo "$found"
+      echo "golangci-changed: the diff deprecates what these lines still use (SA1019): move them off it, or keep a justified //nolint:staticcheck // SA1019 where the use must stay (an old client's field)" >&2
+      [ "$rc" != 0 ] || rc=1
+    fi
+  fi
+fi
+exit "$rc"

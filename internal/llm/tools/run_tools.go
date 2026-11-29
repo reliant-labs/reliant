@@ -48,6 +48,10 @@ type StartRunRequest struct {
 	// the daemon it names: the run must land on the user's machine the caller
 	// is already using, not on whichever daemon the runtime would pick.
 	DaemonID string
+	// MachineID is a machine the agent named (start_run's machine_id). It
+	// replaces DaemonID once the starter has checked that the owner may run
+	// the project there; "" keeps the caller's.
+	MachineID string
 	// NoMachine is inherited from a calling chat that has no machine, for
 	// the same reason: start_run must not be the door through which a run
 	// with no machine reaches one (research/DAEMONLESS_RUNS.md).
@@ -224,7 +228,7 @@ func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
 		return nil, &resp
 	}
-	if !authz.CanWriteChat(rctx.Context, caller.userID, chat) {
+	if !authz.CanOwnChat(rctx.Context, caller.userID, chat) {
 		return notFound()
 	}
 	return chat, nil

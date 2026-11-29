@@ -52,6 +52,7 @@ func runEventIDs(rows []*core.RunEvent) []string {
 // TestRunEventLifecycle covers the outbox row's life: insert with dedupe, the
 // two reads, a nil payload and a zero CreatedAt, dispatch and prune.
 func TestRunEventLifecycle(t *testing.T) {
+	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
 	ids := seedRunEvents(t, env, "rw", 4)
@@ -176,6 +177,7 @@ func TestRunEventLifecycle(t *testing.T) {
 // TestRunEventEmitterQueries covers the reads the emitter makes before
 // writing a blocked event.
 func TestRunEventEmitterQueries(t *testing.T) {
+	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
 	seedChat(t, env, "chat-blk")
@@ -242,9 +244,44 @@ func TestRunEventEmitterQueries(t *testing.T) {
 	}
 }
 
-// TestLockChatForRunEventBlocksOtherTransactions: the row lock one transaction
+// TestLockChatForRunEventDoesNotWaitOnChatReferences: the lock does not
+// conflict with the FOR KEY SHARE lock an insert into a table referencing
+// chats holds (a message, a tool call, a user update) for its whole
+// transaction. A FOR UPDATE on the chats row did: it waited on every such
+// writer, which in turn waited on the chat's update counter the locker held,
+// and that cycle deadlocked a turn's parallel approvals in prod (2026-11-29).
+func TestLockChatForRunEventDoesNotWaitOnChatReferences(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	seedChat(t, env, "chat-keyshare")
+
+	referencer, err := env.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = referencer.Rollback() }()
+	// What the foreign-key check of an insert into messages takes on its
+	// parent row, held until the inserting transaction ends.
+	if _, err := referencer.ExecContext(ctx, `SELECT id FROM chats WHERE id = $1 FOR KEY SHARE`, "chat-keyshare"); err != nil {
+		t.Fatal(err)
+	}
+
+	err = env.ORM.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(1), func(ctx context.Context) error {
+		lockCtx, cancelLock := context.WithTimeout(ctx, 5*time.Second)
+		defer cancelLock()
+		return store.LockChatForRunEvent(lockCtx, env.ORM, "chat-keyshare")
+	})
+	if err != nil {
+		t.Fatalf("lock the chat's run events while a writer references the chat: %v (it waited on the writer's FOR KEY SHARE)", err)
+	}
+}
+
+// TestLockChatForRunEventBlocksOtherTransactions: the lock one transaction
 // takes holds a second transaction's lock on the same chat until it commits.
 func TestLockChatForRunEventBlocksOtherTransactions(t *testing.T) {
+	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
 	seedChat(t, env, "chat-rowlock")
@@ -274,9 +311,9 @@ func TestLockChatForRunEventBlocksOtherTransactions(t *testing.T) {
 			return nil
 		})
 	}()
-	// Release only once the second transaction is queued on the row lock, so
+	// Release only once the second transaction is queued on the lock, so
 	// the ordering below is the lock's and not the scheduler's.
-	testkit.Eventually(t, "the second transaction to wait on the row lock", func() bool {
+	testkit.Eventually(t, "the second transaction to wait on the lock", func() bool {
 		var waiting int
 		err := env.ORM.Bun().NewRaw(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(ctx, &waiting)
 		return err == nil && waiting > 0
@@ -286,7 +323,7 @@ func TestLockChatForRunEventBlocksOtherTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if at := <-acquired; at.Before(releasedAt) {
-		t.Fatalf("second transaction took the row lock at %v, before the holder committed at %v", at, releasedAt)
+		t.Fatalf("second transaction took the lock at %v, before the holder committed at %v", at, releasedAt)
 	}
 }
 
@@ -327,6 +364,7 @@ func previousReleaseClaim(env *storetest.Env, now, lease time.Time, max int) ([]
 // ones (two of them tied on created_at), a claim takes the claimable rows
 // oldest first, capped at max, and leases them.
 func TestClaimRunEvents(t *testing.T) {
+	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
 	ids := seedRunEvents(t, env, "ev", 8)
@@ -417,6 +455,7 @@ func TestClaimRunEvents(t *testing.T) {
 // outbox at once, half through the port and half through the previous
 // release's statement; SKIP LOCKED must hand every row to exactly one.
 func TestClaimRunEventsConcurrentClaimersAreDisjoint(t *testing.T) {
+	t.Parallel()
 	env := storetest.New(t)
 	ids := seedRunEvents(t, env, "cc", 120)
 	now, lease := l2Base.Add(time.Hour), l2Base.Add(2*time.Hour)

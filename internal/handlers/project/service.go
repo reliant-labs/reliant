@@ -170,6 +170,9 @@ type Service struct {
 	// purges tracks the immediate purges whose batches run after their
 	// request returned (rpc_purge_project_now.go startPurge).
 	purges sync.WaitGroup
+	// checkoutFacts tracks what attaches learn from their checkouts after
+	// their response (rpc_attach_project_to_daemon.go learnCheckoutFacts).
+	checkoutFacts sync.WaitGroup
 	// scheduleRetries retries the trigger schedules a delete, restore or
 	// purge could not converge (trigger_schedule_retry.go).
 	scheduleRetries scheduleRetries

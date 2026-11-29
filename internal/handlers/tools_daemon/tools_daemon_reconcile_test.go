@@ -154,7 +154,7 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	}
 	movedClone, landing, fresh := project("moved"), project("landing"), project("fresh")
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, movedClone.ID, daemonID, "/srv/clones/moved", nil))
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, landing.ID, daemonID, landing.Path, nil, "clone:"+landing.ID))
+	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, landing.ID, daemonID, landing.Path, nil, "clone:"+landing.ID, nil))
 
 	everythingExists := func(context.Context, string) (projectPathState, error) {
 		return projectPathState{Exists: true}, nil
@@ -172,6 +172,53 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	require.Equal(t, "/srv/clones/moved", rowOf(movedClone).Path, "the recorded clone elsewhere is kept")
 	require.Equal(t, core.ProjectInstallInstalling, rowOf(landing).InstallState, "a clone in flight settles through its own outcome")
 	require.Equal(t, fresh.Path, rowOf(fresh).Path)
+}
+
+// A checkout an earlier restore recorded failed goes back to the restore on
+// every connect, even when something is at its path (a nested repository may
+// still be missing): the restore's clones are no-ops for what is there. A
+// checkout whose own clone failed for its user stays the user's to retry.
+func TestReconcileHandsACheckoutAnEarlierRestoreFailedBackToTheRestore(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+
+	ctx := context.Background()
+	const userID = "reconcile-restore-retry-user"
+	daemonID := uuid.NewString()
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	now := time.Now().UTC()
+	project := func(name string) *db.Project {
+		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
+			Path: "/home/workspace/projects/" + name + "-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
+		require.NoError(t, repo.CreateProject(ctx, p))
+		return p
+	}
+	refused, usersOwn := project("growth"), project("own")
+	recorded, err := repo.RecordFailedProjectDaemonRestoreInScope(ctx, refused.ID, daemonID, refused.Path, nil,
+		restoreFailurePrefix+"clone https://github.com/acme/growth.git into "+refused.Path+": workspace recovery finalization in progress; retry this operation", nil)
+	require.NoError(t, err)
+	require.True(t, recorded)
+	recorded, err = repo.RecordFailedProjectDaemonRestoreInScope(ctx, usersOwn.ID, daemonID, usersOwn.Path, nil, "clone failed: authentication failed", nil)
+	require.NoError(t, err)
+	require.True(t, recorded)
+
+	var checked []string
+	everythingExists := func(_ context.Context, path string) (projectPathState, error) {
+		checked = append(checked, path)
+		return projectPathState{Exists: true}, nil
+	}
+	missing, _, err := reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", everythingExists)
+	require.NoError(t, err)
+	require.Len(t, missing, 1)
+	require.Equal(t, refused.ID, missing[0].ID, "the failed restore is handed to the restore again")
+	require.Empty(t, checked, "neither failed row is overwritten from a path check")
+
+	for _, p := range []*db.Project{refused, usersOwn} {
+		rows, err := repo.ListProjectDaemonsForProject(ctx, p.ID)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, core.ProjectInstallFailed, rows[0].InstallState, "the reconcile itself writes neither row")
+	}
 }
 
 // A clone whose outcome was lost (the machine suspended mid-clone) would hold
@@ -200,7 +247,7 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 	// Each clone targets its own path on the machine, not the creation path.
 	clonePath := func(p *db.Project) string { return "/srv/clones/" + p.ID }
 	for _, p := range []*db.Project{landed, lost, requeued, recent} {
-		require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, daemonID, clonePath(p), nil, "clone:"+p.ID))
+		require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, daemonID, clonePath(p), nil, "clone:"+p.ID, nil))
 	}
 	// Queued two hours ago to a machine that was connected then, so the
 	// clone could start at once.
@@ -212,7 +259,7 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 	age(lost)
 	age(requeued)
 	// A re-clone of a row queued long ago is a new clone: queued now.
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, requeued.ID, daemonID, clonePath(requeued), nil, "clone-again:"+requeued.ID))
+	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, requeued.ID, daemonID, clonePath(requeued), nil, "clone-again:"+requeued.ID, nil))
 
 	var checked []string
 	onDisk := func(_ context.Context, path string) (projectPathState, error) {
@@ -272,13 +319,13 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	}
 
 	// Queued to the connected machine: it can start now.
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, awake, clonePath, nil, "clone:awake"))
+	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, awake, clonePath, nil, "clone:awake", nil))
 	require.NotNil(t, rowOn(awake).CloneStartedAt, "a clone queued to a connected machine can start at once")
 
 	// Queued two hours ago to the sleeping machine: it has not started. This
 	// is also the state the clone_started_at migration leaves a clone that was
 	// already in flight (it does not backfill), so the steps below cover it.
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, asleep, clonePath, nil, "clone:asleep"))
+	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, asleep, clonePath, nil, "clone:asleep", nil))
 	require.Nil(t, rowOn(asleep).CloneStartedAt, "a clone queued to a sleeping machine waits for it")
 	_, err := repo.ORM().Bun().NewRaw(`UPDATE project_daemons SET cloned_at = NOW() - interval '2 hours' WHERE daemon_id = ?`, asleep).Exec(ctx)
 	require.NoError(t, err)

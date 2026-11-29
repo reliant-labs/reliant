@@ -106,6 +106,7 @@ import {
 import {
   canSetUpElsewhere,
   isSettingUpAnywhere,
+  moveSourceDaemonIds,
   preferredDaemonIds,
   projectPlacement,
   sectionMachines,
@@ -114,6 +115,9 @@ import {
   type PlacementState,
 } from "@/lib/projectPlacement";
 import { describeCloneError } from "../Projects/cloneTargets";
+import { NestedRepoStatus } from "../Projects/NestedRepoStatus";
+import { StaysOnMachineList } from "../Projects/StaysOnMachineList";
+import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { type Worktree, useWorktreeList } from "../../hooks/worktree-queries";
 import {
   choiceLeavesWorkspace,
@@ -388,12 +392,36 @@ function MobileNewChatDraft({
           daemonId: runsOnDaemonId,
           projectName: currentProject.name,
           machineName: daemonLabel(daemons.find((d) => d.daemonId === runsOnDaemonId), runsOnDaemonId ?? ""),
+          canClone: canSetUpElsewhere(currentProject),
         })
       : null;
   const canSetUpHere =
     Boolean(runsOnDaemonId) &&
     canSetUpElsewhere(currentProject) &&
     ["absent", "failed"].includes(placement.stateOn(runsOnDaemonId ?? ""));
+  // What a set-up onto runsOnDaemonId leaves on the machine the project is
+  // on now (an online one first). Source and target are one pair: the source
+  // is chosen for this target, never another, and pinned when the set-up
+  // starts (setUpHere), so while the clone runs the list stays on the machine
+  // the clone leaves, not on whichever machine is online first by then.
+  const isOnlineDaemon = (id: string) => {
+    const status = daemons.find((d) => d.daemonId === id)?.status;
+    return status === DaemonStatus.ACTIVE || status === DaemonStatus.IDLE;
+  };
+  const [pinnedMove, setPinnedMove] = useState<{ projectId: string; targetId: string; sourceId: string } | null>(null);
+  const settingUpHere =
+    Boolean(runsOnDaemonId) && canSetUpElsewhere(currentProject) && placement.stateOn(runsOnDaemonId ?? "") === "setting_up";
+  const moveSourceId =
+    currentProject && runsOnDaemonId && (canSetUpHere || settingUpHere)
+      ? pinnedMove?.projectId === currentProject.id && pinnedMove.targetId === runsOnDaemonId
+        ? pinnedMove.sourceId
+        : canSetUpHere
+          ? moveSourceDaemonIds(installRows, currentProject.id, runsOnDaemonId, isOnlineDaemon)[0]
+          : undefined
+      : undefined;
+  const runsOnNestedRepos = runsOnDaemonId
+    ? installRows.find((row) => row.project_id === currentProject?.id && row.daemon_id === runsOnDaemonId)?.nested_repos
+    : undefined;
   // A machine's OS, so a set-up clone lands in a folder that machine can create (setUpPathOn).
   const platformOf = (daemonId: string) => daemons.find((d) => d.daemonId === daemonId)?.platform;
 
@@ -425,6 +453,8 @@ function MobileNewChatDraft({
       return;
     }
     const { project } = choice;
+    const sourceId = moveSourceDaemonIds(installRows, project.id, setUpTarget.daemonId, isOnlineDaemon)[0];
+    setPinnedMove(sourceId ? { projectId: project.id, targetId: setUpTarget.daemonId, sourceId } : null);
     setSettingUpProject({ name: project.name, machine: setUpTarget.name });
     setError("");
     try {
@@ -446,6 +476,8 @@ function MobileNewChatDraft({
 
   const setUpHere = async () => {
     if (!currentProject || !runsOnDaemonId || settingUp) return;
+    // The list keeps showing what this set-up leaves, on this source.
+    setPinnedMove(moveSourceId ? { projectId: currentProject.id, targetId: runsOnDaemonId, sourceId: moveSourceId } : null);
     setSettingUp(true);
     setError("");
     try {
@@ -576,7 +608,7 @@ function MobileNewChatDraft({
           onClick={revealOptions}
           aria-label={`Chat options: ${summary}. Show options`}
           data-testid="mobile-new-chat-summary"
-          className="flex min-h-[44px] w-full shrink-0 items-center gap-1 border-b border-border bg-background px-4 text-left text-xs text-muted-foreground active:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex min-h-[44px] w-full shrink-0 items-center gap-1 border-b border-border bg-background px-4 text-left text-meta text-muted-foreground active:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="min-w-0 flex-1 truncate">{summary}</span>
           <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -607,9 +639,9 @@ function MobileNewChatDraft({
         {showWorkspaces &&
           (workspacesReadOnly ? (
             <MobileCardGroup label="Workspace">
-              <div className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-3 text-sm text-foreground">
+              <div className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-3 text-ui text-foreground">
                 <span className="min-w-0 truncate">{rankedWorkspaces[0].name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{workspaceMeta(rankedWorkspaces[0])}</span>
+                <span className="shrink-0 text-meta text-muted-foreground">{workspaceMeta(rankedWorkspaces[0])}</span>
               </div>
             </MobileCardGroup>
           ) : (
@@ -680,14 +712,14 @@ function MobileNewChatDraft({
         </MobileCardGroup>
 
         {canPickMachine && resolvedMachine.lockedBy && daemons.length > 1 && (
-          <p role="note" className="px-1 text-xs text-muted-foreground">
+          <p role="note" className="px-1 text-meta text-muted-foreground">
             Runs on{" "}
             {daemonLabel(daemons.find((d) => d.daemonId === resolvedMachine.lockedBy), resolvedMachine.lockedBy)}, where
             this workspace lives.
           </p>
         )}
         {noMachine && (
-          <p role="note" className="px-1 text-xs text-muted-foreground">
+          <p role="note" className="px-1 text-meta text-muted-foreground">
             {NO_MACHINE_COMPOSER_HINT}
           </p>
         )}
@@ -706,6 +738,18 @@ function MobileNewChatDraft({
           {placementBlock && (
             <StatusLine data-testid="mobile-new-chat-placement">
               <p role="status">{placementBlock}</p>
+              <NestedRepoStatus repos={runsOnNestedRepos} className="mt-1" />
+              {currentProject && moveSourceId && (
+                <StaysOnMachineList
+                  className="mt-2"
+                  projectId={currentProject.id}
+                  daemonId={moveSourceId}
+                  machineName={
+                    installRows.find((row) => row.daemon_id === moveSourceId)?.daemon_name ||
+                    daemonLabel(daemons.find((d) => d.daemonId === moveSourceId), moveSourceId)
+                  }
+                />
+              )}
               {canSetUpHere && (
                 <button
                   type="button"
@@ -714,8 +758,7 @@ function MobileNewChatDraft({
                   className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-border font-medium text-primary-ink active:bg-foreground/5 disabled:opacity-60"
                 >
                   {settingUp && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  Set up {currentProject?.name} on{" "}
-                  {daemonLabel(daemons.find((d) => d.daemonId === runsOnDaemonId), runsOnDaemonId ?? "")}
+                  Add to {daemonLabel(daemons.find((d) => d.daemonId === runsOnDaemonId), runsOnDaemonId ?? "")}
                 </button>
               )}
             </StatusLine>
@@ -791,7 +834,7 @@ function MobileNewChatDraft({
 
 /** A 44px action row inside a `MobileCardGroup`, matching `MobileSelectRow`. */
 const CARD_ROW =
-  "flex min-h-[44px] w-full items-center gap-3 px-4 py-3 text-left text-sm active:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "flex min-h-[44px] w-full items-center gap-3 px-4 py-3 text-left text-ui active:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /**
  * One workspace on the canvas. Radio semantics because exactly one is
@@ -819,7 +862,7 @@ function WorkspaceRadioRow({
         {checked && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", checked && "font-medium")}>{worktree.name}</span>
-      {meta && <span className="shrink-0 text-xs text-muted-foreground">{meta}</span>}
+      {meta && <span className="shrink-0 text-meta text-muted-foreground">{meta}</span>}
     </button>
   );
 }
@@ -842,7 +885,7 @@ function StatusLine({
     <div
       data-testid={testId}
       className={cn(
-        "px-1 pb-2 text-xs",
+        "px-1 pb-2 text-meta",
         tone === "destructive" ? "text-destructive-ink" : "text-muted-foreground",
       )}
     >

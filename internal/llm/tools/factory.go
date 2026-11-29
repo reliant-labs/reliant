@@ -69,6 +69,10 @@ type ToolsOptions struct {
 	// report that it is unavailable here, like a nil Repo.
 	Placement PlacementRecords
 	Workflows RunWorkflows
+	// Refetch tells the chat's and the user's clients a plan, its tasks or the
+	// worktree list changed (chatupdates.Service). Optional: nil announces
+	// nothing, and clients fall back to their poll.
+	Refetch Refetcher
 	// Planning is the plan, task and dependency store behind the planning
 	// tools. Optional: nil makes them report that they are unavailable here,
 	// like a nil Repo.
@@ -292,6 +296,14 @@ type toolPlanning interface {
 // planning is Planning as the planning tools' roles: nil when the factory has
 // none, for the same reason store() is (a nil interface value is not nil
 // once converted).
+// refetch is the factory's Refetcher, a nil interface when there is none.
+func (f *ToolsFactory) refetch() Refetcher {
+	if f.opts == nil || f.opts.Refetch == nil {
+		return nil
+	}
+	return f.opts.Refetch
+}
+
 func (f *ToolsFactory) planning() toolPlanning {
 	if f.opts == nil || f.opts.Planning == nil {
 		return nil
@@ -340,7 +352,7 @@ func (f *ToolsFactory) store() toolStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return f.opts.Repo
+	return WithChats(f.opts.Repo)
 }
 
 // spawnStatusStore is store() as spawn_status's role: nil when there is no
@@ -545,11 +557,11 @@ func (f *ToolsFactory) GenerateVideo() Tool {
 
 // Planning tools
 func (f *ToolsFactory) CreatePlan() Tool {
-	return NewCreatePlanTool(f.store(), f.planning())
+	return NewCreatePlanTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) UpdatePlan() Tool {
-	return NewUpdatePlanTool(f.store(), f.planning())
+	return NewUpdatePlanTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) GetPlan() Tool {
@@ -562,23 +574,23 @@ func (f *ToolsFactory) ListTasks() Tool {
 }
 
 func (f *ToolsFactory) AddTask() Tool {
-	return NewAddTaskTool(f.store(), f.planning())
+	return NewAddTaskTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) UpdateTask() Tool {
-	return NewUpdateTaskTool(f.store(), f.planning())
+	return NewUpdateTaskTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) CreateSubtask() Tool {
-	return NewCreateSubtaskTool(f.store())
+	return NewCreateSubtaskTool(f.store(), f.refetch())
 }
 
 func (f *ToolsFactory) AddDependency() Tool {
-	return NewAddDependencyTool(f.store(), f.planning())
+	return NewAddDependencyTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) RemoveDependency() Tool {
-	return NewRemoveDependencyTool(f.store(), f.planning())
+	return NewRemoveDependencyTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) ListReadyTasks() Tool {
@@ -729,7 +741,7 @@ func (f *ToolsFactory) WaitForMachine() Tool {
 
 // Worktree tools
 func (f *ToolsFactory) Worktree() Tool {
-	return NewWorktreeTool(f.store(), f.worktreeRecords(), f.opts.WorktreeChats, f.opts.RunMachine, f.opts.WorktreeSettler)
+	return NewWorktreeTool(f.store(), f.worktreeRecords(), f.opts.WorktreeChats, f.opts.RunMachine, f.opts.WorktreeSettler, f.refetch())
 }
 
 // Skill tools
@@ -888,7 +900,8 @@ func (f *ToolsFactory) ListAvailableTools() []string {
 // by the workflow runtime's splitProtoToolCalls → executeAskUserInline, not by
 // the normal tool execution path. By default the question is posted without
 // waiting and the answer arrives later as a user message; blocking: true stops
-// and waits for it (research/ASYNC_ASK_USER.md).
+// and waits for it. task: true makes each entry a to-do the user marks done or
+// not done instead of a question (research/ASYNC_ASK_USER.md).
 func (f *ToolsFactory) AskUser() Tool {
 	return NewSchemaOnlyTool(
 		ToolAskUser,
@@ -901,6 +914,8 @@ func (f *ToolsFactory) AskUser() Tool {
 Default (async) — the norm: proceed on a sensible default, usually the option you recommend, and say in the question which one you are going with. If the user answers, the answer arrives later as a message from the user; adjust your work then if it changes anything. Do not wait for it and do not ask the same question again. If your work makes a question moot before it is answered, withdraw it (withdraw_question) so it leaves the user's inbox.
 
 blocking: true — the exception: stop and wait for the answer. Use it only when you truly cannot make progress without it — every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs the user's go-ahead first.
+
+task: true — a to-do for the user instead of a question. Use it for something only the user can do: sign in or run a command on their machine, approve or change something in an external system, provide a secret or a file, a physical action. Each entry of questions is then one task: write its question as an instruction to the user (what to do, and why), say what you do meanwhile and what happens once it is done, and give no options. The user marks each task done or not done, optionally with a note or the reason they did not do it. It combines with blocking: by default you keep working and get a message when the user marks it; with blocking: true you wait until they do (e.g. "Run gcloud auth login, then mark this done").
 
 Before asking, call list_pending_questions if you may have asked already: do not ask a question that is still pending. Before finishing, withdraw questions your default made moot.
 
@@ -941,7 +956,7 @@ Usage notes:
 							},
 							"options": map[string]interface{}{
 								"type":        "array",
-								"description": "Available choices. The user can always provide freetext instead.",
+								"description": "Available choices. Required for a question; omit it for a task (task: true), which the user marks done or not done. The user can always provide freetext instead.",
 								"minItems":    2,
 								"maxItems":    6,
 								"items": map[string]interface{}{
@@ -970,13 +985,18 @@ Usage notes:
 								"default":     false,
 							},
 						},
-						"required":             []string{"question", "options"},
+						"required":             []string{"question"},
 						"additionalProperties": false,
 					},
 				},
 				"blocking": map[string]interface{}{
 					"type":        "boolean",
 					"description": "If true, stop and wait for the user's answer before continuing. Only when you cannot make progress without it. Default is false: the questions are posted, the tool returns at once, you keep working on your best default, and the user's answer, if any, arrives later as a message.",
+					"default":     false,
+				},
+				"task": map[string]interface{}{
+					"type":        "boolean",
+					"description": "If true, each entry of questions is a to-do for the user rather than a question: something only they can do, written as an instruction to them, with no options. The user marks each one done or not done, optionally saying why. Independent of blocking. Default is false.",
 					"default":     false,
 				},
 			},

@@ -18,9 +18,10 @@ import {
   resolveAuthStorageMode,
   sessionNearExpiry,
 } from './auth/sharedSession'
+import { withTokenRefreshTimeout } from './auth/refreshFetch'
 import { loadConfig } from './config_gen'
 import { getIsDev } from './constants'
-import { demoAppHost, isDemoShell } from './shell'
+import { isDemoShell } from './shell'
 
 // Read per call, not at module scope: the runtime config (config.js) is the
 // one source, and a module-scope copy is what a test resetting it never sees.
@@ -281,7 +282,6 @@ export const authStorageMode = (): AuthStorageMode =>
     cookieDomain: loadConfig().AUTH_COOKIE_DOMAIN,
     hostname: window.location.hostname,
     protocol: window.location.protocol,
-    demoHost: demoAppHost(),
     demoShell: isDemoShell(),
   })
 
@@ -409,6 +409,9 @@ const getClient = (): SupabaseClient => {
       // this origin's Web Lock (createSharedLock).
       ...(shared ? { lock: shared.lock } : {}),
     },
+    // A token refresh gets a deadline and one retry (lib/auth/refreshFetch.ts):
+    // every RPC waits behind it. Resolved per call, so a test's stub is seen.
+    global: { fetch: withTokenRefreshTimeout((input, init) => fetch(input, init)) },
   })
   // Another host's sign-in, refresh or sign-out becomes this client's event.
   if (shared) {

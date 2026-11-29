@@ -22,6 +22,8 @@ import (
 // execute again. See the package doc for what that ownership covers.
 type Service struct {
 	repo      Repository
+	chats     Chats
+	resolver  QuestionResolver
 	workflows WorkflowLoader
 	questions Questions
 	temporal  TemporalClient
@@ -45,7 +47,7 @@ type Service struct {
 // Deps, not a forge contract package: it is built by hand in the worker and the
 // chat handler.
 func New(deps Deps) *Service {
-	return &Service{repo: deps.Repo, workflows: deps.Workflows, questions: deps.Questions, temporal: deps.Temporal, pause: deps.Pause, waits: deps.Waits}
+	return &Service{repo: deps.Repo, chats: deps.Chats, resolver: deps.Resolver, workflows: deps.Workflows, questions: deps.Questions, temporal: deps.Temporal, pause: deps.Pause, waits: deps.Waits}
 }
 
 // LockRunControl serializes the chat's run-control operations — pause, resume,
@@ -144,7 +146,7 @@ func (s *Service) Terminate(ctx context.Context, chatID string) error {
 
 	// Only a run Temporal could be read as live is asked: one whose state
 	// could not be read is terminated outright, as before.
-	if stateErr == nil && s.cancelCooperatively(ctx, workflowID) {
+	if stateErr == nil && s.cancelCooperatively(ctx, stopTarget{chatID: chatID, workflowID: workflowID}) {
 		s.clearUsageLimitWait(ctx, chatID)
 		return nil
 	}
@@ -214,16 +216,35 @@ const cancelPollInterval = 250 * time.Millisecond
 // handler's own budget, and terminating it would cut off the cleanup the
 // cancel was cooperative for. So it is left running, deliberately, and said
 // so; Terminate returns, because the run will stop by itself.
-func (s *Service) cancelCooperatively(ctx context.Context, workflowID string) bool {
+//
+// t names the run: the chat's current execution (Terminate), or one exact
+// execution (TerminateExecution), to which every Temporal call is then
+// addressed.
+func (s *Service) cancelCooperatively(ctx context.Context, t stopTarget) bool {
+	canceller, ok := s.requestCancel(ctx, t)
+	return ok && s.awaitCancel(ctx, canceller, t)
+}
+
+// requestCancel asks Temporal to cancel t's run, and reports whether it took
+// the request. A client that cannot cancel, or a refused request, means the
+// caller must hard-terminate instead.
+func (s *Service) requestCancel(ctx context.Context, t stopTarget) (TemporalCanceller, bool) {
 	canceller, ok := s.temporal.(TemporalCanceller)
 	if !ok {
-		return false
+		return nil, false
 	}
-	if err := canceller.CancelWorkflow(ctx, workflowID, ""); err != nil {
+	if err := canceller.CancelWorkflow(ctx, t.workflowID, t.runID); err != nil {
 		logging.WarnContext(ctx, "[runs] Could not ask Temporal to cancel the run; terminating it instead",
-			"workflowID", workflowID, "error", err)
-		return false
+			"workflowID", t.workflowID, "runID", t.runID, "error", err)
+		return nil, false
 	}
+	return canceller, true
+}
+
+// awaitCancel waits out the two phases of cancelCooperatively for a run whose
+// cancel Temporal took, and reports whether the run is stopping itself.
+func (s *Service) awaitCancel(ctx context.Context, canceller TemporalCanceller, t stopTarget) bool {
+	workflowID := t.workflowID
 	grace, settle, poll := s.cancelGrace, s.cancelSettle, s.cancelPoll
 	if grace <= 0 {
 		grace = cancelGrace
@@ -235,12 +256,12 @@ func (s *Service) cancelCooperatively(ctx context.Context, workflowID string) bo
 		poll = cancelPollInterval
 	}
 
-	if !s.pollUntil(ctx, grace, poll, func() bool { return s.runAcknowledgedCancel(ctx, canceller, workflowID) }) {
+	if !s.pollUntil(ctx, grace, poll, func() bool { return s.runAcknowledgedCancel(ctx, canceller, t) }) {
 		logging.WarnContext(ctx, "[runs] Cancelled run did not acknowledge the cancel in time; terminating it",
 			"workflowID", workflowID, "grace", grace)
 		return false
 	}
-	if !s.pollUntil(ctx, settle, poll, func() bool { return s.cancelledRunSettled(ctx, workflowID) }) {
+	if !s.pollUntil(ctx, settle, poll, func() bool { return s.cancelledRunSettled(ctx, t) }) {
 		logging.InfoContext(ctx, "[runs] Cancelled run is still executing its completion code; it writes its own terminal status when that ends",
 			"workflowID", workflowID, "waited", settle)
 	}
@@ -283,14 +304,14 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 // runAcknowledgedCancel reports whether a cancelled run has left its graph:
 // it says so itself, or Temporal reports it closed. Neither means its
 // bookkeeping is done (cancelledRunSettled).
-func (s *Service) runAcknowledgedCancel(ctx context.Context, canceller TemporalCanceller, workflowID string) bool {
-	if value, err := canceller.QueryWorkflow(ctx, workflowID, "", model.RunStopQuery); err == nil {
+func (s *Service) runAcknowledgedCancel(ctx context.Context, canceller TemporalCanceller, t stopTarget) bool {
+	if value, err := canceller.QueryWorkflow(ctx, t.workflowID, t.runID, model.RunStopQuery); err == nil {
 		var state model.RunStopState
 		if value != nil && value.Get(&state) == nil && state.Ending {
 			return true
 		}
 	}
-	state, err := s.State(ctx, workflowID)
+	state, err := s.state(ctx, t.workflowID, t.runID)
 	return err == nil && (!state.Exists || !state.IsRunning)
 }
 
@@ -298,12 +319,12 @@ func (s *Service) runAcknowledgedCancel(ctx context.Context, canceller TemporalC
 // execution has closed, so nothing of the run's own will write again, and
 // settleClosedRun has made its row agree. An execution Temporal reports open,
 // or whose state cannot be read, has not settled, whatever its row says.
-func (s *Service) cancelledRunSettled(ctx context.Context, workflowID string) bool {
-	state, err := s.State(ctx, workflowID)
+func (s *Service) cancelledRunSettled(ctx context.Context, t stopTarget) bool {
+	state, err := s.state(ctx, t.workflowID, t.runID)
 	if err != nil || (state.Exists && state.IsRunning) {
 		return false
 	}
-	s.settleClosedRun(ctx, workflowID)
+	s.whileCurrent(ctx, t, func() { s.settleClosedRun(ctx, t.workflowID) })
 	return true
 }
 
@@ -474,7 +495,7 @@ func (s *Service) ResumeInterrupted(ctx context.Context, chatID string, inputUpd
 // because the delivery may have reset-replayed the execution into a new run. Both writes are best-effort: the signal is the step that actually
 // restarts the run, and it has already succeeded.
 func (s *Service) ResumeViaSignal(ctx context.Context, in ResumeViaSignalInput) (ResumeOutcome, error) {
-	before, known := workflow.StatusBeforeWake(ctx, workflow.FacadeWorkflows{Repo: s.repo}, in.WorkflowID)
+	before, known := workflow.StatusBeforeWake(ctx, s.workflows, in.WorkflowID)
 	if err := s.pause.SignalWithRecovery(ctx, in.TargetWorkflowID, in.SignalName, in.SignalData, in.InputUpdate); err != nil {
 		logging.InfoContext(ctx, "[runs] Signal-parked run not reset-resumable — restart at checkpoint",
 			"chatID", in.ChatID, "workflowID", in.WorkflowID,
@@ -531,7 +552,13 @@ func (s *Service) Inspect(ctx context.Context, chatID string) (Inspection, error
 // no such execution, since a lost or expired run is an expected state with its
 // own recovery path.
 func (s *Service) State(ctx context.Context, workflowID string) (RunState, error) {
-	desc, err := s.temporal.DescribeWorkflowExecution(ctx, workflowID, "")
+	return s.state(ctx, workflowID, "")
+}
+
+// state is State for one execution of workflowID: runID, or the current one
+// when runID is "".
+func (s *Service) state(ctx context.Context, workflowID, runID string) (RunState, error) {
+	desc, err := s.temporal.DescribeWorkflowExecution(ctx, workflowID, runID)
 	if err != nil {
 		errStr := err.Error()
 		if strings.Contains(errStr, "not found") || strings.Contains(errStr, "NotFound") {
@@ -544,7 +571,8 @@ func (s *Service) State(ctx context.Context, workflowID string) (RunState, error
 		return RunState{Exists: false}, nil
 	}
 
-	runID := ""
+	// The execution described: runID, or the current one it resolved to.
+	runID = ""
 	if desc.WorkflowExecutionInfo.Execution != nil {
 		runID = desc.WorkflowExecutionInfo.Execution.RunId
 	}
@@ -590,7 +618,7 @@ func (s *Service) State(ctx context.Context, workflowID string) (RunState, error
 // Best-effort: a stale run id degrades later lookups but never stops a run that
 // is already executing, and failing a request over it would be worse.
 func (s *Service) RecordRun(ctx context.Context, chatID, workflowID, runID string) {
-	chat, err := s.repo.GetChat(ctx, chatID)
+	chat, err := s.chats.GetChat(ctx, chatID)
 	if err != nil {
 		logging.ErrorContext(ctx, "[runs] Failed to load chat to record run ids",
 			"chatID", chatID, "error", err)
@@ -706,22 +734,10 @@ func (s *Service) voidPendingQuestions(ctx context.Context, chatID string) {
 
 	terminatedResponse := `{"action":"terminated","reason":"workflow terminated by operator"}`
 	for _, q := range questions {
-		if err := s.repo.ResolveQuestion(ctx, q.ID, &terminatedResponse); err != nil {
+		if err := s.resolver.ResolveQuestion(ctx, q.ID, &terminatedResponse); err != nil {
 			logging.WarnContext(ctx, "[runs] Failed to resolve pending question while terminating",
 				"chatID", chatID, "questionID", q.ID, "error", err)
 			continue
-		}
-
-		if err := s.repo.EmitQuestionUpdate(ctx, q.ChatID, db.QuestionUpdate{
-			QuestionID: q.ID,
-			ChatID:     q.ChatID,
-			WorkflowID: q.WorkflowID,
-			ThreadID:   q.ThreadID,
-			StepID:     q.StepID,
-			Status:     "resolved",
-		}); err != nil {
-			logging.WarnContext(ctx, "[runs] Failed to emit question resolved update while terminating",
-				"chatID", chatID, "questionID", q.ID, "error", err)
 		}
 	}
 }
@@ -729,7 +745,7 @@ func (s *Service) voidPendingQuestions(ctx context.Context, chatID string) {
 // chatRun resolves a chat id to the chat and its root workflow id, which every
 // lifecycle entry point needs before it can do anything.
 func (s *Service) chatRun(ctx context.Context, chatID string) (*db.Chat, string, error) {
-	chat, err := s.repo.GetChat(ctx, chatID)
+	chat, err := s.chats.GetChat(ctx, chatID)
 	if err != nil {
 		return nil, "", fmt.Errorf("load chat %s: %w", chatID, err)
 	}
@@ -770,7 +786,7 @@ func (s *Service) refreshRunID(ctx context.Context, chatID, workflowID string) s
 		return state.RunID
 	}
 
-	if chat, chatErr := s.repo.GetChat(ctx, chatID); chatErr == nil && chat.RunID != nil {
+	if chat, chatErr := s.chats.GetChat(ctx, chatID); chatErr == nil && chat.RunID != nil {
 		return *chat.RunID
 	}
 	return ""
@@ -779,7 +795,7 @@ func (s *Service) refreshRunID(ctx context.Context, chatID, workflowID string) s
 // recordRunIfChanged writes the run id back only when it differs from what the
 // chat already holds, so an unchanged resume costs no write.
 func (s *Service) recordRunIfChanged(ctx context.Context, chatID, workflowID, runID string) {
-	chat, err := s.repo.GetChat(ctx, chatID)
+	chat, err := s.chats.GetChat(ctx, chatID)
 	if err != nil {
 		logging.ErrorContext(ctx, "[runs] Failed to load chat to record run ids",
 			"chatID", chatID, "error", err)

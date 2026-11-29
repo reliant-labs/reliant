@@ -319,6 +319,13 @@ type Guards struct {
 	// HeavyShare is the CPUs each slotted command may use; zero derives
 	// it from the slot pool (heavyjob.DefaultShare).
 	HeavyShare int
+	// HeavyCPUWeight is the cpu.weight each slotted command's cgroup is
+	// lowered to; zero is heavyjob.DefaultCPUWeight, 100 or more is none.
+	HeavyCPUWeight int
+	// HeavyMemoryHigh is the memory.high, in bytes, each slotted command's
+	// cgroup is bounded by; zero derives it (heavyjob.DefaultMemoryHigh),
+	// negative sets none.
+	HeavyMemoryHigh int64
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
@@ -397,7 +404,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// one journaled, then journal this one's (shell/background_journal.go).
 	// Only after the claim above, so a second daemon that is about to be
 	// refused never rewrites the incumbent's records.
-	installBackgroundJournal(ctx, opts.BootstrapConfig.DataDir)
+	// A daemon that installs releases by exec'ing them in place hands its
+	// background processes to the next image (shell/background_survive.go).
+	restartsInPlace := !opts.Host.Managed() && opts.SelfUpdate != nil && opts.SelfUpdate.AutoUpdate()
+	installBackgroundJournal(ctx, opts.BootstrapConfig.DataDir, restartsInPlace)
 	// Checkout removes and reclones the server acknowledged by op id
 	// (checkout_teardown.go): loaded before the first command can arrive, and
 	// after the claim for the same reason as the background journal.
@@ -482,6 +492,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// An Inbox approval (worktree.reclaim_approve) runs with the same roots,
 	// thresholds and mode.
 	setReclaimSweepConfig(opts.WorktreeReclaim)
+	// The caches only this daemon creates (the merge queue's job caches),
+	// pruned on the same poll in either mode (pipeline_job_prune.go).
+	registerOwnCaches(client.diskWatcher)
 	go client.diskWatcher.RunReaper(ctx)
 	// Scratch directories and idle worktrees' node_modules, on its own
 	// schedule; mode auto runs it where the storage reaper runs.
@@ -492,6 +505,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	if opts.StorageReaper.Enabled {
 		client.diskGuard.Register(client.diskWatcher)
 	}
+	// Its refusal also says what the worktree sweep and the idle reclaim,
+	// which own the checkouts and scratch directories, did last.
+	client.diskGuard.SetStatus(diskGuardCleanupStatus)
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
@@ -620,6 +636,7 @@ func describeIncumbentDaemon(dataDir string) string {
 }
 
 func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards Guards, mcpOpts ...mcp.ManagerOption) (*daemonClient, error) {
+	configureGates(host)
 	// Resolve CWD: the platform's working directory (DAEMON_WORKING_DIR, used
 	// in Docker and on pods), else os.Getwd().
 	cwd := strings.TrimSpace(host.WorkingDir)
@@ -675,6 +692,9 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// registered in Start: forge's storage reaper, where the reaper routine
 	// is enabled.
 	diskGuard := diskguard.New(guards.Disk, diskWatcher)
+	// A node's preflight refuses this machine while the guard refuses heavy
+	// work (cmd_machine_preflight.go).
+	SetPreflightDiskGuard(diskGuard)
 
 	// Every agent on this machine runs its commands through this daemon, so
 	// this is where their heavy ones (builds, test suites, codegen) are held
@@ -710,8 +730,10 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	forkWatch := forkwatch.New(forkWatchCfg)
 
 	heavyGate, err := heavyjob.New(heavyjob.Config{
-		Commands: guards.HeavyCommands,
-		Share:    guards.HeavyShare,
+		Commands:   guards.HeavyCommands,
+		Share:      guards.HeavyShare,
+		CPUWeight:  guards.HeavyCPUWeight,
+		MemoryHigh: guards.HeavyMemoryHigh,
 		// The slot pool is forge's, read from forge's own variables
 		// (FORGE_SLOTS_DIR, FORGE_HEAVY_SLOTS) exactly as forge's lanes
 		// read them, so both draw on one machine-wide budget.

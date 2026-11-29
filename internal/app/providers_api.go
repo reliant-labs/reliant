@@ -18,6 +18,7 @@ import (
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
 	"github.com/reliant-labs/forge/pkg/mountkit"
 	"github.com/reliant-labs/forge/pkg/serverkit"
+	"github.com/reliant-labs/forge/pkg/session"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
@@ -28,21 +29,23 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/daemonstate"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
+	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
-	"github.com/reliant-labs/reliant/internal/handlers/org_usage"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
@@ -67,12 +70,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/readguard"
+	"github.com/reliant-labs/reliant/internal/runenv"
+	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/claimcheck"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
 	"github.com/reliant-labs/reliant/internal/workersetup"
@@ -202,11 +208,58 @@ func NewAPISettings(d APISettingsDeps) (*APISettings, error) {
 	return s, nil
 }
 
+// SignInSessions keeps the managed identity's sign-in sessions SERVER-SIDE
+// (forge/pkg/session): the browser's cookie holds an opaque id, the
+// identity's tokens stay in auth_sessions sealed under a key derived from that
+// id, and the access token is renewed before it expires. The login broker
+// creates them (login_broker.go, WithSessions) and UserAuth resolves them
+// (auth.Settings.Sessions), so the cookie is a browser session — the one
+// credential that decides an approval (auth.RequireApprovalDecider).
+//
+// nil — the node is absent — until the broker is configured (an identity's
+// oidc_client_id and broker token: LoginBrokerConfigured).
+type SignInSessions struct{ *session.Manager }
+
+// SignInSessionsDeps is the database the sessions live in and the config the
+// broker reads.
+type SignInSessionsDeps struct {
+	API    *config.ApiServerConfig
+	DB     *db.Repo
+	Logger *slog.Logger
+}
+
+// NewSignInSessions is the session Manager over reliant's database, or
+// nothing without a configured login broker.
+//
+//forge:root-only api
+func NewSignInSessions(d SignInSessionsDeps) (*SignInSessions, error) {
+	if LoginBrokerConfigured(d.API) != nil {
+		return nil, nil
+	}
+	m, err := session.NewManager(session.Config{
+		Store:     session.NewPostgresStore(d.DB.ORM().DB()),
+		Refresher: SessionRefresher(d.API),
+		Logger:    d.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sign-in sessions: %w", err)
+	}
+	return &SignInSessions{m}, nil
+}
+
+// Run deletes ended sessions hourly until ctx ends.
+func (s *SignInSessions) Run(ctx context.Context) error { return s.Manager.Run(ctx) }
+
 // UserAuthDeps is how callers authenticate, and the authority `rlat_` access
 // tokens are resolved against.
 type UserAuthDeps struct {
 	Settings *APISettings
 	Tokens   tokenauthority.Authority
+	// Sessions resolves the sign-in cookie's session ids; nil without a
+	// login broker, when the cookie is refused.
+	//
+	// forge:optional-dep
+	Sessions *SignInSessions
 }
 
 // NewUserAuth authenticates the user audience: a JWT or the shared API key,
@@ -220,7 +273,14 @@ type UserAuthDeps struct {
 //forge:audience user
 //forge:root-only api
 func NewUserAuth(d UserAuthDeps) (*grpcserver.UserAuth, error) {
-	return grpcserver.NewUserAuth(d.Settings.Auth, d.Tokens)
+	settings := d.Settings.Auth
+	if d.Sessions != nil {
+		settings.Sessions = d.Sessions.Manager
+		// The plain-named cookie only in local development, where the
+		// broker cannot set a __Host- one (plain http).
+		settings.DevSessionCookie = runenv.IsDev()
+	}
+	return grpcserver.NewUserAuth(settings, d.Tokens)
 }
 
 // UserChainDeps is the user chain's authenticator and the email domains it
@@ -322,6 +382,23 @@ type APIListenerDeps struct {
 	// ClientVersions is the client version policy, whose legacy switches
 	// the listener's edge applies (ServerProcessConfig.client_versions).
 	ClientVersions *configv1.ClientVersionPolicy
+	// SignIn is the login broker's session store: with it the native
+	// sign-in routes (/auth/*, login_broker.go) are mounted; nil without a
+	// configured identity, when they are not.
+	//
+	// forge:optional-dep
+	SignIn *SignInSessions
+	// Accounts reads the signed-in person's control-plane account for
+	// /auth/session; nil without a control plane.
+	//
+	// forge:optional-dep
+	Accounts *ControlPlaneAccounts
+	// Auth verifies the tokens the session resolver hands out (the managed
+	// identity's validator).
+	Auth *grpcserver.UserAuth
+	// ControlPlane names the internal-service secret the session resolver
+	// accepts control-plane's calls with.
+	ControlPlane *configv1.ControlPlaneConfig
 }
 
 // NewAPIListener is the address browsers, the CLI and `rlat_` tokens call
@@ -345,10 +422,50 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 		Routes: serverkit.RoutesFunc(func(mux *http.ServeMux, opts ...connect.HandlerOption) []string {
 			services := d.Routes.Register(mux, opts...)
 			d.HTTP.Register(mux)
+			if d.SignIn != nil {
+				// NATIVE SIGN-IN, only with a configured identity: the /auth/*
+				// routes login_broker.go mounts.
+				opts := []BrokerOption{WithSessions(d.SignIn.Manager)}
+				if d.Accounts != nil {
+					opts = append(opts, WithAccounts(d.Accounts.GetCurrentAccount))
+				}
+				RegisterLoginBroker(mux, d.API, d.Logger, opts...)
+				d.Logger.Info("native sign-in enabled", "routes", "/auth/* (internal/app/login_broker.go)")
+				// The service-only session resolver, for control-plane to
+				// honour this sign-in's cookie on its own routes. Only with
+				// a control plane to share the internal-service secret with.
+				if secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret; secret != "" {
+					mux.Handle(grpcserver.SessionResolvePath,
+						grpcserver.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
+				}
+			}
 			return services
 		}),
 		Logger: d.Logger,
 	})
+}
+
+// ControlPlaneAccounts reads a signed-in person's control-plane account with
+// their own token (controlplane.Service.GetCurrentAccount): what the sign-in
+// session reports for onboarding.
+type ControlPlaneAccounts struct{ controlplane.Service }
+
+// ControlPlaneAccountsDeps is the control plane the accounts are read from.
+type ControlPlaneAccountsDeps struct {
+	ControlPlane *configv1.ControlPlaneConfig
+}
+
+// NewControlPlaneAccounts is the account reader, or nothing (nil) without a
+// control plane: a self-hosted deployment has no accounts beside the
+// identity's.
+//
+//forge:root-only api
+func NewControlPlaneAccounts(d ControlPlaneAccountsDeps) (*ControlPlaneAccounts, error) {
+	svc := hostedControlPlane(d.ControlPlane)
+	if svc == nil {
+		return nil, nil
+	}
+	return &ControlPlaneAccounts{svc}, nil
 }
 
 // APIDebugServer is the api-server's localhost-only diagnostics listener on
@@ -436,14 +553,14 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 		Repo:               repo,
 		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
 		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo}),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// Lets spawn_send wake a parent parked on its sub-agents instead of
 		// leaving the message queued until one of them finishes.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(repo)),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
 		// Lets spawn_stop reach the root workflow running a sub-agent. Shares
 		// the one implementation the UI's cancel path uses.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(repo), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
 		// Binds generate_image to the driver layer's image-model selection.
 		// Injected rather than imported: internal/llm/drivers already imports
 		// internal/llm/tools, so the tool cannot reach drivers directly.
@@ -585,7 +702,7 @@ func NewInputOptions(d InputOptionsDeps) (inputoptions.Service, error) {
 		return nil, fmt.Errorf("input options: %w", err)
 	}
 	repo := d.DB
-	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: repo, Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
 	if err != nil {
 		return nil, err
 	}
@@ -890,14 +1007,14 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
 			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), repo, d.Integrations.GitHubAppSlug)),
+			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
 		WithDeliveryInbox(ws).
 		WithConnectionSecrets(d.Connections.Tokens).
 		// A trigger whose org's policy does not allow its integration is
 		// paused (org-policies §4.3). The API holds no schedule client, and an
 		// integration trigger's events have no schedule to pause.
-		WithAutoPause(triggers.NewAutoPause(repo, nil))
+		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo.ORM()), nil))
 	if d.GitHubAccess != nil {
 		in.Access = map[string]webhook.AccessRefresher{ghaccess.IntegrationID: gitHubAccess{d.GitHubAccess}}
 	}
@@ -940,7 +1057,7 @@ type QueuedDelivererDeps struct {
 //forge:root-only api
 func NewQueuedDeliverer(d QueuedDelivererDeps) (queueddelivery.Service, error) {
 	return queueddelivery.NewInstrumented(queueddelivery.Deps{
-		Store:     d.DB,
+		Store:     store.NewChatExtStore(d.DB.ORM()),
 		Machines:  d.Router.NATSDaemonRouter,
 		Deliverer: d.Chat,
 		Signaler:  d.Temporal.Client,
@@ -1013,6 +1130,8 @@ type WorktreeSweepDeps struct {
 	DB           *db.Repo
 	Router       *APIDaemonRouter
 	Settings     *APISettings
+	// Updates tells the user's clients a worktree changed.
+	Updates chatupdates.Service
 }
 
 // The sweep records the use a daemon reports through the optional UseStore;
@@ -1023,17 +1142,23 @@ var (
 )
 
 // worktreeSweepStore is what the sweep's auto-archive reads and writes: the
-// worktree queries and the one chat query that says whether a chat is bound.
-// Only the methods AutoArchiveStore names are called through it.
+// worktree queries and the two chat queries that say whether a chat, or a
+// sub-agent's live run, is bound. Only the methods AutoArchiveStore names are
+// called through it.
 type worktreeSweepStore struct {
 	store.WorktreeExtStore
 	chats interface {
 		GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error)
+		GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error)
 	}
 }
 
 func (s worktreeSweepStore) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
 	return s.chats.GetLiveChatIDForWorktree(ctx, worktreeID)
+}
+
+func (s worktreeSweepStore) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
+	return s.chats.GetLiveBoundThreadRunForWorktree(ctx, worktreeID)
 }
 
 // idleRetirementStore is what idle retirement reads (which worktrees a chat
@@ -1085,7 +1210,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
 			func(ctx context.Context, userID, projectID, worktreeID string) {
-				if err := database.EmitUserRefetch(ctx, userID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &projectID, WorktreeID: &worktreeID}); err != nil {
+				if err := d.Updates.EmitUserRefetch(ctx, userID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &projectID, WorktreeID: &worktreeID}); err != nil {
 					logging.WarnContext(ctx, "worktree sweep: could not emit worktree refetch", "worktreeID", worktreeID, "error", err)
 				}
 			}).
@@ -1265,6 +1390,25 @@ type WorkflowReconcilerDeps struct {
 	// Activity is where a held run's still-running background work is
 	// published as machine activity, so a suspend does not kill it.
 	Activity *daemonstate.Publisher
+	// Reconciler is ServerProcessConfig.reconciler: its stall_watchdog
+	// switch (off, report, enforce).
+	Reconciler *configv1.ReconcilerConfig
+	// Runs is the run lifecycle the stall watchdog's enforce mode stops a
+	// stalled execution through (TerminateExecution).
+	Runs *runs.Service
+}
+
+// ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
+// NewWorkflowReconciler hands it on: reconciler.stall_watchdog, off when
+// unset. The config's allowed values already refuse anything else; a value
+// that still does not parse stays off.
+func ReconcilerStallWatchdog(cfg *configv1.ReconcilerConfig) reconciliation.StallWatchdogMode {
+	mode, err := reconciliation.ParseStallWatchdogMode(cfg.GetStallWatchdog())
+	if err != nil {
+		slog.Default().Error("Invalid reconciler.stall_watchdog; the stall watchdog stays off", "error", err)
+		return reconciliation.StallWatchdogOff
+	}
+	return mode
 }
 
 // approvalSweepStore is what the reconciler's approval sweep reads (the ext
@@ -1300,15 +1444,27 @@ func (s approvalSweepStore) AnnounceApprovalResolution(ctx context.Context, a *d
 func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error) {
 	cfg := reconciliation.DefaultConfig()
 	cfg.Namespace = d.Namespace
+	cfg.StallWatchdog = ReconcilerStallWatchdog(d.Reconciler)
+	var terminator reconciliation.RunTerminator
+	if d.Runs != nil {
+		terminator = d.Runs
+	}
 	r := reconciliation.New(reconciliation.Deps{
 		Store:     d.DB,
+		Chats:     store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		ToolCalls: store.NewToolCallExtStore(d.DB.ORM()),
+		RunEvents: runevents.NewStore(d.DB.ORM()),
 		Questions: store.NewQuestionExtStore(d.DB.ORM()),
-		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.DB}),
+		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.DB.UpdateWriter()}),
 		Orphans:   store.NewAgentMessageExtStore(d.DB.ORM()),
 		Temporal:  d.Temporal.Client,
 		Config:    cfg,
 		Workflows: store.NewWorkflowExtStore(d.DB.ORM()),
 		Daemons:   store.NewDaemonExtStore(d.DB.ORM()),
+		// The stall watchdog's (stall_watchdog.go); inert while it is off.
+		Runs:          terminator,
+		Observations:  d.DB,
+		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB.ORM()), closer: approvalclose.NewFromRepo(d.DB)})
@@ -1463,9 +1619,10 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 // deletes only what has aged out, so an hour keeps the backlog small.
 const llmUsageRetentionInterval = time.Hour
 
-// LLMUsageRetention deletes per-call LLM and tool usage rows older than
-// llmusage.Retention. The daily rollup is kept. Every replica runs it;
-// the delete is idempotent and skips rows another replica is deleting.
+// LLMUsageRetention folds per-call LLM and tool usage rows the insights
+// rollups do not count yet into them, then deletes the rows older than
+// llmusage.Retention. The rollups are kept. Every replica runs it; the fold
+// and the delete are idempotent and skip rows another replica holds.
 type LLMUsageRetention struct{ ledger llmusage.Service }
 
 // LLMUsageRetentionDeps is the ledger that is pruned.
@@ -1485,6 +1642,14 @@ func (l *LLMUsageRetention) Run(ctx context.Context) error {
 	ticker := time.NewTicker(llmUsageRetentionInterval)
 	defer ticker.Stop()
 	for {
+		// Fold first: pruning keeps a row the insights rollups do not count
+		// yet, so this is what lets rows from before the rollups (and from a
+		// previous release during a rollout) age out.
+		if n, err := l.ledger.FoldInsights(ctx); err != nil {
+			logging.WarnContext(ctx, "folding usage into the insights rollups failed", "folded", n, "error", err)
+		} else if n > 0 {
+			logging.InfoContext(ctx, "folded usage into the insights rollups", "folded", n)
+		}
 		if n, err := l.ledger.PruneLLMCallUsage(ctx, time.Now()); err != nil {
 			logging.WarnContext(ctx, "pruning LLM call usage failed", "deleted", n, "error", err)
 		} else if n > 0 {
@@ -1577,16 +1742,6 @@ func hostedControlPlane(cfg *configv1.ControlPlaneConfig) controlplane.Service {
 	return controlplane.NewInstrumented(controlplane.Deps{ControlPlane: cfg})
 }
 
-// projectHostedApps is where ListProjectsWithApps reads an org's hosted apps:
-// the control plane, with the caller's own bearer. nil — never a typed nil in
-// the handler's interface — when the control plane is not hosted.
-func projectHostedApps(cfg *configv1.ControlPlaneConfig) project.HostedApps {
-	if cp := hostedControlPlane(cfg); cp != nil {
-		return cp
-	}
-	return nil
-}
-
 // controlPlaneClient is the control-plane client SettingsService mints LLM
 // keys through, authenticated as the signed-in user.
 func controlPlaneClient(cfg *configv1.ControlPlaneConfig) controlplane.Service {
@@ -1638,29 +1793,12 @@ func ProjectOrgRollout(api *configv1.ApiServerConfig) *configv1.OrgsConfig {
 	return api.GetOrgs()
 }
 
-// ProjectOrgMoveFacts is control-plane's half of the project-move preview
-// (ProjectOrgMoveInternalService.PreviewProjectOrgMove), signed as the
-// internal service. nil — the preview shows those facts as unknown — when
-// the control plane is not hosted or this process has no internal-service
-// secret.
-func ProjectOrgMoveFacts(cfg *configv1.ControlPlaneConfig) project.MoveFacts {
-	cp := ControlPlaneEndpoint(cfg)
-	if !cp.Hosted() || cp.InternalServiceSecret == "" {
-		return nil
-	}
-	secret := cp.InternalServiceSecret
-	return controlplane.NewInstrumented(controlplane.Deps{
-		ControlPlane: cfg,
-		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
-	})
-}
-
-// OrgUsageListPrices is where the org usage view reads list prices:
-// control-plane's LLMPriceInternalService, signed as the internal service.
-// nil — usage is shown without cost estimates — when the control plane is
+// ChatTraceSpans is where a chat's Trace tab reads its spans: control-plane's
+// ConversationTraceInternalService, signed as the internal service. nil —
+// every trace is answered without spans, PARTIAL — when the control plane is
 // not hosted or this process has no internal-service secret; never a typed
 // nil in the handler's interface.
-func OrgUsageListPrices(cfg *configv1.ControlPlaneConfig) org_usage.ListPrices {
+func ChatTraceSpans(cfg *configv1.ControlPlaneConfig) chat_trace.Spans {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() || cp.InternalServiceSecret == "" {
 		return nil
@@ -1670,17 +1808,6 @@ func OrgUsageListPrices(cfg *configv1.ControlPlaneConfig) org_usage.ListPrices {
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
-}
-
-// CoverageSourceReports is where the coverage-source handler asks whether a
-// retained coverage report names a blob: control-plane's TestsService, with
-// the viewer's own bearer (so no internal-service secret is needed). nil —
-// every read NOT_YET_AVAILABLE — when self-hosted; never a typed nil.
-func CoverageSourceReports(cfg *configv1.ControlPlaneConfig) coverage_source.Reports {
-	if !ControlPlaneEndpoint(cfg).Hosted() {
-		return nil
-	}
-	return controlplane.NewInstrumented(controlplane.Deps{ControlPlane: cfg})
 }
 
 // CoverageSourceBlobs is how the coverage-source handler reads a blob from
@@ -1772,5 +1899,5 @@ type OrgPolicyAttendanceDeps struct {
 // call made for a chat is scoped with, so the preview of the automations
 // policy counts exactly the chats it will govern.
 func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (org_policy_impact.ChatAttendance, error) {
-	return handlers.Attendance{Store: d.Store}, nil
+	return handlers.Attendance{Store: tools.WithChats(d.Store), Triggers: handlers.NewTriggerReads(d.Store.ORM())}, nil
 }

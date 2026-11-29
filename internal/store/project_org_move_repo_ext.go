@@ -217,6 +217,21 @@ func ProjectOrgMoveBlockers(ctx context.Context, db orm.Context, projectID strin
 	return b, nil
 }
 
+// ProjectPipelineEnrolled reports whether one of the project's repositories
+// is enrolled in the pipeline with a mode other than off. Its pipeline rows
+// carry the project's org, so the project cannot move to another org until
+// it is unenrolled (pipeline redesign §13, G1): MoveProjectOrg refuses it
+// with core.ErrProjectPipelineEnrolled, in the transaction that would move
+// it, and MoveProjectToOrg before it records a move.
+func ProjectPipelineEnrolled(ctx context.Context, db orm.Context, projectID string) (bool, error) {
+	var enrolled bool
+	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM pipeline_repos WHERE project_id = ? AND mode <> ?)`,
+		projectID, core.PipelineRepoModeOff).Scan(ctx, &enrolled); err != nil {
+		return false, fmt.Errorf("read the project's pipeline enrolments: %w", err)
+	}
+	return enrolled, nil
+}
+
 // The statement set of the move's transaction (design §3.2, step 4). Each
 // is bounded to the project by its id; ?1 is always the target org.
 const (
@@ -243,6 +258,22 @@ WITH cleared AS (
 INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id, actor_user_id, action, created_at)
 SELECT gen_random_uuid()::text, cleared.org_id, 'chat', cleared.id, ?2, ?3, ?4, ?5
 FROM cleared`
+
+	// moveProjectOrgChatMembersSQL clears every per-person grant on the
+	// project's chats (chat_members; chat-collaboration.md §3.1), recording
+	// each in share_events, as 'moved' and naming whom it was about, in the
+	// org it was granted in: a grant was a decision about the source org's
+	// members, and must not admit anyone the target org also counts. It runs
+	// before the chats are restamped, while each still names that org.
+	moveProjectOrgChatMembersSQL = `
+WITH cleared AS (
+    DELETE FROM chat_members m USING chats c
+    WHERE c.id = m.chat_id AND c.project_id = ?0 AND c.org_id IS DISTINCT FROM ?1
+    RETURNING m.chat_id, m.user_id, c.org_id
+)
+INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id, actor_user_id, action, target_user_id, created_at)
+SELECT gen_random_uuid()::text, cleared.org_id, 'chat', cleared.chat_id, ?2, ?3, ?4, cleared.user_id, ?5
+FROM cleared WHERE cleared.org_id IS NOT NULL`
 
 	// moveProjectOrgChatsSQL restamps the rest of the project's chats,
 	// archived included. visibility is not in its SET list, so no per-row
@@ -408,6 +439,12 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 	if !blockers.Empty() {
 		return &core.ProjectOrgMoveResult{Move: move, Blockers: blockers}, core.ErrProjectNotQuiescent
 	}
+	switch enrolled, err := ProjectPipelineEnrolled(ctx, db, move.ProjectID); {
+	case err != nil:
+		return nil, err
+	case enrolled:
+		return nil, core.ErrProjectPipelineEnrolled
+	}
 
 	at := c.At
 	if at.IsZero() {
@@ -448,8 +485,20 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 		counts.SharesCleared++
 	}
 
+	// Its chats' per-person grants, while the chats still name the source org.
+	res, err := db.Bun().NewRaw(moveProjectOrgChatMembersSQL, move.ProjectID, move.ToOrgID,
+		move.OwnerUserID, move.ActorUserID, string(core.ShareActionMoved), at).Exec(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("clear the project's chats' grants: %w", err)
+	}
+	grants, err := res.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	counts.SharesCleared += int(grants)
+
 	// Its chats: the shared ones (clearing each share), then the rest.
-	res, err := db.Bun().NewRaw(moveProjectOrgSharedChatsSQL, move.ProjectID, move.ToOrgID,
+	res, err = db.Bun().NewRaw(moveProjectOrgSharedChatsSQL, move.ProjectID, move.ToOrgID,
 		move.OwnerUserID, move.ActorUserID, string(core.ShareActionMoved), at).Exec(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("move the project's shared chats: %w", err)
@@ -638,7 +687,8 @@ SELECT
     (SELECT count(*) FROM chats c WHERE c.project_id = ?0) AS chats,
     (SELECT count(*) FROM workflows w WHERE w.chat_id IN (SELECT c.id FROM chats c WHERE c.project_id = ?0)) AS runs,
     (SELECT count(*) FROM chats c WHERE c.project_id = ?0 AND c.visibility IS NOT NULL)
-        + (SELECT count(*) FROM projects p WHERE p.id = ?0 AND p.visibility IS NOT NULL) AS shares,
+        + (SELECT count(*) FROM projects p WHERE p.id = ?0 AND p.visibility IS NOT NULL)
+        + (SELECT count(*) FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?0) AS shares,
     (SELECT COALESCE(p.forge_project_name, '') FROM projects p WHERE p.id = ?0) AS forge_project_name`
 
 // projectOrgMoveMachinesSQL is every machine the project is attached to or

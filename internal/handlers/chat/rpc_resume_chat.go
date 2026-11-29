@@ -27,11 +27,11 @@ func (s *Service) ResumeChat(
 	}
 
 	// Get chat to verify ownership
-	chat, err := s.deps.Repo.GetChat(ctx, req.Msg.ChatId)
+	chat, err := s.chatViews().GetChat(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if !authz.CanWriteChat(ctx, userID, chat) {
+	if !authz.CanOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 
@@ -52,7 +52,7 @@ func (s *Service) ResumeChat(
 	// sent anyway, the resume would be held and release the next pause the
 	// run takes on its own. For it, Resume is the wake alone: its threads
 	// parked on a usage limit retry, and its stopped sub-agents resume.
-	if root, err := s.deps.Repo.GetWorkflow(ctx, *chat.WorkflowID); err == nil && root != nil && root.Status == db.Active() {
+	if root, err := s.deps.Workflows.LoadWorkflow(ctx, *chat.WorkflowID); err == nil && root != nil && root.Status == db.Active() {
 		if err := s.resumeWholeChat(ctx, chat); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resume workflow"))
 		}

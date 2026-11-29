@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 // memberOf is a Membership in which user-1 is a live member of exactly the
@@ -44,7 +45,7 @@ func TestListInbox_LeavesOutItemsOfAnOrgTheCallerMayNotRead(t *testing.T) {
 	projectOrgs := map[string]*string{"p-acme": org("acme"), "p-home": org("home")}
 	newSvc := func() *Service {
 		repo := newInflightRepo(0)
-		repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
+		repo.chats.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 			return &db.Chat{ID: id, UserID: "user-1", OrgID: chatOrgs[id]}, nil
 		}
 		repo.GetProjectFunc = func(_ context.Context, id string) (*db.Project, error) {
@@ -112,8 +113,8 @@ func TestListInbox_LeavesOutAttentionIncidentsOfAnOrgTheCallerMayNotRead(t *test
 	orgOf := map[string]*string{"c-acme": org("acme"), "c-home": org("home"), "p-acme": org("acme"), "p-home": org("home")}
 	newSvc := func() *Service {
 		repo := newInflightRepo(0)
-		repo.ListTriggersFunc = func(context.Context, core.TriggerFilters) ([]*core.Trigger, error) { return nil, nil }
-		repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
+		repo.notices.ListTriggersForUserFunc = func(context.Context, core.TriggerFilters) ([]*core.Trigger, error) { return nil, nil }
+		repo.chats.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 			return &db.Chat{ID: id, UserID: "user-1", OrgID: orgOf[id]}, nil
 		}
 		repo.GetProjectFunc = func(_ context.Context, id string) (*db.Project, error) {
@@ -178,7 +179,7 @@ func TestListInbox_ScopedToTheNamedOrg(t *testing.T) {
 	newSvc := func() *Service {
 		repo := newInflightRepo(0)
 		repo.AssignUnassignedOrgFunc = func(context.Context, string, string) error { return nil }
-		repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
+		repo.chats.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 			return &db.Chat{ID: id, UserID: "user-1", OrgID: chatOrgs[id]}, nil
 		}
 		repo.GetProjectFunc = func(_ context.Context, id string) (*db.Project, error) {
@@ -320,7 +321,7 @@ func TestListInbox_BrokenDefinitionListsUnderItsProjectsOrg(t *testing.T) {
 	cfg, _ := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * *"}})
 	declared := "merged"
 	acme := "acme"
-	require.NoError(t, f.repo.CreateTrigger(ctx, &core.Trigger{
+	require.NoError(t, triggertest.Create(ctx, f.repo, &core.Trigger{
 		ID: "act-" + uuid.NewString()[:8], UserID: f.userID, ProjectID: f.project(), OrgID: &acme, Name: "Release",
 		Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "release", WorkflowTrigger: &declared,
 		DaemonID: cicdID, Presets: map[string]string{}, Params: map[string]any{}, Config: cfg, CreatedAt: now, UpdatedAt: now,

@@ -48,7 +48,7 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 	release := s.runs.LockRunControl(ctx, chatID)
 	defer release()
 
-	chat, err := s.deps.Repo.GetChat(ctx, chatID)
+	chat, err := s.chatViews().GetChat(ctx, chatID)
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
 	}
@@ -60,7 +60,7 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		s.dropQueuedMessage(ctx, chatID, "the chat is archived")
 		return false, nil
 	}
-	root, err := s.deps.Repo.GetWorkflow(ctx, workflowID)
+	root, err := s.deps.Workflows.LoadWorkflow(ctx, workflowID)
 	if err != nil || root == nil {
 		return false, fmt.Errorf("load root run %s: %w", workflowID, err)
 	}
@@ -166,7 +166,7 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	release := s.runs.LockRunControl(ctx, chatID)
 	defer release()
 
-	chat, err := s.deps.Repo.GetChat(ctx, chatID)
+	chat, err := s.chatViews().GetChat(ctx, chatID)
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
 	}
@@ -174,7 +174,7 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	if workflowID == "" {
 		return false, nil
 	}
-	root, err := s.deps.Repo.GetWorkflow(ctx, workflowID)
+	root, err := s.deps.Workflows.LoadWorkflow(ctx, workflowID)
 	if err != nil || root == nil {
 		return false, fmt.Errorf("load root run %s: %w", workflowID, err)
 	}
@@ -304,7 +304,7 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.deps.Repo, chat.ID),
+		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
 		Resume:       resumeWholeChatInput(v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)),
 	})
 	if err != nil {

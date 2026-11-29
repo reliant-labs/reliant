@@ -7,6 +7,9 @@ import {
   canSetUpElsewhere,
   canStartOn,
   isSettingUpAnywhere,
+  moveSourceDaemonIds,
+  nestedRepoInstalls,
+  nestedRepoLabel,
   preferredDaemonIds,
   projectPlacement,
   sectionMachines,
@@ -69,9 +72,15 @@ describe("startBlockedReason", () => {
   });
 
   it("says what to do instead of a bare \"isn't on\"", () => {
-    expect(reason("cicd")).toBe("temp isn't set up on cicd. Set it up there, or pick a machine it's on.");
+    expect(reason("cicd")).toBe("temp isn't on cicd yet. Add it there, or pick a machine it's on.");
     expect(reason("gpu")).toBe("Setting up temp on gpu. You can send once it's there.");
     expect(reason("old")).toBe("Setting up temp on old failed. Try again, or pick a machine it's on.");
+  });
+
+  it("offers no add for a plain folder, which has nothing to clone from", () => {
+    expect(
+      startBlockedReason({ placement: temp, daemonId: "cicd", projectName: "temp", machineName: "cicd", canClone: false }),
+    ).toBe("temp is a folder on another machine, so it can't be copied to cicd. Pick a machine it's on, or choose a folder already on cicd.");
   });
 
   it("names the machine's reason for a failed clone", () => {
@@ -109,11 +118,22 @@ describe("setUpPathOn", () => {
     expect(pathOn("ovh", [installed("mac1", macPath), installed("box", "/home/me/cp")])).toBe("/home/me/cp");
   });
 
-  it("keeps the project's folder when there is nothing to judge by", () => {
-    expect(pathOn("ovh", [])).toBe(macPath);
-    expect(pathOn("odd", [installed("mac1", macPath)])).toBe(macPath);
-    expect(pathOn("ovh", [installed("odd", macPath)])).toBe(macPath);
+  // The project's path is a folder on the machine it was added from. With
+  // nothing to show it fits this one, the server's default for this machine
+  // is the safe answer: it is always creatable there.
+  it("lets the server choose when nothing shows the project's folder fits this machine", () => {
+    expect(pathOn("ovh", [])).toBeUndefined();
+    expect(pathOn("odd", [installed("mac1", macPath)])).toBeUndefined();
+    expect(pathOn("ovh", [installed("odd", macPath)])).toBeUndefined();
     expect(pathOn("ovh", [], "  ")).toBeUndefined();
+  });
+
+  // "Try again" after the prod failure: the only record of the project is
+  // the failed row itself, at the path that failed. A retry must not send it
+  // again (it fails the same way, every time).
+  it("never resends the folder a failed set-up could not create", () => {
+    const failedOnly = [{ ...row("cp", "ovh", ProjectInstallState.FAILED), path: macPath }];
+    expect(pathOn("ovh", failedOnly)).toBeUndefined();
   });
 });
 
@@ -147,5 +167,41 @@ describe("helpers", () => {
     expect(isSettingUpAnywhere(installs, "temp")).toBe(true);
     expect(isSettingUpAnywhere(installs, "other")).toBe(false);
     expect(isSettingUpAnywhere(installs, undefined)).toBe(false);
+  });
+});
+
+describe("moveSourceDaemonIds", () => {
+  const rows = [
+    row("temp", "laptop", ProjectInstallState.INSTALLED),
+    row("temp", "desk", ProjectInstallState.INSTALLED),
+    row("temp", "gpu", ProjectInstallState.INSTALLING),
+    row("temp", "old", ProjectInstallState.FAILED),
+    row("other", "cicd", ProjectInstallState.INSTALLED),
+  ];
+
+  it("is every machine with the checkout but the target, an online one first", () => {
+    expect(moveSourceDaemonIds(rows, "temp", "cicd", (id) => id === "desk")).toEqual(["desk", "laptop"]);
+    expect(moveSourceDaemonIds(rows, "temp", "laptop")).toEqual(["desk"]);
+  });
+
+  it("is none for a project with no checkout anywhere else", () => {
+    expect(moveSourceDaemonIds(rows, "other", "cicd")).toEqual([]);
+    expect(moveSourceDaemonIds(rows, undefined, "cicd")).toEqual([]);
+  });
+});
+
+describe("nested repositories", () => {
+  it("maps the wire rows, and none from an older server", () => {
+    expect(
+      nestedRepoInstalls([{ name: "forge", relativePath: "forge", installState: ProjectInstallState.FAILED, installError: "denied" }]),
+    ).toEqual([{ name: "forge", relative_path: "forge", install_state: ProjectInstallState.FAILED, install_error: "denied" }]);
+    expect(nestedRepoInstalls(undefined)).toEqual([]);
+  });
+
+  it("labels a repository by its folder, naming it when the folder is called something else", () => {
+    expect(nestedRepoLabel({ name: "forge", relative_path: "forge" })).toBe("forge/");
+    expect(nestedRepoLabel({ name: "sdk", relative_path: "tools/sdk/" })).toBe("tools/sdk/");
+    expect(nestedRepoLabel({ name: "sdk", relative_path: "vendor/client" })).toBe("sdk (vendor/client/)");
+    expect(nestedRepoLabel({ name: "api", relative_path: "" })).toBe("api");
   });
 });

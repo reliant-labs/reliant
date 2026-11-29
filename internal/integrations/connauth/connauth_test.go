@@ -35,6 +35,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
@@ -63,7 +64,7 @@ func newEnv(t *testing.T) *env {
 	store := db.TestConnections(t, repo)
 	tokens := connections.NewTokenSource(store, v, providers, nil)
 	broker := connections.NewBroker(store, v, providers, nil, "https://reliant.example")
-	resolver := connections.NewResolver(connections.ResolverDeps{Owners: repo, Runs: ormstore.NewWorkflowExtStore(repo.ORM()), Store: store, Tokens: tokens})
+	resolver := connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: ormstore.NewWorkflowExtStore(repo.ORM()), Store: store, Tokens: tokens})
 	return &env{t: t, repo: repo, svc: connections.NewService(store, v, providers, tokens, broker, nil), resolver: resolver, source: connauth.New(connauth.Deps{Resolver: resolver})}
 }
 
@@ -305,7 +306,7 @@ func (e *env) trigger(userID, integration string, connID *string) string {
 	cfg, err := json.Marshal(core.IntegrationConfig{Integration: integration, Events: []string{"x"}})
 	require.NoError(e.t, err)
 	id := "trg-" + uuid.NewString()
-	require.NoError(e.t, e.repo.CreateTrigger(ctx, &core.Trigger{
+	require.NoError(e.t, triggertest.Create(ctx, e.repo, &core.Trigger{
 		ID: id, UserID: userID, ProjectID: projectID, Name: id, Kind: core.TriggerKindIntegration, Enabled: true,
 		Workflow: "builtin://agent", DaemonID: "d", Config: cfg, ConnectionID: connID, CreatedAt: now, UpdatedAt: now,
 	}))

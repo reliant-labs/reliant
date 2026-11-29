@@ -178,6 +178,20 @@ var userActionCommands = map[string]bool{
 	"worktree.revert":               true,
 	"worktree.stage":                true,
 	"worktree.unstage":              true,
+
+	// The merge queue's gate (internal/mergequeue/gaterun): a start is work
+	// the queue asked for, and its status is polled only while that gate
+	// runs, so each poll is the gate's own activity: a gate machine must not
+	// suspend under a running gate.
+	"pipeline.gate.cancel": true,
+	"pipeline.gate.start":  true,
+	"pipeline.gate.status": true,
+	// The merge queue's code operations (internal/mergequeue/buildjob), the
+	// same way: a build, paths or config job the queue asked for, polled
+	// only while it runs.
+	"pipeline.job.cancel": true,
+	"pipeline.job.start":  true,
+	"pipeline.job.status": true,
 }
 
 // backgroundCommands are daemon commands that never keep a machine awake:
@@ -196,7 +210,10 @@ var backgroundCommands = map[string]bool{
 	"git.recovery_verify":  true,
 	// The server settling a remove/reclone it is no longer waiting on: a
 	// read (plus a tombstone), never work anyone asked for.
-	"git.teardown_status":        true,
+	"git.teardown_status": true,
+	// What a set-up elsewhere would leave behind (PreviewProjectMachineMove):
+	// a read the server is only allowed to send to a connected machine.
+	"git.unmoved_work":           true,
 	"worktree.recovery_observe":  true,
 	"worktree.recovery_capture":  true,
 	"worktree.recovery_finalize": true,
@@ -209,6 +226,10 @@ var backgroundCommands = map[string]bool{
 	// exec.bg_touch rides along with an agent's tool call, which is the
 	// activity; the touch itself says nothing more.
 	"exec.bg_touch": true,
+
+	// A node's machine self-check (machinepreflight.Command): a read before
+	// the node's work, which is the activity.
+	"machine.preflight": true,
 
 	"forge.deploy_plan":       true,
 	"forge.deploy_status":     true,
@@ -224,6 +245,7 @@ var backgroundCommands = map[string]bool{
 	"fs.get_tree":         true,
 	"fs.glob":             true,
 	"fs.list_dir":         true,
+	"fs.list_machine_dir": true,
 	"fs.pdf_page_count":   true,
 	"fs.preview_info":     true,
 	"fs.read_binary_file": true,

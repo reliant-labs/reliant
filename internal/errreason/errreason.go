@@ -58,6 +58,22 @@ const (
 	// ForgeAPIDisabled: the operator turned the forge rpc surface off
 	// (RELIANT_DISABLE_FORGE_API). FailedPrecondition.
 	ForgeAPIDisabled = "forge_api_disabled"
+	// FileTooLargeToDownload: DownloadFile on a file over its whole-file cap
+	// (25 MB). FailedPrecondition; the message names the size and the cap.
+	FileTooLargeToDownload = "file_too_large_to_download"
+	// MachineBrowseUnsupported: ListMachineDirectory on a machine whose
+	// daemon predates it. FailedPrecondition; updating Reliant on that
+	// machine fixes it, and the Files tab says so instead of the machine view.
+	MachineBrowseUnsupported = "machine_browse_unsupported"
+	// NotADirectory: ListMachineDirectory on a path that is a file.
+	// FailedPrecondition; the client opens the path as a file instead.
+	NotADirectory = "not_a_directory"
+	// WorktreeSubAgentRunning: archiving a workspace (ArchiveWorktree, or
+	// DeleteWorktree of a live one) while a sub-agent spawned into it has a
+	// live run. FailedPrecondition; the message names the sub-agent and its
+	// chat, and SubAgentChatHeader carries that chat's id so the client can
+	// open it. Stopping the sub-agent, or letting it finish, clears it.
+	WorktreeSubAgentRunning = "worktree_subagent_running"
 
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride
@@ -87,3 +103,8 @@ const (
 // for clients that predate the field, and a reader falls back to it only
 // against a server that sends no field.
 const NotDeliveredHeader = "X-Reliant-Not-Delivered-Reason"
+
+// SubAgentChatHeader is the error metadata a WorktreeSubAgentRunning refusal
+// carries: the id of the chat the running sub-agent belongs to, where it is
+// stopped.
+const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"

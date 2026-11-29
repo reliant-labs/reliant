@@ -27,6 +27,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -43,16 +44,6 @@ const (
 // prompt). Payloads are templated into prompts and evaluated by CEL filters;
 // an unbounded transcript in either place is a cost and an injection surface.
 const MaxTextBytes = 4096
-
-// Store is what the emitter reads and writes. *db.Repo satisfies it; every
-// call honors the ambient RunTx transaction.
-type Store interface {
-	GetChat(ctx context.Context, id string) (*core.Chat, error)
-	HasEnabledTriggerOfKind(ctx context.Context, userID string, kind core.TriggerKind) (bool, error)
-	CreateRunEvent(ctx context.Context, ev *core.RunEvent) (bool, error)
-	LockChatForRunEvent(ctx context.Context, chatID string) error
-	CountOtherPendingBlockers(ctx context.Context, chatID, excludeID string) (int, error)
-}
 
 // Terminal describes a root run reaching a terminal state.
 type Terminal struct {
@@ -124,8 +115,9 @@ func EmitTerminal(ctx context.Context, store Store, t Terminal, now time.Time) (
 // one stuck run into a burst of triggered runs.
 //
 // Call it inside the transaction that inserts the approval or question row.
-// It row-locks the chat so two concurrent creations cannot both see the other
-// as absent.
+// It takes the chat's run-event lock (Store.LockChatForRunEvent, an advisory
+// lock, not a lock on the chats row) so two concurrent creations cannot both
+// see the other as absent.
 func EmitBlocked(ctx context.Context, store Store, b Blocked, now time.Time) (bool, error) {
 	chat, ok, err := ownerWantsEvents(ctx, store, b.ChatID)
 	if err != nil || !ok {
@@ -171,7 +163,7 @@ func ownerWantsEvents(ctx context.Context, store Store, chatID string) (*core.Ch
 	if chatID == "" {
 		return nil, false, nil
 	}
-	chat, err := store.GetChat(ctx, chatID)
+	chat, err := chatviews.Of(store).GetChat(ctx, chatID)
 	if errors.Is(err, core.ErrChatNotFound) {
 		// A chat deleted under a finishing run has nobody to fire for, and
 		// must not fail the status write the event rides on.

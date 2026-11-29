@@ -41,11 +41,9 @@ import {
 } from "lucide-react";
 import { useChatStore } from "../../store/chatStore";
 import { useChat, useChatListWithWorkspaces, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
-import { useAdoptRun, useUnadoptRun } from "../../hooks/run-queries";
-import { useTriggerName } from "../../hooks/trigger-queries";
-import { isAdoptedAutomation, isRun, withOpenChatPinned } from "../../lib/sidebarChatList";
+import { useAdoptRun, useUnadoptRun, type LiveRunsScope } from "../../hooks/run-queries";
+import { isAdoptedAutomation, withOpenChatPinned } from "../../lib/sidebarChatList";
 import { useSidebarPinStore } from "../../store/sidebarPinStore";
-import { LaunchKindIcon } from "../runs/LaunchKindIcon";
 import { AutomationActivityPill } from "./AutomationActivityPill";
 import { InboxNavItem } from "../inbox/InboxNavItem";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
@@ -54,12 +52,10 @@ import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
 import { canShareChat, type ShareableWorkflow } from "../Sharing/shareTargets";
 import { useChatWorkflowShare } from "../Sharing/useChatWorkflowShare";
 import { useChatProjectFilter } from "../../hooks/useChatProjectFilter";
-import { ChatProjectFilterButton, ChatProjectFilterScope } from "../Projects/ChatProjectFilter";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
 import { HelpMenu } from "./sidebar/HelpMenu";
 import type { RunsSearch } from "../../routeSchemas";
 import { useMarkUnread } from "../../hooks/message-queries";
-import { activityNeedsAttention } from "../../store/chatNavigationStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 import { openChat, openNewChat } from "../../store/openChat";
@@ -99,34 +95,30 @@ import { cn } from "../../lib/utils";
 import DropdownMenu from "../forge-ui/dropdown_menu";
 import {
   ChatRow,
-  ChatStateSlot,
   ProjectGroupHeader,
   SIDEBAR_HEADING_HOVER_ACTION,
   SIDEBAR_ICON_BUTTON,
   SidebarSubRow,
   ChatSectionHeading,
 } from "./sidebar/primitives";
+import { ChatItem, chatNeedsAttention, rowTooltip, UNTITLED_CHAT, type ChatWithActivity } from "./sidebar/ChatItem";
 import { usePublishShellScope, useShellProject } from "./sidebar/shellProject";
 import type { NavigateOptions, NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
 import { ShellNavColumn } from "./sidebar/ShellNavColumn";
 import { useNarrowViewport } from "../../hooks/useNarrowViewport";
-import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGate";
+import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
 import { ConnectSandboxCta } from "../EmptyState/ConnectSandboxCta";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { isAtOrBelow } from "./sidebar/navLocation";
-import { chatListIndicators, launchKindDisplay } from "../../lib/runStatus";
-import { chatRowChip } from "./chatRowStatus";
 import {
   useActivityStore,
   activityToDotState,
   ChatActivity,
-  type DotState as ChatActivityState,
 } from "../../store/activityStore";
 
 import { archiveWorktree } from "../../hooks/worktree-actions";
 import { MoveChatToProjectDialog } from "../Chat/MoveChatToProjectDialog";
-import { ChatAppTag } from "../Projects/ChatAppTag";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 
 interface SidebarProps {
@@ -145,33 +137,6 @@ interface SidebarProps {
 
 const NO_SEARCH: Record<string, unknown> = {};
 
-/**
- * The small launch-kind icon before an automation row's title (§6.3): this
- * conversation was started by a schedule or an agent, not by you. Adopted
- * runs carry it permanently; a run listed only because it is open carries it
- * too, so the row says why it is there.
- */
-function AutomationOriginGlyph({ chat }: { chat: Chat }) {
-  const triggerName = useTriggerName(chat.triggerId);
-  const launch = launchKindDisplay(chat.launchKind, { triggerName });
-  const label = isAdoptedAutomation(chat)
-    ? launch.startedByLine
-    : `${launch.startedByLine}. Shown while open; reply to keep it in your chats.`;
-  return (
-    <Tooltip content={label} side="top" delay={300}>
-      <span
-        role="img"
-        aria-label={label}
-        className="flex shrink-0 text-muted-foreground"
-        data-testid={`chat-origin-glyph-${chat.id}`}
-        data-launch-kind={launch.kind}
-      >
-        <LaunchKindIcon kind={launch.kind} className="h-3 w-3" />
-      </span>
-    </Tooltip>
-  );
-}
-
 // Workspace group structure (lib/sidebarGroups)
 type ChatGroup = WorkspaceGroup<ChatWithActivity>;
 
@@ -187,24 +152,6 @@ interface ArchivedChatGroup {
    */
   projectId?: string;
 }
-
-interface ChatWithActivity extends Chat {
-  /** Coarse classification for sorting, grouping and the unread badge. */
-  activityState: ChatActivityState;
-  /** The live activity itself; the dot's label and color come from lib/runStatus. */
-  liveActivity: ChatActivity;
-  /** Threads still working (Chat.working_threads), from activityStore. */
-  liveWorkingThreads: number;
-  priority: number;
-  lastActivity?: string;
-}
-
-/** The navigation store's rule, so keyboard triage walks the list as sorted. */
-const chatNeedsAttention = (chat: ChatWithActivity) =>
-  activityNeedsAttention(chat.liveActivity, chat.unread);
-
-/** A chat with no title yet. Not "New chat": that is the button above the list. */
-const UNTITLED_CHAT = "Untitled chat";
 
 /** The archived list before its tab is opened: one stable empty array. */
 const NO_ARCHIVED_CHATS: Chat[] = [];
@@ -239,180 +186,6 @@ function onChatListKeyDown(event: React.KeyboardEvent<HTMLElement>) {
   event.preventDefault();
   rows[next]?.focus();
 }
-
-// Shared utility - avoids duplicate definitions in ChatItem/ArchivedChatItem
-function getRelativeTime(timestamp: string): string {
-  const now = new Date();
-  const past = new Date(timestamp);
-  const diffMs = now.getTime() - past.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 60) {
-    return diffMins <= 1 ? "now" : `${diffMins}m`;
-  } else if (diffHours < 24) {
-    return `${diffHours}h`;
-  } else {
-    return `${diffDays}d`;
-  }
-}
-
-/**
- * A row's tooltip: its full title, and when it last changed. The row has no
- * time column (restyle §11.4); the time is here.
- */
-function rowTooltip(title: string, chat: Chat): string {
-  const relative = getRelativeTime(chat.updatedAt || chat.createdAt);
-  return `${title}\nUpdated ${relative === "now" ? "just now" : `${relative} ago`}`;
-}
-
-/** The row's hover-only "More options": the context menu, whose first group holds Archive. */
-function ChatMoreButton({ title, onOpen }: { title: string; onOpen: (e: React.MouseEvent) => void }) {
-  return (
-    <Tooltip content="More options" side="left" delay={300} type="label">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-label={`More options for ${title}`}
-        onClick={onOpen}
-        className={SIDEBAR_ICON_BUTTON}
-      >
-        <MoreHorizontal className="size-4" aria-hidden="true" />
-      </button>
-    </Tooltip>
-  );
-}
-
-// --- Extracted ChatItem (module-level for stable identity + React.memo) ---
-
-interface ChatItemProps {
-  chat: ChatWithActivity;
-  inGroup?: boolean;
-  editingChatId: string | null;
-  editingTitle: string;
-  /** Out of a group (the flat list): the chat's project, when the list spans several. */
-  projectName?: string;
-  /** Out of a group: the chat's workspace branch, when it is worth naming. */
-  workspaceBranch?: string;
-  activeChatId: string | null;
-  /** The one row in the tab order (the open chat, else the first). */
-  isTabStop?: boolean;
-  onChatClick: (chat: ChatWithActivity) => void;
-  onContextMenu: (e: React.MouseEvent, chat: ChatWithActivity) => void;
-  onEditingTitleChange: (title: string) => void;
-  onSaveRename: (chatId: string) => void;
-  onCancelRename: () => void;
-}
-
-const ChatItem = memo(function ChatItem({
-  chat,
-  inGroup = false,
-  editingChatId,
-  editingTitle: propsEditingTitle,
-  projectName,
-  workspaceBranch,
-  activeChatId,
-  isTabStop = false,
-  onChatClick,
-  onContextMenu,
-  onEditingTitleChange,
-  onSaveRename,
-  onCancelRename,
-}: ChatItemProps) {
-  const isActive = activeChatId === chat.id;
-  // Needs-input, the run status and unread are separate indicators: a chat
-  // can need an answer while other agents keep running, and either is a
-  // different thing from having unread messages.
-  const { needsInput, status: runStatus, unread } = chatListIndicators({
-    activity: chat.liveActivity,
-    workingThreads: chat.liveWorkingThreads,
-    unread: chat.unread,
-  });
-  const state = chatRowChip({ needsInput, status: runStatus });
-  const chatTitle = chat.title || UNTITLED_CHAT;
-  const isEditing = editingChatId === chat.id;
-
-  const editor = isEditing ? (
-    <input
-      type="text"
-      aria-label="Chat title"
-      value={propsEditingTitle}
-      onChange={(e) => onEditingTitleChange(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          onSaveRename(chat.id);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          onCancelRename();
-        }
-      }}
-      onBlur={() => onSaveRename(chat.id)}
-      onClick={(e) => e.stopPropagation()}
-      autoFocus
-      className="h-7 min-w-0 flex-1 rounded-md border border-ring bg-background px-2 text-ui focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    />
-  ) : undefined;
-
-  // Out of a group, the row says where the chat is, after its title: the
-  // project, then the branch (restyle §11.5, flat view).
-  const where =
-    !inGroup && (projectName || workspaceBranch) ? (
-      <>
-        <span aria-hidden="true">· </span>
-        {projectName && <span data-testid={`chat-project-${chat.id}`}>{projectName}</span>}
-        {projectName && workspaceBranch && " / "}
-        {workspaceBranch}
-      </>
-    ) : undefined;
-
-  return (
-    <ChatRow
-      chatId={chat.id}
-      title={chatTitle}
-      tooltip={rowTooltip(chatTitle, chat)}
-      current={isActive}
-      unread={unread}
-      inProject={inGroup}
-      slot={
-        <>
-          {state && (
-            <ChatStateSlot
-              chatId={chat.id}
-              state={state}
-              activityState={chat.activityState}
-              runningBeside={!!needsInput && !!runStatus}
-            />
-          )}
-          {/* Unread is the title's weight; this names it for a screen reader. */}
-          {unread && (
-            <span
-              className="sr-only"
-              data-testid={`chat-unread-dot-${chat.id}`}
-              role="img"
-              aria-label="Unread messages"
-            />
-          )}
-        </>
-      }
-      suffix={where}
-      glyph={
-        isRun(chat) || chat.appName ? (
-          <>
-            {chat.appName && <ChatAppTag name={chat.appName} interactive={false} compact className="ml-1" />}
-            {isRun(chat) && <AutomationOriginGlyph chat={chat} />}
-          </>
-        ) : undefined
-      }
-      editor={editor}
-      isTabStop={isTabStop}
-      onClick={() => onChatClick(chat)}
-      onContextMenu={(e) => onContextMenu(e, chat)}
-      hoverActions={!isEditing && <ChatMoreButton title={chatTitle} onOpen={(e) => onContextMenu(e, chat)} />}
-    />
-  );
-});
 
 // --- Extracted ArchivedChatItem (module-level for stable identity + React.memo) ---
 
@@ -551,6 +324,12 @@ interface WorktreeGroupComponentProps {
   onToggle: () => void;
   renderChat: (chat: ChatWithActivity) => ReactNode;
   onNewChat?: () => void;
+  /**
+   * What New chat says. A workspace's own by default; the heading of a
+   * project's main checkout says the project's, since that one `+` is the
+   * project's New chat too (one `+` per heading, owner 2026-11-25).
+   */
+  newChatLabel?: { tooltip: string; ariaLabel: string };
   onArchiveWorktree?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   emptyState?: {
@@ -587,6 +366,7 @@ const WorktreeGroupComponent = memo(function WorktreeGroupComponent({
   onToggle,
   renderChat,
   onNewChat,
+  newChatLabel,
   onArchiveWorktree,
   onContextMenu,
   emptyState,
@@ -613,10 +393,10 @@ const WorktreeGroupComponent = memo(function WorktreeGroupComponent({
     onNewChat || onArchiveWorktree || extraActions ? (
       <>
         {onNewChat && (
-          <Tooltip content="New chat in this workspace" side="left" delay={300}>
+          <Tooltip content={newChatLabel?.tooltip ?? "New chat in this workspace"} side="left" delay={300}>
             <button
               type="button"
-              aria-label={`New chat in ${title}`}
+              aria-label={newChatLabel?.ariaLabel ?? `New chat in ${title}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onNewChat();
@@ -699,6 +479,16 @@ const WorktreeGroupComponent = memo(function WorktreeGroupComponent({
   );
 });
 
+/**
+ * Which of a project's workspace headings stands for the project itself (its
+ * New chat is the project's): the main checkout, else the chats with no known
+ * workspace (they run in the main checkout), else none (-1).
+ */
+function projectHomeIndex(workspaces: readonly ChatGroup[]): number {
+  const main = workspaces.findIndex((w) => w.isMain && !w.worktreeId.startsWith("no-worktree"));
+  return main !== -1 ? main : workspaces.findIndex((w) => w.worktreeId.startsWith("no-worktree"));
+}
+
 /** How many of one project's chats the Chats accordion lists before "All chats". */
 const CHATS_CAP = 8;
 
@@ -736,15 +526,16 @@ function SidebarComponent({
     (href: string, options?: NavigateOptions) => (options ? onNavigate?.(href, options) : onNavigate?.(href)),
     [onNavigate],
   );
-  // What the list shows is the project shell's scope (U6b, sidebar/shellProject.ts):
-  // one project's chats, several projects' (the chat filter of several,
-  // hooks/useChatProjectFilter), or every project's — grouped by project
-  // unless it is one.
+  // What the list shows is the project shell's scope (U6b, sidebar/shellProject.ts),
+  // the one project filter (the switcher at the top of the nav): one project's
+  // chats, several projects' (`?projects=`, hooks/useChatProjectFilter), or
+  // every project's — grouped by project unless it is one. The Chats heading
+  // has no project filter of its own (owner: one project filter, the global one).
   const shell = useShellProject(pathname, search);
   // Every other reader of the scope (the chat list load, the keyboard, a new chat) takes what this shows.
   usePublishShellScope(shell, search);
-  // The bridges of the chat filter of several (URL, remembered choice, org), run once, here.
-  const chatProjectFilter = useChatProjectFilter({ sync: { pathname, search } });
+  // The bridges of the scope's choice of several (URL, remembered choice, org), run once, here.
+  useChatProjectFilter({ sync: { pathname, search } });
   const projectFilterId = shell.mode === "one" ? shell.projectId : null;
   const severalProjects = shell.mode === "many" ? shell.ids : null;
   // One app with no code here has no chats to list.
@@ -846,6 +637,18 @@ function SidebarComponent({
   // The rows the list renders: a run counted here has its own row, so the
   // automation pill does not count it again.
   const listedChatIds = useMemo(() => new Set(chats.map((chat) => chat.id)), [chats]);
+  // The Workflows row's live count is about the projects the nav shows.
+  const liveRunsScope = useMemo(
+    (): LiveRunsScope =>
+      severalProjects
+        ? { kind: "projects", projectIds: severalProjects }
+        : shell.mode === "all"
+          ? { kind: "all" }
+          : projectFilterId
+            ? { kind: "projects", projectIds: [projectFilterId] }
+            : { kind: "none" },
+    [severalProjects, shell.mode, projectFilterId],
+  );
   // Where each place is, in the form the links use (lib/paths), and whether
   // its page is the one on screen.
   // New chat starts in the shell's one project; across several, wherever openNewChat would.
@@ -1143,7 +946,7 @@ function SidebarComponent({
     return ordered[0]?.id ?? null;
   }, [chatListTab, filteredArchivedChats, viewMode, flatList, projectFilterId, activeGroups, projectGroups, activeChatId]);
 
-  // Whether chats can run yet (OnboardingFlow/onboardingGate.ts, ChatSetup).
+  // Whether chats can run yet (OnboardingFlow/onboardingGatePolicy.ts, ChatSetup).
   // Until they can, the Chats section is the Set up chats card, and New chat
   // goes where the card does.
   const setup = useChatSetup();
@@ -1548,10 +1351,20 @@ function SidebarComponent({
 
   // `layout`: a workspace inside a project section is nested under it, and
   // the project's only workspace, its main one, has no header of its own.
+  // `projectHome`: the heading stands for the project's main checkout, so its
+  // one New chat is the project's (the project's controls add no second `+`).
   const renderWorktreeGroup = useCallback(
     (
       group: ChatGroup,
-      layout: { nested?: boolean; hideHeader?: boolean; projectName?: string; headingTrail?: ReactNode; extraActions?: ReactNode; testId?: string } = {},
+      layout: {
+        nested?: boolean;
+        hideHeader?: boolean;
+        projectName?: string;
+        projectHome?: boolean;
+        headingTrail?: ReactNode;
+        extraActions?: ReactNode;
+        testId?: string;
+      } = {},
     ) => {
       // Handle main branch (no worktree) special case
       const isNoWorktree = group.worktreeId.startsWith("no-worktree");
@@ -1567,12 +1380,23 @@ function SidebarComponent({
         }
       };
 
-      // Handlers for worktree actions
-      const handleNewChat = isNoWorktree
-        ? undefined
-        : () => {
+      // Handlers for worktree actions. The main checkout's New chat names its
+      // workspace, so it starts there even when the open chat is on a branch.
+      // Chats with no known workspace stand for the main checkout only when
+      // the project has no main workspace to name.
+      const handleNewChat = !isNoWorktree
+        ? () => {
             void handleSwitchToWorktreeNewChat(group.worktreeId, group.projectId);
-          };
+          }
+        : layout.projectHome
+          ? () => {
+              void openNewChat({ projectId: group.projectId });
+            }
+          : undefined;
+      const newChatLabel =
+        layout.projectHome && layout.projectName
+          ? { tooltip: "New chat in this project", ariaLabel: `New chat in ${layout.projectName}` }
+          : undefined;
 
       const handleArchiveWorktree = (isNoWorktree || group.isMain)
         ? undefined
@@ -1627,6 +1451,7 @@ function SidebarComponent({
             />
           )}
           onNewChat={handleNewChat}
+          newChatLabel={newChatLabel}
           onArchiveWorktree={handleArchiveWorktree}
           onContextMenu={handleWorktreeMenu}
           emptyState={emptyState}
@@ -1711,21 +1536,11 @@ function SidebarComponent({
           )}
         </>
       ) : undefined;
+    // The project's menu only: its New chat is the main checkout's heading's
+    // one `+` (projectHome below), never a second `+` beside it (owner,
+    // 2026-11-25: "reliant-labs · main" showed `+ + …`).
     const projectControls = (
       <>
-        <Tooltip content="New chat in this project" side="left" delay={300}>
-          <button
-            type="button"
-            aria-label={`New chat in ${group.projectName}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              void openNewChat({ projectId: group.projectId });
-            }}
-            className={SIDEBAR_ICON_BUTTON}
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-          </button>
-        </Tooltip>
         <DropdownMenu
           align="right"
           density="compact"
@@ -1746,14 +1561,16 @@ function SidebarComponent({
         />
       </>
     );
+    const homeIndex = projectHomeIndex(group.workspaces);
     return (
       <section key={group.projectId} aria-label={group.projectName} data-testid={`sidebar-project-${group.projectId}`} className="space-y-0.5">
         {group.workspaces.map((workspace, i) =>
           renderWorktreeGroup(workspace, {
             nested: true,
             projectName: group.projectName,
+            projectHome: i === homeIndex,
             headingTrail: i === 0 ? trail : undefined,
-            // The main workspace's own New chat is the project's; the project's controls ride its first heading.
+            // The main workspace's own New chat is the project's; the project's menu rides its first heading.
             extraActions: i === 0 ? projectControls : undefined,
             testId: i === 0 ? `sidebar-project-header-${group.projectId}` : undefined,
           }),
@@ -1922,17 +1739,8 @@ function SidebarComponent({
           data-onboarding="project-filter"
           data-testid="sidebar-chats-heading"
         >
-          <span className="flex min-w-0 flex-1 items-center gap-1 truncate">
-            Chats
-            {/* "· 3 projects ×" while the list is a choice of several (#3027). */}
-            <ChatProjectFilterScope filter={chatProjectFilter} clearClassName={SIDEBAR_ICON_BUTTON} />
-          </span>
-          {!setupNeeded && !noChatsHere && (
-            // The project filter, choose N of M (#3027); at rest only on hover unless it filters.
-            <span className={cn("flex", chatProjectFilter.mode === "all" && SIDEBAR_HEADING_HOVER_ACTION)}>
-              <ChatProjectFilterButton filter={chatProjectFilter} needsYouByProject={needsYouByProject} className={SIDEBAR_ICON_BUTTON} />
-            </span>
-          )}
+          {/* Which projects it lists is the switcher's (ProjectSwitcherRow), never a filter here. */}
+          <span className="flex min-w-0 flex-1 items-center gap-1 truncate">Chats</span>
           {chatListActions}
         </div>
         {/* No agent sandbox can run a chat yet: connect one (your machine, or a Reliant sandbox), in place of the list. */}
@@ -1986,7 +1794,13 @@ function SidebarComponent({
                         projectFilterId ? (
                           shownGroups.length > 0 && (
                             <div className="space-y-0.5">
-                              {shownGroups.map((group) => renderWorktreeGroup(group, { nested: true, projectName: projectNameOf(group.projectId) }))}
+                              {shownGroups.map((group) =>
+                                renderWorktreeGroup(group, {
+                                  nested: true,
+                                  projectName: projectNameOf(group.projectId),
+                                  projectHome: group === shownGroups[projectHomeIndex(shownGroups)],
+                                }),
+                              )}
                             </div>
                           )
                         ) : (
@@ -2124,7 +1938,7 @@ function SidebarComponent({
         )}
       </div>
     ),
-    "workflows-pill": () => <AutomationActivityPill listedChatIds={listedChatIds} onOpenRuns={onOpenRuns} />,
+    "workflows-pill": () => <AutomationActivityPill listedChatIds={listedChatIds} onOpenRuns={onOpenRuns} scope={liveRunsScope} />,
     "chats-need-you": () =>
       chatsNeedYou > 0 ? (
         <span role="img" aria-label="A chat needs you" title="A chat needs you" className="size-2 rounded-full bg-warning" />

@@ -93,6 +93,9 @@ type InlineWorkflowExecutor struct {
 	// childFailure is armed for a ref'd child that declares on_failure
 	// (child_on_failure.go); nil otherwise.
 	childFailure *childFailureScope
+	// outcome and outcomeNode are the last completed terminal declaration in
+	// the body's evaluated graph, and its node (child_outcome.go).
+	outcome, outcomeNode string
 	// bodyInputs and bodyNodeOutputs are the child's own inputs and node
 	// outputs as its graph ran, which its on_failure handler reads.
 	bodyInputs      map[string]interface{}
@@ -648,6 +651,12 @@ func (e *InlineWorkflowExecutor) Execute() (map[string]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A node that sets preflight checks the machine its body runs on first,
+	// and moves off one that fails (node_preflight.go).
+	placed, err = preflightStructural(e.ctx, e.chatID, e.workflowID, e.nodePath(), e.node, resolveNodeDaemonSelector(e.node, e.daemonScope), placed)
+	if err != nil {
+		return nil, err
+	}
 	e.execContext = placed
 
 	// Emit thread_created for all threads this node owns
@@ -660,13 +669,38 @@ func (e *InlineWorkflowExecutor) Execute() (map[string]interface{}, error) {
 		return nil, fmt.Errorf("failed to load sub-workflow %s: %w", e.subWorkflowName, err)
 	}
 
+	// A review node (lowered to this workflow node, review_node.go) runs in
+	// the reviewer session its caller derived (workflowNodeContext), before
+	// this executor or the session's thread existed: every model call in it
+	// is held to the reviewer's tools, at any depth. One that arrives without
+	// that session fails closed rather than running a reviewer unclamped, or
+	// in a thread an earlier round wrote.
+	review := model.IsLoweredReviewNode(e.node)
+	if review && (e.execContext == nil || !e.execContext.Reviewer) {
+		return nil, fmt.Errorf("review node %s: reached without a reviewer session", e.nodeID)
+	}
+
 	// Execute sub-workflow. A ref'd child with its own on_failure runs it
 	// when it fails, before the failure reaches the parent.
 	failureScope := e.beginChildFailureScope()
 	outputs, err := e.executeSubWorkflow()
 	e.finishChildFailureScope(failureScope, err)
+	// A body that ended on a declared failure is recorded, or fails the
+	// node when it propagates its outcome (child_outcome.go).
+	if err == nil {
+		err = e.settleDeclaredOutcome()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("sub-workflow %s failed: %w", e.subWorkflowName, err)
+	}
+
+	// The review node's output is its verdict, checked, with the session it
+	// ran in and its role; a missing or malformed verdict fails the node.
+	if review {
+		outputs, err = reviewNodeOutputs(outputs, e.execContext)
+		if err != nil {
+			return nil, fmt.Errorf("review node %s: %w", e.nodeID, err)
+		}
 	}
 
 	// Emit thread_completed for all threads this node owns
@@ -749,6 +783,9 @@ func (e *InlineWorkflowExecutor) loadSubWorkflow() error {
 	if err != nil {
 		return fmt.Errorf("parse workflow: %w", err)
 	}
+	// Run nodes a definition recorded before llm_gateway's removal set it on
+	// refuse their command (removed_definition_keys.go).
+	markRecordedLLMGateway(wf, loadedWf.WorkflowJSON)
 
 	e.subWorkflow = wf
 	e.logger.Debug("[InlineWorkflow] Loaded sub-workflow",
@@ -936,7 +973,8 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 				events = append(events, skipEvt)
 				continue
 			}
-			e.childFailure.noteOutcome(node)
+			// The verdict this node declares, at entry (child_outcome.go).
+			e.noteOutcome(node)
 
 			// Handle loop nodes
 			if node.GetType() == model.NodeTypeLoop {
@@ -1263,7 +1301,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 							runningSteps = append(runningSteps, newRunning)
 							continue
 						}
-						e.logger.Warn("[InlineWorkflow] Sub-agent step failed; ending this agent and reporting to its parent",
+						logSubAgentEnd(e.logger, stepEvent.Error, "[InlineWorkflow] Sub-agent step failed; ending this agent and reporting to its parent",
 							"nodeID", e.nodeID,
 							"subWorkflow", e.subWorkflowName,
 							"stepID", running.StepID,
@@ -1545,7 +1583,7 @@ func (e *InlineWorkflowExecutor) executeNestedWorkflow(
 		WithNodePathPrefix(e.nodePath()).
 		WithInvocationContract(contract)
 	if e.execContext != nil {
-		childExecCtx := e.execContext.ForChild(nid, model.NodeThreadMode(evalResult), nestedWorkflowName, true)
+		childExecCtx := workflowNodeContext(e.ctx, e.childTracker, e.execContext, node, joinNodePath(e.nodePath(), nid), model.NodeThreadMode(evalResult), nestedWorkflowName, true)
 
 		// Create child thread and optionally save inject message
 		// For non-inherit modes, this creates the thread with proper fork metadata

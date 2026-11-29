@@ -185,7 +185,8 @@ type Limiter struct {
 	nproc uint64
 }
 
-// cgroupSeq numbers this process's command cgroups, cmd-<pid>-<n>. The names
+// cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
+// and their GOTMPDIRs, gotmp-<pid>-[c]<n> (gotmp_linux.go). The names
 // are the process's, not one limiter's: a daemon whose runtime starts again
 // (re-registration) builds a second limiter while the first one's trees may
 // still be prepared or running, and a sequence of each limiter's own would
@@ -366,14 +367,35 @@ type Tree struct {
 func (l *Limiter) Prepare(cmd *exec.Cmd, owner Owner) *Tree {
 	t := &Tree{l: l, owner: owner, fd: -1}
 	setProcessGroup(cmd)
-	t.prepareGoTmp(cmd)
 	if credsandbox.IsInit(cmd) {
 		t.footprint, _ = accountedFootprint(cmd)
 	}
-	if l == nil || l.commands == "" {
-		return t
+	// One number names both the cgroup and the GOTMPDIR, so whatever
+	// retires cmd-<pid>-<n> can free the root paired with it
+	// (gotmp_linux.go, removePairedGoTmp). The cgroup first: the root's
+	// name says whether it has one.
+	seq := cgroupSeq.Add(1)
+	if l != nil && l.commands != "" {
+		t.prepareCgroup(cmd, seq)
 	}
-	t.prepareCgroup(cmd, cgroupSeq.Add(1))
+	t.prepareGoTmp(cmd, seq)
+	return t
+}
+
+// Reattach is the tree of a command this process started before it replaced
+// its own image in place (a self-update's exec keeps the pid, so the command
+// is still its child): pid is the command's leader and cgroup the directory
+// Prepare made for it (Tree.Cgroup, as journaled). l may be nil: the new
+// image restores its processes before it builds its limiter. The cgroup is
+// taken back only while it is still a command cgroup named for this process
+// and still holds a process; otherwise the tree has none, and a kill reaches
+// the process group alone.
+func (l *Limiter) Reattach(pid int, cgroup string, owner Owner) *Tree {
+	t := &Tree{l: l, owner: owner, fd: -1, pid: pid}
+	if cgroup != "" {
+		t.reattachCgroup(filepath.Clean(cgroup))
+	}
+	register(t)
 	return t
 }
 
@@ -446,13 +468,78 @@ func (t *Tree) account() {
 	if t.footprint == nil {
 		return
 	}
-	pgid, start, ok := processIdentity(t.pid)
+	t.accounted = record(t.pid, t.footprint)
+}
+
+// record enters pid, holding paths, in the ledger with the process group and
+// start time /proc reports for it now; nil when its stat cannot be read.
+func record(pid int, paths []string) *procledger.Process {
+	pgid, start, ok := processIdentity(pid)
 	if !ok {
+		return nil
+	}
+	p := procledger.Process{Pid: pid, Pgid: pgid, Start: start, Paths: paths}
+	procledger.Record(p)
+	return &p
+}
+
+// Footprint is what the tree's leader holds when it is a credsandbox init
+// (cwd, executable, inherited files, its sandbox's writable directories), nil
+// otherwise. A journal keeps it so the image a self-update execs into can
+// account the init again (Reaccount): the ledger is this process's memory,
+// and the exec empties it while the init lives on.
+func (t *Tree) Footprint() []string {
+	if t == nil {
+		return nil
+	}
+	return slices.Clone(t.footprint)
+}
+
+// Reaccount enters a reattached tree's leader (Reattach), a credsandbox init
+// started by the image before a self-update's exec, in the ledger again with
+// the footprint that image journaled for it (Footprint). Without it every
+// such init would be unaccounted in the new image: undumpable, it would hold
+// every worktree reclaim on the machine for as long as it runs. A footprint
+// with a path that is not absolute is not trusted, and the init stays
+// unaccounted (and holds) as before.
+func (t *Tree) Reaccount(footprint []string) {
+	if t == nil || t.pid <= 0 || len(footprint) == 0 || t.accounted != nil {
 		return
 	}
-	p := procledger.Process{Pid: t.pid, Pgid: pgid, Start: start, Paths: t.footprint}
-	procledger.Record(p)
-	t.accounted = &p
+	paths := make([]string, 0, len(footprint))
+	for _, p := range footprint {
+		if !filepath.IsAbs(p) {
+			return
+		}
+		paths = append(paths, filepath.Clean(p))
+	}
+	t.footprint = paths
+	t.account()
+}
+
+// AccountInit enters a credsandbox init that cmd started outside a Tree (a
+// terminal's shell, which must lead its own session, or a merge-queue regen)
+// in the ledger, and returns the func that forgets it, to call once the
+// caller has waited for it. Call it after cmd.Start and before
+// credsandbox.Release. Every daemon-started init must be accounted this way
+// or through Prepare: one that is not is undumpable, so worktree reclaim
+// cannot read what it holds and holds every worktree on the machine for as
+// long as it runs. A no-op, returning a no-op, for any other command.
+func AccountInit(cmd *exec.Cmd) (forget func()) {
+	none := func() {}
+	if cmd == nil || cmd.Process == nil || !credsandbox.IsInit(cmd) {
+		return none
+	}
+	paths, ok := accountedFootprint(cmd)
+	if !ok {
+		return none
+	}
+	p := record(cmd.Process.Pid, paths)
+	if p == nil {
+		return none
+	}
+	var once sync.Once
+	return func() { once.Do(func() { procledger.Forget(p.Pid, p.Start) }) }
 }
 
 // forget drops the ledger entry once the command is done with.
@@ -461,6 +548,14 @@ func (t *Tree) forget() {
 		procledger.Forget(t.accounted.Pid, t.accounted.Start)
 		t.accounted = nil
 	}
+}
+
+// anonymous reports whether f is a pipe or a socket: a descriptor that names
+// no file on disk, and so holds no workspace open. An f that cannot be read
+// is not proven anonymous.
+func anonymous(f *os.File) bool {
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0
 }
 
 // accountedFootprint lists every path a credsandbox init started by cmd holds:
@@ -492,8 +587,21 @@ func accountedFootprint(cmd *exec.Cmd) (paths []string, ok bool) {
 		if name == "|0" || name == "|1" {
 			continue
 		}
+		// Nor is any other anonymous pipe or socket, whatever its *os.File
+		// is called: credsandbox's liveness pipe, which every init gets, is
+		// "reliant-cred-sandbox-liveness". Read as a relative path, it left
+		// every sandboxed command's init unaccounted, so each one, while it
+		// ran, held every worktree reclaim on the machine as an undumpable
+		// process (2026-11-25: the "pid N (reliant, up 0s-3m)" blockers).
+		if !filepath.IsAbs(name) && anonymous(f) {
+			continue
+		}
 		named = append(named, name)
 	}
+	// And what its sandbox lets the command write beside its working
+	// directory (its writable_checkouts, its hand-offs): the command may use
+	// those, so they hold as its cwd does.
+	named = append(named, credsandbox.Holds(cmd)...)
 	for _, name := range named {
 		if !filepath.IsAbs(name) {
 			return nil, false

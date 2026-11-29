@@ -29,6 +29,8 @@ These fields are available on **all** node types. They provide shared functional
 | `outcome` | string | No | The verdict reaching this node stamps on the run: success or failure. The last node that runs with one decides the run's outcome (enum: success\|failure) |
 | `tolerate_failure` | boolean | No | Make the node optional: when it fails the run continues, and nodes.<id>.failed is true with the reason in nodes.<id>.error |
 | `observe` | NodeObserve | No | What the node records when it finishes: span attributes, events (a decision is an event named decision) and metrics, as templates over output.*. Never fails the node |
+| `role` | string | No | The engine role this node acts in. Only reviewer, and only on a review node, which requires it (enum: reviewer) |
+| `preflight` | NodePreflight | No | Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overrides |
 
 ### Thread Configuration
 
@@ -99,7 +101,9 @@ Any node can declare what it records when it finishes: attributes on its span, s
 
 An expression sees `output` (this node's result), `inputs`, `trigger`, `workflow`, `iter` and `node` (`id`, `type`, `path`, `attempt`, `duration_ms`); not `nodes`, so a value computed from other nodes becomes one of this node's outputs first. An event's optional `when:` (raw CEL) gates it, and `each:` emits one event per element of a list, bound to `item`. A metric's `value` is optional for a counter and required for a histogram or gauge. Names and keys are lower-case and dotted (`rc_train.ticks`). Recording never fails, retries or delays the node, and validation only warns about an `observe` expression; `reliant workflow lint` reports it as an error (`observe-invalid`).
 
-This release reads and validates `observe` and records nothing yet. A server that predates it refuses a file that uses it, so add `observe` to a workflow only once every server and CLI that reads the file runs this release or later.
+A node that runs as an activity (`call_llm`, `execute_tools`, `run`, `action`, `invoke_tool` and the rest) is recorded when it succeeds: its attributes and events are stored with the run and set on the node's span, and its metrics are emitted as `reliant.observed.<name>`. A node the workflow completes itself (`compute`, `join`, `router`, `loop`, `workflow`) is not recorded yet. Telemetry carries a string only when it is one code-like token (`no_cut`, `review:changes`); any other string is withheld from it and kept only in the stored record, and a metric attribute that is not a bool, an integer or such a code is recorded as `other`.
+
+A server that predates `observe` refuses a file that uses it, so add `observe` to a workflow only once every server and CLI that reads the file runs a release that reads it.
 
 ---
 
@@ -147,6 +151,7 @@ Invoke an agent or sub-workflow
 | `args` | map | No | - | Values for the sub-workflow's inputs, keyed by input name |
 | `presets` | map | No | - | A preset to apply per input group, as group: preset. Use default for ungrouped inputs |
 | `passthrough` | string | No | - | Inputs of this workflow to hand to the sub-workflow under the same name |
+| `propagate_outcome` | boolean | No | - | Fail this node when the sub-workflow declares outcome: failure. Unset, the node completes and the run's outcome is failure_handled |
 
 ### Outputs
 
@@ -411,6 +416,34 @@ Commit a worktree's changes and push them to a feature branch. Refuses the defau
 
 ---
 
+## Review
+
+`type: review`
+
+A read-only reviewer agent, in a fresh session, that returns a structured verdict
+
+### Inputs
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `prompt` | string | No | - | The reviewer's task: inline text, or builtin://<path>.md for a prompt the engine ships |
+| `with` | map | No | - | Data for the reviewer, handed to it as JSON after the prompt; values may be templates |
+| `model` | model | No | - | The reviewer's model: a tag (flagship, fast, cheap) or an explicit model ID. Defaults to flagship |
+| `max_turns` | integer | No | - | The most turns the reviewer may take before it must have submitted a verdict (default 100) (range: 1-500) |
+
+### Outputs
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `verdict` | string | - |
+| `findings` | array | - |
+| `risk_tier` | string | - |
+| `summary` | string | - |
+| `session_id` | string | - |
+| `role` | string | - |
+
+---
+
 ## Router
 
 `type: router`
@@ -462,7 +495,6 @@ Execute a shell command
 | `working_dir` | string | - |
 | `log_file` | string | - |
 | `truncated` | boolean | - |
-| `llm_gateway` | object | - |
 
 ---
 

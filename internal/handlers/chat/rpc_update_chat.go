@@ -27,12 +27,12 @@ func (s *Service) UpdateChat(
 		return nil, svcerr.InvalidArgument("chat_id is required")
 	}
 
-	chat, err := s.deps.Repo.GetChat(ctx, req.Msg.ChatId)
+	chat, err := s.chatViews().GetChat(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
 
-	if !authz.CanWriteChat(ctx, userID, chat) {
+	if !authz.CanOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 
@@ -73,7 +73,7 @@ func (s *Service) UpdateChat(
 			return nil, svcerr.FailedPrecondition("cannot change workflow: chat has no workflow assigned")
 		}
 
-		rootWorkflow, err := s.deps.Repo.GetWorkflow(ctx, *chat.WorkflowID)
+		rootWorkflow, err := s.deps.Workflows.LoadWorkflow(ctx, *chat.WorkflowID)
 		if err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get root workflow"))
 		}

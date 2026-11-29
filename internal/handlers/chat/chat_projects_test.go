@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // chatProjectsFixture is a chat on one machine whose primary project is
@@ -233,7 +234,7 @@ func TestMoveChatToAnAttachedProjectDropsTheAttachment(t *testing.T) {
 func TestAttachAfterMoveWithStaleChat(t *testing.T) {
 	f := newChatProjectsFixture(t)
 	project := f.installed("forge")
-	stale, err := f.repo.GetChat(f.ctx, f.chatID)
+	stale, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	primary, err := f.repo.GetProject(f.ctx, f.primary)
 	require.NoError(t, err)
@@ -298,7 +299,7 @@ func TestStartChatAttachesProjects(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 		assert.Empty(t, e.temporal.inputs, "a refused start launches nothing")
-		chats, err := e.repo.ListChats(e.ctx, db.ChatFilters{UserID: "test-user", ProjectID: &e.projectID})
+		chats, err := store.ListChats(e.ctx, e.repo.ORM(), db.ChatFilters{UserID: "test-user", ProjectID: &e.projectID})
 		require.NoError(t, err)
 		assert.Empty(t, chats, "a refused start writes no chat")
 	})

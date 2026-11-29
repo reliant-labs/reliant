@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/reliant-labs/reliant/internal/chatviews"
+
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/reliant-labs/reliant/internal/copypath"
@@ -46,8 +48,16 @@ type DeleteWorktreeInput struct {
 // machine the run's tools execute on, via DaemonRouter.
 type CreateWorktreeActivity struct {
 	repo         CreateWorktreeStore
+	updates      UserRefetcher
 	rows         WorkspaceRows
 	daemonRouter toolexec.DaemonRouter
+}
+
+// WithUpdates sets what tells the owner's clients the workspace settled; nil
+// announces nothing.
+func (a *CreateWorktreeActivity) WithUpdates(u UserRefetcher) *CreateWorktreeActivity {
+	a.updates = u
+	return a
 }
 
 // NewCreateWorktreeActivity creates a new CreateWorktreeActivity
@@ -96,7 +106,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 	}
 
 	// Get chat to access project and userID
-	chat, err := a.repo.GetChat(ctx, rtx.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, rtx.ChatID)
 	if err != nil {
 		return CreateWorktreeOutput{}, fmt.Errorf("failed to get chat: %w", err)
 	}
@@ -226,11 +236,13 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 	}
 	finishErr := workspacecreate.Finish(ctx, a.repo, machine, createReq, wt)
 	// Settled either way (ACTIVE or FAILED): tell connected clients.
-	if err := a.repo.EmitUserRefetch(ctx, chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
-		ProjectID:  &project.ID,
-		WorktreeID: &wt.ID,
-	}); err != nil {
-		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", wt.ID)
+	if a.updates != nil {
+		if err := a.updates.EmitUserRefetch(ctx, chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
+			ProjectID:  &project.ID,
+			WorktreeID: &wt.ID,
+		}); err != nil {
+			logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", wt.ID)
+		}
 	}
 	if finishErr != nil {
 		return CreateWorktreeOutput{}, finishErr
@@ -329,7 +341,7 @@ func (a *DeleteWorktreeActivity) Execute(ctx context.Context, input DeleteWorktr
 	}
 
 	// Get chat to access project and userID
-	chat, err := a.repo.GetChat(ctx, input.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, input.ChatID)
 	if err != nil {
 		return DeleteWorktreeOutput{}, fmt.Errorf("failed to get chat: %w", err)
 	}

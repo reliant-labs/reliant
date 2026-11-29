@@ -153,14 +153,11 @@ const AgentShellEnv = "RELIANT_AGENT_SHELL"
 // CredentialsNone gives every caller, first-party included, the allowlisted
 // subset and strips every credential variable from extra: see
 // WithoutCredentials for what that does and does not cover.
-//
-// Every child's PATH ends with $HOME/.local/bin when that directory exists
-// (withUserLocalBin), unless extra sets PATH.
 func ChildEnv(ctx context.Context, extra map[string]string, credentials string) []string {
 	if credentials == CredentialsNone {
-		return withUserLocalBin(WithoutCredentials(os.Environ(), withAgentShellMarker(extra)), extra) //nolint:forbidigo // filtered to the allowlist for a credentials-none child; not configuration
+		return WithoutCredentials(os.Environ(), withAgentShellMarker(extra)) //nolint:forbidigo // filtered to the allowlist for a credentials-none child; not configuration
 	}
-	return withUserLocalBin(childEnv(ctx, extra), extra)
+	return childEnv(ctx, extra)
 }
 
 func childEnv(ctx context.Context, extra map[string]string) []string {
@@ -261,6 +258,12 @@ var daemonIdentityEnvVars = map[string]bool{
 	// daemon an agent starts must not replace the binary on the owner's
 	// say-so given to another daemon.
 	"RELIANT_DAEMON_AUTO_UPDATE": true,
+	// The merge queue's gate configuration for this machine: a daemon an
+	// agent starts (a gate's own suite, say) is not a gate machine, and must
+	// not run gates with the host's image and database.
+	"RELIANT_DAEMON_GATE_IMAGE":            true,
+	"RELIANT_DAEMON_GATE_VULN_DB_DIR":      true,
+	"RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE": true,
 }
 
 // withoutDaemonConnectionEnv drops the daemon's own connection settings

@@ -25,7 +25,7 @@
 import type { ReactNode } from "react";
 
 import type { ConsolePage, OrgPage } from "../../../Forge/Console/paths";
-import type { GroupedNavInput } from "../../../Forge/Console/groupedNav";
+import type { GroupedNavInput } from "../../../Forge/Console/consoleNavModel";
 import type { ShellMode } from "../shellProject";
 
 /** Everything an item's href, match or availability reads: the route and the shell's scope. */
@@ -68,16 +68,23 @@ export type NavSlotId =
   | "update-button"
   /** The footer's Help row: a tour, the docs, keyboard shortcuts (sidebar/HelpMenu). */
   | "help"
-  /** A host's own actions in the footer: the public demo's tour, Install Forge and telemetry notice in a phone's drawer (Forge/Demo/demoNav.ts). */
+  /** A host's own actions in the footer: the public demo's tour, Install Forge and telemetry notice in a phone's drawer (Forge/Demo/demoNavConfig.ts). */
   | "host-actions";
 
-/** A count or a dot after a row's label. */
-export type NavBadge = { type: "count"; value: number; tone?: "danger"; label?: string } | { type: "dot"; label: string };
+/**
+ * A count, a dot or a word after a row's label. A `label` is a stage the
+ * page is in (Experiments: "Beta"), not something asking for attention: a
+ * group draws only its own badge, so a closed group never carries one up.
+ */
+export type NavBadge =
+  | { type: "count"; value: number; tone?: "danger"; label?: string }
+  | { type: "dot"; label: string }
+  | { type: "label"; text: string };
 /**
  * A badge after an item's label: a row's, a group's (drawn open or closed)
  * or an area's. It reads the context only, so it is live from whatever the
  * nav already holds: `ctx.console?.navCounts?.<source>` for a console count
- * (Forge/Console/groupedNav.tsx), `ctx.console?.alertsFiring`, … Undefined:
+ * (Forge/Console/consoleNavModel.ts), `ctx.console?.alertsFiring`, … Undefined:
  * no badge. See countBadge (navConfig/model.ts) for the usual count.
  */
 export type NavBadgeOf = (ctx: NavCtx) => NavBadge | undefined;
@@ -112,7 +119,7 @@ export interface NavRow extends NavItemBase {
   match?: NavMatch;
   /**
    * The kind of console page the row opens, when it always opens one kind
-   * (Services, Usage, Speed insights…). It is what a host that does not serve
+   * (Services, Usage, Site insights…). It is what a host that does not serve
    * a page prunes by (navConfig/prune.ts `withoutPages`); rows that open no
    * console page, or several kinds, leave it unset.
    */

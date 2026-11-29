@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
 )
@@ -23,11 +24,9 @@ import (
 // forgepin says why this matters everywhere).
 //
 // So inside a project that pins another forge, the shipped skills come from
-// THAT forge: `forge agent skill list --json --with-bodies` (one call for the whole
-// catalog), or — from a pin that predates the flag — `agent skill list --json`
-// and `agent skill load <path>` per body. A pin older than the `agent` noun
-// (forge v1.4.0) has only the old spelling, `skill …`, which is tried last.
-// forgepin caches them per pinned forge.
+// THAT forge: `forge agent skill list --json --with-bodies`, one call for the
+// whole catalog (`skill list --json --with-bodies` from a pin older than the
+// `agent` noun, forge v1.4.0). forgepin caches it per pinned forge.
 //
 // What stays on the embedded forge: user (~/.forge/skills) and project
 // (.forge/skills) skills, which are the user's files rather than any forge's
@@ -54,7 +53,7 @@ type pinnedForgeEntry struct {
 
 // pinnedForgeFor reports the forge the project at baseDir pins when it is not
 // the embedded one (ok), or why it could not be obtained (err).
-func pinnedForgeFor(baseDir string) (forgecli.PinnedForge, bool, error) {
+func pinnedForgeFor(baseDir string) (fpin.Forge, bool, error) {
 	return pinnedForge.Pinned(baseDir, "skill load")
 }
 
@@ -64,23 +63,29 @@ func pinnedEntry(key string) *pinnedForgeEntry {
 }
 
 // pinnedShippedSkills is the pinned forge's own (scope "forge") skills.
-func pinnedShippedSkills(pf forgecli.PinnedForge, baseDir string) ([]forgecli.Skill, error) {
+func pinnedShippedSkills(pf fpin.Forge, baseDir string) ([]forgecli.Skill, error) {
 	e := pinnedEntry(pf.Key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.loadList(pf, baseDir)
 }
 
+// pinnedCatalogCacheName is the name forgepin keeps the pinned forge's
+// catalog under, on disk across restarts. It names the format: every entry
+// carries its body. Earlier releases kept `skill list --json` (metadata only,
+// from a pin that predates --with-bodies) under "skills-list.json"; reading
+// that file now would list skills whose bodies cannot load, and nothing would
+// ever replace it. A new name leaves the old file unread.
+const pinnedCatalogCacheName = "skills-list.v2.json"
+
 // loadList reads the pinned forge's catalog once. e.mu is held.
-func (e *pinnedForgeEntry) loadList(pf forgecli.PinnedForge, baseDir string) ([]forgecli.Skill, error) {
+func (e *pinnedForgeEntry) loadList(pf fpin.Forge, baseDir string) ([]forgecli.Skill, error) {
 	if e.list != nil {
 		return e.list, nil
 	}
-	raw, err := pinnedForge.Output(pf, baseDir, "skills-list.json",
+	raw, err := pinnedForge.Output(pf, baseDir, pinnedCatalogCacheName,
 		[]string{"agent", "skill", "list", "--json", "--with-bodies"},
-		[]string{"agent", "skill", "list", "--json"},
-		[]string{"skill", "list", "--json", "--with-bodies"},
-		[]string{"skill", "list", "--json"})
+		[]string{"skill", "list", "--json", "--with-bodies"})
 	if err != nil {
 		return nil, err
 	}
@@ -110,8 +115,8 @@ func (e *pinnedForgeEntry) loadList(pf forgecli.PinnedForge, baseDir string) ([]
 	return skills, nil
 }
 
-// pinnedSkillBody is `agent skill load <path>` as the pinned forge prints it.
-func pinnedSkillBody(pf forgecli.PinnedForge, baseDir, path string) (string, error) {
+// pinnedSkillBody is the body the pinned forge's catalog lists for path.
+func pinnedSkillBody(pf fpin.Forge, baseDir, path string) (string, error) {
 	e := pinnedEntry(pf.Key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -121,14 +126,7 @@ func pinnedSkillBody(pf forgecli.PinnedForge, baseDir, path string) (string, err
 	if body, ok := e.bodies[path]; ok {
 		return body, nil
 	}
-	raw, err := pinnedForge.Output(pf, baseDir, "skill-"+forgepin.Fingerprint([]byte(path))+".md",
-		[]string{"agent", "skill", "load", path},
-		[]string{"skill", "load", path})
-	if err != nil {
-		return "", err
-	}
-	e.bodies[path] = string(raw)
-	return string(raw), nil
+	return "", fmt.Errorf("%s ships no skill %q", pf.Want, path)
 }
 
 // shippedSkillsFor returns the forge-shipped skills baseDir's agents should

@@ -9,8 +9,11 @@
  * attachment at once share ONE GetAttachment, and a delete drops the entry.
  */
 
-import { AttachmentService, type AttachmentInfo } from "../gen/reliant/v1/attachment_pb";
+import { withRpcBudget } from "../api/transport";
+import { AttachmentService } from "../gen/reliant/v1/attachment_pb";
+import type { Attachment as AttachmentMessage } from "../gen/reliant/v1/chat_pb";
 import { connectClient } from "../lib/connect";
+import { UPLOAD_TIMEOUT_MS } from "../lib/constants";
 import type { AttachmentType } from "../lib/filetypes";
 import { queryClient } from "../lib/query-client";
 import { attachmentServiceKeys, attachmentServiceQueries } from "./attachment-service-hooks_gen";
@@ -29,7 +32,7 @@ export interface Attachment {
 
 const client = connectClient(AttachmentService);
 
-function attachmentFromProto(proto: AttachmentInfo): Attachment {
+function attachmentFromProto(proto: AttachmentMessage): Attachment {
   return {
     id: proto.id,
     filename: proto.filename,
@@ -42,13 +45,40 @@ function attachmentFromProto(proto: AttachmentInfo): Attachment {
   };
 }
 
+/**
+ * The slowest uplink an upload's budget waits for: 128 KiB/s, about 1 Mbps,
+ * a weak mobile link. Below it the upload times out rather than hanging.
+ */
+const UPLOAD_MIN_BYTES_PER_SEC = 128 * 1024;
+
+/**
+ * The client-side budget for uploading `sizeBytes`: UPLOAD_TIMEOUT_MS, or the
+ * time the bytes take at UPLOAD_MIN_BYTES_PER_SEC plus half that again for the
+ * server, whichever is longer. The file rides in ONE unary body, base64 inside
+ * JSON (4/3 of its size on the wire), so the time is the link's, not the
+ * server's: a fixed 60s fit a phone photo on a good link and nothing larger
+ * on a weak one, and the composer accepts files up to 50 MB (about 9 minutes
+ * at the floor). The gateway does not count the upload against its route
+ * timeout (Envoy's runs from the end of the request), nor does the api-server
+ * against its deadline (connect reads the body before the handler's
+ * interceptors start), so only this budget bounds the transfer.
+ */
+export function uploadBudgetMs(sizeBytes: number): number {
+  const wireBytes = Math.ceil((sizeBytes * 4) / 3);
+  const transferMs = Math.ceil((wireBytes / UPLOAD_MIN_BYTES_PER_SEC) * 1000);
+  return Math.max(UPLOAD_TIMEOUT_MS, transferMs + UPLOAD_TIMEOUT_MS / 2);
+}
+
 /** Upload a file's bytes (images, text files and documents alike). */
 export async function uploadAttachment(file: File): Promise<Attachment> {
-  const response = await client.uploadAttachment({
-    filename: file.name,
-    content: new Uint8Array(await file.arrayBuffer()),
-    mimeType: file.type || "application/octet-stream",
-  });
+  const response = await client.uploadAttachment(
+    {
+      filename: file.name,
+      content: new Uint8Array(await file.arrayBuffer()),
+      mimeType: file.type || "application/octet-stream",
+    },
+    { contextValues: withRpcBudget(undefined, uploadBudgetMs(file.size)) },
+  );
   if (!response.attachment) {
     throw new Error("Upload failed: no attachment returned");
   }
@@ -57,8 +87,8 @@ export async function uploadAttachment(file: File): Promise<Attachment> {
 
 /** Delete an attachment, and drop its cached bytes with it. */
 export async function deleteAttachment(attachmentId: string): Promise<void> {
-  await client.deleteAttachment({ attachmentId });
-  queryClient.removeQueries({ queryKey: attachmentServiceKeys.getAttachment({ attachmentId }) });
+  await client.deleteAttachment({ id: attachmentId });
+  queryClient.removeQueries({ queryKey: attachmentServiceKeys.getAttachment({ id: attachmentId }) });
 }
 
 /**
@@ -71,10 +101,11 @@ export async function deleteAttachment(attachmentId: string): Promise<void> {
  */
 export async function fetchAttachmentBlob(attachmentId: string): Promise<Blob> {
   const response = await queryClient.fetchQuery(
-    attachmentServiceQueries.getAttachment({ attachmentId }, { staleTime: 0, gcTime: 0 }),
+    attachmentServiceQueries.getAttachment({ id: attachmentId }, { staleTime: 0, gcTime: 0 }),
   );
   if (!response.attachment) {
     throw new Error("Attachment not found");
   }
-  return new Blob([response.content], { type: response.attachment.mimeType });
+  // Decoded protobuf bytes are never SharedArrayBuffer-backed, which is all Blob refuses.
+  return new Blob([response.content as Uint8Array<ArrayBuffer>], { type: response.attachment.mimeType });
 }

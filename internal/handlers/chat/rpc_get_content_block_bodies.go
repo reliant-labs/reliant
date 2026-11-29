@@ -56,7 +56,7 @@ func (s *Service) GetContentBlockBodies(
 		return nil, svcerr.Wrap(svcerr.InvalidArgument("at most 100 block_ids per request"))
 	}
 	ctx = authz.WithViewerReads(ctx)
-	chat, err := s.deps.Repo.GetChatRow(ctx, req.Msg.ChatId)
+	chat, err := s.chatRows().GetChatRow(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
@@ -66,7 +66,7 @@ func (s *Service) GetContentBlockBodies(
 	}
 
 	ids := uniqueNonEmpty(req.Msg.BlockIds)
-	blocks, err := s.deps.Repo.ListContentBlocksByIDs(ctx, ids)
+	blocks, err := s.contentBlockReads().ListContentBlocksByIDs(ctx, ids)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read content blocks"))
 	}

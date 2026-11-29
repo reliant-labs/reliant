@@ -30,6 +30,68 @@ export interface InstallRow {
   path?: string;
   /** Why the last clone failed, as the machine reported it. */
   install_error?: string;
+  /**
+   * The project's nested repositories on that machine, each cloned into its
+   * folder after the root. Absent from a server older than nested clones.
+   */
+  nested_repos?: NestedRepoInstall[];
+}
+
+/** One nested repository of a checkout, and how its clone went. */
+export interface NestedRepoInstall {
+  name: string;
+  /** Its folder inside the checkout ("forge", "tools/sdk"). */
+  relative_path: string;
+  install_state: ProjectInstallState;
+  /** git's words, when its clone failed. */
+  install_error?: string;
+}
+
+/** The wire shape (ProjectDaemonNestedRepo) as an install row carries it. */
+export function nestedRepoInstalls(
+  repos: ReadonlyArray<{ name: string; relativePath: string; installState: ProjectInstallState; installError: string }> | undefined,
+): NestedRepoInstall[] {
+  return (repos ?? []).map((repo) => ({
+    name: repo.name,
+    relative_path: repo.relativePath,
+    install_state: repo.installState,
+    install_error: repo.installError || undefined,
+  }));
+}
+
+/**
+ * A nested repository as the user knows it: its folder ("forge/"), and its
+ * name too when the folder is called something else ("sdk (tools/sdk/)").
+ */
+export function nestedRepoLabel(repo: { name: string; relative_path: string }): string {
+  const path = repo.relative_path.replace(/\/+$/, "");
+  if (!path) return repo.name;
+  const base = path.split("/").pop();
+  return !repo.name || base === repo.name ? `${path}/` : `${repo.name} (${path}/)`;
+}
+
+/**
+ * The machines a project would be moved off when it is set up on `targetId`:
+ * every machine that has its checkout (INSTALLED) other than the target, an
+ * online one first, so its uncommitted work can be checked.
+ */
+export function moveSourceDaemonIds(
+  installs: ReadonlyArray<InstallRow>,
+  projectId: string | undefined,
+  targetId: string | undefined,
+  isOnline: (daemonId: string) => boolean = () => false,
+): string[] {
+  if (!projectId) return [];
+  const ids = installs
+    .filter(
+      (row) =>
+        row.project_id === projectId &&
+        row.daemon_id !== targetId &&
+        row.install_state === ProjectInstallState.INSTALLED,
+    )
+    .map((row) => row.daemon_id);
+  const unique = [...new Set(ids)];
+  return [...unique.filter(isOnline), ...unique.filter((id) => !isOnline(id))];
 }
 
 /**
@@ -117,8 +179,11 @@ export function canSetUpElsewhere(project: { remote_url?: string } | null | unde
  * checkout elsewhere names the folder instead; no such machine, the server's
  * default.
  *
- * Nothing to judge by (no other machine has the checkout, or the target's
- * platform is not reported) keeps `path`, as before.
+ * Nothing to judge by (no other machine has the checkout, the target's or the
+ * holder's platform is not reported) is the server's default too: it is
+ * always a folder that machine can create, and the path is not known to be.
+ * That is also what makes "Try again" after a failed set-up work: the failed
+ * row is never evidence for its own path.
  */
 export function setUpPathOn({
   installs,
@@ -142,10 +207,9 @@ export function setUpPathOn({
       row.daemon_id !== daemonId &&
       row.install_state === ProjectInstallState.INSTALLED,
   );
-  if (!target || holders.length === 0) return wanted;
-  // The project's path, where a machine like this one (or one of no known
-  // platform) has it.
-  if (wanted && holders.some((row) => (row.path ?? wanted) === wanted && (platform(row.daemon_id) ?? target) === target)) {
+  if (!target) return undefined;
+  // The project's path, where a machine like this one has it.
+  if (wanted && holders.some((row) => (row.path ?? wanted) === wanted && platform(row.daemon_id) === target)) {
     return wanted;
   }
   // Else where a machine of this platform has it.
@@ -186,17 +250,23 @@ export function sectionMachines<T>(
  * it can. `daemonId` is the machine the chat will run on (the explicit pick,
  * or what the default resolves to); undefined when unknown, which the server
  * resolves itself.
+ *
+ * `canClone` is whether the project can be added to another machine at all
+ * (canSetUpElsewhere): a plain folder cannot, so its reason names the other
+ * ways forward instead of an add it has no way to do.
  */
 export function startBlockedReason({
   placement,
   daemonId,
   projectName,
   machineName,
+  canClone = true,
 }: {
   placement: ProjectPlacement;
   daemonId: string | undefined;
   projectName: string;
   machineName: string;
+  canClone?: boolean;
 }): string | null {
   if (!daemonId || !placement.known) return null;
   switch (placement.stateOn(daemonId)) {
@@ -212,7 +282,9 @@ export function startBlockedReason({
       return `Setting up ${projectName} on ${machineName} failed${why} Try again, or pick a machine it's on.`;
     }
     case "absent":
-      return `${projectName} isn't set up on ${machineName}. Set it up there, or pick a machine it's on.`;
+      return canClone
+        ? `${projectName} isn't on ${machineName} yet. Add it there, or pick a machine it's on.`
+        : `${projectName} is a folder on another machine, so it can't be copied to ${machineName}. Pick a machine it's on, or choose a folder already on ${machineName}.`;
   }
 }
 

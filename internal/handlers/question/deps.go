@@ -10,6 +10,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // Questions lists a chat's or a user's questions. Each takes the chat or user
@@ -37,10 +38,18 @@ type ChatViews interface {
 // Repository is the slice of *db.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
-	EmitUserRefetch(ctx context.Context, userID string, refetchType db.RefetchType, opts db.RefetchOpts) error
-	ResolveQuestion(ctx context.Context, id string, responseData *string) error
-	EmitQuestionUpdate(ctx context.Context, chatID string, update db.QuestionUpdate) error
+}
+
+// MessageWriter saves the user's reply after the question is authorized.
+// messagewrite.Service satisfies it.
+type MessageWriter interface {
 	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
+}
+
+// Resolver resolves a question and announces the chat's activity.
+// *questions.Service satisfies it.
+type Resolver interface {
+	ResolveQuestion(ctx context.Context, id string, responseData *string) error
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the
@@ -61,4 +70,10 @@ type Messenger interface {
 // to the chat's open clients. *agentmailbox.Mailbox satisfies it.
 type Mailbox interface {
 	EnqueueAgentMessageOnce(ctx context.Context, msg *db.AgentMessage) (bool, error)
+}
+
+// UserRefetch tells a user's clients to re-read data of a given type (a
+// user_updates refetch). chatupdates.Service satisfies it.
+type UserRefetch interface {
+	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
 }

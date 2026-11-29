@@ -59,6 +59,8 @@ type RunRecorder interface {
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
 	repo        Store
+	chats       ChatReader
+	events      TriggerEventStore
 	workflows   WorkflowLoader
 	worktrees   WorktreeReader
 	projectRows ProjectReader
@@ -115,8 +117,13 @@ type ChatPinner interface {
 
 // New builds a launcher over its Deps.
 func New(deps Deps) *Launcher {
+	if deps.Store != nil && deps.TriggerEvents == nil {
+		panic("launch: New requires Deps.TriggerEvents beside Deps.Store")
+	}
 	return &Launcher{
 		repo:        deps.Store,
+		chats:       deps.Chats,
+		events:      deps.TriggerEvents,
 		workflows:   deps.Workflows,
 		worktrees:   deps.Worktrees,
 		projectRows: deps.ProjectRows,
@@ -184,7 +191,7 @@ func (l *Launcher) replayOfNamedStart(ctx context.Context, ev Event, spec Spec, 
 	if ev.DedupeKey == "" {
 		return nil, nil
 	}
-	stored, err := l.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
+	stored, err := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	if err != nil {
 		return nil, nil
 	}
@@ -194,8 +201,8 @@ func (l *Launcher) replayOfNamedStart(ctx context.Context, ev Event, spec Spec, 
 	if !isRetryOf(stored, ev.Kind, seedFingerprint(spec.Messages, spec.Attachments)) {
 		return nil, ErrClientMessageReused
 	}
-	chat, err := l.repo.GetChat(ctx, already.ChatID)
-	if err != nil || !authz.CanWriteChat(ctx, spec.OwnerUserID, chat) {
+	chat, err := l.chats.GetChat(ctx, already.ChatID)
+	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, nil
 	}
 	result := &Result{Chat: chat, WorkflowID: chat.MainThreadID(), EventID: stored.ID}
@@ -282,7 +289,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// adopted (claimed inside the launch transaction) rather than inserted.
 	var pending *core.TriggerEvent
 	if ev.DedupeKey != "" {
-		if existing, err := l.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey); err == nil {
+		if existing, err := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey); err == nil {
 			if existing.Outcome != core.TriggerEventPending {
 				return l.finishExisting(ctx, ev, spec, seed)
 			}
@@ -292,7 +299,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		}
 	}
 	if spec.NewChatID != "" {
-		if _, err := l.repo.GetChat(ctx, chatID); err == nil {
+		if _, err := l.chats.GetChat(ctx, chatID); err == nil {
 			return nil, &AlreadyLaunchedError{ChatID: chatID}
 		} else if !errors.Is(err, core.ErrChatNotFound) {
 			return nil, &InternalError{Reason: "failed to check for an existing chat", Err: err}
@@ -378,6 +385,17 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 				chat.ActiveDaemonID = &target
 			}
 		}
+	}
+
+	// Explicit attended runs (CLI and Run now) use the same immutable
+	// snapshot for admission, their recorded provenance, and execution.
+	// An ordinary chat's selection and continuation semantics are unchanged.
+	if ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun {
+		pin, definition, err := l.pinAttendedDefinition(ctx, chat, workflowName)
+		if err != nil {
+			return nil, err
+		}
+		spec.CatalogPin, ev.Definition = pin, definition
 	}
 
 	// Validate workflow tree BEFORE creating chat to avoid runtime graph failures and orphaned chats.
@@ -556,7 +574,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		if pending != nil {
 			// The outcome predicate on the claim is what decides between two
 			// fires of one inbound event, as the unique key does for inserts.
-			claimed, err := l.repo.ClaimPendingTriggerEvent(txCtx, pending.ID, insertRow.Payload, insertRow.Definition)
+			claimed, err := l.events.ClaimPendingTriggerEvent(txCtx, pending.ID, insertRow.Payload, insertRow.Definition)
 			if err != nil {
 				return fmt.Errorf("failed to claim trigger event: %w", err)
 			}
@@ -564,7 +582,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 				return errEventExists
 			}
 		} else {
-			created, err := l.repo.CreateTriggerEvent(txCtx, &insertRow)
+			created, err := l.events.InsertTriggerEventIfAbsent(txCtx, &insertRow)
 			if err != nil {
 				return fmt.Errorf("failed to record trigger event: %w", err)
 			}
@@ -585,7 +603,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 			return err
 		}
 
-		if err := l.repo.UpdateTriggerEventOutcome(txCtx, eventRow.ID, core.TriggerEventLaunched, "", &chatID); err != nil {
+		if err := l.events.UpdateTriggerEventOutcome(txCtx, eventRow.ID, core.TriggerEventLaunched, "", &chatID); err != nil {
 			return fmt.Errorf("failed to attach chat to trigger event: %w", err)
 		}
 		if spec.PrepareExecution != nil {
@@ -653,7 +671,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		initialData:   initialData,
 		userContent:   seed.userContent,
 		eventID:       eventRow.ID,
-		trigger:       TriggerInfoFromEvent(eventRow),
+		trigger:       pinnedLaunchTriggerInfo(eventRow, spec.CatalogPin),
 		generateTitle: spec.GenerateTitle,
 		attemptAt:     attemptAt,
 	})
@@ -692,11 +710,11 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed seedContent) (*Result, error) {
 	userID := spec.OwnerUserID
 
-	chat, err := l.repo.GetChat(ctx, spec.ChatID)
+	chat, err := l.chats.GetChat(ctx, spec.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
 		return nil, &InternalError{Reason: "failed to load chat", Err: err}
 	}
-	if err != nil || !authz.CanWriteChat(ctx, userID, chat) {
+	if err != nil || !authz.CanOwnChat(ctx, userID, chat) {
 		return nil, &NotFoundError{Reason: "chat not found", Err: err}
 	}
 
@@ -729,7 +747,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// while the chat is still pending, and report "already launched" once the
 	// run has started — never "use SendMessage", which is only the answer to a
 	// NEW event aimed at a chat that has already begun.
-	existing, err := l.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
+	existing, err := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	switch {
 	case err == nil:
 		if isRetryOf(existing, ev.Kind, fingerprint) {
@@ -814,7 +832,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	var userMessageID string
 	if err := l.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
 		userMessageID = ""
-		cur, err := l.repo.GetChat(txCtx, chat.ID)
+		cur, err := l.chats.GetChat(txCtx, chat.ID)
 		if err != nil {
 			return fmt.Errorf("failed to reload chat: %w", err)
 		}
@@ -836,12 +854,12 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 			Prompt:          seed.userContent,
 		})
 
-		created, err := l.repo.CreateTriggerEvent(txCtx, eventRow)
+		created, err := l.events.InsertTriggerEventIfAbsent(txCtx, eventRow)
 		if err != nil {
 			return fmt.Errorf("failed to record trigger event: %w", err)
 		}
 		if !created {
-			stored, err := l.repo.GetTriggerEventByDedupe(txCtx, ev.Kind, ev.DedupeKey)
+			stored, err := l.events.GetTriggerEventByDedupe(txCtx, ev.Kind, ev.DedupeKey)
 			if err != nil {
 				return fmt.Errorf("failed to load earlier trigger event: %w", err)
 			}
@@ -850,7 +868,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 				// are already on the thread.
 				return nil
 			}
-			if err := l.repo.UpdateTriggerEventPayload(txCtx, stored.ID, eventRow.Payload); err != nil {
+			if err := l.events.UpdateTriggerEventPayload(txCtx, stored.ID, eventRow.Payload); err != nil {
 				return fmt.Errorf("failed to record the new start: %w", err)
 			}
 		}
@@ -890,7 +908,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		if errors.Is(err, ErrNotPending) {
 			// The chat started between the check above and the transaction.
 			// If that start was a duplicate of this very event, say so.
-			if stored, lookupErr := l.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey); lookupErr == nil && isRetryOf(stored, ev.Kind, fingerprint) {
+			if stored, lookupErr := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey); lookupErr == nil && isRetryOf(stored, ev.Kind, fingerprint) {
 				return nil, &AlreadyLaunchedError{ChatID: chat.ID, EventID: stored.ID}
 			}
 			return nil, ErrNotPending
@@ -902,7 +920,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		return nil, &InternalError{Reason: "failed to start chat", Err: err}
 	}
 
-	recorded, err := l.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
+	recorded, err := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	if err != nil {
 		return nil, &InternalError{Reason: "failed to reload the recorded start", Err: err}
 	}
@@ -974,11 +992,11 @@ func (l *Launcher) startRecorded(ctx context.Context, recorded *core.TriggerEven
 	if recorded.ChatID == nil {
 		return nil, &AlreadyLaunchedError{EventID: recorded.ID}
 	}
-	chat, err := l.repo.GetChat(ctx, *recorded.ChatID)
+	chat, err := l.chats.GetChat(ctx, *recorded.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
 		return nil, &InternalError{Reason: "failed to load chat", Err: err}
 	}
-	if err != nil || !authz.CanWriteChat(ctx, spec.OwnerUserID, chat) {
+	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, &NotFoundError{Reason: "chat not found", Err: err}
 	}
 
@@ -1031,7 +1049,7 @@ func (l *Launcher) startRecorded(ctx context.Context, recorded *core.TriggerEven
 		initialData:   initialData,
 		userContent:   seed.userContent,
 		eventID:       recorded.ID,
-		trigger:       TriggerInfoFromEvent(recorded),
+		trigger:       pinnedLaunchTriggerInfo(recorded, spec.CatalogPin),
 		generateTitle: spec.GenerateTitle && chat.Title == "",
 		attemptAt:     attemptAt,
 	})
@@ -1050,7 +1068,7 @@ func recordedCatalogPin(recorded *core.TriggerEvent) string {
 // event. When that launch's chat is still pending, its attempt committed but
 // never started Temporal, so this finishes it; otherwise it already launched.
 func (l *Launcher) finishExisting(ctx context.Context, ev Event, spec Spec, seed seedContent) (*Result, error) {
-	existing, err := l.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
+	existing, err := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	if err != nil {
 		return nil, &InternalError{Reason: "failed to load earlier launch", Err: err}
 	}
@@ -1058,11 +1076,11 @@ func (l *Launcher) finishExisting(ctx context.Context, ev Event, spec Spec, seed
 		return nil, &AlreadyLaunchedError{EventID: existing.ID}
 	}
 
-	chat, err := l.repo.GetChat(ctx, *existing.ChatID)
+	chat, err := l.chats.GetChat(ctx, *existing.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
 		return nil, &InternalError{Reason: "failed to load chat", Err: err}
 	}
-	if err != nil || !authz.CanWriteChat(ctx, spec.OwnerUserID, chat) {
+	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, &NotFoundError{Reason: "chat not found", Err: err}
 	}
 
@@ -1495,7 +1513,7 @@ func (l *Launcher) start(ctx context.Context, p startParams) (*Result, error) {
 	}
 
 	// Fetch created chat
-	startedChat, err := l.repo.GetChat(ctx, chatID)
+	startedChat, err := l.chats.GetChat(ctx, chatID)
 	if err != nil {
 		logging.ErrorContext(ctx, "Failed to fetch started chat", "error", err, "chatID", chatID)
 		return nil, &InternalError{Reason: "failed to fetch created chat", Err: err}
@@ -1617,6 +1635,20 @@ func TriggerInfoFromEvent(row *core.TriggerEvent) *v2.TriggerInfo {
 	}
 	if row.TriggerID != nil {
 		info.TriggerID = *row.TriggerID
+	}
+	return info
+}
+
+// pinnedLaunchTriggerInfo attaches the recorded provenance only at a start
+// that will load that same snapshot. Chat restarts deliberately use just
+// TriggerInfoFromEvent: they are not a new launch against the old pin.
+func pinnedLaunchTriggerInfo(row *core.TriggerEvent, pin string) *v2.TriggerInfo {
+	info := TriggerInfoFromEvent(row)
+	d := row.Definition
+	if d != nil && d.Error == "" && pin != "" && d.CatalogPin == pin && d.Source == "project" && d.Path != "" {
+		if hash, err := hex.DecodeString(d.ContentHash); err == nil && len(hash) == sha256.Size {
+			info.LaunchDefinition = &v2.TriggerLaunchDefinition{Source: d.Source, Path: d.Path, ContentHash: d.ContentHash}
+		}
 	}
 	return info
 }

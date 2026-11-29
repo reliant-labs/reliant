@@ -9,12 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatviews"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/actingidentity"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
@@ -115,7 +118,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 	}
 
 	// Load chat directly from chatID
-	chat, err := a.repo.GetChat(ctx, chatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, chatID)
 	if err != nil {
 		return nil, fmt.Sprintf("Failed to load chat context: %v", err)
 	}
@@ -293,6 +296,8 @@ func ptrValue(s *string) string {
 // This activity executes multiple tool calls in parallel and returns all results
 type ExecuteToolsActivity struct {
 	repo         ExecuteToolsStore
+	triggers     AttendanceTriggers
+	updates      UserRefetcher
 	preemption   MailboxPreempter
 	rows         WorkspaceRows
 	toolCalls    ToolCalls
@@ -323,6 +328,13 @@ type ExecuteToolsActivity struct {
 	// usage records each call in the tool usage ledger. Set by
 	// WithToolUsage; nil records nothing.
 	usage ToolUsageRecorder
+}
+
+// WithUpdates sets what tells the owner's clients a workspace changed; nil
+// announces nothing.
+func (a *ExecuteToolsActivity) WithUpdates(u UserRefetcher) *ExecuteToolsActivity {
+	a.updates = u
+	return a
 }
 
 // WithToolUsage gives the tool-execution path the tool usage ledger, which
@@ -405,6 +417,7 @@ func NewExecuteToolsActivity(storeOrDeps any, legacy ...any) *ExecuteToolsActivi
 func NewExecuteToolsActivityWithDeps(deps ExecuteToolsDeps) *ExecuteToolsActivity {
 	return &ExecuteToolsActivity{
 		repo:         deps.Store,
+		triggers:     deps.Triggers,
 		rows:         deps.Rows,
 		toolCalls:    deps.ToolCalls,
 		preemption:   deps.Preemption,
@@ -452,6 +465,10 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// The run's own funding order, which may only tighten what the person
 	// chose, for the run scope of its tool calls (runFunding).
 	ctx = context.WithValue(ctx, runFundingOrderKey{}, rtx.Failover.Funding)
+	// The user's session token, for the tools that act as the user (change
+	// and machine tools read auth.GetUserJWT). Hydrated per call once the
+	// chat names its user; see offerRunUserJWT.
+	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -474,21 +491,10 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// to the call that resolves the credential. See package actingidentity.
 	ctx = actingidentity.With(ctx, actingidentity.Identity{Kind: rtx.ActingIdentity, Automation: rtx.Automation})
 
-	// Calls the workflow decided must not run, each answered with its reason.
-	// Only a run that recorded the removed integration action approval prompt
-	// sends any: a call the person attending did not approve
-	// (runtime/action_approval_legacy.go).
-	refusedByWorkflow := protoArgs.GetRefusedToolCalls() //nolint:staticcheck // SA1019: legacy approval gate
-	if len(rtx.ActivationRefusals) > 0 {
-		merged := make(map[string]string, len(refusedByWorkflow)+len(rtx.ActivationRefusals))
-		for k, v := range refusedByWorkflow {
-			merged[k] = v
-		}
-		for k, v := range rtx.ActivationRefusals {
-			merged[k] = v
-		}
-		refusedByWorkflow = merged
-	}
+	// Calls the workflow decided must not run, each answered with its reason:
+	// an activation change the person attending did not approve
+	// (runtime/activation_approval.go).
+	refusedByWorkflow := rtx.ActivationRefusals
 
 	// Build set for O(1) response tool lookups in worker goroutines
 	responseToolSet := make(map[string]bool, len(expectedResponseTools))
@@ -886,6 +892,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		noteToolError(ctx, store.ToolErrorInternal)
 		return a.buildToolResult(toolCallID, toolName, errMsg, "", true, nil, nil)
 	}
+	offerRunUserJWT(ctx, tec.chat)
 
 	// A run with no machine (research/DAEMONLESS_RUNS.md) was never offered a
 	// tool that needs one; a call to one anyway — named from history, or
@@ -1028,7 +1035,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 // tool asks.
 func (a *ExecuteToolsActivity) runScope(ctx context.Context, chat *db.Chat) func() (drivers.Scope, drivers.RunFunding) {
 	return func() (drivers.Scope, drivers.RunFunding) {
-		who := chatAttendance(ctx, a.repo, chat)
+		who := chatAttendance(ctx, a.repo, a.triggers, chat)
 		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource}.scope()
 		if scope.Personal() {
 			return scope, drivers.RunFunding{}
@@ -1142,6 +1149,25 @@ func (a *ExecuteToolsActivity) checkPriorTerminalResult(ctx context.Context, cha
 		return a.buildToolResult(toolCallID, toolName, InterruptedToolResultContent, "", true, nil, nil), true
 	}
 	return a.buildToolResult(toolCallID, toolName, result.Content, recordedGrantMetadata(result.GrantedTools), result.IsError, nil, nil), true
+}
+
+// runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
+type runUserJWTKey struct{}
+
+// offerRunUserJWT puts the run's user session token into this worker
+// process's auth.GetUserJWT map before a tool runs.
+//
+// The map is per process. call_llm hydrates it on the worker that ran the
+// turn, but the batch's tool calls run on whichever worker picks up this
+// activity, so a tool that acts as the user (list_changes, manage_change,
+// manage_machine) answered "no live sign-in" whenever the two differed:
+// calls in one turn alternated between working and failing.
+func offerRunUserJWT(ctx context.Context, chat *db.Chat) {
+	jwt, _ := ctx.Value(runUserJWTKey{}).(string)
+	if jwt == "" || chat == nil {
+		return
+	}
+	auth.OfferUserJWT(chat.UserID, jwt)
 }
 
 // recordedGrantMetadata restores a replayed load_tool result's metadata from
@@ -2076,7 +2102,10 @@ func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *too
 		projectPtr = &tec.project.ID
 	}
 
-	err := a.repo.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
+	if a.updates == nil {
+		return
+	}
+	err := a.updates.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
 		ProjectID:  projectPtr,
 		WorktreeID: worktreePtr,
 	})

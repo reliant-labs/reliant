@@ -21,12 +21,19 @@ type Deps struct {
 
 	// Repo reads and resolves questions and the chats that own them.
 	Repo Repository
+	// Writer persists a user's reply to an authorized question.
+	Writer MessageWriter
+	// Refetch tells the user\'s clients to re-read what a write changed
+	// (UserRefetch, deps.go).
+	Refetch UserRefetch
 	// ChatRows and ChatViews read the chat a question belongs to
 	// (store.ChatExtStore, store.ChatsWithActivityExtStore).
 	ChatRows  ChatRows
 	ChatViews ChatViews
 	// Questions lists the questions a chat or a user has open.
 	Questions Questions
+	// Resolver resolves a question (Resolver, deps.go).
+	Resolver Resolver
 	// Mailbox queues an answer given behind a blocking question (Mailbox,
 	// deps.go).
 	Mailbox Mailbox
@@ -51,11 +58,20 @@ func (d Deps) validateDeps() error {
 	if d.Repo == nil {
 		return fmt.Errorf("question: Deps.Repo is required")
 	}
+	if d.Writer == nil {
+		return fmt.Errorf("question: Deps.Writer is required")
+	}
+	if d.Refetch == nil {
+		return fmt.Errorf("question: Deps.Refetch is required")
+	}
 	if d.ChatRows == nil {
 		return fmt.Errorf("question: Deps.ChatRows is required")
 	}
 	if d.ChatViews == nil {
 		return fmt.Errorf("question: Deps.ChatViews is required")
+	}
+	if d.Resolver == nil {
+		return fmt.Errorf("question: Deps.Resolver is required")
 	}
 	if d.Questions == nil {
 		return fmt.Errorf("question: Deps.Questions is required")

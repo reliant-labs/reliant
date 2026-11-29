@@ -19,6 +19,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 type runListFixture struct {
@@ -39,7 +41,7 @@ func newRunListFixture(t *testing.T) *runListFixture {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	// The harness stubs Chats: listing never reaches the chat service.
-	svc := NewTestRun(t, WithRunDeps(Deps{Repo: repo}))
+	svc := NewTestRun(t, WithRunDeps(Deps{Repo: repo, RunLists: store.NewRunListExtStore(repo.ORM())}))
 	return &runListFixture{svc: svc, repo: repo, ctx: ctx, userID: userID}
 }
 
@@ -281,7 +283,7 @@ func TestListRuns_UnlaunchedEventsInterleaveAndPage(t *testing.T) {
 	f := newRunListFixture(t)
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	triggerID := "trg-nightly"
-	require.NoError(t, f.repo.CreateTrigger(f.ctx, &core.Trigger{
+	require.NoError(t, triggertest.Create(f.ctx, f.repo, &core.Trigger{
 		ID: triggerID, UserID: f.userID, ProjectID: f.project(),
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "wf-a",
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: base, UpdatedAt: base,

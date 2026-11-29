@@ -16,15 +16,30 @@
  * (`showNext`): it moves to the next stop, whose route opens what the action
  * would have, so a visitor who cannot find the target is never stuck.
  *
+ * Where it walks (`stop`):
+ *  - signed in, on either app host: the sample app INSIDE the shell
+ *    (`/forge/p/sample_shop/…`, Forge/Sample/sampleApp.ts), on the shell's own
+ *    nav and console pages, so the tour teaches the UI people use. Leaving it
+ *    (Finish, Exit tour, Back off the first step) returns to the page it was
+ *    started from (`returnToStart`), and no sample is left in the nav. While
+ *    it is live (`onLiveChange`) the switcher lists the sample, and its
+ *    cache goes when it ends (fixtures/scope.tsx);
+ *  - the public demo host: shop's console pages (`/forge/p/shop/…`), on the
+ *    same shell and the same nav anchors;
+ *  - signed out on an app host: `/forge/demo`, which leaves for the demo host.
+ *
  * Cuts (isAvailable; lib/demoTour.ts, runtime config DEMO_TOUR):
  *  - the public demo host, `short` (default), 10 steps: intro, instrumented,
- *    trace, hops, inside, logs, issue, ask, built (the recorded forge run, a
- *    dialog), done;
- *  - the demo host, `full`: every step;
- *  - Reliant and the forge shell, 11 steps: no fg-inside, fg-graph,
- *    fg-agent or fg-built. Their /forge/demo leaves for the demo host
- *    (Forge/Demo/demoHandoff.ts), `?tour=` kept, so a journey started there
- *    continues on the demo host's cut.
+ *    trace, hops, logs, issue, ask, analytics, built (the recorded forge run,
+ *    a dialog), done;
+ *  - the demo host, `full`: every step but the shell's;
+ *  - the shell, 16 steps: intro, nav, instrumented, deployments, trace, hops,
+ *    logs, issue, oncall, ask, analytics, data, tests, security, configure,
+ *    done;
+ *  - signed out on an app host, 11 steps: no fg-inside, fg-graph, fg-agent,
+ *    fg-analytics, fg-data, fg-built or the shell's steps. Their /forge/demo leaves for the demo
+ *    host (Forge/Demo/demoHandoff.ts), `?tour=` kept, so a journey started
+ *    there continues on the demo host's cut.
  *
  * Nothing here needs a daemon, a chat or a signed-in user: every target is
  * sample data, every required action is a URL change or a tour signal, and
@@ -40,13 +55,16 @@ import { lazy, Suspense } from "react";
 import { FORGE_DEMO_PATH } from "../../Forge/Demo/demoPath";
 import { FORGE_ONE_LINER } from "../../Forge/Demo/demoCopy";
 import { trackEvent } from "../../../lib/analytics";
-import { isDemoShell } from "../../../lib/shell";
 import { notOnShortDemo, onDemo, onDemoFull } from "../../../lib/demoTour";
 import { DemoCta } from "../../Forge/Demo/DemoCta";
+import { SAMPLE_APP, SAMPLE_ID_PREFIX } from "../../Forge/Sample/sampleApp";
+import { setSampleTourActive } from "../../Forge/Sample/sampleTour";
+import { getDemoTourHooks, getReliantTourHooks } from "../tourShell";
 import type { Journey, JourneyRoute, RouteTarget } from "../types";
 import { TourCommands } from "./TourCommand";
 import { projectsPath, workflowDetailPath } from "@/lib/paths";
-import { consoleBase } from "@/components/Forge/Console/paths";
+import { consoleBase, consolePath, type ConsolePage } from "@/components/Forge/Console/paths";
+import { DEFAULT_ENV } from "@/components/Forge/Console/envScope";
 
 /** The CreateOrder trace the tour opens (FIXTURE_TRACE_ID): two failed payment calls, then the worker. */
 export const DEMO_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -73,26 +91,88 @@ function demo(search: Record<string, unknown>): JourneyRoute {
   return { path: FORGE_DEMO_PATH, open, label: "Open the demo console", message: "This step is on the Forge demo console." };
 }
 
+/** On the public demo: its boot installs the demo's tour hooks (Forge/Demo/demoShellBoot.ts), and nothing else does. */
+const onPublicDemo = (): boolean => getDemoTourHooks() !== null;
+
 /**
- * The sample app's console on the demo host ("shop", the fixtures'
- * FIXTURE_PROJECT): there the tour walks the console's own pages, the ones a
- * visitor explores, instead of the /forge/demo panel the other shells keep.
+ * Whether the tour walks the sample app inside the signed-in shell: someone
+ * is signed in on an app host (catalog.ts `inAppShell`), never on the public
+ * demo.
  */
-const SHOP_CONSOLE = consoleBase("shop");
+export function inAppShell(): boolean {
+  return !onPublicDemo() && (getReliantTourHooks()?.inAppShell?.() ?? false);
+}
+
+/** Only in the signed-in shell: the steps about its own nav and pages. */
+const onlyInShell = () => inAppShell();
+
+/** The steps the signed-in shell leaves out (its nav step, fg-nav, says what fg-console does, for the sample). */
+const notInShell = () => !inAppShell();
+
 type StopView = "overview" | "traces" | "errors" | "graph" | "alerts";
 
 /**
- * A step's page: on the demo host, the sample app's console page for `view`
- * (an Observability view's path covers the views a step moves on to, logs and
- * profiles); elsewhere the demo console's (`demo`). Read when the step is, so
- * the shell is known by then.
+ * The console a step walks: the public demo's own app (its tour hooks:
+ * shop), the sample app's in the signed-in shell, or none (signed out on an
+ * app host: `/forge/demo`, which leaves for the demo host).
  */
-function stop({ view, ...search }: { view: StopView } & Record<string, unknown>): JourneyRoute {
-  if (!isDemoShell()) return demo({ view, ...search });
+function walkedApp(): string | null {
+  return getDemoTourHooks()?.app ?? (inAppShell() ? SAMPLE_APP : null);
+}
+
+/**
+ * A step's page: the walked app's console page for `view` (an Observability
+ * view's path covers the views a step moves on to, logs and profiles), or the
+ * demo console's (`demo`). Read when the step is, so the shell and the
+ * session are known by then.
+ */
+function stop({ view, ...rest }: { view: StopView } & Record<string, unknown>): JourneyRoute {
+  const app = walkedApp();
+  if (!app) return demo({ view, ...rest });
+  const base = consoleBase(app);
+  const search = { ...storyScope(), ...rest };
   const label = "Open the sample app";
   const message = "This step is on the sample app's console.";
-  if (view === "overview") return { path: SHOP_CONSOLE, open: { to: SHOP_CONSOLE, search }, label, message };
-  return { path: `${SHOP_CONSOLE}/observability`, open: { to: `${SHOP_CONSOLE}/observability/${view}`, search }, label, message };
+  if (view === "overview") return { path: base, open: { to: base, search }, label, message };
+  return { path: `${base}/observability`, open: { to: `${base}/observability/${view}`, search }, label, message };
+}
+
+/**
+ * A step on another of the walked app's console pages (Analytics, Data), in
+ * prod unless `search` names an environment. Signed out on an app host, where
+ * these steps do not run, the demo console's, like `stop`.
+ */
+function consoleStop(page: ConsolePage, search: Record<string, unknown> = {}): JourneyRoute {
+  const app = walkedApp();
+  if (!app) return demo({ view: "overview", ...CLOSED });
+  const path = consolePath(app, page);
+  return { path, open: { to: path, search: { ...CLOSED, ...storyScope(), ...search } }, label: "Open the sample app", message: "This step is on the sample app's console." };
+}
+
+/**
+ * On the demo host, the environment the console's steps are scoped to: the
+ * story's failing request, its issue and its alert are prod's. Named on every
+ * one, because the console remembers the scope a page was opened in
+ * (envScope.ts), so a visitor who had picked dev, or fg-data's staging, would
+ * otherwise carry it into the steps after. The shell's sample is never
+ * remembered, so its steps open on the default, prod, as they are.
+ */
+const storyScope = (): Record<string, unknown> => (onPublicDemo() ? { env: DEFAULT_ENV } : {});
+
+/**
+ * A fixture id (a trace, a span, an issue) as the walked app's pages show
+ * it: the sample's scope mints every id with SAMPLE_ID_PREFIX
+ * (fixtures/shop/handlers/idPrefix.ts), the demo host's as it is. Read when
+ * the step is, like its route.
+ */
+function shown(id: string): string {
+  return walkedApp() === SAMPLE_APP ? `${SAMPLE_ID_PREFIX}${id}` : id;
+}
+
+/** A shell step's page: one of the sample app's console pages. */
+function samplePage(page: ConsolePage): JourneyRoute {
+  const path = consolePath(SAMPLE_APP, page);
+  return { path, open: { to: path, search: CLOSED }, label: "Open the sample app", message: "This step is on the sample app's console." };
 }
 
 /** On a page of `view`: the demo console's `?view=`, or the console's own path. */
@@ -133,7 +213,7 @@ const scaffoldCommands = (cli: string) => [`${cli} scaffold service inventory`, 
 
 function TryOnYourApp({ cli }: { cli: string }) {
   // The public demo hands off here: one call to action, not a command list for someone who has not installed it.
-  if (isDemoShell()) {
+  if (onPublicDemo()) {
     return (
       <>
         <p>
@@ -229,9 +309,80 @@ function Issue({ cli }: { cli: string }) {
   );
 }
 
+function Deployments({ cli }: { cli: string }) {
+  return (
+    <>
+      <p>
+        Deployments holds what the app runs and how it got there: its services, every release, and each environment. Forge builds a
+        release once and promotes the same build from staging to prod, so prod runs exactly what staging ran. Promote and roll back are
+        on each release.
+      </p>
+      <AgentLine>
+        Your agent runs <code>{cli} env deploy prod &lt;release&gt;</code>, then <code>{cli} obs check prod --wait</code> to prove the release
+        healthy.
+      </AgentLine>
+    </>
+  );
+}
+
+function Tests({ cli }: { cli: string }) {
+  return (
+    <>
+      <p>
+        Tests shows the app&apos;s own test suite, commit by commit: coverage, pass rate, and the tests that fail only some of the time.
+        Each recorded run is kept, so a flaky test is found before it holds up a release.
+      </p>
+      <AgentLine>
+        Your agent iterates on <code>task test:short</code>; <code>{cli} lint</code> catches whole classes of bugs before a test runs.
+      </AgentLine>
+    </>
+  );
+}
+
+function Analytics({ cli }: { cli: string }) {
+  return (
+    <>
+      <p>
+        Analytics shows who uses the app: visitors, sign-ups, active and returning users, and where they came from, counted from the events
+        the app sends. Sessions, under Observability, replays a visit with its errors marked.
+      </p>
+      <AgentLine>
+        Your agent reads the same figures with <code>{cli} obs users prod</code>.
+      </AgentLine>
+    </>
+  );
+}
+
+function Data({ cli }: { cli: string }) {
+  return (
+    <>
+      <p>
+        Data browses the app&apos;s database, table by table, read-only. This is staging. In prod, reading asks for a reason first and every
+        read is recorded, so looking at customer data always leaves a trail.
+      </p>
+      <AgentLine>
+        Your agent runs one read-only query with <code>{cli} db query prod … --reason &lt;why&gt;</code>, its reason recorded the same way.
+      </AgentLine>
+    </>
+  );
+}
+
+const SECURITY_COPY =
+  "Every release Forge builds carries a software bill of materials (SBOM), and Security scans it: which known vulnerabilities each environment runs, and in which packages. A finding can go to an agent to patch on its own branch.";
+
+// Usage (what hosting costs) is in Configure too, where the app is hosted; the public demo serves no Usage
+// (DEMO_HIDDEN_PAGES), so the step names the pages every Configure has.
+const CONFIGURE_COPY =
+  "Configure holds the rest of the app's settings: its secrets, kept out of git; its custom domains, with HTTPS; and an activity log of every change, from releases to settings.";
+
+const SHELL_NAV_COPY =
+  "Every Forge app gets these sections in the left nav: what it runs and ships, how it behaves, who uses it, its tests, its data, and its settings. This is shop, a sample app with an api, a worker and an inventory service in dev, staging and prod. Its data is made up, and nothing you do here touches your own apps.";
+
 export const forgeJourney: Journey = {
   id: "forge",
-  // v4: on the demo host, the tour walks the sample app's own console pages (v3: the short tour with the "What is forge?" intro).
+  // v4: on the demo host, the sample app's own console pages (v3: the short tour's intro). Walking the sample app in
+  // the signed-in shell is not a bump: a bump re-offers the journey by opening it on the person's next load, and
+  // whether to do that to everyone who finished v4 is the owner's call, not this change's.
   version: 4,
   title: "Explore a Forge app",
   description:
@@ -239,7 +390,12 @@ export const forgeJourney: Journey = {
   controls: "callout",
   // The person's apps (Projects, narrowed to them), on either brand; signed out, sign-in comes first.
   // The demo: nowhere to go, so the visitor stays on the console with the tour closed.
-  finish: () => (isDemoShell() ? null : { to: projectsPath(), search: { show: "apps" } }),
+  finish: () => (onPublicDemo() ? null : { to: projectsPath(), search: { show: "apps" } }),
+  // In the shell the tour walks a sample, not the person's app: leaving it goes back to where they were.
+  returnToStart: () => inAppShell(),
+  // While it walks the sample there, the switcher lists it ("shop (sample)"); when the tour stops, however it
+  // stops, the row goes and so does everything the sample's scope cached (fixtures/scope.tsx).
+  onLiveChange: (live) => setSampleTourActive(live && inAppShell()),
   steps: [
     {
       id: "fg-intro",
@@ -253,7 +409,7 @@ export const forgeJourney: Journey = {
       id: "fg-console",
       title: "A Forge app's console",
       description:
-        "Every Forge project gets this console: environments, releases, domains, secrets and observability, in one place. shop has an api, a worker and an inventory service in dev, staging and prod. The data here is made up.",
+        "Every Forge project gets this console: releases and environments, observability, product analytics, tests, its data, security and settings, in one place. shop has an api, a worker and an inventory service in dev, staging and prod. The data here is made up.",
       // The console's sections: the open app's rows in the shell's left nav (NavRenderer's `nav-top`), on the
       // demo host too, which runs in the same shell. The step is on the Overview, never in a drill-in: a step
       // that rings the nav on an Observability route points at `nav-drill-in` (the drill-in's header) instead.
@@ -263,7 +419,19 @@ export const forgeJourney: Journey = {
         return stop({ view: "overview", ...CLOSED });
       },
       // The demo host's short tour leaves it out: the console is there to explore, with a tip per view.
-      isAvailable: notOnShortDemo,
+      isAvailable: () => notInShell() && notOnShortDemo(),
+    },
+    {
+      id: "fg-nav",
+      title: "A Forge app's console",
+      description: SHELL_NAV_COPY,
+      // The shell's main nav (NavRenderer's `nav-top`): with an app open, its rows are the app's sections.
+      target: "[data-tour='forge-console-nav']",
+      tooltipPosition: "right",
+      get route() {
+        return stop({ view: "overview", ...CLOSED });
+      },
+      isAvailable: onlyInShell,
     },
     {
       id: "fg-instrumented",
@@ -279,16 +447,32 @@ export const forgeJourney: Journey = {
       // does not replace it; the short demo makes room by leaving out fg-agent.
     },
     {
+      id: "fg-deployments",
+      title: "Releases, built once",
+      description: <Deployments cli="reliant forge" />,
+      copyByShell: { forge: { description: <Deployments cli="forge" /> } },
+      // The nav's Deployments group, open on the Releases page beside it.
+      target: "[data-tour='nav-deployments']",
+      tooltipPosition: "right",
+      get route() {
+        return samplePage({ kind: "releases" });
+      },
+      isAvailable: onlyInShell,
+    },
+    {
       id: "fg-trace",
       showNext: true,
       title: "One request, end to end",
       description: "Find exactly where an error happens or time is spent in a user’s journey—even when the request crosses several services. Open the failed CreateOrder request to see its timeline; your agent reads the same evidence.",
       // The console's list row, or the led Traces page's (Observability/Leads).
-      target: `[data-testid='obs-trace-row'][data-trace-id='${DEMO_TRACE_ID}'], [data-testid='lead-trace-row'][data-trace-id='${DEMO_TRACE_ID}']`,
+      get target() {
+        const trace = shown(DEMO_TRACE_ID);
+        return `[data-testid='obs-trace-row'][data-trace-id='${trace}'], [data-testid='lead-trace-row'][data-trace-id='${trace}']`;
+      },
       get route() {
         return stop({ view: "traces", ...CLOSED });
       },
-      advanceOn: { kind: "when", test: ({ location }) => location.search.trace === DEMO_TRACE_ID },
+      advanceOn: { kind: "when", test: ({ location }) => location.search.trace === shown(DEMO_TRACE_ID) },
       actionHint: "Open the CreateOrder trace",
       autoAdvance: true,
       signal: "trace_opened",
@@ -299,11 +483,13 @@ export const forgeJourney: Journey = {
       title: "Across services",
       description: <Hops cli="reliant forge" />,
       copyByShell: { forge: { description: <Hops cli="forge" /> } },
-      target: `[data-testid='trace-span-row'][data-span-id='${DEMO_INVENTORY_SPAN_ID}']`,
-      get route() {
-        return stop({ view: "traces", trace: DEMO_TRACE_ID, span: undefined, issue: undefined });
+      get target() {
+        return `[data-testid='trace-span-row'][data-span-id='${shown(DEMO_INVENTORY_SPAN_ID)}']`;
       },
-      advanceOn: { kind: "when", test: ({ location }) => location.search.span === DEMO_INVENTORY_SPAN_ID },
+      get route() {
+        return stop({ view: "traces", trace: shown(DEMO_TRACE_ID), span: undefined, issue: undefined });
+      },
+      advanceOn: { kind: "when", test: ({ location }) => location.search.span === shown(DEMO_INVENTORY_SPAN_ID) },
       actionHint: "Click Reserve on inventory, near the bottom",
       autoAdvance: true,
       signal: "service_hop_opened",
@@ -324,11 +510,14 @@ export const forgeJourney: Journey = {
           </p>
         </>
       ),
-      // The demo host only: the instrumentation forge writes WITHIN a service.
-      isAvailable: onDemo,
-      target: `[data-testid='trace-span-row'][data-span-id='${DEMO_INSIDE_SPAN_IDS.method}']`,
+      // The demo host's full tour only: the instrumentation forge writes WITHIN a service. The short tour gives
+      // its place to fg-analytics (at most ten steps, lib/demoTour.ts); the Traces tip covers spans.
+      isAvailable: onDemoFull,
+      get target() {
+        return `[data-testid='trace-span-row'][data-span-id='${shown(DEMO_INSIDE_SPAN_IDS.method)}']`;
+      },
       get route() {
-        return stop({ view: "traces", trace: DEMO_TRACE_ID, issue: undefined });
+        return stop({ view: "traces", trace: shown(DEMO_TRACE_ID), issue: undefined });
       },
     },
     {
@@ -339,7 +528,7 @@ export const forgeJourney: Journey = {
       copyByShell: { forge: { description: <Logs cli="forge" /> } },
       target: "[data-testid='trace-logs']",
       get route() {
-        return stop({ view: "traces", trace: DEMO_TRACE_ID, span: undefined, issue: undefined });
+        return stop({ view: "traces", trace: shown(DEMO_TRACE_ID), span: undefined, issue: undefined });
       },
       phases: [
         {},
@@ -352,7 +541,7 @@ export const forgeJourney: Journey = {
       ],
       advanceOn: {
         kind: "when",
-        test: ({ location }) => onView(location, "logs") && location.search.trace === DEMO_TRACE_ID,
+        test: ({ location }) => onView(location, "logs") && location.search.trace === shown(DEMO_TRACE_ID),
       },
       // Held: the next step is on another page, and the logs this opens are the point.
       autoAdvance: false,
@@ -368,14 +557,15 @@ export const forgeJourney: Journey = {
       target: "[data-testid='trace-flamegraph']",
       // Back to the trace: the flamegraph button is on it.
       get route() {
-        return stop({ view: "traces", trace: DEMO_TRACE_ID, span: undefined, issue: undefined });
+        return stop({ view: "traces", trace: shown(DEMO_TRACE_ID), span: undefined, issue: undefined });
       },
       advanceOn: { kind: "when", test: ({ location }) => onView(location, "profiles") },
       actionHint: "Click Flamegraph",
       autoAdvance: true,
       signal: "flamegraph_opened",
-      // The demo host's short tour leaves it out (DEMO_TOUR); the Profiles tip covers it.
-      isAvailable: notOnShortDemo,
+      // The demo host's short tour leaves it out (DEMO_TOUR); the Profiles tip covers it. So does the shell's,
+      // which spends its stops on the app's other sections.
+      isAvailable: () => notInShell() && notOnShortDemo(),
     },
     {
       id: "fg-graph",
@@ -396,11 +586,14 @@ export const forgeJourney: Journey = {
       description: <Issue cli="reliant forge" />,
       copyByShell: { forge: { description: <Issue cli="forge" /> } },
       // The console's inbox row, or the led Errors page's newest-issue card and rows (Observability/Leads).
-      target: `[data-testid='obs-issue-${DEMO_ISSUE_ID}'], [data-testid='lead-featured-issue'][data-issue-id='${DEMO_ISSUE_ID}'], [data-testid='lead-issue-row'][data-issue-id='${DEMO_ISSUE_ID}']`,
+      get target() {
+        const issue = shown(DEMO_ISSUE_ID);
+        return `[data-testid='obs-issue-${issue}'], [data-testid='lead-featured-issue'][data-issue-id='${issue}'], [data-testid='lead-issue-row'][data-issue-id='${issue}']`;
+      },
       get route() {
         return stop({ view: "errors", ...CLOSED });
       },
-      advanceOn: { kind: "when", test: ({ location }) => location.search.issue === DEMO_ISSUE_ID },
+      advanceOn: { kind: "when", test: ({ location }) => location.search.issue === shown(DEMO_ISSUE_ID) },
       actionHint: "Open the newest issue",
       autoAdvance: true,
       signal: "issue_opened",
@@ -468,7 +661,7 @@ export const forgeJourney: Journey = {
         },
       },
       get route() {
-        return stop({ view: "errors", issue: DEMO_ISSUE_ID, trace: undefined, span: undefined });
+        return stop({ view: "errors", issue: shown(DEMO_ISSUE_ID), trace: undefined, span: undefined });
       },
       phases: [
         { target: "[data-testid='ask-reliant-actions']" },
@@ -484,6 +677,69 @@ export const forgeJourney: Journey = {
       autoAdvance: false,
       actionHint: "Click Ask an agent",
       signal: "ask_agent_opened",
+    },
+    // Experiments (Analytics ▾) and ML get their steps here once the demo's sample app serves them.
+    {
+      id: "fg-analytics",
+      title: "Who uses the app",
+      description: <Analytics cli="reliant forge" />,
+      copyByShell: { forge: { description: <Analytics cli="forge" /> } },
+      // The nav's Analytics group, open on its first tab (Product overview) beside it.
+      target: "[data-tour='nav-analytics']",
+      tooltipPosition: "right",
+      get route() {
+        return consoleStop({ kind: "analytics" });
+      },
+      // Wherever the tour walks an app's console: the shell's sample and both of the demo host's cuts.
+      isAvailable: () => walkedApp() !== null,
+    },
+    {
+      id: "fg-data",
+      title: "The app's database",
+      description: <Data cli="reliant forge" />,
+      copyByShell: { forge: { description: <Data cli="forge" /> } },
+      target: "[data-tour='nav-data']",
+      tooltipPosition: "right",
+      // On staging: prod's database is audited, and its reason dialog would open over the tour (DataBrowser).
+      get route() {
+        return consoleStop({ kind: "data" }, { env: "staging" });
+      },
+      // The demo host's short tour leaves it out (at most ten steps); the Data tip covers it.
+      isAvailable: () => inAppShell() || onDemoFull(),
+    },
+    {
+      id: "fg-tests",
+      title: "The app's tests",
+      description: <Tests cli="reliant forge" />,
+      copyByShell: { forge: { description: <Tests cli="forge" /> } },
+      target: "[data-tour='nav-tests']",
+      tooltipPosition: "right",
+      get route() {
+        return samplePage({ kind: "tests" });
+      },
+      isAvailable: onlyInShell,
+    },
+    {
+      id: "fg-security",
+      title: "What each release ships",
+      description: SECURITY_COPY,
+      target: "[data-tour='nav-security']",
+      tooltipPosition: "right",
+      get route() {
+        return samplePage({ kind: "vulnerabilities" });
+      },
+      isAvailable: onlyInShell,
+    },
+    {
+      id: "fg-configure",
+      title: "Secrets, domains and activity",
+      description: CONFIGURE_COPY,
+      target: "[data-tour='nav-configure']",
+      tooltipPosition: "right",
+      get route() {
+        return samplePage({ kind: "secrets" });
+      },
+      isAvailable: onlyInShell,
     },
     {
       id: "fg-built",

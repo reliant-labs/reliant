@@ -14,10 +14,13 @@
  *                 app's page, to the same section of its app; else to its
  *                 chats, or (an app with no code here) its Overview.
  *                 "All projects" and "Select several…" lead the list.
- *   several       choose N of M (the selector's multi-select, the chat
- *                 list's filter of #3027: `?projects=` and the
+ *   several       choose N of M (the selector's multi-select,
+ *                 hooks/useChatProjectFilter: `?projects=` and the
  *                 `sidebar.projects` setting). One left is that project;
  *                 none is every project.
+ *
+ * This is the app's one project filter: the chat list follows it, and has
+ * no project filter of its own.
  */
 
 import { useCallback, useMemo, useState } from "react";
@@ -35,18 +38,19 @@ import { OrgSwitcher } from "../../Orgs/OrgSwitcher";
 import { ProjectSelector, type ProjectSelection, type ProjectSelectorLeadItem } from "../../Projects/ProjectSelector";
 import { isForgeShell } from "../../../lib/shell";
 import { ProjectMark } from "../ProjectMark";
-import { SIDEBAR_ORG_TRIGGER, SidebarOrgLabel, SidebarOrgRow } from "./primitives";
+import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
 
 /**
  * The org row: the org switcher at full width (avatar, name, plan, ⇕), on the
  * nav's 48px bar so its edge lines up with the page's. With no org (no control
  * plane, or a person in none) it is the brand, and opens nothing.
  */
-export function OrgHeaderRow() {
+export function OrgHeaderRow({ onSwitched }: { onSwitched?: (orgId: string) => void } = {}) {
   return (
     <SidebarOrgRow>
       <OrgSwitcher
         variant="sidebar-header"
+        onSwitched={onSwitched}
         fallback={
           <div className={cn(SIDEBAR_ORG_TRIGGER, "h-9 px-1.5 hover:bg-transparent")} data-testid="org-header-brand">
             {isForgeShell() ? <ForgeBrand /> : <SidebarOrgLabel name="Reliant" />}
@@ -78,7 +82,16 @@ export function pickTarget(selection: ProjectSelection, pathname: string): { key
   return { key, href: consolePath(app ?? "", { kind: "overview" }) };
 }
 
-export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; pathname: string }) {
+export function ProjectSwitcherRow({
+  shell,
+  pathname,
+  onPicked = closeNavDrawer,
+}: {
+  shell: ShellProject;
+  pathname: string;
+  /** Closes the host's drawer after a pick (the phone's, Mobile/MobileNavDrawer); by default the narrow window's. */
+  onPicked?: () => void;
+}) {
   const setLastPick = useShellLastPick((state) => state.set);
   const rememberSeveral = useShellLastPick((state) => state.setSeveral);
   const filter = useChatProjectFilter();
@@ -93,9 +106,9 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
       setLastPick(key);
       // One project: the URL drops the several or All it carried (the page names its own).
       navigateWithShellScope(undefined, { to: href });
-      closeNavDrawer();
+      onPicked();
     },
-    [pathname, setLastPick],
+    [pathname, setLastPick, onPicked],
   );
 
   const pickAll = useCallback(() => {
@@ -103,8 +116,8 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
     setLastPick(ALL_PROJECTS_PICK);
     // `?projects=all`: a chat page shows every project's chats from the home; any other page stays.
     navigateWithShellScope({ mode: "all" }, chatShellRouteOf(pathname) ? { to: homePath() } : {});
-    closeNavDrawer();
-  }, [pathname, setLastPick]);
+    onPicked();
+  }, [pathname, setLastPick, onPicked]);
 
   const leadItems = useMemo<ProjectSelectorLeadItem[]>(
     () => [
@@ -151,7 +164,7 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
     shell.mode === "all" ? "All projects" : shell.mode === "many" ? `${shell.ids.length} projects` : (shell.name ?? "Choose a project");
 
   return (
-    <div className="flex shrink-0 px-2 pb-1 pt-1" data-testid="shell-switcher">
+    <SidebarProjectRow testId="shell-switcher">
       <ProjectSelector
         open={open}
         onOpenChange={(next) => {
@@ -180,7 +193,7 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
             data-testid="shell-project-switcher"
             data-mode={shell.mode}
             aria-label={`Project: ${label}. Switch project`}
-            className={cn(SIDEBAR_ORG_TRIGGER, "w-full gap-2 px-1.5")}
+            className={SIDEBAR_PROJECT_TRIGGER}
           >
             {shell.mode !== "one" ? (
               <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -196,6 +209,6 @@ export function ProjectSwitcherRow({ shell, pathname }: { shell: ShellProject; p
           </button>
         )}
       />
-    </div>
+    </SidebarProjectRow>
   );
 }

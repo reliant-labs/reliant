@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -81,20 +83,20 @@ func TestChatReadsCarryRootWorkflowStatus(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run("GetChat/"+tc.name, func(t *testing.T) {
-			chat, err := repo.GetChat(ctx, tc.chatID)
+			chat, err := store.GetChat(ctx, repo.ORM(), tc.chatID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, chat.RootStatus)
 		})
 
 		t.Run("GetChatWithUserCheck/"+tc.name, func(t *testing.T) {
-			chat, err := repo.GetChatWithUserCheck(ctx, tc.chatID, "test-user")
+			chat, err := store.GetChatWithUserCheck(ctx, repo.ORM(), tc.chatID, "test-user")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, chat.RootStatus)
 		})
 	}
 
 	t.Run("GetChat/no root workflow", func(t *testing.T) {
-		chat, err := repo.GetChat(ctx, noRootID)
+		chat, err := store.GetChat(ctx, repo.ORM(), noRootID)
 		require.NoError(t, err)
 		assert.Equal(t, WorkflowStatus{}, chat.RootStatus,
 			"a chat with no root workflow row maps to WORKFLOW_STATE_UNSPECIFIED")
@@ -103,7 +105,7 @@ func TestChatReadsCarryRootWorkflowStatus(t *testing.T) {
 
 	t.Run("ListChats", func(t *testing.T) {
 		projectID := "test-project"
-		chats, err := repo.ListChats(ctx, ChatFilters{
+		chats, err := store.ListChats(ctx, repo.ORM(), ChatFilters{
 			UserID:    "test-user",
 			ProjectID: &projectID,
 			Limit:     100,
@@ -125,7 +127,7 @@ func TestChatReadsCarryRootWorkflowStatus(t *testing.T) {
 	})
 
 	t.Run("SearchChats", func(t *testing.T) {
-		chats, err := repo.SearchChats(ctx, ChatSearchFilters{
+		chats, err := store.SearchChats(ctx, repo.ORM(), ChatSearchFilters{
 			UserID:      "test-user",
 			ProjectID:   "test-project",
 			SearchQuery: "root status chat",
@@ -164,7 +166,7 @@ func TestChatRootStatusIgnoresNonRootWorkflows(t *testing.T) {
 	// A spawn under the same chat, still running. It is NOT the root row.
 	insertTestWorkflow(t, repo, "wf-spawn-vs-root", chatID, "spawn-workflow", Active())
 
-	chat, err := repo.GetChat(ctx, chatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, Completed(), chat.RootStatus,
 		"root status comes from workflows.id = chats.workflow_id, not from any workflow in the chat")

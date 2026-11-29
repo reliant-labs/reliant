@@ -2,7 +2,8 @@
 
 /**
  * DEV-ONLY: the real forge console — the route tree the product mounts
- * (forgeConsoleRoutes), its layout, nav and pages — at one console URL, over
+ * (forgeConsoleRoutes), its layout and pages, in the app's shell with the
+ * console's nav (PreviewShellFrame) — at one console URL, over
  * the shop fixture pack's app layer (src/fixtures/shop/app.ts) through
  * <FixturePreview>, signed in, with a named overlay for the state the story
  * does not have. Every hook, client and component runs as in the product;
@@ -13,6 +14,10 @@
  * (ForgePanePreview, ReleasesPreview, WorkloadsPreview) map their query
  * strings to a console path, and their pickers (case, scheme, dark) to
  * PreviewControls.
+ *
+ * The static site's page (Services/SiteDetail.tsx) is the `service` route at
+ * the pack's site: /forge/p/shop/services/shop-web (prod: two live custom
+ * domains and one issuing its certificate; staging: one verifying).
  */
 
 import { useEffect, useMemo, type ReactNode } from "react";
@@ -35,7 +40,7 @@ import { ServicePage, ServicesPage } from "../Services/ServicesPages";
 import { ProjectUsagePage } from "../Usage/ProjectUsagePage";
 import { AnalyticsPage } from "../Analytics/AnalyticsPage";
 import { EventsMetricsPage } from "../Analytics/EventsMetricsPage";
-import { SpeedInsightsPage } from "../Analytics/SpeedInsightsPage";
+import { SiteInsightsPage } from "../Analytics/SiteInsightsPage";
 import { ObservabilityViewPage } from "../Console/ConsolePages";
 import { SecretsPage } from "../Console/SecretsPage";
 import { DataPage } from "../Data/DataPage";
@@ -60,6 +65,7 @@ import { ForgeDomainsPage } from "../Domains/ForgeDomainsPage";
 import { ForgeEnvPage } from "../EnvPage/ForgeEnvPage";
 import { ForgeLayout } from "../ForgeLayout";
 import { EnvironmentsPage } from "../Overview/EnvironmentsPage";
+import { PreviewShellFrame } from "./PreviewShellFrame";
 
 /** The app layer: the console's reads plus the reliant app's (projects, the signed-in user, forge's reports). */
 const PACK = shopAppPack();
@@ -73,7 +79,16 @@ export const CONSOLE_SERVE: FixtureServeOptions = { ...SHOP_SERVE, interceptors:
 
 function buildRouter(path: string) {
   const root = createRootRoute({ component: () => <Outlet /> });
-  const authenticated = createRoute({ getParentRoute: () => root, id: "_authenticated", component: () => <Outlet /> });
+  // The app's own layout id, so the shell's frame is on here by the app's rule (Layout/shell/shellFrame.tsx).
+  const authenticated = createRoute({
+    getParentRoute: () => root,
+    id: "_authenticated",
+    component: () => (
+      <PreviewShellFrame>
+        <Outlet />
+      </PreviewShellFrame>
+    ),
+  });
   const forge = createForgeConsoleRoutes(() => authenticated, {
     layout: ForgeLayout,
     console: ConsoleLayout,
@@ -107,7 +122,7 @@ function buildRouter(path: string) {
     usage: ProjectUsagePage,
     events: EventsMetricsPage,
     analytics: AnalyticsPage,
-    speedInsights: SpeedInsightsPage,
+    siteInsights: SiteInsightsPage,
     experiments: ExperimentsPage,
     experiment: ExperimentPage,
     orgLayout: OrgConsoleLayout,

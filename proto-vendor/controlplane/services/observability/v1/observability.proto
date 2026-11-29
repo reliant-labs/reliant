@@ -67,8 +67,9 @@ service ObservabilityService {
     };
   }
 
-  // GetTrace returns every span of one trace, for the waterfall. Max range 7
-  // days (the traces TTL).
+  // GetTrace returns every span of one trace, for the waterfall, up to 10000
+  // spans and a reply size budget (GetTraceResponse.spans_omitted says what
+  // the budget left out). Max range 7 days (the traces TTL).
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -408,6 +409,11 @@ message TimeRange {
 // attribute can never spoof identity); the rest read the signal's own
 // attributes first, then the resource's.
 message QueryScope {
+  option (buf.validate.message).cel = {
+    id: "query_scope.project_exclusive"
+    message: "set project_id or project_ids, not both"
+    expression: "!has(this.project_id) || size(this.project_ids) == 0"
+  };
   reserved 2;
   reserved "env_id";
   // The org whose data is read. The caller MUST be a member; this is verified
@@ -433,7 +439,7 @@ message QueryScope {
   // Only the platform organization (tenant zero) has such telemetry, so any
   // other org is refused PermissionDenied, as is a credential bound to one
   // environment. It takes no env_ids and no project_id (both narrow by
-  // environment): sending either is InvalidArgument.
+  // environment): sending either is InvalidArgument (project_ids too).
   bool platform_scope = 8;
   // Narrow to these dev instances: reliant.instance.id, which the OTLP gateway
   // stamps from a dev token's `sid` (dropping any a client sent). ANDed with
@@ -454,6 +460,29 @@ message QueryScope {
     (buf.validate.field).repeated.max_items = 50,
     (buf.validate.field).repeated.items.string.min_len = 1,
     (buf.validate.field).repeated.items.string.max_len = 320
+  ];
+  // Several forge projects at once: the union of their environments is in
+  // scope, as project_id's one project's would be. It is project_id's plural,
+  // so a scope names one or the other (InvalidArgument for both); empty =
+  // not narrowed by it, which is today's behaviour. Entries are non-empty: the
+  // project-less environments are named by project_id = "" alone. env_ids
+  // ANDs with it as with project_id: each must be a live environment of one
+  // of these projects. A project the org does not have adds no environment,
+  // and a set of only such projects reads nothing, never everything, so the
+  // answer does not say which projects exist. Projects authorize nothing:
+  // the caller is admitted to org_id, and a credential bound to one
+  // environment is still held to it.
+  //
+  // Like project_id, the set expands to every live environment of its
+  // projects, and a telemetry read compiles at most 500 environments: a set
+  // with more is InvalidArgument, as one project with more is. Name env_ids
+  // to read a subset.
+  //
+  // platform_scope takes no project_ids either.
+  repeated string project_ids = 11 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
   ];
 }
 
@@ -889,7 +918,9 @@ message GetTraceResponse {
   string trace_id = 1;
   // Ordered by start time.
   repeated Span spans = 2;
-  // True when the trace has more spans than the per-trace cap (10000).
+  // True when spans of the trace are missing from this reply: the trace has
+  // more spans than the per-trace cap (10000, span_limit_reached), or spans
+  // were left out to keep the reply under the size budget (spans_omitted).
   bool truncated = 3;
   // Stored spans in other traces that link to this trace. These are causal
   // references, NOT parent-child edges. Restricted to the same authorized org,
@@ -902,6 +933,16 @@ message GetTraceResponse {
   // instance_users, echoed exactly. Unset when the request named none, or
   // when this read could not apply it (controlplane.v1.InstanceScope).
   controlplane.v1.InstanceScope instance_scope = 6;
+  // Spans the server read but left out of this reply so that it stays under
+  // the reply size budget (about 6 MiB of JSON, below the 8 MiB a forge
+  // client reads). The spans kept are, in order: the root spans, error spans,
+  // the slowest spans, then the rest by start time; a kept span brings its
+  // ancestors with it, so the waterfall stays connected. When
+  // span_limit_reached is also set, the trace has more spans still.
+  int32 spans_omitted = 7;
+  // True when the trace has more spans than the per-trace cap (10000); the
+  // spans past the cap were never read, so spans_omitted does not count them.
+  bool span_limit_reached = 8;
 }
 
 message RelatedTrace {

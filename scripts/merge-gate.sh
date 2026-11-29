@@ -43,6 +43,9 @@
 #                 main red on findings the scoped lint names in about a minute
 #                 (/home/workspace/designs/reverse-walk-backtest-2026-11-13.md).
 #
+# Before the phases, scripts/install-tools.sh (`task tools`) links the pinned
+# golangci-lint into the gitignored .tools/bin, first on PATH (a note, not a row).
+#
 # Phases, each a row of the summary (slot wait vs run, seconds):
 #   plan       tools/test-affected plan: the ONE rule set (dev-docs/testing-affected.md)
 #   pnpm-*     pnpm install --frozen-lockfile where a selected lane needs node_modules it lacks
@@ -53,13 +56,20 @@
 #   docs       every docs generator must be a no-op; only when a docs input changed
 #   build      compile (go list -export: no link) every package whose build
 #              contains a change (the plan's go.build), or ./... on a full Go lane
+#   testbuild  scripts/test-build.sh: compile (no link, no run) EVERY test
+#              package, the build-tagged ones under their tag, in every tier,
+#              so a fixture a required field or signature change broke fails
+#              here wherever it is (#3489); seconds on a warm cache
 #   test       tools/test-affected run -plan <the plan> (-short, cached, no
-#              -race): the changed packages and their DIRECT importers, the
+#              -race): the changed packages and their DIRECT importers, plus
+#              every transitive dependent when they number at most
+#              MG_REACH_CAP (default 20; 0 for direct only), the
 #              vitest files within two imports of a changed module, and the
-#              electron tests when electron/ changed; deeper dependents run in
-#              the release gate (MG_REACH=all for all). A change the rules cannot
+#              electron tests when electron/ changed; deeper dependents of a
+#              hub run in the release gate (MG_REACH=all for all). A change the rules cannot
 #              scope (go.mod, package.json, config) runs its whole Go and
-#              electron lane; a full web fallback runs tsc here, the vitest
+#              electron lane (a forge pin move alone selects by the forge
+#              packages it changes: dev-docs/testing-affected.md); a full web fallback runs tsc here, the vitest
 #              files the diff's own web modules reach (-web-full reached), and
 #              the whole vitest suite in the release gate. A Go
 #              test this change adds or edits that runs over the per-test budget
@@ -74,8 +84,10 @@
 #   golangci   scripts/golangci-changed.sh --base <the gate's base>: golangci-lint
 #              over the packages with a changed .go file, findings in the files
 #              the diff changed, the root .golangci.yml, the pinned forge's
-#              golangci-lint release (none on PATH, or another release, fails
-#              the phase with the install command, which the summary prints). It is the very script, with the
+#              golangci-lint release (installed before the phases into
+#              .tools/bin, first on PATH, by scripts/install-tools.sh; when it
+#              cannot be, none on PATH, or another release, fails the phase
+#              with the install command, which the summary prints). It is the very script, with the
 #              same base, that the merge queue's golangci (changed) job runs, so
 #              the two cannot disagree; that job ejected #2857 and #2873 on
 #              findings nothing before the queue ran (owner, 2026-11-18; Reliant
@@ -95,13 +107,18 @@
 #              when the plan's web-demo lane is selected: a change in the
 #              bundle's import graph, its build config, or a FULL web lane
 #   migsafety  forge lint --migration-safety, only when a migration or forge.yaml changed
-#   closedsets forge lint --closed-sets, only when a migration, go.mod or forge.yaml changed: a
-#              CHECK declared forge:closed-set must list exactly the forge set the pin
-#              carries. A pin bump that grows accesstoken.AllScopes (mcp:oauth, mcp:forge)
-#              merged without the widening migration and turned the release gate red
-#              (#3382); the whole-project forge lint that names it is the release gate's.
+#   projectlint forge lint --graph --closed-sets --proto-format, unscoped, in every
+#              tier: the whole-project lanes that take seconds. --graph: every
+#              provider reached by a root (#3483). --closed-sets: a CHECK declared
+#              forge:closed-set lists exactly the set the pinned forge carries (a pin
+#              bump that grew accesstoken.AllScopes merged without the widening
+#              migration, #3382). --proto-format: buf format is a no-op (#3397,
+#              #3480). It replaced the closedsets phase, which ran only on a
+#              migration, go.mod or forge.yaml change.
 #   migorder   every migration is versioned above origin/main's newest (fetched
-#              first, fail closed), only when a migration changed
+#              first, fail closed), only when a migration changed; under --queue
+#              also every migration the entry adds above HEAD^'s newest (main
+#              plus the entries queued ahead, control-plane#3571)
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
 # generate and docs run FIRST, in place, and only then do build, test,
 # typecheck, golangci, lint and migsafety run, at the same time, on the regenerated tree:
@@ -143,6 +160,15 @@ done
 # golangci (changed) job beside the gate runs the changed packages' linters.
 skip_vet=0; { [ "$skip_lint" = 1 ] || [ "$queue" = 1 ]; } && skip_vet=1
 [ "$queue" = 1 ] && skip_golangci=1
+# GO_TEST_VET (Taskfile.yml): where the vet phase runs, it vets every package
+# the test phase tests (go.build + go.packages, test files included; ./... on
+# a full lane), so the test phase's go test skips its own vet subset of the
+# same analyzers. Where vet is the release gate's (the queue, --skip-lint),
+# go test's vet is the only vet this tier runs, and stays on. The flag is not
+# in Go's test-result cache key: either way the results are task
+# test:short's. An exported GO_TEST_VET (empty included) wins.
+test_vet=""; [ "$skip_vet" = 1 ] || test_vet=-vet=off
+test_vet=${GO_TEST_VET-$test_vet}
 
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" GOPRIVATE="${GOPRIVATE:-github.com/reliant-labs/*}"
 # A gate must not rewrite the clone's git config (forge's merge driver).
@@ -159,25 +185,6 @@ fi
 t0=$(date +%s)
 slot_wait=$(( t0 - ${MG_SLOT_T0:-$t0} ))
 
-# ── the gate's CPU budget ─────────────────────────────────────────────────
-# Every Go command, go test binary, golangci and vitest otherwise sizes itself
-# to the whole machine (32 threads each), and the gate runs six of them at
-# once in one slot of eight: at a host load of 150 every gate was CPU-starved,
-# tsc (one thread) included. So the gate gets the cores the host has free, but
-# never less than half the machine (a floor of twice a slot's share measured
-# slower: lint's contract lane alone ran 75s at GOMAXPROCS=2 against 41s for
-# all its lanes uncapped, on a host where every other job takes all 32), and
-# each concurrent phase a part of that: the test phase (the longest) half for
-# Go and half for vitest, the others a quarter. MG_CPUS=<n> overrides it.
-cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
-load=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null | cut -d. -f1); load=${load:-0}
-share=$(( cpus / 2 )); [ "$share" -ge 4 ] || share=4
-free=$(( cpus - load ))
-gate_cpus=${MG_CPUS:-$(( free > share ? free : share ))}
-[ "$gate_cpus" -le "$cpus" ] || gate_cpus=$cpus
-half=$(( gate_cpus / 2 )); [ "$half" -ge 2 ] || half=2
-quarter=$(( gate_cpus / 4 )); [ "$quarter" -ge 2 ] || quarter=2
-
 # ── the gate's memory budget ──────────────────────────────────────────────
 # Cores are not the only limit. Measured on reliant#1772 (208 files, a proto
 # change): forge generate alone peaks at 7.5 GB RSS, tsc -b at 2.3 GB, each
@@ -186,17 +193,78 @@ quarter=$(( gate_cpus / 4 )); [ "$quarter" -ge 2 ] || quarter=2
 # runner ran out of memory there three times, its agent died ("The runner has
 # received a shutdown signal"), and the job sat until its timeout. So on a
 # host under MG_GEN_ALONE_GIB (default 32) forge generate runs FIRST and alone,
-# with the whole CPU budget, and the other phases start once it is done; on
+# with the whole CPU budget (below), and the other phases start once it is done; on
 # a bigger host it still runs beside them. MG_MEM_GIB=<n> overrides the
 # detected size (the smaller of physical memory and the cgroup's memory.max).
 mem_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null)
-[ -n "$mem_kib" ] || mem_kib=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 ))
+case "$mem_kib" in ''|*[!0-9]*) mem_kib=$(sysctl -n hw.memsize 2>/dev/null); case "$mem_kib" in ''|*[!0-9]*) mem_kib=0 ;; *) mem_kib=$(( mem_kib / 1024 )) ;; esac ;; esac
 cg_max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
 case "$cg_max" in ''|max|*[!0-9]*) ;; *) [ $(( cg_max / 1024 )) -lt "$mem_kib" ] && mem_kib=$(( cg_max / 1024 )) ;; esac
 mem_gib=${MG_MEM_GIB:-$(( mem_kib / 1048576 ))}
+# Not a count (MG_MEM_GIB=big): unknown, as 0 is.
+case "$mem_gib" in ''|*[!0-9]*) mem_gib=0 ;; esac
 gen_alone=0
 # 0 means the size is unknown: keep the concurrent default.
-[ "$mem_gib" -gt 0 ] && [ "$mem_gib" -lt "${MG_GEN_ALONE_GIB:-32}" ] && gen_alone=1
+gen_alone_gib=${MG_GEN_ALONE_GIB:-32}; case "$gen_alone_gib" in ''|*[!0-9]*) gen_alone_gib=32 ;; esac
+[ "$mem_gib" -gt 0 ] && [ "$mem_gib" -lt "$gen_alone_gib" ] && gen_alone=1
+
+# ── the gate's CPU budget ─────────────────────────────────────────────────
+# Every Go command, go test binary, golangci and vitest otherwise sizes itself
+# to the whole machine, and the gate runs six of them at once. So the gate
+# gets a share of the machine, and each concurrent phase a part of that: the
+# test phase (the longest) half for Go and half for vitest, the others a
+# quarter. The share is forge's hostslot.DefaultShare for the heavy-slot
+# holders running when the gate starts (this gate's own slot among them):
+#
+#   min(CPUs, max(2, min(3·CPUs / (2·busy), memory GiB / (2.5·busy))))
+#
+# so a gate alone keeps the machine and one among three others gets its
+# part. It replaced a floor of half the machine plus the idle cores, under
+# which three gates on 48 CPUs each took 24 or more (forge#3023 for the
+# formula's measurements; newer forges export it as GOMAXPROCS to every slot
+# holder, which then wins below).
+#
+# In order: MG_CPUS=<n>; a positive GOMAXPROCS already in the environment (a
+# forge slot holder or the reliant daemon's heavy-command wrapper exported
+# the share); else the share above, of the machine as the tightest cgroup
+# cpu.max on the path sees it — a container's quota, or the daemon's
+# heavy-command cgroup (internal/heavyjob): sized to nproc, a gate under a
+# 4-CPU cap ran half=24 Go processes on 4 CPUs. Never more than that machine.
+#
+# Every count below falls back to a number when its source is unreadable or
+# not a number (no nproc, no cgroup, no slot status, mem_gib unset), so no
+# test here ever sees an empty operand.
+cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+case "$cpus" in ''|0|*[!0-9]*) cpus=4 ;; esac
+cpu_src="$cpus CPUs (nproc)"
+cg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)
+while [ -n "$cg" ]; do
+  # cpu.max is "<quota> <period>", or "max <period>" for none.
+  q="" p=""
+  read -r q p 2>/dev/null <"/sys/fs/cgroup$cg/cpu.max" || q=max
+  case "$q" in ''|max|*[!0-9]*) ;; *) case "$p" in ''|0|*[!0-9]*) ;; *) [ $(( q / p )) -lt "$cpus" ] && cpus=$(( q / p > 0 ? q / p : 1 )) && cpu_src="$cpus CPUs (cgroup cpu.max)" ;; esac ;; esac
+  [ "$cg" = / ] && break
+  cg=$(dirname "$cg")
+done
+# mem_gib is the memory budget's, above (0 when unknown: no memory term).
+share_gib=${mem_gib:-0}
+case "$share_gib" in *[!0-9]*) share_gib=0 ;; esac
+# busy: the heavy-slot holders now. Unreadable (no forge with machine slots,
+# or no jq) means the gate took no slot either and cannot see the other
+# gates: assume 3, which is half the machine, the old floor.
+holders=
+[ "${#slotforge[@]}" -gt 0 ] && holders=$( { "${slotforge[@]}" machine slot status --class heavy --json | jq -e '.holders | arrays | length'; } 2>/dev/null)
+case "$holders" in ''|*[!0-9]*) busy=3 busy_src="heavy-slot holders unreadable, assumed 3" ;; *) busy=$(( holders > 0 ? holders : 1 )) busy_src="$busy heavy holders" ;; esac
+share=$(( 3 * cpus / (2 * busy) ))
+[ "$share_gib" -gt 0 ] && [ $(( share_gib * 2 / (5 * busy) )) -lt "$share" ] && share=$(( share_gib * 2 / (5 * busy) ))
+[ "$share" -ge 2 ] || share=2
+gate_cpus=$share cpu_why="share of $cpu_src, ${share_gib} GiB among $busy_src"
+case "${GOMAXPROCS:-}" in ''|0|*[!0-9]*) ;; *) gate_cpus=$GOMAXPROCS cpu_why="GOMAXPROCS from the environment" ;; esac
+case "${MG_CPUS:-}" in ''|0|*[!0-9]*) ;; *) gate_cpus=$MG_CPUS cpu_why="MG_CPUS" ;; esac
+[ "$gate_cpus" -le "$cpus" ] || gate_cpus=$cpus
+half=$(( gate_cpus / 2 )); [ "$half" -ge 2 ] || half=2
+quarter=$(( gate_cpus / 4 )); [ "$quarter" -ge 2 ] || quarter=2
+echo "merge-gate: CPU budget $gate_cpus ($cpu_why)" >&2
 
 [ -n "$base" ] || base=$(git merge-base HEAD origin/main) || { echo "merge-gate: no merge-base with origin/main (fetch it, or pass --base)" >&2; exit 2; }
 base=$(git rev-parse "$base")
@@ -208,13 +276,29 @@ echo "$slot_wait" >"$L/slot_wait"
 # (changed) job beside the gate runs golangci, so the gate is not obliged to.
 if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; then echo queue >"$L/tier"; fi
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
+
+rows=() notes=() fail=0
+# ── the pinned release tools, before any phase ────────────────────────────
+# `task tools` (scripts/install-tools.sh): the pinned golangci-lint linked into
+# this checkout's gitignored .tools/bin, which goes first on PATH for every
+# phase, so a runner with none (pr-fix, fastlane) or another release still
+# lints with the queue's. A link already in place costs one sha256 of it.
+# Not a phase: a failure here is a note, and the golangci phase, which needs
+# the tool, fails closed by itself. Skipped where golangci runs beside the gate.
+export PATH="$PWD/.tools/bin:$PATH"
+if [ "$skip_golangci" != 1 ]; then
+  if scripts/install-tools.sh >"$L/tools.log" 2>&1; then
+    notes+=("tools: $(tail -n 1 "$L/tools.log")")
+  else
+    notes+=("tools: scripts/install-tools.sh failed ($L/tools.log): $(tail -n 1 "$L/tools.log")")
+  fi
+fi
 # The pinned forge of the checkout it runs in: FORGE_BIN, a forge on PATH at
 # the pin, `reliant forge`, or the pin go-installed once (scripts/forge.sh).
 forge=("$PWD/scripts/forge.sh")
 # Paths generators write. A regenerate in --amend mode may change only these.
 gen_re='^gen/|^generated/|^docs/reference/[^/]*\.mdx$|^docs/changelog\.mdx$|^frontends/web/src/gen/|^\.forge/|^deploy/observability/|_gen(_test)?\.(go|json|ndjson|ts|k)$|^frontends/web/src/store/shortcutsData\.generated\.ts$|^internal/workflow/runtime/schema/field_descriptions\.go$|^internal/skills/catalog/builtin/workflow-builder/SKILL\.md$'
 
-rows=() notes=() fail=0
 # The test phase's lanes are recorded as ONE run of forge's test record
 # (scripts/test-capture.sh, via tools/test-affected run -capture): lane short
 # (the affected Go tests, with coverage) and lane web-affected (the selected
@@ -347,9 +431,15 @@ gen_docs() {
 }
 
 # ── plan ──────────────────────────────────────────────────────────────────
-# The merge tier's Go fan-out: direct importers only (owner, 2026-10-24).
-reach=${MG_REACH:-direct}
-phase plan go run ./tools/test-affected plan -json -reach "$reach" -base "$base" || { cat "$L/plan.log"; exit 1; }
+# The merge tier's Go fan-out: direct importers (owner, 2026-10-24), plus
+# every transitive dependent when they number at most MG_REACH_CAP (default
+# 20; 0 is direct importers only). A leaf change then runs every test binary
+# it reaches; a hub change (internal/db: 46 beyond its 119 direct; a
+# narrow-role package under internal/llm/tools: 151 beyond 15) keeps the
+# direct cut, and testbuild still compiles every test package. 20 bounds what
+# the queue's 4-CPU runner adds to some 20 test binaries.
+reach=${MG_REACH:-direct} reach_cap=${MG_REACH_CAP:-20}
+phase plan go run ./tools/test-affected plan -json -reach "$reach" -go-reach-cap "$reach_cap" -base "$base" || { cat "$L/plan.log"; exit 1; }
 sed -n '/^{/,$p' "$L/plan.log" >"$L/plan.json"
 # Fail closed: without jq, or with a plan it cannot parse, every lane would read
 # as "not selected" and be silently skipped.
@@ -372,7 +462,7 @@ load_selection() {
   if [ "$webfull" = true ] || [ "$nweb" -gt 0 ] || echo "$files" | grep -q '^frontends/web/'; then typecheck=true; fi
 }
 load_selection || exit 1
-notes+=("plan: go $([ "$gofull" = true ] && echo FULL || echo "$ngo package(s), reach $reach, $ndef transitive dependent(s) left to the release gate"); web $([ "$webfull" = true ] && echo "FULL ($nweb reached file(s))" || echo "$nweb file(s)"); typecheck $typecheck; demo-build $webdemo; web-build $webbuild; electron $elec; forge-generate $fgen$([ "$hooks_only" = true ] && echo " (hooks only: $hooks)"); docs-generate $dgen")
+notes+=("plan: go $([ "$gofull" = true ] && echo FULL || echo "$ngo package(s), reach $(j .go.reach) (transitive budget $reach_cap), $ndef transitive dependent(s) left to the release gate"); web $([ "$webfull" = true ] && echo "FULL ($nweb reached file(s))" || echo "$nweb file(s)"); typecheck $typecheck; demo-build $webdemo; web-build $webbuild; electron $elec; forge-generate $fgen$([ "$hooks_only" = true ] && echo " (hooks only: $hooks)"); docs-generate $dgen")
 
 # ── pnpm installs a selected lane needs ───────────────────────────────────
 # npm_install <dir>: pnpm's frozen install in <dir> unless its install is
@@ -473,7 +563,7 @@ if [ "$fail" = 0 ] && [ "$inplace" = 1 ]; then
   fi
   # Dirty-tree generation can expand reach too, even without --amend.
   if [ "$fail" = 0 ]; then
-    phase plan-2 go run ./tools/test-affected plan -json -reach "$reach" -base "$base" || fail=1
+    phase plan-2 go run ./tools/test-affected plan -json -reach "$reach" -go-reach-cap "$reach_cap" -base "$base" || fail=1
     if [ "$fail" = 0 ]; then
       sed -n '/^{/,$p' "$L/plan-2.log" >"$L/plan-2.json"
       run_plan=$L/plan-2.json
@@ -512,7 +602,9 @@ fi
 # change. `go build ./...` also linked every main package of the module (the
 # server, the CLI, a dozen generators): 41s with every package already
 # compiled, against 6s for this; the link check runs in the release gate's
-# build. A full Go lane (a pin moved) compiles ./... . go list -export compiles
+# build. A full Go lane (a pin moved) compiles ./... ; a forge pin move alone
+# is in go.build as every package whose build contains a changed forge
+# package (tools/test-affected/forgepin.go). go list -export compiles
 # each package for its export data and exits non-zero naming any that does not
 # compile, main packages included.
 build_check() {
@@ -567,8 +659,17 @@ demo_build() {
   return "$rc"
 }
 if [ "$fail" = 0 ]; then
-  phase build build_check & pids+=($!)
-  phase test env GOMAXPROCS="$half" VITEST_MAX_WORKERS="$half" \
+  # Every test package compiles, in every tier (scripts/test-build.sh says
+  # why): a fixture broken by a required field or a signature change in a
+  # package no lane selected (#3489). After build, whose compiles it reuses,
+  # and never the packages the test phase runs (it compiles those itself):
+  # side by side the two would compile the same packages twice. Seconds on a
+  # warm cache.
+  if [ "$gofull" = true ]; then echo ./... >"$L/tested.txt"; else jq -r '.go.packages // [] | .[]' "$run_plan" >"$L/tested.txt"; fi
+  { phase build build_check; rc=$?
+    phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --exclude "$L/tested.txt" || rc=1
+    exit "$rc"; } & pids+=($!)
+  phase test env GOMAXPROCS="$half" VITEST_MAX_WORKERS="$half" GO_TEST_VET="$test_vet" \
     go run ./tools/test-affected run -plan "$run_plan" -base "$base" -lanes "$test_lanes" -web-full reached -p "$half" -test-budget "${MG_TEST_BUDGET:-auto}" -capture & pids+=($!)
   if [ "$typecheck" = true ]; then
     phase typecheck scripts/web-typecheck.sh & pids+=($!)
@@ -651,17 +752,24 @@ if [ "$fail" = 0 ]; then
     # Reliant bot on the owner's instruction (scripts/check-compat.sh).
     phase migsafety env CI_BASE="$base" CI_QUEUE_ENTRY="$queue" bash -c '"$@" && scripts/check-compat.sh migrations' _ "${forge[@]}" lint --migration-safety --no-fix & pids+=($!)
   fi
-  # A forge:closed-set CHECK must list the set the pinned forge carries, so the
-  # lane runs whenever a migration or the pin (go.mod, forge.yaml) moves. It is
-  # not part of the scoped lint above: a pin bump has no directory to scope to.
-  if echo "$files" | grep -qE '^db/migrations/|^go\.mod$|^forge\.yaml$'; then
-    phase closedsets "${forge[@]}" lint --closed-sets --no-fix & pids+=($!)
-  fi
+  # forge lint's whole-project lanes that take seconds, in every tier: the
+  # scoped lint above skips a lane that cannot be scoped, and each of these
+  # judges files the diff need not touch. --graph: every provider reached by
+  # a root (#3483's unreachable internal/planning). --closed-sets: a
+  # forge:closed-set CHECK lists exactly the pinned forge's set (#3382's pin
+  # bump). --proto-format: buf format leaves every .proto alone (#3397,
+  # #3480). 12-24s together at load 270 on 48 CPUs; the other whole-project
+  # lanes (golangci over the module, the frontends) stay in the release gate.
+  phase projectlint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends --graph --closed-sets --proto-format & pids+=($!)
   # A migration below main's newest is never applied and reliant's migrator
   # refuses to start on it (reliant#1399). The check fetches origin/main
-  # itself, so it judges main as it is now, not as this clone last saw it.
+  # itself, so it judges main as it is now, not as this clone last saw it. In
+  # the queue it also judges this entry against HEAD^, main plus the entries
+  # queued ahead, none of them on origin/main yet: #3483 merged a migration
+  # below #3482's that way (control-plane#3571).
   if echo "$files" | grep -qE '^db/migrations/'; then
-    phase migorder go run ./tools/test-affected migration-order & pids+=($!)
+    also=(); [ "$queue" = 1 ] && also=(-also HEAD^)
+    phase migorder go run ./tools/test-affected migration-order ${also[@]+"${also[@]}"} & pids+=($!)
   fi
 fi
 # Every launched phase is waited for, the generators too when the gate failed
@@ -715,7 +823,7 @@ end=$(date +%s)
   echo "| phase | result | seconds | started +s |"
   echo "|---|---|---|---|"
   echo "| heavy slot (queue) | - | $slot_wait | - |"
-  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build test typecheck demo webbuild golangci lint proto vet migsafety closedsets migorder; do
+  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck demo webbuild golangci lint projectlint proto vet migsafety migorder; do
     [ -f "$L/$f.row" ] || continue
     read -r n rc s st <"$L/$f.row"
     echo "| $n | $([ "$rc" = 0 ] && echo PASS || echo "FAIL ($rc)") | $s | $st |"

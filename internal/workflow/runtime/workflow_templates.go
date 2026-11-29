@@ -246,7 +246,11 @@ func parseResolvedWorkflow(resolved map[string]interface{}) (*reliantv1.Workflow
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal resolved workflow to YAML: %w", err)
 	}
-	return wfyaml.ParseWorkflow(yamlData)
+	wf, err := wfyaml.ParseWorkflow(yamlData)
+	if err != nil {
+		return nil, err
+	}
+	return LowerForExecution(wf)
 }
 
 // ResolveAndParseWorkflow resolves all templates in raw workflow YAML using
@@ -259,6 +263,9 @@ func ResolveAndParseWorkflow(yamlData []byte, inputs map[string]interface{}, wor
 	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
 		return nil, fmt.Errorf("failed to parse workflow YAML: %w", err)
 	}
+	// A definition recorded before requires.cli_login and llm_gateway were
+	// removed still parses on replay (removed_definition_keys.go).
+	dropRemovedDefinitionKeys(raw)
 
 	// Resolve all templates
 	resolved, err := ResolveWorkflowTemplates(raw, inputs, workflowCtx)

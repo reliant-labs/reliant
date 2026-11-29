@@ -15,10 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
 const listMyOrganizations = vi.fn();
-vi.mock("@/services/controlPlane/orgs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/services/controlPlane/orgs")>()),
-  listMyOrganizations: () => listMyOrganizations(),
-}));
 vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https://cp.test", hasControlPlane: true }));
 vi.mock("@/api/streaming-grpc", () => ({
   UserStreamingService: vi.fn().mockImplementation(() => ({
@@ -36,11 +32,15 @@ import { fetchProjects, projectsKey, useProjects } from "@/hooks/project-queries
 import { setTransport } from "@/lib/connect";
 import { queryClient } from "@/lib/query-client";
 import { mockTransport } from "@/lib/test-utils";
+import { myOrgsHandlers } from "@/test/orgsTransport";
 import { projectRow } from "@/test/projectList";
 import { bindActiveOrgUser, setEffectiveOrg, useActiveOrgStore } from "@/store/activeOrgStore";
 import { useAuthStore } from "@/store/authStore";
-import { metricKeys } from "@/hooks/observability-queries";
-import { sessionKeys } from "@/hooks/observability-session-queries";
+import { observabilityServiceKeys } from "@/hooks/controlplane/observability-service-hooks_gen";
+import { relativeWindow } from "@/services/controlPlane/observability/api";
+import { metricCatalogRequest } from "@/services/controlPlane/observability/metricsApi";
+import { rumServiceKeys } from "@/hooks/controlplane/rum-service-hooks_gen";
+import { listSessionsRequest } from "@/services/controlPlane/observability/rumApi";
 import { forgeCloudKeys } from "@/hooks/forge-queries";
 import { getOrgScope, keepPreviousInOrg, keepPreviousInOrgSegment, keyNamesOrg, resetAfterLeavingOrg } from "../orgScope";
 
@@ -51,12 +51,16 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
+/** The membership list, answered by `listMyOrganizations`. */
+const MY_ORGS = myOrgsHandlers({ listMyOrganizations: () => listMyOrganizations() });
+
 /** A ProjectService + ChatService that records the org each list named. */
 function server() {
   const projectOrgs: (string | undefined)[] = [];
   const chatOrgs: (string | undefined)[] = [];
   setTransport(
     mockTransport({
+      ...MY_ORGS,
       "ProjectService.ListProjects": (req) => {
         const orgId = (req as { orgId?: string }).orgId;
         projectOrgs.push(orgId);
@@ -83,6 +87,7 @@ beforeEach(() => {
   sessionStorage.clear();
   queryClient.clear();
   listMyOrganizations.mockReset();
+  setTransport(mockTransport(MY_ORGS));
   useAuthStore.setState({ user: { id: "alice" } as never, session: { access_token: "t" } as never });
   // Unbound, so each test's binding loads what it saved first.
   useActiveOrgStore.setState({ userId: null, chosenId: null, effectiveId: null, resolved: false, failure: null });
@@ -236,16 +241,28 @@ describe("org-scoped product lists", () => {
 
   it("keeps an observability answer only in its org, and never when the scope becomes null", () => {
     const kept = { rows: 1 };
-    // The real keys: the org is a plain string segment, not a request field.
-    const scope = { orgId: "org-a", envIds: [] } as never;
-    const catalogA = { queryKey: metricKeys.catalog(scope, "1h", "", 0) as readonly unknown[] };
-    const sessionsA = { queryKey: sessionKeys.list({ orgId: "org-a", envIds: [] }, {} as never) as readonly unknown[] };
-    for (const previous of [catalogA, sessionsA]) {
-      expect(keepPreviousInOrgSegment("org-a")(kept, previous)).toBe(kept);
-      expect(keepPreviousInOrgSegment("org-b")(kept, previous)).toBeUndefined();
-      // An empty app selection (MetricsExplorerPage) makes the scope null: A's rows must go.
-      expect(keepPreviousInOrgSegment(null)(kept, previous)).toBeUndefined();
-    }
+    // A hand-written observability key: the org is a plain string segment, not a request field.
+    const panelA = { queryKey: ["observability", "org-a", "", [], [], false, "panel"] as readonly unknown[] };
+    expect(keepPreviousInOrgSegment("org-a")(kept, panelA)).toBe(kept);
+    expect(keepPreviousInOrgSegment("org-b")(kept, panelA)).toBeUndefined();
+    // An empty app selection (MetricsExplorerPage) makes the scope null: A's rows must go.
+    expect(keepPreviousInOrgSegment(null)(kept, panelA)).toBeUndefined();
+    // The sessions list's generated key: the org is in its request's RumScope.
+    const sessionsA = {
+      queryKey: rumServiceKeys.listSessions(
+        listSessionsRequest({ orgId: "org-a", envIds: [], window: relativeWindow(3_600_000), hasError: false, hasReplay: true, userId: "", pathContains: "" })
+      ),
+    };
+    expect(keepPreviousInOrg("org-a")(kept, sessionsA)).toBe(kept);
+    expect(keepPreviousInOrg("org-b")(kept, sessionsA)).toBeUndefined();
+    expect(keyNamesOrg(sessionsA.queryKey, "org-a")).toBe(true);
+    // The metric catalog's generated key: the org is in its request's QueryScope.
+    const catalogA = { queryKey: observabilityServiceKeys.listMetrics(metricCatalogRequest({ orgId: "org-a", envIds: [], filters: [], window: relativeWindow(3_600_000) })) };
+    expect(keepPreviousInOrg("org-a")(kept, catalogA)).toBe(kept);
+    expect(keepPreviousInOrg("org-b")(kept, catalogA)).toBeUndefined();
+    expect(keepPreviousInOrg(null)(kept, catalogA)).toBeUndefined();
+    expect(keyNamesOrg(catalogA.queryKey, "org-a")).toBe(true);
+    expect(keyNamesOrg(catalogA.queryKey, "org-b")).toBe(false);
   });
 
   it("the first org of a tab drops a list read with no org, and keeps the org's", () => {
@@ -274,7 +291,7 @@ describe("org-scoped product lists", () => {
       queryFn: () => (keyedFetches.push("org-a"), "a"),
     });
     const unkeyed = new QueryObserver(queryClient, {
-      queryKey: forgeCloudKeys.managedSecrets("p", "prod"),
+      queryKey: forgeCloudKeys.cloudPromotions(null, "env-prod"),
       queryFn: () => (unkeyedFetches.push("transport org"), "s"),
     });
     const unsubscribe = [keyed.subscribe(() => {}), unkeyed.subscribe(() => {})];

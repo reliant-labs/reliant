@@ -117,20 +117,34 @@ func HasEnabledTriggerOfKind(ctx context.Context, db orm.Context, userID string,
 	return has, nil
 }
 
-// LockChatForRunEvent row-locks the chat until the transaction ends. It
-// serializes the "was the run already blocked?" check across concurrent
-// approval and question creations in one chat. A missing chat is
-// core.ErrChatNotFound.
+// lockChatForRunEventSQL takes the chat's run-event advisory lock and returns
+// the chat's id, or no row when the chat does not exist. It reads the chats
+// row without locking it.
+const lockChatForRunEventSQL = `
+SELECT id FROM chats, pg_advisory_xact_lock(hashtextextended('run-blocked:' || ?0, 0))
+WHERE id = ?0`
+
+// LockChatForRunEvent takes a transaction-scoped advisory lock on the chat's
+// run events, held until the transaction ends. It serializes the "was the run
+// already blocked?" check across concurrent approval and question creations
+// in one chat: the count that follows it sees every blocker a previous holder
+// committed. A missing chat is core.ErrChatNotFound.
+//
+// It is an advisory lock and not a lock on the chats row, because those
+// creations run in the transactions of chat writes that already hold the
+// chat's update counter. A FOR UPDATE on the chats row conflicts with the FOR
+// KEY SHARE lock every insert into a table referencing chats takes (messages,
+// tool_calls, user_updates, run_events), and those inserters then wait on the
+// counter: a deadlock. In prod (2026-11-29) one turn's 14 parallel approvals
+// deadlocked against the chat's own message and tool-status writes, held the
+// row for 30s each, and failed their activities with "update chats: timeout".
+// The advisory lock serializes only the creators that need it.
 func LockChatForRunEvent(ctx context.Context, db orm.Context, chatID string) error {
 	if chatID == "" {
 		return fmt.Errorf("chat ID cannot be empty")
 	}
 	var id string
-	err := db.Bun().NewSelect().Model((*Chat)(nil)).
-		Column("id").
-		Where("id = ?", chatID).
-		For("UPDATE").
-		Scan(ctx, &id)
+	err := db.Bun().NewRaw(lockChatForRunEventSQL, chatID).Scan(ctx, &id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return core.ErrChatNotFound

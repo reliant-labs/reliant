@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 const securityRoot = `name: secure-parent
@@ -59,7 +60,7 @@ func TestAgentActivationChildMutationInvalidatesApproval(t *testing.T) {
 	require.NotEqual(t, before.Hash, after.Hash)
 	_, err = e.svc.ManageActivation(e.ctx, e.userID, tools.ToolCreateTriggerActivation, p, before.Hash)
 	require.ErrorContains(t, err, "changed after approval")
-	rows, err := e.repo.ListTriggers(e.ctx, core.TriggerFilters{UserID: e.userID})
+	rows, err := store.ListTriggersForUser(e.ctx, e.repo.ORM(), core.TriggerFilters{UserID: e.userID})
 	require.NoError(t, err)
 	require.Empty(t, rows)
 }
@@ -105,7 +106,7 @@ func TestAgentActivationSecretsNeverEnterCardsOrAudit(t *testing.T) {
 	require.NotContains(t, next.Title, secret)
 	_, err = e.svc.ManageActivation(e.ctx, e.userID, tools.ToolUpdateTriggerActivation, update, next.Hash)
 	require.NoError(t, err)
-	history, err := e.repo.ListTriggerChanges(e.ctx, e.userID, result.ID)
+	history, err := store.TriggerChanges(e.ctx, e.repo.ORM(), e.userID, result.ID)
 	require.NoError(t, err)
 	require.Len(t, history, 2)
 	for _, change := range history {
@@ -127,28 +128,48 @@ func TestAgentActivationSecretsNeverEnterCardsOrAudit(t *testing.T) {
 // the commit; schedule sync must not happen until the transaction committed.
 type approvalBarrierRepo struct {
 	Repository
+	writes           TriggerWrites
 	atWrite, release chan struct{}
 	once             sync.Once
 }
 
-func (r *approvalBarrierRepo) CreateTrigger(ctx context.Context, tr *core.Trigger) error {
+func (r *approvalBarrierRepo) wait() {
 	r.once.Do(func() { close(r.atWrite); <-r.release })
-	return r.Repository.CreateTrigger(ctx, tr)
 }
 
 // CreateTriggerInOrg is the write an activation makes since triggers belong
 // to an org (#2537).
 func (r *approvalBarrierRepo) CreateTriggerInOrg(ctx context.Context, tr *core.Trigger, reads ...db.OrgRead) error {
-	r.once.Do(func() { close(r.atWrite); <-r.release })
-	return r.Repository.CreateTriggerInOrg(ctx, tr, reads...)
+	r.wait()
+	return r.writes.CreateTriggerInOrg(ctx, tr, reads...)
 }
+
+func (r *approvalBarrierRepo) UpdateTriggerInOrg(ctx context.Context, tr *core.Trigger, reads ...db.OrgRead) error {
+	return r.writes.UpdateTriggerInOrg(ctx, tr, reads...)
+}
+
+func (r *approvalBarrierRepo) EnableTrigger(ctx context.Context, id string, enabled bool) error {
+	return r.writes.EnableTrigger(ctx, id, enabled)
+}
+
+func (r *approvalBarrierRepo) TriggerChanges(ctx context.Context, userID, triggerID string) ([]core.TriggerChange, error) {
+	return r.writes.TriggerChanges(ctx, userID, triggerID)
+}
+
+func (r *approvalBarrierRepo) LockActivationDependencies(ctx context.Context, user, project string) error {
+	return r.writes.LockActivationDependencies(ctx, user, project)
+}
+
 func TestAgentActivationAtomicDependencyMutation(t *testing.T) {
 	testkit.Slow(t, "DB-backed transactional approval barrier")
 	e, p := securityActivation(t)
 	preview, err := e.svc.PrepareActivation(e.ctx, e.userID, tools.ToolCreateTriggerActivation, p)
 	require.NoError(t, err)
-	barrier := &approvalBarrierRepo{Repository: e.repo, atWrite: make(chan struct{}), release: make(chan struct{})}
-	e.configure(t, func(d *Deps) { d.Repo = barrier })
+	barrier := &approvalBarrierRepo{atWrite: make(chan struct{}), release: make(chan struct{})}
+	e.configure(t, func(d *Deps) {
+		barrier.Repository, barrier.writes = d.Repo, d.TriggerWrites
+		d.Repo, d.TriggerWrites = barrier, barrier
+	})
 	done := make(chan error, 1)
 	go func() {
 		_, err := e.svc.ManageActivation(e.ctx, e.userID, tools.ToolCreateTriggerActivation, p, preview.Hash)

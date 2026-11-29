@@ -5,6 +5,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/reliant-labs/reliant/internal/chatviews"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -146,6 +148,10 @@ type SpawnTree interface {
 type CallLLMDeps struct {
 	// Store is what the activity reads and writes.
 	Store CallLLMStore
+	// Triggers reads the trigger side of the attendance rule (chatAttendance):
+	// NewTriggerReads. Nil decides nothing, so the run is unattended and
+	// spends the org's sources only.
+	Triggers AttendanceTriggers
 	// Spawns reads the thread's spawn tree for the turn's grants.
 	Spawns SpawnTree
 	// Threads saves the turn's messages and the notices it posts.
@@ -172,6 +178,7 @@ type CallLLMDeps struct {
 // This activity streams LLM response by content blocks and is separate from message saving
 type CallLLMActivity struct {
 	repo           CallLLMStore
+	triggers       AttendanceTriggers
 	spawns         SpawnTree
 	threads        MessageSaver
 	mailbox        MailboxQueue
@@ -292,6 +299,7 @@ func (a *CallLLMActivity) localModelSpec(preferDaemonID string, noMachine bool) 
 func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 	return &CallLLMActivity{
 		repo:           deps.Store,
+		triggers:       deps.Triggers,
 		spawns:         deps.Spawns,
 		threads:        deps.Threads,
 		mailbox:        deps.Mailbox,
@@ -467,7 +475,7 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	}
 
 	// Load chat configuration
-	chat, err := a.repo.GetChat(ctx, rtx.ChatID)
+	chat, err := chatviews.Of(a.repo).GetChat(ctx, rtx.ChatID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
@@ -512,7 +520,7 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	// driver can be resolved on workers that didn't see the originating gRPC
 	// request. The JWT travels through workflow inputs; see RuntimeContext.
 	if rtx.UserJWT != "" {
-		auth.SetUserJWT(chat.UserID, rtx.UserJWT)
+		auth.OfferUserJWT(chat.UserID, rtx.UserJWT)
 	}
 
 	// Deliver anything queued in this thread's mailbox BEFORE reading history,
@@ -1516,7 +1524,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// Resolve model and driver through the shared request-construction path.
 	// When a custom driver resolver is injected (e.g., in tests), it skips
 	// registry resolution and probes the resolver for its model.
-	who := chatAttendance(ctx, a.repo, chat)
+	who := chatAttendance(ctx, a.repo, a.triggers, chat)
 	resolved, err := resolveLLMCall(ctx, a.driverResolver, llmCallSpec{
 		UserID:              chat.UserID,
 		OrgID:               chatOrgID(chat),
@@ -2105,7 +2113,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	llmCallStart := time.Now()
 	streamState.retries = newDriverRetries()
 	liveness := llm.NewStreamLiveness()
-	eventChan := driver.StreamResponse(llm.WithStreamLiveness(streamCtx, liveness), systemPrompts, history, availableTools)
+	eventChan := driver.StreamResponse(streamState.retries.watch(llm.WithStreamLiveness(streamCtx, liveness)), systemPrompts, history, availableTools)
 	var streamErr error
 	streamInterrupted := false
 	// driverErrored is set when the driver itself reported the failure, as
@@ -4353,8 +4361,9 @@ func celStringValuePtr(c *reliantv1.CelString) *string {
 // than a branch workspace's owner: that checkout exists on its owner alone,
 // so the pinned machine has no directory to run in (or to repair). The pin
 // is stale — a run launched before its chat moved to the workspace's machine
-// carries the old one as session_daemon_id for its whole life — and the
-// owner wins. A selector the workflow or node configures is deliberate
+// carries the old one as session_daemon_id for its whole life, and a chat
+// row that still names it (chatDaemonSelector reads the row) is an old one —
+// and the owner wins. A selector the workflow or node configures is deliberate
 // routing and keeps its precedence, whatever it names.
 func toolDaemonSelector(worktreeDaemonID string, explicit *activitytypes.DaemonSelector) *toolexec.DaemonSelector {
 	selector := (*toolexec.DaemonSelector)(nil)

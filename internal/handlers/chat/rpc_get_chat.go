@@ -27,7 +27,7 @@ func (s *Service) GetChat(
 		return nil, svcerr.InvalidArgument("chat_id is required")
 	}
 
-	chat, err := s.deps.Repo.GetChat(ctx, req.Msg.ChatId)
+	chat, err := s.chatViews().GetChat(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
@@ -75,7 +75,7 @@ func (s *Service) chatNeedsRecovery(ctx context.Context, chat *db.Chat) bool {
 	if workflowID == "" {
 		return false
 	}
-	wf, err := s.deps.Repo.GetWorkflow(ctx, workflowID)
+	wf, err := s.deps.Workflows.LoadWorkflow(ctx, workflowID)
 	if err != nil || wf == nil || wf.Status != db.Active() {
 		return false
 	}

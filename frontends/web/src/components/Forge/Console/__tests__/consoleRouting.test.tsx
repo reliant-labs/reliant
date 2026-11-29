@@ -30,7 +30,7 @@ import { QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query"
 import { setTransport } from "@/lib/connect";
 import { queryClient } from "@/lib/query-client";
 import { mockTransport } from "@/lib/test-utils";
-import { ObservabilityApiProvider } from "@/services/controlPlane/observability/ObservabilityApiContext";
+import { ObservabilityFixtures } from "@/test/observabilityFixtures";
 import { listProjectsResponse } from "@/test/projectList";
 import userEvent from "@testing-library/user-event";
 import {
@@ -40,6 +40,7 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
+  useLocation,
   type RouteComponent,
 } from "@tanstack/react-router";
 
@@ -84,9 +85,13 @@ vi.mock("@/store/projectStore", () => {
   return { useProjectStore };
 });
 
-vi.mock("@/store/authStore", () => ({
-  useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { email: "ada@example.com", user_metadata: {} }, session: { access_token: "t" } }),
-}));
+vi.mock("@/store/authStore", async () => {
+  const { identityOf } = await import("@/lib/auth/identity");
+  const user = { id: "user-1", email: "ada@example.com", user_metadata: {} };
+  // The real store derives identity from user; one object, as there.
+  const state = { user, identity: identityOf(user as never), session: { access_token: "t" } };
+  return { useAuthStore: (selector: (s: unknown) => unknown) => selector(state) };
+});
 
 vi.mock("@/hooks/useTitleBarChrome", () => ({
   useTitleBarChrome: () => ({
@@ -166,6 +171,20 @@ vi.mock("@/hooks/dashboard-queries", () => ({
   }),
 }));
 
+// The projects the shell shows (severalProjects.tsx useSeveralApps): null is one
+// project; a test sets several. The Overview's aggregate page is a probe here,
+// covered on its own (aggregate/__tests__/aggregatePages.test.tsx).
+const several = vi.hoisted(() => ({ value: null as null | { mode: "many" | "all"; apps: { key: string; name: string; app: string }[] } }));
+vi.mock("../severalProjects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../severalProjects")>()),
+  useSeveralApps: () => several.value,
+}));
+vi.mock("../ProjectsOverview", () => ({
+  ProjectsOverviewPage: ({ page, apps, mode }: { page: { kind: string }; apps: { app: string }[]; mode: string }) => (
+    <div data-testid="aggregate-probe" data-page={page.kind} data-apps={apps.map((app) => app.app).join(",")} data-mode={mode} />
+  ),
+}));
+
 // The org pages (slice D) are covered on their own; here they are stubs that
 // say which one rendered, so the routes' choices are what is under test.
 vi.mock("@/components/Forge/Org", async () => {
@@ -180,6 +199,7 @@ import { ShellFrameContext } from "@/components/Layout/shell/shellFrame";
 
 import { ConsoleLayout } from "../ConsoleLayout";
 import { useForgeConsole } from "../consoleContext";
+import { useConsoleNavModel } from "../useConsoleNavModel";
 import {
   ForgeLandingRoute,
   LegacyCommandRoute,
@@ -214,9 +234,17 @@ function probe(name: string): RouteComponent {
   };
 }
 
+/** The page, and the nav's model for it, read as the shell's nav reads it (ShellNavBody NavWithConsole). */
+function NavModelProbe() {
+  const { forgeProject } = useForgeConsole();
+  const { pathname, search } = useLocation();
+  const model = useConsoleNavModel(forgeProject, pathname, search as { env?: unknown; project?: unknown });
+  return <div data-testid="nav-model" data-alerts-firing={model.alertsFiring} />;
+}
+
 function renderAt(
   initialEntry: string,
-  options: { onObsCall?: (rpc: string, request: unknown) => void; metrics?: boolean; inShell?: boolean } = {},
+  options: { onObsCall?: (rpc: string, request: unknown) => void; metrics?: boolean; inShell?: boolean; navModel?: boolean } = {},
 ) {
   const inShell = options.inShell ?? false;
   const root = createRootRoute({ component: () => <Outlet /> });
@@ -228,7 +256,7 @@ function renderAt(
     workload: probe("workload"),
     releases: probe("releases"),
     release: probe("release"),
-    observabilityView: options.metrics ? MetricsExplorerPage : probe("observability-view"),
+    observabilityView: options.metrics ? MetricsExplorerPage : options.navModel ? NavModelProbe : probe("observability-view"),
     obsOverview: probe("obs-overview"),
     dashboards: probe("dashboards"),
     dashboard: probe("dashboard"),
@@ -254,7 +282,7 @@ function renderAt(
     usage: probe("usage"),
     events: probe("events"),
     analytics: probe("analytics"),
-    speedInsights: probe("speed-insights"),
+    siteInsights: probe("site-insights"),
     experiments: probe("experiments"),
     experiment: probe("experiment"),
     orgLayout: OrgLayoutStub,
@@ -272,11 +300,11 @@ function renderAt(
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <ObservabilityApiProvider api={createFixtureApi({ onCall: options.onObsCall })}>
+      <ObservabilityFixtures api={createFixtureApi({ onCall: options.onObsCall })}>
         <ShellFrameContext.Provider value={{ inShell, navDocked: inShell }}>
           <RouterProvider router={router} />
         </ShellFrameContext.Provider>
-      </ObservabilityApiProvider>
+      </ObservabilityFixtures>
     </QueryClientProvider>,
   );
   return router;
@@ -294,6 +322,7 @@ beforeEach(() => {
   roster.calls.length = 0;
   roster.prodHolds = [];
   roster.load = undefined;
+  several.value = null;
   window.localStorage.clear();
   vi.clearAllMocks();
 });
@@ -392,7 +421,8 @@ describe("the project Metrics catalog", () => {
       orgId: "org-1",
       projectId: "barkshop",
       envIds: [],
-      filters: [{ key: "status", op: "eq", value: "ok" }],
+      // Decoded off the wire, as the server reads it: an eq filter carries no value list.
+      filters: [{ key: "status", op: "eq", value: "ok", values: [] }],
     })));
     const request = onObsCall.mock.calls.find(([rpc]) => rpc === "ListMetrics")?.[1];
     expect(request.window.endMs - request.window.startMs).toBe(6 * 60 * 60_000);
@@ -446,6 +476,14 @@ describe("the project Metrics catalog", () => {
 });
 
 describe("redirects from the retired URLs", () => {
+  it("redirects Speed insights in the main-app configuration without losing its search contract", async () => {
+    // renderAt supplies Site insights only, just like the main app.
+    const router = renderAt("/forge/p/alpha/speed-insights?env=e2e&device=mobile&pct=p95&metric=lcp&range=7d");
+    await landsOn(router, "/forge/p/alpha/site-insights", { env: "e2e", device: "mobile", pct: "p95", metric: "lcp", range: "7d" });
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "site-insights");
+    expect(router.state.matches.at(-1)?.search).toEqual(expect.objectContaining({ device: "mobile", pct: "p95", metric: "lcp", range: "7d" }));
+  });
+
   it("sends a control-plane link's env tab to the page it means, scoped to that env", async () => {
     state.currentProject = PROJECTS[0]!; // Alpha is open; the link is about Beta's "barkshop".
     const router = renderAt("/forge/env/e2e?forgeProject=barkshop&tab=releases");
@@ -517,18 +555,13 @@ describe("the environment scope", () => {
     await landsOn(router, "/forge/p/alpha/secrets", { env: "prod" });
   });
 
-  it("remembers what the reader picks, and carries it on every nav link", async () => {
+  it("remembers what the reader picks", async () => {
     const user = userEvent.setup();
     const router = renderAt("/forge/p/alpha/releases?env=prod");
     await screen.findByTestId("page");
     await user.click(screen.getByTestId("env-scope-all"));
     await landsOn(router, "/forge/p/alpha/releases", { env: "all" });
     expect(window.localStorage.getItem("forge.console.env.alpha")).toBe("all");
-
-    // Activity is Configure's last row, as in the shell's nav.
-    await user.click(screen.getByRole("button", { name: "Configure" }));
-    await user.click(screen.getByRole("link", { name: "Activity" }));
-    await landsOn(router, "/forge/p/alpha/activity", { env: "all" });
   });
 
   it("collapses previews into the scope menu", async () => {
@@ -556,6 +589,21 @@ describe("the environment scope", () => {
 
     const redirected = renderAt("/forge/p/alpha/users?env=e2e&user=u-1");
     await landsOn(redirected, "/forge/p/alpha/auth", { env: "e2e", user: "u-1" });
+  });
+
+  it("routes Site insights' views, and lands one that is not a view on Speed", async () => {
+    const router = renderAt("/forge/p/alpha/site-insights/seo?env=e2e&site=alpha-web");
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "site-insights");
+    await landsOn(router, "/forge/p/alpha/site-insights/seo", { env: "e2e", site: "alpha-web" });
+
+    const unknown = renderAt("/forge/p/alpha/site-insights/lighthouse?env=e2e");
+    await landsOn(unknown, "/forge/p/alpha/site-insights", { env: "e2e" });
+  });
+
+  it("sends the old Speed insights URL to Site insights, keeping its search", async () => {
+    const router = renderAt("/forge/p/alpha/speed-insights?env=e2e&device=mobile&pct=p90");
+    await landsOn(router, "/forge/p/alpha/site-insights", { env: "e2e", device: "mobile", pct: "p90" });
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "site-insights");
   });
 
   it("routes Security › Vulnerabilities with its filters in the URL", async () => {
@@ -636,72 +684,53 @@ describe("the environment scope", () => {
   });
 });
 
-describe("the nav", () => {
-  it("clears every graph-only search key when leaving Observability while preserving the environment scope", async () => {
-    const user = userEvent.setup();
-    const router = renderAt("/forge/p/alpha/observability/graph?env=e2e&declared=true&internal=true&rpcId=acme.v1.OrdersService%2FGetOrder&rpcService=acme.v1.OrdersService");
-    await screen.findByTestId("page");
-    expect(router.state.location.search).toMatchObject({ env: "e2e", declared: true, internal: true, rpcId: "acme.v1.OrdersService/GetOrder", rpcService: "acme.v1.OrdersService" });
-    await user.click(screen.getByRole("button", { name: "Configure" }));
-    await user.click(screen.getByRole("link", { name: "Secrets" }));
-    await landsOn(router, "/forge/p/alpha/secrets", { env: "e2e" });
-    expect(router.state.location.search).toEqual({ env: "e2e" });
+// The nav is the shell's (Layout/sidebar/navConfig, its own tests); what the
+// console hands it is the model (useConsoleNavModel), read here as the shell's
+// nav reads it.
+describe("the nav's model", () => {
+  it("counts the alerts firing in scope, for the badge on Alerts", async () => {
+    renderAt("/forge/p/alpha/observability/alerts?env=all", { navModel: true });
+    // prod and e2e fire; another project's env and a pending alert do not count.
+    await waitFor(() => expect(screen.getByTestId("nav-model")).toHaveAttribute("data-alerts-firing", "2"));
   });
 
-  it("opens an environment's page from Configure › Environments", async () => {
-    const user = userEvent.setup();
-    const router = renderAt("/forge/p/alpha/environments?env=prod");
-    await screen.findByTestId("page");
-    await user.click(screen.getByRole("link", { name: "e2e" }));
-    await landsOn(router, "/forge/p/alpha/environments/e2e");
-    expect(screen.getByTestId("page")).toHaveAttribute("data-page", "environment");
-  });
-
-  it("nests the starred dashboards under Dashboards, and names the open one in the breadcrumb", async () => {
+  it("names the open dashboard in the breadcrumb", async () => {
     renderAt("/forge/p/alpha/observability/dashboards/workspace/checkout-latency?env=prod");
     expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "dashboard");
-    const starred = screen.getByRole("link", { name: "Checkout latency" });
-    expect(starred).toHaveAttribute("href", "/forge/p/alpha/observability/dashboards/workspace/checkout-latency?env=prod");
-    expect(starred).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "All dashboards" })).toHaveAttribute("href", "/forge/p/alpha/observability/dashboards?env=prod");
-    expect(screen.queryByRole("link", { name: "Workloads" })).not.toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i })).toHaveTextContent("Checkout latency");
+    await waitFor(() => expect(screen.getByRole("navigation", { name: /breadcrumb/i })).toHaveTextContent("Checkout latency"));
+  });
+});
+
+describe("several projects in the shell: a page's aggregate", () => {
+  const SEVERAL = { mode: "many" as const, apps: [{ key: "project-a", name: "Alpha", app: "alpha" }, { key: "project-b", name: "Beta", app: "barkshop" }] };
+
+  it("renders the Overview's registered aggregate page in place of the route's page", async () => {
+    several.value = SEVERAL;
+    renderAt("/forge/p/alpha?env=prod");
+    const aggregate = await screen.findByTestId("aggregate-probe");
+    expect(aggregate).toHaveAttribute("data-page", "overview");
+    expect(aggregate).toHaveAttribute("data-apps", "alpha,barkshop");
+    expect(aggregate).toHaveAttribute("data-mode", "many");
+    expect(screen.getByTestId("aggregate-host")).toHaveAttribute("data-page", "overview");
+    expect(screen.queryByTestId("page")).toBeNull();
   });
 
-  it("counts the alerts firing in scope on Alerts", async () => {
-    renderAt("/forge/p/alpha/observability/alerts?env=all");
-    await screen.findByTestId("page");
-    // prod and e2e fire; another project's env and a pending alert do not count.
-    expect(screen.getByRole("link", { name: /Alerts/ })).toHaveTextContent("2");
+  it("renders the route's own page with one project", async () => {
+    renderAt("/forge/p/alpha?env=prod");
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "overview");
+    expect(screen.queryByTestId("aggregate-host")).toBeNull();
+    expect(screen.queryByTestId("aggregate-probe")).toBeNull();
   });
 
-  it("is the led console's grouped nav, in the shell's groups, with each view under its group in the breadcrumb", async () => {
-    renderAt("/forge/p/alpha/observability/errors?env=prod");
-    await screen.findByTestId("page");
-    const nav = screen.getByRole("navigation", { name: "alpha" });
-    for (const row of ["Overview", "Dashboards", "Observability", "Analytics", "Deployments", "Tests", "Data", "Storage", "Auth", "Configure"]) expect(within(nav).getAllByText(row).length).toBeGreaterThan(0);
-    // The open page's group is unfolded.
-    expect(within(nav).getByRole("button", { name: /^Observability/ })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: "Errors" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i })).toHaveTextContent("Performance & issues›Errors");
-  });
-
-  it("marks an environment whose deploy is queued", async () => {
-    roster.prodHolds = [{ kind: "billing", promotionId: "p", reason: "", fix: "", actionUrl: "", callerCanResolve: false }];
-    renderAt("/forge/p/alpha/environments");
-    const mark = await screen.findByTestId("forge-nav-queued-prod");
-    expect(mark).toHaveTextContent("waiting on billing");
+  it("leaves a page with no aggregate page to its own way", async () => {
+    several.value = { ...SEVERAL, mode: "all" };
+    renderAt("/forge/p/alpha/storage?env=prod");
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "storage");
+    expect(screen.queryByTestId("aggregate-host")).toBeNull();
   });
 });
 
 describe("leaving the console", () => {
-  it("closes to / via the brand row's button", async () => {
-    const user = userEvent.setup();
-    const router = renderAt("/forge/p/alpha?env=prod");
-    await user.click(await screen.findByTestId("forge-close"));
-    await landsOn(router, "/");
-  });
-
   it("closes to / on Escape", async () => {
     const user = userEvent.setup();
     const router = renderAt("/forge/p/alpha?env=prod");
@@ -712,7 +741,7 @@ describe("leaving the console", () => {
 });
 
 // U6: in the product the console renders inside the one shell, whose left nav
-// draws the app's sections (Layout/sidebar/AppsNavSection). The console then
+// draws the app's sections (Layout/sidebar/navConfig). The console then
 // has NO nav column of its own: a slim bar with the breadcrumb and the one
 // environment selector, over the page.
 describe("inside the one shell", () => {

@@ -41,7 +41,6 @@ type fakeRepo struct {
 	questionErr         error
 	resolvedQuestionIDs []string
 	resolvedResponse    *string
-	emittedQuestions    []db.QuestionUpdate
 }
 
 type workflowCASCall struct {
@@ -68,12 +67,8 @@ func (f *fakeRepo) UpdateChat(_ context.Context, chat *db.Chat) error {
 	return nil
 }
 
-func (f *fakeRepo) GetWorkflow(context.Context, string) (*db.Workflow, error) {
+func (f *fakeRepo) LoadWorkflow(context.Context, string) (*db.Workflow, error) {
 	return f.workflow, f.workflowErr
-}
-
-func (f *fakeRepo) LoadWorkflow(ctx context.Context, id string) (*db.Workflow, error) {
-	return f.GetWorkflow(ctx, id)
 }
 
 func (f *fakeRepo) UpdateWorkflowStatus(_ context.Context, id string, status db.WorkflowStatus) error {
@@ -128,11 +123,6 @@ func (f *fakeRepo) ResolveQuestion(_ context.Context, id string, responseData *s
 			q.ResponseData = responseData
 		}
 	}
-	return nil
-}
-
-func (f *fakeRepo) EmitQuestionUpdate(_ context.Context, _ string, update db.QuestionUpdate) error {
-	f.emittedQuestions = append(f.emittedQuestions, update)
 	return nil
 }
 
@@ -239,7 +229,7 @@ func fixture(t *testing.T) (*fakeRepo, *fakeTemporal, *fakePause, *Service) {
 	repo.workflow = &db.Workflow{ID: "wf-1", Status: db.Paused()}
 	temporal := &fakeTemporal{status: enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, runID: "run-old"}
 	pause := &fakePause{}
-	return repo, temporal, pause, New(Deps{Repo: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	return repo, temporal, pause, New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 }
 
 // =========================================================================
@@ -271,11 +261,6 @@ func TestTerminate_LiveRunHardTerminatesAndDrainsSubtree(t *testing.T) {
 	assert.Equal(t, []string{"q-1", "q-2"}, repo.resolvedQuestionIDs)
 	require.NotNil(t, repo.resolvedResponse)
 	assert.Contains(t, *repo.resolvedResponse, "terminated by operator")
-	require.Len(t, repo.emittedQuestions, 2)
-	for _, update := range repo.emittedQuestions {
-		assert.Equal(t, "resolved", update.Status)
-	}
-	assert.Equal(t, "thread-spawn", repo.emittedQuestions[1].ThreadID)
 }
 
 // A terminated run executes no workflow code, so it cannot release its own
@@ -692,7 +677,7 @@ func TestResumeViaSignal_UndeliverableFallsBackToRestart(t *testing.T) {
 func TestLifecycleCalls_RejectChatWithoutWorkflow(t *testing.T) {
 	repo, temporal, pause, _ := fixture(t)
 	repo.chat = &db.Chat{ID: "chat-1"} // never started a root workflow
-	svc := New(Deps{Repo: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	svc := New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 
 	_, resumeErr := svc.Resume(context.Background(), "chat-1", nil)
 	assert.ErrorIs(t, resumeErr, ErrNoWorkflow)
@@ -703,7 +688,7 @@ func TestLifecycleCalls_RejectChatWithoutWorkflow(t *testing.T) {
 func TestLifecycleCalls_RejectMissingChat(t *testing.T) {
 	repo, temporal, pause, _ := fixture(t)
 	repo.chatErr = core.ErrChatNotFound
-	svc := New(Deps{Repo: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	svc := New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 
 	_, err := svc.Resume(context.Background(), "chat-1", nil)
 	assert.ErrorIs(t, err, core.ErrChatNotFound)

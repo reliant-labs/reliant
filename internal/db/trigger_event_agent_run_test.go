@@ -70,15 +70,15 @@ func TestGetTriggerEventByChat_FindsTheLaunchingEventOfThatKind(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	got, err := repo.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chatID)
+	got, err := store.GetTriggerEventByChat(ctx, repo.ORM(), core.TriggerEventKindAgentStartRun, chatID)
 	require.NoError(t, err)
 	assert.Equal(t, "p", got.Payload["parent_chat_id"])
 
 	// A different kind did not launch this chat.
-	_, err = repo.GetTriggerEventByChat(ctx, core.TriggerEventKindChatStart, chatID)
+	_, err = store.GetTriggerEventByChat(ctx, repo.ORM(), core.TriggerEventKindChatStart, chatID)
 	assert.ErrorIs(t, err, core.ErrTriggerEventNotFound)
 	// Nor did anything launch a chat that does not exist.
-	_, err = repo.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, uuid.NewString())
+	_, err = store.GetTriggerEventByChat(ctx, repo.ORM(), core.TriggerEventKindAgentStartRun, uuid.NewString())
 	assert.ErrorIs(t, err, core.ErrTriggerEventNotFound)
 }
 
@@ -94,7 +94,7 @@ func TestCountLiveLaunchedRuns_CountsOnlyLiveRunsOfThatKindAndUser(t *testing.T)
 		id := uuid.NewString()
 		chatWithRootWorkflow(t, repo, id, id, status)
 		if user != "test-user" {
-			chat, err := repo.GetChat(ctx, id)
+			chat, err := store.GetChat(ctx, repo.ORM(), id)
 			require.NoError(t, err)
 			chat.UserID = user
 			require.NoError(t, repo.UpdateChat(ctx, chat))
@@ -150,12 +150,12 @@ func TestListChats_NilProjectMeansEveryProject(t *testing.T) {
 		}))
 	}
 
-	all, err := repo.ListChats(ctx, ChatFilters{UserID: "list-user", Limit: 50})
+	all, err := store.ListChats(ctx, repo.ORM(), ChatFilters{UserID: "list-user", Limit: 50})
 	require.NoError(t, err)
 	assert.Len(t, all, 2, "no project filter lists every project")
 
 	projectA := "project-a"
-	one, err := repo.ListChats(ctx, ChatFilters{UserID: "list-user", ProjectID: &projectA, Limit: 50})
+	one, err := store.ListChats(ctx, repo.ORM(), ChatFilters{UserID: "list-user", ProjectID: &projectA, Limit: 50})
 	require.NoError(t, err)
 	require.Len(t, one, 1)
 	assert.Equal(t, "project-a", one[0].ProjectID)

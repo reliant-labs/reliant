@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/changetools"
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	reliantconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
@@ -32,12 +33,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
-	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
-	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/hosteduse"
@@ -58,15 +58,19 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/natsutil"
+	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/prrecords"
+	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/stopnudge"
@@ -74,6 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/triggertools"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -221,7 +226,7 @@ func newWorkerConnectionResolver(repo *db.Repo, vaultStore connectionvault.Servi
 		return nil, fmt.Errorf("connections: %w", err)
 	}
 	tokens := connections.NewTokenSource(vaultStore, keys, providers, nil)
-	return connections.NewResolver(connections.ResolverDeps{Owners: repo, Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
+	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
 }
 
 // newWorkerIntegrationCredentials is the credential source integration
@@ -329,7 +334,7 @@ type RunLifecycleDeps struct {
 // NewRunLifecycle is the run service: it records runs and drives their
 // workflows.
 func NewRunLifecycle(d RunLifecycleDeps) (*runs.Service, error) {
-	return runs.New(runs.Deps{Repo: d.DB, Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
+	return runs.New(runs.Deps{Repo: d.DB, Chats: store.NewChatsWithActivityExtStore(d.DB.ORM()), Resolver: questions.NewFromRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
 }
 
 // RunLauncherDeps is what a launch creates and starts.
@@ -348,17 +353,19 @@ type RunLauncherDeps struct {
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(d.DB, d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
-		Store:       d.DB,
-		Workflows:   store.NewWorkflowExtStore(d.DB.ORM()),
-		Worktrees:   store.NewWorktreeExtStore(d.DB.ORM()),
-		ProjectRows: store.NewProjectExtStore(d.DB.ORM()),
-		Projects:    d.Projects,
-		Selections:  store.NewChatSelectionExtStore(d.DB.ORM()),
-		Threads:     threads.New(threads.Deps{Repo: d.DB}),
-		Temporal:    d.Temporal.Client,
-		Runs:        d.Runs,
-		TaskQueue:   v2workflow.SharedTaskQueue,
-		Pinner:      pinner,
+		Store:         d.DB,
+		Chats:         store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		Workflows:     store.NewWorkflowExtStore(d.DB.ORM()),
+		Worktrees:     store.NewWorktreeExtStore(d.DB.ORM()),
+		ProjectRows:   store.NewProjectExtStore(d.DB.ORM()),
+		TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
+		Projects:      d.Projects,
+		Selections:    store.NewChatSelectionExtStore(d.DB.ORM()),
+		Threads:       threads.New(threads.Deps{Repo: d.DB}),
+		Temporal:      d.Temporal.Client,
+		Runs:          d.Runs,
+		TaskQueue:     v2workflow.SharedTaskQueue,
+		Pinner:        pinner,
 	}), nil
 }
 
@@ -384,25 +391,34 @@ type WorkerChatDeps struct {
 //forge:root-only worker
 func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 	svc, err := chat.New(chat.Deps{
-		Logger:        d.Logger,
-		Config:        d.Config,
-		Repo:          d.DB,
-		Workflows:     store.NewWorkflowExtStore(d.DB.ORM()),
-		Worktrees:     store.NewWorktreeExtStore(d.DB.ORM()),
-		ProjectRows:   store.NewProjectExtStore(d.DB.ORM()),
-		Questions:     store.NewQuestionExtStore(d.DB.ORM()),
-		Spawns:        store.NewToolCallExtStore(d.DB.ORM()),
-		Selections:    store.NewChatSelectionExtStore(d.DB.ORM()),
-		Messages:      store.NewMessageExtStore(d.DB.ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(d.DB.ORM()),
-		Senders:       store.NewThreadExtStore(d.DB.ORM()),
-		Backoff:       d.Backoff,
-		Temporal:      d.Temporal.Client,
-		Pause:         d.Pause,
-		Router:        d.Router,
-		LocalModels:   local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
-		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		Logger:           d.Logger,
+		Config:           d.Config,
+		Repo:             d.DB,
+		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
+		Chats:            chataccess.NewFromORM(d.DB.ORM()),
+		ChatRows:         store.NewChatExtStore(d.DB.ORM()),
+		ChatViews:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(d.DB.ORM()),
+		QuestionResolver: questions.NewFromRepo(d.DB),
+		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
+		Worktrees:        store.NewWorktreeExtStore(d.DB.ORM()),
+		ProjectRows:      store.NewProjectExtStore(d.DB.ORM()), TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
+		Questions:         store.NewQuestionExtStore(d.DB.ORM()),
+		Spawns:            store.NewToolCallExtStore(d.DB.ORM()),
+		Selections:        store.NewChatSelectionExtStore(d.DB.ORM()),
+		Messages:          store.NewMessageExtStore(d.DB.ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		MessageReads:      store.NewMessageExtStore(d.DB.ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		Senders:           store.NewThreadExtStore(d.DB.ORM()),
+		Backoff:           d.Backoff,
+		Temporal:          d.Temporal.Client,
+		Pause:             d.Pause,
+		Router:            d.Router,
+		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
+		AgentMessages:     store.NewAgentMessageExtStore(d.DB.ORM()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -430,6 +446,7 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 		Logger:    d.Logger,
 		Config:    d.Config,
 		Repo:      d.DB,
+		RunLists:  store.NewRunListExtStore(d.DB.ORM()),
 		Workflows: store.NewWorkflowExtStore(d.DB.ORM()),
 		ChatRows:  store.NewChatExtStore(d.DB.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(d.DB.ORM()),
@@ -441,10 +458,12 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 	return &WorkerRun{svc}, nil
 }
 
-// AgentRunsDeps is the launcher and the run service the run tools use.
+// AgentRunsDeps is the launcher and the run service the run tools use, and
+// the database start_run checks a machine it names against.
 type AgentRunsDeps struct {
 	Launcher *launch.Launcher
 	Runs     *WorkerRun
+	DB       *db.Repo
 }
 
 // NewAgentRuns is what start_run, control_run and send_to_run execute
@@ -453,7 +472,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(d.DB), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the
@@ -516,7 +535,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Repo:           repo,
 		Chats:          store.NewChatExtStore(repo.ORM()),
 		Firings:        store.NewTriggerEventExtStore(repo.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(repo.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo.ORM()),
@@ -532,7 +551,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Intake: triggers.NewIntake(triggers.NewStores(repo), temporalClient, v2workflow.SharedTaskQueue).
 			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), repo, d.Integrations.GitHubAppSlug)),
+			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)
@@ -549,16 +568,17 @@ type WorkerToolsFactory struct{ *tools.ToolsFactory }
 type WorkerToolsFactoryDeps struct {
 	ConnectionVault connectionvault.Service
 	DB              *db.Repo
-	Backoff         providerbackoff.Service
-	Network         *configv1.NetworkConfig
-	Temporal        *TemporalClient
-	AgentRuns       *agentruns.Runs
-	Triggers        *WorkerTrigger
-	Credentials     *WorkerIntegrationCredentials
-	WriteLedger     writeledger.Service
-	CatalogSearch   *WorkerCatalogSearch
-	Router          *WorkerDaemonRouter
-	Mirror          daemonmirror.Service
+	// Updates writes the plan, task and worktree refetches the tools announce.
+	Updates       chatupdates.Service
+	Backoff       providerbackoff.Service
+	Network       *configv1.NetworkConfig
+	Temporal      *TemporalClient
+	AgentRuns     *agentruns.Runs
+	Triggers      *WorkerTrigger
+	Credentials   *WorkerIntegrationCredentials
+	WriteLedger   writeledger.Service
+	CatalogSearch *WorkerCatalogSearch
+	Router        *WorkerDaemonRouter
 	// WorkflowDrafts is the saved workflows the workflow and scenario tools
 	// read and write.
 	WorkflowDrafts workflowdrafts.Service
@@ -571,7 +591,12 @@ type WorkerToolsFactoryDeps struct {
 	Config *config.Config
 	// ChangeController runs Forge Changes for list_changes / get_change /
 	// manage_change; nil when self-hosted.
+	// forge:optional-dep
 	ChangeController tools.ChangeController
+	// MachineController acts on the user's machines for list_machines /
+	// manage_machine; nil when self-hosted.
+	// forge:optional-dep
+	MachineController tools.MachineController
 }
 
 // ChangeControllerDeps are what NewChangeController reads.
@@ -583,6 +608,7 @@ type ChangeControllerDeps struct {
 // NewChangeController is nil when self-hosted: Changes live in the control
 // plane, and the tools say so.
 //
+//forge:optional-component: Changes live in the control plane; a self-hosted worker has none
 //forge:root-only worker
 func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 	if !ControlPlaneEndpoint(d.ControlPlane).Hosted() {
@@ -600,17 +626,6 @@ func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error) {
 	repo, temporalClient := d.DB, d.Temporal.Client
 	runMachine := toolexec.NewRunMachine(d.Router)
-	// The registry service is a library here, not a mount: the label and
-	// pool tools call its rpcs in-process, as the run's owner. Its
-	// IdleTimeouts is the worker's control plane (nil when self-hosted).
-	registryDeps := daemon_registry.Deps{Logger: d.Logger, Config: d.Config, Repo: repo, Pools: store.NewMachinePoolExtStore(repo.ORM()), Mirror: d.Mirror}
-	if d.Router != nil && d.Router.ControlPlane != nil {
-		registryDeps.IdleTimeouts = d.Router.ControlPlane
-	}
-	registry, err := daemon_registry.New(registryDeps)
-	if err != nil {
-		return nil, err
-	}
 	planner, err := newToolPlanning(d.Logger, d.Config, repo)
 	if err != nil {
 		return nil, err
@@ -619,7 +634,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		Repo:               repo,
 		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
 		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo}),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
 		Scenarios:          store.NewWorkflowScenarioExtStore(repo.ORM()),
 		LaunchedRuns:       store.NewTriggerEventExtStore(repo.ORM()),
 		WorktreeChats:      store.NewChatExtStore(repo.ORM()),
@@ -627,17 +642,18 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		Placement:          daemonplacement.NewRecords(repo.ORM()),
 		Workflows:          store.NewWorkflowExtStore(repo.ORM()),
 		Planning:           planner,
+		Refetch:            d.Updates,
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// The worker is where spawn_send actually executes (inside the
 		// ExecuteTools activity), so this is the wiring that matters most for
 		// agent-to-agent delivery.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(repo)),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
 		// spawn_status reads which sub-agents are parked on a usage limit.
 		ProviderBackoff: d.Backoff,
 		// spawn_stop executes here too, and the stop is NOT best-effort: with
 		// no stopper the tool reports that it cannot stop anything rather than
 		// claiming a cancellation that never left the process.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(repo), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
 		// generate_image executes here, inside the ExecuteTools activity, so
 		// this is the wiring that actually decides whether the tool works.
 		ImageGeneratorResolver: resolveImageGenerator,
@@ -662,7 +678,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		ActivationManager:  d.Triggers.Service,
 		// list_machines / manage_machine act on the user's machines as the
 		// user, through the router's control-plane adapter.
-		MachineController: newMachineController(repo, d.Router, registry),
+		MachineController: d.MachineController,
 		// list_changes / get_change / manage_change run Forge Changes as the
 		// user, through the control plane's ChangesService.
 		ChangeController: d.ChangeController,
@@ -770,9 +786,11 @@ func (a *AccountRecorder) Close(context.Context) error {
 type TemporalWorkerDeps struct {
 	// Checks is the record-only workflowcheck the fire and run activities
 	// report to; the WorkflowCheckSyncer writes GitHub.
-	Checks           *RecordOnlyChecks
-	ConnectionVault  connectionvault.Service
-	DB               *db.Repo
+	Checks          *RecordOnlyChecks
+	ConnectionVault connectionvault.Service
+	DB              *db.Repo
+	// Updates writes refetch signals and publishes them to the hubs.
+	Updates          chatupdates.Service
 	ProviderAccounts provideraccounts.Service
 	OrgAccounts      orgaccounts.Service
 	Temporal         *TemporalClient
@@ -782,12 +800,18 @@ type TemporalWorkerDeps struct {
 	Router           *WorkerDaemonRouter
 	ConfigProvider   *reliantconfig.StoredConfigProvider
 	Launcher         *launch.Launcher
-	Credentials      *WorkerIntegrationCredentials
-	WriteLedger      writeledger.Service
-	Pollers          *webhook.Registry
-	ControlPlane     *configv1.ControlPlaneConfig
-	Network          *configv1.NetworkConfig
-	Recorder         *AccountRecorder
+	// Runs stops the run a trigger firing supersedes under
+	// concurrency.cancel_running, the way a user's stop does.
+	Runs         *runs.Service
+	Credentials  *WorkerIntegrationCredentials
+	WriteLedger  writeledger.Service
+	Pollers      *webhook.Registry
+	ControlPlane *configv1.ControlPlaneConfig
+	Network      *configv1.NetworkConfig
+	// Pipeline is ServerProcessConfig.pipeline: its enabled switch turns the
+	// Reliant server actions (uses: reliant/...) on for this worker.
+	Pipeline *configv1.PipelineConfig
+	Recorder *AccountRecorder
 	// WorkflowTaskSlots and WorkflowTaskPollers are WorkerConfig's
 	// RELIANT_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS and
 	// RELIANT_WORKER_WORKFLOW_TASK_POLLERS (0: workersetup's default).
@@ -804,9 +828,10 @@ type TemporalWorkerDeps struct {
 	// Policies is the org policy resolver every activity carries
 	// (orgpolicy).
 	Policies *orgpolicy.Resolver
-	// Triggers turns a moved project's triggers back on in their new org
-	// (orgmove's ResumeTriggers step).
-	Triggers *WorkerTrigger
+	// OrgMoves is the steps of a project's move to another org; nil, so
+	// the activities are not registered, where NewOrgMoves says.
+	// forge:optional-dep
+	OrgMoves orgmove.Service
 }
 
 // orgAdminNotifier is the control plane as the worker's notifier of an org's
@@ -818,24 +843,12 @@ func orgAdminNotifier(d TemporalWorkerDeps) workersetup.OrgAdminNotifier {
 	return d.Router.ControlPlane
 }
 
-// stepKeyIssuer is the control plane as the issuer of run steps' LLM gateway
-// step keys, nil without one (a nil interface, never a nil client in one):
-// every run node with llm_gateway is then refused. A control plane the worker
-// cannot sign for answers controlplane.ErrStepKeysUnsupported, which refuses
-// the same way.
-func stepKeyIssuer(d TemporalWorkerDeps) handlers.StepKeyIssuer {
-	if d.Router == nil || d.Router.ControlPlane == nil {
-		return nil
-	}
-	return d.Router.ControlPlane
-}
-
 // projectMoveAnnouncer is orgmove's Announcer: one refetch for the project's
 // owner, written in the commit's own transaction (the ctx it is called with).
-type projectMoveAnnouncer struct{ repo *db.Repo }
+type projectMoveAnnouncer struct{ updates chatupdates.Service }
 
 func (a projectMoveAnnouncer) AnnounceProjectMoved(ctx context.Context, ownerUserID, projectID string) error {
-	return a.repo.EmitUserRefetch(ctx, ownerUserID, db.RefetchProjectOrgMoved, db.RefetchOpts{ProjectID: &projectID})
+	return a.updates.EmitUserRefetch(ctx, ownerUserID, core.RefetchProjectOrgMoved, core.RefetchOpts{ProjectID: &projectID})
 }
 
 // orgMembers is the resolver as orgmove's Members, nil for a deployment with
@@ -847,11 +860,27 @@ func orgMembers(r *orgs.Resolver) orgmove.Members {
 	return r
 }
 
-// workerOrgMoves is the steps of a project's move to another org on this
+// OrgMovesDeps are what NewOrgMoves reads.
+type OrgMovesDeps struct {
+	DB           *db.Repo
+	Router       *WorkerDaemonRouter
+	ControlPlane *configv1.ControlPlaneConfig
+	// Triggers turns a moved project's triggers back on in their new org
+	// (orgmove's ResumeTriggers step).
+	Triggers   *WorkerTrigger
+	Membership *orgs.Resolver
+	// Updates announces the move to the owner's clients.
+	Updates chatupdates.Service
+}
+
+// NewOrgMoves is the steps of a project's move to another org on this
 // worker: nil, so the activities are not registered, without a control plane
 // signed as the internal service (it cannot Prepare, Abort or Record) or the
 // trigger service.
-func workerOrgMoves(d TemporalWorkerDeps) (orgmove.Service, error) {
+//
+//forge:optional-component: a worker without a control plane signed as the internal service cannot move a project
+//forge:root-only worker
+func NewOrgMoves(d OrgMovesDeps) (orgmove.Service, error) {
 	if d.Router == nil || d.Router.ControlPlane == nil || d.Triggers == nil || d.Triggers.Service == nil {
 		return nil, nil
 	}
@@ -863,7 +892,7 @@ func workerOrgMoves(d TemporalWorkerDeps) (orgmove.Service, error) {
 		Logger:       slog.Default(),
 		Store:        store.NewProjectOrgMoveExtStore(o),
 		Projects:     store.NewProjectExtStore(o),
-		Announcer:    projectMoveAnnouncer{repo: d.DB},
+		Announcer:    projectMoveAnnouncer{updates: d.Updates},
 		ControlPlane: d.Router.ControlPlane,
 		Triggers:     d.Triggers.Service,
 		Members:      orgMembers(d.Membership),
@@ -937,6 +966,61 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 	return nil, &handlers.HostedDisabledError{Reason: d.reason}
 }
 
+// WorkerServerActions is the worker's Reliant server actions, as
+// NewTemporalWorker hands them to workersetup: on only when the pipeline
+// switch is. Its handlers are bound by NewTemporalWorker
+// (workerServerActionHandlers); the dispatcher refuses every call while the
+// switch is off, bound or not. The dispatcher's resolver is workersetup's,
+// over the worker's database.
+func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
+	enabled := pipeline.GetEnabled()
+	if enabled {
+		slog.Default().Info("Reliant server actions are ON (pipeline.enabled)")
+	}
+	return serveraction.Config{Enabled: enabled}
+}
+
+// workerServerActionHandlers binds the pipeline's server actions this
+// worker implements: the pr.* actions (internal/pipeline/practions), with
+// pr.verdict's approve check and reliant/pipeline.request_grant@1 over the
+// capability grants (internal/pipeline/grants), over
+// the worker's database, GitHub through the integration catalog with the
+// run's credentials (metadata only; writes recorded in the write ledger, as
+// an action node's are), a PR's changed files from a daemon of its gate pool
+// (pipelineFiles), and the Inbox as async questions.
+func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.CredentialSource) (map[string]serveraction.Handler, error) {
+	var runner writeledger.Runner = httpaction.NewRunner(netguard.New())
+	if d.WriteLedger != nil {
+		runner = d.WriteLedger.Wrap(runner)
+	}
+	capabilityGrants, err := pipelineGrants(d.DB)
+	if err != nil {
+		return nil, err
+	}
+	files, err := pipelineFiles(d.DB, d.Router)
+	if err != nil {
+		return nil, err
+	}
+	actions, err := practions.New(practions.Deps{
+		Store:  d.DB,
+		GitHub: &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
+		Files:  files,
+		Inbox: practions.QuestionInbox{
+			Writer: questions.NewFromRepo(d.DB), Reader: store.NewQuestionExtStore(d.DB.ORM()), Refetch: d.DB.UpdateWriter(),
+		},
+		Grants: capabilityGrants,
+		Logger: slog.Default(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	handlers := actions.Handlers()
+	for name, h := range capabilityGrants.Handlers() {
+		handlers[name] = h
+	}
+	return handlers, nil
+}
+
 // NewTemporalWorker is the Temporal worker on the shared task queue
 // (workersetup.Worker: its Drain releases in-flight activities, its Ready is
 // "polling"). A scheduled trigger fire launches through the same launcher
@@ -955,12 +1039,14 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		slog.Default().Warn("stop nudges are DISABLED on this worker: pause and interrupt reach running activities on their next heartbeat",
 			"subject", stopnudge.Subject, "error", err)
 	}
-	moves, err := workerOrgMoves(d)
+	serverActions := WorkerServerActions(d.Pipeline)
+	handlers, err := workerServerActionHandlers(d, creds)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("server actions: %w", err)
 	}
+	serverActions.Handlers = handlers
 	worker, _, err := workersetup.NewWorker(&workersetup.Config{
-		OrgMoves:               moves,
+		OrgMoves:               d.OrgMoves,
 		StopNudges:             nudges,
 		AccountLimits:          d.Recorder.Recorder,
 		OrgAdmins:              orgAdminNotifier(d),
@@ -977,12 +1063,13 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		MCPBinder:              toolexec.NewDaemonMCPContextBinder(d.Router),
 		ConfigProvider:         d.ConfigProvider,
 		TriggerLauncher:        d.Launcher,
+		TriggerRunCanceller:    triggerRunCanceller(d.Runs),
 		Membership:             d.Membership,
 		Policies:               d.Policies,
 		IntegrationCredentials: creds,
 		HostedActions:          hostedActions,
 		SecretResolver:         secretResolver,
-		StepKeys:               stepKeyIssuer(d),
+		ServerActions:          serverActions,
 		WriteLedger:            d.WriteLedger,
 		TriggerPollers:         d.Pollers,
 		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},
@@ -997,6 +1084,15 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 	return worker, nil
 }
 
+// triggerRunCanceller is the run service as the trigger firers' canceller,
+// or nil (no canceller, rather than a nil *runs.Service inside an interface).
+func triggerRunCanceller(r *runs.Service) triggers.RunCanceller {
+	if r == nil {
+		return nil
+	}
+	return r
+}
+
 // WorkflowEventRelayDeps is the outbox and the workflows it dispatches to.
 type WorkflowEventRelayDeps struct {
 	DB       *db.Repo
@@ -1009,7 +1105,8 @@ type WorkflowEventRelayDeps struct {
 //
 //forge:root-only worker
 func NewWorkflowEventRelay(d WorkflowEventRelayDeps) (*workflowevent.Relay, error) {
-	return workflowevent.NewRelay(store.NewRunEventExtStore(d.DB.ORM()), d.Temporal.Client, v2workflow.SharedTaskQueue), nil
+	return workflowevent.NewRelay(store.NewRunEventExtStore(d.DB.ORM()), d.Temporal.Client, v2workflow.SharedTaskQueue).
+		WithRoutes(store.NewTriggerExtStore(d.DB.ORM())), nil
 }
 
 type TriggerDeliveryRelayDeps struct {
@@ -1019,6 +1116,13 @@ type TriggerDeliveryRelayDeps struct {
 	Integrations    *IntegrationSettings
 	Membership      *orgs.Resolver
 	Policies        *orgpolicy.Resolver
+	// Pipeline is the pipeline.enabled switch: on, the PR-record projector
+	// also projects the PR pipeline's enrolled repositories (prrecords
+	// Deps.Pipeline). Off, it is exactly the records projector.
+	Pipeline *configv1.PipelineConfig
+	// ControlPlane is where the projector mints the GitHub App token it
+	// reads a repository's .reliant/pipeline.yaml with; none means no App.
+	ControlPlane *configv1.ControlPlaneConfig
 }
 
 // TriggerDeliveryRelay gives the inbox live membership and policy context.
@@ -1036,21 +1140,61 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
 		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), repo, d.Integrations.GitHubAppSlug))
+		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug))
 	var membership authz.Membership
 	if d.Membership != nil {
 		membership = d.Membership
 	}
-	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(repo, nil))
-	if scope := prrecords.NewScope(d.Integrations.PRRecordRepositories); !scope.Empty() {
-		relay.WithDeliveryConsumer(webhook.PRRecordConsumer(prrecords.NewInstrumented(prrecords.Deps{
-			Store: store.NewPrRecordExtStore(repo.ORM()), Scope: scope})))
+	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo.ORM()), nil))
+	records := prrecords.Deps{Store: store.NewPrRecordExtStore(repo.ORM()), Scope: prrecords.NewScope(d.Integrations.PRRecordRepositories)}
+	if d.Pipeline.GetEnabled() {
+		// A base-branch push only leaves pipeline.yaml pending here: the
+		// worker's PipelineConfigRefresh reads it on a gate pool daemon,
+		// which webhook delivery never waits on.
+		records.Pipeline = repo
+	}
+	if !records.Scope.Empty() || records.Pipeline != nil {
+		relay.WithDeliveryConsumer(webhook.PRRecordConsumer(prrecords.NewInstrumented(records)))
 	}
 	return &TriggerDeliveryRelay{relay: relay, membership: membership, policies: d.Policies}, nil
 }
 
 func (r *TriggerDeliveryRelay) Run(ctx context.Context) error {
 	return r.relay.Run(orgpolicy.WithResolver(authz.WithMembership(ctx, r.membership), r.policies))
+}
+
+// RecordDueScannerDeps is what the record_due due scan needs.
+type RecordDueScannerDeps struct {
+	DB       *db.Repo
+	Temporal *TemporalClient
+	// Pipeline is the pipeline.enabled switch: off, there is no scanner.
+	Pipeline   *configv1.PipelineConfig
+	Membership *orgs.Resolver
+	Policies   *orgpolicy.Resolver
+}
+
+// NewRecordDueScanner is the worker's due scan for record_due triggers
+// (recorddue): every worker runs one while pipeline.enabled is on, and the
+// scans split the due rows (SKIP LOCKED). Off, nil: no scanner runs and no
+// record_due trigger fires.
+//
+//forge:root-only worker
+func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
+	if !d.Pipeline.GetEnabled() {
+		return nil, nil
+	}
+	repo := d.DB
+	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
+		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())})
+	var membership authz.Membership = authz.NoOrgs{}
+	if d.Membership != nil {
+		membership = d.Membership
+	}
+	policies := d.Policies
+	return recorddue.NewInstrumented(recorddue.Deps{Store: repo, Intake: intake, Scope: func(ctx context.Context) context.Context {
+		return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
+	}}), nil
 }
 
 // WorkflowCheckSyncerDeps is the GitHub-writing checks configuration and the
@@ -1149,28 +1293,33 @@ const ledgerRetentionInterval = time.Hour
 const ledgerRetentionPause = db.LedgerRetentionPause(20 * time.Millisecond)
 
 // LedgerRetention compacts chat update logs and prunes finished runs' internal
-// steps past their retention (internal/db/ledger_retention.go), hourly. Every
+// steps and node observations past their retention
+// (internal/db/ledger_retention.go), hourly. Every
 // replica runs it: the work is idempotent and skips what another replica is
 // deleting.
 type LedgerRetention struct {
-	repo        *db.Repo
-	chatUpdates time.Duration
-	steps       time.Duration
-	startDelay  time.Duration
-	deleted     metric.Int64Counter
+	repo         *db.Repo
+	chatUpdates  time.Duration
+	steps        time.Duration
+	observations time.Duration
+	startDelay   time.Duration
+	deleted      metric.Int64Counter
 
 	// after and runPass are time.After and pass; a test replaces them.
 	after   func(time.Duration) <-chan time.Time
 	runPass func(ctx context.Context, now time.Time)
 }
 
-// LedgerRetentionDeps is the repository, the two retention periods (0: off)
+// LedgerRetentionDeps is the repository, the three retention periods (0: off)
 // and how long after start the first pass waits (0: at once).
 type LedgerRetentionDeps struct {
 	DB                     *db.Repo
 	ChatUpdateRetention    time.Duration
 	StepExecutionRetention time.Duration
-	StartDelay             time.Duration
+	// ObservationRetention is node_observations' period (worker config
+	// node_observation_retention).
+	ObservationRetention time.Duration
+	StartDelay           time.Duration
 }
 
 // NewLedgerRetention builds the retention loop.
@@ -1185,7 +1334,7 @@ func NewLedgerRetention(d LedgerRetentionDeps) (*LedgerRetention, error) {
 	otel.Handle(err)
 	l := &LedgerRetention{
 		repo: d.DB, chatUpdates: d.ChatUpdateRetention, steps: d.StepExecutionRetention,
-		startDelay: d.StartDelay, deleted: deleted, after: time.After,
+		observations: d.ObservationRetention, startDelay: d.StartDelay, deleted: deleted, after: time.After,
 	}
 	l.runPass = l.pass
 	return l, nil
@@ -1203,8 +1352,8 @@ func NewLedgerRetention(d LedgerRetentionDeps) (*LedgerRetention, error) {
 // that introduces the watermark has such servers at all: every later release
 // reads it.
 func (l *LedgerRetention) Run(ctx context.Context) error {
-	if l.chatUpdates <= 0 && l.steps <= 0 {
-		logging.InfoContext(ctx, "ledger retention is off: both retention periods are 0")
+	if l.chatUpdates <= 0 && l.steps <= 0 && l.observations <= 0 {
+		logging.InfoContext(ctx, "ledger retention is off: every retention period is 0")
 		return nil
 	}
 	if l.startDelay > 0 {
@@ -1263,6 +1412,23 @@ func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
 			logging.WarnContext(ctx, "ledger retention: pruning step executions failed", append(attrs, "error", err)...)
 		case res.Runs > 0:
 			logging.InfoContext(ctx, "ledger retention: pruned step executions", attrs...)
+		}
+	}
+	if l.observations > 0 {
+		cutoff := now.Add(-l.observations)
+		var res db.StepRetentionResult
+		err := observe.RunRoot(ctx, "worker.ledger_retention.node_observations", func(ctx context.Context) error {
+			var err error
+			res, err = l.repo.PruneNodeObservations(ctx, cutoff, ledgerRetentionPause)
+			return err
+		})
+		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "node_observations")))
+		attrs := []any{"runs", res.Runs, "deleted", res.Deleted, "cutoff", cutoff}
+		switch {
+		case err != nil && ctx.Err() == nil:
+			logging.WarnContext(ctx, "ledger retention: pruning node observations failed", append(attrs, "error", err)...)
+		case res.Runs > 0:
+			logging.InfoContext(ctx, "ledger retention: pruned node observations", attrs...)
 		}
 	}
 }

@@ -66,7 +66,9 @@ func (s *Service) CreateTrigger(
 
 	// Under the owner's org lock, only while the project's org this decision
 	// read still holds.
-	if err := s.deps.Repo.CreateTriggerInOrg(ctx, trigger, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
+	if err := s.writeTrigger(ctx, func(ctx context.Context) error {
+		return s.deps.TriggerWrites.CreateTriggerInOrg(ctx, trigger, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID})
+	}); err != nil {
 		return nil, triggerDBError("create trigger", err)
 	}
 
@@ -85,7 +87,7 @@ func (s *Service) CreateTrigger(
 			err = s.provisionAlerting(ctx, trigger)
 		}
 		if err != nil {
-			if delErr := s.deps.Repo.DeleteTrigger(ctx, trigger.ID); delErr != nil {
+			if delErr := s.deps.Triggers.RemoveTrigger(ctx, trigger.ID); delErr != nil {
 				logging.ErrorContext(ctx, "failed to remove a webhook trigger whose credentials could not be written",
 					"trigger_id", trigger.ID, "error", err, "delete_error", delErr)
 			}
@@ -104,7 +106,7 @@ func (s *Service) CreateTrigger(
 					"trigger_id", trigger.ID, "sync_error", err, "delete_error", schedErr)
 			}
 		}
-		if delErr := s.deps.Repo.DeleteTrigger(ctx, trigger.ID); delErr != nil {
+		if delErr := s.deps.Triggers.RemoveTrigger(ctx, trigger.ID); delErr != nil {
 			logging.ErrorContext(ctx, "failed to remove a trigger whose schedule could not be created",
 				"trigger_id", trigger.ID, "sync_error", err, "delete_error", delErr)
 		}

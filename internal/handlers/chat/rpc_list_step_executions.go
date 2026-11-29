@@ -41,7 +41,7 @@ func (s *Service) ListStepExecutions(
 	}
 	nodePath := strings.TrimSpace(req.Msg.GetNodePath())
 
-	chat, err := s.deps.Repo.GetChatRow(ctx, req.Msg.ChatId)
+	chat, err := s.chatRows().GetChatRow(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
@@ -51,7 +51,7 @@ func (s *Service) ListStepExecutions(
 	}
 
 	// One more than the limit says whether anything was left out.
-	rows, err := s.deps.Repo.ListStepExecutionRecordsForChat(ctx, req.Msg.ChatId, nodePath, stepExecutionRecordLimit+1)
+	rows, err := s.stepExecutions().ListStepExecutionRecordsForChat(ctx, req.Msg.ChatId, nodePath, stepExecutionRecordLimit+1)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list step executions"))
 	}

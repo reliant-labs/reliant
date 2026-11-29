@@ -19,56 +19,43 @@
  *    on every list page (replace, so it costs no history entry), remembered
  *    when the reader picks one.
  *
- * 3. THE CHROME. Inside the one shell (Layout/shell/AppShell.tsx), the
- *    shell's left nav draws this app's sections inline (the same model,
- *    useConsoleNavModel.ts) and the console is a page under a slim bar with
- *    the breadcrumb and scope (ConsoleFrame). The public demo is in the shell
- *    too (demoShellRoutes.tsx: the app's frame with the demo's nav, and a
- *    fixed session that turns it on), so neither the app nor the demo takes
- *    the other branch, ConsoleShell — the nav, the top bar, the rail (its collapsed
- *    state remembered per user); it goes with ConsoleShell (demo DI P3.4).
- *    Either way in the
- *    led console (ledConsole.tsx): pages that lead with one sentence and the
- *    item worth opening first.
+ * 3. THE CHROME. The console is a page inside the one shell
+ *    (Layout/shell/AppShell.tsx): the shell's left nav draws this app's
+ *    sections inline (the same model, useConsoleNavModel.ts), and the page
+ *    sits under a slim bar with the breadcrumb and scope (ConsoleFrame). The
+ *    app, the public demo (demoShellRoutes.tsx: the app's frame with the
+ *    demo's nav, and a fixed session that turns it on) and the dev previews
+ *    (Forge/__preview__/PreviewShellFrame.tsx) all draw it there, in the led
+ *    console (ledConsole.tsx): pages that lead with one sentence and the item
+ *    worth opening first.
  *
  * Escape and the way out belong to the parent `_forge` layout (ForgeLayout),
  * which also hosts the redirects from the retired URLs.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Outlet, useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { DOCS } from "../GettingStarted";
 import { useShellFrame } from "@/components/Layout/shell/shellFrame";
-import { useTitleBarChrome } from "@/hooks/useTitleBarChrome";
-import { getParentRouteNavigateOptions } from "@/lib/routeParent";
-import { isForgeShell } from "@/lib/shell";
-import { ForgeMark } from "@/components/ForgeShell/ForgeBrand";
 
-import { ForgeCloseButton } from "../ForgeHeader";
 import { ObsQuotaBanner } from "../Observability/ObsStates";
 import { PrimeMetricCatalog } from "../Observability/Metrics/PrimeMetricCatalog";
-import { ConsoleProjectSwitcher, ProjectMonogram } from "./ConsoleProjectSwitcher";
-import { OrgSwitcher } from "@/components/Orgs/OrgSwitcher";
 import { useShellLastPick } from "@/components/Layout/sidebar/shellProject";
 
 import { AppSectionEmptyState } from "./AppSectionEmptyState";
 import { ConsoleCheckoutPicker } from "./ConsoleCheckoutPicker";
 import { ConsoleFrame } from "./ConsoleFrame";
-import { ConsoleShell } from "./ConsoleShell";
 import { LedConsoleProvider, type LedConsoleHost } from "./ledConsole";
 import { ForgeConsoleContext, rosterReadFailed, type ForgeConsole } from "./consoleContext";
-import { useConsoleUser } from "./consoleHost";
 import { useConsoleNavModel } from "./useConsoleNavModel";
-import { useObsNavOpen } from "./obsNavOpen";
 import { rememberEnv } from "./envScope";
 import { consolePath, isTestsPage, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { projectsHref } from "@/lib/paths";
-import { changesUIEnabled } from "@/lib/changesFeature";
+import { severalModeOf, useSeveralApps } from "./severalProjects";
+import { SeveralProjectSections } from "./severalProjectSections";
+import { AggregateHost } from "./aggregate/AggregateHost";
 import { AppScopeProvider } from "@/fixtures/scope";
-
-const RAIL_KEY = "forge.console.rail";
 
 /** Where switching to the forge app `app` lands: the same page there. */
 export function switchTarget(app: string, page: ConsolePage): string {
@@ -115,12 +102,8 @@ function ConsoleLayoutInScope() {
   // ── 1–2. The Reliant project, the roster and the environment scope: the
   // same model the shell's nav draws this app's sections from. ──
   const model = useConsoleNavModel(forgeProject, pathname, search);
-  const { orgId, page, env, listed, projectId, candidates, roster, envs: navEnvs, alertsFiring, starred, dashboardTitle, optionalViews, scope, platformWide, productAnalytics } = model;
-  // A new object on every render: kept by its counts, so the memoized ConsoleShell is not drawn again for nothing.
-  const testsCount = model.navCounts?.tests;
-  const navCounts = useMemo(() => ({ tests: testsCount }), [testsCount]);
+  const { orgId, page, env, listed, projectId, candidates, roster, dashboardTitle, scope, platformWide, productAnalytics } = model;
   const pinnedEnv = pinnedEnvOf(page);
-  const forgeShell = isForgeShell();
 
   useEffect(() => {
     if (search.env && search.env === env) rememberEnv(forgeProject, env);
@@ -145,21 +128,6 @@ function ConsoleLayoutInScope() {
   );
 
   // ── 3. The chrome. ──
-  const [collapsed, setCollapsed] = useState(() => readRail());
-  const toggleCollapsed = useCallback(() => {
-    setCollapsed((prev) => {
-      writeRail(!prev);
-      return !prev;
-    });
-  }, []);
-
-  const [obsOpen, setObsOpen] = useObsNavOpen();
-
-  const user = useConsoleUser();
-
-  const { trafficLightPadding, dragRegionStyle } = useTitleBarChrome({ collapsedPadding: "0px" });
-  const onClose = useCallback(() => void navigate(getParentRouteNavigateOptions(pathname)), [navigate, pathname]);
-
   const href = useCallback(
     (target: ConsolePage, extra: Record<string, unknown> = {}) =>
       withSearch(consolePath(forgeProject, target), { env, ...extra }),
@@ -177,32 +145,6 @@ function ConsoleLayoutInScope() {
     [productAnalytics]
   );
 
-  // ConsoleShell is memoized: every element it takes is built once per input,
-  // so a URL change that moves none of them (a tour step, a filter) leaves the
-  // chrome alone, and the context value above leaves the page alone.
-  const orgSwitcher = useMemo(() => <OrgSwitcher />, []);
-  const brand = useMemo(
-    () => (
-      <div className="flex min-w-0 items-center gap-1" style={{ paddingLeft: trafficLightPadding, ...dragRegionStyle }}>
-        {/* The forge shell has no app to close back to: its mark leads
-            home (Projects' apps), and Reliant is a link in its own chrome. */}
-        {forgeShell ? (
-          <a href={projectsHref("apps")} aria-label="Forge by Reliant: all apps" className="rounded-md p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="forge-shell-home">
-            <ForgeMark className="h-6 w-6" />
-          </a>
-        ) : (
-          <ForgeCloseButton onClose={onClose} />
-        )}
-        <ConsoleProjectSwitcher
-          forgeProject={forgeProject}
-          onSelect={(app) => void navigate({ href: switchTarget(app, page) })}
-          onSelectAll={() => void navigate({ href: projectsHref("apps") })}
-        />
-      </div>
-    ),
-    [trafficLightPadding, dragRegionStyle, forgeShell, onClose, forgeProject, navigate, page]
-  );
-  const brandCollapsed = useMemo(() => <ProjectMonogram name={forgeProject} />, [forgeProject]);
   // Nothing deployed yet (the roster answered with no environment): inside
   // the shell every page of the app says what it will show and how to deploy
   // it (U6b; every project has the same nav). The shell's project names the
@@ -210,9 +152,14 @@ function ConsoleLayoutInScope() {
   const shellFocus = useShellLastPick((state) => state.focus);
   const undeployed = inShell && model.settled && roster.envs.length === 0 && !rosterReadFailed(roster);
   const deployProjectId = projectId ?? (shellFocus && !shellFocus.startsWith("app:") ? shellFocus : null);
+  // Several projects in the shell (severalProjects.tsx): a list page shows every one of them, so
+  // the focused app's own state (nothing deployed, two checkouts) never stands in for the page.
+  const several = useSeveralApps();
+  const severalMode = several ? severalModeOf(page) : "one";
+  const across = !!several && severalMode !== "one";
   const body = useMemo(
     () =>
-      candidates ? (
+      candidates && !across ? (
         <ConsoleCheckoutPicker app={forgeProject} candidates={candidates} />
       ) : listed ? (
         <ForgeConsoleContext.Provider value={value}>
@@ -221,7 +168,18 @@ function ConsoleLayoutInScope() {
           </div>
           {/* The Overview is the landing: with nothing deployed it shows the chats and the way to deploy (WorkloadPages OverviewPage). */}
           {/* Tests need no deploy: a CI lane records runs before any release (TestsService RecordTestRun), so they keep their pages. */}
-          {undeployed && page.kind !== "overview" && !isTestsPage(page) ? <AppSectionEmptyState page={page} projectId={deployProjectId} /> : <Outlet />}
+          {undeployed && !across && page.kind !== "overview" && !isTestsPage(page) ? (
+            <AppSectionEmptyState page={page} projectId={deployProjectId} />
+          ) : several && severalMode === "aggregate" ? (
+            // A dedicated aggregate page (aggregate/registry.ts) stands in for the route's page: it is about every project in scope, not the focused one.
+            <AggregateHost page={page} apps={several.apps} mode={several.mode} />
+          ) : several && severalMode === "sections" ? (
+            <SeveralProjectSections apps={several.apps}>
+              <Outlet />
+            </SeveralProjectSections>
+          ) : (
+            <Outlet />
+          )}
         </ForgeConsoleContext.Provider>
       ) : (
         <div aria-busy="true" aria-label="Loading" data-testid="forge-console-loading" className="space-y-4">
@@ -229,78 +187,29 @@ function ConsoleLayoutInScope() {
           <SkeletonLoader variant="table-row" count={4} />
         </div>
       ),
-    [candidates, forgeProject, listed, value, undeployed, page, deployProjectId]
+    [candidates, forgeProject, listed, value, undeployed, page, deployProjectId, across, several, severalMode]
   );
 
   const primeMetrics = page.kind === "obs-view" && page.view === "metrics" && (
     <PrimeMetricCatalog orgId={orgId} forgeProject={forgeProject} env={env} roster={roster} />
   );
 
-  // Inside the one shell the app's sections are rows of its nav: the console
-  // is a page under a slim bar, with no column of its own (ConsoleFrame).
-  if (inShell) {
-    return (
-      <LedConsoleProvider host={ledHost}>
-        <ConsoleFrame
-          project={forgeProject}
-          page={page}
-          env={env}
-          dashboardTitle={dashboardTitle}
-          scope={scope}
-          platformWide={platformWide}
-          onEnvChange={setEnv}
-        >
-          {primeMetrics}
-          {body}
-        </ConsoleFrame>
-      </LedConsoleProvider>
-    );
-  }
-
+  // The app's sections are rows of the shell's nav: the console is a page
+  // under a slim bar, with no column of its own (ConsoleFrame).
   return (
     <LedConsoleProvider host={ledHost}>
-    <ConsoleShell
-      project={forgeProject}
-      orgSwitcher={orgSwitcher}
-      page={page}
-      env={env}
-      envs={navEnvs}
-      alertsFiring={alertsFiring}
-      starred={starred}
-      dashboardTitle={dashboardTitle}
-      optionalViews={optionalViews}
-      experiments={changesUIEnabled()}
-      navCounts={navCounts}
-      obsOpen={obsOpen}
-      onObsOpenChange={setObsOpen}
-      scope={scope}
-      platformWide={platformWide}
-      onEnvChange={setEnv}
-      user={user}
-      collapsed={collapsed}
-      onToggleCollapsed={toggleCollapsed}
-      brand={brand}
-      brandCollapsed={brandCollapsed}
-    >
-      {primeMetrics}
-      {body}
-    </ConsoleShell>
+      <ConsoleFrame
+        project={forgeProject}
+        page={page}
+        env={env}
+        dashboardTitle={dashboardTitle}
+        scope={scope}
+        platformWide={platformWide}
+        onEnvChange={setEnv}
+      >
+        {primeMetrics}
+        {body}
+      </ConsoleFrame>
     </LedConsoleProvider>
   );
-}
-
-function readRail(): boolean {
-  try {
-    return window.localStorage.getItem(RAIL_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeRail(collapsed: boolean): void {
-  try {
-    window.localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0");
-  } catch {
-    // Not persisted; the rail still toggles for this visit.
-  }
 }

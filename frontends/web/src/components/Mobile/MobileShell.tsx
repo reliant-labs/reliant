@@ -78,7 +78,7 @@ import { useMobileDrawerStore } from "../../store/mobileDrawerStore";
 import { navDrawerHeld } from "../Layout/sidebar/navDrawerHold";
 import { onboardingPath } from "@/lib/paths";
 import { isForgeShell } from "@/lib/shell";
-import { homeTarget, routeRequiresOnboarding } from "@/components/OnboardingFlow/onboardingGate";
+import { homeTarget, routeRequiresOnboarding } from "@/components/OnboardingFlow/onboardingGatePolicy";
 
 export function MobileShell() {
   const navigate = useNavigate();
@@ -97,7 +97,7 @@ export function MobileShell() {
   const notOnboardedHome = homeTarget(pathname, "onboard", { forgeBrand: isForgeShell() });
 
   // Same gate the desktop shell applies (see ModernApp), on the same routes:
-  // the chats (onboardingGate.ts). A user without a completed setup has no
+  // the chats (onboardingGatePolicy.ts). A user without a completed setup has no
   // daemon, so the chat screens would render empty; machines, projects,
   // workflows, the Inbox and settings work without one. Wait for
   // `isUserLoading` to settle first, otherwise the one-frame
@@ -175,8 +175,10 @@ export function MobileShell() {
           they'd claim the full viewport past the shell's `overflow-hidden`
           edge. `min-h-0` lets it shrink below the virtualized lists' content
           height. No sibling bar takes space below it anymore — the drawer is
-          a portal overlay, not a layout participant. */}
-      <div className="min-h-0 flex-1">
+          a portal overlay, not a layout participant. `isolate`: no z-index
+          inside a screen (the chat composer's is 1001) reaches above the
+          drawer, which sits under the nav column's popovers (MobileNavDrawer). */}
+      <div className="isolate min-h-0 flex-1">
         <Outlet />
       </div>
       <MobileNavDrawer isOpen={isDrawerOpen} onClose={closeDrawer} />

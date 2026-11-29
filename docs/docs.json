@@ -30,6 +30,7 @@
               "index",
               "getting-started/deploy-your-app",
               "getting-started/why-reliant",
+              "getting-started/what-reliant-replaces",
               "getting-started/quick-start",
               "getting-started/installation",
               "getting-started/concepts",
@@ -107,6 +108,8 @@
                   "integrations/connectors",
                   "integrations/github",
                   "integrations/gmail",
+                  "integrations/google-calendar",
+                  "integrations/google-sheets",
                   "integrations/slack",
                   "integrations/http",
                   "integrations/twilio"
@@ -181,7 +184,8 @@
             "pages": [
               "forge/overview",
               "forge/quick-start",
-              "forge/migrate-an-existing-app"
+              "forge/migrate-an-existing-app",
+              "forge/when-not-to-use-forge"
             ]
           },
           {
@@ -210,6 +214,7 @@
               "forge/deploy/releases-and-promotion",
               "forge/deploy/release-gates",
               "forge/deploy/self-hosted-delivery",
+              "forge/deploy/autoscaling",
               "forge/deploy/escape-hatches",
               "forge/llm-provider"
             ]
@@ -235,6 +240,12 @@
             ]
           },
           {
+            "group": "ML (early access)",
+            "pages": [
+              "forge/ml/overview"
+            ]
+          },
+          {
             "group": "Forge CLI",
             "pages": [
               "cli/forge"
@@ -249,6 +260,7 @@
             "group": "Host your app",
             "pages": [
               "hosting/overview",
+              "hosting/limits",
               "forge/deploy-without-an-account",
               "hosting/managed-postgres",
               "hosting/preview-environments",
@@ -274,8 +286,11 @@
               "hosting/observability/where-it-goes",
               "hosting/observability/forge-obs",
               "hosting/observability/dashboards-and-alerts",
-              "forge/observability/speed-insights",
+              "hosting/observability/status-page",
+              "hosting/observability/runtime-context",
+              "forge/observability/site-insights",
               "forge/observability/product-analytics",
+              "forge/observability/changes",
               "hosting/observability/session-timelines",
               "hosting/observability/profiling",
               "hosting/observability/agents"
@@ -416,6 +431,13 @@
                   "guides/forge/build-app-from-one-prompt",
                   "guides/forge/deploy-static-site-cdn",
                   "guides/forge/bring-existing-app-any-language",
+                  "guides/forge/deploy-express",
+                  "guides/forge/deploy-fastapi",
+                  "guides/forge/deploy-django",
+                  "guides/forge/deploy-rails",
+                  "guides/forge/deploy-spring",
+                  "guides/forge/deploy-nextjs-static",
+                  "guides/forge/deploy-vite",
                   "guides/forge/adopt-existing-vite-nextjs",
                   "guides/forge/port-codebase-to-forge",
                   "guides/forge/add-expo-mobile-app"
@@ -583,6 +605,14 @@
     }
   },
   "redirects": [
+    {
+      "source": "/forge/observability/speed-insights",
+      "destination": "/forge/observability/site-insights"
+    },
+    {
+      "source": "/features/remote-daemons",
+      "destination": "/machines/overview"
+    },
     {
       "source": "/features/deploy-and-host",
       "destination": "/forge/overview"

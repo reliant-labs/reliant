@@ -13,8 +13,9 @@
  * the demo bundle carries no other contract. The app-wide generated mock
  * registry also includes Reliant services, so it is not this bundle's input.
  *
- * Writes are never answered by these: the transport refuses them first
- * (src/fixtures/readOnly.ts isDemoRead).
+ * Writes are never answered by these: the transport's `readOnly: true`
+ * refuses every rpc whose proto does not declare NO_SIDE_EFFECTS first
+ * (bar the pack's named `answers`, ../index.ts DEMO_PACK_ANSWERS).
  */
 
 import type { DescMessage, DescService } from "@bufbuild/protobuf";
@@ -34,6 +35,8 @@ import { ObservabilityService } from "@/gen/controlplane/services/observability/
 import { ObservabilityBillingService } from "@/gen/controlplane/services/observability_billing/v1/observability_billing_pb";
 import { RumService } from "@/gen/controlplane/services/rum/v1/rum_pb";
 import { SecretStoreService } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
+import { SiteAuditService } from "@/gen/controlplane/services/siteaudit/v1/siteaudit_pb";
+import { StaticSiteService } from "@/gen/controlplane/services/static_site/v1/static_site_pb";
 
 import { serviceDefaults, type AnyServiceDefaults, type MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
@@ -53,6 +56,8 @@ export const DEMO_DEFAULT_SERVICES: readonly DescService[] = [
   ObservabilityBillingService,
   RumService,
   SecretStoreService,
+  SiteAuditService,
+  StaticSiteService,
 ];
 
 export const demoServiceDefaults: readonly AnyServiceDefaults[] = DEMO_DEFAULT_SERVICES.map((service) => serviceDefaults(service));

@@ -67,6 +67,27 @@ vars:
   # overridden from the command line (`task test GOTESTRACE=`). Clearing it
   # drops the race detector for one run; leave it set otherwise.
   GOTESTRACE: '-race'
+  # GO_TEST_VET is every Go test lane's vet switch, empty by default: go test
+  # runs its built-in vet subset (atomic, bool, buildtags, directive,
+  # errorsas, ifaceassert, nilfunc, printf, stringintconv, tests) over each
+  # package it tests, and over every dependency for printf facts, under
+  # action IDs no `go vet` run shares. A gate that runs `go vet` over the same
+  # packages (test files included) sets it to -vet=off for its test step: the
+  # merge gate's default tier (scripts/merge-gate.sh, whose vet phase covers
+  # every package its test phase tests) and the release gate's test-go
+  # (scripts/release-gate.sh, beside its `vet.sh ./...` step). The flag is
+  # not in Go's test-result cache key, so a lane with vet off replays the
+  # results of one with it on. Leave it empty in your inner loop: no other
+  # step vets what `task test:short` tests. `GO_TEST_VET=-vet=off task test`
+  # or `task test GO_TEST_VET=-vet=off` turns it off for one run, and an
+  # exported GO_TEST_VET (empty included) wins over a gate's default.
+  #
+  # Not -ldflags=-w: `go test` already links every test binary it runs with
+  # `-s -w` (cmd/go's OmitDebug for a test main), so the flag would only move
+  # every link's action ID. Only `go test -c`, `-o` and the profile flags
+  # keep DWARF; build:packages' -c link passes -w itself.
+  GO_TEST_VET:
+    sh: 'printf %s "${GO_TEST_VET-}"'
   # SLOT runs the heavy lanes (`test`, `test:integration`, `coverage`, a full
   # `test:affected` lane, the docs check) inside one of this machine's
   # host-wide heavy slots: `forge machine slot run` waits while N other heavy jobs
@@ -249,13 +270,20 @@ tasks:
         ./cmd/reliant/
 
   build:packages:
-    # Every package compiled, nothing linked, no test variants: the build
-    # cache CI saves on main for every job to restore (-trimpath, so it is a
-    # hit in any checkout). The e2e stories' imports are compiled too.
-    desc: Compile every package (and what the e2e stories import) into the Go build cache
+    # Every package compiled, nothing linked: the build cache CI saves on main
+    # for every job to restore (-trimpath, so it is a hit in any checkout).
+    # The e2e stories' imports are compiled too, and every test package
+    # (scripts/test-build.sh, the merge gate's testbuild phase), so the merge
+    # queue recompiles only the test packages its change reaches.
+    # The e2e binary is linked with -ldflags=-w: `go test -c` keeps DWARF
+    # (only a test binary go test runs itself is linked -s -w), and nothing
+    # reads /dev/null's. Not when your GOFLAGS has -ldflags, which a
+    # command-line -ldflags would replace rather than join.
+    desc: Compile every package and every test package (and what the e2e stories import) into the Go build cache
     cmds:
       - go build ./...
-      - go test -tags e2e -c -o /dev/null ./e2e/stories
+      - 'case " $GOFLAGS " in *" -ldflags"*|*" --ldflags"*) w= ;; *) w=-ldflags=-w ;; esac; go test -tags e2e -c -o /dev/null $w ./e2e/stories'
+      - scripts/test-build.sh
 
   build:dev-cli:
     desc: Build dist/reliant-dev, the internal forensics CLI (reads the DB directly)
@@ -301,7 +329,7 @@ tasks:
     # dev-docs/testing-affected.md.
     desc: "Run ONLY the tests and codegen checks your diff can reach, and say why (LANES=go,web,electron,forge-generate,docs-generate)"
     cmds:
-      - TEST_AFFECTED_SLOT='{{.SLOT}}' go run ./tools/test-affected run {{if .LANES}}-lanes {{.LANES}} {{end}}{{.CLI_ARGS}}
+      - TEST_AFFECTED_SLOT='{{.SLOT}}' GO_TEST_VET='{{.GO_TEST_VET}}' go run ./tools/test-affected run {{if .LANES}}-lanes {{.LANES}} {{end}}{{.CLI_ARGS}}
 
   test:affected:plan:
     desc: Print what test:affected would run and why, without running it
@@ -339,7 +367,7 @@ tasks:
     # Go only — web and electron run in `task test` / `task test:web`.
     desc: "Inner-loop Go tests: -short, cached, no race. Scope it: task test:short -- ./internal/foo/..."
     cmds:
-      - go test -short -timeout 5m {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+      - go test {{.GO_TEST_VET}} -short -timeout 5m {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
 
   test:sdk:
     # The Go SDK (sdk/go) is its own module: the root `./...` stops at its
@@ -349,7 +377,7 @@ tasks:
     desc: "Go SDK module tests (sdk/go): -short, no workspace. Scope it: task test:sdk -- ./reliant/follow/..."
     dir: sdk/go
     cmds:
-      - env GOWORK=off go test -short -timeout 5m {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+      - env GOWORK=off go test {{.GO_TEST_VET}} -short -timeout 5m {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
 
   test:sdk:full:
     # The SDK module without -short, as `task test` (the release gate) runs it:
@@ -358,7 +386,7 @@ tasks:
     desc: "Go SDK module tests (sdk/go), the full tier: no -short, no workspace"
     dir: sdk/go
     cmds:
-      - env GOWORK=off go test {{.GOTESTRACE}} -count=1 -timeout 10m {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+      - env GOWORK=off go test {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 10m {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
 
   test:
     # Everything after `--` REPLACES the default `./...`, so it takes both
@@ -381,9 +409,9 @@ tasks:
     # coverage under .forge/tests/runs/), the web tests as lane `frontend`
     # (scripts/test-capture.sh); `forge test report` summarises them. The
     # verdict is the tests' own; FORGE_TESTS=off records nothing.
-    desc: Run Go unit tests (-race -count=1) and the web and electron tests (excludes integration + e2e)
+    desc: Run Go unit tests (-race, cached) and the web and electron tests (excludes integration + e2e)
     cmds:
-      - '{{.SLOT}} ./scripts/test-capture.sh go unit {{.GOTESTRACE}} -count=1 -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
+      - '{{.SLOT}} ./scripts/test-capture.sh go unit {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
       - task: test:sdk:full
         if: '[ -z "{{.CLI_ARGS}}" ]'
       - task: test:web
@@ -401,7 +429,7 @@ tasks:
         pkgs="{{.CLI_ARGS}}"
         [ -n "$pkgs" ] || pkgs=$(./scripts/integration-packages.sh | tr '\n' ' ')
         if [ -z "$pkgs" ]; then echo "test:integration: no integration-tagged test files; nothing to run"; exit 0; fi
-        {{.SLOT}} ./scripts/test-capture.sh go integration {{.GOTESTRACE}} -tags=integration -count=1 -timeout=10m $pkgs
+        {{.SLOT}} ./scripts/test-capture.sh go integration {{.GO_TEST_VET}} {{.GOTESTRACE}} -tags=integration -timeout=10m $pkgs
 
   test:e2e:
     # e2e/stories: real Postgres (pgtest's, as every DB-backed test) + an
@@ -410,7 +438,7 @@ tasks:
     # (scripts/test-capture.sh), its -v output printed as before.
     desc: Run the hermetic story e2e tests (-tags e2e, ./e2e/stories/)
     cmds:
-      - ./scripts/test-capture.sh go e2e -tags e2e -count=1 -timeout=10m -v {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./e2e/stories/{{end}}
+      - ./scripts/test-capture.sh go e2e {{.GO_TEST_VET}} -tags e2e -count=1 -timeout=10m -v {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./e2e/stories/{{end}}
 
   test:all:
     desc: Run the unit (Go + web + electron) and integration suites (e2e has its own task)
@@ -418,16 +446,46 @@ tasks:
       - task: test
       - task: test:integration
 
+  test:report:
+    # Test runs are recorded. `task test` and `task test:integration` run
+    # their commands through `forge test capture`, which changes nothing
+    # about how the tests run or what they exit with, and records each lane
+    # under .forge/tests/runs/<id>/ (gitignored): the results, the coverage,
+    # the command and its exit status. FORGE_TESTS=off records nothing.
+    #
+    # This summarises them: results, coverage merged across lanes, diff
+    # coverage against your base. `task test:report -- --upload` also sends
+    # the clean-tree runs to the project's control plane (no source: results,
+    # coverage counts and changed line ranges), with your `forge login` or a
+    # FORGE_CONTROL_PLANE_TOKEN holding tests:write. CI uploads by default;
+    # without a credential that is one line on stderr, never a failure.
+    desc: "Summarise the recorded test runs (results, merged coverage); -- --upload sends them to the control plane"
+    cmds:
+      - '{{.FORGE}} test report {{.CLI_ARGS}}'
+
   coverage:
     desc: Run Go unit tests with coverage and emit coverage.html
     cmds:
-      - '{{.SLOT}} go test -race -coverprofile=coverage.out -covermode=atomic ./...'
+      - '{{.SLOT}} go test {{.GO_TEST_VET}} -race -coverprofile=coverage.out -covermode=atomic ./...'
       - go tool cover -html=coverage.out -o coverage.html
+
+  coverage:raise-floor:
+    # The release gate's coverage step holds total Go coverage to the floor in
+    # coverage-floor.txt (scripts/release-gate.sh, scripts/coverage-floor.sh).
+    # This moves the floor up to the newest release-gate record's measured
+    # number on origin/main, minus 0.5 points of headroom, and never down:
+    # lowering takes `-- --lower --reason "<why>"`. `-- --to <percent>` sets
+    # the measured number by hand. Commit the file it changes.
+    desc: "Raise coverage-floor.txt to the newest release-gate record's Go coverage minus 0.5 (never lowers it without -- --lower --reason)"
+    cmds:
+      - |
+        pct=$(./scripts/release-gate.sh coverage) || { echo "coverage:raise-floor: no release-gate record measured coverage yet; pass -- --to <percent>"; pct=""; }
+        ./scripts/coverage-floor.sh raise ${pct:+--to "$pct"} {{.CLI_ARGS}}
 
   bench:
     desc: Run Go benchmarks (go test -bench=. across the module)
     cmds:
-      - go test -bench=. -benchmem -run=^$ ./...
+      - go test {{.GO_TEST_VET}} -bench=. -benchmem -run=^$ ./...
 
   replay-fixtures:
     # See internal/workflow/runtime/replaytest/fixtures/README.md: regenerating
@@ -487,6 +545,44 @@ tasks:
     cmds:
       - pnpm --silent test
 
+  frontends:
+    # forge's scaffold task, with forge's body: runs SCRIPT in every frontend
+    # `forge project frontends` lists (the inventory `forge ci gate` uses),
+    # stopping at the first failure. SCRIPT names the frontend's package
+    # manager as $PM:
+    #
+    #   task frontends SCRIPT='$PM outdated'
+    #
+    # Two differences from forge's. It is not internal: reliant's own lanes
+    # (deps:web, build:web, test:web, lint:web, fmt:web) do not go through it,
+    # because their bodies differ from forge's on purpose (a frozen lockfile,
+    # the test-capture record, eslint --fix), so it is only useful called
+    # directly, and SCRIPT is required. And `sort -u`: the deprecated demo env
+    # declares a second frontend (forge-demo) at frontends/web, which forge
+    # lists once per name, so without it SCRIPT would run there twice.
+    # Electron is not a forge frontend and is not listed.
+    desc: "Run SCRIPT in every frontend forge lists, $PM naming its package manager (task frontends SCRIPT='$PM outdated')"
+    requires:
+      vars: [SCRIPT]
+    silent: true
+    vars:
+      FRONTENDS:
+        sh: '{{.FORGE}} project frontends --with-package-manager | sort -u'
+    env:
+      FRONTENDS: '{{.FRONTENDS}}'
+    cmds:
+      - cmd: |
+          ran=0
+          for frontend in $FRONTENDS; do
+            PM="${frontend%%:*}"
+            dir="${frontend#*:}"
+            export PM
+            echo "==> {{.SCRIPT}} ($dir, $PM)"
+            (cd "$dir" && {{.SCRIPT}}) || exit 1
+            ran=$((ran + 1))
+          done
+          [ "$ran" -gt 0 ] || echo "This project has no frontends — nothing to run."
+
   # ── The gate ──────────────────────────────────────────────────────────
 
   ci:
@@ -524,6 +620,21 @@ tasks:
     cmds:
       - ./scripts/merge-gate.sh {{.CLI_ARGS}}
 
+  tools:
+    # The pinned release tools the merge gate runs, linked into the gitignored
+    # .tools/bin: golangci-lint at the pinned forge's release, sha256-checked
+    # against scripts/tool-versions.env, from the shared tool cache when it
+    # holds it. scripts/merge-gate.sh and scripts/golangci-changed.sh run it
+    # themselves; this is for running golangci-lint by hand.
+    desc: "Install the merge gate's pinned golangci-lint into .tools/bin (sha256-checked, shared cache)"
+    cmds:
+      - ./scripts/install-tools.sh {{.CLI_ARGS}}
+
+  tools:test:
+    desc: Self-test of scripts/install-tools.sh (a cached entry links with no download, a checksum mismatch installs nothing, an unwritable shared cache falls back to the checkout's) against a fake fetch
+    cmds:
+      - ./scripts/test-install-tools.sh
+
   ci:golangci:
     # golangci-lint on the Go packages the diff from --base changed, findings on
     # changed files only, root .golangci.yml. The merge queue runs it as its own
@@ -548,6 +659,20 @@ tasks:
     desc: "Is HEAD (or `-- <rev>`) release-ready? exit 0 green | 1 red | 3 no record"
     cmds:
       - ./scripts/release-gate.sh check {{.CLI_ARGS}}
+
+  gate:
+    # The Reliant merge queue's gate (.reliant/pipeline.yaml's test stage):
+    # today's main push suite as one command, on HEAD. The release gate's four
+    # parts (each in a private checkout), Playwright and the electron package
+    # smoke, migration order and the repo checks, concurrently, in one table.
+    # scripts/gate.sh says what each lane runs and what it leaves out. Never
+    # recorded or published. Exit 0 pass | 1 fail | 2 unproven (a lane could
+    # not run, or failed only on the host); task itself turns any failure into
+    # 201, so `task --exit-code gate` keeps them. 40-70 minutes: run it in the
+    # background. GATE_LANES=go,web narrows it; GATE_BASE names the base.
+    desc: "The merge queue's gate: the main push suite on HEAD (release gate parts, Playwright, electron package, repo checks); exit 0 pass | 1 fail | 2 unproven"
+    cmds:
+      - ./scripts/gate.sh
 
   # ── What CI adds to the two gates ─────────────────────────────────────
   # .github/workflows/ci.yml is a thin wrapper: a pull request runs
@@ -741,16 +866,20 @@ tasks:
       - task: generate:controlplane
 
   licenses:
-    desc: "Every Go and npm dependency is on the license allowlist (.license-allowlist, .license-allowlist-npm)"
+    desc: "Every Go and npm dependency's license is allowed (forge.yaml ci.license, .license-allowlist-npm)"
     cmds:
       - task: licenses:go
       - task: licenses:npm
 
   licenses:go:
-    desc: Every Go dependency's license is allowlisted (scripts/check-licenses.sh)
+    # forge's license-check row under forge.yaml ci.license (an allowlist
+    # plus reasoned per-module exceptions); replaced scripts/check-licenses.sh.
+    desc: Every Go dependency's license is allowed (forge ci gate license-check, forge.yaml ci.license)
+    env:
+      CI_ONLY: license-check
     cmds:
       - go mod download
-      - ./scripts/check-licenses.sh {{.CLI_ARGS}}
+      - '{{.FORGE}} ci gate checks'
 
   licenses:npm:
     desc: Every npm dependency of frontends/web is allowlisted (scripts/check-npm-licenses.sh)
@@ -990,20 +1119,56 @@ tasks:
     cmds:
       - go run ./cmd/reliant db migrate up
 
-  # forge's scaffold names for the dev loop. `forge env up dev` is the whole
-  # product stack on this machine (deploy/kcl/dev): air for the three server
-  # roles, the web app, host Postgres, NATS and Temporal; no docker compose,
-  # so forge's dev-up/dev-up-prod/dev-psql have no counterpart here (the
-  # stack's DSN: `forge env config dev`; queries: .reliant/tools/db-query.sh).
+  # forge's scaffold names for the dev loop. forge's bodies drive a docker
+  # compose file; reliant has none. `forge env up dev` is the whole product
+  # stack on this machine (deploy/kcl/dev): air for the three server roles,
+  # the web app, host Postgres, NATS and Temporal, on this checkout's own
+  # port block. So dev/dev-up/dev-down/dev-psql map onto it, and dev-up-prod,
+  # which has no counterpart, says what to run instead.
   dev:
     desc: Run this checkout's dev stack with hot reload (forge env up dev)
     cmds:
       - '{{.FORGE}} env up dev {{.CLI_ARGS}}'
 
+  dev-up:
+    # forge's dev-up starts the stack and returns; `dev` above holds the
+    # foreground. --background is forge's own detach: the stack keeps
+    # running, and `task dev-down` (forge env down dev) stops it.
+    desc: Start this checkout's dev stack and return (forge env up dev --background; stop it with task dev-down)
+    cmds:
+      - '{{.FORGE}} env up dev --background {{.CLI_ARGS}}'
+
+  dev-up-prod:
+    # forge's dev-up-prod runs the production app image under docker compose.
+    # reliant declares no local production-mode stack, so this fails and
+    # names what exists, rather than reporting success for a run it did not do.
+    desc: "Not available in reliant: no local production-mode stack (prints what to run instead)"
+    cmds:
+      - cmd: |
+          echo "task dev-up-prod: reliant has no local production-mode stack (no docker compose app service)." >&2
+          echo "  The production server image:  forge env build release --target reliant-image --docker" >&2
+          echo "  The dev stack:                task dev (or task dev-up)" >&2
+          echo "  The whole platform:           forge env up dev in ../control-plane (reliant.md)" >&2
+          exit 1
+        silent: true
+
   dev-down:
     desc: Stop this checkout's dev stack only (forge env down dev)
     cmds:
       - '{{.FORGE}} env down dev {{.CLI_ARGS}}'
+
+  dev-psql:
+    # The database this checkout's stack uses, as `forge env config dev`
+    # reports it: the launched port when the stack is up (each worktree's
+    # stack has its own port block, so never assume one). Read-only use is on
+    # you; control-plane's stack database (localhost:5434) is not this one.
+    desc: Open psql on this checkout's dev stack database (the DATABASE_URL forge env config dev names)
+    cmds:
+      - cmd: |
+          command -v psql >/dev/null 2>&1 || { echo "psql not installed — install postgresql-client" >&2; exit 1; }
+          dsn="$({{.FORGE}} env config dev --json | jq -r '[.workloads[].env.DATABASE_URL // empty][0] // empty')"
+          [ -n "$dsn" ] || { echo "forge env config dev names no DATABASE_URL" >&2; exit 1; }
+          exec psql "$dsn" {{.CLI_ARGS}}
 
   db-seed:
     # forge's seeder: deterministic, FK-coherent rows derived from the applied
@@ -1013,6 +1178,51 @@ tasks:
     desc: Seed the dev database (forge db seed apply; dev only)
     cmds:
       - '{{.FORGE}} db seed apply {{.CLI_ARGS}}'
+
+  db-snapshot-restore:
+    # forge's body: restore a pg_dump custom-format dump (optionally gzipped)
+    # into a database of its own, reliant_snapshot by default, so it never
+    # clobbers the dev data. One adaptation: the server defaults to this
+    # checkout's dev stack Postgres (the DATABASE_URL `forge env config dev`
+    # names, its own port block) instead of 127.0.0.1:5432; PGHOST, PGPORT,
+    # PGUSER and PGPASSWORD still win. reliant produces no snapshots: dev data
+    # comes from `task db-seed`. A dump of a real database holds user data;
+    # restore only a sanitized one.
+    desc: Restore a pg_dump snapshot into reliant_snapshot on the dev stack's Postgres (DUMP=path/to/file.dump[.gz])
+    cmds:
+      - cmd: |
+          # Template vars, not "${DUMP:-...}" as forge's body has it: a
+          # `task ... DUMP=x` var never reaches the shell's environment.
+          # Fail before reporting completion if either decompression or restore fails.
+          set -e -o pipefail
+          DUMP='{{.DUMP | default "snapshot.dump.gz"}}'
+          DB='{{.SNAPSHOT_DB | default "reliant_snapshot"}}'
+          if [ ! -f "$DUMP" ]; then
+            echo "ERROR: Dump file '$DUMP' not found." >&2
+            echo "Usage: task db-snapshot-restore DUMP=/path/to/snapshot.dump[.gz]" >&2
+            exit 1
+          fi
+          for cmd in pg_restore createdb dropdb; do
+            command -v "$cmd" >/dev/null 2>&1 || { echo "$cmd not installed — install postgresql-client" >&2; exit 1; }
+          done
+          # postgres://user:pass@host:port/db?... from the dev stack's config.
+          dsn="$({{.FORGE}} env config dev --json | jq -r '[.workloads[].env.DATABASE_URL // empty][0] // empty')"
+          [ -n "$dsn" ] || { echo "forge env config dev names no DATABASE_URL" >&2; exit 1; }
+          rest="${dsn#*://}"; creds="${rest%%@*}"; hostport="${rest#*@}"; hostport="${hostport%%/*}"
+          export PGHOST="${PGHOST:-${hostport%%:*}}" PGPORT="${PGPORT:-${hostport##*:}}"
+          export PGUSER="${PGUSER:-${creds%%:*}}" PGPASSWORD="${PGPASSWORD:-${creds#*:}}"
+          echo "==> Restoring $DUMP into $DB (host=$PGHOST port=$PGPORT user=$PGUSER)..."
+          dropdb --if-exists "$DB" 2>/dev/null || true
+          createdb "$DB" || exit 1
+          if [[ "$DUMP" == *.gz ]]; then
+            gunzip -c "$DUMP" | pg_restore -d "$DB" \
+              --no-owner --no-privileges --clean --if-exists
+          else
+            pg_restore -d "$DB" \
+              --no-owner --no-privileges --clean --if-exists "$DUMP"
+          fi
+          echo "==> Restore complete. Connect with: psql -h $PGHOST -p $PGPORT -U $PGUSER -d $DB"
+        silent: true
 
   # ── Pins, releases, docs site ─────────────────────────────────────────
 

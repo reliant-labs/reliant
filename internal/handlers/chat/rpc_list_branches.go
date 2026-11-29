@@ -27,7 +27,7 @@ func (s *Service) ListBranches(
 	}
 
 	// Verify user owns the parent chat
-	chat, err := s.deps.Repo.GetChatRow(ctx, req.Msg.ChatId)
+	chat, err := s.chatRows().GetChatRow(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
@@ -36,7 +36,7 @@ func (s *Service) ListBranches(
 	}
 
 	// List all chats for the user
-	allChats, err := s.deps.Repo.ListChats(ctx, db.ChatFilters{
+	allChats, err := s.chatLists().ListChats(ctx, db.ChatFilters{
 		UserID: userID,
 		Limit:  1000,
 	})

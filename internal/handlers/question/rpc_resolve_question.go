@@ -47,7 +47,7 @@ func (s *Service) ResolveQuestion(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get question"))
 	}
-	if !authz.CanWriteChat(ctx, userID, chat) {
+	if !authz.CanOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("question")
 	}
 
@@ -67,19 +67,8 @@ func (s *Service) ResolveQuestion(
 		responseData = req.Msg.ResponseData
 	}
 
-	if err := s.deps.Repo.ResolveQuestion(ctx, question.ID, responseData); err != nil {
+	if err := s.deps.Resolver.ResolveQuestion(ctx, question.ID, responseData); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
-	}
-
-	// Emit question update (resolved)
-	if err := s.deps.Repo.EmitQuestionUpdate(ctx, question.ChatID, db.QuestionUpdate{
-		QuestionID: question.ID,
-		ChatID:     question.ChatID,
-		WorkflowID: question.WorkflowID,
-		StepID:     question.StepID,
-		Status:     "resolved",
-	}); err != nil {
-		logging.WarnContext(ctx, "[Question] Failed to emit question update", "error", err)
 	}
 
 	// For "reply" action with response_data and ask_user metadata: save user message to thread
@@ -139,7 +128,7 @@ func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Questio
 	var response map[string]interface{}
 	if err := json.Unmarshal([]byte(responseData), &response); err != nil {
 		// If not JSON, use the raw string as the reply
-		_, err := s.deps.Repo.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
+		_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
 			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil)
 		return err
 	}
@@ -162,7 +151,7 @@ func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Questio
 		return nil
 	}
 
-	_, err := s.deps.Repo.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
+	_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil)
 	return err
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 func installationIn(t *testing.T, raw json.RawMessage) string {
@@ -85,7 +86,7 @@ func TestReconcileKeepsInstallationOnlyRouting(t *testing.T) {
 			Kind: core.TriggerKindIntegration, Enabled: true, Workflow: "triage", WorkflowTrigger: &issue,
 			Message: "go", DaemonID: "d", Config: json.RawMessage(cfg + `}`), CreatedAt: now, UpdatedAt: now,
 		}
-		require.NoError(t, repo.CreateTrigger(ctx, tr))
+		require.NoError(t, triggertest.Create(ctx, repo, tr))
 		return tr
 	}
 	bound, unbound := mk("100"), mk("")
@@ -97,7 +98,7 @@ func TestReconcileKeepsInstallationOnlyRouting(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, report.Updated, "both projections were stale and rewritten")
 
-	got, err := repo.GetTrigger(ctx, bound.ID)
+	got, err := store.GetTrigger(ctx, repo.ORM(), bound.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "100", installationIn(t, got.Config), "the binding survives the rewrite")
 
@@ -161,18 +162,18 @@ func TestReconcileNeverOverwritesABindingCommittedAfterItsRead(t *testing.T) {
 				Enabled: true, Workflow: "triage", WorkflowTrigger: &issue, Message: "go", DaemonID: "d",
 				Config: config(tc.before), CreatedAt: now, UpdatedAt: now,
 			}
-			require.NoError(t, repo.CreateTrigger(ctx, tr))
+			require.NoError(t, triggertest.Create(ctx, repo, tr))
 
-			store := &afterRead{Stores: NewStores(repo), step: func() {
+			stores := &afterRead{Stores: NewStores(repo), step: func() {
 				// What UpdateTrigger commits: the row's whole config, rebound.
 				_, err := repo.DB.DB(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, string(config(tc.after)), tr.ID)
 				require.NoError(t, err)
 			}}
-			report, err := NewReconciler(store, fakeWorkflows{yaml: map[string]string{"triage": declaringWorkflow}}, nil).ReconcileAll(ctx)
+			report, err := NewReconciler(stores, fakeWorkflows{yaml: map[string]string{"triage": declaringWorkflow}}, nil).ReconcileAll(ctx)
 			require.NoError(t, err)
 			require.Equal(t, 1, report.Updated, "the stale events forced a write from the old snapshot")
 
-			got, err := repo.GetTrigger(ctx, tr.ID)
+			got, err := store.GetTrigger(ctx, repo.ORM(), tr.ID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.after, installationIn(t, got.Config), "the binding committed after the read is the one kept")
 			assert.Equal(t, []string{"issues.opened"}, scopeOf(t, got.Config).Events, "the declaration's part is still re-projected")
@@ -198,12 +199,12 @@ func TestProjectionWriteNeverIntroducesABinding(t *testing.T) {
 		Enabled: true, Workflow: "triage", WorkflowTrigger: &issue, Message: "go", DaemonID: "d",
 		Config: json.RawMessage(`{"integration":"github","events":["issues.closed"]}`), CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateTrigger(ctx, tr))
+	require.NoError(t, triggertest.Create(ctx, repo, tr))
 
 	require.NoError(t, NewStores(repo).SetTriggerProjection(ctx, tr.ID, core.TriggerProjection{
 		Config: json.RawMessage(`{"integration":"github","events":["issues.opened"],"installation":"100"}`),
 	}))
-	got, err := repo.GetTrigger(ctx, tr.ID)
+	got, err := store.GetTrigger(ctx, repo.ORM(), tr.ID)
 	require.NoError(t, err)
 	assert.Empty(t, installationIn(t, got.Config))
 	assert.Equal(t, []string{"issues.opened"}, scopeOf(t, got.Config).Events)

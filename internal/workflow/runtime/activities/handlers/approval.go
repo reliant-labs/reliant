@@ -100,11 +100,12 @@ type ApprovalResolveOutput struct {
 type ApprovalCreateActivity struct {
 	repo      ApprovalCreateStore
 	approvals ApprovalLookup
+	runEvents runevents.Store
 }
 
 // NewApprovalCreateActivity creates a new ApprovalCreateActivity
 func NewApprovalCreateActivity(deps ApprovalCreateDeps) *ApprovalCreateActivity {
-	return &ApprovalCreateActivity{repo: deps.Repo, approvals: deps.Approvals}
+	return &ApprovalCreateActivity{repo: deps.Repo, approvals: deps.Approvals, runEvents: deps.RunEvents}
 }
 
 // Name returns the activity name for registration
@@ -250,8 +251,8 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	// Dual-write: create approval record + chat_update + mark chat unread atomically.
 	//
 	// READ COMMITTED, because every write here contends on rows a chat's
-	// other writers update too: the chats row (unread, and EmitBlocked's
-	// FOR UPDATE) and the user's and the chat's update_stream_counters rows.
+	// other writers update too: the chats row (unread) and the user's and
+	// the chat's update_stream_counters rows.
 	// One assistant turn that makes N tool calls needing approval runs N of
 	// these at once on one chat. Under SERIALIZABLE each commit aborts every
 	// writer waiting on those rows with 40001 (a row version newer than its
@@ -264,12 +265,18 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	//     UNIQUE (approvals_entity_id_key), so a duplicate insert fails;
 	//   - each counter allocation is one UPDATE whose row lock orders the
 	//     sequence numbers by commit (Repo.CreateChatUpdate);
-	//   - unread=true is an idempotent last-writer-wins UPDATE;
+	//   - unread=true is an idempotent UPDATE that writes (and row-locks)
+	//     the chat only when the flag is not already set, so N siblings do
+	//     not queue on the chats row once the first has committed it;
 	//   - EmitBlocked's "is the run already blocked?" count runs after it
-	//     locks the chats row, so its statement snapshot sees every approval
-	//     a previous holder of that lock committed: exactly one transaction
-	//     records the run's "blocked" event. The lock, not a snapshot, is
-	//     what makes it correct.
+	//     takes the chat's run-event advisory lock, so its statement snapshot
+	//     sees every approval a previous holder of that lock committed:
+	//     exactly one transaction records the run's "blocked" event. The
+	//     lock, not a snapshot, is what makes it correct. It is not a lock on
+	//     the chats row: a FOR UPDATE there waited on every message and tool
+	//     call insert of the chat (their foreign-key FOR KEY SHARE), which
+	//     waited on the update counter this transaction holds, and a turn's
+	//     14 approvals deadlocked in prod (store.LockChatForRunEvent).
 	// The full attempt budget keeps the Repo ladder (a deadlock, 40P01).
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
 		if err := a.repo.CreateApproval(txCtx, approval); err != nil {
@@ -308,7 +315,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 
 		// The run is now waiting on a human: a workflow-event "blocked"
 		// transition, recorded with the approval it is blocked on.
-		if _, err := runevents.EmitBlocked(txCtx, a.repo, runevents.Blocked{
+		if _, err := runevents.EmitBlocked(txCtx, a.runEvents, runevents.Blocked{
 			ChatID:      input.ChatID,
 			WorkflowID:  input.WorkflowID,
 			BlockerID:   approvalID,
