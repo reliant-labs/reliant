@@ -222,7 +222,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => orgLayoutRoute,
     path: (inOrg ? '/observability/$view' : '/forge/observability/$view') as '/forge/observability/$view',
     validateSearch: forgeOrgObsSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ view: string }>(({ params, location }) => {
       if (isObsNavView(params.view)) return
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
@@ -306,7 +306,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => consoleRoute,
     path: 'observability/$view',
     validateSearch: forgeConsoleObsSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ view: string }>(({ params, location }) => {
       if (isObsNavView(params.view)) return
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, `/${OBS_NAV_VIEWS[0]}`)}${location.searchStr}`, replace: true })
     }),
@@ -324,7 +324,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => consoleRoute,
     path: 'observability/dashboards/$kind/$key',
     validateSearch: forgeConsoleDashboardSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ kind: string; key: string }>(({ params, location }) => {
       if (params.kind === 'release' || params.kind === 'workspace') return
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
@@ -356,7 +356,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => consoleRoute,
     path: 'auth/$tab',
     validateSearch: forgeConsoleUsersSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ tab: string }>(({ params, location }) => {
       if (isAuthTab(params.tab)) return
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
@@ -445,7 +445,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => consoleRoute,
     path: 'analytics/$tab',
     validateSearch: forgeConsoleAnalyticsSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ tab: string }>(({ params, location }) => {
       if (isAnalyticsTab(params.tab)) return
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
@@ -462,7 +462,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => consoleRoute,
     path: `${SITE_INSIGHTS_SEGMENT}/$view`,
     validateSearch: forgeConsoleSiteInsightsSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ view: string }>(({ params, location }) => {
       if (isSiteInsightsView(params.view)) return
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
