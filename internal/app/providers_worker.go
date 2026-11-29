@@ -398,23 +398,27 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),
 		ChatRows:         store.NewChatExtStore(d.DB.ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(d.DB.ORM()),
 		QuestionResolver: questions.NewFromRepo(d.DB),
 		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
 		Worktrees:        store.NewWorktreeExtStore(d.DB.ORM()),
 		ProjectRows:      store.NewProjectExtStore(d.DB.ORM()), TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
-		Questions:     store.NewQuestionExtStore(d.DB.ORM()),
-		Spawns:        store.NewToolCallExtStore(d.DB.ORM()),
-		Selections:    store.NewChatSelectionExtStore(d.DB.ORM()),
-		Messages:      store.NewMessageExtStore(d.DB.ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(d.DB.ORM()),
-		Senders:       store.NewThreadExtStore(d.DB.ORM()),
-		Backoff:       d.Backoff,
-		Temporal:      d.Temporal.Client,
-		Pause:         d.Pause,
-		Router:        d.Router,
-		LocalModels:   local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
-		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		Questions:         store.NewQuestionExtStore(d.DB.ORM()),
+		Spawns:            store.NewToolCallExtStore(d.DB.ORM()),
+		Selections:        store.NewChatSelectionExtStore(d.DB.ORM()),
+		Messages:          store.NewMessageExtStore(d.DB.ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		MessageReads:      store.NewMessageExtStore(d.DB.ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		Senders:           store.NewThreadExtStore(d.DB.ORM()),
+		Backoff:           d.Backoff,
+		Temporal:          d.Temporal.Client,
+		Pause:             d.Pause,
+		Router:            d.Router,
+		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
+		AgentMessages:     store.NewAgentMessageExtStore(d.DB.ORM()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -454,10 +458,12 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 	return &WorkerRun{svc}, nil
 }
 
-// AgentRunsDeps is the launcher and the run service the run tools use.
+// AgentRunsDeps is the launcher and the run service the run tools use, and
+// the database start_run checks a machine it names against.
 type AgentRunsDeps struct {
 	Launcher *launch.Launcher
 	Runs     *WorkerRun
+	DB       *db.Repo
 }
 
 // NewAgentRuns is what start_run, control_run and send_to_run execute
@@ -466,7 +472,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(d.DB), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the

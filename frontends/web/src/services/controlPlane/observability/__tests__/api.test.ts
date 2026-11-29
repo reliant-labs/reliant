@@ -142,6 +142,8 @@ describe("response mapping", () => {
     client.getTrace.mockResolvedValue({
       traceId: "t",
       truncated: false,
+      spansOmitted: 0,
+      spanLimitReached: false,
       relatedTraces: [{ traceId: "incoming", spanId: "server", linkedSpanId: "s" }],
       relatedTracesTruncated: true,
       spans: [
@@ -171,6 +173,8 @@ describe("response mapping", () => {
     expect(trace.spans[0].links).toEqual([{ traceId: "outgoing", spanId: "browser" }]);
     expect(trace.relatedTraces).toEqual([{ traceId: "incoming", spanId: "server", linkedSpanId: "s" }]);
     expect(trace.relatedTracesTruncated).toBe(true);
+    expect(trace.spansOmitted).toBe(0);
+    expect(trace.spanLimitReached).toBe(false);
     expect(statusOf("Ok")).toBe("ok");
     expect(statusOf("")).toBe("unset");
   });
