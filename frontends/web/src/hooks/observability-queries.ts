@@ -23,6 +23,8 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { hashKey, useInfiniteQuery, type InfiniteData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
+import { useListDashboardDatabases } from "@/hooks/controlplane/app-database-service-hooks_gen";
+import { toDashboardDatabases } from "@/services/controlPlane/observability/appDatabaseApi";
 import { requestKey } from "@reliantlabs/forge-web-runtime/service-hooks";
 import { scopedClient } from "@reliantlabs/forge-web-runtime/transport-scope";
 
@@ -164,7 +166,7 @@ function panelRequestKey(panel: Panel) {
 export const obsKeys = {
   org: () => ["observability", "org"] as const,
   all: (scope: ObsScope | null) =>
-    ["observability", scope?.orgId ?? "", scope?.projectId ?? "", scope?.envIds ?? [], scope?.filters ?? [], scope?.platformScope ?? false] as const,
+    ["observability", scope?.orgId ?? "", scope?.projectId ?? "", scope?.envIds ?? [], scope?.filters ?? [], scope?.platformScope ?? false, scope?.projectIds ?? []] as const,
   /** A postgres panel's read (AppDatabaseService); a telemetry panel's is the generated QueryPanel read's (panelQueryKey). */
   panel: (scope: ObsScope | null, range: RangePreset, panel: Panel, services: string[], groupBy: string[], offset?: PanelOffset) =>
     [...obsKeys.all(scope), "panel", range, panelRequestKey(panel), services, groupBy, offset ?? null] as const,
@@ -172,7 +174,7 @@ export const obsKeys = {
 
 /** What names a scope in a QueryScope's protojson: everything but the window and the services filter. */
 function scopeIdentity(scope: Record<string, unknown> | undefined): string | undefined {
-  return scope ? hashKey([scope.orgId, scope.projectId, scope.envIds, scope.filters, scope.platformScope]) : undefined;
+  return scope ? hashKey([scope.orgId, scope.projectId, scope.envIds, scope.filters, scope.platformScope, scope.projectIds]) : undefined;
 }
 
 /**
@@ -720,18 +722,20 @@ function queryPostgresPanel(api: ObservabilityContextApi, scope: ObsScope, windo
 /**
  * The environment's databases a postgres panel may read, with the tables and
  * columns its dashboard role may SELECT: the panel editor's schema browser.
- * Postgres, not ClickHouse, so no quota guard.
+ * Postgres, not ClickHouse, so no quota guard. AppDatabaseService's generated
+ * hook, so a TransportScope's transport answers it inside one.
  */
 export function useDashboardDatabases(environmentId: string | null) {
-  const api = useObservabilityApi();
-  return useQuery({
-    queryKey: ["observability", "dashboard-databases", environmentId ?? ""] as const,
-    queryFn: ({ signal }) => api.listDashboardDatabases(environmentId as string, { signal }),
-    enabled: !!environmentId,
-    staleTime: 60_000,
-    retry: obsRetry,
-    retryDelay: obsRetryDelay,
-  });
+  return useListDashboardDatabases(
+    { environmentId: environmentId ?? "" },
+    {
+      enabled: !!environmentId,
+      staleTime: 60_000,
+      retry: obsRetry,
+      retryDelay: obsRetryDelay,
+      select: toDashboardDatabases,
+    }
+  );
 }
 
 // ── Profiles ─────────────────────────────────────────────────────────────────

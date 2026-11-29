@@ -56,7 +56,7 @@ export interface Site {
   gated: boolean;
   /** `placeholderData: keepPreviousData` (not org-aware). Queries only. */
   keepsAcrossOrgs: boolean;
-  /** The call opts out of the active org on purpose (`acrossAllOrgs`). Calls only. */
+  /** The client call or generated call options opt out of the active org (`acrossAllOrgs`). */
   acrossAllOrgs: boolean;
 }
 
@@ -489,7 +489,7 @@ export class OrgScopeAnalysis {
           if (this.namesOrg(fn.node, fn.file, depth + 1)) found = true;
         } else if (ts.isPropertyAccessExpression(callee)) {
           // `api.getRelease(…)` on an api nothing here can resolve: what the
-          // receiver was made from (`useReleasesApi(org.orgId)`) says.
+          // receiver was made from (`useSomeApi(org.orgId)`) says.
           visit(callee.expression);
         }
         // The arguments still count; a resolved callee was judged by its body alone.
@@ -539,7 +539,7 @@ export class OrgScopeAnalysis {
             fetchNamesOrg: true,
             gated: this.gated(opts, file) || this.imperativeAfterOrg(n, file),
             keepsAcrossOrgs: keepsAcrossOrgs(opts),
-            acrossAllOrgs: false,
+            acrossAllOrgs: this.generatedAcrossAllOrgs(opts, file),
           });
         }
         const rpc = this.rpcOfCall(n, file);
@@ -583,6 +583,21 @@ export class OrgScopeAnalysis {
     visit(file.sf);
   }
 
+  /** Match an explicit `callOptions: () => ({ contextValues: acrossAllOrgs() })`, not a mention of its name. */
+  private generatedAcrossAllOrgs(opts: ts.ObjectLiteralExpression | null, file: FileInfo): boolean {
+    if (!opts || opts.properties.some((p) => !ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name))) return false;
+    const options = opts.properties.filter((p) => p.name?.getText(file.sf) === "callOptions");
+    if (options.length !== 1) return false;
+    const fn = prop(opts, "callOptions");
+    if (!fn || !ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return false;
+    const result = unwrap(fn.body);
+    if (!ts.isObjectLiteralExpression(result) || result.properties.length !== 1) return false;
+    const context = prop(result, "contextValues");
+    if (!context || !ts.isCallExpression(context) || !ts.isIdentifier(context.expression)) return false;
+    const factory = this.lookup(context.expression, file);
+    return factory?.file.path === join(this.srcDir, "api/orgInterceptor.ts") && nameOf(factory.node) === "acrossAllOrgs";
+  }
+
   /** `enabled` waits for the org (names it, or its readiness), or is `false`: a cache-only read that never fetches. */
   private gated(opts: ts.ObjectLiteralExpression | null, file: FileInfo): boolean {
     const enabled = opts ? prop(opts, "enabled") : null;
@@ -597,16 +612,20 @@ export class OrgScopeAnalysis {
    * the org first (`whenOrgScopeReady`, as fetchProjects does).
    */
   private imperativeAfterOrg(site: ts.Node, file: FileInfo): boolean {
-    let call: ts.Node = site;
-    while (call.parent && !ts.isCallExpression(call.parent)) {
-      if (ts.isFunctionLike(call.parent)) return false;
-      call = call.parent;
+    // The imperative read may wrap the options in helper calls
+    // (`fetchQuery(withCurrentOrgFailure(onControlPlane(svc.getX(…))))`, #3709):
+    // walk out through every enclosing call of this function until one is a read.
+    let parent: ts.CallExpression | undefined;
+    for (let n: ts.Node | undefined = site.parent; n && !ts.isFunctionLike(n); n = n.parent) {
+      if (!ts.isCallExpression(n)) continue;
+      const callee = unwrap(n.expression);
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+      if (IMPERATIVE_READS.has(name)) {
+        parent = n;
+        break;
+      }
     }
-    const parent = call.parent;
-    if (!parent || !ts.isCallExpression(parent)) return false;
-    const callee = unwrap(parent.expression);
-    const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
-    if (!IMPERATIVE_READS.has(name)) return false;
+    if (!parent) return false;
     for (let n: ts.Node | undefined = parent; n; n = n.parent) {
       if (ts.isFunctionLike(n)) return /\bwhenOrgScopeReady\b/.test(n.getText(file.sf));
     }

@@ -56,6 +56,9 @@ type cachedVerdict struct {
 	Work          string     `json:"work,omitempty"`
 	UnpushedCount int        `json:"unpushed_commits,omitempty"`
 	Bytes         int64      `json:"bytes,omitempty"`
+	// AutoCapture (a dirty verdict): every change is a tool's output and
+	// the history is one a capture keeps (Reclaimer.regenerableOnly).
+	AutoCapture bool `json:"auto_capture,omitempty"`
 }
 
 type verdictsDoc struct {

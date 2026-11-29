@@ -171,6 +171,61 @@ func (e *selectorRecordingExecutor) ExecuteTool(_ context.Context, req *toolexec
 
 func (e *selectorRecordingExecutor) Close() error { return nil }
 
+// A chat moved to another machine while its run lives (SetChatDaemon) runs
+// its next command there: the run's session selector is the pin as it was at
+// launch, and the chat's pin as it is now replaces it. A selector the
+// workflow or node configures still routes where it says.
+func TestExecuteRunStep_ASessionPinFollowsTheChatsMove(t *testing.T) {
+	t.Parallel()
+
+	repo := setupTestRepo(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	userID := "test-user"
+	projectID := uuid.New().String()
+	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	installTestCheckout(t, repo, projectID, userID, "/srv/checkouts/p")
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "cicd", UserID: userID}))
+	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
+	chatID := uuid.New().String()
+	moved := testMachine
+	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		ID: chatID, ProjectID: projectID, UserID: userID,
+		ActiveDaemonID: &moved, // set-machine after the run launched on cicd
+		CreatedAt:      now, UpdatedAt: now, LastActive: now,
+	}))
+
+	for _, tc := range []struct {
+		name     string
+		selector map[string]interface{}
+		want     string
+	}{
+		{"the run's launch-time session pin", map[string]interface{}{"id": "cicd", "session": true}, moved},
+		{"a configured id", map[string]interface{}{"id": "cicd"}, "cicd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(map[string]interface{}{
+				"workflow_id": "wf", "chat_id": chatID, "step_id": "run", "command": "pwd", "timeout": 5000,
+				"daemon_selector": tc.selector,
+			})
+			require.NoError(t, err)
+			var input ExecuteRunStepInput
+			require.NoError(t, json.Unmarshal(raw, &input))
+
+			executor := &selectorRecordingExecutor{}
+			act := NewExecuteRunStepActivity(repo, workspaceRowsOf(repo), executor, nil)
+			env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
+			env.RegisterActivity(act.Execute)
+			_, err = env.ExecuteActivity(act.Execute, input)
+			require.NoError(t, err)
+			assert.Equal(t, []string{tc.want}, executor.sent)
+		})
+	}
+}
+
 // A run node's dispatch: the daemon_selector startRun puts in the activity
 // input (StepExecutor.runDaemonSelector), decoded as Temporal decodes it, to
 // the machine ExecuteRunStep sends the command to. A run launched before its

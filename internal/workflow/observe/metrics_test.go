@@ -180,3 +180,29 @@ func TestRecorder_DefaultCapsBoundNamesAndSeries(t *testing.T) {
 	// series: nothing per rejected name.
 	assert.LessOrEqual(t, series, MaxMetricsPerProcess+1)
 }
+
+// A run is counted once by workflow, outcome and whether another run started
+// it; an outcome that is not terminal is not counted, and a workflow new past
+// the cap is counted as "other" with its outcome kept, so the failed share of
+// runs stays exact however many workflows a process sees.
+func TestRecorder_CountRunBoundsWorkflowsAndKeepsOutcome(t *testing.T) {
+	t.Parallel()
+	r, reader := newTestRecorder(t)
+	r.maxRuns = 2
+	ctx := context.Background()
+	r.CountRun(ctx, RunEnd{Workflow: "pr", Outcome: telemetry.WorkflowRunFailed})
+	r.CountRun(ctx, RunEnd{Workflow: "pr", Outcome: telemetry.WorkflowRunFailed})
+	r.CountRun(ctx, RunEnd{Workflow: "agent", Outcome: telemetry.WorkflowRunCompleted, Child: true})
+	r.CountRun(ctx, RunEnd{Workflow: "agent", Outcome: "started"})
+	r.CountRun(ctx, RunEnd{Workflow: "third", Outcome: telemetry.WorkflowRunFailed})
+	r.CountRun(ctx, RunEnd{Workflow: "fourth", Outcome: telemetry.WorkflowRunCancelled})
+
+	got := collect(t, reader)
+	assert.Equal(t, map[string]float64{
+		"child=false,outcome=failed,workflow=pr":       2,
+		"child=true,outcome=completed,workflow=agent":  1,
+		"child=false,outcome=failed,workflow=other":    1,
+		"child=false,outcome=cancelled,workflow=other": 1,
+	}, got[telemetry.MetricWorkflowRuns])
+	assert.Equal(t, map[string]float64{"metric=" + telemetry.MetricWorkflowRuns: 2}, got[telemetry.MetricObserveOverflow])
+}
