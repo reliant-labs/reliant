@@ -70,6 +70,10 @@ type Deps struct {
 	// ToolBlocks reads tool-result blocks for the branch repair and
 	// GetToolResult (ToolBlocks, deps.go).
 	ToolBlocks ToolBlocks
+	// MessageReads reads the messages containing requested tool results.
+	MessageReads MessageReads
+	// ContentBlockReads reads requested content block bodies.
+	ContentBlockReads ContentBlockReads
 	// Senders titles the senders of the messages a read assembles
 	// (store.ThreadExtStore satisfies it).
 	Senders Senders
@@ -196,6 +200,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.ToolBlocks == nil {
 		return fmt.Errorf("chat: Deps.ToolBlocks is required")
+	}
+	if d.MessageReads == nil {
+		return fmt.Errorf("chat: Deps.MessageReads is required")
+	}
+	if d.ContentBlockReads == nil {
+		return fmt.Errorf("chat: Deps.ContentBlockReads is required")
 	}
 	if d.Senders == nil {
 		return fmt.Errorf("chat: Deps.Senders is required")

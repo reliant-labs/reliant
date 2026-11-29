@@ -59839,6 +59839,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "ContentBlockReads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ContentBlockReads",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "LocalModels",
       "interface": "github.com/reliant-labs/reliant/internal/llm/drivers/local.Directory",
       "methods": [],
@@ -59854,6 +59867,19 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Mailbox",
       "methods": [],
       "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "MessageReads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageReads",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],

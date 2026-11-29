@@ -47,7 +47,6 @@ type Questions interface {
 type Messages interface {
 	FindMessage(ctx context.Context, id string) (*core.Message, error)
 	LatestTurnInThread(ctx context.Context, threadID string) (*core.Message, error)
-	ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error)
 	// ClaimUserActivation records a message as the user's activation (their
 	// first typed message ever) once, durably, and reports whether this call
 	// did (user_first_message).
@@ -59,6 +58,17 @@ type Messages interface {
 type ToolBlocks interface {
 	FindToolBlock(ctx context.Context, toolCallID string, blockType reliantv1.ContentBlockType) (*core.MessageContentBlock, error)
 	ListToolBlocks(ctx context.Context, toolCallID string, blockType reliantv1.ContentBlockType) ([]*core.MessageContentBlock, error)
+}
+
+// MessageReads reads messages by ID for GetToolResult.
+// store.MessageExtStore satisfies it.
+type MessageReads interface {
+	ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error)
+}
+
+// ContentBlockReads reads content blocks by ID for GetContentBlockBodies.
+// store.MessageContentBlockExtStore satisfies it.
+type ContentBlockReads interface {
 	ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error)
 }
 

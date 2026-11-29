@@ -216,7 +216,7 @@ func (m *MockQuestions) ListPendingQuestionsByChatCalls() []MockQuestionsListPen
 var _ Questions = (*MockQuestions)(nil)
 
 // forge:section MockMessages
-// forge:hash=5ce5123b391cbb7de59d95666662f5bdc6c743df1766a761e2abee042aabd0a1
+// forge:hash=1d861693e6ecea09e4c6c0ccaa55bb8d181d64a80ae9461c90c12a784e5333ec
 
 // MockMessages is a test mock for the Messages interface.
 //
@@ -229,7 +229,6 @@ type MockMessages struct {
 	contractkit.Recorder
 	FindMessageFunc         func(context.Context, string) (*core.Message, error)
 	LatestTurnInThreadFunc  func(context.Context, string) (*core.Message, error)
-	ListMessagesByIDsFunc   func(context.Context, []string) ([]*core.Message, error)
 	ClaimUserActivationFunc func(context.Context, string, string, string) (bool, error)
 }
 
@@ -249,15 +248,6 @@ func (m *MockMessages) LatestTurnInThread(ctx context.Context, threadID string) 
 		return m.LatestTurnInThreadFunc(ctx, threadID)
 	}
 	return nil, contractkit.MockNotSet("MockMessages", "LatestTurnInThread")
-}
-
-// ListMessagesByIDs records the call and delegates to ListMessagesByIDsFunc when set.
-func (m *MockMessages) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error) {
-	m.Recorder.Record("ListMessagesByIDs", ctx, ids)
-	if m.ListMessagesByIDsFunc != nil {
-		return m.ListMessagesByIDsFunc(ctx, ids)
-	}
-	return nil, contractkit.MockNotSet("MockMessages", "ListMessagesByIDs")
 }
 
 // ClaimUserActivation records the call and delegates to ClaimUserActivationFunc when set.
@@ -309,26 +299,6 @@ func (m *MockMessages) LatestTurnInThreadCalls() []MockMessagesLatestTurnInThrea
 	return out
 }
 
-// MockMessagesListMessagesByIDsCall is one recorded call of MockMessages.ListMessagesByIDs, one
-// field per parameter.
-type MockMessagesListMessagesByIDsCall struct {
-	Ctx context.Context
-	Ids []string
-}
-
-// ListMessagesByIDsCalls returns every recorded ListMessagesByIDs call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListMessagesByIDs").
-func (m *MockMessages) ListMessagesByIDsCalls() []MockMessagesListMessagesByIDsCall {
-	var out []MockMessagesListMessagesByIDsCall
-	for _, c := range m.Recorder.Calls("ListMessagesByIDs") {
-		var r MockMessagesListMessagesByIDsCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Ids, _ = c.Args[1].([]string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockMessagesClaimUserActivationCall is one recorded call of MockMessages.ClaimUserActivation, one
 // field per parameter.
 type MockMessagesClaimUserActivationCall struct {
@@ -357,7 +327,7 @@ func (m *MockMessages) ClaimUserActivationCalls() []MockMessagesClaimUserActivat
 var _ Messages = (*MockMessages)(nil)
 
 // forge:section MockToolBlocks
-// forge:hash=1572fc199aceb82b8aa9ea0b0920a0facfc9ff2073c19efa01b97ecf2a654c01
+// forge:hash=4f8826f97bc4a7a59bc126c9e2ba2530653efdd113eae6c14d7d2c44a0e162c3
 
 // MockToolBlocks is a test mock for the ToolBlocks interface.
 //
@@ -368,9 +338,8 @@ var _ Messages = (*MockMessages)(nil)
 // canonical "MockToolBlocks.<Method>Func not set" error.
 type MockToolBlocks struct {
 	contractkit.Recorder
-	FindToolBlockFunc          func(context.Context, string, reliantv1.ContentBlockType) (*core.MessageContentBlock, error)
-	ListToolBlocksFunc         func(context.Context, string, reliantv1.ContentBlockType) ([]*core.MessageContentBlock, error)
-	ListContentBlocksByIDsFunc func(context.Context, []string) ([]*core.MessageContentBlock, error)
+	FindToolBlockFunc  func(context.Context, string, reliantv1.ContentBlockType) (*core.MessageContentBlock, error)
+	ListToolBlocksFunc func(context.Context, string, reliantv1.ContentBlockType) ([]*core.MessageContentBlock, error)
 }
 
 // FindToolBlock records the call and delegates to FindToolBlockFunc when set.
@@ -389,15 +358,6 @@ func (m *MockToolBlocks) ListToolBlocks(ctx context.Context, toolCallID string, 
 		return m.ListToolBlocksFunc(ctx, toolCallID, blockType)
 	}
 	return nil, contractkit.MockNotSet("MockToolBlocks", "ListToolBlocks")
-}
-
-// ListContentBlocksByIDs records the call and delegates to ListContentBlocksByIDsFunc when set.
-func (m *MockToolBlocks) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error) {
-	m.Recorder.Record("ListContentBlocksByIDs", ctx, ids)
-	if m.ListContentBlocksByIDsFunc != nil {
-		return m.ListContentBlocksByIDsFunc(ctx, ids)
-	}
-	return nil, contractkit.MockNotSet("MockToolBlocks", "ListContentBlocksByIDs")
 }
 
 // MockToolBlocksFindToolBlockCall is one recorded call of MockToolBlocks.FindToolBlock, one
@@ -444,19 +404,46 @@ func (m *MockToolBlocks) ListToolBlocksCalls() []MockToolBlocksListToolBlocksCal
 	return out
 }
 
-// MockToolBlocksListContentBlocksByIDsCall is one recorded call of MockToolBlocks.ListContentBlocksByIDs, one
+// Compile-time check.
+var _ ToolBlocks = (*MockToolBlocks)(nil)
+
+// forge:section MockMessageReads
+// forge:hash=a76da334beee6e0d92d4018679a1004a2f49949f0197a792a2ee429684c813ce
+
+// MockMessageReads is a test mock for the MessageReads interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMessageReads.<Method>Func not set" error.
+type MockMessageReads struct {
+	contractkit.Recorder
+	ListMessagesByIDsFunc func(context.Context, []string) ([]*core.Message, error)
+}
+
+// ListMessagesByIDs records the call and delegates to ListMessagesByIDsFunc when set.
+func (m *MockMessageReads) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Message, error) {
+	m.Recorder.Record("ListMessagesByIDs", ctx, ids)
+	if m.ListMessagesByIDsFunc != nil {
+		return m.ListMessagesByIDsFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockMessageReads", "ListMessagesByIDs")
+}
+
+// MockMessageReadsListMessagesByIDsCall is one recorded call of MockMessageReads.ListMessagesByIDs, one
 // field per parameter.
-type MockToolBlocksListContentBlocksByIDsCall struct {
+type MockMessageReadsListMessagesByIDsCall struct {
 	Ctx context.Context
 	Ids []string
 }
 
-// ListContentBlocksByIDsCalls returns every recorded ListContentBlocksByIDs call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListContentBlocksByIDs").
-func (m *MockToolBlocks) ListContentBlocksByIDsCalls() []MockToolBlocksListContentBlocksByIDsCall {
-	var out []MockToolBlocksListContentBlocksByIDsCall
-	for _, c := range m.Recorder.Calls("ListContentBlocksByIDs") {
-		var r MockToolBlocksListContentBlocksByIDsCall
+// ListMessagesByIDsCalls returns every recorded ListMessagesByIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMessagesByIDs").
+func (m *MockMessageReads) ListMessagesByIDsCalls() []MockMessageReadsListMessagesByIDsCall {
+	var out []MockMessageReadsListMessagesByIDsCall
+	for _, c := range m.Recorder.Calls("ListMessagesByIDs") {
+		var r MockMessageReadsListMessagesByIDsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Ids, _ = c.Args[1].([]string)
 		out = append(out, r)
@@ -465,7 +452,54 @@ func (m *MockToolBlocks) ListContentBlocksByIDsCalls() []MockToolBlocksListConte
 }
 
 // Compile-time check.
-var _ ToolBlocks = (*MockToolBlocks)(nil)
+var _ MessageReads = (*MockMessageReads)(nil)
+
+// forge:section MockContentBlockReads
+// forge:hash=3e94b60c2bc60da44dca3162c8d68ac749a51f68aa39813fa3a24a69ea9e4c9a
+
+// MockContentBlockReads is a test mock for the ContentBlockReads interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockContentBlockReads.<Method>Func not set" error.
+type MockContentBlockReads struct {
+	contractkit.Recorder
+	ListContentBlocksByIDsFunc func(context.Context, []string) ([]*core.MessageContentBlock, error)
+}
+
+// ListContentBlocksByIDs records the call and delegates to ListContentBlocksByIDsFunc when set.
+func (m *MockContentBlockReads) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error) {
+	m.Recorder.Record("ListContentBlocksByIDs", ctx, ids)
+	if m.ListContentBlocksByIDsFunc != nil {
+		return m.ListContentBlocksByIDsFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockContentBlockReads", "ListContentBlocksByIDs")
+}
+
+// MockContentBlockReadsListContentBlocksByIDsCall is one recorded call of MockContentBlockReads.ListContentBlocksByIDs, one
+// field per parameter.
+type MockContentBlockReadsListContentBlocksByIDsCall struct {
+	Ctx context.Context
+	Ids []string
+}
+
+// ListContentBlocksByIDsCalls returns every recorded ListContentBlocksByIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListContentBlocksByIDs").
+func (m *MockContentBlockReads) ListContentBlocksByIDsCalls() []MockContentBlockReadsListContentBlocksByIDsCall {
+	var out []MockContentBlockReadsListContentBlocksByIDsCall
+	for _, c := range m.Recorder.Calls("ListContentBlocksByIDs") {
+		var r MockContentBlockReadsListContentBlocksByIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ContentBlockReads = (*MockContentBlockReads)(nil)
 
 // forge:section MockSpawns
 // forge:hash=34d57b7cc85be14678aaac3fe21902483bfa8f0ae15984d32ec3733a9fbb1d77
