@@ -208,6 +208,8 @@ export interface TestFlake {
   quarantinedMs: number | null;
   quarantine: TestQuarantine | null;
   issueUrl: string;
+  /** @deprecated Compatibility project address; empty from older servers. */
+  project: string;
 }
 
 export interface TestFlakeEvent {
@@ -492,7 +494,13 @@ export interface TestRunFilters {
   outcome?: TestRunOutcome;
 }
 
-export interface RunsRequest extends TestsRequestBase {
+/** @deprecated Prefer project-scoped lists. Several projects remain supported for compatibility (at most 50, sent sorted). */
+export interface SeveralProjects {
+  /** @deprecated Prefer the single project input. */
+  projects?: readonly string[];
+}
+
+export interface RunsRequest extends TestsRequestBase, SeveralProjects {
   filters: TestRunFilters;
   pageSize?: number;
   pageToken?: string;
@@ -530,7 +538,7 @@ export interface FlakyFilters {
   package?: string;
 }
 
-export interface FlakyRequest extends TestsRequestBase {
+export interface FlakyRequest extends TestsRequestBase, SeveralProjects {
   filters: FlakyFilters;
   pageSize?: number;
   pageToken?: string;

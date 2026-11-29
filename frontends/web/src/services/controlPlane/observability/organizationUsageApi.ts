@@ -23,7 +23,7 @@ export type OrganizationUsageRate = OrganizationUsage["spendRates"][number];
 export type OrganizationUsageInventoryItem = OrganizationUsage["inventory"][number];
 
 export type UsageGranularity = "day" | "month";
-export type UsageGroupBy = "category" | "env" | "model";
+export type UsageGroupBy = "category" | "env" | "model" | /** @deprecated Retained for project-grouped usage clients. */ "project";
 
 /** One history read. Start is inclusive and end exclusive, both UTC; the server caps the range at 400 days. */
 export interface OrganizationUsageRequest {
@@ -43,6 +43,7 @@ const GROUP_BY: Record<UsageGroupBy, OrganizationUsageGroupBy> = {
   category: OrganizationUsageGroupBy.CATEGORY,
   env: OrganizationUsageGroupBy.ENV,
   model: OrganizationUsageGroupBy.MODEL,
+  project: OrganizationUsageGroupBy.PROJECT,
 };
 
 /** Scoped to the organization; the server re-checks billing:read on every call. */

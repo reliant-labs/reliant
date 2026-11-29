@@ -22,6 +22,12 @@ vi.mock("../../client", () => ({ getControlPlaneClient: () => client }));
 beforeEach(() => vi.clearAllMocks());
 
 describe("listOrganizationUsage request", () => {
+  it("retains deprecated project grouping", async () => {
+    client.listOrganizationUsage.mockResolvedValue({});
+    await listOrganizationUsage({ orgId: "org-1", startMs: 1_000, endMs: 2_000, granularity: "day", groupBy: "project" });
+    expect(client.listOrganizationUsage.mock.calls[0]![0].groupBy).toBe(OrganizationUsageGroupBy.PROJECT);
+  });
+
   it("sends the organization, the UTC window as timestamps, and the typed granularity and grouping", async () => {
     client.listOrganizationUsage.mockResolvedValue({});
     await listOrganizationUsage({ orgId: "org-1", startMs: Date.parse("2026-10-01T00:00:00Z"), endMs: Date.parse("2026-11-01T00:00:00Z"), granularity: "month", groupBy: "model" });

@@ -238,6 +238,56 @@ export interface ReleaseVulnerabilities {
   database: VulnDatabase | null;
 }
 
+/** @deprecated Compatibility contract for multi-project vulnerability reads; prefer project-scoped reads. */
+export interface VulnPortfolioProject {
+  project: string;
+  hasData: boolean;
+  narrowed: boolean;
+  counts: SeverityCounts;
+  inProdCounts: SeverityCounts;
+  kev: number;
+  fixable: number;
+  blocking: number;
+  exempt: number;
+  coverage: VulnCoverage;
+  scanState: ScanState;
+  lastScannedMs: number | null;
+  failingSinceMs: number | null;
+  environmentsCounted: number;
+  prodEnvironmentsCounted: number;
+}
+
+/** @deprecated Compatibility totals for multi-project vulnerability reads. */
+export interface VulnPortfolioTotals {
+  projects: number;
+  projectsWithData: number;
+  projectsNarrowed: number;
+  counts: SeverityCounts;
+  inProdCounts: SeverityCounts;
+  kev: number;
+  fixable: number;
+  blocking: number;
+  exempt: number;
+  coverage: VulnCoverage;
+  scanState: ScanState;
+  environmentsCounted: number;
+  prodEnvironmentsCounted: number;
+}
+
+/** @deprecated Compatibility result for multi-project vulnerability reads. */
+export interface VulnPortfolio {
+  projects: VulnPortfolioProject[];
+  totals: VulnPortfolioTotals;
+  truncated: boolean;
+  database: VulnDatabase | null;
+}
+
+/** @deprecated Prefer project-scoped reads. Empty projects still requests the org's projects with an SBOM. */
+export interface PortfolioRequest {
+  orgId: string | null;
+  projects: readonly string[];
+}
+
 /** Every request names its org (null: the caller's default) and the forge project. */
 export interface VulnRequestBase {
   orgId: string | null;

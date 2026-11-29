@@ -18,13 +18,15 @@
  */
 
 import type { QueryClient, QueryFunction } from "@tanstack/react-query";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { DeployAttemptState } from "@/gen/controlplane/controlplane/v1/deploy_pb";
-import { GetDeployReleaseResponseSchema, type GetDeployReleaseResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { DeployService, GetDeployReleaseResponseSchema, type GetDeployReleaseResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { deployServiceKeys, deployServiceQueries } from "@/hooks/controlplane/deploy-service-hooks_gen";
+import { connectClient } from "@/lib/connect";
+import { useClient } from "@/lib/transportScope";
 import { orgQueryEnabled, orgRequest, requestOrgOfKey, useOrgScope, withOrgFailure } from "@/lib/orgScope";
 import { DEPLOY_RUN_LIST_LIMIT, toDeployRunDetail, toDeployRuns } from "@/services/forge/deployAttempts";
 import {
@@ -36,6 +38,8 @@ import {
   toProjectReleases,
   toReleaseComparison,
   toReleasePromotions,
+  toReleaseRecord,
+  type ReleaseRecord,
   type ReleasePromotion,
   type ReleaseRollout,
 } from "@/services/forge/releases";
@@ -234,6 +238,63 @@ export function usePromotionRollout(environmentId: string | null, promotionId: s
         },
         retry: forgeRetry,
         select: toPromotionRollout,
+      }),
+      org,
+    ),
+  );
+}
+
+/** @deprecated Compatibility limit for multi-project release reads. */
+export const RELEASES_MAX_PROJECTS = 50;
+
+/** @deprecated Compatibility page for multi-project release reads. */
+export interface ReleasesAcrossPage {
+  releases: ReleaseRecord[];
+  next: string;
+}
+
+/** @deprecated Prefer project-scoped release reads. Retains the server-paged, newest-first timeline. */
+export function useReleasesAcross(projects: readonly string[] | "all" | null) {
+  const org = useOrgScope();
+  const client = useClient(DeployService, connectClient(DeployService));
+  const named = projects === null || projects === "all" ? [] : [...new Set(projects)].sort();
+  const tooMany = named.length > RELEASES_MAX_PROJECTS;
+  const req = orgRequest({ limit: RELEASE_LIST_LIMIT, ...(named.length > 0 ? { projects: named } : {}) }, org.orgId);
+  const keep = projects === "all" ? null : new Set(["", ...named]);
+  const query = useInfiniteQuery(
+    withOrgFailure(
+      {
+        queryKey: [...deployServiceKeys.listReleases(req), "pages"],
+        queryFn: async ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }): Promise<ReleasesAcrossPage> => {
+          const res = await client.listReleases(pageParam ? { ...req, beforeReleaseId: pageParam } : req, { signal });
+          const releases = (res.releases ?? []).map(toReleaseRecord).filter((release) => release.version !== "" && (keep === null || keep.has(release.project)));
+          return { releases, next: res.nextBeforeReleaseId ?? "" };
+        },
+        initialPageParam: "",
+        getNextPageParam: (last: ReleasesAcrossPage) => last.next || undefined,
+        enabled: projects !== null && !tooMany && (projects === "all" || named.length > 0) && orgQueryEnabled(org),
+        staleTime: 15_000,
+        retry: forgeRetry,
+      },
+      org,
+    ),
+  );
+  return { ...query, tooMany };
+}
+
+/** @deprecated Prefer project-scoped environment reads. Retains one read and filters older servers' org-wide responses. */
+export function useEnvironmentsAcross(apps: readonly string[], mode: "many" | "all") {
+  const org = useOrgScope();
+  const named = [...new Set(apps)].sort();
+  const request = mode === "many" && named.length > 0 && named.length <= RELEASES_MAX_PROJECTS ? { projects: named } : {};
+  const keep = new Set(named);
+  return useQuery(
+    withOrgFailure(
+      deployServiceQueries.listEnvironments(orgRequest(request, org.orgId), {
+        enabled: named.length > 0 && orgQueryEnabled(org),
+        staleTime: 30_000,
+        retry: forgeRetry,
+        select: (res) => (res.environments ?? []).filter((env) => keep.has(env.project)),
       }),
       org,
     ),

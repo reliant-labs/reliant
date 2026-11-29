@@ -473,5 +473,11 @@ export function fixtureVulnerabilityApi(scenario: VulnScenario = "findings"): Vu
         database: data.database,
       };
     },
+    getVulnerabilityPortfolio: async (req) => {
+      calls.push({ method: "getVulnerabilityPortfolio", req });
+      await fail();
+      // These project-scoped scenarios do not model the deprecated portfolio read.
+      throw new ConnectError("portfolio is not available in this fixture", Code.Unimplemented);
+    },
   };
 }

@@ -123,6 +123,8 @@ export interface Change {
   declaration: ChangeDeclaration | null;
   /** The environment needs a person's approval to launch or ramp up (a protected env, prod). */
   approvalRequired: boolean;
+  /** @deprecated Compatibility project address; empty for project-less environments or older servers. */
+  project: string;
 }
 
 /** One entry of a change's audit trail. */
