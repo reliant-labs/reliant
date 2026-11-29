@@ -988,8 +988,9 @@ reliant chat list [flags]
 Run a chat's tools on another of your machines
 
 Pins a chat to one of your machines, named by id or by name, as the machine
-picker in the chat header does. Its next turn runs there. --clear removes the
-pin, so the chat follows your default machine again.
+picker in the chat header does. Its next turn runs there, a run in progress
+included; a command already running finishes where it started. --clear
+removes the pin, so the chat follows your default machine again.
 
 The machine must be yours and, when the project tracks where it is installed,
 have the project. A chat in a branch workspace cannot leave the machine that

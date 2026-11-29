@@ -486,7 +486,27 @@ func beginRecoveryCommand(name string, payload []byte) (func(), error) {
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
 		return func() {}, nil
 	}
+	return recoveryAdmissions.begin(recoveryCommandPaths(name, payload))
+}
+
+// recoveryCommandPaths is the complete path scope of a command, inferred from
+// its payload; nil when it is not known, which conflicts with every lease.
+// A payload that does not parse, or names no path, stays unknown (fail closed).
+func recoveryCommandPaths(name string, payload []byte) []string {
 	var paths []string
+	if name == "git.clone" {
+		// A clone writes only its destination and the staging siblings named
+		// after it (cloneAtomically), so it is scoped there. Unscoped, the
+		// restore of a pool member's checkout onto a fresh path was refused
+		// for as long as the reclaim sweep finalized ANY worktree on the
+		// machine, and the checkout was recorded failed (prod 2026-11-28,
+		// obs 53175624). No path: the handler picks a default, so unknown.
+		var req gitCloneRequest
+		if json.Unmarshal(payload, &req) == nil && strings.TrimSpace(req.Path) != "" {
+			paths = []string{req.Path}
+		}
+		return paths
+	}
 	if name == WorktreeReclaimDecideCommand || name == WorktreeReclaimApproveCommand {
 		// It writes only the reclaim's own state (approvals.json), never a
 		// worktree: scoped there, it never waits on a reclaim in progress.
@@ -511,7 +531,19 @@ func beginRecoveryCommand(name string, payload []byte) (func(), error) {
 			}
 		}
 	}
-	return recoveryAdmissions.begin(paths)
+	if name == "repo.discover" {
+		// repo.discover reads under its path only. An empty path or an
+		// unparsable payload stays unknown, which is refused during any
+		// lease. Without this scope a reclaim sweep refused every connect-time
+		// discover on the machine, whatever path it named.
+		var req struct {
+			Path string `json:"path"`
+		}
+		if json.Unmarshal(payload, &req) == nil && req.Path != "" {
+			paths = []string{req.Path}
+		}
+	}
+	return paths
 }
 
 // beginRecoveryWorkIn admits work that runs in dir ("" = the daemon's own

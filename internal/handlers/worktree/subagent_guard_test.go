@@ -21,6 +21,17 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
+func subAgentGuardDeps(repo *worktree.MockRepository) worktree.Deps {
+	return worktree.WithReadRoles(worktree.Deps{
+		Logger: slog.Default(), Config: &config.Config{}, Repo: repo,
+		Refetch: &worktree.MockUserRefetch{}, Chats: &worktree.MockChats{},
+		Rows: &worktree.MockRows{}, Projects: projectaccesstest.For(repo),
+		ProjectRows: &worktree.MockProjectReader{}, Repos: &worktree.MockRepoLister{},
+		Daemons: &worktree.MockDaemonReader{}, Recoveries: &worktree.MockRecoveries{},
+		GitCredentials: &worktree.StubGitCredentials{},
+	})
+}
+
 // The UI's Archive (ArchiveWorktree, and DeleteWorktree of a live workspace)
 // refuses while a sub-agent spawned into the workspace has a live run, as the
 // worktree tool's delete and the sweep's auto-archive do (reliant#3939): it
@@ -45,18 +56,13 @@ func TestArchive_RefusesWhileASubAgentRunIsLive(t *testing.T) {
 					t.Fatal("the worktree was archived under a live sub-agent")
 					return nil
 				}
-				repo.ListChatsFunc = func(context.Context, core.ChatFilters) ([]*core.Chat, error) {
+				chats := &worktree.MockChats{ListChatsFunc: func(context.Context, core.ChatFilters) ([]*core.Chat, error) {
 					t.Fatal("the workspace's chats were archived under a live sub-agent")
 					return nil, nil
-				}
-				svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{
-					Repo: repo, Logger: slog.Default(), Config: &config.Config{},
-					Refetch: &worktree.MockUserRefetch{}, Chats: &worktree.MockChats{},
-					Rows:     &worktree.MockRows{GetWorktreeFunc: repo.GetWorktree},
-					Projects: projectaccesstest.For(repo), ProjectRows: &worktree.MockProjectReader{},
-					Repos: &worktree.MockRepoLister{}, Daemons: &worktree.MockDaemonReader{},
-					Recoveries: &worktree.MockRecoveries{}, GitCredentials: &worktree.StubGitCredentials{},
-				})))
+				}}
+				deps := subAgentGuardDeps(repo)
+				deps.Chats = chats
+				svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(deps)))
 
 				err := archive(t, svc, rpc, ownWorktreeID)
 
@@ -85,15 +91,9 @@ func TestArchive_ProceedsWithNoLiveSubAgent(t *testing.T) {
 			repo.GetLiveBoundThreadRunForWorktreeFunc = func(context.Context, string) (*core.BoundThreadRun, error) { return nil, nil }
 			archived := ""
 			repo.ArchiveWorktreeFunc = func(_ context.Context, id string) error { archived = id; return nil }
-			repo.ListChatsFunc = func(context.Context, core.ChatFilters) ([]*core.Chat, error) { return nil, nil }
-			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{
-				Repo: repo, Logger: slog.Default(), Config: &config.Config{},
-				Refetch: &worktree.MockUserRefetch{}, Chats: &worktree.MockChats{},
-				Rows:     &worktree.MockRows{GetWorktreeFunc: repo.GetWorktree},
-				Projects: projectaccesstest.For(repo), ProjectRows: &worktree.MockProjectReader{},
-				Repos: &worktree.MockRepoLister{}, Daemons: &worktree.MockDaemonReader{},
-				Recoveries: &worktree.MockRecoveries{}, GitCredentials: &worktree.StubGitCredentials{},
-			})))
+			deps := subAgentGuardDeps(repo)
+			deps.Chats = &worktree.MockChats{ListChatsFunc: func(context.Context, core.ChatFilters) ([]*core.Chat, error) { return nil, nil }}
+			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(deps)))
 
 			require.NoError(t, archive(t, svc, rpc, ownWorktreeID))
 			assert.Equal(t, ownWorktreeID, archived)
@@ -112,14 +112,7 @@ func TestArchive_FailsClosedWhenTheSubAgentLookupFails(t *testing.T) {
 		t.Fatal("archived after the sub-agent lookup failed")
 		return nil
 	}
-	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{
-		Repo: repo, Logger: slog.Default(), Config: &config.Config{},
-		Refetch: &worktree.MockUserRefetch{}, Chats: &worktree.MockChats{},
-		Rows:     &worktree.MockRows{GetWorktreeFunc: repo.GetWorktree},
-		Projects: projectaccesstest.For(repo), ProjectRows: &worktree.MockProjectReader{},
-		Repos: &worktree.MockRepoLister{}, Daemons: &worktree.MockDaemonReader{},
-		Recoveries: &worktree.MockRecoveries{}, GitCredentials: &worktree.StubGitCredentials{},
-	})))
+	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(subAgentGuardDeps(repo)))
 
 	err := archive(t, svc, "ArchiveWorktree", ownWorktreeID)
 	require.Error(t, err)
