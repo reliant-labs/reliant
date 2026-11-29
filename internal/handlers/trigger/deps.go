@@ -93,6 +93,9 @@ type WebhookSecrets interface {
 type Triggers interface {
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
 	ListTriggersForUser(ctx context.Context, f core.TriggerFilters) ([]*core.Trigger, error)
+	// LockTrigger row-locks the trigger (FOR UPDATE) for the rest of the
+	// caller's transaction; a missing one is core.ErrTriggerNotFound.
+	LockTrigger(ctx context.Context, id string) error
 	RemoveTrigger(ctx context.Context, id string) error
 	SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error
 	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
