@@ -63,12 +63,38 @@ export interface Site {
 // `scopedClient(Service, connectClient(Service))` is the generated hooks'
 // per-call client (forge-web-runtime/transport-scope): its first argument is
 // the service too.
-const CLIENT_FACTORIES = new Set(["connectClient", "getControlPlaneClient", "createClient", "obsClient", "createPromiseClient", "scopedClient"]);
-const CLIENT_FACTORY_CALL = /\b(?:connectClient|getControlPlaneClient|createClient|obsClient|createPromiseClient)\s*[(<]/;
+const CLIENT_FACTORIES = new Set(["connectClient", "getControlPlaneClient", "createClient", "createPromiseClient", "scopedClient"]);
+const CLIENT_FACTORY_CALL = /\b(?:connectClient|getControlPlaneClient|createClient|createPromiseClient|scopedClient)\s*[(<]/;
 
 const IMPERATIVE_READS = new Set(["fetchQuery", "ensureQueryData", "prefetchQuery", "fetchInfiniteQuery", "prefetchInfiniteQuery", "ensureInfiniteQueryData"]);
 
 const QUERY_HOOK = /^(createQueryHook|createInfiniteQueryHook|createSuspenseQueryHook)$/;
+
+/**
+ * The browser's own objects. A member call on one (`window.sessionStorage.getItem(…)`)
+ * is never an rpc, whatever its name: an rpc named like a DOM method (GetItem) must
+ * not turn every storage read into a call of it.
+ */
+const WEB_GLOBALS = new Set([
+  "window",
+  "globalThis",
+  "self",
+  "document",
+  "navigator",
+  "location",
+  "history",
+  "localStorage",
+  "sessionStorage",
+  "indexedDB",
+  "caches",
+  "crypto",
+  "performance",
+  "console",
+  "JSON",
+  "Object",
+  "Reflect",
+  "Math",
+]);
 
 /** The rpc a `<svc>Queries` member reads: `listMembersInfinite` is ListMembers, paged. */
 const rpcOfQueriesMember = (member: string) => member.replace(/Infinite$/, "");
@@ -344,6 +370,22 @@ export class OrgScopeAnalysis {
     return null;
   }
 
+  /**
+   * Whether `expr` is a browser global or a member of one (`window.sessionStorage`),
+   * not shadowed locally, or a variable initialised from one (`const s = window.localStorage`).
+   */
+  private onWebGlobal(expr: ts.Expression, file: FileInfo, depth = 0): boolean {
+    if (depth > 5) return false;
+    let root = unwrap(expr);
+    while (ts.isPropertyAccessExpression(root)) root = unwrap(root.expression);
+    if (!ts.isIdentifier(root)) return false;
+    const d = this.lookup(root, file);
+    // An imported name is the module's, never the browser's, even when the
+    // import does not resolve (a package, a namespace import).
+    if (!d) return WEB_GLOBALS.has(root.text) && !file.imports.has(root.text);
+    return ts.isVariableDeclaration(d.node) && !!d.node.initializer && this.onWebGlobal(d.node.initializer, d.file, depth + 1);
+  }
+
   /** `rpc` keys of the org-scoped rpcs a client member call makes, or null when it is not one. */
   private rpcOfCall(call: ts.CallExpression, file: FileInfo): string | null {
     const callee = unwrap(call.expression);
@@ -428,7 +470,8 @@ export class OrgScopeAnalysis {
           !target &&
           ts.isPropertyAccessExpression(callee) &&
           this.scopedNames.has(callee.name.text) &&
-          !this.clientOf(callee.expression, file)
+          !this.clientOf(callee.expression, file) &&
+          !this.onWebGlobal(callee.expression, file)
         ) {
           const named = this.functionsNamed(callee.name.text);
           for (const fn of named) {
@@ -489,7 +532,7 @@ export class OrgScopeAnalysis {
           if (this.namesOrg(fn.node, fn.file, depth + 1)) found = true;
         } else if (ts.isPropertyAccessExpression(callee)) {
           // `api.getRelease(…)` on an api nothing here can resolve: what the
-          // receiver was made from (`useReleasesApi(org.orgId)`) says.
+          // receiver was made from (`useSomeApi(org.orgId)`) says.
           visit(callee.expression);
         }
         // The arguments still count; a resolved callee was judged by its body alone.
@@ -597,16 +640,20 @@ export class OrgScopeAnalysis {
    * the org first (`whenOrgScopeReady`, as fetchProjects does).
    */
   private imperativeAfterOrg(site: ts.Node, file: FileInfo): boolean {
-    let call: ts.Node = site;
-    while (call.parent && !ts.isCallExpression(call.parent)) {
-      if (ts.isFunctionLike(call.parent)) return false;
-      call = call.parent;
+    // The imperative read may wrap the options in helper calls
+    // (`fetchQuery(withCurrentOrgFailure(onControlPlane(svc.getX(…))))`, #3709):
+    // walk out through every enclosing call of this function until one is a read.
+    let parent: ts.CallExpression | undefined;
+    for (let n: ts.Node | undefined = site.parent; n && !ts.isFunctionLike(n); n = n.parent) {
+      if (!ts.isCallExpression(n)) continue;
+      const callee = unwrap(n.expression);
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+      if (IMPERATIVE_READS.has(name)) {
+        parent = n;
+        break;
+      }
     }
-    const parent = call.parent;
-    if (!parent || !ts.isCallExpression(parent)) return false;
-    const callee = unwrap(parent.expression);
-    const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
-    if (!IMPERATIVE_READS.has(name)) return false;
+    if (!parent) return false;
     for (let n: ts.Node | undefined = parent; n; n = n.parent) {
       if (ts.isFunctionLike(n)) return /\bwhenOrgScopeReady\b/.test(n.getText(file.sf));
     }

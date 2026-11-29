@@ -27,6 +27,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
@@ -54,6 +55,9 @@ type RunAPI interface {
 type Runs struct {
 	launcher Launcher
 	api      RunAPI
+	// machines checks a machine start_run names (machine_id): nil refuses
+	// every such choice, never skips the check.
+	machines daemonchoice.Reader
 	now      func() time.Time
 }
 
@@ -68,6 +72,13 @@ var (
 // than panicking.
 func New(launcher Launcher, api RunAPI) *Runs {
 	return &Runs{launcher: launcher, api: api, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithMachines lets StartRun place a run on a machine the agent names, after
+// checking it the way StartChat checks a chosen daemon (daemonchoice).
+func (r *Runs) WithMachines(machines daemonchoice.Reader) *Runs {
+	r.machines = machines
+	return r
 }
 
 // asOwner returns ctx carrying userID the way the auth middleware would, so a
@@ -91,13 +102,29 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 		return tools.StartedRun{}, fmt.Errorf("inputs: %w", err)
 	}
 
+	daemonID := req.DaemonID
+	if req.MachineID != "" {
+		// The same rule StartChat and SetChatDaemon apply to a chosen
+		// machine: the owner's, and one the project is installed on.
+		if req.NoMachine {
+			return tools.StartedRun{}, errors.New("a run started from a chat with no machine cannot name one")
+		}
+		if r.machines == nil {
+			return tools.StartedRun{}, errors.New("choosing a machine is not available here: omit machine_id")
+		}
+		if err := daemonchoice.Validate(ctx, r.machines, req.OwnerUserID, req.ProjectID, req.MachineID); err != nil {
+			return tools.StartedRun{}, fmt.Errorf("machine %s: %w", req.MachineID, err)
+		}
+		daemonID = req.MachineID
+	}
+
 	spec := launch.Spec{
 		OwnerUserID: req.OwnerUserID,
 		OrgID:       req.OrgID,
 		ProjectID:   req.ProjectID,
 		Workflow:    req.Workflow,
 		Presets:     req.Presets,
-		DaemonID:    req.DaemonID,
+		DaemonID:    daemonID,
 		NoMachine:   req.NoMachine,
 		Params:      params,
 		Messages: []launch.SeedMessage{{

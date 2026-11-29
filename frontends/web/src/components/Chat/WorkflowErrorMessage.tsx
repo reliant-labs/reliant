@@ -84,7 +84,7 @@ export function WorkflowErrorMessage({ error }: WorkflowErrorMessageProps) {
       return error.error_summary;
     }
     // Client-side fallback: try to extract from the error_message
-    const extracted = extractErrorSummaryClientSide(cleanedMessage);
+    const extracted = extractErrorSummaryClientSide(cleanedMessage, error.activity_type);
     if (extracted) {
       return extracted;
     }
@@ -347,8 +347,46 @@ function extractProviderReconnectSummary(lower: string): string | null {
   return null;
 }
 
-function extractErrorSummaryClientSide(errMsg: string): string | null {
+// Mirrors databaseTimeoutSignals in internal/workflow/runtime/error_summary.go:
+// timeouts only the database layer words this way (pgconn's "timeout: <ctx
+// err>", Postgres's statement_timeout and lock_timeout cancellations).
+const DATABASE_TIMEOUT_SIGNALS = [
+  'timeout: context deadline exceeded',
+  'canceling statement due to statement timeout',
+  'canceling statement due to lock timeout',
+  'sqlstate 57014',
+  'sqlstate 55p03',
+];
+
+const DATABASE_TIMEOUT_SUMMARY = 'The database took too long to answer, so this step timed out';
+
+// The activities that call an AI provider (llmActivityTypes in
+// error_summary.go): only their timeouts may be blamed on the provider.
+const LLM_ACTIVITY_TYPES = new Set(['CallLLM']);
+const TOOL_ACTIVITY_TYPES = new Set(['ExecuteTools']);
+
+// A timeout in a known activity that calls no AI provider is that step's.
+// With no activity known it is not claimed, and the provider patterns keep
+// their reading.
+function stepTimeoutSummary(lower: string, activityType: string): string | null {
+  const activity = activityType.replace(/^V2_/, '');
+  if (activity === '' || LLM_ACTIVITY_TYPES.has(activity)) {
+    return null;
+  }
+  if (!lower.includes('timeout') && !lower.includes('deadline exceeded')) {
+    return null;
+  }
+  return TOOL_ACTIVITY_TYPES.has(activity)
+    ? 'A tool call took too long and timed out'
+    : 'A workflow step took too long and timed out';
+}
+
+function extractErrorSummaryClientSide(errMsg: string, activityType: string): string | null {
   const lower = errMsg.toLowerCase();
+
+  if (!lower.includes('context canceled') && DATABASE_TIMEOUT_SIGNALS.some((signal) => lower.includes(signal))) {
+    return DATABASE_TIMEOUT_SUMMARY;
+  }
 
   // Before anything else: if the request never reached the provider, no
   // provider-specific claim about it can be true.
@@ -370,6 +408,11 @@ function extractErrorSummaryClientSide(errMsg: string): string | null {
       return `${friendly} (${errorMessage})`;
     }
     return `AI provider error: ${errorMessage}`;
+  }
+
+  const stepTimeout = stepTimeoutSummary(lower, activityType);
+  if (stepTimeout) {
+    return stepTimeout;
   }
 
   // Fallback pattern matching

@@ -1,21 +1,26 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * demoNav ⊂ hybridNav, in order: the public demo draws the app's own nav
- * (Forge/Demo/demoNavConfig.ts), so with the demo's own rows (Home, How it was
- * built, its phone actions) taken out, every row it draws is one the app
- * draws, under the same label, in the same order. A row the app moves,
- * renames or regroups moves in the demo too; this fails if the demo forks.
+ * demoNav == hybridNav + DEMO_OWN_ITEMS: the public demo draws the app's own
+ * nav (Forge/Demo/demoNavConfig.ts), the same item objects in the same order,
+ * with only the demo's own (Home, How it was built, its phone actions) added.
+ * Nothing the app draws is left out: what the demo cannot serve is named in
+ * its `disabled` (the account's rows by id, DEMO_DISABLED_IDS; the pages it
+ * does not serve, DEMO_HIDDEN_PAGES) and drawn grayed out. An item the app
+ * adds, moves, renames or regroups arrives in the demo too, or this fails.
  */
 
 import { describe, expect, it, vi } from "vitest";
 
 import { consolePageOf, consolePath, orgPageOf } from "../../Console/paths";
-import { flattenIds, hybridNav, visibleItems, childrenOf, type NavConfig, type NavCtx, type NavItem } from "@/components/Layout/sidebar/navConfig";
-import { DEMO_HIDDEN_PAGES, FORGE_DEMO_PATH } from "../demoPath";
-import { DEMO_OWN_ITEMS, demoNav } from "../demoNavConfig";
+import { disabledReason, flattenIds, hybridNav, visibleItems, childrenOf, type NavConfig, type NavCtx, type NavItem } from "@/components/Layout/sidebar/navConfig";
+import { DEMO_HIDDEN_PAGES, DEMO_UNAVAILABLE, FORGE_DEMO_PATH } from "../demoPath";
+import { DEMO_DISABLED_IDS, DEMO_OWN_ITEMS, demoActionsSlot, demoBuiltRow, demoHomeRow, demoNav } from "../demoNavConfig";
+import { changesUIEnabled as demoChangesUIEnabled } from "@/lib/changesFeature.demo";
 
-vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => false }));
+// The app's CHANGES_UI, off unless a test turns it on: the demo bundle's twin (lib/changesFeature.demo.ts) is on.
+const changesUI = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => changesUI.on }));
 
 const APP = "shop";
 
@@ -38,6 +43,8 @@ const PLACES = [
   consolePath(APP, { kind: "overview" }),
   consolePath(APP, { kind: "obs-view", view: "traces" }),
   consolePath(APP, { kind: "secrets" }),
+  "/project/p1",
+  "/inbox",
   `${FORGE_DEMO_PATH}?section=home`,
 ];
 
@@ -51,41 +58,85 @@ function drawn(items: readonly NavItem[], ctx: NavCtx): { id: string; label: str
   ]);
 }
 
-function isSubsequence(sub: readonly string[], of: readonly string[]): boolean {
-  let at = 0;
-  for (const id of sub) {
-    at = of.indexOf(id, at);
-    if (at < 0) return false;
-    at++;
-  }
-  return true;
-}
-
 describe("demoNav", () => {
-  for (const place of PLACES) {
-    it(`is hybridNav with rows removed, in order, at ${place}`, () => {
-      const ctx = ctxAt(place);
-      for (const part of ["items", "footer"] as const) {
-        const app = drawn(hybridNav[part], ctx);
-        const demo = drawn(demoNav[part], ctx).filter((item) => !own.has(item.id));
-        expect(isSubsequence(demo.map((item) => item.id), app.map((item) => item.id))).toBe(true);
-        const labels = new Map(app.map((item) => [item.id, item.label]));
-        for (const item of demo) expect(item.label, item.id).toBe(labels.get(item.id));
-      }
+  for (const part of ["items", "footer"] as const) {
+    it(`${part}: is hybridNav's whole list, the same objects in the same order, with only the demo's own added`, () => {
+      // The whole list, not a filtered one: an item the app adds fails here until the demo has it too.
+      const demo = demoNav[part].filter((item) => !own.has(item.id));
+      expect(demo.map((item) => item.id)).toEqual(hybridNav[part].map((item) => item.id));
+      demo.forEach((item, i) => expect(item, item.id).toBe(hybridNav[part][i]));
     });
   }
 
-  it("draws the app's console rows and none of the app's own", () => {
-    const ctx = ctxAt(consolePath(APP, { kind: "overview" }));
-    const ids = [...flattenIds(demoNav.items, ctx), ...flattenIds(demoNav.footer, ctx)];
-    for (const id of ["overview", "dashboards", "observability", "analytics", "deployments", "tests", "data", "storage", "auth", "configure"]) {
-      expect(ids).toContain(id);
+  it("puts the demo's own items where it says: Home first, the phone's actions then How it was built atop the footer", () => {
+    expect(demoNav.items[0]).toBe(demoHomeRow);
+    expect(demoNav.footer[0]).toBe(demoActionsSlot);
+    expect(demoNav.footer[1]).toBe(demoBuiltRow);
+    expect(DEMO_OWN_ITEMS.every((item) => [...demoNav.items, ...demoNav.footer].includes(item))).toBe(true);
+  });
+
+  it("disables the account's items by id, every one an item the app's nav has, and the pages it does not serve", () => {
+    expect(demoNav.disabled).toEqual({ ids: DEMO_DISABLED_IDS, pages: DEMO_HIDDEN_PAGES, reason: DEMO_UNAVAILABLE });
+    expect(DEMO_UNAVAILABLE).toBe("Not available in the demo");
+    const appTop = new Map([...hybridNav.items, ...hybridNav.footer].map((item) => [item.id, item]));
+    for (const id of DEMO_DISABLED_IDS) {
+      expect(appTop.has(id), id).toBe(true);
+      expect(disabledReason(appTop.get(id)!, demoNav), id).toBe(DEMO_UNAVAILABLE);
+      // The app's own config disables nothing.
+      expect(disabledReason(appTop.get(id)!, hybridNav), id).toBeUndefined();
     }
-    for (const id of ["slot-inbox", "agents", "usage-billing", "slot-help", "settings"]) expect(ids).not.toContain(id);
+    expect(hybridNav.disabled).toBeUndefined();
+  });
+
+  it("still draws every item it disables, where the app draws it", () => {
+    for (const place of PLACES) {
+      const ctx = ctxAt(place);
+      const ids = [...drawn(demoNav.items, ctx), ...drawn(demoNav.footer, ctx)].map((item) => item.id);
+      for (const id of DEMO_DISABLED_IDS) expect(ids, `${id} at ${place}`).toContain(id);
+    }
+  });
+
+  it("draws every item the app draws, everywhere, with no Settings sections", () => {
+    for (const place of PLACES) {
+      const ctx = ctxAt(place);
+      for (const part of ["items", "footer"] as const) {
+        expect(drawn(demoNav[part], ctx).filter((item) => !own.has(item.id))).toEqual(drawn(hybridNav[part], ctx));
+      }
+    }
     expect(demoNav.sectionPages).toBeUndefined();
   });
 
-  it("has no row for a page the demo does not serve", () => {
+  it("draws the app's Inbox and Agents, and its console rows, with the app's labels", () => {
+    const ctx = ctxAt(consolePath(APP, { kind: "overview" }));
+    const ids = [...flattenIds(demoNav.items, ctx), ...flattenIds(demoNav.footer, ctx)];
+    for (const id of ["overview", "slot-inbox", "agents", "dashboards", "observability", "analytics", "deployments", "tests", "data", "storage", "auth", "configure"]) {
+      expect(ids).toContain(id);
+    }
+    const labels = new Map(drawn(hybridNav.items, ctx).map((item) => [item.id, item.label]));
+    for (const item of drawn(demoNav.items, ctx).filter((entry) => !own.has(entry.id))) expect(item.label, item.id).toBe(labels.get(item.id));
+  });
+
+  it("drills into Agents with the app's own rows: New chat, Inbox, Workflows, Sandboxes, Connectors, the chat list", () => {
+    const ctx = ctxAt("/project/p1");
+    const agents = demoNav.items.find((item) => item.id === "agents");
+    const app = hybridNav.items.find((item) => item.id === "agents");
+    expect(agents).toBeDefined();
+    expect(childrenOf(agents!, ctx).map((item) => item.id)).toEqual(childrenOf(app!, ctx).map((item) => item.id));
+  });
+
+  it("lists Experiments under Analytics in the demo bundle, as the app does with CHANGES_UI on", () => {
+    // The demo's twin says the demo serves Forge Changes; the app's flag is the deployment's.
+    expect(demoChangesUIEnabled()).toBe(true);
+    changesUI.on = true;
+    try {
+      const ctx = ctxAt(consolePath(APP, { kind: "overview" }));
+      expect(flattenIds(demoNav.items, ctx)).toContain("experiments");
+    } finally {
+      changesUI.on = false;
+    }
+  });
+
+  it("draws a row for a page the demo does not serve, disabled", () => {
     const rows: NavItem[] = [];
     const walk = (items: readonly NavItem[], ctx: NavCtx) =>
       visibleItems(items, ctx).forEach((item) => {
@@ -93,12 +144,13 @@ describe("demoNav", () => {
         walk(childrenOf(item, ctx), ctx);
       });
     for (const place of PLACES) walk([...demoNav.items, ...demoNav.footer], ctxAt(place));
-    const pages = rows.flatMap((item) => (item.kind === "row" && item.page ? [item.page] : []));
-    expect(pages.length).toBeGreaterThan(0);
-    for (const hidden of DEMO_HIDDEN_PAGES) expect(pages).not.toContain(hidden);
-    // The app's own nav does have them: the pruning is the demo's.
-    const appIds = flattenIds(hybridNav.items, ctxAt(consolePath(APP, { kind: "overview" })));
-    expect(appIds).toContain("project-usage");
+    const hidden = rows.filter((item) => item.kind === "row" && item.page && DEMO_HIDDEN_PAGES.includes(item.page));
+    expect(hidden.map((item) => item.id)).toContain("project-usage");
+    for (const item of hidden) expect(disabledReason(item, demoNav), item.id).toBe(DEMO_UNAVAILABLE);
+    // Every other console row works.
+    const served = rows.filter((item) => item.kind === "row" && item.page && !DEMO_HIDDEN_PAGES.includes(item.page));
+    expect(served.length).toBeGreaterThan(0);
+    for (const item of served) expect(disabledReason(item, demoNav), item.id).toBeUndefined();
   });
 
   it("lights Home and How it was built on their own pages, and no console row there", () => {

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast-manager";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 
+import { useObsReadOnly } from "../Forge/Observability/obsReadOnly";
 import { SIDEBAR_ORG_TRIGGER, SidebarOrgLabel } from "../Layout/sidebar/primitives";
 import { CreateOrganizationDialog } from "./CreateOrganizationDialog";
 import { OrgPlanBadge } from "./OrgPlanBadge";
@@ -30,6 +31,10 @@ import { useOrgPlanLabel } from "./orgPlan";
  * preference that the CLI and other devices follow, so it is its own action
  * and says so.
  *
+ * Where there is no account to act in (the public demo sets
+ * `useObsReadOnly().unavailableReason`), the menu still opens on the same
+ * entries, each disabled, under a group label giving that reason.
+ *
  * `sidebar-top` is the same menu as the sidebar's top row (restyle §11.3):
  * the brand mark and the org's name, the whole row the trigger.
  *
@@ -40,11 +45,14 @@ import { useOrgPlanLabel } from "./orgPlan";
 export function OrgSwitcher({
   variant = "sidebar",
   fallback = null,
+  onSwitched,
 }: {
   /** `sidebar-switcher`: the project shell's `[Org ▾] / [Project ▾]` row, the org half sized to its name. */
   variant?: "sidebar" | "sidebar-top" | "sidebar-switcher" | "sidebar-header" | "list";
   /** What to render with no org (no control plane, or a person in none). */
   fallback?: ReactNode;
+  /** Runs after a pick moved the tab to another org (the phone's drawer leaves the old org's chat). */
+  onSwitched?: (orgId: string) => void;
 }) {
   const { orgs, active, canSwitch, select } = useActiveOrg();
   if (!active) return fallback;
@@ -53,7 +61,10 @@ export function OrgSwitcher({
     <SidebarOrgSwitcher
       orgs={orgs}
       active={active}
-      onSelect={select}
+      onSelect={(orgId) => {
+        select(orgId);
+        if (orgId !== active.id) onSwitched?.(orgId);
+      }}
       top={variant === "sidebar-top" || variant === "sidebar-switcher"}
       compact={variant === "sidebar-switcher"}
       header={variant === "sidebar-header"}
@@ -83,6 +94,10 @@ function SidebarOrgSwitcher({
 }) {
   const setDefault = useSetDefaultOrg();
   const [creating, setCreating] = useState(false);
+  // Where there is no account to act in (the public demo), every entry stays, disabled; the
+  // actions' group is labelled with why (a menu item has no tooltip of its own).
+  const unavailable = useObsReadOnly().unavailableReason;
+  const off = unavailable ? { disabled: true } : {};
 
   const groups: MenuGroup[] = [
     {
@@ -94,6 +109,7 @@ function SidebarOrgSwitcher({
         hint: o.isDefault ? "Default" : undefined,
         testId: `org-option-${o.slug || o.id}`,
         onClick: () => onSelect(o.id),
+        ...off,
       })),
     },
   ];
@@ -107,17 +123,20 @@ function SidebarOrgSwitcher({
             setDefault.mutate({ orgId: active.id }, {
               onError: () => toast.error("Could not change your default organization"),
             }),
+          ...off,
         },
       ],
     });
   }
   groups.push({
+    label: unavailable,
     items: [
       {
         label: "Create organization",
         icon: <Plus className="h-4 w-4" aria-hidden="true" />,
         testId: "org-create",
         onClick: () => setCreating(true),
+        ...off,
       },
     ],
   });

@@ -265,7 +265,7 @@ func TestChatListAndSearch(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListChats(%s): %v", name, err)
 		}
-		twin, err := env.Repo.ListChats(ctx, f)
+		twin, err := store.ListChats(ctx, env.Repo.ORM(), f)
 		if err != nil {
 			t.Fatalf("Repo.ListChats(%s): %v", name, err)
 		}
@@ -294,7 +294,7 @@ func TestChatListAndSearch(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SearchChats(%+v): %v", f, err)
 		}
-		twin, err := env.Repo.SearchChats(ctx, f)
+		twin, err := store.SearchChats(ctx, env.Repo.ORM(), f)
 		if err != nil {
 			t.Fatalf("Repo.SearchChats(%+v): %v", f, err)
 		}
@@ -330,13 +330,69 @@ func TestChatListAndSearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListArchivedChats: %v", err)
 	}
-	twinRows, _, err := env.Repo.ListArchivedChats(ctx, storetest.SeedUserID, nil, core.ArchivedChatPage{})
+	twinRows, _, err := store.ListArchivedChats(ctx, env.Repo.ORM(), storetest.SeedUserID, nil, core.ArchivedChatPage{})
 	if err != nil {
 		t.Fatalf("Repo.ListArchivedChats: %v", err)
 	}
 	if len(archivedRows) != 1 || len(twinRows) != 1 || archivedRows[0].ID != "l-2" || *archivedRows[0].WorktreeName != *twinRows[0].WorktreeName ||
 		*archivedRows[0].WorktreeName != "Test Project" || archivedRows[0].RootStatus != twinRows[0].RootStatus {
 		t.Fatalf("ListArchivedChats = %+v, Repo = %+v", archivedRows, twinRows)
+	}
+}
+
+func TestLiveBoundThreadRunUsesWorkflowBindingNotTimestamp(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+	if err := store.InsertWorktree(ctx, env.ORM, newWorktree("bound-wt", "bound-wt", "feat/bound", at)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.InsertChat(ctx, env.ORM, convChat("bound-chat", at)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.InsertThread(ctx, env.ORM, &core.Thread{
+		ID: "bound-thread", ChatID: "bound-chat", Origin: core.ThreadOriginSpawn,
+		WorktreeID: convStr("bound-wt"), CreatedAt: at, Title: convStr("researcher"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A resumed run can carry an earlier writer-supplied timestamp and an
+	// ID that sorts before the historical run. Neither determines ownership.
+	for _, run := range []struct {
+		id string
+		at time.Time
+	}{{"z-historical", at.Add(time.Minute)}, {"a-resumed", at}} {
+		if _, err := env.SQL.Exec(`INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, state, stop_reason)
+			VALUES ($1, 'bound-chat', 'wf', 'bound-thread', $2, $3, $4)`,
+			run.id, run.at, int32(core.WorkflowStateStopped), int32(core.StopReasonCompleted)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.UpdateThreadWorkflow(ctx, env.ORM, "bound-thread", "a-resumed"); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []core.WorkflowStatus{
+		{State: core.WorkflowStatePending},
+		core.Active(),
+		{State: core.WorkflowStateStopped, StopReason: core.StopReasonPaused},
+	} {
+		if err := store.UpdateWorkflowStatus(ctx, env.ORM, "a-resumed", status); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetLiveBoundThreadRunForWorktree(ctx, env.ORM, "bound-wt")
+		if err != nil || got == nil || got.WorkflowID != "a-resumed" || got.ThreadID != "bound-thread" || got.Status != status ||
+			got.ThreadTitle != "researcher" || got.ChatID != "bound-chat" || got.ChatTitle != "chat bound-chat" {
+			t.Fatalf("bound run at %+v = %+v, %v; want a-resumed", status, got, err)
+		}
+	}
+	if err := store.UpdateWorkflowStatus(ctx, env.ORM, "a-resumed", core.WorkflowStatus{
+		State: core.WorkflowStateStopped, StopReason: core.StopReasonCompleted,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetLiveBoundThreadRunForWorktree(ctx, env.ORM, "bound-wt"); err != nil || got != nil {
+		t.Fatalf("completed bound run = %+v, %v; want nil", got, err)
 	}
 }
 
@@ -466,7 +522,7 @@ FROM chats WHERE id = 'm-3'`).Scan(ctx, &markersLeft); err != nil || markersLeft
 		if err != nil {
 			t.Fatalf("ListChatsQueuedForMachine(%q): %v", user, err)
 		}
-		twin, err := env.Repo.ListChatsQueuedForMachine(ctx, user, 10)
+		twin, err := store.ListChatsQueuedForMachine(ctx, env.Repo.ORM(), user, 10)
 		if err != nil {
 			t.Fatalf("Repo.ListChatsQueuedForMachine(%q): %v", user, err)
 		}
@@ -484,7 +540,7 @@ FROM chats WHERE id = 'm-3'`).Scan(ctx, &markersLeft); err != nil || markersLeft
 	if err != nil {
 		t.Fatalf("ListChatsPausedForMachine: %v", err)
 	}
-	paused, err := env.Repo.ListChatsPausedForMachine(ctx, "", 10)
+	paused, err := store.ListChatsPausedForMachine(ctx, env.Repo.ORM(), "", 10)
 	if err != nil {
 		t.Fatalf("Repo.ListChatsPausedForMachine: %v", err)
 	}
@@ -506,7 +562,7 @@ FROM chats WHERE id = 'm-3'`).Scan(ctx, &markersLeft); err != nil || markersLeft
 	if err != nil {
 		t.Fatalf("ListChatsWaitingForMachine: %v", err)
 	}
-	twinWaiting, err := env.Repo.ListChatsWaitingForMachine(ctx, storetest.SeedUserID)
+	twinWaiting, err := store.ListChatsWaitingForMachine(ctx, env.Repo.ORM(), storetest.SeedUserID)
 	if err != nil {
 		t.Fatalf("Repo.ListChatsWaitingForMachine: %v", err)
 	}

@@ -60,7 +60,7 @@ func (r *Reclaimer) worktreePass(ctx context.Context, dryRun bool) []Entry {
 // node_modules, which the report leaves out.
 func (r *Reclaimer) worktreeCheckout(ctx context.Context, checkout string, dryRun bool) (Entry, bool) {
 	now := r.now()
-	quiet := r.Config.WorktreeNodeModulesIdle
+	quiet := r.floors().WorktreeNodeModulesIdle
 	used := latest(shallowActivity(checkout), lastOf(r.WorktreeUse, checkout))
 	if now.Sub(used) < quiet {
 		return Entry{}, false
@@ -170,9 +170,10 @@ func linkedCheckouts(root string) []string {
 }
 
 // shallowActivity is the cheap part of a checkout's last use: its own
-// directory's time and its admin dir's HEAD and reflog (not the index, which
-// every `git status` a UI polls rewrites). It lets a pass skip
-// an active checkout without walking it.
+// directory's time and its git dir's HEAD and reflog (not the index, which
+// every `git status` a UI polls rewrites), for a linked worktree (its admin
+// dir) or a repository (its .git). It lets a pass skip an active checkout
+// without walking it.
 func shallowActivity(checkout string) time.Time {
 	var newest time.Time
 	bump := func(p string) {
@@ -181,9 +182,15 @@ func shallowActivity(checkout string) time.Time {
 		}
 	}
 	bump(checkout)
-	if admin := adminDir(checkout); admin != "" {
-		bump(filepath.Join(admin, "HEAD"))
-		bump(filepath.Join(admin, "logs", "HEAD"))
+	gitDir := adminDir(checkout)
+	if gitDir == "" {
+		if info, err := os.Lstat(filepath.Join(checkout, ".git")); err == nil && info.IsDir() {
+			gitDir = filepath.Join(checkout, ".git")
+		}
+	}
+	if gitDir != "" {
+		bump(filepath.Join(gitDir, "HEAD"))
+		bump(filepath.Join(gitDir, "logs", "HEAD"))
 	}
 	return newest
 }
@@ -206,8 +213,10 @@ func checkoutNewest(ctx context.Context, checkout string) (newest time.Time, unm
 			unmeasured = "too large to inspect completely"
 			return fs.SkipAll
 		}
-		if info, err := d.Info(); err == nil && info.ModTime().After(newest) {
-			newest = info.ModTime()
+		if info, err := d.Info(); err == nil {
+			if mod := entryActivity(p, d, info); mod.After(newest) {
+				newest = mod
+			}
 		}
 		if d.IsDir() && p != checkout && (d.Name() == ".git" || d.Name() == "node_modules") {
 			return fs.SkipDir

@@ -20,6 +20,7 @@ import { isForgeShell } from "../../../lib/shell";
 import { cn } from "../../../lib/utils";
 import { ForgeMark } from "../../ForgeShell/ForgeBrand";
 import { BrandMark } from "../../icons/BrandMark";
+import { ProjectMark } from "../ProjectMark";
 import { CHAT_ROW_DOT_CLASS, type ChatRowChip } from "../chatRowStatus";
 
 /** A 24px icon button in a row's trailing slot (New chat in a project, More options). */
@@ -35,9 +36,13 @@ export function SidebarOrgRow({ children }: { children: ReactNode }) {
   return <div className="flex h-[var(--shell-bar-h)] shrink-0 items-center px-2">{children}</div>;
 }
 
-/** The org row's control: a button when it opens a menu, a plain row when it does not. */
+/**
+ * The org row's control: a button when it opens a menu, a plain row when it does not.
+ * A nav row's height (`--row-h`), like Find and the rows under it, so the narrow
+ * window's and the phone's drawer make it the same 44px touch target as the rest.
+ */
 export const SIDEBAR_ORG_TRIGGER =
-  "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui text-foreground transition-colors hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "flex h-[var(--row-h)] min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui text-foreground transition-colors hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * The brand's mark at the nav's top: Forge's on the forge host (and the demo),
@@ -65,6 +70,36 @@ export function SidebarOrgLabel({
       </span>
       {menu && <ChevronsUpDown className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
     </>
+  );
+}
+
+// --- The project row ------------------------------------------------------
+
+/** The row under the org row (and Find) naming the project the nav is about. */
+export function SidebarProjectRow({ children, testId }: { children: ReactNode; testId?: string }) {
+  return (
+    <div className="flex shrink-0 px-2 pb-1 pt-1" data-testid={testId}>
+      {children}
+    </div>
+  );
+}
+
+/** The project row's control: the org row's, at the row's width. */
+export const SIDEBAR_PROJECT_TRIGGER = cn(SIDEBAR_ORG_TRIGGER, "w-full gap-2 px-1.5");
+
+/**
+ * A project row that opens nothing (the public demo's one sample project): the
+ * project switcher's mark and name (ProjectSwitcher.tsx), without its menu,
+ * chevron or hover wash.
+ */
+export function SidebarProjectLabel({ name, testId }: { name: string; testId?: string }) {
+  return (
+    <SidebarProjectRow testId={testId}>
+      <div className={cn(SIDEBAR_PROJECT_TRIGGER, "hover:bg-transparent")}>
+        <ProjectMark name={name} className="size-5 text-meta" />
+        <span className="min-w-0 truncate font-semibold">{name}</span>
+      </div>
+    </SidebarProjectRow>
   );
 }
 
@@ -136,6 +171,17 @@ function routedClick(onNavigate: (() => void) | undefined) {
   };
 }
 
+/**
+ * A disabled row's target (`disabled`, the reason): not a link and not a
+ * button, so it has no href, runs nothing and is out of the tab order, but it
+ * is named and says why (`aria-disabled`, the reason as its tooltip). It is
+ * grayed with the muted text token and keeps no hover. `role`: what it would
+ * be working (a group's header is a button, anything else a link).
+ */
+function disabledTarget(disabled: string, role: "link" | "button") {
+  return { role, "aria-disabled": "true" as const, title: disabled, "data-disabled": "" };
+}
+
 export interface SidebarRowProps {
   icon: ReactNode;
   label: string;
@@ -162,6 +208,11 @@ export interface SidebarRowProps {
   className?: string;
   /** More content inside the button, after the trail (a live region). */
   children?: ReactNode;
+  /**
+   * Why the row does nothing here: it is drawn grayed out and inert, with
+   * this as its tooltip (`href`, `onClick` and `current` are ignored).
+   */
+  disabled?: string;
 }
 
 /** A nav row: Inbox, Apps, Workflows, Search, Settings, More projects. */
@@ -172,14 +223,16 @@ export function SidebarRow({
   href,
   trail,
   action,
-  current = false,
+  current: currentProp = false,
   expanded,
   ariaLabel,
   testId,
   onboardingId,
   className,
   children,
+  disabled,
 }: SidebarRowProps) {
+  const current = currentProp && !disabled;
   const content = (
     <>
       <span
@@ -201,6 +254,20 @@ export function SidebarRow({
     "data-onboarding": onboardingId,
   };
   const target = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left";
+  if (disabled) {
+    return (
+      <div className={cn("flex h-[var(--row-h)] min-w-0 items-center rounded-md text-ui", className)}>
+        <span
+          {...shared}
+          {...disabledTarget(disabled, expanded === undefined ? "link" : "button")}
+          className={cn(target, "cursor-not-allowed text-muted-foreground")}
+        >
+          {content}
+        </span>
+        {action && <span className="flex shrink-0 items-center pr-1">{action}</span>}
+      </div>
+    );
+  }
   return (
     <div
       className={cn(
@@ -256,6 +323,11 @@ export interface SidebarSubRowProps {
   /** The accessible name, when the trail is only a hint (a shortcut); defaults to the content. */
   ariaLabel?: string;
   testId?: string;
+  /**
+   * Why the row does nothing here: it is drawn grayed out and inert, with
+   * this as its tooltip (`href`, `onClick` and `current` are ignored).
+   */
+  disabled?: string;
 }
 
 /** A row nested under a nav row: an app's console sections, the Workflows area's tabs. */
@@ -265,12 +337,14 @@ export function SidebarSubRow({
   icon,
   href,
   onClick,
-  current = false,
+  current: currentProp = false,
   expanded,
   trail,
   ariaLabel,
   testId,
+  disabled,
 }: SidebarSubRowProps) {
+  const current = currentProp && !disabled;
   const content = (
     <>
       {icon && (
@@ -291,6 +365,22 @@ export function SidebarSubRow({
       )}
     </>
   );
+  if (disabled) {
+    return (
+      <span
+        {...disabledTarget(disabled, expanded === undefined ? "link" : "button")}
+        aria-expanded={expanded}
+        aria-label={ariaLabel ?? label}
+        data-testid={testId}
+        className={cn(
+          "flex h-[var(--row-h)] w-full min-w-0 cursor-not-allowed items-center gap-2 rounded-md pr-2 text-left text-ui text-muted-foreground",
+          SUB_INDENT[depth],
+        )}
+      >
+        {content}
+      </span>
+    );
+  }
   const target = cn(
     "flex h-[var(--row-h)] w-full min-w-0 items-center gap-2 rounded-md pr-2 text-left text-ui transition-colors hover:bg-foreground/5 hover:text-foreground",
     SUB_INDENT[depth],

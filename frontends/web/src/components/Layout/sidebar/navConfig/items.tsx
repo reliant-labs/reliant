@@ -7,8 +7,9 @@
  *
  * All projects (several, or every one, in the switcher): Overview is the
  * projects' summary; Observability's views and Dashboards are the org-wide
- * pages (an in-page app filter); every other app page opens the focused
- * project's, with its in-page picker (PAGES); the chat list groups by project.
+ * pages (an in-page app filter); every other app page shows every project
+ * in scope too (Forge/Console/severalProjects.tsx), at the focused project's
+ * URL; the chat list groups by project.
  *
  * Settings' sections are not here but in settings.tsx, which only hybrid.ts
  * imports: they are Settings' own list (Settings/SettingsNavigation), and a
@@ -24,6 +25,7 @@ import {
   Boxes,
   Bug,
   ChartLine,
+  CircleHelp,
   Flame,
   GitPullRequest,
   History,
@@ -117,7 +119,7 @@ export const overview: NavRow = {
 export const services = consoleRow("services", "Services", { kind: "services" }, icon(Boxes), ["services", "service", "workload"]);
 /** Buckets and managed Postgres (PAGES makes the page top-level). */
 export const storage = consoleRow("storage", "Storage", { kind: "storage" }, icon(HardDrive), ["storage"]);
-export const data = consoleRow("data", "Data", { kind: "data" }, icon(Database), ["data"]);
+export const data: NavRow = { ...consoleRow("data", "Data", { kind: "data" }, icon(Database), ["data"]), tour: "nav-data" };
 export const releases = consoleRow("releases", "Releases", { kind: "releases" }, icon(Tag), ["releases", "release"]);
 
 /** The Environments page's previews view (`?show=previews`), a URL of its own. */
@@ -303,14 +305,15 @@ function obsRow(view: ObsNavView, extra: Partial<NavRow> = {}): NavRow {
   };
 }
 
-const speedInsights: NavRow = {
+/** Site insights (was Speed insights): a site's speed, SEO and accessibility, one page with a tab each. */
+const siteInsights: NavRow = {
   kind: "row",
-  id: "speed-insights",
-  label: "Speed insights",
+  id: "site-insights",
+  label: "Site insights",
   flatIcon: icon(Zap),
-  href: consoleHref({ kind: "speed-insights" }),
-  match: pageIs("speed-insights"),
-  page: "speed-insights",
+  href: consoleHref({ kind: "site-insights" }),
+  match: pageIs("site-insights"),
+  page: "site-insights",
   available: hasApp,
 };
 
@@ -337,7 +340,7 @@ export const performanceRows: readonly NavItem[] = [
   obsRow("errors"),
   alertsRow,
   obsRow("traces"),
-  speedInsights,
+  siteInsights,
   sessionsRow,
 ];
 
@@ -355,10 +358,12 @@ export const obsOverview: NavRow = {
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
 };
 
-/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Speed insights, and the org-wide pages. */
+/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Site insights, and the org-wide pages. */
 export const isObservabilityRoute = (ctx: NavCtx): boolean =>
   isObsOverview(ctx) ||
   (ctx.page?.kind === "obs-view" && ctx.page.view !== "dashboards") ||
+  ctx.page?.kind === "site-insights" ||
+  // Its old name, which redirects to it.
   ctx.page?.kind === "speed-insights" ||
   ctx.orgPage?.kind === "observability" ||
   (ctx.orgPage?.kind === "obs-view" && ctx.orgPage.view !== "dashboards");
@@ -459,6 +464,7 @@ export const isAnalyticsRoute = (ctx: NavCtx): boolean =>
 export const analyticsGroup: NavGroup = {
   kind: "group",
   id: "analytics",
+  tour: "nav-analytics",
   label: "Analytics",
   icon: icon(BarChart3),
   available: hasApp,
@@ -555,9 +561,15 @@ export const settings: NavRow = {
 };
 
 /**
+ * Help's slot (sidebar/HelpMenu draws it in the app). Its label, icon and
+ * test id are HelpMenu's trigger's, drawn only when a host disables the slot.
+ */
+export const help: NavSlot = { ...slot("help"), label: "Help", icon: icon(CircleHelp), testId: "nav-help" };
+
+/**
  * The footer. Help sits beside Settings: the journeys, the docs and the
  * shortcuts, and the way back to a dismissed Setup Guide.
  */
-export const footer: readonly NavItem[] = [usageBilling, slot("help"), settings];
+export const footer: readonly NavItem[] = [usageBilling, help, settings];
 
 export const externalMark = <ArrowUpRight className="size-3.5" aria-hidden="true" />;

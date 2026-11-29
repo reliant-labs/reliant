@@ -13,7 +13,11 @@ import {
   FilePlus,
   FolderPlus,
   Trash2,
+  Link2,
+  Download,
+  MonitorUp,
 } from "lucide-react";
+import { fileNodeExpandable, fileNodeUnavailableReason } from "./symlinks";
 import { FileIcon } from "./FileIcon";
 import ContextMenu from "../forge-ui/context_menu";
 import type { MenuItem } from "../forge-ui/dropdown_menu";
@@ -35,6 +39,8 @@ import { cachedUserPreferences } from "../../hooks/settings-queries";
 import { toast } from "../../lib/toast-manager";
 import { buildFullPath, getRelativePath } from "../../lib/fileUtils";
 import { useCurrentWorktree, useWorktreeById } from "../../hooks/worktree-queries";
+import { downloadWorkspaceFile } from "./downloadWorkspaceFile";
+import { useFileBrowserScopeStore } from "../../store/fileBrowserScopeStore";
 
 export type FileOperationType = "copy" | "delete";
 
@@ -146,6 +152,7 @@ export const FileTreeItem = memo(function FileTreeItem({
   const currentWorktree = useCurrentWorktree();
   const listedWorktree = useWorktreeById(worktreeId);
   const { setClipboard, operation, filePath, fileName, isDirectory: clipboardIsDirectory, worktreeId: clipboardWorktreeId, projectId: clipboardProjectId, clearClipboard } = useFileClipboardStore();
+  const browseMachine = useFileBrowserScopeStore((state) => state.browseMachine);
   // Get the worktree for building full paths
   const effectiveWorktree = worktreeId 
     ? listedWorktree || currentWorktree
@@ -154,8 +161,10 @@ export const FileTreeItem = memo(function FileTreeItem({
   const isSelected = selectedFile?.path === node.path;
   const isFocused = focusedPath === node.path;
   // A directory shows a chevron only when it has children: the backend hint, or
-  // (for eagerly-loaded/full-tree data) already-present children.
-  const hasChildren = node.hasChildren ?? ((node.children?.length ?? 0) > 0);
+  // (for eagerly-loaded/full-tree data) already-present children. A symbolic
+  // link the daemon refused to follow never does, and says why instead.
+  const hasChildren = fileNodeExpandable(node);
+  const unavailableReason = fileNodeUnavailableReason(node);
   // True while this directory's children are being lazily fetched (none yet).
   const isLoadingChildren = (loadingPaths?.has(node.path) ?? false) && node.children === undefined;
 
@@ -242,6 +251,9 @@ export const FileTreeItem = memo(function FileTreeItem({
     searchQuery && filteredChildren && filteredChildren.length > 0;
 
   const handleClick = () => {
+    // A dangling link has nothing to open, and a looping or refused one
+    // nothing to expand; the row's tooltip says which.
+    if (unavailableReason) return;
     onSelect(node);
   };
 
@@ -350,11 +362,18 @@ export const FileTreeItem = memo(function FileTreeItem({
         },
       });
     } else {
-      items.push({
-        label: "Open",
-        icon: <FileText className="w-4 h-4" />,
-        onClick: () => onSelect(node),
-      });
+      items.push(
+        {
+          label: "Open",
+          icon: <FileText className="w-4 h-4" />,
+          onClick: () => onSelect(node),
+        },
+        {
+          label: "Download",
+          icon: <Download className="w-4 h-4" />,
+          onClick: () => void downloadWorkspaceFile(node.path, node.name, worktreeId),
+        },
+      );
     }
 
     // Add file operations
@@ -394,6 +413,18 @@ export const FileTreeItem = memo(function FileTreeItem({
     const fullPath = buildFullPath(effectiveWorktree?.path, node.path);
     items.push(
       MENU_SEPARATOR,
+      {
+        // "Pop out" of the project: the Machine view at the folder holding
+        // this entry, which it highlights. The tree's paths are relative to
+        // the workspace, and so is the machine view's request (the server
+        // resolves it there); "." is the workspace root itself.
+        label: "Reveal in Machine View",
+        icon: <MonitorUp className="w-4 h-4" />,
+        onClick: () => {
+          const i = node.path.replace(/\/+$/, "").lastIndexOf("/");
+          browseMachine(i > 0 ? node.path.slice(0, i) : ".", node.name);
+        },
+      },
       {
         label: "Copy Path",
         icon: <Copy className="w-4 h-4" />,
@@ -534,7 +565,23 @@ export const FileTreeItem = memo(function FileTreeItem({
             aria-hidden
           />
         ))}
-      <Tooltip content={buildFullPath(effectiveWorktree?.path, node.path)} delay={300} side="bottom" triggerClassName="block">
+      <Tooltip
+        content={
+          unavailableReason || node.symlinkTarget ? (
+            <span className="flex flex-col">
+              <span>{buildFullPath(effectiveWorktree?.path, node.path)}</span>
+              <span className="text-muted-foreground">
+                {unavailableReason ?? `Symbolic link → ${node.symlinkTarget}`}
+              </span>
+            </span>
+          ) : (
+            buildFullPath(effectiveWorktree?.path, node.path)
+          )
+        }
+        delay={300}
+        side="bottom"
+        triggerClassName="block"
+      >
         <button
           ref={itemRef}
           data-path={node.path}
@@ -598,11 +645,19 @@ export const FileTreeItem = memo(function FileTreeItem({
           className={cn(
             "flex-1 truncate transition-colors",
             isSelected && "text-primary-ink font-semibold",
-            !isSelected && "group-hover:text-foreground"
+            !isSelected && !unavailableReason && "group-hover:text-foreground",
+            unavailableReason && "text-muted-foreground italic"
           )}
+          data-unavailable={unavailableReason ? "true" : undefined}
         >
           {node.name}
         </span>
+        {node.symlinkStatus && (
+          <Link2
+            aria-label={unavailableReason ?? "symbolic link"}
+            className="w-3 h-3 shrink-0 text-muted-foreground"
+          />
+        )}
 
         {/* Diagnostic indicators for files and directories */}
         {((isDirectory &&
