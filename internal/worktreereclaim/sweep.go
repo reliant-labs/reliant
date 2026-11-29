@@ -29,11 +29,17 @@ import (
 //   - Every deletion is non-destructive: the checkout is captured into a local
 //     ref of its own repository first (capture.go), and the capture is
 //     verified against the files immediately before they are deleted.
-//   - Two classes. A checkout that is clean, has its HEAD on a remote and has
+//   - Three classes. A checkout that is clean, has its HEAD on a remote and has
 //     been idle CleanIdle (24h) is AUTO-SAFE and reclaimed without asking. One
-//     with uncommitted, unpushed or reflog-only work that has been idle
-//     ApprovalIdle (about 5 days: no commit, no file change) NEEDS APPROVAL: it
-//     is only ever proposed, and reclaimed only when a person's approval of
+//     whose only work is commits on no remote (or reflog-only tips) and
+//     changes that are a tool's output (regenerable_changes.go: .forge/,
+//     gen/, *_gen.go, an untracked node_modules or build output), idle
+//     CaptureIdle (72h), is AUTO-CAPTURE: reclaimed without asking, through
+//     the same capture and verification as an approved one, so `reliant
+//     worktree restore` puts back every byte git saw (owner decision,
+//     2026-11-28). One with any other uncommitted work (a hand edit) that has
+//     been idle ApprovalIdle (about 5 days: no commit, no file change) NEEDS
+//     APPROVAL: it is only ever proposed, and reclaimed only when a person's approval of
 //     that exact state reaches the daemon as a command from the server
 //     (worktree.reclaim_approve; SweepOptions.Authorized, approval_command.go).
 //     An approval found only in approvals.json, a file any process running as
@@ -84,6 +90,10 @@ const (
 	// DefaultApprovalIdle is how long a checkout with work only it holds must
 	// have been untouched before it is proposed for approval.
 	DefaultApprovalIdle = 5 * 24 * time.Hour
+	// DefaultCaptureIdle is how long an auto-capture checkout (unpushed
+	// commits, or changes that are only a tool's output) must have been
+	// untouched before it is captured and reclaimed without asking.
+	DefaultCaptureIdle = 72 * time.Hour
 	// DefaultSweepBudget bounds one pass; what it does not reach is deferred
 	// to the next.
 	DefaultSweepBudget = 30 * time.Minute
@@ -98,8 +108,12 @@ type SweepOptions struct {
 	Anchors      []string
 	CleanIdle    time.Duration
 	ApprovalIdle time.Duration
-	Capture      CaptureLimits
-	Budget       time.Duration
+	// CaptureIdle is how long an auto-capture checkout must be idle; zero
+	// means DefaultCaptureIdle, and a negative value turns the class off
+	// (such a checkout needs approval, as before 2026-11-28).
+	CaptureIdle time.Duration
+	Capture     CaptureLimits
+	Budget      time.Duration
 	// StateDir holds the report, journal and approvals; "" means
 	// DefaultStateDir.
 	StateDir string
@@ -140,6 +154,12 @@ func (o SweepOptions) withDefaults() SweepOptions {
 	if o.ApprovalIdle < o.CleanIdle {
 		o.ApprovalIdle = o.CleanIdle
 	}
+	if o.CaptureIdle == 0 {
+		o.CaptureIdle = DefaultCaptureIdle
+	}
+	if o.CaptureIdle > 0 && o.CaptureIdle < o.CleanIdle {
+		o.CaptureIdle = o.CleanIdle
+	}
 	if o.Budget <= 0 {
 		o.Budget = DefaultSweepBudget
 	}
@@ -159,6 +179,13 @@ const (
 	// ClassAutoSafe: clean, HEAD on a remote, idle CleanIdle. Reclaimed in
 	// mode on without asking, after capture.
 	ClassAutoSafe SweepClass = "auto_safe"
+	// ClassAutoCapture: its only work is commits on no remote, reflog-only
+	// tips and changes that are a tool's output (regenerableChange), idle
+	// CaptureIdle. Reclaimed in mode on without asking, through the capture
+	// and fingerprint verification of an approved reclaim; Reason says what
+	// the capture keeps (dirty, unpushed or unreachable_history). A state a
+	// person declined is never reclaimed.
+	ClassAutoCapture SweepClass = "auto_capture"
 	// ClassNeedsApproval: holds work only it has, idle ApprovalIdle. Never
 	// reclaimed without a person's approval of this exact state.
 	ClassNeedsApproval SweepClass = "needs_approval"
@@ -242,6 +269,8 @@ type SweepTotals struct {
 	Seen               int   `json:"seen"`
 	AutoSafe           int   `json:"auto_safe"`
 	AutoSafeBytes      int64 `json:"auto_safe_bytes"`
+	AutoCapture        int   `json:"auto_capture"`
+	AutoCaptureBytes   int64 `json:"auto_capture_bytes"`
 	NeedsApproval      int   `json:"needs_approval"`
 	NeedsApprovalBytes int64 `json:"needs_approval_bytes"`
 	Held               int   `json:"held"`
@@ -702,8 +731,55 @@ func (r *Reclaimer) judge(ctx context.Context, e *SweepEntry, opts SweepOptions)
 		return cachedVerdict{Reason: ReasonDirty, Detail: hidden + "; never proposed, a capture cannot see edits behind these flags", Fingerprint: hiddenHold}
 	}
 	base := defaultBase(ctx, e.Path)
-	v := classifyCheckout(ctx, e.Path, base, nil, e.RowID, r.sweepProbe(opts))
-	return cachedVerdict{Reason: v.Reason, Detail: v.Detail, Base: base}
+	probe := r.sweepProbe(opts)
+	v := classifyCheckout(ctx, e.Path, base, nil, e.RowID, probe)
+	cv := cachedVerdict{Reason: v.Reason, Detail: v.Detail, Base: base}
+	if v.Reason == ReasonDirty {
+		cv.AutoCapture, cv.Detail = r.regenerableOnly(ctx, e, base, probe, v.Detail)
+	}
+	return cv
+}
+
+// regenerableOnly judges a dirty checkout for ClassAutoCapture: every change
+// is a tool's output (regenerableChange) or its files are a commit its HEAD
+// was at (committedChanges), and its history is pushed, merged or only
+// unpushed (what a capture keeps). It returns the verdict's detail, saying so
+// when it is.
+func (r *Reclaimer) regenerableOnly(ctx context.Context, e *SweepEntry, base string, probe mergeProbe, detail string) (bool, string) {
+	changes, err := changedEntries(ctx, e.Path)
+	if err != nil {
+		return false, detail
+	}
+	var what string
+	switch {
+	case onlyRegenerableChanges(e.Path, changes):
+		what = "only generated or rebuildable files differ from HEAD"
+	case committedChanges(ctx, e.Path, changes):
+		what = "its files are a commit its HEAD was at (the branch moved underneath it) and generated output"
+	default:
+		return false, detail
+	}
+	h := classifyHistory(ctx, e.Path, base, e.RowID, probe)
+	switch h.Reason {
+	case "":
+		return true, what + ": " + detail
+	case ReasonUnpushed, ReasonUnreachable:
+		return true, what + " (" + detail + "), and " + h.Detail
+	}
+	return false, detail
+}
+
+// autoCapturable reports whether a verdict that keeps a checkout lets it be
+// captured and reclaimed without asking (ClassAutoCapture): commits a capture
+// keeps, or changes that are only a tool's output.
+func autoCapturable(v cachedVerdict) bool {
+	switch v.Reason {
+	case ReasonUnpushed, ReasonUnreachable:
+		return true
+	case ReasonDirty:
+		return v.AutoCapture
+	}
+	return false
 }
 
 // hiddenHold marks a cached dirty verdict that came from hidden index flags:
@@ -726,7 +802,13 @@ func (r *Reclaimer) applyVerdict(ctx context.Context, e *SweepEntry, opts SweepO
 			cache.put(e, v)
 			return
 		}
-		if idle < opts.ApprovalIdle {
+		capture := opts.CaptureIdle > 0 && autoCapturable(v)
+		switch {
+		case capture && idle < opts.CaptureIdle:
+			e.hold(ReasonRecentlyActive, fmt.Sprintf("%s; captured and reclaimed without asking once idle %s (idle %s)", v.Detail, opts.CaptureIdle.Round(time.Hour), idle.Round(time.Hour)))
+			cache.put(e, v)
+			return
+		case !capture && idle < opts.ApprovalIdle:
 			e.hold(ReasonRecentlyActive, fmt.Sprintf("%s; proposed for approval once idle %s (idle %s)", v.Detail, opts.ApprovalIdle.Round(time.Hour), idle.Round(time.Hour)))
 			cache.put(e, v)
 			return
@@ -743,6 +825,9 @@ func (r *Reclaimer) applyVerdict(ctx context.Context, e *SweepEntry, opts SweepO
 			v.Bytes = r.cachedSize(ctx, e.Path)
 		}
 		e.Class, e.Reason, e.Detail = ClassNeedsApproval, v.Reason, v.Detail
+		if capture {
+			e.Class = ClassAutoCapture
+		}
 		e.Work, e.UnpushedCount, e.Fingerprint, e.Bytes = v.Work, v.UnpushedCount, v.Fingerprint, v.Bytes
 		cache.put(e, v)
 	default:
@@ -772,6 +857,18 @@ func (r *Reclaimer) decide(ctx context.Context, e *SweepEntry, opts SweepOptions
 			return
 		}
 		r.reclaimEntry(ctx, e, opts, dir, "")
+	case ClassAutoCapture:
+		// A person who declined this exact state keeps it; nothing else is
+		// asked. The fingerprint is the approval: reclaimEntry reclaims only
+		// the state it was judged in, verified again on the parked copy.
+		switch d, ok := approvals.find(e.Key, e.Fingerprint); {
+		case ok && d.Decision == DecisionDecline:
+			e.Outcome = OutcomeDeclined
+		case opts.Mode != SweepOn:
+			e.Outcome = OutcomeWouldReclaim
+		default:
+			r.reclaimEntry(ctx, e, opts, dir, e.Fingerprint)
+		}
 	case ClassNeedsApproval:
 		d, ok := approvals.find(e.Key, e.Fingerprint)
 		switch {
@@ -949,6 +1046,9 @@ func totals(entries []SweepEntry) SweepTotals {
 		case ClassAutoSafe:
 			t.AutoSafe++
 			t.AutoSafeBytes += e.Bytes
+		case ClassAutoCapture:
+			t.AutoCapture++
+			t.AutoCaptureBytes += e.Bytes
 		case ClassNeedsApproval:
 			t.NeedsApproval++
 			t.NeedsApprovalBytes += e.Bytes

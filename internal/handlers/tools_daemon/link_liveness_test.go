@@ -28,6 +28,9 @@ type fakeLink struct {
 	// drop, when set, swallows the commands it returns true for even on a
 	// live link: the link dropping again mid-pass.
 	drop func(commandType string, payload []byte) bool
+	// respond, when set and it returns non-nil, is the daemon's answer to the
+	// command instead of the default success. Called with mu held.
+	respond func(commandType string, payload []byte) *reliantv1.DaemonCommandResponse
 	// log is every command the daemon received, in order, with "!" in front
 	// of each the link swallowed.
 	log []string
@@ -73,8 +76,17 @@ func (f *fakeLink) run(t *testing.T, conn *daemonConnection) {
 					entry = "!" + entry
 				}
 				f.log = append(f.log, entry)
+				var custom *reliantv1.DaemonCommandResponse
+				if f.respond != nil && !swallowed {
+					custom = f.respond(cmd.GetCommandType(), cmd.GetPayload())
+				}
 				f.mu.Unlock()
 				if swallowed {
+					continue
+				}
+				if custom != nil {
+					custom.RequestId, custom.CommandType = cmd.GetRequestId(), cmd.GetCommandType()
+					conn.routeInboundReply(&reliantv1.DaemonMessage{Message: &reliantv1.DaemonMessage_DaemonCommandResponse{DaemonCommandResponse: custom}})
 					continue
 				}
 				conn.routeInboundReply(&reliantv1.DaemonMessage{Message: &reliantv1.DaemonMessage_DaemonCommandResponse{

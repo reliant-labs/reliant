@@ -14,7 +14,7 @@
 // What it does, per volume work writes to (every volume diskwatch watches
 // except the system one):
 //
-//   - past ReclaimAt (default 80% used) the volume is RECLAIMING: the guard
+//   - past ReclaimAt (default 75% used) the volume is RECLAIMING: the guard
 //     runs its Reclaimers at once and again every ReclaimEvery while it stays
 //     there, and the heartbeat says so — which makes the server's worktree
 //     sweep re-check this machine's kept workspaces now instead of after their
@@ -27,11 +27,13 @@
 //     new heavy command with (internal/heavyjob). Light commands, and work
 //     already running, are never touched.
 //
-// Why 80/70 and not 90: on 2026-11-06 a 629 GB cloud machine sat at 86% with
+// Why 75/70 and not 90: on 2026-11-06 a 629 GB cloud machine sat at 86% with
 // nothing acting (every trigger was at 90% or above), the next build burst
-// away from a full disk. Acting at 80% leaves the reclaimers ~125 GB of
-// headroom on that disk to work in, and at most a few minutes of extra
-// reclaim passes on a machine that is merely busy.
+// away from a full disk. Acting at 80% left the reclaimers ~125 GB of
+// headroom on that disk to work in; through 2026-11 an 878 GB build machine
+// still sat at 89% for a month, so the guard acts from 75% (the same line as
+// diskwatch's pressure bit), at the cost of a few more reclaim passes on a
+// machine that is merely busy.
 //
 // REFUSING_HEAVY clears ClearMargin below its threshold, so a cache filling and
 // trimming around a line does not flap. The state, and what the last pass
@@ -66,7 +68,7 @@ import (
 // from refusing on percentage alone — 5% of a 1 TB laptop disk is 50 GB, room
 // for any build.
 const (
-	DefaultReclaimAt         = 0.80
+	DefaultReclaimAt         = 0.75
 	DefaultReclaimTarget     = 0.70
 	DefaultRefuseAt          = 0.95
 	DefaultRefuseFreeCeiling = 20 * diskwatch.GiB
@@ -192,7 +194,11 @@ type Guard struct {
 	src        Source
 	reclaimers []Reclaimer
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// status says what the clean-ups that are not Reclaimers (the worktree
+	// sweep, the idle reclaim of scratch and node_modules) did last; nil
+	// says nothing. SetStatus.
+	status     func() []string
 	vols       map[string]*volume
 	reclaiming bool
 	lastPass   time.Time
@@ -220,6 +226,26 @@ func New(cfg Config, src Source, reclaimers ...Reclaimer) *Guard {
 		vols:       map[string]*volume{},
 		changed:    make(chan struct{}, 1),
 	}
+}
+
+// SetStatus installs what the refusal message reports of the clean-ups that
+// run on schedules of their own rather than as Reclaimers: the worktree sweep
+// and the idle reclaim own the checkouts and scratch directories, usually
+// most of a full volume, and the guard's own pass never touches them. Each
+// line is one clean-up's last outcome in a few words. It is called only while
+// building a refusal, outside the guard's lock. Nil-safe.
+//
+// Without it the refusal reported the cache pass alone, and "nothing was safe
+// to remove" was read as the verdict on the whole disk: two bug reports on
+// 2026-11-28 said the reclaim found nothing safe while 727 worktrees filled
+// the volume (a0d4c159, 5cf6b8df).
+func (g *Guard) SetStatus(status func() []string) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.status = status
 }
 
 // Register adds a reclaimer: anything that can free space safely when a volume
@@ -407,7 +433,6 @@ func (g *Guard) HeavyRefusal() string {
 		return ""
 	}
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	var worst *volume
 	for _, st := range g.vols {
 		if st.state != reliantv1.DiskGuardState_DISK_GUARD_STATE_REFUSING_HEAVY {
@@ -418,12 +443,24 @@ func (g *Guard) HeavyRefusal() string {
 		}
 	}
 	if worst == nil {
+		g.mu.Unlock()
 		return ""
 	}
-	return refusalMessage(worst, g.cfg, len(g.reclaimers) > 0)
+	st := *worst
+	st.reclaimed = append([]string(nil), worst.reclaimed...)
+	reclaims, status := len(g.reclaimers) > 0, g.status
+	g.mu.Unlock()
+	// The status reads the clean-ups' reports from disk: never under the lock.
+	var others []string
+	if status != nil {
+		others = status()
+	}
+	return refusalMessage(&st, g.cfg, reclaims, others)
 }
 
-func refusalMessage(st *volume, cfg Config, reclaims bool) string {
+// refusalMessage is the refusal for the volume st. others are the last
+// outcomes of the clean-ups that are not Reclaimers (SetStatus).
+func refusalMessage(st *volume, cfg Config, reclaims bool, others []string) string {
 	v := st.last
 	u := usage(v)
 	var b strings.Builder
@@ -438,9 +475,15 @@ func refusalMessage(st *volume, cfg Config, reclaims bool) string {
 	case st.reclaimedAt.IsZero():
 		b.WriteString("\nReclaiming: a clean-up of the build caches is running now.")
 	case len(st.reclaimed) == 0:
-		fmt.Fprintf(&b, "\nReclaimed automatically at %s: nothing was safe to remove.", st.reclaimedAt.Format("15:04 MST"))
+		// The pass's scope is the caches, docker and killed builds' work
+		// directories (diskwatch.Watcher.Reclaim): "nothing was safe to
+		// remove" here was read as the verdict on the checkouts too.
+		fmt.Fprintf(&b, "\nReclaimed automatically at %s: the pass over the build caches, docker and temporary files found nothing to trim.", st.reclaimedAt.Format("15:04 MST"))
 	default:
 		fmt.Fprintf(&b, "\nReclaimed automatically at %s: %s (%s).", st.reclaimedAt.Format("15:04 MST"), diskwatch.FormatBytes(st.reclaimedBytes), strings.Join(st.reclaimed, ", "))
+	}
+	if len(others) > 0 {
+		fmt.Fprintf(&b, "\nCheckouts and scratch directories have clean-ups of their own: %s.", strings.Join(others, "; "))
 	}
 	// What an agent reads here is what it does next, so it names only actions
 	// that cannot break someone else's work. An earlier "delete … build output
