@@ -3,6 +3,7 @@ package idlereclaim
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -236,4 +237,27 @@ func TestScratch_WholeRemovalHoldsForLinkedWorktreeWork(t *testing.T) {
 	require.True(t, exists(wt), "work only it holds keeps the directory")
 	require.NotEmpty(t, e.Held)
 	require.Contains(t, e.Held[0], "uncommitted changes")
+}
+
+// A read-only git command without --no-optional-locks (a plain `git status`
+// from a poller) creates and removes index.lock in .git, which moves the .git
+// directory's own modification time. On one machine a poller did so every
+// five seconds in clones untouched for a week, and their scratch directories
+// never went. That is not use; a commit (HEAD's reflog) is.
+func TestScratch_GitLockChurnIsNotUse(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	polled, committed := h.chat("c1"), h.chat("c2")
+	for _, dir := range []string{polled, committed} {
+		pushedClone(t, t.TempDir(), filepath.Join(dir, "repo"))
+		h.age(dir, 9*day)
+	}
+	require.NoError(t, os.Chtimes(filepath.Join(polled, "repo", ".git"), h.now, h.now))
+	require.NoError(t, os.Chtimes(filepath.Join(committed, "repo", ".git", "logs", "HEAD"), h.now, h.now))
+
+	rep := h.pass()
+	require.Equal(t, ActionRemoved, h.entry(rep, polled).Action)
+	require.False(t, exists(polled))
+	require.Equal(t, ActionActive, h.entry(rep, committed).Action)
+	require.True(t, exists(committed))
 }

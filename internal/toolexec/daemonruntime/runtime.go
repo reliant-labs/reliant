@@ -492,6 +492,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// An Inbox approval (worktree.reclaim_approve) runs with the same roots,
 	// thresholds and mode.
 	setReclaimSweepConfig(opts.WorktreeReclaim)
+	// The caches only this daemon creates (the merge queue's job caches),
+	// pruned on the same poll in either mode (pipeline_job_prune.go).
+	registerOwnCaches(client.diskWatcher)
 	go client.diskWatcher.RunReaper(ctx)
 	// Scratch directories and idle worktrees' node_modules, on its own
 	// schedule; mode auto runs it where the storage reaper runs.
@@ -502,6 +505,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	if opts.StorageReaper.Enabled {
 		client.diskGuard.Register(client.diskWatcher)
 	}
+	// Its refusal also says what the worktree sweep and the idle reclaim,
+	// which own the checkouts and scratch directories, did last.
+	client.diskGuard.SetStatus(diskGuardCleanupStatus)
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)

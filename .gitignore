@@ -43,6 +43,9 @@ Thumbs.db
 
 # Binary output directory
 /bin/
+# The pinned tools `task tools` (scripts/install-tools.sh) links, and the
+# checkout-local tool cache it falls back to.
+/.tools/
 /dist/
 /build/
 
