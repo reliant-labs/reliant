@@ -88,6 +88,7 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 		// record, and their original run outcome. It is not where the run
 		// failed, so the failure recorder is left alone.
 		e.recordDeclaredFailure(ctx, scope)
+		return nil
 	} else {
 		// The failure propagates (a sequential loop, or a parallel one under
 		// fail_fast or fail_all) and takes the ordinary failure path: nothing
