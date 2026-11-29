@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 // Copyright (c) 2025 Reliant Labs
 
 /**
@@ -292,6 +292,16 @@ interface PageParam {
   window: TimeWindow;
 }
 
+// A new activation must not present cached pages from an older relative window
+// as current. Append a generation, keeping the generated service-key prefix so
+// service-root invalidation and explicit refetch still reach the active read.
+function usePageGeneration(key: QueryKey, enabled: boolean) {
+  const keyHash = hashKey(key);
+  // These dependencies define activation, rather than inputs to the UUID.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => crypto.randomUUID(), [keyHash, enabled]);
+}
+
 // ── The caller's org ─────────────────────────────────────────────────────────
 
 /**
@@ -384,7 +394,9 @@ export function useSearchLogs(scope: ObsScope | null, filters: LogFilters, live:
   });
   // Keep the live head separate from paged history: polling must never refetch
   // every retained page, nor start at an older cursor after page eviction.
-  const historyKey = observabilityServiceKeys.searchLogsInfinite(request);
+  const baseKey = observabilityServiceKeys.searchLogsInfinite(request);
+  const generation = usePageGeneration(baseKey, !!scope);
+  const historyKey = [...baseKey, generation];
   const liveKey = [...historyKey, "live"];
   const queryKey = live ? liveKey : historyKey;
   const client = useQueryClient();
@@ -496,8 +508,10 @@ export function useListTraces(scope: ObsScope | null, filters: TraceFilters) {
     backendVersion: filters.backendVersion,
     limit: TRACE_PAGE_SIZE,
   });
+  const baseKey = observabilityServiceKeys.listTracesInfinite(request);
+  const generation = usePageGeneration(baseKey, !!scope);
   return useInfiniteQuery({
-    queryKey: observabilityServiceKeys.listTracesInfinite(request),
+    queryKey: [...baseKey, generation],
     queryFn: async (context): Promise<ListTracesResult & { window: TimeWindow }> => {
       const page = context.pageParam;
       // Pin BEFORE page one, including on servers that do not echo the effective

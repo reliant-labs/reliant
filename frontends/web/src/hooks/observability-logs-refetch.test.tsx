@@ -16,6 +16,54 @@ vi.mock("@/services/controlPlane/observability/ObsQuotaContext", () => ({
 
 import { useListTraces, useSearchLogs } from "./observability-queries";
 import { effectiveWindowOf } from "@/services/controlPlane/observability/api";
+import { observabilityServiceKeys } from "./controlplane/observability-service-hooks_gen";
+
+it.each(["logs", "traces"] as const)("starts %s at a fresh first page on stale remount", async (kind) => {
+  const initialNow = 1_800_000_000_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(initialNow);
+  const rpc = kind === "logs" ? searchLogs : listTraces;
+  const response = { logs: [], traces: [], redGroups: [], nextPageToken: "cursor" };
+  rpc.mockResolvedValue(response);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const scope = { orgId: "org", envIds: [], filters: [] };
+  const usePages = kind === "logs"
+    ? () => useSearchLogs(scope, { range: "1h", query: "", services: [], severities: [] }, false)
+    : () => useListTraces(scope, { range: "1h", rootSpanName: "", services: [], errorsOnly: false, minDurationMs: 0 });
+  const first = renderHook(() => ({ ...usePages() }), { wrapper });
+  await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+  await act(async () => { await first.result.current.fetchNextPage(); });
+  await waitFor(() => expect(first.result.current.data?.pages).toHaveLength(2));
+  first.unmount();
+
+  const remountNow = initialNow + 60_000;
+  clock.mockReturnValue(remountNow);
+  let resolve!: (value: typeof response) => void;
+  rpc.mockImplementationOnce(() => new Promise<typeof response>((done) => { resolve = done; }));
+  const remount = renderHook(() => ({ ...usePages() }), { wrapper });
+  try {
+    // Old pages must not masquerade as the newly activated relative interval,
+    // even while the new first-page request is still in flight.
+    expect(remount.result.current.data).toBeUndefined();
+    expect(remount.result.current.isPending).toBe(true);
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(3));
+    const request = rpc.mock.calls[2][0];
+    expect(request.pageToken).toBe("");
+    expect(effectiveWindowOf({ effectiveTimeRange: request.scope.timeRange })).toEqual({
+      startMs: remountNow - 3_600_000, endMs: remountNow,
+    });
+    await act(async () => { resolve(response); });
+    await waitFor(() => expect(remount.result.current.data?.pages).toHaveLength(1));
+    // The appended activation generation still lives under the service root.
+    clock.mockReturnValue(remountNow + 60_000);
+    await act(async () => { await client.invalidateQueries({ queryKey: observabilityServiceKeys.all }); });
+    expect(rpc).toHaveBeenCalledTimes(4);
+    expect(effectiveWindowOf({ effectiveTimeRange: rpc.mock.calls[3][0].scope.timeRange })?.endMs).toBe(remountNow + 60_000);
+  } finally {
+    remount.unmount();
+    client.clear();
+  }
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
