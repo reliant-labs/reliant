@@ -147,7 +147,8 @@ func AcquireIdleRecovery(ctx context.Context, paths []string, staleAfter time.Du
 }
 
 func acquireChecked(ctx context.Context, paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
-	lease, err := recoveryAdmissions.acquireSince(paths, staleBefore)
+	own, _ := ctx.Value(ownAdmissionKey{}).(uint64)
+	lease, err := recoveryAdmissions.acquireFor(paths, staleBefore, own)
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +222,21 @@ func (g *recoveryAdmission) begin(paths []string) (func(), error) {
 		}
 		canonical = append(canonical, p)
 	}
+	_, release, err := g.admit(admissionScope{paths: canonical})
+	return release, err
+}
+
+// beginID is begin that also returns the admission's id, which a lease the
+// admitted work takes itself does not count against it (acquireFor).
+func (g *recoveryAdmission) beginID(paths []string) (uint64, func(), error) {
+	canonical := make([]string, 0, len(paths))
+	for _, path := range paths {
+		p, err := canonicalAdmissionPath(path)
+		if err != nil {
+			return 0, nil, err
+		}
+		canonical = append(canonical, p)
+	}
 	return g.admit(admissionScope{paths: canonical})
 }
 
@@ -232,15 +248,16 @@ func (g *recoveryAdmission) beginIn(dir string) (func(), error) {
 	if err != nil {
 		scope = admissionScope{}
 	}
-	return g.admit(scope)
+	_, release, err := g.admit(scope)
+	return release, err
 }
 
-func (g *recoveryAdmission) admit(scope admissionScope) (func(), error) {
+func (g *recoveryAdmission) admit(scope admissionScope) (uint64, func(), error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, lease := range g.leases {
 		if scope.conflicts(lease.paths) {
-			return nil, errRecoveryAdmission
+			return 0, nil, errRecoveryAdmission
 		}
 	}
 	g.next++
@@ -248,7 +265,7 @@ func (g *recoveryAdmission) admit(scope admissionScope) (func(), error) {
 	scope.started = g.clock()
 	g.work[id] = scope
 	var once sync.Once
-	return func() {
+	return id, func() {
 		once.Do(func() { g.mu.Lock(); delete(g.work, id); delete(g.staleLogged, id); g.mu.Unlock() })
 	}, nil
 }
@@ -275,6 +292,13 @@ func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, err
 // acquireSince is acquire where work admitted, or managed work last active,
 // before staleBefore (non-zero) does not hold the paths.
 func (g *recoveryAdmission) acquireSince(paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
+	return g.acquireFor(paths, staleBefore, 0)
+}
+
+// acquireFor is acquireSince for a lease taken by admitted work itself: its
+// own admission, own (0: none), does not hold the paths against it. Every
+// other admitted work still does.
+func (g *recoveryAdmission) acquireFor(paths []string, staleBefore time.Time, own uint64) (*WorktreeRecoveryLease, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("recovery paths required")
 	}
@@ -289,7 +313,7 @@ func (g *recoveryAdmission) acquireSince(paths []string, staleBefore time.Time) 
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for id, work := range g.work {
-		if !work.conflicts(canonical) {
+		if id == own || !work.conflicts(canonical) {
 			continue
 		}
 		if !staleBefore.IsZero() && work.started.Before(staleBefore) {
@@ -476,17 +500,48 @@ func selfAdmittedCommand(name string) bool {
 	}
 }
 
+// settlesOwnWorkspaceCommand names the commands whose handler, while admitted,
+// takes recovery leases of its own over the workspace it puts back:
+// worktree.ensure and worktree.recreate settle what an interrupted reclaim
+// parked beside a checkout before recreating it (Reclaimer.SettleParkedFor),
+// under a lease over the parked copy and the checkout's path. Admitted with
+// unknown scope like any unscoped command, their own admission refused that
+// lease every time ("daemon work is running in it: workspace has active daemon
+// work"), so the settle never ran and the workspace stayed incomplete until a
+// sweep pass got to it (obs eeb11814, ef9e81b4). Their context carries their
+// admission (ownAdmissionKey), which such a lease does not count against them.
+func settlesOwnWorkspaceCommand(name string) bool {
+	switch name {
+	case toolexec.WorkspaceEnsureCommand, "worktree.recreate":
+		return true
+	default:
+		return false
+	}
+}
+
+// ownAdmissionKey is the context key of the admission a
+// settlesOwnWorkspaceCommand runs under (a uint64 id of recoveryAdmissions).
+type ownAdmissionKey struct{}
+
 // Only schemas whose complete path scope is known are inferred; the rest are
 // unknown and refused conservatively during the short finalization window
 // only. Exec and terminals are scoped to where they run by their handlers.
-func beginRecoveryCommand(name string, payload []byte) (func(), error) {
+// The context returned is the one the handler runs with.
+func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (context.Context, func(), error) {
 	if usesPathsCommand(name) {
 		noteWorktreeUse(string(payload))
 	}
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
-		return func() {}, nil
+		return ctx, func() {}, nil
 	}
-	return recoveryAdmissions.begin(recoveryCommandPaths(name, payload))
+	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload))
+	if err != nil {
+		return ctx, nil, err
+	}
+	if settlesOwnWorkspaceCommand(name) {
+		ctx = context.WithValue(ctx, ownAdmissionKey{}, id)
+	}
+	return ctx, release, nil
 }
 
 // recoveryCommandPaths is the complete path scope of a command, inferred from
