@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -507,6 +508,23 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		return paths
 	}
+	if name == gitpublish.CommandPrepare || name == gitpublish.CommandPush {
+		// A publish runs git in the checkout it names and writes there and
+		// into that checkout's git directories (a linked worktree's own and
+		// the repository's common one, which lives in another checkout), so
+		// it is scoped to all three. Unscoped, a publish was refused for as
+		// long as the reclaim sweep finalized ANY worktree on the machine:
+		// ~7h of pr-workflow publishes on a pool member after a daemon
+		// restart (prod 2026-11-29). A checkout whose git directories cannot
+		// be told stays unknown.
+		var req struct {
+			Worktree string `json:"worktree"`
+		}
+		if json.Unmarshal(payload, &req) == nil {
+			return gitCheckoutScope(req.Worktree)
+		}
+		return nil
+	}
 	if name == WorktreeReclaimDecideCommand || name == WorktreeReclaimApproveCommand {
 		// It writes only the reclaim's own state (approvals.json), never a
 		// worktree: scoped there, it never waits on a reclaim in progress.
@@ -544,6 +562,54 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 	}
 	return paths
+}
+
+// gitCheckoutScope is the complete path scope of git work in the checkout at
+// worktree: the checkout, and the git directories outside it that the work
+// writes (a linked worktree's administrative directory and the repository's
+// common directory, both in the main checkout's .git). nil, which is unknown,
+// when worktree is not an absolute checkout root or its .git cannot be read.
+// The paths are read from the .git file and the commondir file, as git reads
+// them; nothing is run.
+func gitCheckoutScope(worktree string) []string {
+	if worktree == "" || !filepath.IsAbs(worktree) {
+		return nil
+	}
+	dotGit := filepath.Join(worktree, ".git")
+	fi, err := os.Lstat(dotGit)
+	if err != nil {
+		return nil
+	}
+	if fi.IsDir() {
+		// The repository's own directory is inside the checkout.
+		return []string{worktree}
+	}
+	if !fi.Mode().IsRegular() {
+		return nil
+	}
+	data, err := os.ReadFile(dotGit)
+	if err != nil {
+		return nil
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if gitDir = strings.TrimSpace(gitDir); !ok || gitDir == "" {
+		return nil
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(worktree, gitDir)
+	}
+	common := gitDir
+	if data, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
+		if c := strings.TrimSpace(string(data)); c != "" {
+			if !filepath.IsAbs(c) {
+				c = filepath.Join(gitDir, c)
+			}
+			common = c
+		}
+	} else if !os.IsNotExist(err) {
+		return nil
+	}
+	return []string{worktree, filepath.Clean(gitDir), filepath.Clean(common)}
 }
 
 // beginRecoveryWorkIn admits work that runs in dir ("" = the daemon's own

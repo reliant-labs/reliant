@@ -2,9 +2,11 @@ package daemonruntime
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -60,6 +62,84 @@ func TestPathNamingCommandsAreAdmittedByTheirPathNotMachineWide(t *testing.T) {
 						release()
 					}
 					t.Fatalf("%s with payload %q has no usable path and must stay unknown-scope (refused), got %v", tc.command, unscoped, err)
+				}
+			}
+		})
+	}
+}
+
+// A publish (git.publish_prepare, git.publish) is scoped to the checkout it
+// names and that checkout's git directories, so a lease elsewhere on the
+// machine does not refuse it (prod 2026-11-29: ~7h of pr-workflow publishes
+// refused on a pool member while the reclaim sweep finalized other
+// worktrees). A lease over the checkout, or over the main checkout holding a
+// linked worktree's common git directory, still does, and a checkout whose
+// git directories cannot be read stays unknown.
+func TestGitPublishIsAdmittedByItsCheckoutAndGitDirs(t *testing.T) {
+	root := t.TempDir()
+	main := filepath.Join(root, "projects", "repo")
+	linked := filepath.Join(root, ".reliant", "worktrees", "repo", "feature")
+	elsewhere := filepath.Join(root, ".reliant", "worktrees", "repo", "archived")
+	admin := filepath.Join(main, ".git", "worktrees", "feature")
+	for _, dir := range []string{admin, linked, elsewhere} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(linked, ".git"), "gitdir: "+admin+"\n")
+	write(filepath.Join(admin, "commondir"), "../..\n")
+
+	for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+		t.Run(command, func(t *testing.T) {
+			payload := func(worktree string) []byte { return []byte(`{"worktree":"` + worktree + `","branch":"b"}`) }
+			try := func(leased, worktree string) error {
+				gate := newTestRecoveryGate()
+				lease, err := gate.acquire([]string{leased})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				release, err := gate.begin(recoveryCommandPaths(command, payload(worktree)))
+				if err == nil {
+					release()
+				}
+				return err
+			}
+
+			for _, worktree := range []string{linked, main} {
+				if err := try(elsewhere, worktree); err != nil {
+					t.Fatalf("publish of %s was refused during a lease on %s: %v", worktree, elsewhere, err)
+				}
+			}
+			for _, c := range []struct{ leased, worktree string }{
+				{linked, linked},
+				{main, linked}, // the linked worktree's git directories are in main
+				{main, main},
+				{filepath.Join(linked, "sub"), linked},
+			} {
+				if err := try(c.leased, c.worktree); !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+					t.Fatalf("publish of %s during a lease on %s = %v, want the recovery refusal", c.worktree, c.leased, err)
+				}
+			}
+
+			noGit := filepath.Join(root, "plain")
+			if err := os.MkdirAll(noGit, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			broken := filepath.Join(root, "broken")
+			if err := os.MkdirAll(broken, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(filepath.Join(broken, ".git"), "not a gitdir line\n")
+			for _, p := range [][]byte{payload(noGit), payload(broken), payload("relative/path"), payload(""), []byte(`{}`), []byte(`not json`)} {
+				if got := recoveryCommandPaths(command, p); got != nil {
+					t.Fatalf("%s with payload %s scope = %v, want unknown", command, p, got)
 				}
 			}
 		})
