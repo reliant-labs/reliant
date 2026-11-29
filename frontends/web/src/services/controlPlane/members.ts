@@ -68,8 +68,8 @@ export const ORG_ROLES: readonly OrgRole[] = ["member", "admin", "owner"];
 export const ORG_MEMBER_READS: readonly QueryKey[] = [
   organizationServiceKeys.listMembers.all,
   organizationServiceKeys.listInvitations.all,
+  // The method prefix matches both the plain and infinite cache entries.
   activityServiceKeys.listMembershipActivity.all,
-  activityServiceKeys.listMembershipActivityInfinite.all,
 ];
 
 export interface OrgMember {
