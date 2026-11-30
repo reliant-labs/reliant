@@ -68,15 +68,16 @@ const runStartKeyClaimAttempts = 3
 // one ctx carries):
 //
 //  1. No row: insert one (new generation, leased) and proceed.
-//  2. Expired (created_at <= now-TTL) and not leased: rebind it (new
-//     generation and hash, no run, leased, created now) and proceed.
+//  2. Expired (created_at <= now-TTL), not leased and not awaiting recovery:
+//     rebind it (new generation and hash, no run, leased, created now).
 //  3. Bound to a run: the same hash replays it, a different one conflicts.
 //  4. Leased (a start in flight): the same hash is in flight, a different one
 //     conflicts with no run.
 //  5. Neither bound nor leased (an earlier start failed and released it, or
 //     crashed and its lease ran out): the same hash re-takes the lease under
 //     the SAME generation, so a retry derives the same client message id; a
-//     different hash rebinds it. Either way it proceeds.
+//     different hash conflicts if the lease expired (uncertain start), and
+//     rebinds only if Release explicitly cleared the lease.
 //
 // Concurrent claims of one key serialize on its row: the insert waits for an
 // uncommitted insert of the same key, and the lock for any other claim.
@@ -124,7 +125,7 @@ FOR UPDATE`, a.UserID, a.Key).Scan(&hash, &generation, &runID, &claimedUntil, &c
 			expired := !createdAt.After(now.Add(-a.TTL))
 			sameRequest := hash == a.RequestHash
 			switch {
-			case expired && !leased:
+			case expired && !leased && (runID.Valid || !claimedUntil.Valid):
 				claim, err = rebindRunStartKey(ctx, db, a, leaseUntil, now)
 				return err
 			case runID.Valid:
@@ -149,6 +150,13 @@ WHERE user_id = $1 AND idempotency_key = $2`, a.UserID, a.Key, leaseUntil); err 
 				claim = RunStartKeyClaim{Outcome: RunStartKeyProceed, Generation: generation}
 				return nil
 			default:
+				if claimedUntil.Valid {
+					// An expired lease is not evidence of failure: the owner
+					// may have committed and crashed before Complete. Only
+					// its original request can recover that generation.
+					claim = RunStartKeyClaim{Outcome: RunStartKeyConflict}
+					return nil
+				}
 				claim, err = rebindRunStartKey(ctx, db, a, leaseUntil, now)
 				return err
 			}
@@ -205,9 +213,9 @@ WHERE user_id = $1 AND idempotency_key = $2 AND generation = $3 AND run_id IS NU
 
 // PruneRunStartKeys deletes up to limit keys whose window ended at or before
 // cutoff (created_at <= cutoff) and that no start holds a lease on at now,
-// oldest first, and returns how many it deleted. A claim holding a row's lock
-// is skipped, not waited for. Expiry never depends on it: a claim treats an
-// expired row as absent, so pruning only bounds the table.
+// oldest first, and returns how many it deleted. Unbound expired leases are
+// retained until recovery resolves the uncertain start. A claim holding a row's
+// lock is skipped, not waited for.
 func PruneRunStartKeys(ctx context.Context, db orm.Context, cutoff, now time.Time, limit int) (int64, error) {
 	if limit <= 0 {
 		return 0, nil
@@ -215,7 +223,7 @@ func PruneRunStartKeys(ctx context.Context, db orm.Context, cutoff, now time.Tim
 	res, err := db.Exec(ctx, `DELETE FROM run_start_idempotency_keys
 WHERE (user_id, idempotency_key) IN (
     SELECT user_id, idempotency_key FROM run_start_idempotency_keys
-    WHERE created_at <= $1 AND (claimed_until IS NULL OR claimed_until <= $2)
+    WHERE created_at <= $1 AND (claimed_until IS NULL OR (run_id IS NOT NULL AND claimed_until <= $2))
     ORDER BY created_at
     LIMIT $3
     FOR UPDATE SKIP LOCKED)`, cutoff.UTC(), now.UTC(), limit)

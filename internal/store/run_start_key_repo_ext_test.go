@@ -107,7 +107,15 @@ func TestClaimRunStartKey_StateMachine(t *testing.T) {
 		t.Parallel()
 		env := storetest.New(t)
 		claimKey(t, env, user, key, "h1", "g1", keyT0)
-		wantClaim(t, claimKey(t, env, user, key, "h1", "g2", keyT0.Add(keyLease)), proceed("g1"))
+		wantClaim(t, claimKey(t, env, user, key, "h2", "other", keyT0.Add(keyLease)),
+			store.RunStartKeyClaim{Outcome: store.RunStartKeyConflict})
+		// Even TTL expiry must not erase an uncertain committed start.
+		wantClaim(t, claimKey(t, env, user, key, "h2", "other", keyT0.Add(keyTTL)),
+			store.RunStartKeyClaim{Outcome: store.RunStartKeyConflict})
+		wantClaim(t, claimKey(t, env, user, key, "h1", "g2", keyT0.Add(keyTTL)), proceed("g1"))
+		if !completeKey(t, env, user, key, "g1", "run-accepted") {
+			t.Fatal("recovery could not bind the original generation")
+		}
 	})
 
 	t.Run("an unbound, unleased key is rebound by a different request", func(t *testing.T) {

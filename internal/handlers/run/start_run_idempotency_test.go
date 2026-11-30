@@ -27,6 +27,8 @@ type startFixture struct {
 	svc   *run.Service
 	keys  *runstart.MockStore
 	chats *run.MockChat
+	views *run.MockChatViews
+	repo  *run.MockRepository
 }
 
 func newStartFixture(t *testing.T, claim store.RunStartKeyClaim, startErr error, loadErr error) *startFixture {
@@ -49,29 +51,31 @@ func newStartFixture(t *testing.T, claim store.RunStartKeyClaim, startErr error,
 			if startErr != nil {
 				return nil, startErr
 			}
-			return connect.NewResponse(&pb.SendMessageResponse{}), nil
+			return connect.NewResponse(&pb.SendMessageResponse{WorkflowId: "run-1"}), nil
 		},
 	}
 	runID := "run-1"
+	views := &run.MockChatViews{GetChatFunc: func(_ context.Context, id string) (*db.Chat, error) {
+		return &db.Chat{ID: id, UserID: "test-user", WorkflowID: &runID, RootStatus: core.Active()}, nil
+	}}
+	repo := &run.MockRepository{ListProjectsFunc: func(context.Context, db.ProjectFilters) ([]*db.Project, error) {
+		return []*db.Project{{ID: "proj-1", UserID: "test-user"}}, nil
+	}}
 	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{
 		Logger: testkit.Logger(t), Config: &config.Config{},
 		RunLists: &run.MockRunLists{}, ChatRows: &run.MockChatRows{},
-		Repo: &run.MockRepository{ListProjectsFunc: func(context.Context, db.ProjectFilters) ([]*db.Project, error) {
-			return []*db.Project{{ID: "proj-1", UserID: "test-user"}}, nil
-		}},
+		Repo: repo,
 		Workflows: &run.MockWorkflowLoader{LoadWorkflowFunc: func(_ context.Context, id string) (*db.Workflow, error) {
 			if loadErr != nil {
 				return nil, loadErr
 			}
 			return &db.Workflow{ID: id, ChatID: "chat-1", WorkflowName: "builtin://agent", Status: core.Active()}, nil
 		}},
-		ChatViews: &run.MockChatViews{GetChatFunc: func(_ context.Context, id string) (*db.Chat, error) {
-			return &db.Chat{ID: id, UserID: "test-user", WorkflowID: &runID, RootStatus: core.Active()}, nil
-		}},
+		ChatViews: views,
 		Chats:     chats,
 		StartKeys: runstart.New(runstart.Deps{Store: keys, NewGeneration: func() string { return "g-new" }}),
 	}))
-	return &startFixture{svc: svc, keys: keys, chats: chats}
+	return &startFixture{svc: svc, keys: keys, chats: chats, views: views, repo: repo}
 }
 
 func keyedStart(key string) *pb.StartRunRequest {
@@ -202,7 +206,10 @@ func TestStartRun_InFlightKeyIsAborted(t *testing.T) {
 
 func TestStartRun_AFailedStartReleasesTheKey(t *testing.T) {
 	t.Parallel()
-	f := newStartFixture(t, proceedUnder("g1"), svcerr.FailedPrecondition("no machine"), nil)
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	f.repo.ListProjectsFunc = func(context.Context, db.ProjectFilters) ([]*db.Project, error) {
+		return nil, svcerr.FailedPrecondition("no project")
+	}
 
 	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
 	require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
@@ -239,6 +246,64 @@ func TestStartRun_KeyWithoutKeysIsUnimplemented(t *testing.T) {
 	_, err := svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
 	require.Equal(t, connect.CodeUnimplemented, svcerr.Code(err))
 	require.Empty(t, chats.StartChatCalls())
+}
+
+// A delegated failure may be after Temporal accepted the start. Retain the
+// binding and recover with the identical derived message ID on the next lease.
+func TestStartRun_PostAcceptErrorRetainsGeneration(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), errors.New("read-back failed after acceptance"), nil)
+	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.Error(t, err)
+	require.Empty(t, f.keys.ReleaseRunStartKeyCalls())
+	first := f.chats.StartChatCalls()[0].Req.Msg.GetClientMessageId()
+	f.chats.StartChatFunc = func(_ context.Context, req *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error) {
+		require.Equal(t, first, req.Msg.GetClientMessageId())
+		return connect.NewResponse(&pb.StartChatResponse{WorkflowId: "run-1"}), nil
+	}
+	resp, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.NoError(t, err)
+	require.Equal(t, "run-1", resp.Msg.Run.Id)
+	require.Equal(t, "run-1", f.keys.CompleteRunStartKeyCalls()[0].RunID)
+}
+
+func TestStartRun_FailedCompleteRecoversOriginalRun(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) {
+		return false, errors.New("connection lost")
+	}
+	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.NoError(t, err)
+	require.Empty(t, f.keys.ReleaseRunStartKeyCalls())
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) {
+		return true, nil
+	}
+	resp, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.NoError(t, err)
+	require.Equal(t, "run-1", resp.Msg.Run.Id)
+	starts := f.chats.StartChatCalls()
+	require.Equal(t, starts[0].Req.Msg.GetClientMessageId(), starts[1].Req.Msg.GetClientMessageId())
+}
+
+func TestStartRun_SessionAdvancesAfterSend(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	current := "run-A"
+	f.views.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
+		return &db.Chat{ID: id, UserID: "test-user", WorkflowID: proto.String(current), RootStatus: core.Active()}, nil
+	}
+	f.chats.SendMessageFunc = func(context.Context, *connect.Request[pb.SendMessageRequest]) (*connect.Response[pb.SendMessageResponse], error) {
+		current = "run-B"
+		return connect.NewResponse(&pb.SendMessageResponse{WorkflowId: "run-A"}), nil
+	}
+	req := keyedStart("k1")
+	req.SessionId = "chat-1"
+	resp, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(req))
+	require.NoError(t, err)
+	require.Equal(t, "run-A", resp.Msg.Run.Id)
+	require.Equal(t, "run-A", f.keys.CompleteRunStartKeyCalls()[0].RunID)
+	require.Len(t, f.views.GetChatCalls(), 1, "no mutable session read-back after delegation")
 }
 
 func TestStartRun_EmptyKeyIsInvalid(t *testing.T) {
