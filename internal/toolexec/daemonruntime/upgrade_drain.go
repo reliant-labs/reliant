@@ -131,6 +131,11 @@ type upgradeDrain struct {
 	self         *selfRequest
 	selfWake     chan struct{}
 	lastActivity atomic.Int64
+	// Soak (upgrade_soak.go): when each release was first seen, the staged
+	// release's earliest install time, and the release whose time was logged.
+	firstSeen  map[string]time.Time
+	soakEnd    time.Time
+	soakLogged string
 
 	// Self-update test seams: the clock every self-update wait reads, the
 	// background-process count, and the waits; zero means the real clock,

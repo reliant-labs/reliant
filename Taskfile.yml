@@ -67,6 +67,12 @@ vars:
   # overridden from the command line (`task test GOTESTRACE=`). Clearing it
   # drops the race detector for one run; leave it set otherwise.
   GOTESTRACE: '-race'
+  # TEST_LANE names `task test`'s Go lane in the forge test record (default
+  # unit). Lane names are unique within a run, so a gate that runs `task test`
+  # more than once into one run names each extra invocation: the release
+  # gate's per-package budgets and its one rerun of a timed-out package
+  # (scripts/release-gate.sh test-go).
+  TEST_LANE: 'unit'
   # GO_TEST_VET is every Go test lane's vet switch, empty by default: go test
   # runs its built-in vet subset (atomic, bool, buildtags, directive,
   # errorsas, ifaceassert, nilfunc, printf, stringintconv, tests) over each
@@ -402,7 +408,10 @@ tasks:
     # `integration` and `e2e` build tags, so they are excluded here.
     #
     # -timeout 300s per package (the retired Makefile's budget); P8 moves it
-    # toward forge's 120s once the overruns are measured and gated. It stops
+    # toward forge's 120s once the overruns are measured and gated. A package
+    # that really needs more declares its own budget in
+    # scripts/go-test-budgets.txt (the release gate runs it alone under that
+    # -timeout, which a later -timeout after `--` overrides). It stops
     # nothing: other agents' environments are not this task's to touch.
     #
     # Recorded: the Go tests as lane `unit` of a forge test run (results and
@@ -411,7 +420,7 @@ tasks:
     # verdict is the tests' own; FORGE_TESTS=off records nothing.
     desc: Run Go unit tests (-race, cached) and the web and electron tests (excludes integration + e2e)
     cmds:
-      - '{{.SLOT}} ./scripts/test-capture.sh go unit {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
+      - '{{.SLOT}} ./scripts/test-capture.sh go {{.TEST_LANE}} {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
       - task: test:sdk:full
         if: '[ -z "{{.CLI_ARGS}}" ]'
       - task: test:web

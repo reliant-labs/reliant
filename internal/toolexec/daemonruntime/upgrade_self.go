@@ -347,8 +347,11 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 	refresh := time.NewTimer(stageEvery)
 	defer refresh.Stop()
 	for {
-		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED, version,
-			fmt.Sprintf("%s is downloaded and verified; this daemon keeps serving and installs it at its next quiet moment (no tool call running, no background process the restart would stop, and no activity for %s)", version, idle), 0)
+		detail := fmt.Sprintf("%s is downloaded and verified; this daemon keeps serving and installs it at its next quiet moment (no tool call running, no background process the restart would stop, and no activity for %s)", version, idle)
+		if until := d.planSoak(version); u.soaking() {
+			detail += "; not before its soak ends at " + until.Format(time.RFC3339)
+		}
+		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED, version, detail, 0)
 		forced, ok := d.waitForQuiet(ctx, idle, refresh.C)
 		if !ok {
 			return ctx.Err() != nil // otherwise refresh before considering installation
@@ -412,7 +415,7 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 			return false, false
 		default:
 		}
-		if d.quiet(idle) {
+		if d.quiet(idle) && !d.upgrade.soaking() {
 			return false, true
 		}
 		if d.selfReq().forced(d.upgrade.clock()) {

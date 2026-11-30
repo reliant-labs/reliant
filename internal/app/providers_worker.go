@@ -37,6 +37,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
@@ -353,19 +354,20 @@ type RunLauncherDeps struct {
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(d.DB, d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
-		Store:         d.DB,
-		Chats:         store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		Workflows:     store.NewWorkflowExtStore(d.DB.ORM()),
-		Worktrees:     store.NewWorktreeExtStore(d.DB.ORM()),
-		ProjectRows:   store.NewProjectExtStore(d.DB.ORM()),
-		TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
-		Projects:      d.Projects,
-		Selections:    store.NewChatSelectionExtStore(d.DB.ORM()),
-		Threads:       threads.New(threads.Deps{Repo: d.DB}),
-		Temporal:      d.Temporal.Client,
-		Runs:          d.Runs,
-		TaskQueue:     v2workflow.SharedTaskQueue,
-		Pinner:        pinner,
+		Store:          d.DB,
+		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
+		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
+		Worktrees:      store.NewWorktreeExtStore(d.DB.ORM()),
+		ProjectRows:    store.NewProjectExtStore(d.DB.ORM()),
+		TriggerEvents:  store.NewTriggerEventExtStore(d.DB.ORM()),
+		Projects:       d.Projects,
+		Selections:     store.NewChatSelectionExtStore(d.DB.ORM()),
+		Threads:        threads.New(threads.Deps{Repo: d.DB}),
+		Temporal:       d.Temporal.Client,
+		Runs:           d.Runs,
+		TaskQueue:      v2workflow.SharedTaskQueue,
+		Pinner:         pinner,
 	}), nil
 }
 
@@ -498,6 +500,12 @@ type WorkerTriggerDeps struct {
 	AutomationKeys automationtokens.Service
 	// Owners re-owns an orphaned trigger; trigger.New requires it.
 	Owners triggerowner.Service
+	// Gate decides which feature-gated tools an activation's approval card
+	// names (trigger.Deps.Gate): the same gate the API server's trigger
+	// service gets, so both roots answer one activation alike. Nil names no
+	// gated tool.
+	// forge:optional-dep
+	Gate featuregate.Gate
 }
 
 // NewWorkerTrigger builds the trigger service list_triggers reads through and
@@ -530,6 +538,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 	}
 	svc, err := trigger.New(trigger.Deps{
 		OrgGitHubApps:  apps,
+		Gate:           d.Gate,
 		Logger:         d.Logger,
 		Config:         d.Config,
 		Repo:           repo,

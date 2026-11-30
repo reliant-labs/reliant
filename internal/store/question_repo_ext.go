@@ -222,6 +222,68 @@ func ResolveQuestion(ctx context.Context, db orm.Context, id string, responseDat
 	return nil
 }
 
+// GetQuestionByOwnerKey returns the question an async ask_question node asked
+// under key for ownerID, whatever its status, or nil with no error when there
+// is none. The (owner_id, dedupe_key) unique index holds at most one.
+func GetQuestionByOwnerKey(ctx context.Context, db orm.Context, ownerID, key string) (*core.Question, error) {
+	if ownerID == "" || key == "" {
+		return nil, fmt.Errorf("owner ID and key are required")
+	}
+	var rows []*Question
+	err := db.Bun().NewSelect().Model(&rows).
+		Where("owner_id = ?", ownerID).
+		Where("dedupe_key = ?", key).
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get question by key: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return questionFromRow(rows[0]), nil
+}
+
+// AnswerPendingQuestion records answeredBy's answer on the question if it is
+// still pending, and reports whether it was: an answer that lost a race with
+// another answer or a withdrawal changes nothing.
+func AnswerPendingQuestion(ctx context.Context, db orm.Context, id string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error) {
+	var answeredByCol *string
+	if answeredBy != "" {
+		answeredByCol = &answeredBy
+	}
+	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("status = ?", int32(core.QuestionStatusResolved)).
+		Set("response_data = ?", responseData).
+		Set("answered_by = ?", answeredByCol).
+		Set("resolved_at = ?", answeredAt).
+		Where("id = ?", id).
+		Where("status = ?", int32(core.QuestionStatusPending)).
+		Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to answer question: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to answer question: %w", err)
+	}
+	return n > 0, nil
+}
+
+// WithdrawPendingAsyncQuestion withdraws the async question id with reason if
+// it is still pending — resolved with no answer — and reports whether it
+// was: an answer the user sent first is kept, and a blocking question is never
+// touched.
+func WithdrawPendingAsyncQuestion(ctx context.Context, db orm.Context, id, reason string) (bool, error) {
+	var closed []ClosedQuestion
+	if err := db.Bun().NewRaw(withdrawAsyncQuestionSQL,
+		int32(core.QuestionStatusResolved), reason, id, int32(core.QuestionStatusPending),
+	).Scan(ctx, &closed); err != nil {
+		return false, fmt.Errorf("failed to withdraw question %s: %w", id, err)
+	}
+	return len(closed) > 0, nil
+}
+
 func questionToRow(q *core.Question) *Question {
 	status := int32(q.Status)
 	row := &Question{
@@ -241,6 +303,9 @@ func questionToRow(q *core.Question) *Question {
 		Async:              q.Async,
 		WithdrawnReason:    q.WithdrawnReason,
 		AnsweredBy:         q.AnsweredBy,
+		OwnerID:            q.OwnerID,
+		DedupeKey:          q.DedupeKey,
+		RecordAnswerOnly:   q.RecordAnswerOnly,
 	}
 	if q.LoopIteration != nil {
 		it := int64(*q.LoopIteration)
@@ -266,6 +331,9 @@ func questionFromRow(row *Question) *core.Question {
 		Async:              row.Async,
 		WithdrawnReason:    row.WithdrawnReason,
 		AnsweredBy:         row.AnsweredBy,
+		OwnerID:            row.OwnerID,
+		DedupeKey:          row.DedupeKey,
+		RecordAnswerOnly:   row.RecordAnswerOnly,
 	}
 	if row.Status != nil {
 		q.Status = int(*row.Status)

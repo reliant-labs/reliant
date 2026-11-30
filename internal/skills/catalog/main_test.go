@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 )
 
@@ -19,8 +19,8 @@ import (
 // (useFakePinnedForge).
 func TestMain(m *testing.M) {
 	pinnedForge = forgepin.New(forgepin.Deps{
-		Resolve: func(context.Context, string, string, io.Writer) (forgecli.PinnedForge, bool, error) {
-			return forgecli.PinnedForge{}, false, nil
+		Resolve: func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error) {
+			return fpin.Forge{}, false, nil
 		},
 	})
 	os.Exit(m.Run())

@@ -13,7 +13,7 @@ import (
 )
 
 // The release gate's test-go step builds the pinned forge before `task test`
-// and hands it to the tests as FORGE_BIN, so no test (cmd/reliant/cmd's
+// (test_go runs task test) and hands it to the tests as FORGE_BIN, so no test (cmd/reliant/cmd's
 // pinnedForge) builds forge inside its own package's 5m budget: on main at
 // 922d5ed89 a cold build took 4m23s and timed the package out (#2005).
 func TestReleaseGateBuildsThePinnedForgeBeforeTheGoTests(t *testing.T) {
@@ -25,7 +25,7 @@ func TestReleaseGateBuildsThePinnedForgeBeforeTheGoTests(t *testing.T) {
 	if step == nil {
 		t.Fatal("release-gate.sh has no test-go) step")
 	}
-	build, test := strings.Index(step[1], "pinned_forge_bin ||"), strings.Index(step[1], "task test -- $pkgs")
+	build, test := strings.Index(step[1], "pinned_forge_bin ||"), strings.Index(step[1], "test_go $pkgs")
 	if build < 0 || test < 0 || build > test {
 		t.Fatalf("the test-go step must call pinned_forge_bin (failing the step if it cannot) before task test:\n%s", step[1])
 	}

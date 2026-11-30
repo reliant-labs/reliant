@@ -110,6 +110,7 @@ func daemonHost(cfg *config.DaemonConfig) daemonruntime.Host {
 		GateImage:          cfg.GetGateImage(),
 		GateVulnDBDir:      cfg.GetGateVulnDbDir(),
 		GateTrustedGoCache: cfg.GetGateTrustedGoCache(),
+		AutoUpdateSoak:     cfg.GetAutoUpdateSoak().AsDuration(),
 	}
 }
 

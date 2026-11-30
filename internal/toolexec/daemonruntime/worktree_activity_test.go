@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -190,6 +191,82 @@ func TestRecoveryAdmissionFreshCheckRetainsManagedVeto(t *testing.T) {
 	running.Store(true)
 	if err := lease.Check(context.Background()); err != errRecoveryAdmission {
 		t.Fatalf("fresh lifetime veto missing: %v", err)
+	}
+}
+
+// A lease the admitted work takes itself (worktree.ensure settling what a
+// reclaim parked in its workspace) is not refused by that work's own
+// unknown-scope admission, but still is by every other's (obs eeb11814).
+func TestRecoveryLeaseIgnoresOnlyItsOwnAdmission(t *testing.T) {
+	g := newTestRecoveryGate()
+	ws := t.TempDir()
+	own, releaseOwn, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOwn()
+	if lease, err := g.acquireFor([]string{ws}, time.Time{}, nil); err == nil {
+		lease.Release()
+		t.Fatal("an unknown-scope admission must refuse another's lease")
+	}
+	lease, err := g.acquireFor([]string{ws}, time.Time{}, own)
+	if err != nil {
+		t.Fatalf("the admitted work's own lease was refused by its own admission: %v", err)
+	}
+	lease.Release()
+	_, releaseOther, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOther()
+	if lease, err := g.acquireFor([]string{ws}, time.Time{}, own); err == nil {
+		lease.Release()
+		t.Fatal("other work's admission must still refuse the lease")
+	}
+	for _, name := range []string{toolexec.WorkspaceEnsureCommand, "worktree.recreate"} {
+		if !settlesOwnWorkspaceCommand(name) {
+			t.Fatal(name)
+		}
+	}
+	for _, name := range []string{"git.remove", "git.reclone", "exec.run", "worktree.delete_directory"} {
+		if settlesOwnWorkspaceCommand(name) {
+			t.Fatal("unexpected own-lease exemption", name)
+		}
+	}
+}
+
+func TestRecoveryLeaseRejectsReleasedCommandContext(t *testing.T) {
+	ws := t.TempDir()
+	ctx, release, err := beginRecoveryCommand(context.Background(), toolexec.WorkspaceEnsureCommand, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	release()
+	if lease, err := AcquireWorktreeRecovery(ctx, []string{ws}); err == nil {
+		lease.Release()
+		t.Fatal("released command context authorized a recovery lease")
+	}
+}
+
+func TestRecoveryLeaseRejectsForeignAndForgedOwners(t *testing.T) {
+	g := newTestRecoveryGate()
+	other := newTestRecoveryGate()
+	own, release, err := other.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	local, releaseLocal, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseLocal()
+	for _, owner := range []*admissionOwner{own, {gate: g, id: local.id}} {
+		if lease, err := g.acquireFor([]string{t.TempDir()}, time.Time{}, owner); err == nil {
+			lease.Release()
+			t.Fatal("foreign or forged admission capability authorized a lease")
+		}
 	}
 }
 
