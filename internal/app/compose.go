@@ -1048,6 +1048,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Queued:     g.QueuedDeliverer(),
 		Router:     g.APIDaemonRouter(),
 		DB:         g.Database(),
+		Messages:   g.Messagewrite(),
 		Activity:   g.DaemonStatePublisher(),
 		Reconciler: g.ServerProcessConfig.GetReconciler(),
 		Runs:       g.RunLifecycle(),
@@ -1377,6 +1378,7 @@ func (g *Graph) newFileSystem() (*file_system.Service, error) {
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
 		Repo:      store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Placement: daemonplacement.NewRecords(g.Database().ORM()),
+		API:       g.ApiServerConfig,
 	})
 }
 

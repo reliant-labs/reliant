@@ -76,6 +76,33 @@ func TestResolveRunOutcome(t *testing.T) {
 	assert.Empty(t, handledFailureDetail(nil))
 }
 
+// The outcome read runs on a budget of its own, inside the attempt's: an
+// unbounded read that ran out the attempt's deadline failed the status write
+// behind it ("transaction begin failed: context deadline exceeded", prod
+// 2026-11-29). A read past its budget is judged as any failed read, and the
+// attempt's context is left for the write.
+func TestResolveRunOutcome_ReadHasItsOwnBudget(t *testing.T) {
+	t.Parallel()
+
+	attemptCtx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	var readDeadline time.Time
+	a := &WorkflowStatusActivity{repo: &MockWorkflowStatusStore{}, runs: &MockRunRecords{
+		FirstHandledNodeFailureFunc: func(ctx context.Context, _, _ string, _ time.Time) (*db.HandledNodeFailure, error) {
+			readDeadline, _ = ctx.Deadline()
+			return nil, context.DeadlineExceeded
+		},
+	}}
+	before := time.Now()
+	got := a.resolveRunOutcome(attemptCtx, WorkflowStatusInput{WorkflowID: "wf", Status: "completed", RunID: "run-1"})
+
+	assert.Equal(t, core.RunOutcomeSucceeded, got.outcome, "a read past its budget keeps the old reading")
+	require.False(t, readDeadline.IsZero(), "the read must carry a deadline")
+	assert.False(t, readDeadline.After(before.Add(runOutcomeReadBudget).Add(time.Second)),
+		"the read's deadline is its own budget, not the attempt's: %v", readDeadline.Sub(before))
+	assert.NoError(t, attemptCtx.Err(), "the attempt's context is left for the status write")
+}
+
 // The outcome lands on the run row in the terminal status's transaction, and
 // on the launch event beside its run_status, with the handled node as the
 // firing's detail.

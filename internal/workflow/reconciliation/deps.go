@@ -59,6 +59,10 @@ type Orphans interface {
 type Deps struct {
 	// Store is everything a reconcile pass reads and writes.
 	Store ReconcilerStore
+	// Messages writes recovery and transition notes through messagewrite.Service.
+	// If nil, New uses Store when it supports message writes; otherwise notes
+	// return an error without interrupting recovery.
+	Messages handlers.TransitionMessageWriter
 	// Questions lists the chat's pending questions.
 	Questions Questions
 	// Mailbox writes the sweep's placeholder reports.
@@ -175,14 +179,9 @@ type ReconcilerStore interface {
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
 	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
 
-	// GetToolCall and SaveMessageToThread are called directly too (and GetChat,
-	// through handlers.ChatTransitioner);
-	// the roles below already declare them.
-
-	// handlers.TransitionChatOnCompletion, EmitTransitionMessage and
-	// WriteWorkflowError.
+	// GetToolCall is called through db.ToolCallStatusStore. Chat transitions
+	// and workflow errors use these roles; message notes use Deps.Messages.
 	handlers.ChatTransitioner
-	handlers.TransitionMessageWriter
 	handlers.WorkflowErrorWriter
 	// db.UpsertToolCallStatus, for the stranded and backgrounded calls.
 	db.ToolCallStatusStore
