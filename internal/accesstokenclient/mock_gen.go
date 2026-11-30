@@ -376,7 +376,7 @@ func (m *MockService) ResolveOrgPolicyCalls() []MockServiceResolveOrgPolicyCall 
 var _ Service = (*MockService)(nil)
 
 // forge:section MockIntrospector
-// forge:hash=a20e3db7ce7bc5bf041e4b117e1304ed9efe31f1d2f2f95c7bb01cc2a99560e3
+// forge:hash=e9dc6a2afc101a9922038b9668bd5dbb734295c579e58873fdcb40ac306fd73d
 
 // MockIntrospector is a test mock for the Introspector interface.
 //
@@ -387,7 +387,8 @@ var _ Service = (*MockService)(nil)
 // canonical "MockIntrospector.<Method>Func not set" error.
 type MockIntrospector struct {
 	contractkit.Recorder
-	IntrospectFunc func(context.Context, string) (*fat.Principal, error)
+	IntrospectFunc        func(context.Context, string) (*fat.Principal, error)
+	IntrospectAccountFunc func(context.Context, string) (auth.AccessTokenAccount, error)
 }
 
 // Introspect records the call and delegates to IntrospectFunc when set.
@@ -397,6 +398,15 @@ func (m *MockIntrospector) Introspect(ctx context.Context, token string) (*fat.P
 		return m.IntrospectFunc(ctx, token)
 	}
 	return nil, contractkit.MockNotSet("MockIntrospector", "Introspect")
+}
+
+// IntrospectAccount records the call and delegates to IntrospectAccountFunc when set.
+func (m *MockIntrospector) IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error) {
+	m.Recorder.Record("IntrospectAccount", ctx, token)
+	if m.IntrospectAccountFunc != nil {
+		return m.IntrospectAccountFunc(ctx, token)
+	}
+	return *new(auth.AccessTokenAccount), contractkit.MockNotSet("MockIntrospector", "IntrospectAccount")
 }
 
 // MockIntrospectorIntrospectCall is one recorded call of MockIntrospector.Introspect, one
@@ -412,6 +422,26 @@ func (m *MockIntrospector) IntrospectCalls() []MockIntrospectorIntrospectCall {
 	var out []MockIntrospectorIntrospectCall
 	for _, c := range m.Recorder.Calls("Introspect") {
 		var r MockIntrospectorIntrospectCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Token, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockIntrospectorIntrospectAccountCall is one recorded call of MockIntrospector.IntrospectAccount, one
+// field per parameter.
+type MockIntrospectorIntrospectAccountCall struct {
+	Ctx   context.Context
+	Token string
+}
+
+// IntrospectAccountCalls returns every recorded IntrospectAccount call, oldest first, with
+// its arguments typed. It reads the same log as Calls("IntrospectAccount").
+func (m *MockIntrospector) IntrospectAccountCalls() []MockIntrospectorIntrospectAccountCall {
+	var out []MockIntrospectorIntrospectAccountCall
+	for _, c := range m.Recorder.Calls("IntrospectAccount") {
+		var r MockIntrospectorIntrospectAccountCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Token, _ = c.Args[1].(string)
 		out = append(out, r)
