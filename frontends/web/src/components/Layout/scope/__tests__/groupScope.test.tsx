@@ -22,7 +22,8 @@ import type { ScopeGroup } from "@/lib/projectGroups";
 import type { ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
 import type { Project } from "@/store/projectStore";
 
-const state = vi.hoisted(() => ({ groups: [] as ScopeGroup[], admin: false }));
+const state = vi.hoisted(() => ({ groups: [] as ScopeGroup[], admin: false, navigate: vi.fn() }));
+vi.mock("../../shellScopeNav", () => ({ navigateWithShellScope: state.navigate, navigateWithLens: vi.fn() }));
 
 const row = (id: string, tags: string[] = []): ProjectCatalogRow => ({
   kind: "project",
@@ -73,7 +74,9 @@ vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
 
 const { useShellProject, usePublishShellScope } = await import("../../sidebar/shellProject");
 const { useSeveralApps } = await import("../../../Forge/Console/severalProjects");
-const { resetShellScopeForTests } = await import("@/lib/urlState/shellScopeStore");
+const { resetShellScopeForTests, useShellChatScope } = await import("@/lib/urlState/shellScopeStore");
+const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
+const { useScopeActions } = await import("../scopeActions");
 const { GroupEditActions } = await import("../GroupEditActions");
 const { GroupEditor, GroupEditorDialog } = await import("../GroupEditor");
 const { closeGroupEditor, useGroupEditorStore } = await import("../groupEditorStore");
@@ -105,6 +108,34 @@ afterEach(() => {
 });
 
 describe("a group scope", () => {
+  it("opens a project's service destination without a lens", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+    const { result } = renderHook(() => useScopeActions("/forge/p/forge/services"), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    act(() => result.current.zoomInto(row("forge"), "/forge/p/forge/prod/service/api"));
+    expect(state.navigate).toHaveBeenLastCalledWith(undefined, { to: "/forge/p/forge/prod/service/api" });
+  });
+
+  it.each([{ group: "empty" }, { group: "deleted" }, { tag: "team:missing" }])("keeps an empty lens distinct from All (%j)", (search) => {
+    state.groups = [group({ id: "empty", name: "Empty" })];
+    const { result } = renderHook(() => {
+      const { shell } = useShellAndPage(search);
+      return { shell, chatScope: useShellChatScope() };
+    });
+    expect(result.current.shell.mode).toBe("many");
+    expect(result.current.shell.ids).toEqual([]);
+    expect(result.current.chatScope).toBe("projects:");
+  });
+
+  it("lets an org with no groups create its first from the switcher", () => {
+    state.groups = [];
+    render(<ScopeSwitcherPanel pathname="/" onClose={() => {}} />);
+    expect(screen.getByText("Groups")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("scope-new-group"));
+    expect(useGroupEditorStore.getState().target).toMatchObject({ mode: "new" });
+  });
+
   it("shows the group's projects as several, and feeds the pages across them", () => {
     const { result } = renderHook(() => useShellAndPage({ group: "g-platform" }));
     expect(result.current.shell.mode).toBe("many");

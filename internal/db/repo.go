@@ -1434,6 +1434,8 @@ func (r *Repo) RecordChatPersonTurn(ctx context.Context, chatID, userID string) 
 }
 
 // ChatPersonTurnAt returns when a person last sent a message into chatID, nil when nobody has.
+//
+// Deprecated: use store.ChatPersonTurnAt with r.ORM().
 func (r *Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
 	return store.ChatPersonTurnAt(ctx, r.ORM(), chatID)
 }

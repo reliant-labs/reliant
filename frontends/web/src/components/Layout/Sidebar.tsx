@@ -45,7 +45,7 @@ import { useAdoptRun, useUnadoptRun, type LiveRunsScope } from "../../hooks/run-
 import { isAdoptedAutomation, withOpenChatPinned } from "../../lib/sidebarChatList";
 import { useSidebarPinStore } from "../../store/sidebarPinStore";
 import { AutomationActivityPill } from "./AutomationActivityPill";
-import { InboxNavItem } from "../inbox/InboxNavItem";
+import { InboxNavItem, SandboxesHousekeepingDot } from "../inbox/InboxNavItem";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
 import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
@@ -1416,15 +1416,16 @@ function SidebarComponent({
         ? undefined
         : (e: React.MouseEvent) => handleWorktreeContextMenu(e, group.worktreeId);
 
+      // A project's one empty line: its main checkout's, which starts a chat there.
       const emptyState = group.chats.length === 0
-        ? {
-            message: "No chats",
-            onClick: group.isMain
-              ? () => {
-                  void handleSwitchToWorktreeNewChat(group.worktreeId, group.projectId);
-                }
-              : undefined,
-          }
+        ? group.isMain
+          ? {
+              message: "No chats yet · start one",
+              onClick: () => {
+                void handleSwitchToWorktreeNewChat(group.worktreeId, group.projectId);
+              },
+            }
+          : { message: "No chats" }
         : undefined;
 
       return (
@@ -1569,6 +1570,49 @@ function SidebarComponent({
       </>
     );
     const homeIndex = projectHomeIndex(group.workspaces);
+    // No workspace to list (no chats, and its main checkout is not in the
+    // list): the project's own heading, then its one empty line. Its empty
+    // line lives on its main checkout's heading otherwise, never a second one.
+    if (group.workspaces.length === 0) {
+      const startChat = () => void openNewChat({ projectId: group.projectId });
+      const sectionKey = `project:${group.projectId}`;
+      const isExpanded = expandedWorktreeGroups[sectionKey] ?? true;
+      return (
+        <section key={group.projectId} aria-label={group.projectName} data-testid={`sidebar-project-${group.projectId}`} className="space-y-0.5">
+          <ChatSectionHeading
+            project={group.projectName}
+            expanded={isExpanded}
+            onToggle={() => toggleWorktreeGroup(sectionKey)}
+            trail={trail}
+            actions={
+              <>
+                <Tooltip content="New chat in this project" side="left" delay={300}>
+                  <button
+                    type="button"
+                    aria-label={`New chat in ${group.projectName}`}
+                    onClick={startChat}
+                    className={SIDEBAR_ICON_BUTTON}
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </button>
+                </Tooltip>
+                {projectControls}
+              </>
+            }
+            testId={`sidebar-project-header-${group.projectId}-heading`}
+          />
+          {isExpanded && (
+            <button
+              type="button"
+              onClick={startChat}
+              className="flex h-7 w-full items-center rounded-md pl-8 text-left text-meta text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              No chats yet · start one
+            </button>
+          )}
+        </section>
+      );
+    }
     return (
       <section key={group.projectId} aria-label={group.projectName} data-testid={`sidebar-project-${group.projectId}`} className="space-y-0.5">
         {group.workspaces.map((workspace, i) =>
@@ -1581,15 +1625,6 @@ function SidebarComponent({
             extraActions: i === 0 ? projectControls : undefined,
             testId: i === 0 ? `sidebar-project-header-${group.projectId}` : undefined,
           }),
-        )}
-        {group.chats.length === 0 && (
-          <button
-            type="button"
-            onClick={() => void openNewChat({ projectId: group.projectId })}
-            className="flex h-7 w-full items-center rounded-md pl-8 text-left text-meta text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            No chats yet · start one
-          </button>
         )}
       </section>
     );
@@ -1950,6 +1985,7 @@ function SidebarComponent({
       chatsNeedYou > 0 ? (
         <span role="img" aria-label="A chat needs you" title="A chat needs you" className="size-2 rounded-full bg-warning" />
       ) : null,
+    "sandboxes-housekeeping": () => <SandboxesHousekeepingDot />,
     inbox: () => (
       <InboxNavItem
         href={inboxHref}

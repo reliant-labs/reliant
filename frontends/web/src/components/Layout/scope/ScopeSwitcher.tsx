@@ -251,34 +251,40 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   };
 
   const rendered: React.ReactNode[] = [];
+  const groupsHeader = (
+    <SectionHeader
+      key="h:groups"
+      label="Groups"
+      action={
+        available ? (
+          <button
+            type="button"
+            data-testid="scope-new-group"
+            onClick={() => {
+              onClose();
+              openGroupEditor({ mode: "new" });
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-1 text-meta font-medium text-primary-ink hover:bg-foreground/5"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            New group
+          </button>
+        ) : undefined
+      }
+    />
+  );
+  let groupsHeaderShown = false;
+  const showGroupsHeader = () => {
+    if (groupsHeaderShown) return;
+    rendered.push(groupsHeader);
+    groupsHeaderShown = true;
+  };
   let lastType: ScopeItem["type"] | null = null;
   items.forEach((item, index) => {
     const section = item.type === "fold" ? "project" : item.type;
     const lastSection = lastType === "fold" ? "project" : lastType;
+    if (section !== "all") showGroupsHeader();
     if (section !== lastSection) {
-      if (section === "group")
-        rendered.push(
-          <SectionHeader
-            key="h:groups"
-            label="Groups"
-            action={
-              available ? (
-                <button
-                  type="button"
-                  data-testid="scope-new-group"
-                  onClick={() => {
-                    onClose();
-                    openGroupEditor({ mode: "new" });
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md px-1 text-meta font-medium text-primary-ink hover:bg-foreground/5"
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  New group
-                </button>
-              ) : undefined
-            }
-          />,
-        );
       if (section === "project") rendered.push(<SectionHeader key="h:projects" label="Projects" action={<span className="font-normal">⇧↵ to combine</span>} />);
       if (section === "tag") rendered.push(<SectionHeader key="h:tags" label="Tags" />);
     }
@@ -381,6 +387,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
       );
     }
   });
+  showGroupsHeader();
   const tagItems = items.map((item, index) => ({ item, index })).filter((x): x is { item: Extract<ScopeItem, { type: "tag" }>; index: number } => x.item.type === "tag");
   if (tagItems.length > 0) {
     rendered.push(
@@ -444,9 +451,12 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
         {loading ? (
           <p className="px-3 py-4 text-meta text-muted-foreground">Loading projects…</p>
         ) : items.length === 0 ? (
-          <p className="px-3 py-4 text-meta text-muted-foreground" data-testid="scope-switcher-empty">
-            Nothing matches “{query.trim()}”.
-          </p>
+          <>
+            {rendered}
+            <p className="px-3 py-4 text-meta text-muted-foreground" data-testid="scope-switcher-empty">
+              Nothing matches “{query.trim()}”.
+            </p>
+          </>
         ) : (
           rendered
         )}

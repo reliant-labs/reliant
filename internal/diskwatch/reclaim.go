@@ -27,7 +27,7 @@ func (w *Watcher) Reclaim(ctx context.Context) (freed uint64, summary string, er
 	if r := w.goWorkDirPass(ctx, cfg, true, "disk_guard", w.newPacer(cfg.RatePerSec), false); r != nil {
 		work = r.Freed
 	}
-	res := w.reaperPass(ctx, w.reaperPolicyPath(w.reaperConfig()), "disk_guard")
+	res := w.reaperPass(ctx, w.reaperPolicyPath(w.reaperConfig()), "disk_guard", true)
 	w.releaseReaper()
 
 	// Re-measure now, so the heartbeat carries the freed space and a fresh

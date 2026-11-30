@@ -16,10 +16,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/triggers"
 )
 
 // An automation that fails every hour must notify once per failure streak, not
-// once per failure (WORKFLOW_UI.md §6.4). A success ends the streak.
+// once per failure (WORKFLOW_UI.md §6.4). A success ends the episode; a new
+// failure after recovery notifies even within triggers.QuietWindow.
 
 type streakFixture struct {
 	t         *testing.T
@@ -171,9 +173,19 @@ func TestWorkflowStatus_AutomationFailureNotifiesOncePerStreak(t *testing.T) {
 			ok := f.launch(ev, db.Active())
 			f.finish(ok, "completed")
 
+			// Recovery ends the episode. A subsequent failure is a new
+			// transition even within the earlier failure's quiet window.
 			afterSuccess := f.launch(ev, db.Active())
 			unread, reason = f.finish(afterSuccess, "failed")
-			assert.True(t, unread, "a success ends the streak, so the next failure notifies again")
+			assert.True(t, unread, "a new failure after recovery notifies")
+			assert.Equal(t, "workflow_failed", reason)
+
+			// A day without a failure: the next one is news again.
+			f.finish(f.launch(ev, db.Active()), "completed")
+			f.clock = f.clock.Add(triggers.QuietWindow)
+			afterQuiet := f.launch(ev, db.Active())
+			unread, reason = f.finish(afterQuiet, "failed")
+			assert.True(t, unread, "the first failure after a quiet day notifies again")
 			assert.Equal(t, "workflow_failed", reason)
 		})
 	}

@@ -125,7 +125,6 @@ type Repository interface {
 	// RecordChatPersonTurn marks a launched chat attended from a person's send on.
 	RecordChatPersonTurn(ctx context.Context, chatID, userID string) error
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
-	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	// MoveChatToProject moves an idle chat, with its plans, to another project.
 	MoveChatToProject(ctx context.Context, m db.ChatMove) (bool, error)
@@ -241,6 +240,8 @@ type AgentMessages interface {
 // and plain columns. store.ChatExtStore satisfies it.
 type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
+	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
+	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 }
 
 // ChatViews reads a chat with its computed state (activity, main thread, run).

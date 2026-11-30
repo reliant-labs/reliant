@@ -528,7 +528,8 @@ export function ChatSectionHeading({
   onContextMenu,
 }: {
   project?: string;
-  branch: string;
+  /** Absent for a project with no known workspace: the heading names the project alone. */
+  branch?: string;
   expanded: boolean;
   onToggle: () => void;
   /** At rest: a pin, the needs-you dot. */
@@ -555,12 +556,14 @@ export function ChatSectionHeading({
             <span className="min-w-0 max-w-[60%] shrink-0 truncate font-medium text-foreground/80" title={project}>
               {project}
             </span>
-            <span aria-hidden="true">·</span>
+            {branch && <span aria-hidden="true">·</span>}
           </>
         )}
-        <span className="min-w-0 shrink-[2] truncate" title={branch}>
-          {branch}
-        </span>
+        {branch && (
+          <span className="min-w-0 shrink-[2] truncate" title={branch}>
+            {branch}
+          </span>
+        )}
         <ChevronRight
           className={cn(
             "size-3 shrink-0 transition-transform",

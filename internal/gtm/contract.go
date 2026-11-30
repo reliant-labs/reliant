@@ -83,7 +83,9 @@ type Service interface {
 	ListItems(ctx context.Context, actor Actor, in ListItemsInput) (ListItemsResult, error)
 	// GetItem returns one item.
 	GetItem(ctx context.Context, actor Actor, in GetItemInput) (Item, error)
-	// CreateItem creates a DRAFT or REVIEW item (unset: DRAFT).
+	// CreateItem creates a DRAFT or REVIEW item (unset: DRAFT). An
+	// email-type item's subject and body are stored normalized as sending
+	// normalizes them (NormalizeEmailText), as on every UpdateItem.
 	CreateItem(ctx context.Context, actor Actor, in CreateItemInput) (Item, error)
 	// UpdateItem changes an item's fields and status along the lifecycle
 	// (DRAFT <-> REVIEW; a person: -> APPROVED, APPROVED -> SCHEDULED and
@@ -103,7 +105,10 @@ type Service interface {
 	// run naming another is ErrChannelNotSendable. A send that may
 	// have left without its record landing holds the item
 	// (*SendInDoubtError, *SentUnrecordedError) rather than risk a second
-	// email; see the implementation for the steps.
+	// email; see the implementation for the steps. A stored subject or body
+	// that sending would change (not NormalizeEmailText'd: a row written by
+	// another path) is ErrEmailNotNormalized, refused before anything is
+	// held or sent.
 	SendItemEmail(ctx context.Context, actor Actor, in SendItemEmailInput) (Item, error)
 	// ResolveInDoubtSend settles a held item: a person's call, after checking
 	// the sent mail in Gmail. The approval hash must be the hold's. With a

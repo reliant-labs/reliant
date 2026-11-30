@@ -151,11 +151,17 @@ export function useScopeActions(pathname: string, onPicked?: () => void): ScopeA
 
   const zoomInto = useCallback(
     (row: ProjectCatalogRow, to?: string) => {
-      if (!now.lens) return goProject(row);
-      navigateWithLens(now.lens, { to: to ?? zoomTarget(pathname, row), zoom: row.project.id });
+      if (!now.lens) {
+        if (!to) return goProject(row);
+        useChatProjectFilterStore.getState().setMany([]);
+        setLastPick(row.key);
+        navigateWithShellScope(undefined, { to });
+      } else {
+        navigateWithLens(now.lens, { to: to ?? zoomTarget(pathname, row), zoom: row.project.id });
+      }
       done();
     },
-    [now.lens, pathname, goProject, done],
+    [now.lens, pathname, goProject, setLastPick, done],
   );
 
   const combine = useCallback(

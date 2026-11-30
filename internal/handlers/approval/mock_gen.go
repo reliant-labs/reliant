@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=e37878c965828098426556fdc45ac65a09a6ed483780e0290644396b6d25e99f
+// forge:hash=c253ee79fe1353a43d260afab1da66df14343957027ade1bc147c339e04f6fd3
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -30,15 +30,14 @@ import (
 // canonical "MockRepository.<Method>Func not set" error.
 type MockRepository struct {
 	contractkit.Recorder
-	RunTxFunc                      func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	CreateChatUpdateFunc           func(context.Context, string, pb.ChatUpdateType, string, string) error
-	GetApprovalFunc                func(context.Context, string) (*db.Approval, error)
-	ListPendingApprovalsByChatFunc func(context.Context, string) ([]*db.Approval, error)
-	UpdateApprovalStatusFunc       func(context.Context, string, int32, *string, *string, *string) error
-	ListMessagesFunc               func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
-	ListContentBlocksFunc          func(context.Context, string) ([]*db.MessageContentBlock, error)
-	CreateNumberedMessageFunc      func(context.Context, *db.Message) error
-	CreateContentBlockFunc         func(context.Context, *db.MessageContentBlock) error
+	RunTxFunc                 func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
+	GetApprovalFunc           func(context.Context, string) (*db.Approval, error)
+	CreateChatUpdateFunc      func(context.Context, string, pb.ChatUpdateType, string, string) error
+	UpdateApprovalStatusFunc  func(context.Context, string, int32, *string, *string, *string) error
+	ListMessagesFunc          func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
+	ListContentBlocksFunc     func(context.Context, string) ([]*db.MessageContentBlock, error)
+	CreateNumberedMessageFunc func(context.Context, *db.Message) error
+	CreateContentBlockFunc    func(context.Context, *db.MessageContentBlock) error
 }
 
 // RunTx records the call and delegates to RunTxFunc when set.
@@ -50,15 +49,6 @@ func (m *MockRepository) RunTx(p0 context.Context, policy orm.TxPolicy, f func(c
 	return contractkit.MockNotSet("MockRepository", "RunTx")
 }
 
-// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
-func (m *MockRepository) CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error {
-	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
-	if m.CreateChatUpdateFunc != nil {
-		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
-	}
-	return contractkit.MockNotSet("MockRepository", "CreateChatUpdate")
-}
-
 // GetApproval records the call and delegates to GetApprovalFunc when set.
 func (m *MockRepository) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
 	m.Recorder.Record("GetApproval", ctx, id)
@@ -68,13 +58,13 @@ func (m *MockRepository) GetApproval(ctx context.Context, id string) (*db.Approv
 	return nil, contractkit.MockNotSet("MockRepository", "GetApproval")
 }
 
-// ListPendingApprovalsByChat records the call and delegates to ListPendingApprovalsByChatFunc when set.
-func (m *MockRepository) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
-	m.Recorder.Record("ListPendingApprovalsByChat", ctx, chatID)
-	if m.ListPendingApprovalsByChatFunc != nil {
-		return m.ListPendingApprovalsByChatFunc(ctx, chatID)
+// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
+func (m *MockRepository) CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error {
+	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
+	if m.CreateChatUpdateFunc != nil {
+		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListPendingApprovalsByChat")
+	return contractkit.MockNotSet("MockRepository", "CreateChatUpdate")
 }
 
 // UpdateApprovalStatus records the call and delegates to UpdateApprovalStatusFunc when set.
@@ -144,6 +134,26 @@ func (m *MockRepository) RunTxCalls() []MockRepositoryRunTxCall {
 	return out
 }
 
+// MockRepositoryGetApprovalCall is one recorded call of MockRepository.GetApproval, one
+// field per parameter.
+type MockRepositoryGetApprovalCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApproval").
+func (m *MockRepository) GetApprovalCalls() []MockRepositoryGetApprovalCall {
+	var out []MockRepositoryGetApprovalCall
+	for _, c := range m.Recorder.Calls("GetApproval") {
+		var r MockRepositoryGetApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryCreateChatUpdateCall is one recorded call of MockRepository.CreateChatUpdate, one
 // field per parameter.
 type MockRepositoryCreateChatUpdateCall struct {
@@ -165,46 +175,6 @@ func (m *MockRepository) CreateChatUpdateCalls() []MockRepositoryCreateChatUpdat
 		r.UpdateType, _ = c.Args[2].(pb.ChatUpdateType)
 		r.EntityID, _ = c.Args[3].(string)
 		r.Data, _ = c.Args[4].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryGetApprovalCall is one recorded call of MockRepository.GetApproval, one
-// field per parameter.
-type MockRepositoryGetApprovalCall struct {
-	Ctx context.Context
-	ID  string
-}
-
-// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetApproval").
-func (m *MockRepository) GetApprovalCalls() []MockRepositoryGetApprovalCall {
-	var out []MockRepositoryGetApprovalCall
-	for _, c := range m.Recorder.Calls("GetApproval") {
-		var r MockRepositoryGetApprovalCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryListPendingApprovalsByChatCall is one recorded call of MockRepository.ListPendingApprovalsByChat, one
-// field per parameter.
-type MockRepositoryListPendingApprovalsByChatCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// ListPendingApprovalsByChatCalls returns every recorded ListPendingApprovalsByChat call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListPendingApprovalsByChat").
-func (m *MockRepository) ListPendingApprovalsByChatCalls() []MockRepositoryListPendingApprovalsByChatCall {
-	var out []MockRepositoryListPendingApprovalsByChatCall
-	for _, c := range m.Recorder.Calls("ListPendingApprovalsByChat") {
-		var r MockRepositoryListPendingApprovalsByChatCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -322,6 +292,83 @@ func (m *MockRepository) CreateContentBlockCalls() []MockRepositoryCreateContent
 
 // Compile-time check.
 var _ Repository = (*MockRepository)(nil)
+
+// forge:section MockApprovals
+// forge:hash=a64a6b4d2649ac944892d301a124711d34b4dd4e95ba4c526a9c0611dcdd72ab
+
+// MockApprovals is a test mock for the Approvals interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovals.<Method>Func not set" error.
+type MockApprovals struct {
+	contractkit.Recorder
+	GetApprovalFunc                func(context.Context, string) (*db.Approval, error)
+	ListPendingApprovalsByChatFunc func(context.Context, string) ([]*db.Approval, error)
+}
+
+// GetApproval records the call and delegates to GetApprovalFunc when set.
+func (m *MockApprovals) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
+	m.Recorder.Record("GetApproval", ctx, id)
+	if m.GetApprovalFunc != nil {
+		return m.GetApprovalFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockApprovals", "GetApproval")
+}
+
+// ListPendingApprovalsByChat records the call and delegates to ListPendingApprovalsByChatFunc when set.
+func (m *MockApprovals) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
+	m.Recorder.Record("ListPendingApprovalsByChat", ctx, chatID)
+	if m.ListPendingApprovalsByChatFunc != nil {
+		return m.ListPendingApprovalsByChatFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockApprovals", "ListPendingApprovalsByChat")
+}
+
+// MockApprovalsGetApprovalCall is one recorded call of MockApprovals.GetApproval, one
+// field per parameter.
+type MockApprovalsGetApprovalCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApproval").
+func (m *MockApprovals) GetApprovalCalls() []MockApprovalsGetApprovalCall {
+	var out []MockApprovalsGetApprovalCall
+	for _, c := range m.Recorder.Calls("GetApproval") {
+		var r MockApprovalsGetApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockApprovalsListPendingApprovalsByChatCall is one recorded call of MockApprovals.ListPendingApprovalsByChat, one
+// field per parameter.
+type MockApprovalsListPendingApprovalsByChatCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListPendingApprovalsByChatCalls returns every recorded ListPendingApprovalsByChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingApprovalsByChat").
+func (m *MockApprovals) ListPendingApprovalsByChatCalls() []MockApprovalsListPendingApprovalsByChatCall {
+	var out []MockApprovalsListPendingApprovalsByChatCall
+	for _, c := range m.Recorder.Calls("ListPendingApprovalsByChat") {
+		var r MockApprovalsListPendingApprovalsByChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Approvals = (*MockApprovals)(nil)
 
 // forge:section MockChats
 // forge:hash=3094833222396d42020871aed13375d632d51349fbcb6914e62a66a691799a56

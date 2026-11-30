@@ -257,6 +257,65 @@ func (ProjectCheckoutState) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{3}
 }
 
+// UploadConflictPolicy says what a committed upload does when a file already
+// exists at its destination.
+type UploadConflictPolicy int32
+
+const (
+	// The same as FAIL.
+	UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_UNSPECIFIED UploadConflictPolicy = 0
+	// Refuse with code ALREADY_EXISTS and leave the existing file untouched.
+	UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_FAIL UploadConflictPolicy = 1
+	// Replace the existing file.
+	UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_OVERWRITE UploadConflictPolicy = 2
+	// Keep both: the upload takes the first free name of the form
+	// "report (1).xlsx", "report (2).xlsx", ...
+	UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_RENAME UploadConflictPolicy = 3
+)
+
+// Enum value maps for UploadConflictPolicy.
+var (
+	UploadConflictPolicy_name = map[int32]string{
+		0: "UPLOAD_CONFLICT_POLICY_UNSPECIFIED",
+		1: "UPLOAD_CONFLICT_POLICY_FAIL",
+		2: "UPLOAD_CONFLICT_POLICY_OVERWRITE",
+		3: "UPLOAD_CONFLICT_POLICY_RENAME",
+	}
+	UploadConflictPolicy_value = map[string]int32{
+		"UPLOAD_CONFLICT_POLICY_UNSPECIFIED": 0,
+		"UPLOAD_CONFLICT_POLICY_FAIL":        1,
+		"UPLOAD_CONFLICT_POLICY_OVERWRITE":   2,
+		"UPLOAD_CONFLICT_POLICY_RENAME":      3,
+	}
+)
+
+func (x UploadConflictPolicy) Enum() *UploadConflictPolicy {
+	p := new(UploadConflictPolicy)
+	*p = x
+	return p
+}
+
+func (x UploadConflictPolicy) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UploadConflictPolicy) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_filesystem_proto_enumTypes[4].Descriptor()
+}
+
+func (UploadConflictPolicy) Type() protoreflect.EnumType {
+	return &file_reliant_v1_filesystem_proto_enumTypes[4]
+}
+
+func (x UploadConflictPolicy) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UploadConflictPolicy.Descriptor instead.
+func (UploadConflictPolicy) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{4}
+}
+
 // FileNode represents a file or directory in the tree
 type FileNode struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -2788,6 +2847,698 @@ func (x *DownloadFileResponse) GetSize() int64 {
 	return 0
 }
 
+type BeginFileUploadRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId  string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorktreeId *string                `protobuf:"bytes,2,opt,name=worktree_id,json=worktreeId,proto3,oneof" json:"worktree_id,omitempty"`
+	ChatId     *string                `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3,oneof" json:"chat_id,omitempty"`
+	// The workspace-relative folder to upload into; "" or "/" is the workspace
+	// root. It must stay inside the workspace and outside .git.
+	Directory string `protobuf:"bytes,4,opt,name=directory,proto3" json:"directory,omitempty"`
+	// The file's base name: no path separators, no "." or "..".
+	Filename string `protobuf:"bytes,5,opt,name=filename,proto3" json:"filename,omitempty"`
+	// The file's total size in bytes. It must not exceed the server's limit
+	// (BeginFileUploadResponse.max_size; 2 GiB by default).
+	Size          int64                `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
+	OnConflict    UploadConflictPolicy `protobuf:"varint,7,opt,name=on_conflict,json=onConflict,proto3,enum=reliant.v1.UploadConflictPolicy" json:"on_conflict,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginFileUploadRequest) Reset() {
+	*x = BeginFileUploadRequest{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginFileUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginFileUploadRequest) ProtoMessage() {}
+
+func (x *BeginFileUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginFileUploadRequest.ProtoReflect.Descriptor instead.
+func (*BeginFileUploadRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *BeginFileUploadRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *BeginFileUploadRequest) GetWorktreeId() string {
+	if x != nil && x.WorktreeId != nil {
+		return *x.WorktreeId
+	}
+	return ""
+}
+
+func (x *BeginFileUploadRequest) GetChatId() string {
+	if x != nil && x.ChatId != nil {
+		return *x.ChatId
+	}
+	return ""
+}
+
+func (x *BeginFileUploadRequest) GetDirectory() string {
+	if x != nil {
+		return x.Directory
+	}
+	return ""
+}
+
+func (x *BeginFileUploadRequest) GetFilename() string {
+	if x != nil {
+		return x.Filename
+	}
+	return ""
+}
+
+func (x *BeginFileUploadRequest) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *BeginFileUploadRequest) GetOnConflict() UploadConflictPolicy {
+	if x != nil {
+		return x.OnConflict
+	}
+	return UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_UNSPECIFIED
+}
+
+type BeginFileUploadResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The session, opaque to the client; every later call names it.
+	UploadId string `protobuf:"bytes,1,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	// How many bytes each UploadFileChunk should carry (the last one may carry
+	// fewer). A machine that predates staged uploads takes a small file in a
+	// single chunk, and then chunk_size is the whole file.
+	ChunkSize int32 `protobuf:"varint,2,opt,name=chunk_size,json=chunkSize,proto3" json:"chunk_size,omitempty"`
+	// The workspace-relative path the file is headed for. With the RENAME
+	// policy the final path is decided at commit (CommitFileUploadResponse.path).
+	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// The largest file this server accepts, in bytes.
+	MaxSize       int64 `protobuf:"varint,4,opt,name=max_size,json=maxSize,proto3" json:"max_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginFileUploadResponse) Reset() {
+	*x = BeginFileUploadResponse{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginFileUploadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginFileUploadResponse) ProtoMessage() {}
+
+func (x *BeginFileUploadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginFileUploadResponse.ProtoReflect.Descriptor instead.
+func (*BeginFileUploadResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *BeginFileUploadResponse) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+func (x *BeginFileUploadResponse) GetChunkSize() int32 {
+	if x != nil {
+		return x.ChunkSize
+	}
+	return 0
+}
+
+func (x *BeginFileUploadResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *BeginFileUploadResponse) GetMaxSize() int64 {
+	if x != nil {
+		return x.MaxSize
+	}
+	return 0
+}
+
+type UploadFileChunkRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId  string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorktreeId *string                `protobuf:"bytes,2,opt,name=worktree_id,json=worktreeId,proto3,oneof" json:"worktree_id,omitempty"`
+	ChatId     *string                `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3,oneof" json:"chat_id,omitempty"`
+	UploadId   string                 `protobuf:"bytes,4,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	// Where data starts in the file. It must not be beyond the bytes received
+	// so far (a gap is refused with FAILED_PRECONDITION); re-sending a piece
+	// that already arrived is harmless.
+	Offset        int64  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data          []byte `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadFileChunkRequest) Reset() {
+	*x = UploadFileChunkRequest{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadFileChunkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadFileChunkRequest) ProtoMessage() {}
+
+func (x *UploadFileChunkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadFileChunkRequest.ProtoReflect.Descriptor instead.
+func (*UploadFileChunkRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *UploadFileChunkRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *UploadFileChunkRequest) GetWorktreeId() string {
+	if x != nil && x.WorktreeId != nil {
+		return *x.WorktreeId
+	}
+	return ""
+}
+
+func (x *UploadFileChunkRequest) GetChatId() string {
+	if x != nil && x.ChatId != nil {
+		return *x.ChatId
+	}
+	return ""
+}
+
+func (x *UploadFileChunkRequest) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+func (x *UploadFileChunkRequest) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *UploadFileChunkRequest) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type UploadFileChunkResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many bytes of the file have arrived, contiguously from the start.
+	BytesReceived int64 `protobuf:"varint,1,opt,name=bytes_received,json=bytesReceived,proto3" json:"bytes_received,omitempty"`
+	// Set when this chunk itself placed the file: a machine that predates
+	// staged uploads takes a small file in one chunk and writes it at once.
+	// The upload is then complete and needs no CommitFileUpload.
+	CommittedPath *string `protobuf:"bytes,2,opt,name=committed_path,json=committedPath,proto3,oneof" json:"committed_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadFileChunkResponse) Reset() {
+	*x = UploadFileChunkResponse{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadFileChunkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadFileChunkResponse) ProtoMessage() {}
+
+func (x *UploadFileChunkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadFileChunkResponse.ProtoReflect.Descriptor instead.
+func (*UploadFileChunkResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *UploadFileChunkResponse) GetBytesReceived() int64 {
+	if x != nil {
+		return x.BytesReceived
+	}
+	return 0
+}
+
+func (x *UploadFileChunkResponse) GetCommittedPath() string {
+	if x != nil && x.CommittedPath != nil {
+		return *x.CommittedPath
+	}
+	return ""
+}
+
+type CommitFileUploadRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId  string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorktreeId *string                `protobuf:"bytes,2,opt,name=worktree_id,json=worktreeId,proto3,oneof" json:"worktree_id,omitempty"`
+	ChatId     *string                `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3,oneof" json:"chat_id,omitempty"`
+	UploadId   string                 `protobuf:"bytes,4,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	// Overrides the policy BeginFileUpload named: after a commit refused with
+	// ALREADY_EXISTS, the client commits again with OVERWRITE or RENAME
+	// without re-sending the bytes.
+	OnConflict    *UploadConflictPolicy `protobuf:"varint,5,opt,name=on_conflict,json=onConflict,proto3,enum=reliant.v1.UploadConflictPolicy,oneof" json:"on_conflict,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitFileUploadRequest) Reset() {
+	*x = CommitFileUploadRequest{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitFileUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitFileUploadRequest) ProtoMessage() {}
+
+func (x *CommitFileUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitFileUploadRequest.ProtoReflect.Descriptor instead.
+func (*CommitFileUploadRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *CommitFileUploadRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *CommitFileUploadRequest) GetWorktreeId() string {
+	if x != nil && x.WorktreeId != nil {
+		return *x.WorktreeId
+	}
+	return ""
+}
+
+func (x *CommitFileUploadRequest) GetChatId() string {
+	if x != nil && x.ChatId != nil {
+		return *x.ChatId
+	}
+	return ""
+}
+
+func (x *CommitFileUploadRequest) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+func (x *CommitFileUploadRequest) GetOnConflict() UploadConflictPolicy {
+	if x != nil && x.OnConflict != nil {
+		return *x.OnConflict
+	}
+	return UploadConflictPolicy_UPLOAD_CONFLICT_POLICY_UNSPECIFIED
+}
+
+type CommitFileUploadResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The workspace-relative path the file now has.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Size int64  `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	// False when the upload replaced an existing file (OVERWRITE).
+	Created       bool `protobuf:"varint,3,opt,name=created,proto3" json:"created,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitFileUploadResponse) Reset() {
+	*x = CommitFileUploadResponse{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitFileUploadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitFileUploadResponse) ProtoMessage() {}
+
+func (x *CommitFileUploadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitFileUploadResponse.ProtoReflect.Descriptor instead.
+func (*CommitFileUploadResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *CommitFileUploadResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *CommitFileUploadResponse) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *CommitFileUploadResponse) GetCreated() bool {
+	if x != nil {
+		return x.Created
+	}
+	return false
+}
+
+type AbortFileUploadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorktreeId    *string                `protobuf:"bytes,2,opt,name=worktree_id,json=worktreeId,proto3,oneof" json:"worktree_id,omitempty"`
+	ChatId        *string                `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3,oneof" json:"chat_id,omitempty"`
+	UploadId      string                 `protobuf:"bytes,4,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbortFileUploadRequest) Reset() {
+	*x = AbortFileUploadRequest{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortFileUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortFileUploadRequest) ProtoMessage() {}
+
+func (x *AbortFileUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortFileUploadRequest.ProtoReflect.Descriptor instead.
+func (*AbortFileUploadRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *AbortFileUploadRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AbortFileUploadRequest) GetWorktreeId() string {
+	if x != nil && x.WorktreeId != nil {
+		return *x.WorktreeId
+	}
+	return ""
+}
+
+func (x *AbortFileUploadRequest) GetChatId() string {
+	if x != nil && x.ChatId != nil {
+		return *x.ChatId
+	}
+	return ""
+}
+
+func (x *AbortFileUploadRequest) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+type AbortFileUploadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbortFileUploadResponse) Reset() {
+	*x = AbortFileUploadResponse{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortFileUploadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortFileUploadResponse) ProtoMessage() {}
+
+func (x *AbortFileUploadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortFileUploadResponse.ProtoReflect.Descriptor instead.
+func (*AbortFileUploadResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{43}
+}
+
+type GetFileUploadStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorktreeId    *string                `protobuf:"bytes,2,opt,name=worktree_id,json=worktreeId,proto3,oneof" json:"worktree_id,omitempty"`
+	ChatId        *string                `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3,oneof" json:"chat_id,omitempty"`
+	UploadId      string                 `protobuf:"bytes,4,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFileUploadStatusRequest) Reset() {
+	*x = GetFileUploadStatusRequest{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFileUploadStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFileUploadStatusRequest) ProtoMessage() {}
+
+func (x *GetFileUploadStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFileUploadStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetFileUploadStatusRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *GetFileUploadStatusRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *GetFileUploadStatusRequest) GetWorktreeId() string {
+	if x != nil && x.WorktreeId != nil {
+		return *x.WorktreeId
+	}
+	return ""
+}
+
+func (x *GetFileUploadStatusRequest) GetChatId() string {
+	if x != nil && x.ChatId != nil {
+		return *x.ChatId
+	}
+	return ""
+}
+
+func (x *GetFileUploadStatusRequest) GetUploadId() string {
+	if x != nil {
+		return x.UploadId
+	}
+	return ""
+}
+
+type GetFileUploadStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// False when the machine has no such session (it was committed, aborted,
+	// or swept as stale): the client starts over with BeginFileUpload.
+	Exists bool `protobuf:"varint,1,opt,name=exists,proto3" json:"exists,omitempty"`
+	// How many bytes have arrived, contiguously from the start.
+	BytesReceived int64 `protobuf:"varint,2,opt,name=bytes_received,json=bytesReceived,proto3" json:"bytes_received,omitempty"`
+	// The total size the session was opened with.
+	Size          int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFileUploadStatusResponse) Reset() {
+	*x = GetFileUploadStatusResponse{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFileUploadStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFileUploadStatusResponse) ProtoMessage() {}
+
+func (x *GetFileUploadStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFileUploadStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetFileUploadStatusResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *GetFileUploadStatusResponse) GetExists() bool {
+	if x != nil {
+		return x.Exists
+	}
+	return false
+}
+
+func (x *GetFileUploadStatusResponse) GetBytesReceived() int64 {
+	if x != nil {
+		return x.BytesReceived
+	}
+	return 0
+}
+
+func (x *GetFileUploadStatusResponse) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
 type ListMachineDirectoryRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workspace whose machine to browse, as on every other rpc of this
@@ -2805,7 +3556,7 @@ type ListMachineDirectoryRequest struct {
 
 func (x *ListMachineDirectoryRequest) Reset() {
 	*x = ListMachineDirectoryRequest{}
-	mi := &file_reliant_v1_filesystem_proto_msgTypes[36]
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2817,7 +3568,7 @@ func (x *ListMachineDirectoryRequest) String() string {
 func (*ListMachineDirectoryRequest) ProtoMessage() {}
 
 func (x *ListMachineDirectoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_filesystem_proto_msgTypes[36]
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2830,7 +3581,7 @@ func (x *ListMachineDirectoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachineDirectoryRequest.ProtoReflect.Descriptor instead.
 func (*ListMachineDirectoryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListMachineDirectoryRequest) GetProjectId() string {
@@ -2883,7 +3634,7 @@ type ListMachineDirectoryResponse struct {
 
 func (x *ListMachineDirectoryResponse) Reset() {
 	*x = ListMachineDirectoryResponse{}
-	mi := &file_reliant_v1_filesystem_proto_msgTypes[37]
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2895,7 +3646,7 @@ func (x *ListMachineDirectoryResponse) String() string {
 func (*ListMachineDirectoryResponse) ProtoMessage() {}
 
 func (x *ListMachineDirectoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_filesystem_proto_msgTypes[37]
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2908,7 +3659,7 @@ func (x *ListMachineDirectoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachineDirectoryResponse.ProtoReflect.Descriptor instead.
 func (*ListMachineDirectoryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListMachineDirectoryResponse) GetPath() string {
@@ -2963,7 +3714,7 @@ type MachineDirectoryEntry struct {
 
 func (x *MachineDirectoryEntry) Reset() {
 	*x = MachineDirectoryEntry{}
-	mi := &file_reliant_v1_filesystem_proto_msgTypes[38]
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2975,7 +3726,7 @@ func (x *MachineDirectoryEntry) String() string {
 func (*MachineDirectoryEntry) ProtoMessage() {}
 
 func (x *MachineDirectoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_filesystem_proto_msgTypes[38]
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2988,7 +3739,7 @@ func (x *MachineDirectoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineDirectoryEntry.ProtoReflect.Descriptor instead.
 func (*MachineDirectoryEntry) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *MachineDirectoryEntry) GetName() string {
@@ -3313,7 +4064,85 @@ const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	"\acontent\x18\x01 \x01(\fR\acontent\x12!\n" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x1a\n" +
 	"\bfilename\x18\x03 \x01(\tR\bfilename\x12\x12\n" +
-	"\x04size\x18\x04 \x01(\x03R\x04size\"\xbe\x01\n" +
+	"\x04size\x18\x04 \x01(\x03R\x04size\"\xa8\x02\n" +
+	"\x16BeginFileUploadRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12$\n" +
+	"\vworktree_id\x18\x02 \x01(\tH\x00R\n" +
+	"worktreeId\x88\x01\x01\x12\x1c\n" +
+	"\achat_id\x18\x03 \x01(\tH\x01R\x06chatId\x88\x01\x01\x12\x1c\n" +
+	"\tdirectory\x18\x04 \x01(\tR\tdirectory\x12\x1a\n" +
+	"\bfilename\x18\x05 \x01(\tR\bfilename\x12\x12\n" +
+	"\x04size\x18\x06 \x01(\x03R\x04size\x12A\n" +
+	"\von_conflict\x18\a \x01(\x0e2 .reliant.v1.UploadConflictPolicyR\n" +
+	"onConflictB\x0e\n" +
+	"\f_worktree_idB\n" +
+	"\n" +
+	"\b_chat_id\"\x84\x01\n" +
+	"\x17BeginFileUploadResponse\x12\x1b\n" +
+	"\tupload_id\x18\x01 \x01(\tR\buploadId\x12\x1d\n" +
+	"\n" +
+	"chunk_size\x18\x02 \x01(\x05R\tchunkSize\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x19\n" +
+	"\bmax_size\x18\x04 \x01(\x03R\amaxSize\"\xe0\x01\n" +
+	"\x16UploadFileChunkRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12$\n" +
+	"\vworktree_id\x18\x02 \x01(\tH\x00R\n" +
+	"worktreeId\x88\x01\x01\x12\x1c\n" +
+	"\achat_id\x18\x03 \x01(\tH\x01R\x06chatId\x88\x01\x01\x12\x1b\n" +
+	"\tupload_id\x18\x04 \x01(\tR\buploadId\x12\x16\n" +
+	"\x06offset\x18\x05 \x01(\x03R\x06offset\x12\x12\n" +
+	"\x04data\x18\x06 \x01(\fR\x04dataB\x0e\n" +
+	"\f_worktree_idB\n" +
+	"\n" +
+	"\b_chat_id\"\x7f\n" +
+	"\x17UploadFileChunkResponse\x12%\n" +
+	"\x0ebytes_received\x18\x01 \x01(\x03R\rbytesReceived\x12*\n" +
+	"\x0ecommitted_path\x18\x02 \x01(\tH\x00R\rcommittedPath\x88\x01\x01B\x11\n" +
+	"\x0f_committed_path\"\x8d\x02\n" +
+	"\x17CommitFileUploadRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12$\n" +
+	"\vworktree_id\x18\x02 \x01(\tH\x00R\n" +
+	"worktreeId\x88\x01\x01\x12\x1c\n" +
+	"\achat_id\x18\x03 \x01(\tH\x01R\x06chatId\x88\x01\x01\x12\x1b\n" +
+	"\tupload_id\x18\x04 \x01(\tR\buploadId\x12F\n" +
+	"\von_conflict\x18\x05 \x01(\x0e2 .reliant.v1.UploadConflictPolicyH\x02R\n" +
+	"onConflict\x88\x01\x01B\x0e\n" +
+	"\f_worktree_idB\n" +
+	"\n" +
+	"\b_chat_idB\x0e\n" +
+	"\f_on_conflict\"\\\n" +
+	"\x18CommitFileUploadResponse\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04size\x18\x02 \x01(\x03R\x04size\x12\x18\n" +
+	"\acreated\x18\x03 \x01(\bR\acreated\"\xb4\x01\n" +
+	"\x16AbortFileUploadRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12$\n" +
+	"\vworktree_id\x18\x02 \x01(\tH\x00R\n" +
+	"worktreeId\x88\x01\x01\x12\x1c\n" +
+	"\achat_id\x18\x03 \x01(\tH\x01R\x06chatId\x88\x01\x01\x12\x1b\n" +
+	"\tupload_id\x18\x04 \x01(\tR\buploadIdB\x0e\n" +
+	"\f_worktree_idB\n" +
+	"\n" +
+	"\b_chat_id\"\x19\n" +
+	"\x17AbortFileUploadResponse\"\xb8\x01\n" +
+	"\x1aGetFileUploadStatusRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12$\n" +
+	"\vworktree_id\x18\x02 \x01(\tH\x00R\n" +
+	"worktreeId\x88\x01\x01\x12\x1c\n" +
+	"\achat_id\x18\x03 \x01(\tH\x01R\x06chatId\x88\x01\x01\x12\x1b\n" +
+	"\tupload_id\x18\x04 \x01(\tR\buploadIdB\x0e\n" +
+	"\f_worktree_idB\n" +
+	"\n" +
+	"\b_chat_id\"p\n" +
+	"\x1bGetFileUploadStatusResponse\x12\x16\n" +
+	"\x06exists\x18\x01 \x01(\bR\x06exists\x12%\n" +
+	"\x0ebytes_received\x18\x02 \x01(\x03R\rbytesReceived\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\"\xbe\x01\n" +
 	"\x1bListMachineDirectoryRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12$\n" +
@@ -3361,7 +4190,12 @@ const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	"\"PROJECT_CHECKOUT_STATE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1ePROJECT_CHECKOUT_STATE_CLONING\x10\x01\x12'\n" +
 	"#PROJECT_CHECKOUT_STATE_CLONE_FAILED\x10\x02\x12!\n" +
-	"\x1dPROJECT_CHECKOUT_STATE_ABSENT\x10\x032\xa5\x0f\n" +
+	"\x1dPROJECT_CHECKOUT_STATE_ABSENT\x10\x03*\xa8\x01\n" +
+	"\x14UploadConflictPolicy\x12&\n" +
+	"\"UPLOAD_CONFLICT_POLICY_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bUPLOAD_CONFLICT_POLICY_FAIL\x10\x01\x12$\n" +
+	" UPLOAD_CONFLICT_POLICY_OVERWRITE\x10\x02\x12!\n" +
+	"\x1dUPLOAD_CONFLICT_POLICY_RENAME\x10\x032\xfd\x15\n" +
 	"\x11FileSystemService\x12P\n" +
 	"\vGetFileTree\x12\x1e.reliant.v1.GetFileTreeRequest\x1a\x1f.reliant.v1.GetFileTreeResponse\"\x00\x12Y\n" +
 	"\x0eGetFileContent\x12!.reliant.v1.GetFileContentRequest\x1a\".reliant.v1.GetFileContentResponse\"\x00\x12\xbc\x01\n" +
@@ -3376,7 +4210,12 @@ const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	"\x0eReplaceInFiles\x12!.reliant.v1.ReplaceInFilesRequest\x1a\".reliant.v1.ReplaceInFilesResponse\"]\xa2\xbb\x18Y:W:Ubulk file edit through the daemon: git records each changed file once it is committed\x12V\n" +
 	"\rListDirectory\x12 .reliant.v1.ListDirectoryRequest\x1a!.reliant.v1.ListDirectoryResponse\"\x00\x12\xbc\x01\n" +
 	"\x0fCreateDirectory\x12\".reliant.v1.CreateDirectoryRequest\x1a#.reliant.v1.CreateDirectoryResponse\"`\xa2\xbb\x18\\:Z:Xfilesystem edit through the daemon: an empty directory is not even something git records\x12V\n" +
-	"\fDownloadFile\x12\x1f.reliant.v1.DownloadFileRequest\x1a .reliant.v1.DownloadFileResponse\"\x03\x90\x02\x01\x12n\n" +
+	"\fDownloadFile\x12\x1f.reliant.v1.DownloadFileRequest\x1a .reliant.v1.DownloadFileResponse\"\x03\x90\x02\x01\x12\xad\x01\n" +
+	"\x0fBeginFileUpload\x12\".reliant.v1.BeginFileUploadRequest\x1a#.reliant.v1.BeginFileUploadResponse\"Q\xa2\xbb\x18M:K:Ifile upload through the daemon: git records the file once it is committed\x12\xc8\x01\n" +
+	"\x0fUploadFileChunk\x12\".reliant.v1.UploadFileChunkRequest\x1a#.reliant.v1.UploadFileChunkResponse\"l\xa2\xbb\x18h:f:dfile upload through the daemon: one piece of a staged file, high-volume and not yet in the workspace\x12\xb0\x01\n" +
+	"\x10CommitFileUpload\x12#.reliant.v1.CommitFileUploadRequest\x1a$.reliant.v1.CommitFileUploadResponse\"Q\xa2\xbb\x18M:K:Ifile upload through the daemon: git records the file once it is committed\x12\xba\x01\n" +
+	"\x0fAbortFileUpload\x12\".reliant.v1.AbortFileUploadRequest\x1a#.reliant.v1.AbortFileUploadResponse\"^\xa2\xbb\x18Z:X:Vfile upload through the daemon: discards staged bytes that never reached the workspace\x12k\n" +
+	"\x13GetFileUploadStatus\x12&.reliant.v1.GetFileUploadStatusRequest\x1a'.reliant.v1.GetFileUploadStatusResponse\"\x03\x90\x02\x01\x12n\n" +
 	"\x14ListMachineDirectory\x12'.reliant.v1.ListMachineDirectoryRequest\x1a(.reliant.v1.ListMachineDirectoryResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
@@ -3391,104 +4230,127 @@ func file_reliant_v1_filesystem_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_filesystem_proto_rawDescData
 }
 
-var file_reliant_v1_filesystem_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_reliant_v1_filesystem_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_reliant_v1_filesystem_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_reliant_v1_filesystem_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_reliant_v1_filesystem_proto_goTypes = []any{
 	(FileNodeType)(0),                    // 0: reliant.v1.FileNodeType
 	(FileNodeSymlinkStatus)(0),           // 1: reliant.v1.FileNodeSymlinkStatus
 	(FileViewerKind)(0),                  // 2: reliant.v1.FileViewerKind
 	(ProjectCheckoutState)(0),            // 3: reliant.v1.ProjectCheckoutState
-	(*FileNode)(nil),                     // 4: reliant.v1.FileNode
-	(*FileMetadata)(nil),                 // 5: reliant.v1.FileMetadata
-	(*FilePreviewInfo)(nil),              // 6: reliant.v1.FilePreviewInfo
-	(*GetFileTreeRequest)(nil),           // 7: reliant.v1.GetFileTreeRequest
-	(*GetFileTreeResponse)(nil),          // 8: reliant.v1.GetFileTreeResponse
-	(*ProjectCheckoutMissing)(nil),       // 9: reliant.v1.ProjectCheckoutMissing
-	(*GetFileContentRequest)(nil),        // 10: reliant.v1.GetFileContentRequest
-	(*GetFileContentResponse)(nil),       // 11: reliant.v1.GetFileContentResponse
-	(*SaveFileContentRequest)(nil),       // 12: reliant.v1.SaveFileContentRequest
-	(*SaveFileContentResponse)(nil),      // 13: reliant.v1.SaveFileContentResponse
-	(*GetFileMetadataRequest)(nil),       // 14: reliant.v1.GetFileMetadataRequest
-	(*GetFileMetadataResponse)(nil),      // 15: reliant.v1.GetFileMetadataResponse
-	(*GetFilePreviewInfoRequest)(nil),    // 16: reliant.v1.GetFilePreviewInfoRequest
-	(*GetFilePreviewInfoResponse)(nil),   // 17: reliant.v1.GetFilePreviewInfoResponse
-	(*CreateFileOrFolderRequest)(nil),    // 18: reliant.v1.CreateFileOrFolderRequest
-	(*CreateFileOrFolderResponse)(nil),   // 19: reliant.v1.CreateFileOrFolderResponse
-	(*DeleteFileOrFolderRequest)(nil),    // 20: reliant.v1.DeleteFileOrFolderRequest
-	(*DeleteFileOrFolderResponse)(nil),   // 21: reliant.v1.DeleteFileOrFolderResponse
-	(*CopyFileRequest)(nil),              // 22: reliant.v1.CopyFileRequest
-	(*CopyFileResponse)(nil),             // 23: reliant.v1.CopyFileResponse
-	(*SearchFilesRequest)(nil),           // 24: reliant.v1.SearchFilesRequest
-	(*SearchFilesResponse)(nil),          // 25: reliant.v1.SearchFilesResponse
-	(*SearchResult)(nil),                 // 26: reliant.v1.SearchResult
-	(*SearchMatch)(nil),                  // 27: reliant.v1.SearchMatch
-	(*ReplaceInFilesRequest)(nil),        // 28: reliant.v1.ReplaceInFilesRequest
-	(*ReplaceInFilesResponse)(nil),       // 29: reliant.v1.ReplaceInFilesResponse
-	(*ReplaceResult)(nil),                // 30: reliant.v1.ReplaceResult
-	(*ListDirectoryRequest)(nil),         // 31: reliant.v1.ListDirectoryRequest
-	(*ListDirectoryResponse)(nil),        // 32: reliant.v1.ListDirectoryResponse
-	(*DirectoryEntry)(nil),               // 33: reliant.v1.DirectoryEntry
-	(*CreateDirectoryRequest)(nil),       // 34: reliant.v1.CreateDirectoryRequest
-	(*CreateDirectoryResponse)(nil),      // 35: reliant.v1.CreateDirectoryResponse
-	(*GetFilePreviewRequest)(nil),        // 36: reliant.v1.GetFilePreviewRequest
-	(*GetFilePreviewResponse)(nil),       // 37: reliant.v1.GetFilePreviewResponse
-	(*DownloadFileRequest)(nil),          // 38: reliant.v1.DownloadFileRequest
-	(*DownloadFileResponse)(nil),         // 39: reliant.v1.DownloadFileResponse
-	(*ListMachineDirectoryRequest)(nil),  // 40: reliant.v1.ListMachineDirectoryRequest
-	(*ListMachineDirectoryResponse)(nil), // 41: reliant.v1.ListMachineDirectoryResponse
-	(*MachineDirectoryEntry)(nil),        // 42: reliant.v1.MachineDirectoryEntry
+	(UploadConflictPolicy)(0),            // 4: reliant.v1.UploadConflictPolicy
+	(*FileNode)(nil),                     // 5: reliant.v1.FileNode
+	(*FileMetadata)(nil),                 // 6: reliant.v1.FileMetadata
+	(*FilePreviewInfo)(nil),              // 7: reliant.v1.FilePreviewInfo
+	(*GetFileTreeRequest)(nil),           // 8: reliant.v1.GetFileTreeRequest
+	(*GetFileTreeResponse)(nil),          // 9: reliant.v1.GetFileTreeResponse
+	(*ProjectCheckoutMissing)(nil),       // 10: reliant.v1.ProjectCheckoutMissing
+	(*GetFileContentRequest)(nil),        // 11: reliant.v1.GetFileContentRequest
+	(*GetFileContentResponse)(nil),       // 12: reliant.v1.GetFileContentResponse
+	(*SaveFileContentRequest)(nil),       // 13: reliant.v1.SaveFileContentRequest
+	(*SaveFileContentResponse)(nil),      // 14: reliant.v1.SaveFileContentResponse
+	(*GetFileMetadataRequest)(nil),       // 15: reliant.v1.GetFileMetadataRequest
+	(*GetFileMetadataResponse)(nil),      // 16: reliant.v1.GetFileMetadataResponse
+	(*GetFilePreviewInfoRequest)(nil),    // 17: reliant.v1.GetFilePreviewInfoRequest
+	(*GetFilePreviewInfoResponse)(nil),   // 18: reliant.v1.GetFilePreviewInfoResponse
+	(*CreateFileOrFolderRequest)(nil),    // 19: reliant.v1.CreateFileOrFolderRequest
+	(*CreateFileOrFolderResponse)(nil),   // 20: reliant.v1.CreateFileOrFolderResponse
+	(*DeleteFileOrFolderRequest)(nil),    // 21: reliant.v1.DeleteFileOrFolderRequest
+	(*DeleteFileOrFolderResponse)(nil),   // 22: reliant.v1.DeleteFileOrFolderResponse
+	(*CopyFileRequest)(nil),              // 23: reliant.v1.CopyFileRequest
+	(*CopyFileResponse)(nil),             // 24: reliant.v1.CopyFileResponse
+	(*SearchFilesRequest)(nil),           // 25: reliant.v1.SearchFilesRequest
+	(*SearchFilesResponse)(nil),          // 26: reliant.v1.SearchFilesResponse
+	(*SearchResult)(nil),                 // 27: reliant.v1.SearchResult
+	(*SearchMatch)(nil),                  // 28: reliant.v1.SearchMatch
+	(*ReplaceInFilesRequest)(nil),        // 29: reliant.v1.ReplaceInFilesRequest
+	(*ReplaceInFilesResponse)(nil),       // 30: reliant.v1.ReplaceInFilesResponse
+	(*ReplaceResult)(nil),                // 31: reliant.v1.ReplaceResult
+	(*ListDirectoryRequest)(nil),         // 32: reliant.v1.ListDirectoryRequest
+	(*ListDirectoryResponse)(nil),        // 33: reliant.v1.ListDirectoryResponse
+	(*DirectoryEntry)(nil),               // 34: reliant.v1.DirectoryEntry
+	(*CreateDirectoryRequest)(nil),       // 35: reliant.v1.CreateDirectoryRequest
+	(*CreateDirectoryResponse)(nil),      // 36: reliant.v1.CreateDirectoryResponse
+	(*GetFilePreviewRequest)(nil),        // 37: reliant.v1.GetFilePreviewRequest
+	(*GetFilePreviewResponse)(nil),       // 38: reliant.v1.GetFilePreviewResponse
+	(*DownloadFileRequest)(nil),          // 39: reliant.v1.DownloadFileRequest
+	(*DownloadFileResponse)(nil),         // 40: reliant.v1.DownloadFileResponse
+	(*BeginFileUploadRequest)(nil),       // 41: reliant.v1.BeginFileUploadRequest
+	(*BeginFileUploadResponse)(nil),      // 42: reliant.v1.BeginFileUploadResponse
+	(*UploadFileChunkRequest)(nil),       // 43: reliant.v1.UploadFileChunkRequest
+	(*UploadFileChunkResponse)(nil),      // 44: reliant.v1.UploadFileChunkResponse
+	(*CommitFileUploadRequest)(nil),      // 45: reliant.v1.CommitFileUploadRequest
+	(*CommitFileUploadResponse)(nil),     // 46: reliant.v1.CommitFileUploadResponse
+	(*AbortFileUploadRequest)(nil),       // 47: reliant.v1.AbortFileUploadRequest
+	(*AbortFileUploadResponse)(nil),      // 48: reliant.v1.AbortFileUploadResponse
+	(*GetFileUploadStatusRequest)(nil),   // 49: reliant.v1.GetFileUploadStatusRequest
+	(*GetFileUploadStatusResponse)(nil),  // 50: reliant.v1.GetFileUploadStatusResponse
+	(*ListMachineDirectoryRequest)(nil),  // 51: reliant.v1.ListMachineDirectoryRequest
+	(*ListMachineDirectoryResponse)(nil), // 52: reliant.v1.ListMachineDirectoryResponse
+	(*MachineDirectoryEntry)(nil),        // 53: reliant.v1.MachineDirectoryEntry
 }
 var file_reliant_v1_filesystem_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.FileNode.type:type_name -> reliant.v1.FileNodeType
-	4,  // 1: reliant.v1.FileNode.children:type_name -> reliant.v1.FileNode
+	5,  // 1: reliant.v1.FileNode.children:type_name -> reliant.v1.FileNode
 	1,  // 2: reliant.v1.FileNode.symlink_status:type_name -> reliant.v1.FileNodeSymlinkStatus
 	0,  // 3: reliant.v1.FileMetadata.type:type_name -> reliant.v1.FileNodeType
 	2,  // 4: reliant.v1.FilePreviewInfo.viewer_kind:type_name -> reliant.v1.FileViewerKind
-	4,  // 5: reliant.v1.GetFileTreeResponse.files:type_name -> reliant.v1.FileNode
+	5,  // 5: reliant.v1.GetFileTreeResponse.files:type_name -> reliant.v1.FileNode
 	3,  // 6: reliant.v1.ProjectCheckoutMissing.state:type_name -> reliant.v1.ProjectCheckoutState
-	5,  // 7: reliant.v1.GetFileMetadataResponse.metadata:type_name -> reliant.v1.FileMetadata
-	6,  // 8: reliant.v1.GetFilePreviewInfoResponse.info:type_name -> reliant.v1.FilePreviewInfo
+	6,  // 7: reliant.v1.GetFileMetadataResponse.metadata:type_name -> reliant.v1.FileMetadata
+	7,  // 8: reliant.v1.GetFilePreviewInfoResponse.info:type_name -> reliant.v1.FilePreviewInfo
 	0,  // 9: reliant.v1.CreateFileOrFolderRequest.type:type_name -> reliant.v1.FileNodeType
-	26, // 10: reliant.v1.SearchFilesResponse.results:type_name -> reliant.v1.SearchResult
-	27, // 11: reliant.v1.SearchResult.matches:type_name -> reliant.v1.SearchMatch
-	30, // 12: reliant.v1.ReplaceInFilesResponse.results:type_name -> reliant.v1.ReplaceResult
-	33, // 13: reliant.v1.ListDirectoryResponse.entries:type_name -> reliant.v1.DirectoryEntry
-	42, // 14: reliant.v1.ListMachineDirectoryResponse.entries:type_name -> reliant.v1.MachineDirectoryEntry
-	7,  // 15: reliant.v1.FileSystemService.GetFileTree:input_type -> reliant.v1.GetFileTreeRequest
-	10, // 16: reliant.v1.FileSystemService.GetFileContent:input_type -> reliant.v1.GetFileContentRequest
-	12, // 17: reliant.v1.FileSystemService.SaveFileContent:input_type -> reliant.v1.SaveFileContentRequest
-	14, // 18: reliant.v1.FileSystemService.GetFileMetadata:input_type -> reliant.v1.GetFileMetadataRequest
-	16, // 19: reliant.v1.FileSystemService.GetFilePreviewInfo:input_type -> reliant.v1.GetFilePreviewInfoRequest
-	36, // 20: reliant.v1.FileSystemService.GetFilePreview:input_type -> reliant.v1.GetFilePreviewRequest
-	18, // 21: reliant.v1.FileSystemService.CreateFileOrFolder:input_type -> reliant.v1.CreateFileOrFolderRequest
-	20, // 22: reliant.v1.FileSystemService.DeleteFileOrFolder:input_type -> reliant.v1.DeleteFileOrFolderRequest
-	22, // 23: reliant.v1.FileSystemService.CopyFile:input_type -> reliant.v1.CopyFileRequest
-	24, // 24: reliant.v1.FileSystemService.SearchFiles:input_type -> reliant.v1.SearchFilesRequest
-	28, // 25: reliant.v1.FileSystemService.ReplaceInFiles:input_type -> reliant.v1.ReplaceInFilesRequest
-	31, // 26: reliant.v1.FileSystemService.ListDirectory:input_type -> reliant.v1.ListDirectoryRequest
-	34, // 27: reliant.v1.FileSystemService.CreateDirectory:input_type -> reliant.v1.CreateDirectoryRequest
-	38, // 28: reliant.v1.FileSystemService.DownloadFile:input_type -> reliant.v1.DownloadFileRequest
-	40, // 29: reliant.v1.FileSystemService.ListMachineDirectory:input_type -> reliant.v1.ListMachineDirectoryRequest
-	8,  // 30: reliant.v1.FileSystemService.GetFileTree:output_type -> reliant.v1.GetFileTreeResponse
-	11, // 31: reliant.v1.FileSystemService.GetFileContent:output_type -> reliant.v1.GetFileContentResponse
-	13, // 32: reliant.v1.FileSystemService.SaveFileContent:output_type -> reliant.v1.SaveFileContentResponse
-	15, // 33: reliant.v1.FileSystemService.GetFileMetadata:output_type -> reliant.v1.GetFileMetadataResponse
-	17, // 34: reliant.v1.FileSystemService.GetFilePreviewInfo:output_type -> reliant.v1.GetFilePreviewInfoResponse
-	37, // 35: reliant.v1.FileSystemService.GetFilePreview:output_type -> reliant.v1.GetFilePreviewResponse
-	19, // 36: reliant.v1.FileSystemService.CreateFileOrFolder:output_type -> reliant.v1.CreateFileOrFolderResponse
-	21, // 37: reliant.v1.FileSystemService.DeleteFileOrFolder:output_type -> reliant.v1.DeleteFileOrFolderResponse
-	23, // 38: reliant.v1.FileSystemService.CopyFile:output_type -> reliant.v1.CopyFileResponse
-	25, // 39: reliant.v1.FileSystemService.SearchFiles:output_type -> reliant.v1.SearchFilesResponse
-	29, // 40: reliant.v1.FileSystemService.ReplaceInFiles:output_type -> reliant.v1.ReplaceInFilesResponse
-	32, // 41: reliant.v1.FileSystemService.ListDirectory:output_type -> reliant.v1.ListDirectoryResponse
-	35, // 42: reliant.v1.FileSystemService.CreateDirectory:output_type -> reliant.v1.CreateDirectoryResponse
-	39, // 43: reliant.v1.FileSystemService.DownloadFile:output_type -> reliant.v1.DownloadFileResponse
-	41, // 44: reliant.v1.FileSystemService.ListMachineDirectory:output_type -> reliant.v1.ListMachineDirectoryResponse
-	30, // [30:45] is the sub-list for method output_type
-	15, // [15:30] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	27, // 10: reliant.v1.SearchFilesResponse.results:type_name -> reliant.v1.SearchResult
+	28, // 11: reliant.v1.SearchResult.matches:type_name -> reliant.v1.SearchMatch
+	31, // 12: reliant.v1.ReplaceInFilesResponse.results:type_name -> reliant.v1.ReplaceResult
+	34, // 13: reliant.v1.ListDirectoryResponse.entries:type_name -> reliant.v1.DirectoryEntry
+	4,  // 14: reliant.v1.BeginFileUploadRequest.on_conflict:type_name -> reliant.v1.UploadConflictPolicy
+	4,  // 15: reliant.v1.CommitFileUploadRequest.on_conflict:type_name -> reliant.v1.UploadConflictPolicy
+	53, // 16: reliant.v1.ListMachineDirectoryResponse.entries:type_name -> reliant.v1.MachineDirectoryEntry
+	8,  // 17: reliant.v1.FileSystemService.GetFileTree:input_type -> reliant.v1.GetFileTreeRequest
+	11, // 18: reliant.v1.FileSystemService.GetFileContent:input_type -> reliant.v1.GetFileContentRequest
+	13, // 19: reliant.v1.FileSystemService.SaveFileContent:input_type -> reliant.v1.SaveFileContentRequest
+	15, // 20: reliant.v1.FileSystemService.GetFileMetadata:input_type -> reliant.v1.GetFileMetadataRequest
+	17, // 21: reliant.v1.FileSystemService.GetFilePreviewInfo:input_type -> reliant.v1.GetFilePreviewInfoRequest
+	37, // 22: reliant.v1.FileSystemService.GetFilePreview:input_type -> reliant.v1.GetFilePreviewRequest
+	19, // 23: reliant.v1.FileSystemService.CreateFileOrFolder:input_type -> reliant.v1.CreateFileOrFolderRequest
+	21, // 24: reliant.v1.FileSystemService.DeleteFileOrFolder:input_type -> reliant.v1.DeleteFileOrFolderRequest
+	23, // 25: reliant.v1.FileSystemService.CopyFile:input_type -> reliant.v1.CopyFileRequest
+	25, // 26: reliant.v1.FileSystemService.SearchFiles:input_type -> reliant.v1.SearchFilesRequest
+	29, // 27: reliant.v1.FileSystemService.ReplaceInFiles:input_type -> reliant.v1.ReplaceInFilesRequest
+	32, // 28: reliant.v1.FileSystemService.ListDirectory:input_type -> reliant.v1.ListDirectoryRequest
+	35, // 29: reliant.v1.FileSystemService.CreateDirectory:input_type -> reliant.v1.CreateDirectoryRequest
+	39, // 30: reliant.v1.FileSystemService.DownloadFile:input_type -> reliant.v1.DownloadFileRequest
+	41, // 31: reliant.v1.FileSystemService.BeginFileUpload:input_type -> reliant.v1.BeginFileUploadRequest
+	43, // 32: reliant.v1.FileSystemService.UploadFileChunk:input_type -> reliant.v1.UploadFileChunkRequest
+	45, // 33: reliant.v1.FileSystemService.CommitFileUpload:input_type -> reliant.v1.CommitFileUploadRequest
+	47, // 34: reliant.v1.FileSystemService.AbortFileUpload:input_type -> reliant.v1.AbortFileUploadRequest
+	49, // 35: reliant.v1.FileSystemService.GetFileUploadStatus:input_type -> reliant.v1.GetFileUploadStatusRequest
+	51, // 36: reliant.v1.FileSystemService.ListMachineDirectory:input_type -> reliant.v1.ListMachineDirectoryRequest
+	9,  // 37: reliant.v1.FileSystemService.GetFileTree:output_type -> reliant.v1.GetFileTreeResponse
+	12, // 38: reliant.v1.FileSystemService.GetFileContent:output_type -> reliant.v1.GetFileContentResponse
+	14, // 39: reliant.v1.FileSystemService.SaveFileContent:output_type -> reliant.v1.SaveFileContentResponse
+	16, // 40: reliant.v1.FileSystemService.GetFileMetadata:output_type -> reliant.v1.GetFileMetadataResponse
+	18, // 41: reliant.v1.FileSystemService.GetFilePreviewInfo:output_type -> reliant.v1.GetFilePreviewInfoResponse
+	38, // 42: reliant.v1.FileSystemService.GetFilePreview:output_type -> reliant.v1.GetFilePreviewResponse
+	20, // 43: reliant.v1.FileSystemService.CreateFileOrFolder:output_type -> reliant.v1.CreateFileOrFolderResponse
+	22, // 44: reliant.v1.FileSystemService.DeleteFileOrFolder:output_type -> reliant.v1.DeleteFileOrFolderResponse
+	24, // 45: reliant.v1.FileSystemService.CopyFile:output_type -> reliant.v1.CopyFileResponse
+	26, // 46: reliant.v1.FileSystemService.SearchFiles:output_type -> reliant.v1.SearchFilesResponse
+	30, // 47: reliant.v1.FileSystemService.ReplaceInFiles:output_type -> reliant.v1.ReplaceInFilesResponse
+	33, // 48: reliant.v1.FileSystemService.ListDirectory:output_type -> reliant.v1.ListDirectoryResponse
+	36, // 49: reliant.v1.FileSystemService.CreateDirectory:output_type -> reliant.v1.CreateDirectoryResponse
+	40, // 50: reliant.v1.FileSystemService.DownloadFile:output_type -> reliant.v1.DownloadFileResponse
+	42, // 51: reliant.v1.FileSystemService.BeginFileUpload:output_type -> reliant.v1.BeginFileUploadResponse
+	44, // 52: reliant.v1.FileSystemService.UploadFileChunk:output_type -> reliant.v1.UploadFileChunkResponse
+	46, // 53: reliant.v1.FileSystemService.CommitFileUpload:output_type -> reliant.v1.CommitFileUploadResponse
+	48, // 54: reliant.v1.FileSystemService.AbortFileUpload:output_type -> reliant.v1.AbortFileUploadResponse
+	50, // 55: reliant.v1.FileSystemService.GetFileUploadStatus:output_type -> reliant.v1.GetFileUploadStatusResponse
+	52, // 56: reliant.v1.FileSystemService.ListMachineDirectory:output_type -> reliant.v1.ListMachineDirectoryResponse
+	37, // [37:57] is the sub-list for method output_type
+	17, // [17:37] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_filesystem_proto_init() }
@@ -3514,13 +4376,19 @@ func file_reliant_v1_filesystem_proto_init() {
 	file_reliant_v1_filesystem_proto_msgTypes[32].OneofWrappers = []any{}
 	file_reliant_v1_filesystem_proto_msgTypes[34].OneofWrappers = []any{}
 	file_reliant_v1_filesystem_proto_msgTypes[36].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[38].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[39].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[40].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[42].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[44].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[46].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_filesystem_proto_rawDesc), len(file_reliant_v1_filesystem_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   39,
+			NumEnums:      5,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

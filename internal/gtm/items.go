@@ -79,6 +79,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	if !slices.Contains(itemFormats, in.Format) {
 		return Item{}, invalid("format", "required")
 	}
+	if in.Format.EmailType() {
+		in.EmailSubject, in.BodyMD = NormalizeEmailText(in.EmailSubject), NormalizeEmailText(in.BodyMD)
+	}
 	status := in.Status
 	switch status {
 	case "":
@@ -171,6 +174,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		before := itemContent(row)
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
 			return err
+		}
+		// After every field is applied, so a format change to an email
+		// normalizes the body it keeps too. A row stored untrimmed before
+		// is trimmed by any save, which is a content change like any other.
+		if ItemFormat(row.Format).EmailType() {
+			row.EmailSubject, row.BodyMd = NormalizeEmailText(row.EmailSubject), NormalizeEmailText(row.BodyMd)
 		}
 		// Changed content needs a new review: an approved (or scheduled)
 		// item drops back to REVIEW, and any status asked for moves from there.

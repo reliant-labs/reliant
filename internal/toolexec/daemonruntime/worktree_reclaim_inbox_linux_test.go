@@ -58,6 +58,7 @@ func (d daemonOnTheWire) SendDaemonCommandToDaemon(ctx context.Context, _, daemo
 // recording who approved it. Sending the approval again does nothing again.
 func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	testkit.Slow(t, "creates real git checkouts and a database, and sweeps them")
+	requireSafeRemoval(t)
 	f := newEnsureFixture(t, "")
 	commitIn(t, f.root, "committed.txt")
 	if err := os.WriteFile(filepath.Join(f.root, "a.txt"), []byte("unstaged edit\n"), 0o644); err != nil {
@@ -149,7 +150,11 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed, err := inboxSvc.ListInbox(userCtx, connect.NewRequest(&reliantv1.ListInboxRequest{}))
+	// Machine housekeeping is hidden in the default Inbox; the machine's
+	// page explicitly requests it regardless of the person's Inbox filters.
+	listed, err := inboxSvc.ListInbox(userCtx, connect.NewRequest(&reliantv1.ListInboxRequest{
+		Categories: []reliantv1.InboxCategory{reliantv1.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING},
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@
 
 import { create } from "zustand";
 
-import { chatListScope } from "@/lib/chatProjectFilter";
+import { chatListScope, EMPTY_CHAT_SCOPE } from "@/lib/chatProjectFilter";
 import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 
 import {
@@ -85,6 +85,7 @@ export function oneProjectOf(scope: ShellScope): string | null {
 
 /** The chat list cache scope of `scope` (lib/chatProjectFilter chatListScope): an id, several, or null for every project. */
 export function chatScopeOf(scope: ShellScope): string | null {
+  if (scope.mode === "many" && scope.projectIds.length === 0) return EMPTY_CHAT_SCOPE;
   return chatListScope(idsOfScope(scope));
 }
 

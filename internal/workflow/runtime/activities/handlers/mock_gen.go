@@ -11519,8 +11519,57 @@ func (m *MockTriggerPauser) SystemPauseTriggerCalls() []MockTriggerPauserSystemP
 // Compile-time check.
 var _ TriggerPauser = (*MockTriggerPauser)(nil)
 
+// forge:section MockMachinePause
+// forge:hash=b4f3932755df2346b97fe912274717e47b24c3f6a166bffcfd89431b2fc31469
+
+// MockMachinePause is a test mock for the MachinePause interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachinePause.<Method>Func not set" error.
+type MockMachinePause struct {
+	contractkit.Recorder
+	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
+}
+
+// SetChatPausedForMachine records the call and delegates to SetChatPausedForMachineFunc when set.
+func (m *MockMachinePause) SetChatPausedForMachine(p0 context.Context, p1 string, p2 bool) (bool, error) {
+	m.Recorder.Record("SetChatPausedForMachine", p0, p1, p2)
+	if m.SetChatPausedForMachineFunc != nil {
+		return m.SetChatPausedForMachineFunc(p0, p1, p2)
+	}
+	return false, contractkit.MockNotSet("MockMachinePause", "SetChatPausedForMachine")
+}
+
+// MockMachinePauseSetChatPausedForMachineCall is one recorded call of MockMachinePause.SetChatPausedForMachine, one
+// field per parameter.
+type MockMachinePauseSetChatPausedForMachineCall struct {
+	P0 context.Context
+	P1 string
+	P2 bool
+}
+
+// SetChatPausedForMachineCalls returns every recorded SetChatPausedForMachine call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetChatPausedForMachine").
+func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetChatPausedForMachineCall {
+	var out []MockMachinePauseSetChatPausedForMachineCall
+	for _, c := range m.Recorder.Calls("SetChatPausedForMachine") {
+		var r MockMachinePauseSetChatPausedForMachineCall
+		r.P0, _ = c.Args[0].(context.Context)
+		r.P1, _ = c.Args[1].(string)
+		r.P2, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachinePause = (*MockMachinePause)(nil)
+
 // forge:section MockWorkflowStatusStore
-// forge:hash=d55c304783ad575271bad8641c2f57ff3b686386afce45b4c274eb19c7109846
+// forge:hash=e8e22e3247abf90d85550a9075a829f0545096daecb337e89ebb3361f973c31d
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -11543,8 +11592,8 @@ type MockWorkflowStatusStore struct {
 	ReviveThreadFunc                                         func(context.Context, string) (int64, error)
 	UpdateChatStateFunc                                      func(context.Context, string, db.ChatState, string) error
 	UpdateChatUnreadFunc                                     func(context.Context, string, bool, string) error
-	SetChatPausedForMachineFunc                              func(context.Context, string, bool) (bool, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+	PriorTriggerFailuresFunc                                 func(context.Context, string, []string, []time.Time, time.Duration) ([]*time.Time, error)
 	CreateThreadFunc                                         func(context.Context, *db.Thread) (*db.Thread, error)
 	GetThreadWithParentFunc                                  func(context.Context, string) (*db.Thread, *string, error)
 	GetRootThreadFunc                                        func(context.Context, string) (*db.Thread, error)
@@ -11699,15 +11748,6 @@ func (m *MockWorkflowStatusStore) UpdateChatUnread(ctx context.Context, chatID s
 	return contractkit.MockNotSet("MockWorkflowStatusStore", "UpdateChatUnread")
 }
 
-// SetChatPausedForMachine records the call and delegates to SetChatPausedForMachineFunc when set.
-func (m *MockWorkflowStatusStore) SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error) {
-	m.Recorder.Record("SetChatPausedForMachine", ctx, chatID, paused)
-	if m.SetChatPausedForMachineFunc != nil {
-		return m.SetChatPausedForMachineFunc(ctx, chatID, paused)
-	}
-	return false, contractkit.MockNotSet("MockWorkflowStatusStore", "SetChatPausedForMachine")
-}
-
 // CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
 func (m *MockWorkflowStatusStore) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
 	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
@@ -11715,6 +11755,15 @@ func (m *MockWorkflowStatusStore) CreateChatUpdate(ctx context.Context, chatID s
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockWorkflowStatusStore", "CreateChatUpdate")
+}
+
+// PriorTriggerFailures records the call and delegates to PriorTriggerFailuresFunc when set.
+func (m *MockWorkflowStatusStore) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	m.Recorder.Record("PriorTriggerFailures", ctx, userID, triggerIDs, before, window)
+	if m.PriorTriggerFailuresFunc != nil {
+		return m.PriorTriggerFailuresFunc(ctx, userID, triggerIDs, before, window)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "PriorTriggerFailures")
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -12383,28 +12432,6 @@ func (m *MockWorkflowStatusStore) UpdateChatUnreadCalls() []MockWorkflowStatusSt
 	return out
 }
 
-// MockWorkflowStatusStoreSetChatPausedForMachineCall is one recorded call of MockWorkflowStatusStore.SetChatPausedForMachine, one
-// field per parameter.
-type MockWorkflowStatusStoreSetChatPausedForMachineCall struct {
-	Ctx    context.Context
-	ChatID string
-	Paused bool
-}
-
-// SetChatPausedForMachineCalls returns every recorded SetChatPausedForMachine call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetChatPausedForMachine").
-func (m *MockWorkflowStatusStore) SetChatPausedForMachineCalls() []MockWorkflowStatusStoreSetChatPausedForMachineCall {
-	var out []MockWorkflowStatusStoreSetChatPausedForMachineCall
-	for _, c := range m.Recorder.Calls("SetChatPausedForMachine") {
-		var r MockWorkflowStatusStoreSetChatPausedForMachineCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Paused, _ = c.Args[2].(bool)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockWorkflowStatusStoreCreateChatUpdateCall is one recorded call of MockWorkflowStatusStore.CreateChatUpdate, one
 // field per parameter.
 type MockWorkflowStatusStoreCreateChatUpdateCall struct {
@@ -12426,6 +12453,32 @@ func (m *MockWorkflowStatusStore) CreateChatUpdateCalls() []MockWorkflowStatusSt
 		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
 		r.EntityID, _ = c.Args[3].(string)
 		r.Data, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowStatusStorePriorTriggerFailuresCall is one recorded call of MockWorkflowStatusStore.PriorTriggerFailures, one
+// field per parameter.
+type MockWorkflowStatusStorePriorTriggerFailuresCall struct {
+	Ctx        context.Context
+	UserID     string
+	TriggerIDs []string
+	Before     []time.Time
+	Window     time.Duration
+}
+
+// PriorTriggerFailuresCalls returns every recorded PriorTriggerFailures call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PriorTriggerFailures").
+func (m *MockWorkflowStatusStore) PriorTriggerFailuresCalls() []MockWorkflowStatusStorePriorTriggerFailuresCall {
+	var out []MockWorkflowStatusStorePriorTriggerFailuresCall
+	for _, c := range m.Recorder.Calls("PriorTriggerFailures") {
+		var r MockWorkflowStatusStorePriorTriggerFailuresCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.TriggerIDs, _ = c.Args[2].([]string)
+		r.Before, _ = c.Args[3].([]time.Time)
+		r.Window, _ = c.Args[4].(time.Duration)
 		out = append(out, r)
 	}
 	return out
