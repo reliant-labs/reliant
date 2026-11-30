@@ -79,7 +79,9 @@ func (b *fakeBackend) NextFireAt(context.Context, string) (*time.Time, error) {
 	next := time.Date(2026, 1, 5, 14, 0, 0, 0, time.UTC)
 	return &next, nil
 }
-func (b *fakeBackend) StartManualFire(context.Context, string) (string, error) { return "fire", nil }
+func (b *fakeBackend) StartManualFire(context.Context, string, triggers.ManualFireOptions) (string, error) {
+	return "fire", nil
+}
 
 type fakeIntake struct{}
 

@@ -234,6 +234,9 @@ func personGatedServer(t *testing.T, fake *fakeRegistry, p *fat.Principal, write
 				return nil
 			},
 			ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) { return nil, nil },
+			GetMachinePoolByNameFunc: func(context.Context, string, string) (*core.MachinePool, error) {
+				return nil, core.ErrMachinePoolNotFound
+			},
 			ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 				return nil, nil
 			},
@@ -416,4 +419,59 @@ func TestMachineLabelAndPoolCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, fake.puts, 2)
 	assert.Equal(t, []string{"gate"}, fake.deleted)
+}
+
+// put --reserved / --reserved-min-priority set the reservation and leave the
+// rest of the pool as stored; a put without them sends the stored reservation
+// back unchanged; ls says what is reserved, and for whom.
+func TestMachinePoolReservedSlots(t *testing.T) {
+	isolateControlPlaneEnv(t)
+	fake := &fakeRegistry{
+		labels: map[string]map[string]string{"d-box": {"pool": "pipeline"}},
+		pools: map[string]*reliantv1.MachinePoolSpec{"pipeline": {
+			Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, MemberIdleTimeout: "10m",
+			ReservedSlots: proto.Uint32(0), ReservedMinPriority: proto.Int32(0),
+		}},
+	}
+	mux := http.NewServeMux()
+	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(envToken, "rlat_login")
+	t.Setenv(daemonpolicy.AgentShellEnv, "")
+	run := func(args ...string) (string, error) {
+		return executeRoot(t, append([]string{"machine"}, args...)...)
+	}
+
+	out, err := run("pool", "put", "pipeline", "--reserved", "2", "--reserved-min-priority", "10")
+	require.NoError(t, err)
+	require.Len(t, fake.puts, 1)
+	assert.True(t, proto.Equal(&reliantv1.MachinePoolSpec{
+		Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, MemberIdleTimeout: "10m",
+		ReservedSlots: proto.Uint32(2), ReservedMinPriority: proto.Int32(10),
+	}, fake.puts[0]), "got %v", fake.puts[0])
+	assert.Contains(t, out, "reserved 2 for priority ≥ 10: a run below it uses at most 8 slot(s) of a member")
+
+	// A put of another field sends the stored reservation back as it is.
+	_, err = run("pool", "put", "pipeline", "--max-runs-per-member", "12")
+	require.NoError(t, err)
+	require.Len(t, fake.puts, 2)
+	assert.Equal(t, uint32(12), fake.puts[1].GetMaxRunsPerMember())
+	assert.Equal(t, uint32(2), fake.puts[1].GetReservedSlots())
+	assert.Equal(t, int32(10), fake.puts[1].GetReservedMinPriority())
+
+	out, err = run("pool", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "reserved 2 for priority ≥ 10: a run below it uses at most 10 slot(s) of a member")
+
+	// --reserved 0 clears it, and ls then says nothing about it.
+	_, err = run("pool", "put", "pipeline", "--reserved", "0")
+	require.NoError(t, err)
+	require.Len(t, fake.puts, 3)
+	require.NotNil(t, fake.puts[2].ReservedSlots)
+	assert.Equal(t, uint32(0), fake.puts[2].GetReservedSlots())
+	out, err = run("pool", "ls")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "reserved")
 }
