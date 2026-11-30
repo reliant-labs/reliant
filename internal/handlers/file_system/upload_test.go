@@ -447,31 +447,30 @@ func legacyMachine(t *testing.T, existing, racing map[string]bool) *uploadRouter
 func TestBeginFileUpload_LegacyDaemon(t *testing.T) {
 	env := newUploadEnv(t)
 
-	t.Run("a small file gets a legacy session", func(t *testing.T) {
+	t.Run("a small file requires a root-aware daemon", func(t *testing.T) {
 		router := legacyMachine(t, nil, nil)
 		resp, err := env.service(t, router, nil).BeginFileUpload(fsProxyContext(), connect.NewRequest(&pb.BeginFileUploadRequest{
 			ProjectId: env.projectID, Directory: "docs", Filename: "a.txt", Size: 5 << 20,
 		}))
-		require.NoError(t, err)
-		assert.True(t, strings.HasPrefix(resp.Msg.UploadId, legacyUploadIDPrefix), resp.Msg.UploadId)
-		assert.EqualValues(t, 5<<20, resp.Msg.ChunkSize, "the whole file in one chunk")
-		assert.Equal(t, "docs/a.txt", resp.Msg.Path)
-		assert.Equal(t, []string{daemon.UploadBeginCommand, "fs.stat"}, router.commands())
+		assert.Nil(t, resp)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		assert.Contains(t, err.Error(), "Update Reliant on")
+		assert.Equal(t, []string{daemon.UploadBeginCommand}, router.commands())
 	})
 
 	t.Run("an empty file is still one chunk", func(t *testing.T) {
 		resp, err := env.service(t, legacyMachine(t, nil, nil), nil).BeginFileUpload(fsProxyContext(), connect.NewRequest(&pb.BeginFileUploadRequest{
 			ProjectId: env.projectID, Filename: "empty", Size: 0,
 		}))
-		require.NoError(t, err)
-		assert.EqualValues(t, 1, resp.Msg.ChunkSize)
+		assert.Nil(t, resp)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	})
 
 	t.Run("an existing file is ALREADY_EXISTS under fail", func(t *testing.T) {
 		_, err := env.service(t, legacyMachine(t, map[string]bool{"a.txt": true}, nil), nil).BeginFileUpload(fsProxyContext(), connect.NewRequest(&pb.BeginFileUploadRequest{
 			ProjectId: env.projectID, Filename: "a.txt", Size: 1,
 		}))
-		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	})
 
 	t.Run("overwrite asks for an update", func(t *testing.T) {
@@ -501,34 +500,26 @@ func legacyID(dir, name string, size int64, policy string) string {
 	return encodeLegacyUploadID(legacyUpload{Dir: dir, Name: name, Size: size, Policy: policy})
 }
 
-func TestUploadFileChunk_LegacyWritesTheWholeFile(t *testing.T) {
+func TestUploadFileChunk_LegacyWritesAreRefused(t *testing.T) {
 	env := newUploadEnv(t)
 	data := []byte("hello\x00world")
 	size := int64(len(data))
 
-	t.Run("fail creates the file only where nothing is", func(t *testing.T) {
+	t.Run("fail refuses unchecked creation", func(t *testing.T) {
 		router := legacyMachine(t, nil, nil)
 		resp, err := env.service(t, router, nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
 			ProjectId: env.projectID, UploadId: legacyID("docs", "a.txt", size, daemon.UploadConflictFail), Data: data,
 		}))
-		require.NoError(t, err)
-		assert.EqualValues(t, size, resp.Msg.BytesReceived)
-		require.NotNil(t, resp.Msg.CommittedPath)
-		assert.Equal(t, "docs/a.txt", *resp.Msg.CommittedPath)
-
-		var sent struct{ Path, Data string }
-		assert.Equal(t, daemon.CreateBinaryFileCommand, router.last(t, &sent))
-		assert.Equal(t, filepath.Join(env.base, "docs", "a.txt"), sent.Path)
-		decoded, err := base64.StdEncoding.DecodeString(sent.Data)
-		require.NoError(t, err)
-		assert.Equal(t, data, decoded)
+		assert.Nil(t, resp)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		assert.Empty(t, router.commands(), "exclusive creation cannot confine parent symlinks")
 	})
 
 	t.Run("fail refuses an existing file", func(t *testing.T) {
 		_, err := env.service(t, legacyMachine(t, map[string]bool{"a.txt": true}, nil), nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
 			ProjectId: env.projectID, UploadId: legacyID("", "a.txt", size, daemon.UploadConflictFail), Data: data,
 		}))
-		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	})
 
 	// fs.write_binary_file follows a symlink at the destination or in a
@@ -561,19 +552,14 @@ func TestUploadFileChunk_LegacyWritesTheWholeFile(t *testing.T) {
 	})
 
 	t.Run("rename takes the first free name", func(t *testing.T) {
-		// a.txt is taken, a (1).txt is taken between the stat and the
-		// create, and a (2).txt is free.
+		// Even with available alternative names, legacy rename is unsafe.
 		router := legacyMachine(t, map[string]bool{"a.txt": true}, map[string]bool{"a (1).txt": true})
 		resp, err := env.service(t, router, nil).UploadFileChunk(fsProxyContext(), connect.NewRequest(&pb.UploadFileChunkRequest{
 			ProjectId: env.projectID, UploadId: legacyID("docs", "a.txt", size, daemon.UploadConflictRename), Data: data,
 		}))
-		require.NoError(t, err)
-		assert.Equal(t, "docs/a (2).txt", resp.Msg.GetCommittedPath())
-		assert.Equal(t, []string{
-			"fs.stat",
-			"fs.stat", daemon.CreateBinaryFileCommand,
-			"fs.stat", daemon.CreateBinaryFileCommand,
-		}, router.commands(), "a taken name costs a stat, not a copy of the file")
+		assert.Nil(t, resp)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		assert.Empty(t, router.commands(), "rename cannot confine parent symlinks either")
 	})
 
 	t.Run("the chunk must be the whole file from offset 0", func(t *testing.T) {
