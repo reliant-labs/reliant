@@ -2,6 +2,7 @@ package project_group
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // groupEnv is the viewer fixture (an org with an owner, a viewer, an admin and
@@ -35,6 +37,8 @@ func newGroupEnv(t *testing.T) *groupEnv {
 	f := viewertest.New(t, repo)
 	o := repo.ORM()
 	svc := NewTestProjectGroup(t, WithProjectGroupDeps(Deps{
+		Logger:  slog.Default(),
+		Config:  &config.Config{},
 		Groups:  store.NewProjectGroupExtStore(o),
 		Members: projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
 		Tx:      o,

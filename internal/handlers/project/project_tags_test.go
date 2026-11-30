@@ -12,7 +12,6 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -22,7 +21,8 @@ func TestProjectTags(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Orgs: f.Membership})))
+	svc := newProjectService(t, repo, nil)
+	svc.deps.Orgs = f.Membership
 	set := func(ctx context.Context, id string, tags ...string) (*reliantv1.SetProjectTagsResponse, error) {
 		resp, err := svc.SetProjectTags(ctx, connect.NewRequest(&reliantv1.SetProjectTagsRequest{ProjectId: id, Tags: tags}))
 		if err != nil {

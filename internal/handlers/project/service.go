@@ -82,9 +82,14 @@ type Deps struct {
 	// Shared lists what others shared with the caller's org for
 	// ListProjectsWithApps (SharedProjects).
 	Shared SharedProjects
-	// Tags writes a project's tags (SetProjectTags).
+	// Tags writes a project's tags (SetProjectTags). Nil (a service built
+	// without them: a unit test) answers SetProjectTags UNIMPLEMENTED.
+	//
+	// forge:optional-dep
 	Tags ProjectTagWriter
-	// TagCounts counts an org's tags for ListProjectTags.
+	// TagCounts counts an org's tags for ListProjectTags; nil as Tags.
+	//
+	// forge:optional-dep
 	TagCounts TagCounter
 	// Moves starts a move's saga (orgmove.ProjectOrgMoveWorkflow). Nil — no
 	// Temporal — refuses MoveProjectToOrg.
@@ -154,12 +159,7 @@ func (d Deps) validateDeps() error {
 	if d.Shared == nil {
 		return fmt.Errorf("project: Deps.Shared is required")
 	}
-	if d.Tags == nil {
-		return fmt.Errorf("project: Deps.Tags is required")
-	}
-	if d.TagCounts == nil {
-		return fmt.Errorf("project: Deps.TagCounts is required")
-	}
+
 	return nil
 }
 

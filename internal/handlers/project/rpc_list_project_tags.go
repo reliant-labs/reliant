@@ -18,6 +18,9 @@ func (s *Service) ListProjectTags(
 	req *connect.Request[pb.ListProjectTagsRequest],
 ) (*connect.Response[pb.ListProjectTagsResponse], error) {
 	userID := auth.MustGetUserID(ctx)
+	if s.deps.TagCounts == nil {
+		return nil, svcerr.Unimplemented("project tags are not available here")
+	}
 	org, err := s.tagsOrg(ctx, userID, req.Msg.GetOrgId())
 	if err != nil {
 		return nil, err

@@ -33,8 +33,8 @@ func (s *Service) UpdateProjectGroup(
 	if err := authz.ProjectGroupEditDenial(ctx, userID, decided); err != nil {
 		return nil, refusal(ctx, err)
 	}
-	if msg.Visibility != nil {
-		visibility, err := visibilityFrom(msg.GetVisibility())
+	if requested, ok := requestedVisibility(msg); ok {
+		visibility, err := visibilityFrom(requested)
 		if err != nil {
 			return nil, err
 		}
@@ -93,8 +93,8 @@ func (s *Service) applyUpdate(ctx context.Context, userID string, g *core.Projec
 	}
 	org := orgOf(g.OrgID)
 	// Who may make the change was decided before the lock (UpdateProjectGroup).
-	if msg.Visibility != nil {
-		visibility, err := visibilityFrom(msg.GetVisibility())
+	if requested, ok := requestedVisibility(msg); ok {
+		visibility, err := visibilityFrom(requested)
 		if err != nil {
 			return err
 		}

@@ -32,6 +32,9 @@ func (s *Service) SetProjectTags(
 	if err != nil {
 		return nil, svcerr.InvalidArgument(err.Error())
 	}
+	if s.deps.Tags == nil {
+		return nil, svcerr.Unimplemented("project tags are not available here")
+	}
 	if err := s.deps.Tags.SetProjectTags(ctx, project.ID, tags); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to set the project's tags"))
 	}
