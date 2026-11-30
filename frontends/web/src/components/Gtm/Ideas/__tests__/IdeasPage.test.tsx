@@ -9,7 +9,7 @@
  */
 
 import { create } from "@bufbuild/protobuf";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GtmEvidenceSchema, GtmIdeaKind, GtmIdeaSchema, GtmIdeaSource, GtmIdeaStatus, GtmStrategyLibraryEntrySchema, GtmTailorAnswerSchema } from "@/gen/reliant/v1/gtm_pb";
@@ -134,6 +134,13 @@ describe("IdeaDetailView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
     await waitFor(() => expect(setStatus).toHaveBeenCalled());
     expect(setStatus).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "idea-1", expectedRevision: 2, status: GtmIdeaStatus.ACCEPTED }));
+  });
+
+  it("shows why without its leading blank lines", async () => {
+    const padded = create(GtmIdeaSchema, { ...proposed, bodyMd: "\n\nWhy line.\n\nDraft." });
+    renderGtm(<IdeaDetailView />, { ...lists, "GtmService.GetIdea": { response: { idea: padded } } }, at);
+    // Untrimmed matching: the card's text is exactly the line, no blank lines before it.
+    expect(await screen.findByText("Why line.", { normalizer: getDefaultNormalizer({ trim: false, collapseWhitespace: false }) })).toBeInTheDocument();
   });
 
   it("rejects after a confirm", async () => {
