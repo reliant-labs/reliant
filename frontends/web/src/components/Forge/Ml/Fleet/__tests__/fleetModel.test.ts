@@ -36,6 +36,17 @@ describe("fleetModel", () => {
     expect(m[0][1].state).toBe("none");
   });
 
+  it("drops NVLink pairs whose endpoints are not GPUs of the node", () => {
+    const pairs = [
+      { fromIndex: -1, toIndex: 0 },
+      { fromIndex: 0, toIndex: 4 },
+      { fromIndex: 0.5, toIndex: 1 },
+    ].map((p) => create(MlNvlinkPairSchema, { ...p, state: "down", links: 1 }));
+    const m = nvlinkMatrix(pairs, 4);
+    expect(m.flat().filter((c) => c.state === "down")).toEqual([]);
+    expect(m.flat().filter((c) => c.state === "self")).toHaveLength(4);
+  });
+
   it("counts hardware events into buckets", () => {
     const now = Date.UTC(2026, 10, 26, 12);
     const e = (kind: MlEventKind, hoursAgo: number) => create(MlEventSchema, { kind, at: timestampFromMs(now - hoursAgo * 3600_000) });

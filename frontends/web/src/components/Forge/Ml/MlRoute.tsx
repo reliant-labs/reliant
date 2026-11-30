@@ -110,6 +110,10 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
     else if (entitlement.error || (ml && refusalSettled(refusal, ml))) recover(refusal.orgId);
   }, [refusal, orgId, ml, entitlement.error, recover]);
   const refused = refusal !== null && refusal.orgId === orgId;
+  // Runs after useRequestMlAccess's onSuccess, which awaits the entitlement's
+  // refetch: the refused read is re-evaluated once, against a fresh grant. A
+  // server that still refuses relatches (the page then says "Requested on …"
+  // and the button is disabled), so a request never starts a re-read loop.
   const onRequestRecorded = useCallback(() => {
     if (orgId) recover(orgId);
   }, [orgId, recover]);

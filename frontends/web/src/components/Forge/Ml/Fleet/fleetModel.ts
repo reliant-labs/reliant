@@ -165,9 +165,11 @@ export interface NvlinkCell {
 /** n × n cells (symmetric) from the node's pairs. */
 export function nvlinkMatrix(pairs: readonly MlNvlinkPair[], n: number): NvlinkCell[][] {
   const m: NvlinkCell[][] = Array.from({ length: n }, (_, a) => Array.from({ length: n }, (_, b) => ({ state: a === b ? "self" : "none" }) as NvlinkCell));
+  // A malformed endpoint (negative, fractional or past the node's GPUs) is dropped, never indexed.
+  const inRange = (i: number) => Number.isInteger(i) && i >= 0 && i < n;
   for (const p of pairs) {
     const state = p.state === "down" ? "down" : p.state === "degraded" ? "degraded" : "up";
-    if (p.fromIndex < n && p.toIndex < n) {
+    if (inRange(p.fromIndex) && inRange(p.toIndex)) {
       m[p.fromIndex][p.toIndex] = { state, pair: p };
       m[p.toIndex][p.fromIndex] = { state, pair: p };
     }

@@ -211,26 +211,48 @@ describe("the ML gate", () => {
   });
 
   it.each([false, true])("re-evaluates a refused read after an accepted request (still refused: %s)", async (stillRefused) => {
-    const server = { refuse: true };
+    const server = { refuse: true, requested: false };
     const recorded = { ...ENABLED, requestedAtMs: Date.UTC(2026, 10, 25) };
+    // The order the gate talks to the server in: the re-read must follow the refreshed entitlement.
+    const calls: string[] = [];
     const mlApi = api({
       entitlement: ENABLED,
-      read: vi.fn(async () => (server.refuse ? { kind: "not-entitled" as const } : NO_DATA)) as unknown as MlApi["read"],
-      requestOrgEntitlement: vi.fn(async () => ({ entitlement: recorded, alreadyRequested: false, alreadyEnabled: false })),
+      getMyOrgEntitlements: vi.fn(async () => {
+        calls.push("entitlements");
+        return [server.requested ? recorded : ENABLED];
+      }),
+      read: vi.fn(async () => {
+        calls.push("read");
+        return server.refuse ? { kind: "not-entitled" as const } : NO_DATA;
+      }) as unknown as MlApi["read"],
+      requestOrgEntitlement: vi.fn(async () => {
+        server.requested = true;
+        return { entitlement: recorded, alreadyRequested: false, alreadyEnabled: false };
+      }),
     });
     const { client } = renderGate(mlApi, "setup");
     expect(await screen.findByTestId("ml-access-page")).toBeInTheDocument();
     await waitFor(() => expect(mlApi.getMyOrgEntitlements).toHaveBeenCalledTimes(2));
 
     server.refuse = stillRefused;
+    calls.length = 0;
     fireEvent.click(screen.getByTestId("ml-access-request"));
     await waitFor(() => expect(mlApi.getMyOrgEntitlements).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(mlApi.read).toHaveBeenCalledTimes(2));
-    // The refreshed grant is unchanged; recovery must not depend on a new timestamp.
-    expect(client.getQueryData(mlKeys.entitlements("org-1"))).toEqual([ENABLED]);
+    // The entitlement is refreshed first, then the refused read is re-evaluated,
+    // once; a refusal re-reads the entitlement as every refusal does, and stops.
+    const expected = stillRefused ? ["entitlements", "read", "entitlements"] : ["entitlements", "read"];
+    await waitFor(() => expect(calls).toEqual(expected));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(calls).toEqual(expected);
+    // The refreshed grant is unchanged (only the request is new); recovery must not depend on a new grant.
+    expect(client.getQueryData(mlKeys.entitlements("org-1"))).toEqual([recorded]);
     if (stillRefused) {
-      expect(await screen.findByTestId("ml-access-page")).toBeInTheDocument();
+      // A server that still refuses relatches the access page, which now says the
+      // request is recorded; nothing re-reads in a loop.
+      expect(await screen.findByTestId("ml-access-page")).toHaveAttribute("data-requested", "true");
       expect(screen.queryByTestId("ml-no-data")).toBeNull();
+      expect(mlApi.read).toHaveBeenCalledTimes(2);
     } else {
       expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
       expect(screen.queryByTestId("ml-access-page")).toBeNull();
