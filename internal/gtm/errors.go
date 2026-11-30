@@ -73,6 +73,14 @@ var (
 	// returns it, with this fixed message.
 	ErrEmailNotSent = svcerr.FailedPrecondition("the email was not sent")
 
+	// ErrEmailNotNormalized is a send of an email whose stored subject or
+	// body sending would change: it has leading or trailing white space,
+	// which the Gmail executor trims (NormalizeEmailText), so what went out
+	// would differ from what the approval hash binds (FailedPrecondition).
+	// Nothing is sent and the item is left as it is. Saving the item again
+	// trims it, which is a content change, so it needs a new approval.
+	ErrEmailNotNormalized = svcerr.FailedPrecondition("the email's subject or body has leading or trailing white space that sending would drop, so it would not go out exactly as approved; save the item again (which trims it) and approve it again")
+
 	// ErrAnalyticsFailed is a product-analytics query the client could not
 	// answer (Unavailable). The client's error is logged, never returned.
 	ErrAnalyticsFailed = svcerr.Unavailable("the product analytics query failed")
