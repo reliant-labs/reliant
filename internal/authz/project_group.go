@@ -84,6 +84,28 @@ func ProjectGroupCreateDenial(ctx context.Context, userID, orgID string, visibil
 	return OrgMemberDenial(ctx, userID, orgID)
 }
 
+// ProjectTagsDenial is why userID may not set project's tags: nil when they
+// may (owner decision, 2026-11-30). Tags are what an org group's tag rule
+// selects by, so the org's administrators curate them on what the org sees:
+//
+//   - The project's owner, while they may write it (CanWriteProject's rule;
+//     its refusals otherwise).
+//   - An owner or admin of the project's org, acting as a person, asked
+//     fresh (RequireOrgAdmin's refusals), but only while the owner shares it
+//     with the org.
+//   - Anyone else, an admin of the org on a project not shared with it
+//     included, is ErrDenied.
+func ProjectTagsDenial(ctx context.Context, userID string, project *core.Project) error {
+	r := projectResource(project)
+	if !r.present || userID == "" || r.ownerUserID == userID {
+		return deny(ctx, userID, r)
+	}
+	if r.orgID == "" || r.visibility != core.VisibilityOrg {
+		return ErrDenied
+	}
+	return RequireOrgAdmin(ctx, userID, r.orgID)
+}
+
 // ProjectGroupVisibility is who sees g, for display (the editor's "Who sees
 // it" choice). Deciding from it is this package's alone.
 func ProjectGroupVisibility(g *core.ProjectGroup) core.ProjectGroupVisibility {

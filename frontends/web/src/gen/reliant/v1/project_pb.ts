@@ -4194,8 +4194,9 @@ export const ProjectService: GenService<{
   /**
    * SetProjectTags replaces a project's tags (Project.tags): `key:value`
    * labels such as team:mobile or kind:site that a project group's tag rule
-   * selects by (ProjectGroupService). Whoever may change the project may set
-   * them; anyone else is NOT_FOUND, a viewer of a shared project included.
+   * selects by (ProjectGroupService). The project's owner may set them, and
+   * so may an owner or admin of its organization while the project is shared
+   * with it; anyone else is NOT_FOUND, a viewer of a shared project included.
    * Tags are normalized (trimmed, lower-cased) and stored once each, sorted;
    * an empty list clears them. A tag that is not `key:value` is
    * INVALID_ARGUMENT.

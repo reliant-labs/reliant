@@ -188,7 +188,8 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ProjectService/RecloneProjectOnDaemon":    AsOutsider,
 	"reliant.v1.ProjectService/RemoveProjectFromDaemon":   AsOutsider,
 	"reliant.v1.ProjectService/SaveProjectPrompts":        AsOutsider,
-	// Tags are the owner's to set; a viewer of a shared project is NOT_FOUND.
+	// Tags are the owner's to set (and an org admin's on a shared project);
+	// a viewer of a shared project is NOT_FOUND.
 	"reliant.v1.ProjectService/SetProjectTags":                 AsOutsider,
 	"reliant.v1.ProjectService/TouchProject":                   AsOutsider,
 	"reliant.v1.ProjectService/UpdateProject":                  AsOutsider,
