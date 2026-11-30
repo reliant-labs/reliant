@@ -10,6 +10,7 @@ package controlplane.v1;
 
 import "controlplane/v1/deploy.proto";
 import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/reliant-labs/control-plane/gen/services/domain/v1;domainv1";
 
@@ -135,6 +136,74 @@ service DomainService {
   rpc ListDomainBindings(ListDomainBindingsRequest) returns (ListDomainBindingsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
+  }
+
+  // === Sending domains (managed email) ===
+  //
+  // A SENDING DOMAIN is a hostname managed email sends From: 'mail.acme.com'.
+  // It is proven with the same _reliant-challenge TXT token as a domain, but
+  // it never has to point at Reliant's ingress, and it carries mail records
+  // instead of routing ones: the mail provider's DKIM key, a return-path
+  // CNAME, and a DMARC record. It is a separate resource from a Domain, so a
+  // name may be both, either, or neither. Same authority as domains: reads
+  // need membership, writes domain:write.
+
+  // CreateSendingDomain records a hostname for the caller's org and mints
+  // its ownership token. It starts in PENDING_DNS; once the token is
+  // published the domain is claimed (VERIFYING) and required_records gains
+  // the DKIM and return-path records.
+  rpc CreateSendingDomain(CreateSendingDomainRequest) returns (CreateSendingDomainResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "sending_domain"
+          id: "response.sending_domain.id"
+          label: "response.sending_domain.hostname"
+        }
+      }
+    };
+  }
+  // GetSendingDomain returns one sending domain of the caller's org.
+  rpc GetSendingDomain(GetSendingDomainRequest) returns (GetSendingDomainResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // ListSendingDomains returns every sending domain of the caller's org, by
+  // hostname.
+  rpc ListSendingDomains(ListSendingDomainsRequest) returns (ListSendingDomainsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // VerifySendingDomain checks the domain's records right now rather than
+  // waiting for the poller. A nudge: the reconciler checks regardless.
+  rpc VerifySendingDomain(VerifySendingDomainRequest) returns (VerifySendingDomainResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "verify"
+        target: {
+          kind: "sending_domain"
+          id: "sending_domain_id"
+          label: "response.sending_domain.hostname"
+        }
+      }
+    };
+  }
+  // DeleteSendingDomain removes a sending domain, releases it at the mail
+  // provider, and frees the hostname for another org to claim.
+  rpc DeleteSendingDomain(DeleteSendingDomainRequest) returns (DeleteSendingDomainResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "sending_domain"
+          id: "sending_domain_id"
+        }
+      }
+    };
   }
 }
 
@@ -266,3 +335,107 @@ message ListDomainBindingsRequest {
 message ListDomainBindingsResponse {
   repeated DomainBinding bindings = 1;
 }
+
+// SendingDomainState is where a sending domain is in acquisition.
+enum SendingDomainState {
+  SENDING_DOMAIN_STATE_UNSPECIFIED = 0;
+  // Recorded; the ownership TXT token is not published yet.
+  SENDING_DOMAIN_STATE_PENDING_DNS = 1;
+  // Ownership proven and the hostname claimed for this org. Waiting on the
+  // DKIM, return-path and DMARC records.
+  SENDING_DOMAIN_STATE_VERIFYING = 2;
+  // Every required record is published: mail may be sent From this domain.
+  SENDING_DOMAIN_STATE_ACTIVE = 3;
+  // Was active, and a daily re-check found the DKIM or return-path record
+  // missing. App mail From it is refused and identity mail falls back to the
+  // platform domain until the record is back, when it returns to ACTIVE.
+  SENDING_DOMAIN_STATE_DEGRADED = 4;
+  // Another org verified this hostname first. Waiting does not fix it.
+  SENDING_DOMAIN_STATE_CONFLICT = 5;
+}
+
+// SendingDomain is a hostname managed email may send From.
+message SendingDomain {
+  string id = 1;
+  // The hostname, lowercased. Immutable.
+  string hostname = 2;
+  SendingDomainState state = 3;
+  // Every record the tenant must publish, each with its purpose and what
+  // the last check concluded about it: the ownership TXT, then (once
+  // ownership is proven) the mail provider's records (Amazon SES: three DKIM
+  // CNAMEs, and the MAIL FROM domain's MX and SPF TXT), and a DMARC TXT. The DMARC value shown is a recommendation; any DMARC record for the
+  // domain satisfies it.
+  repeated DeployDnsRecord required_records = 4;
+  // Why the domain is not active, in terms a tenant can act on.
+  string last_error = 5;
+  // When ownership was proven.
+  google.protobuf.Timestamp verified_at = 6;
+  // When the domain FIRST became active. Never cleared by a degradation.
+  google.protobuf.Timestamp active_since = 7;
+  // When the records were last checked.
+  google.protobuf.Timestamp last_checked_at = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message CreateSendingDomainRequest {
+  // The From domain: 'mail.acme.com'. Lowercased and trimmed of a trailing
+  // dot server-side.
+  string hostname = 1;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 2;
+}
+
+message CreateSendingDomainResponse {
+  SendingDomain sending_domain = 1;
+}
+
+message GetSendingDomainRequest {
+  // Exactly one of the two.
+  string sending_domain_id = 1;
+  string hostname = 2;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 3;
+}
+
+message GetSendingDomainResponse {
+  SendingDomain sending_domain = 1;
+}
+
+message ListSendingDomainsRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 1;
+}
+
+message ListSendingDomainsResponse {
+  repeated SendingDomain sending_domains = 1;
+}
+
+message VerifySendingDomainRequest {
+  string sending_domain_id = 1;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 2;
+}
+
+message VerifySendingDomainResponse {
+  // The domain as the check left it.
+  SendingDomain sending_domain = 1;
+}
+
+message DeleteSendingDomainRequest {
+  string sending_domain_id = 1;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 2;
+}
+
+message DeleteSendingDomainResponse {}
