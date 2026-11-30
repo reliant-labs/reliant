@@ -12,8 +12,12 @@
  * a server.
  *
  * It follows the service's contract where the UI can see it:
- *   - a row is read and written by its org only; any other org is NotFound,
- *     and GetGtmAccess is enabled for the shop user's org alone;
+ *   - a row is read and written by its org only; any other org is NotFound;
+ *   - GTM is early access, gated per org by GetGtmAccess (Gtm/shared/access.ts),
+ *     and the shop world shows only GA surfaces: GetGtmAccess says no, so the
+ *     nav has no GTM row and /gtm shows its gate. The `early-access` overlay
+ *     (../../overlays.ts, gtmAccess below) grants it to the shop user's org
+ *     alone, for the screenshot harness and `?fixtures=early-access`;
  *   - every write bumps the row's revision, and one that names a stale
  *     expected_revision is Aborted with a GtmRevisionConflict detail (edit a
  *     row, then edit it again from the old copy to see the conflict path);
@@ -267,6 +271,14 @@ function checkTransition(format: GtmItemFormat, from: GtmItemStatus, to: GtmItem
 const contentOf = (i: GtmItem) => JSON.stringify([i.format, i.title, i.bodyMd, i.channelId, i.emailSubject, i.emailTo]);
 
 /**
+ * GetGtmAccess's answer: with `granted`, enabled for the shop user's org
+ * alone (any other org is never allowlisted); without, enabled for none.
+ */
+export function gtmAccess(granted: boolean) {
+  return (req: { orgId: string }) => ({ enabled: granted && req.orgId === DEMO_ORG });
+}
+
+/**
  * `firstRun`: the org has no strategy yet (the gtm-first-run overlay): its
  * campaigns stand on their own, and everything else is the sample.
  */
@@ -369,7 +381,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   };
 
   return serve(GtmService, {
-    getGtmAccess: (req) => ({ enabled: req.orgId === DEMO_ORG }),
+    getGtmAccess: gtmAccess(false),
 
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {

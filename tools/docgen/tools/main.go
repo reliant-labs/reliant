@@ -111,6 +111,11 @@ func extractFromRegistry() ([]ToolInfo, []TagInfo) {
 	// removed readonly tier never actually guaranteed.
 	tagInfos := make([]TagInfo, 0, len(tools.TagDescriptions))
 	for tag, desc := range tools.TagDescriptions {
+		// A tag made only of feature-gated tools is as absent from the
+		// public reference as its tools are.
+		if (*tools.Capabilities)(nil).HidesTag(tag) {
+			continue
+		}
 		tagInfos = append(tagInfos, TagInfo{Name: string(tag), Description: desc})
 	}
 	sort.Slice(tagInfos, func(i, j int) bool { return tagInfos[i].Name < tagInfos[j].Name })

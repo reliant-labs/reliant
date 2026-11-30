@@ -954,9 +954,10 @@ tasks:
     # control-plane client, the YAML bindings, the tool catalog, the
     # integration manifest schema, the integration event projections).
     desc: Run the pinned forge generate (protos, ORM, mocks and the forge.yaml generate hooks)
+    # `-- <flags>` are forge generate's (the merge gate passes --skip-compile-check).
     deps: [deps:protoc-gen-es, deps:go-protoc-plugins]
     cmds:
-      - '{{.GEN_ENV}} {{.FORGE}} generate'
+      - '{{.GEN_ENV}} {{.FORGE}} generate {{.CLI_ARGS}}'
 
   generate:check:
     aliases: [verify-generate]  # forge's scaffold name for the generated-code drift guard

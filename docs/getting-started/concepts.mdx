@@ -84,7 +84,7 @@ A **workflow** is a YAML file that defines a multi-step process. It specifies wh
 
 The simplest workflow is the default `agent` loop: send your message to the LLM, execute tool calls, repeat until done — the same thing every ADE does. More interesting workflows chain multiple agents, run steps in parallel, loop until tests pass, or branch based on results. That's what makes Reliant different.
 
-Workflows live in `.reliant/workflows/` and are version-controlled with your code.
+Project workflows live in `.reliant/workflows/` and are version-controlled with your code. Your own workflows, made in the builder or with `create_workflow`, are saved in your account and need no repo or machine.
 
 **Related**: [Workflow Overview](/workflows/overview)
 

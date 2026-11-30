@@ -16,6 +16,7 @@
 package toolcatalog
 
 import (
+	"slices"
 	"sort"
 	"sync/atomic"
 	"testing"
@@ -53,10 +54,20 @@ func Tools() []string {
 // run time and matches no statically registered tool, yet naming it is
 // correct. A tag outside this list matches nothing and never will, which is
 // what the validation layer reports.
+//
+// A feature-gated tag (FeatureGatedTag) is not in it: it is listed to nobody,
+// as its tools are suggested to nobody.
 func Tags() []string {
 	tags := make([]string, len(generatedKnownTags))
 	copy(tags, generatedKnownTags)
 	return tags
+}
+
+// FeatureGatedTag reports whether tag is one every carrier of which is
+// feature-gated (tools.FeatureGatedTags). Such a tag is valid in a filter, so
+// an entitled owner's workflow validates, but no message lists it.
+func FeatureGatedTag(tag string) bool {
+	return slices.Contains(generatedFeatureGatedTags, tag)
 }
 
 // Lookup returns the bindable surface of one tool.

@@ -179,3 +179,18 @@ func mustStruct(t *testing.T, m map[string]any) *structpb.Struct {
 	}
 	return s
 }
+
+// tag:gtm is feature-gated: it validates (an entitled owner's workflow names
+// it), but the vocabulary an unknown tag's warning lists never includes it.
+func TestToolFilterGatedTagValidatesButIsNeverListed(t *testing.T) {
+	if warnings := tagWarnings(StaticAnalysis(workflowWithFilter(callLLMNodeWithFilter("agent", "tag:gtm")), nil)); len(warnings) != 0 {
+		t.Fatalf("tag:gtm must validate, got: %+v", warnings)
+	}
+	warnings := tagWarnings(StaticAnalysis(workflowWithFilter(callLLMNodeWithFilter("agent", "tag:zz_no_such_tag")), nil))
+	if len(warnings) != 1 {
+		t.Fatalf("expected one warning for an unknown tag, got: %+v", warnings)
+	}
+	if strings.Contains(warnings[0].Message, "gtm") {
+		t.Errorf("the known-tag list names the gated tag: %s", warnings[0].Message)
+	}
+}
