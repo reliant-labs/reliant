@@ -105,6 +105,7 @@ var userScopedReads = map[string]string{
 	"ListDaemonStorageState":            readOrgless,
 	"ListDaemonsByUserID":               readOrgless,
 	"ListFreshDaemonAttachmentsForUser": readOrgless,
+	"FiringsSinceLastSuccess":           readOrgless,
 
 	"ListCapacityWakeTargets": readBackground,
 }
