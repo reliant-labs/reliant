@@ -11569,7 +11569,7 @@ func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetC
 var _ MachinePause = (*MockMachinePause)(nil)
 
 // forge:section MockWorkflowStatusStore
-// forge:hash=dc9e10a0108606715a4e1f146373bae727d7086c7d2c4489d7eaed8ce97780e1
+// forge:hash=e8e22e3247abf90d85550a9075a829f0545096daecb337e89ebb3361f973c31d
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -11593,6 +11593,7 @@ type MockWorkflowStatusStore struct {
 	UpdateChatStateFunc                                      func(context.Context, string, db.ChatState, string) error
 	UpdateChatUnreadFunc                                     func(context.Context, string, bool, string) error
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+	PriorTriggerFailuresFunc                                 func(context.Context, string, []string, []time.Time, time.Duration) ([]*time.Time, error)
 	CreateThreadFunc                                         func(context.Context, *db.Thread) (*db.Thread, error)
 	GetThreadWithParentFunc                                  func(context.Context, string) (*db.Thread, *string, error)
 	GetRootThreadFunc                                        func(context.Context, string) (*db.Thread, error)
@@ -11754,6 +11755,15 @@ func (m *MockWorkflowStatusStore) CreateChatUpdate(ctx context.Context, chatID s
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockWorkflowStatusStore", "CreateChatUpdate")
+}
+
+// PriorTriggerFailures records the call and delegates to PriorTriggerFailuresFunc when set.
+func (m *MockWorkflowStatusStore) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	m.Recorder.Record("PriorTriggerFailures", ctx, userID, triggerIDs, before, window)
+	if m.PriorTriggerFailuresFunc != nil {
+		return m.PriorTriggerFailuresFunc(ctx, userID, triggerIDs, before, window)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "PriorTriggerFailures")
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -12443,6 +12453,32 @@ func (m *MockWorkflowStatusStore) CreateChatUpdateCalls() []MockWorkflowStatusSt
 		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
 		r.EntityID, _ = c.Args[3].(string)
 		r.Data, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowStatusStorePriorTriggerFailuresCall is one recorded call of MockWorkflowStatusStore.PriorTriggerFailures, one
+// field per parameter.
+type MockWorkflowStatusStorePriorTriggerFailuresCall struct {
+	Ctx        context.Context
+	UserID     string
+	TriggerIDs []string
+	Before     []time.Time
+	Window     time.Duration
+}
+
+// PriorTriggerFailuresCalls returns every recorded PriorTriggerFailures call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PriorTriggerFailures").
+func (m *MockWorkflowStatusStore) PriorTriggerFailuresCalls() []MockWorkflowStatusStorePriorTriggerFailuresCall {
+	var out []MockWorkflowStatusStorePriorTriggerFailuresCall
+	for _, c := range m.Recorder.Calls("PriorTriggerFailures") {
+		var r MockWorkflowStatusStorePriorTriggerFailuresCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.TriggerIDs, _ = c.Args[2].([]string)
+		r.Before, _ = c.Args[3].([]time.Time)
+		r.Window, _ = c.Args[4].(time.Duration)
 		out = append(out, r)
 	}
 	return out

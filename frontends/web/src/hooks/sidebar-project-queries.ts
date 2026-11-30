@@ -80,6 +80,9 @@ export interface SidebarProjectPrefsView {
   setShowAll: (on: boolean) => void;
   /** Remember the chat list's project filter ([] for every project). */
   setFilter: (projectIds: readonly string[]) => void;
+  /** Where a fresh tab opens ("" for where I left off). */
+  setDefaultScope: (value: string) => void;
+  setShowUngrouped: (on: boolean) => void;
 }
 
 /**
@@ -171,6 +174,8 @@ export function useSidebarProjectPrefs(): SidebarProjectPrefsView {
       setHidden: (projectId, on) => change({ kind: "hide", projectId, on }),
       setShowAll: (on) => change({ kind: "showAll", on }),
       setFilter: (projectIds) => change({ kind: "filter", projectIds }),
+      setDefaultScope: (value) => change({ kind: "defaultScope", value }),
+      setShowUngrouped: (on) => change({ kind: "showUngrouped", on }),
     }),
     [prefs, writable, q.isError, q.data, refetch, change],
   );

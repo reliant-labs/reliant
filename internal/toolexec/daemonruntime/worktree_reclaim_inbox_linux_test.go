@@ -150,7 +150,11 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed, err := inboxSvc.ListInbox(userCtx, connect.NewRequest(&reliantv1.ListInboxRequest{}))
+	// Machine housekeeping is hidden in the default Inbox; the machine's
+	// page explicitly requests it regardless of the person's Inbox filters.
+	listed, err := inboxSvc.ListInbox(userCtx, connect.NewRequest(&reliantv1.ListInboxRequest{
+		Categories: []reliantv1.InboxCategory{reliantv1.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING},
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

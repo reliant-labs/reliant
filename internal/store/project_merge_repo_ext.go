@@ -173,6 +173,12 @@ var projectMergeColumns = []projectMergeColumn{
 		other: true,
 	},
 	{
+		table: "project_group_members", column: "project_id", policy: projectMergeDedupe,
+		why: "An explicit group follows the merged project. If it already includes the target, " +
+			"keep the target's position; otherwise move the source's membership with its position.",
+		steps: projectMergeDedupeSteps("project_group_members", "group_id"), other: true,
+	},
+	{
 		table: "chats", column: "project_id", policy: projectMergeMove,
 		why: "Every chat, archived ones included. Neither updated_at nor last_active moves: a merge is not " +
 			"activity in a chat. Both projects are in one org, so org_id and shares stay as they are.",

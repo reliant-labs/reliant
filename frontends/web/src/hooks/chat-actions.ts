@@ -160,6 +160,7 @@ export async function startChat(request: StartChatRequest & { builder_test?: boo
     clientMessageId: request.client_message_id,
     appName: request.app_name || undefined,
     attachedProjectIds: request.attached_project_ids ?? [],
+    projectGroupId: request.project_group_id || undefined,
   });
   return chatOf(response);
 }

@@ -146,6 +146,12 @@ const (
 	// ProjectServicePreviewProjectMachineMoveProcedure is the fully-qualified name of the
 	// ProjectService's PreviewProjectMachineMove RPC.
 	ProjectServicePreviewProjectMachineMoveProcedure = "/reliant.v1.ProjectService/PreviewProjectMachineMove"
+	// ProjectServiceSetProjectTagsProcedure is the fully-qualified name of the ProjectService's
+	// SetProjectTags RPC.
+	ProjectServiceSetProjectTagsProcedure = "/reliant.v1.ProjectService/SetProjectTags"
+	// ProjectServiceListProjectTagsProcedure is the fully-qualified name of the ProjectService's
+	// ListProjectTags RPC.
+	ProjectServiceListProjectTagsProcedure = "/reliant.v1.ProjectService/ListProjectTags"
 )
 
 // ProjectServiceClient is a client for the reliant.v1.ProjectService service.
@@ -371,6 +377,21 @@ type ProjectServiceClient interface {
 	// own the machine and be able to write the project.
 	// forge:custom — asks one of the caller's machines about its checkout
 	PreviewProjectMachineMove(context.Context, *connect.Request[v1.PreviewProjectMachineMoveRequest]) (*connect.Response[v1.PreviewProjectMachineMoveResponse], error)
+	// SetProjectTags replaces a project's tags (Project.tags): `key:value`
+	// labels such as team:mobile or kind:site that a project group's tag rule
+	// selects by (ProjectGroupService). The project's owner may set them, and
+	// so may an owner or admin of its organization while the project is shared
+	// with it; anyone else is NOT_FOUND, a viewer of a shared project included.
+	// Tags are normalized (trimmed, lower-cased) and stored once each, sorted;
+	// an empty list clears them. A tag that is not `key:value` is
+	// INVALID_ARGUMENT.
+	// forge:custom — normalizes and validates the tags; whoever may change the project
+	SetProjectTags(context.Context, *connect.Request[v1.SetProjectTagsRequest]) (*connect.Response[v1.SetProjectTagsResponse], error)
+	// ListProjectTags lists the tags in use in an organization with how many
+	// projects carry each, counting only the projects the caller may read (their
+	// own and those shared with the org), by tag.
+	// forge:custom — counts tags over the projects the caller may read
+	ListProjectTags(context.Context, *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error)
 }
 
 // NewProjectServiceClient constructs a client for the reliant.v1.ProjectService service. By
@@ -623,6 +644,19 @@ func NewProjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		setProjectTags: connect.NewClient[v1.SetProjectTagsRequest, v1.SetProjectTagsResponse](
+			httpClient,
+			baseURL+ProjectServiceSetProjectTagsProcedure,
+			connect.WithSchema(projectServiceMethods.ByName("SetProjectTags")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectTags: connect.NewClient[v1.ListProjectTagsRequest, v1.ListProjectTagsResponse](
+			httpClient,
+			baseURL+ProjectServiceListProjectTagsProcedure,
+			connect.WithSchema(projectServiceMethods.ByName("ListProjectTags")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -665,6 +699,8 @@ type projectServiceClient struct {
 	previewProjectMerge         *connect.Client[v1.PreviewProjectMergeRequest, v1.PreviewProjectMergeResponse]
 	mergeProjects               *connect.Client[v1.MergeProjectsRequest, v1.MergeProjectsResponse]
 	previewProjectMachineMove   *connect.Client[v1.PreviewProjectMachineMoveRequest, v1.PreviewProjectMachineMoveResponse]
+	setProjectTags              *connect.Client[v1.SetProjectTagsRequest, v1.SetProjectTagsResponse]
+	listProjectTags             *connect.Client[v1.ListProjectTagsRequest, v1.ListProjectTagsResponse]
 }
 
 // CreateProject calls reliant.v1.ProjectService.CreateProject.
@@ -850,6 +886,16 @@ func (c *projectServiceClient) MergeProjects(ctx context.Context, req *connect.R
 // PreviewProjectMachineMove calls reliant.v1.ProjectService.PreviewProjectMachineMove.
 func (c *projectServiceClient) PreviewProjectMachineMove(ctx context.Context, req *connect.Request[v1.PreviewProjectMachineMoveRequest]) (*connect.Response[v1.PreviewProjectMachineMoveResponse], error) {
 	return c.previewProjectMachineMove.CallUnary(ctx, req)
+}
+
+// SetProjectTags calls reliant.v1.ProjectService.SetProjectTags.
+func (c *projectServiceClient) SetProjectTags(ctx context.Context, req *connect.Request[v1.SetProjectTagsRequest]) (*connect.Response[v1.SetProjectTagsResponse], error) {
+	return c.setProjectTags.CallUnary(ctx, req)
+}
+
+// ListProjectTags calls reliant.v1.ProjectService.ListProjectTags.
+func (c *projectServiceClient) ListProjectTags(ctx context.Context, req *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error) {
+	return c.listProjectTags.CallUnary(ctx, req)
 }
 
 // ProjectServiceHandler is an implementation of the reliant.v1.ProjectService service.
@@ -1075,6 +1121,21 @@ type ProjectServiceHandler interface {
 	// own the machine and be able to write the project.
 	// forge:custom — asks one of the caller's machines about its checkout
 	PreviewProjectMachineMove(context.Context, *connect.Request[v1.PreviewProjectMachineMoveRequest]) (*connect.Response[v1.PreviewProjectMachineMoveResponse], error)
+	// SetProjectTags replaces a project's tags (Project.tags): `key:value`
+	// labels such as team:mobile or kind:site that a project group's tag rule
+	// selects by (ProjectGroupService). The project's owner may set them, and
+	// so may an owner or admin of its organization while the project is shared
+	// with it; anyone else is NOT_FOUND, a viewer of a shared project included.
+	// Tags are normalized (trimmed, lower-cased) and stored once each, sorted;
+	// an empty list clears them. A tag that is not `key:value` is
+	// INVALID_ARGUMENT.
+	// forge:custom — normalizes and validates the tags; whoever may change the project
+	SetProjectTags(context.Context, *connect.Request[v1.SetProjectTagsRequest]) (*connect.Response[v1.SetProjectTagsResponse], error)
+	// ListProjectTags lists the tags in use in an organization with how many
+	// projects carry each, counting only the projects the caller may read (their
+	// own and those shared with the org), by tag.
+	// forge:custom — counts tags over the projects the caller may read
+	ListProjectTags(context.Context, *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error)
 }
 
 // NewProjectServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1323,6 +1384,19 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	projectServiceSetProjectTagsHandler := connect.NewUnaryHandler(
+		ProjectServiceSetProjectTagsProcedure,
+		svc.SetProjectTags,
+		connect.WithSchema(projectServiceMethods.ByName("SetProjectTags")),
+		connect.WithHandlerOptions(opts...),
+	)
+	projectServiceListProjectTagsHandler := connect.NewUnaryHandler(
+		ProjectServiceListProjectTagsProcedure,
+		svc.ListProjectTags,
+		connect.WithSchema(projectServiceMethods.ByName("ListProjectTags")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.ProjectService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProjectServiceCreateProjectProcedure:
@@ -1399,6 +1473,10 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 			projectServiceMergeProjectsHandler.ServeHTTP(w, r)
 		case ProjectServicePreviewProjectMachineMoveProcedure:
 			projectServicePreviewProjectMachineMoveHandler.ServeHTTP(w, r)
+		case ProjectServiceSetProjectTagsProcedure:
+			projectServiceSetProjectTagsHandler.ServeHTTP(w, r)
+		case ProjectServiceListProjectTagsProcedure:
+			projectServiceListProjectTagsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1554,4 +1632,12 @@ func (UnimplementedProjectServiceHandler) MergeProjects(context.Context, *connec
 
 func (UnimplementedProjectServiceHandler) PreviewProjectMachineMove(context.Context, *connect.Request[v1.PreviewProjectMachineMoveRequest]) (*connect.Response[v1.PreviewProjectMachineMoveResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ProjectService.PreviewProjectMachineMove is not implemented"))
+}
+
+func (UnimplementedProjectServiceHandler) SetProjectTags(context.Context, *connect.Request[v1.SetProjectTagsRequest]) (*connect.Response[v1.SetProjectTagsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ProjectService.SetProjectTags is not implemented"))
+}
+
+func (UnimplementedProjectServiceHandler) ListProjectTags(context.Context, *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ProjectService.ListProjectTags is not implemented"))
 }

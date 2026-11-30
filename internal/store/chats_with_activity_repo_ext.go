@@ -349,6 +349,7 @@ func chatFromView(row *ChatsWithActivity) *core.Chat {
 		Visibility:           visibilityOf(row.Visibility),
 		SharedAt:             row.SharedAt,
 		AppName:              row.AppName,
+		ProjectGroupID:       row.ProjectGroupID,
 	}
 	if row.WorkingThreads != nil {
 		chat.WorkingThreads = int(*row.WorkingThreads)

@@ -204,7 +204,8 @@ func TestPinsAndConfigForceFull(t *testing.T) {
 		lanes []lane
 	}{
 		// The docs generators build against go.mod's pins too (cli.md
-		// documents forge's command tree).
+		// documents forge's command tree). Without the planner's judgement
+		// (Graph.GoModGen, gomodgen_test.go) both codegen lanes run.
 		{"go.mod", []lane{laneGo, laneForgeGen, laneDocGen}},
 		{"go.sum", []lane{laneGo, laneForgeGen, laneDocGen}},
 		// The codegen lanes run through the Taskfile; the test lanes do not.

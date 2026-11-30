@@ -11,7 +11,7 @@
  * (the public demo's) must not import them by reaching this file.
  */
 
-import { memo, useLayoutEffect, useMemo, useState } from "react";
+import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 
 import { appScope, AppScopeProvider } from "@/fixtures/scope";
 
@@ -37,6 +37,8 @@ export interface ShellNavBodyProps {
   onBack?: () => void;
   /** Draws the top level on an area's route too (NavRenderer `topLevel`). */
   topLevel?: boolean;
+  /** Under the top level's rows (NavRenderer `appendix`). */
+  appendix?: React.ReactNode;
 }
 
 export function ShellNavBody(props: ShellNavBodyProps) {
@@ -88,7 +90,7 @@ const ScopedConsoleModel = memo(function ScopedConsoleModel({
   return null;
 });
 
-function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onBack, topLevel, console }: ShellNavBodyProps & { console: GroupedNavInput | null }) {
+function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onBack, topLevel, appendix, console }: ShellNavBodyProps & { console: GroupedNavInput | null }) {
   // GTM is org-gated by the server (Gtm/shared/access.ts): asked only by a nav
   // that has the area, and hidden until the answer is yes.
   const gtm = useGtmAccess({ ask: config.items.some((item) => item.id === "gtm") }).enabled;
@@ -107,5 +109,5 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
     }),
     [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm],
   );
-  return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} />;
+  return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} appendix={appendix} />;
 }

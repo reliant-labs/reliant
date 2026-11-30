@@ -495,6 +495,35 @@ service ProjectService {
   rpc PreviewProjectMachineMove(PreviewProjectMachineMoveRequest) returns (PreviewProjectMachineMoveResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // SetProjectTags replaces a project's tags (Project.tags): `key:value`
+  // labels such as team:mobile or kind:site that a project group's tag rule
+  // selects by (ProjectGroupService). The project's owner may set them, and
+  // so may an owner or admin of its organization while the project is shared
+  // with it; anyone else is NOT_FOUND, a viewer of a shared project included.
+  // Tags are normalized (trimmed, lower-cased) and stored once each, sorted;
+  // an empty list clears them. A tag that is not `key:value` is
+  // INVALID_ARGUMENT.
+  // forge:custom — normalizes and validates the tags; whoever may change the project
+  rpc SetProjectTags(SetProjectTagsRequest) returns (SetProjectTagsResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "set_tags"
+        target: {
+          kind: "project"
+          id: "project_id"
+        }
+      }
+    };
+  }
+
+  // ListProjectTags lists the tags in use in an organization with how many
+  // projects carry each, counting only the projects the caller may read (their
+  // own and those shared with the org), by tag.
+  // forge:custom — counts tags over the projects the caller may read
+  rpc ListProjectTags(ListProjectTagsRequest) returns (ListProjectTagsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // Project represents a project in the system
@@ -555,6 +584,10 @@ message Project {
   // Read-only, computed by the server. Two of the caller's projects with one remote_key are one
   // repository, which MergeProjects can fold into one.
   optional string remote_key = 21;
+  // The project's tags: `key:value` labels (team:mobile, kind:site), lower
+  // case, sorted, each once (SetProjectTags). A project group's tag rule
+  // selects projects by them.
+  repeated string tags = 22;
 }
 
 // ProjectDaemon records that a daemon has a local clone of a project.
@@ -1534,6 +1567,37 @@ message HostedAppSource {
   string subpath = 2;
   string commit = 3;
   string last_seen_at = 4; // RFC 3339
+}
+
+message SetProjectTagsRequest {
+  string project_id = 1 [(buf.validate.field).string.min_len = 1];
+  // The project's new tags, each `key:value`: a key of letters, digits, `-`,
+  // `_` or `.` (at most 32), a colon, and a value of letters, digits, `-`,
+  // `_`, `.` or `/` (at most 64). At most 20.
+  repeated string tags = 2 [(buf.validate.field).repeated.max_items = 20];
+}
+
+message SetProjectTagsResponse {
+  // The project's tags as stored: normalized, sorted, each once.
+  repeated string tags = 1;
+}
+
+message ListProjectTagsRequest {
+  // The organization to list in; it must be one the caller is a live member
+  // of. Unset: the caller's default organization.
+  optional string org_id = 1;
+}
+
+// ProjectTagCount is a tag and how many of the projects the caller may read
+// carry it.
+message ProjectTagCount {
+  string tag = 1;
+  int32 project_count = 2;
+}
+
+message ListProjectTagsResponse {
+  // By tag.
+  repeated ProjectTagCount tags = 1;
 }
 
 message PreviewProjectMergeRequest {

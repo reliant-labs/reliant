@@ -315,6 +315,16 @@ func (e *ValidationError) Error() string { return e.Field + ": " + e.Reason }
 // Unwrap returns ErrInvalidArgument.
 func (e *ValidationError) Unwrap() error { return ErrInvalidArgument }
 
+// CallerDetailError is an error, wrapping one of this package's sentinels,
+// that carries a detail safe to show the caller after the sentinel's own
+// message. A detail must be fixed text written for the caller: it may
+// contain only input already validated (an environment name, say), never a
+// dependency's error text or any other internal detail.
+type CallerDetailError interface {
+	error
+	CallerDetail() string
+}
+
 func invalid(field, reason string) error { return &ValidationError{Field: field, Reason: reason} }
 
 func personOnly(action string) error { return &PersonOnlyError{Action: action} }
