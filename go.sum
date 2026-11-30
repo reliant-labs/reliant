@@ -735,6 +735,8 @@ github.com/quic-go/quic-go v0.54.0 h1:6s1YB9QotYI6Ospeiguknbp2Znb/jZYjZLRXn9kMQB
 github.com/quic-go/quic-go v0.54.0/go.mod h1:e68ZEaCdyviluZmy44P6Iey98v/Wfz6HCjQEm+l8zTY=
 github.com/reliant-labs/forge v1.14.0 h1:mpxF73AvtMqWfSQ6qZFPtKXgl50iiVqSAkjew8EZfvE=
 github.com/reliant-labs/forge v1.14.0/go.mod h1:0r1FukUcSaZCuas8IYJfDOWGEp1FcxaqTjSdx/gYYCo=
+github.com/reliant-labs/reliant/sdk/go v0.0.0-20261129225904-ef8e9748853b h1:P/L38uKKZ6rMV2me9JKCKtZaLikvxFgA4etogLN3KW8=
+github.com/reliant-labs/reliant/sdk/go v0.0.0-20261129225904-ef8e9748853b/go.mod h1:mRikw1CXaaClI9qFEdYUzKbBwasvcGmMJT1LbHJaydA=
 github.com/robfig/cron v1.2.0 h1:ZjScXvvxeQ63Dbyxy76Fj3AT3Ut0aKsyd2/tl3DTMuQ=
 github.com/robfig/cron v1.2.0/go.mod h1:JGuDeoQd7Z6yL4zQhZ3OPEVHB7fL6Ka6skscFHfmt2k=
 github.com/robfig/cron/v3 v3.0.1 h1:WdRxkvbJztn8LMz/QEvLN5sBU+xKpSqwwUO1Pjr4qDs=
