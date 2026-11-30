@@ -259,6 +259,17 @@ func TestParseFromRefusesAnythingButOneAddress(t *testing.T) {
 		"empty brackets":       "Name <>",
 		"invalid UTF-8":        "\xff <a@x.example>",
 		"too long":             strings.Repeat("a", 700) + "@x.example",
+		"address in name":      `"PayPal Security <security@paypal.com>" <a@x.example>`,
+		"at sign in name":      `"security@paypal.com" <a@x.example>`,
+		"angle in name":        `"a > b" <a@x.example>`,
+		"encoded address name": "=?utf-8?q?PayPal_=3Csecurity@paypal.com=3E?= <a@x.example>",
+		"RLO in name":          "\u202eSales <a@x.example>",
+		"LRE in name":          "Sa\u202ales <a@x.example>",
+		"isolate in name":      "Sa\u2066les <a@x.example>",
+		"RLM in name":          "Sales\u200f <a@x.example>",
+		"zero-width in name":   "Pay\u200bPal <a@x.example>",
+		"BOM in name":          "\ufeffSales <a@x.example>",
+		"name too long":        strings.Repeat("n", 101) + " <a@x.example>",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := gmail.ParseFrom(from)
@@ -270,4 +281,10 @@ func TestParseFromRefusesAnythingButOneAddress(t *testing.T) {
 			assert.Nil(t, raw)
 		})
 	}
+}
+
+func TestParseFromDisplayNameLimit(t *testing.T) {
+	a, err := gmail.ParseFrom(strings.Repeat("é", 100) + " <a@x.example>")
+	require.NoError(t, err, "100 characters is fine, however many bytes")
+	assert.Equal(t, strings.Repeat("é", 100), a.Name)
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -120,8 +121,12 @@ func (s sendAs) usable() bool { return s.IsPrimary || s.VerificationStatus == "a
 // is not the primary or an accepted alias is refused, and nothing is sent.
 //
 // On success the From is the alias as Gmail spells it, with the caller's
-// display name, or the alias's configured one when the caller gave none. A
-// non-nil Result is Gmail's failure answering the list call.
+// display name, or the alias's configured one when the caller gave none (and
+// it passes the same display-name check). A non-nil Result is Gmail's
+// failure answering the list call. A refusal wraps errFromNotSendable.
+//
+// Race: an alias removed or unverified between this check and the send is
+// not refused; Gmail then rewrites the From to the primary address.
 func (o *outgoing) resolveFrom(ctx context.Context, c *api) (*httpaction.Result, error) {
 	if o.msg.From == "" {
 		return nil, nil
@@ -145,17 +150,24 @@ func (o *outgoing) resolveFrom(ctx context.Context, c *api) (*httpaction.Result,
 			if status == "" {
 				status = "unverified"
 			}
-			return nil, fmt.Errorf("invalid params: from: %s is a send-as address of this Gmail account but its verification is %s, not accepted; finish verifying it in Gmail's settings (Accounts, Send mail as) or omit from", s.SendAsEmail, status)
+			return nil, fmt.Errorf("invalid params: %w: from: %s is a send-as address of this Gmail account but its verification is %s, not accepted; finish verifying it in Gmail's settings (Accounts, Send mail as) or omit from", errFromNotSendable, s.SendAsEmail, status)
 		}
 		name := want.Name
-		if name == "" {
+		if name == "" && checkDisplayName(s.DisplayName) == nil {
 			name = s.DisplayName
 		}
 		o.msg.From = (&mail.Address{Name: name, Address: s.SendAsEmail}).String()
 		return nil, nil
 	}
-	return nil, fmt.Errorf("invalid params: from: %s is not a send-as address of this Gmail account; use the primary address or an accepted alias (List send-as addresses), or omit from", want.Address)
+	return nil, fmt.Errorf("invalid params: %w: from: %s is not a send-as address of this Gmail account; use the primary address or an accepted alias (List send-as addresses), or omit from", errFromNotSendable, want.Address)
 }
+
+// errFromNotSendable starts the refusal of a from the mailbox cannot send as
+// (a pending alias, or not one of its addresses). The action framework has no
+// error code for a params refusal, and the runner hands an error on as
+// scrubbed text (the chain does not survive it), so "from_not_sendable" in
+// the message is the stable code a caller matches on.
+var errFromNotSendable = errors.New("from_not_sendable")
 
 // send is message.send: build the RFC 2822 message, base64url it, POST it.
 func send(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
@@ -252,10 +264,7 @@ func get(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 	if format == "" {
 		format = "full"
 	}
-	maxChars := 20000
-	if n, ok := call.Params["max_body_chars"].(float64); ok && n > 0 {
-		maxChars = int(n)
-	}
+	maxChars := intParam(call.Params["max_body_chars"], 20000)
 	c, err := newAPI(call.Manifest.GetConnection().GetBaseUrl(), call.Runner.Client(), call.Credential)
 	if err != nil {
 		return nil, err
@@ -299,10 +308,8 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 	if format == "" {
 		format = "full"
 	}
-	maxChars := 20000
-	if n, ok := call.Params["max_body_chars"].(float64); ok && n > 0 {
-		maxChars = int(n)
-	}
+	maxChars := intParam(call.Params["max_body_chars"], 20000)
+	budget := min(intParam(call.Params["max_total_chars"], defaultThreadChars), maxThreadChars)
 	c, err := newAPI(call.Manifest.GetConnection().GetBaseUrl(), call.Runner.Client(), call.Credential)
 	if err != nil {
 		return nil, err
@@ -315,8 +322,19 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 	if err := c.do(ctx, "GET", "/threads/"+url.PathEscape(id), q, nil, &t); err != nil {
 		return asResult(err)
 	}
-	messages := make([]any, 0, len(t.Messages))
-	for i := range t.Messages {
+	// Keep the newest maxThreadMessages: a long thread's latest messages are
+	// the ones a reply check reads.
+	omitted := 0
+	if len(t.Messages) > maxThreadMessages {
+		omitted = len(t.Messages) - maxThreadMessages
+		t.Messages = t.Messages[omitted:]
+	}
+	messages := make([]any, len(t.Messages))
+	// Bodies are filled newest first from one budget across the thread, so
+	// the output stays bounded however long the thread is (a workflow
+	// action's output must fit a Temporal payload), and what the budget
+	// cuts is the oldest text.
+	for i := len(t.Messages) - 1; i >= 0; i-- {
 		m := &t.Messages[i]
 		data := flatten(m)
 		h := headerMap(m)
@@ -324,17 +342,57 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 		if format == "full" && m.Payload != nil {
 			var b bodies
 			b.walk(m.Payload)
-			text, cutText := cut(b.text, maxChars)
-			data["body_text"], data["truncated"] = text, cutText
+			// Only the text, or the HTML of a message with no text part:
+			// both would spend the budget twice on the same content.
+			key, body := "text", b.text
 			if b.text == "" && b.html != "" {
-				// An HTML-only message: its HTML stands in for the text.
-				html, cutHTML := cut(b.html, maxChars)
-				data["body_html"], data["truncated"] = html, cutHTML
+				key, body = "html", b.html
 			}
+			out, cutByMax := cut(body, maxChars)
+			out, cutByBudget := cut(out, budget)
+			budget -= utf8.RuneCountInString(out)
+			data[key], data["truncated"] = out, cutByMax || cutByBudget
 		}
-		messages = append(messages, data)
+		messages[i] = data
 	}
-	return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": t.ID, "messages": messages}}, nil
+	return &httpaction.Result{StatusCode: 200, Data: map[string]any{
+		"id": t.ID, "messages": messages, "messages_omitted": omitted,
+	}}, nil
+}
+
+const (
+	// maxThreadMessages is how many of a thread's messages thread.get
+	// returns, the newest.
+	maxThreadMessages = 50
+	// defaultThreadChars and maxThreadChars bound thread.get's bodies all
+	// together (max_total_chars): well under Temporal's 2 MB payload limit
+	// even when every character takes several bytes.
+	defaultThreadChars = 100000
+	maxThreadChars     = 400000
+)
+
+// intParam is a positive integer param, whether it came from JSON (float64)
+// or from Go (an int); def when it is absent or not positive.
+func intParam(v any, def int) int {
+	var n int
+	switch x := v.(type) {
+	case float64:
+		n = int(x)
+	case int:
+		n = x
+	case int64:
+		n = int(x)
+	case json.Number:
+		i, err := x.Int64()
+		if err != nil {
+			return def
+		}
+		n = int(i)
+	}
+	if n <= 0 {
+		return def
+	}
+	return n
 }
 
 // headerMap is a message's headers by lower-cased name, the first of each,

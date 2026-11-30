@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -241,11 +242,37 @@ func ParseFrom(s string) (*mail.Address, error) {
 		return nil, fmt.Errorf("from: %q is not a plain email address", a.Address)
 	}
 	// net/mail has decoded any encoded-word in the name, so check what it
-	// decoded to: it goes back into a header.
-	if !utf8.ValidString(a.Name) || strings.IndexFunc(a.Name, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
-		return nil, fmt.Errorf("from: the display name has a control character")
+	// decoded to.
+	if err := checkDisplayName(a.Name); err != nil {
+		return nil, err
 	}
 	return a, nil
+}
+
+// maxDisplayName bounds a From display name, in characters.
+const maxDisplayName = 100
+
+// checkDisplayName refuses a From display name that could pass for another
+// sender or hide what it says: one that carries an address of its own
+// ("PayPal <security@paypal.com>" <alias@example.com>), so "@", "<" and ">"
+// are refused; one with control or format characters (Unicode Cc and Cf,
+// which include the bidi overrides U+202A–U+202E and isolates U+2066–U+2069,
+// the marks U+200E/U+200F and zero-width characters), which can reorder or
+// hide text; and one longer than maxDisplayName.
+func checkDisplayName(name string) error {
+	if !utf8.ValidString(name) {
+		return fmt.Errorf("from: the display name is not valid UTF-8")
+	}
+	if utf8.RuneCountInString(name) > maxDisplayName {
+		return fmt.Errorf("from: the display name is longer than %d characters", maxDisplayName)
+	}
+	if strings.ContainsAny(name, "@<>") {
+		return fmt.Errorf("from: the display name may not contain @, < or >")
+	}
+	if strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) >= 0 {
+		return fmt.Errorf("from: the display name has a control or invisible formatting character")
+	}
+	return nil
 }
 
 // unquoted is s without its quoted strings, so a ";" inside a quoted display

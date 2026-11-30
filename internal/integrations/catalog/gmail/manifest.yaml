@@ -442,16 +442,21 @@ actions:
     display_name: Get email thread
     summary: Read a whole conversation — every message's headers and (by default) body text.
     description: >-
-      Read a thread by id (a message's thread_id), oldest message first. Each
-      message carries the same fields as Get email: id, thread_id, from, to,
-      cc, subject, date, message_id (its Message-ID header, what a reply's
-      in_reply_to takes), in_reply_to, references, label_ids and snippet;
-      plus auto_submitted and precedence, the headers that mark an
-      auto-reply or out-of-office answer (Auto-Submitted other than "no", or
-      a Precedence of auto_reply, bulk or junk). format full (the default)
-      adds each message's decoded body_text (body_html instead when a
-      message has no plain-text part), cut to max_body_chars; metadata
-      returns only headers, labels and snippets.
+      Read a thread by id (a message's thread_id), oldest message first; a
+      thread of more than 50 messages returns the newest 50 and counts the
+      rest in messages_omitted. Each message carries Get email's header
+      fields: id, thread_id, from, to, cc, subject, date, message_id (its
+      Message-ID header, what a reply's in_reply_to takes), references,
+      label_ids and snippet; plus in_reply_to, and auto_submitted and
+      precedence, the headers that mark an auto-reply or out-of-office
+      answer (Auto-Submitted other than "no", or a Precedence of auto_reply,
+      bulk or junk). format full (the default) adds each message's decoded
+      text, or its html when it has no plain-text part (Get email returns
+      both; this returns one, to keep a long thread small), and no
+      attachment list. Each body is cut to max_body_chars, and all of them
+      together to max_total_chars, filled newest first, so the oldest
+      bodies are the ones cut. metadata returns only headers, labels and
+      snippets.
     keywords: [email, thread, conversation, replies, read, history, get]
     placement: server
     mutates: false
@@ -483,12 +488,21 @@ actions:
           title: Max body length
           description: Cut each message's decoded body to this many characters.
           examples: [5000]
+        max_total_chars:
+          type: integer
+          minimum: 1
+          maximum: 400000
+          default: 100000
+          title: Max thread length
+          description: Cut the bodies of all the messages together to this many characters, newest message first.
+          examples: [50000]
         connection: *connection
     output:
       schema:
         type: object
         properties:
           id: { type: string, description: The thread id. }
+          messages_omitted: { type: integer, description: How many of the thread's oldest messages were left out (only the newest 50 are returned). }
           messages:
             type: array
             description: The thread's messages, oldest first.
@@ -510,9 +524,9 @@ actions:
                 references: { type: string }
                 auto_submitted: { type: string, description: "The Auto-Submitted header (RFC 3834); anything but \"no\" marks an automatic message." }
                 precedence: { type: string, description: "The Precedence header; auto_reply, bulk or junk marks an automatic message." }
-                body_text: { type: string, description: The plain-text body (format full). }
-                body_html: { type: string, description: The HTML body, only when the message has no plain-text part (format full). }
-                truncated: { type: boolean, description: Whether the body was cut to max_body_chars. }
+                text: { type: string, description: The plain-text body (format full). }
+                html: { type: string, description: The HTML body, only when the message has no plain-text part (format full). }
+                truncated: { type: boolean, description: Whether the body was cut, to max_body_chars or by max_total_chars. }
 
   - id: label.list
     display_name: List labels

@@ -132,6 +132,7 @@ func TestSendRefusesAFromGmailWouldNotSendAs(t *testing.T) {
 				require.Error(t, err, action)
 				assert.Contains(t, err.Error(), "invalid params")
 				assert.Contains(t, err.Error(), tc.says)
+				assert.Contains(t, err.Error(), "invalid params: from_not_sendable: ", "the stable code")
 				reqs := f.requests()
 				require.Len(t, reqs, 1, "%s: only the sendAs check", action)
 				assert.Equal(t, "/gmail/v1/users/me/settings/sendAs", reqs[0].Path)
@@ -171,6 +172,8 @@ func TestSendRefusesAnInjectedFrom(t *testing.T) {
 		"a group":               "team: sales@outreach.example;",
 		"quoted local part":     `"sales@outreach.example"@attacker.example`,
 		"not an address":        "sales",
+		"impersonating name":    `"PayPal Security <security@paypal.com>" <sales@outreach.example>`,
+		"bidi override in name": "\u202eSales <sales@outreach.example>",
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, action := range []string{"message.send", "draft.create"} {
@@ -219,4 +222,14 @@ func TestSendFromWhenTheSendAsCallFails(t *testing.T) {
 	assert.Contains(t, res.Content, "reconnect Gmail")
 	require.Len(t, f.requests(), 1)
 	assert.Empty(t, f.sent)
+}
+
+// An alias's own display name is used only when it passes the same check a
+// caller's name does; otherwise the From is the bare alias.
+func TestSendFromSkipsAnUnsafeAliasName(t *testing.T) {
+	f := withAliases(newFakeGmail(t))
+	f.sendAs[1]["displayName"] = "Support <help@bank.example>"
+	res := f.run("message.send", map[string]any{"from": "sales@outreach.example", "to": []any{"a@x.com"}, "subject": "s", "text": "t"})
+	require.False(t, res.IsError, res.Content)
+	assert.Equal(t, "<sales@outreach.example>", rawFrom(t, f.requests()[1].Body["raw"]))
 }

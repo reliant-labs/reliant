@@ -3,6 +3,7 @@
 package gmail_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -44,8 +45,8 @@ func TestThreadGetFull(t *testing.T) {
 	assert.Equal(t, "Café plans", out["subject"], "RFC 2047 headers are decoded")
 	assert.Equal(t, "<out-1@mail.gmail.com>", out["message_id"])
 	assert.Equal(t, "ann@example.com", out["to"])
-	assert.Equal(t, "Shall we meet? "+strings.Repeat("x", 50), out["body_text"])
-	assert.NotContains(t, out, "body_html", "a message with a text part returns only the text")
+	assert.Equal(t, "Shall we meet? "+strings.Repeat("x", 50), out["text"])
+	assert.NotContains(t, out, "html", "a message with a text part returns only the text")
 	assert.Equal(t, false, out["truncated"])
 	assert.Equal(t, "", out["auto_submitted"])
 
@@ -58,8 +59,9 @@ func TestThreadGetFull(t *testing.T) {
 	assert.Equal(t, "auto-replied", reply["auto_submitted"])
 	assert.Equal(t, "auto_reply", reply["precedence"])
 	assert.Equal(t, "snippet of 18d0a002", reply["snippet"])
-	assert.Equal(t, "", reply["body_text"])
-	assert.Equal(t, "<p>I am away until Monday.</p>", reply["body_html"], "HTML stands in for a missing text part")
+	assert.NotContains(t, reply, "text")
+	assert.Equal(t, "<p>I am away until Monday.</p>", reply["html"], "HTML stands in for a missing text part")
+	assert.EqualValues(t, 0, res.Data["messages_omitted"])
 
 	r := f.requests()
 	require.Len(t, r, 1)
@@ -76,9 +78,9 @@ func TestThreadGetCapsEachBody(t *testing.T) {
 	require.False(t, res.IsError, res.Content)
 	msgs := res.Data["messages"].([]any)
 	first, second := msgs[0].(map[string]any), msgs[1].(map[string]any)
-	assert.Equal(t, "Shall we m", first["body_text"])
+	assert.Equal(t, "Shall we m", first["text"])
 	assert.Equal(t, true, first["truncated"])
-	assert.Equal(t, "<p>I am aw", second["body_html"])
+	assert.Equal(t, "<p>I am aw", second["html"])
 	assert.Equal(t, true, second["truncated"])
 }
 
@@ -89,8 +91,8 @@ func TestThreadGetMetadataSkipsBodies(t *testing.T) {
 	msgs := res.Data["messages"].([]any)
 	require.Len(t, msgs, 2)
 	for _, m := range msgs {
-		assert.NotContains(t, m, "body_text")
-		assert.NotContains(t, m, "body_html")
+		assert.NotContains(t, m, "text")
+		assert.NotContains(t, m, "html")
 		assert.NotContains(t, m, "truncated")
 	}
 	reply := msgs[1].(map[string]any)
@@ -122,4 +124,79 @@ func TestThreadGetRefusesABadID(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid params")
 	assert.Empty(t, f.requests())
+}
+
+// One budget bounds every body together, filled newest first: the reply is
+// read whole and the oldest message is what gets cut.
+func TestThreadGetBoundsTheWholeThread(t *testing.T) {
+	f := withThread(newFakeGmail(t))
+	// The reply's HTML is 30 characters; 40 leaves 10 for the older message.
+	res := f.run("thread.get", map[string]any{"id": "18d0a001", "max_total_chars": 40.0})
+	require.False(t, res.IsError, res.Content)
+	msgs := res.Data["messages"].([]any)
+	first, second := msgs[0].(map[string]any), msgs[1].(map[string]any)
+	assert.Equal(t, "<p>I am away until Monday.</p>", second["html"])
+	assert.Equal(t, false, second["truncated"])
+	assert.Equal(t, "Shall we m", first["text"])
+	assert.Equal(t, true, first["truncated"])
+
+	// A spent budget leaves the older bodies empty, and says so.
+	res = f.run("thread.get", map[string]any{"id": "18d0a001", "max_total_chars": 30.0})
+	require.False(t, res.IsError, res.Content)
+	msgs = res.Data["messages"].([]any)
+	assert.Equal(t, "", msgs[0].(map[string]any)["text"])
+	assert.Equal(t, true, msgs[0].(map[string]any)["truncated"])
+	assert.Equal(t, false, msgs[1].(map[string]any)["truncated"])
+
+	// The schema caps the budget.
+	_, err := f.try("thread.get", map[string]any{"id": "18d0a001", "max_total_chars": 500000.0})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid params")
+}
+
+// The default budget holds even when every message is at max_body_chars.
+func TestThreadGetDefaultBudget(t *testing.T) {
+	f := newFakeGmail(t)
+	for i := 0; i < 8; i++ {
+		f.addMessage(fmt.Sprintf("18d1%04x", i), "18d1aaaa", []string{"INBOX"}, map[string]string{"Subject": "s"},
+			map[string]any{"mimeType": "text/plain", "body": map[string]any{"data": b64url(strings.Repeat("y", 20000))}})
+	}
+	res := f.run("thread.get", map[string]any{"id": "18d1aaaa"})
+	require.False(t, res.IsError, res.Content)
+	total := 0
+	for _, m := range res.Data["messages"].([]any) {
+		total += len(m.(map[string]any)["text"].(string))
+	}
+	assert.Equal(t, 100000, total, "five whole bodies of 20000, then nothing")
+	msgs := res.Data["messages"].([]any)
+	assert.Equal(t, "", msgs[2].(map[string]any)["text"], "the oldest are cut first")
+	assert.Equal(t, strings.Repeat("y", 20000), msgs[7].(map[string]any)["text"])
+}
+
+// A thread longer than 50 messages returns the newest 50.
+func TestThreadGetKeepsTheNewestMessages(t *testing.T) {
+	f := newFakeGmail(t)
+	for i := 0; i < 55; i++ {
+		f.addMessage(fmt.Sprintf("18d2%04x", i), "18d2aaaa", []string{"INBOX"}, map[string]string{"Subject": "s"}, nil)
+	}
+	res := f.run("thread.get", map[string]any{"id": "18d2aaaa", "format": "metadata"})
+	require.False(t, res.IsError, res.Content)
+	msgs := res.Data["messages"].([]any)
+	require.Len(t, msgs, 50)
+	assert.EqualValues(t, 5, res.Data["messages_omitted"])
+	assert.Equal(t, "18d20005", msgs[0].(map[string]any)["id"])
+	assert.Equal(t, "18d20036", msgs[49].(map[string]any)["id"])
+}
+
+// max_body_chars may come from Go as an int, not only from JSON as a float.
+func TestBodyCapsAcceptAnInt(t *testing.T) {
+	f := withThread(newFakeGmail(t))
+	res := f.run("thread.get", map[string]any{"id": "18d0a001", "max_body_chars": 10})
+	require.False(t, res.IsError, res.Content)
+	assert.Equal(t, "Shall we m", res.Data["messages"].([]any)[0].(map[string]any)["text"])
+
+	res = f.run("message.get", map[string]any{"id": "18d0a001", "max_body_chars": 10})
+	require.False(t, res.IsError, res.Content)
+	assert.Equal(t, "Shall we m", res.Data["text"])
+	assert.Equal(t, true, res.Data["truncated"])
 }

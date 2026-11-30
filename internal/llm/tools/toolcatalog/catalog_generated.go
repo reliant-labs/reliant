@@ -741,10 +741,11 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"gmail__thread_get": {
 		Bindable: map[string]struct{}{
-			"connection":     {},
-			"format":         {},
-			"id":             {},
-			"max_body_chars": {},
+			"connection":      {},
+			"format":          {},
+			"id":              {},
+			"max_body_chars":  {},
+			"max_total_chars": {},
 		},
 		Unbindable: map[string]string{},
 	},

@@ -2235,7 +2235,7 @@ _Miscellaneous tools and utilities._
 | [`gmail__message_list`](#gmail__message_list) | integration | List message ids in the mailbox, newest first, matching q (Gmail's search box syntax: "from:ann i... |
 | [`gmail__message_send`](#gmail__message_send) | integration | Send an email as the connected Google account. Give to (and optionally cc and bcc) as addresses, ... |
 | [`gmail__sendas_list`](#gmail__sendas_list) | integration | List the addresses the connected Google account can send as: its primary address and the aliases ... |
-| [`gmail__thread_get`](#gmail__thread_get) | integration | Read a thread by id (a message's thread_id), oldest message first. Each message carries the same ... |
+| [`gmail__thread_get`](#gmail__thread_get) | integration | Read a thread by id (a message's thread_id), oldest message first; a thread of more than 50 messa... |
 | [`google_calendar__calendar_list`](#google_calendar__calendar_list) | integration | List the calendars the connected account has on its calendar list: its own primary calendar, ones... |
 | [`google_calendar__event_create`](#google_calendar__event_create) | integration | Create an event on a calendar (default the primary one). Give a summary (the title) and start and... |
 | [`google_calendar__event_delete`](#google_calendar__event_delete) | integration | Delete an event from a calendar. send_updates decides who Google emails about the cancellation: n... |
@@ -2805,7 +2805,7 @@ List the addresses the connected Google account can send as: its primary address
 
 **Tags:** `integration`
 
-Read a thread by id (a message's thread_id), oldest message first. Each message carries the same fields as Get email: id, thread_id, from, to, cc, subject, date, message_id (its Message-ID header, what a reply's in_reply_to takes), in_reply_to, references, label_ids and snippet; plus auto_submitted and precedence, the headers that mark an auto-reply or out-of-office answer (Auto-Submitted other than "no", or a Precedence of auto_reply, bulk or junk). format full (the default) adds each message's decoded body_text (body_html instead when a message has no plain-text part), cut to max_body_chars; metadata returns only headers, labels and snippets.
+Read a thread by id (a message's thread_id), oldest message first; a thread of more than 50 messages returns the newest 50 and counts the rest in messages_omitted. Each message carries Get email's header fields: id, thread_id, from, to, cc, subject, date, message_id (its Message-ID header, what a reply's in_reply_to takes), references, label_ids and snippet; plus in_reply_to, and auto_submitted and precedence, the headers that mark an auto-reply or out-of-office answer (Auto-Submitted other than "no", or a Precedence of auto_reply, bulk or junk). format full (the default) adds each message's decoded text, or its html when it has no plain-text part (Get email returns both; this returns one, to keep a long thread small), and no attachment list. Each body is cut to max_body_chars, and all of them together to max_total_chars, filled newest first, so the oldest bodies are the ones cut. metadata returns only headers, labels and snippets.
 
 ---
 
