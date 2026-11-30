@@ -58,8 +58,9 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     await expect(page.getByRole('tooltip', { name: /Toggle File Browser/ })).toHaveCount(0);
     const sidebar = page.locator('[data-onboarding="right-sidebar"]');
     const tabs = sidebar.getByRole('tab');
-    // Trace was reverted (#4076); Browser remains Electron-only.
-    await expect(tabs).toHaveCount(electron ? 5 : 4);
+    // Trace is restored by this PR; Browser remains Electron-only.
+    await expect(tabs).toHaveCount(electron ? 6 : 5);
+    await expect(sidebar.getByRole('tab', { name: 'Trace', exact: true })).toBeVisible();
     for (const name of ['Files', 'Changes', 'Processes', 'Tasks']) {
       await expect(sidebar.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) })).toBeVisible();
     }
@@ -87,7 +88,9 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     });
     expect(geometry.width).toBeGreaterThanOrEqual(width - 2);
     expect(geometry.width).toBeLessThanOrEqual(width);
-    expect(geometry.controls).toHaveLength(electron ? 6 : 5);
+    // Include Trace in the edge, icon and hit-target checks at both widths.
+    expect(geometry.controls).toHaveLength(electron ? 7 : 6);
+    expect(geometry.controls.map((control) => control.label)).toContain('Trace');
     for (const control of geometry.controls) {
       expect(control.left, `${control.label}: left edge`).toBeGreaterThanOrEqual(0);
       expect(control.right, `${control.label}: right edge`).toBeLessThanOrEqual(geometry.width);
