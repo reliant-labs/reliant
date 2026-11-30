@@ -209,6 +209,12 @@ function FirstRun({ onNew, onAdded }: { onNew: () => void; onAdded: (strategyId:
   );
 }
 
+/** A card's one-line summary: the goal, else the body's first paragraph (a heading's # dropped). */
+export function summaryOf(s: Pick<GtmStrategy, "goalMd" | "bodyMd">): string {
+  const text = s.goalMd.trim() || s.bodyMd.trim().split(/\r?\n\s*\r?\n/)[0] || "";
+  return text.replace(/^#+\s*/, "").replace(/\s+/g, " ").trim();
+}
+
 /** Up to three evidence links, then a count. */
 function EvidenceLinks({ strategy, limit = 3 }: { strategy: GtmStrategy; limit?: number }) {
   const ev = strategy.evidence;
@@ -255,7 +261,7 @@ function StrategyCard({ strategy, onOpen }: { strategy: GtmStrategy; onOpen: () 
   return (
     <article className={CARD} aria-label={strategy.name} data-testid="gtm-strategy-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <CategoryLabel category={strategy.category} />
+        {strategy.category !== GtmStrategyCategory.UNSPECIFIED ? <CategoryLabel category={strategy.category} /> : <span />}
         <span className="flex items-center gap-1.5">
           <SourceTag source={strategy.source} />
           <StrategyStatusBadge status={strategy.status} />
@@ -266,9 +272,9 @@ function StrategyCard({ strategy, onOpen }: { strategy: GtmStrategy; onOpen: () 
           {strategy.name}
         </button>
       </h3>
-      {strategy.goalMd && <p className="mt-1 line-clamp-2 max-w-prose whitespace-pre-wrap text-sm text-ink-muted">{strategy.goalMd}</p>}
+      {summaryOf(strategy) && <p className="mt-1 line-clamp-2 max-w-prose text-sm text-ink-muted">{summaryOf(strategy)}</p>}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-        <span>{periodOf(strategy)}</span>
+        {(strategy.periodStart || strategy.periodEnd) && <span>{periodOf(strategy)}</span>}
         {strategy.targetMetric && <span>Target: {strategy.targetMetric}</span>}
         {strategy.libraryKey && <PlaybookLink libraryKey={strategy.libraryKey} />}
       </div>

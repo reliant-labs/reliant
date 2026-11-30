@@ -39,7 +39,7 @@ import {
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
 import { FIRST_RUN_SIZE, TAILOR_ANSWER_MAX } from "../AddFromLibrary";
 import { entryFacets, entryFits } from "../Library";
-import { strategyTabOf } from "../Strategies";
+import { strategyTabOf, summaryOf } from "../Strategies";
 import { StrategyView } from "../StrategyPage";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
@@ -130,6 +130,12 @@ describe("Strategies", () => {
     expect(within(list).getByText("Target: 500 weekly active teams")).toBeInTheDocument();
     fireEvent.click(within(list).getByRole("tab", { name: /Done/ }));
     expect(await within(list).findByTestId("gtm-strategies-tab-empty")).toBeInTheDocument();
+  });
+
+  it("sums a card up by its goal, else its body's first paragraph", () => {
+    expect(summaryOf({ goalMd: " Win developers. ", bodyMd: "ignored" })).toBe("Win developers.");
+    expect(summaryOf({ goalMd: "", bodyMd: "# How to read a roast date\n\nThe rest." })).toBe("How to read a roast date");
+    expect(summaryOf({ goalMd: "", bodyMd: "One line\nwrapped.\n\nSecond." })).toBe("One line wrapped.");
   });
 
   it("keeps rejected and archived strategies behind a toggle", async () => {

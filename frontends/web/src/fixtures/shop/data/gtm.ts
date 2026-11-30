@@ -664,5 +664,8 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     }, at(-90)),
   ];
 
-  return { strategies: [...strategies, ...proposals], channels, campaigns, items, assets, library, positioning, claims };
+  // A proposal from a library entry is in that entry's category, as UseLibraryStrategy and save_gtm_strategy's from_library_key make it.
+  const categoryOf = new Map(library.map((e) => [e.key, e.category]));
+  const categorized = proposals.map((p) => (p.category || !categoryOf.has(p.libraryKey) ? p : create(GtmStrategySchema, { ...p, category: categoryOf.get(p.libraryKey) })));
+  return { strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, claims };
 }

@@ -177,7 +177,7 @@ export function OverviewView() {
                 <ol className="divide-y divide-border">
                   {upcoming.map((i) => (
                     <li key={i.id} className="flex items-center gap-3 px-4 py-3">
-                      <time className="w-28 shrink-0 text-xs tabular-nums text-ink-muted">{formatWhen(i.scheduledAt)}</time>
+                      <time className="w-24 shrink-0 text-xs tabular-nums text-ink-muted sm:w-40">{formatWhen(i.scheduledAt)}</time>
                       <div className="min-w-0 flex-1">
                         <button type="button" onClick={() => setOpenItem(i)} className="block max-w-full truncate rounded-sm text-left text-sm font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           {i.title}
@@ -217,7 +217,7 @@ function Stat({ icon, label, value, href, detail }: { icon: ReactNode; label: st
 
 function Panel({ title, testId, action, children }: { title: string; testId: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className="rounded-lg border border-border bg-surface" data-testid={testId}>
+    <section aria-label={title} className="min-w-0 rounded-lg border border-border bg-surface" data-testid={testId}>
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {action}
