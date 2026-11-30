@@ -35,7 +35,9 @@ func (c *fakeCatalog) Get(_ context.Context, userID, id string) (WorkflowInfo, e
 	if w.OwnerID != userID && !strings.Contains(strings.Join(c.readers[id], ","), userID) {
 		return WorkflowInfo{}, ErrNotFound
 	}
-	return *w, nil
+	info := *w
+	info.CallerOwns = w.OwnerID == userID
+	return info, nil
 }
 
 func (c *fakeCatalog) AssignOrg(_ context.Context, ownerID, id, orgID string) (string, error) {
@@ -66,12 +68,20 @@ func (c *fakeCatalog) Describe(_ context.Context, orgID string, ids []string) (m
 	return out, nil
 }
 
-type fakeTriggerStatus map[string]WorkflowActivity
+// fakeTriggerStatus is each workflow's activity, as its owner (owners)
+// reads it: anyone else gets no run, as the app's authz decision says.
+type fakeTriggerStatus struct {
+	acts   map[string]WorkflowActivity
+	owners map[string]string
+}
 
-func (f fakeTriggerStatus) ForWorkflows(_ context.Context, _ string, ids []string) (map[string]WorkflowActivity, error) {
+func (f fakeTriggerStatus) ForWorkflows(_ context.Context, _, viewerID string, ids []string) (map[string]WorkflowActivity, error) {
 	out := map[string]WorkflowActivity{}
 	for _, id := range ids {
-		if a, ok := f[id]; ok {
+		if a, ok := f.acts[id]; ok {
+			if f.owners[id] != viewerID {
+				a.LastRunChatID = ""
+			}
 			out[id] = a
 		}
 	}
@@ -113,8 +123,11 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 		readers: map[string][]string{"wf-mate": {person.UserID}, "wf-mate-orgless": {person.UserID}},
 	}
 	triggers := fakeTriggerStatus{
-		"wf-mine": {Activations: 1, Enabled: true, LastFiredAt: &fired, LastRunState: WorkflowRunSucceeded, LastRunChatID: "chat-run-1"},
-		"wf-mate": {Activations: 2, Enabled: false, LastFiredAt: &fired, LastRunState: WorkflowRunFailed, LastRunChatID: "chat-run-2"},
+		acts: map[string]WorkflowActivity{
+			"wf-mine": {Activations: 1, Enabled: true, LastFiredAt: &fired, LastRunState: WorkflowRunSucceeded, LastRunChatID: "chat-run-1"},
+			"wf-mate": {Activations: 2, Enabled: false, LastFiredAt: &fired, LastRunState: WorkflowRunFailed, LastRunChatID: "chat-run-2"},
+		},
+		owners: map[string]string{"wf-mine": person.UserID, "wf-mate": "u-mate"},
 	}
 	f.svc = New(Deps{
 		Store:     f.store,
