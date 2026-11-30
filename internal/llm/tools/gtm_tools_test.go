@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -42,6 +43,36 @@ func TestGTMErrorTextHidesInternalDetails(t *testing.T) {
 		assert.Equal(t, svcerr.ToConnect(safe).Message(), gtmErrorText(fmt.Errorf("%s: %w", detail, safe), "Not found."))
 	}
 	assert.Equal(t, "Not found.", gtmErrorText(fmt.Errorf("%s: %w", detail, gtm.ErrNotFound), "Not found."))
+}
+
+func TestGTMErrorTextKeepsCallerDetails(t *testing.T) {
+	failed := svcerr.ToConnect(gtm.ErrAnalyticsFailed).Message()
+	unavailable := svcerr.ToConnect(gtm.ErrAnalyticsUnavailable).Message()
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"needs deploy:read", analytics.ErrTokenNeedsDeployRead(),
+			failed + ": the analytics token needs the deploy:read scope to filter by environment"},
+		{"env not queryable", analytics.ErrEnvNotQueryable("prod"),
+			failed + ": environment prod could not be queried; it may have been recreated, retry"},
+		{"env filter unavailable", analytics.ErrEnvFilterUnavailable(),
+			unavailable + ": filtering by environment is not configured"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, gtmErrorText(tc.err, "Not found."))
+			// Wrapped on the way up, the detail survives and the wrapper's text does not.
+			assert.Equal(t, tc.want, gtmErrorText(fmt.Errorf("read analytics: %w", tc.err), "Not found."))
+		})
+	}
+
+	const internal = "dial tcp db-primary.internal:5432: password=secret"
+	// An arbitrary wrapped error is still the generic message.
+	assert.Equal(t, svcerr.InternalMessage, gtmErrorText(fmt.Errorf("query: %w", errors.New(internal)), "Not found."))
+	// A sentinel wrapped with internal text is still only the sentinel's message.
+	assert.Equal(t, failed, gtmErrorText(fmt.Errorf("%s: %w", internal, gtm.ErrAnalyticsFailed), "Not found."))
+	assert.Equal(t, unavailable, gtmErrorText(fmt.Errorf("%s: %w", internal, gtm.ErrAnalyticsUnavailable), "Not found."))
 }
 
 // Tenant zero is the allowlisted org of every GTM test and fixture.

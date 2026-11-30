@@ -88,11 +88,11 @@ func ErrBadResponse() error { return errBadResponse }
 // analytics token (PermissionDenied): it lacks deploy:read.
 func ErrTokenNeedsDeployRead() error { return errTokenNeedsDeployRead }
 
-// envNotQueryable is QueryPanel refusing a read over the ids an
+// ErrEnvNotQueryable is QueryPanel refusing a read over the ids an
 // Environment resolved to (PermissionDenied or InvalidArgument), whose
-// cached resolution was dropped. name is a validated environment name, so
-// the text stays fixed but for it.
-func envNotQueryable(name string) error {
+// cached resolution was dropped. name must be a validated environment name,
+// so the text stays fixed but for it.
+func ErrEnvNotQueryable(name string) error {
 	return failedError{detail: "environment " + name + " could not be queried; it may have been recreated, retry"}
 }
 
@@ -135,6 +135,11 @@ func (e invalidError) As(target any) bool {
 	return false
 }
 
+var (
+	_ gtm.CallerDetailError = failedError{}
+	_ gtm.CallerDetailError = unavailableError{}
+)
+
 // failedError is a control-plane failure: gtm.ErrAnalyticsFailed with a
 // fixed detail.
 type failedError struct{ detail string }
@@ -142,6 +147,10 @@ type failedError struct{ detail string }
 func (e failedError) Error() string { return gtm.ErrAnalyticsFailed.Error() + ": " + e.detail }
 
 func (e failedError) Unwrap() error { return gtm.ErrAnalyticsFailed }
+
+// CallerDetail implements gtm.CallerDetailError: the detail is fixed text
+// (or a validated environment name).
+func (e failedError) CallerDetail() string { return e.detail }
 
 // unavailableError is a part of the read that is not configured:
 // gtm.ErrAnalyticsUnavailable with a fixed detail.
@@ -152,6 +161,9 @@ func (e unavailableError) Error() string {
 }
 
 func (e unavailableError) Unwrap() error { return gtm.ErrAnalyticsUnavailable }
+
+// CallerDetail implements gtm.CallerDetailError: the detail is fixed text.
+func (e unavailableError) CallerDetail() string { return e.detail }
 
 // clientError is a refusal to build or follow a client connection.
 type clientError string
