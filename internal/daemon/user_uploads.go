@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,4 +157,97 @@ func ValidateUserUploadDest(uploadsRoot, dest string) (string, error) {
 		return "", err
 	}
 	return ValidateUploadDest(uploadsRoot, dest)
+}
+
+// OpenUserUploadsRoot creates and opens the uploads directory without following
+// symlink ancestors. Each child is opened relative to its pinned parent, and
+// its identity is checked before that parent is released.
+func OpenUserUploadsRoot(path string) (*os.Root, error) {
+	path = filepath.Clean(path)
+	if !filepath.IsAbs(path) {
+		return nil, refusedPath("the uploads folder must be absolute")
+	}
+	volume := filepath.VolumeName(path) + string(filepath.Separator)
+	root, err := os.OpenRoot(volume)
+	if err != nil {
+		return nil, err
+	}
+	for _, component := range strings.Split(strings.TrimPrefix(path, volume), string(filepath.Separator)) {
+		if component == "" {
+			continue
+		}
+		child, err := openUploadDirectory(root, component)
+		_ = root.Close()
+		if err != nil {
+			return nil, err
+		}
+		root = child
+	}
+	return root, nil
+}
+
+func openUploadDirectory(parent *os.Root, name string) (*os.Root, error) {
+	if err := parent.Mkdir(name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, refusedPath("creating uploads directory: %v", err)
+	}
+	info, err := parent.Lstat(name)
+	if err != nil || !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
+		return nil, refusedPath("uploads directory %s is not a plain directory", name)
+	}
+	child, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, refusedPath("opening uploads directory: %v", err)
+	}
+	opened, err := child.Stat(".")
+	if err != nil || !os.SameFile(info, opened) {
+		_ = child.Close()
+		return nil, refusedPath("uploads directory changed while opening it")
+	}
+	return child, nil
+}
+
+// PlaceUserUpload uses descriptor-relative exclusive creation, never the
+// previously validated pathname. A symlink swap cannot redirect the write.
+func PlaceUserUpload(part, uploadsRoot, dest string) (string, bool, error) {
+	dest, err := ValidateUserUploadDest(uploadsRoot, dest)
+	if err != nil {
+		return "", false, err
+	}
+	root, err := OpenUserUploadsRoot(uploadsRoot)
+	if err != nil {
+		return "", false, err
+	}
+	defer func() { _ = root.Close() }()
+	dir, err := openUploadDirectory(root, filepath.Base(filepath.Dir(dest)))
+	if err != nil {
+		return "", false, err
+	}
+	defer func() { _ = dir.Close() }()
+	return placeUserUploadIn(dir, part, dest)
+}
+
+func placeUserUploadIn(dir *os.Root, part, dest string) (string, bool, error) {
+	in, err := os.Open(part)
+	if err != nil {
+		return "", false, err
+	}
+	defer in.Close()
+	for i := 0; i <= maxRenameCandidates; i++ {
+		candidate := renameCandidate(dest, i)
+		name := filepath.Base(candidate)
+		out, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", false, err
+		}
+		_, copyErr := io.Copy(out, in)
+		if err := errors.Join(copyErr, out.Close()); err != nil {
+			_ = dir.Remove(name)
+			return "", false, err
+		}
+		return candidate, true, nil
+	}
+	return "", false, fmt.Errorf("no free name for %s", dest)
 }

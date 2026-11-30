@@ -364,9 +364,11 @@ func (s *uploadStore) handleUserBegin(ctx context.Context, payload []byte) ([]by
 	}
 	uploadsRoot = filepath.Clean(uploadsRoot)
 	// 0700, as the staging folder beside it: what a person uploads is theirs.
-	if err := os.MkdirAll(uploadsRoot, 0o700); err != nil {
+	uploadsDir, err := daemon.OpenUserUploadsRoot(uploadsRoot)
+	if err != nil {
 		return nil, fmt.Errorf("creating the uploads folder: %w", err)
 	}
+	_ = uploadsDir.Close()
 	dest, err := daemon.ResolveUserUploadDest(uploadsRoot, req.Folder, req.Filename)
 	if err != nil {
 		return nil, err
@@ -584,16 +586,25 @@ func (s *uploadStore) handleCommit(ctx context.Context, payload []byte) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), dirMode); err != nil {
-		return nil, fmt.Errorf("mkdir %s: %w", filepath.Dir(dest), err)
-	}
-	// And once more over the directories just created.
-	if dest, err = validate(dest); err != nil {
-		return nil, err
+	// User uploads must use pinned directory handles for creation and writing;
+	// validating a pathname before MkdirAll/PlaceUpload leaves a symlink race.
+	place := daemon.PlaceUpload
+	if sess.userUploads() {
+		place = func(part, dest, _ string) (string, bool, error) {
+			return daemon.PlaceUserUpload(part, sess.UploadsRoot, dest)
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(dest), dirMode); err != nil {
+			return nil, fmt.Errorf("mkdir %s: %w", filepath.Dir(dest), err)
+		}
+		// And once more over the directories just created.
+		if dest, err = validate(dest); err != nil {
+			return nil, err
+		}
 	}
 	// A refusal (the file exists under policy fail) keeps the session, so
 	// the caller can commit again with another policy without re-sending.
-	final, created, err := daemon.PlaceUpload(part, dest, policy)
+	final, created, err := place(part, dest, policy)
 	if err != nil {
 		return nil, err
 	}

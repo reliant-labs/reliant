@@ -204,6 +204,31 @@ describe("a file chat can't attach goes to the chat's machine", () => {
     await waitFor(() => expect(screen.queryByTestId("machine-upload-chip")).toBeNull());
   });
 
+  it("retains completed machine uploads after a failed desktop send until retry succeeds", async () => {
+    let rejectSend!: (error: Error) => void;
+    const onSend = vi.fn().mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectSend = reject;
+    })).mockResolvedValue(undefined);
+    renderWithQuery(<ChatInput onSend={onSend} chatId={CHAT_ID} isStreaming={false} />);
+    pickFile(new File(["hello"], "report.xlsx", { type: "application/vnd.ms-excel" }));
+    await waitFor(() => expect(screen.getByTestId("machine-upload-chip").textContent).toContain("On the machine"));
+    const editor = typeInComposer("read this");
+    pressEnter(editor);
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("machine-upload-chip")).toBeTruthy();
+    rejectSend(new Error("send failed"));
+    await waitFor(() => expect(screen.getByTestId("machine-upload-chip").textContent).toContain("On the machine"));
+    // The failed desktop send clears its text, but its uploaded file stays
+    // available for the next attempt without another upload.
+    typeInComposer("try again");
+    await waitFor(() => expect(screen.getByTestId("chat-input").getAttribute("contenteditable")).not.toBe("false"));
+    pressEnter(editor);
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    expect(onSend.mock.calls[1][0]).toContain(`User uploaded file: ${PLACED}`);
+    expect(beginMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByTestId("machine-upload-chip")).toBeNull());
+  });
+
   it("a new chat, with no machine yet, says to start the chat first", async () => {
     renderWithQuery(<ChatInput onSend={vi.fn()} isStreaming={false} />);
     const input = screen.getByTestId("attach-files-input");

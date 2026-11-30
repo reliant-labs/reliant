@@ -1459,10 +1459,12 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         // bound now to the draft being submitted: by the time the send settles
         // the user may be looking at another chat or project's draft.
         const clearSubmittedDraft = mobile ? captureSubmittedDraft(input) : undefined;
+        const submittedUploads = machineUploads.filter((upload) => upload.status === "done");
         if (!mobile) {
           handleClearInput(); // Desktop failures are retained in the transcript.
           clearAttachments(attachmentSessionId);
-          useMachineUploadStore.getState().clearDone(attachmentSessionId);
+          // Keep machine file references until this send succeeds so a failed
+          // desktop send can be retried without uploading the files again.
           clearContexts();
         }
 
@@ -1475,12 +1477,12 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
             undefined, // targetThread
             Object.keys(presetsToSend).length > 0 ? presetsToSend : undefined
           );
+          for (const upload of submittedUploads) useMachineUploadStore.getState().remove(upload.id);
           if (clearSubmittedDraft) {
             // attachmentSessionId is the submitted draft's bucket, captured
             // with this send. The code-context chips are this composer's own
             // state, so they go only while it still shows the submitted draft.
             clearAttachments(attachmentSessionId);
-            useMachineUploadStore.getState().clearDone(attachmentSessionId);
             if (clearSubmittedDraft()) clearContexts();
           }
         } catch (error) {
