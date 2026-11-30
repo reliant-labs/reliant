@@ -504,6 +504,37 @@ func TestBlocking(t *testing.T) {
 	}
 }
 
+// A mention whose negation scope cannot be decided is UnmatchedRisky with its
+// own reason; one that is merely unmatched has none.
+func TestCheckAmbiguousNegationReason(t *testing.T) {
+	reg := []claimcheck.Claim{claim("p", "Acme Cloud is not free and open source", claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is not free and open source", reg, now)
+	if len(fs) != 2 || fs[1].Kind != claimcheck.UnmatchedRisky || fs[1].Reason != claimcheck.ReasonAmbiguousNegation {
+		t.Fatalf("got %+v, want the second finding unmatched_risky with reason %q", fs, claimcheck.ReasonAmbiguousNegation)
+	}
+	if fs[0].Kind != claimcheck.MatchedVerified || fs[0].Reason != "" {
+		t.Fatalf("got %+v, want the first finding matched_verified with no reason", fs[0])
+	}
+	fs = claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is open source.", nil, now)
+	if len(fs) != 1 || fs[0].Kind != claimcheck.UnmatchedRisky || fs[0].Reason != "" {
+		t.Fatalf("an unambiguous unmatched mention: got %+v, want no reason", fs)
+	}
+}
+
+// Affirmative "not only" is not a negator even past a comma, where the clause
+// guard (which reads only the mention's own segment) cannot see it. Without
+// negates' "not only" exclusion the backward scan would reach "not", the
+// mention would be ambiguous, and the claim quoting the sentence would
+// register no polarity: blocked.
+func TestCheckNotOnlyAcrossACommaIsAffirmative(t *testing.T) {
+	const text = "Acme Cloud is not only fast, free for everyone."
+	reg := []claimcheck.Claim{claim("free", text, claimcheck.StatusVerified)}
+	fs := claimcheck.Check(claimcheck.Rules{}, text, reg, now)
+	if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedVerified || fs[0].Claim == nil || fs[0].Claim.ID != "free" {
+		t.Fatalf("got %+v, want one matched_verified finding on claim free", fs)
+	}
+}
+
 // Negation is scoped to the mention's own proposition. A negator in a
 // neighbouring proposition never flips the mention, and a scope that cannot be
 // decided is not vouched for.

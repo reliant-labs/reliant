@@ -92,11 +92,16 @@ const (
 	UnmatchedRisky    FindingKind = "unmatched_risky"
 )
 
-// Reasons a matched claim is not vouched for.
+// Reasons a matched claim is not vouched for, and why an unmatched mention
+// could not be.
 const (
 	ReasonUnverified     = "unverified"
 	ReasonRetired        = "retired"
 	ReasonRecheckOverdue = "recheck overdue"
+	// ReasonAmbiguousNegation is an UnmatchedRisky mention whose negation
+	// scope cannot be decided: it is never matched, whatever the registry
+	// holds.
+	ReasonAmbiguousNegation = "ambiguous_negation"
 )
 
 // Finding is one mention and its outcome.
@@ -105,7 +110,8 @@ type Finding struct {
 	Mention Mention
 	// Claim is the registry claim it matched; nil for UnmatchedRisky.
 	Claim *Claim
-	// Reason is set on MatchedUnverified.
+	// Reason is set on MatchedUnverified, and on UnmatchedRisky when the
+	// mention's negation scope is ambiguous (ReasonAmbiguousNegation).
 	Reason string
 }
 
@@ -541,7 +547,7 @@ func match(m Mention, views []claimView, cache map[string][]tok, now time.Time) 
 	}
 	mi := inspect(m, ctx)
 	if mi.ambiguous {
-		return Finding{Kind: UnmatchedRisky, Mention: m}
+		return Finding{Kind: UnmatchedRisky, Mention: m, Reason: ReasonAmbiguousNegation}
 	}
 	key := mi.value + "|" + polarity(mi.negated)
 	var best *Claim

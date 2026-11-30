@@ -1240,6 +1240,8 @@ export type GtmClaimFinding = Message<"reliant.v1.GtmClaimFinding"> & {
 
   /**
    * For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
+   * For UNMATCHED_RISKY: "ambiguous_negation" when whether the text negates
+   * the mention cannot be decided, otherwise empty.
    *
    * @generated from field: string reason = 7;
    */
