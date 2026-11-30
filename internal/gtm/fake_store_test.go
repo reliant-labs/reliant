@@ -25,6 +25,8 @@ type fakeStore struct {
 	r2s *fakeR2
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
 	stepsS *fakeSteps
+	// wfs holds the linked-workflow tables (fake_store_workflows_test.go).
+	wfs *fakeWorkflows
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 }

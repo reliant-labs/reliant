@@ -1,0 +1,233 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GtmService's linked workflows (gtm.proto imports this file; the rpcs are
+// GtmService's): the user workflows that work for a campaign, and the org's
+// workflow templates an agent tailors them from.
+//
+// A workflow is one of a user's saved workflows (WorkflowService). Linking
+// one to a campaign records which campaign it works for and as what
+// (purpose); it never enables it. Enabling is a person's act, through
+// TriggerService.EnableWorkflow, and runs as that person.
+
+// GtmWorkflowPurpose is what a linked workflow does for its campaign.
+enum GtmWorkflowPurpose {
+  GTM_WORKFLOW_PURPOSE_UNSPECIFIED = 0;
+  // Finds target companies and contacts and records them.
+  GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER = 1;
+  // Drafts items (emails, posts) for review.
+  GTM_WORKFLOW_PURPOSE_DRAFTER = 2;
+  // Records replies to the campaign's sent email.
+  GTM_WORKFLOW_PURPOSE_REPLY_WATCHER = 3;
+  // Drafts and sends the follow-ups that fall due.
+  GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER = 4;
+  // Pushes the campaign's contacts and activity to the org's CRM.
+  GTM_WORKFLOW_PURPOSE_CRM_SYNC = 5;
+  // Publishes approved long posts to the org's site.
+  GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER = 6;
+  GTM_WORKFLOW_PURPOSE_OTHER = 7;
+}
+
+// GtmWorkflowTemplateSource is who wrote a workflow template.
+enum GtmWorkflowTemplateSource {
+  GTM_WORKFLOW_TEMPLATE_SOURCE_UNSPECIFIED = 0;
+  // A default every org starts with, never edited since.
+  GTM_WORKFLOW_TEMPLATE_SOURCE_SEED = 1;
+  // Added or edited by a person.
+  GTM_WORKFLOW_TEMPLATE_SOURCE_PERSON = 2;
+}
+
+// GtmWorkflowRunState is how a linked workflow's latest firing went.
+enum GtmWorkflowRunState {
+  // It has never fired.
+  GTM_WORKFLOW_RUN_STATE_UNSPECIFIED = 0;
+  // An event was recorded and waits to launch.
+  GTM_WORKFLOW_RUN_STATE_PENDING = 1;
+  // The firing launched no run (a filter, an overlap rule, a duplicate).
+  GTM_WORKFLOW_RUN_STATE_SKIPPED = 2;
+  // The run could not be launched.
+  GTM_WORKFLOW_RUN_STATE_LAUNCH_FAILED = 3;
+  // The run is going.
+  GTM_WORKFLOW_RUN_STATE_RUNNING = 4;
+  GTM_WORKFLOW_RUN_STATE_SUCCEEDED = 5;
+  // The run failed, or completed only through its failure path.
+  GTM_WORKFLOW_RUN_STATE_FAILED = 6;
+  GTM_WORKFLOW_RUN_STATE_CANCELLED = 7;
+}
+
+// GtmCampaignWorkflow is one workflow linked to a campaign, with what its
+// activations say about it. The status fields are read server-side from the
+// org's trigger records, so every GTM member of the org sees them; they
+// carry no run content.
+message GtmCampaignWorkflow {
+  string id = 1;
+  string org_id = 2;
+  string campaign_id = 3;
+  // The saved workflow (WorkflowService's id).
+  string workflow_id = 4;
+  // Its name and slug now; empty when the workflow no longer exists or has
+  // left the org (workflow_missing).
+  string workflow_name = 5;
+  string workflow_slug = 6;
+  // The workflow's owner: whose activations and runs it has.
+  string workflow_owner_id = 7;
+  GtmWorkflowPurpose purpose = 8;
+  string label = 9;
+  // Who linked it.
+  string created_by = 10;
+  google.protobuf.Timestamp created_at = 11;
+  // The workflow was deleted, or is no longer the org's.
+  bool workflow_missing = 12;
+  // The workflow is complete (runnable), not a draft.
+  bool complete = 13;
+  // Any of its activations is enabled.
+  bool enabled = 14;
+  // How many activations (enabled or paused) it has in the org.
+  int32 activation_count = 15;
+  // When it last fired, across its activations; unset if never.
+  google.protobuf.Timestamp last_fired_at = 16;
+  GtmWorkflowRunState last_run_state = 17;
+  // The run the latest firing launched (a chat id). Set only for the
+  // workflow's owner: a teammate sees the state, never the run.
+  string last_run_chat_id = 18;
+}
+
+// GtmWorkflowTemplate is a workflow an agent tailors for a campaign: YAML
+// that declares inputs.campaign_id and never enables itself.
+message GtmWorkflowTemplate {
+  string id = 1;
+  string org_id = 2;
+  // Unique in the org, ^[a-z0-9][a-z0-9-]{0,63}$; fixed at creation.
+  string key = 3;
+  string name = 4;
+  GtmWorkflowPurpose purpose = 5;
+  string description_md = 6;
+  // The workflow YAML (create_workflow's content).
+  string definition = 7;
+  GtmWorkflowTemplateSource source = 8;
+  int32 revision = 9;
+  // Who last wrote it; empty for a seeded one.
+  string updated_by = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  // The workflow calls MCP tools, which only a run on a machine reaches: a
+  // person enables it on a machine or pool, never no_machine.
+  bool needs_mcp = 13;
+  // The machine pool a person chose to enable it on (a machine pool id);
+  // empty for none chosen.
+  string default_machine_pool_id = 14;
+  // default_machine_pool_id's name, read for the caller: set only when the
+  // pool is one the caller may use (their own).
+  string default_machine_pool_name = 15;
+  // Every agent tool its definition names is registered here. False: it
+  // cannot run yet (missing_tools, sorted). Read, not stored.
+  bool available = 16;
+  repeated string missing_tools = 17;
+  // A run needs a machine: for MCP (needs_mcp implies it) or for what is on
+  // the machine, such as a checkout of the site repository.
+  bool needs_machine = 18;
+}
+
+message ListCampaignWorkflowsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+}
+
+message ListCampaignWorkflowsResponse {
+  // Oldest link first.
+  repeated GtmCampaignWorkflow workflows = 1;
+}
+
+message LinkCampaignWorkflowRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  string workflow_id = 3 [(buf.validate.field).required = true];
+  GtmWorkflowPurpose purpose = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string label = 5 [(buf.validate.field).string.max_len = 100];
+}
+
+message LinkCampaignWorkflowResponse {
+  GtmCampaignWorkflow workflow = 1;
+  // False when the workflow was already linked to the campaign: the
+  // existing link is returned unchanged.
+  bool created = 2;
+}
+
+message UnlinkCampaignWorkflowRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  string workflow_id = 3 [(buf.validate.field).required = true];
+}
+
+message UnlinkCampaignWorkflowResponse {}
+
+message ListWorkflowTemplatesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Only the templates of this purpose; unset is every one.
+  optional GtmWorkflowPurpose purpose = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message ListWorkflowTemplatesResponse {
+  // By key.
+  repeated GtmWorkflowTemplate templates = 1;
+}
+
+message GetWorkflowTemplateRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The template's key (e.g. "prospect-finder").
+  string key = 2 [(buf.validate.field).required = true];
+}
+
+message GetWorkflowTemplateResponse {
+  GtmWorkflowTemplate template = 1;
+}
+
+message UpsertWorkflowTemplateRequest {
+  option (buf.validate.message).cel = {
+    id: "upsert_workflow_template_shape"
+    message: "a create (id empty) needs key, name, purpose and definition; a change (id set) needs expected_revision > 0"
+    expression: "this.id == '' ? (this.key != '' && has(this.name) && has(this.purpose) && has(this.definition)) : this.expected_revision > 0"
+  };
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty: create a template. Set: change that template.
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  // A create's key; a change must leave it empty or equal to the stored one.
+  string key = 4 [(buf.validate.field).string.max_len = 64];
+  optional string name = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  optional GtmWorkflowPurpose purpose = 6 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional string description_md = 7 [(buf.validate.field).string.max_len = 20000];
+  optional string definition = 8 [(buf.validate.field).string = {
+    min_len: 1
+    max_bytes: 65536
+  }];
+  optional bool needs_mcp = 9;
+  // A machine pool id; "" clears it.
+  optional string default_machine_pool_id = 10 [(buf.validate.field).string.max_len = 200];
+  // needs_mcp true sets it too.
+  optional bool needs_machine = 11;
+}
+
+message UpsertWorkflowTemplateResponse {
+  GtmWorkflowTemplate template = 1;
+  bool created = 2;
+}

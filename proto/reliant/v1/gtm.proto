@@ -8,6 +8,7 @@ import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_steps.proto";
+import "reliant/v1/gtm_workflows.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
@@ -773,6 +774,92 @@ service GtmService {
           kind: "gtm_campaign_step"
           id: "response.step.id"
           label: "response.step.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // --- Linked workflows (messages in gtm_workflows.proto). ---
+
+  // ListCampaignWorkflows lists the workflows linked to a campaign
+  // (gtm_workflows.proto), each with whether an activation is enabled and
+  // how its latest firing went. The run itself is linked for the
+  // workflow's owner only.
+  rpc ListCampaignWorkflows(ListCampaignWorkflowsRequest) returns (ListCampaignWorkflowsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // LinkCampaignWorkflow links one of the caller's readable saved workflows
+  // to a campaign. A workflow with no org is given the campaign's; one of
+  // another org is FailedPrecondition. Linking never enables it. A workflow
+  // already linked to the campaign returns that link (created false).
+  rpc LinkCampaignWorkflow(LinkCampaignWorkflowRequest) returns (LinkCampaignWorkflowResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "link"
+        target: {
+          kind: "gtm_campaign_workflow"
+          id: "response.workflow.id"
+        }
+        scope: "org_id"
+        detail: ["campaign_id", "workflow_id", "purpose"]
+      }
+    };
+  }
+
+  // UnlinkCampaignWorkflow removes a workflow's link to a campaign. The
+  // workflow and its activations are untouched.
+  rpc UnlinkCampaignWorkflow(UnlinkCampaignWorkflowRequest) returns (UnlinkCampaignWorkflowResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "unlink"
+        target: {
+          kind: "gtm_campaign_workflow"
+          id: "workflow_id"
+        }
+        scope: "org_id"
+        detail: ["campaign_id"]
+      }
+    };
+  }
+
+  // ListWorkflowTemplates lists the org's workflow templates by key,
+  // seeding the defaults first.
+  rpc ListWorkflowTemplates(ListWorkflowTemplatesRequest) returns (ListWorkflowTemplatesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read; a first read seeds the org's default templates"}
+    };
+  }
+
+  // GetWorkflowTemplate returns one template by key, seeding as
+  // ListWorkflowTemplates does.
+  rpc GetWorkflowTemplate(GetWorkflowTemplateRequest) returns (GetWorkflowTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read; a first read seeds the org's default templates"}
+    };
+  }
+
+  // UpsertWorkflowTemplate creates a template (id empty) or changes one.
+  // A person's act: an agent is PermissionDenied. The definition must be
+  // workflow YAML that declares inputs.campaign_id.
+  rpc UpsertWorkflowTemplate(UpsertWorkflowTemplateRequest) returns (UpsertWorkflowTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_workflow_template"
+          id: "response.template.id"
+          label: "response.template.key"
         }
         scope: "org_id"
       }

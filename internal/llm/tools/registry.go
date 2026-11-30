@@ -716,6 +716,9 @@ func GetToolRegistry() []ToolDefinition {
 		// A campaign's steps (gtm_outreach_tools.go): read, and DOING / DONE.
 		{ToolListGtmCampaignSteps, (*ToolsFactory).ListGtmCampaignSteps, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolUpdateGtmCampaignStep, (*ToolsFactory).UpdateGtmCampaignStep, []ToolTag{TagGTM}, PlacementServer, false},
+		// Linked workflows (gtm_workflow_tools.go): a link enables nothing.
+		{ToolLinkGtmWorkflow, (*ToolsFactory).LinkGtmWorkflow, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmWorkflowTemplate, (*ToolsFactory).GetGtmWorkflowTemplate, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

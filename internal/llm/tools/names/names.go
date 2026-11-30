@@ -174,6 +174,9 @@ const (
 	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
 	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
 	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
+	// GTM linked workflows (gtm_workflow_tools.go).
+	ToolLinkGtmWorkflow        = "link_gtm_workflow"
+	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -189,6 +192,7 @@ var AllToolNames = []string{
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
+	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

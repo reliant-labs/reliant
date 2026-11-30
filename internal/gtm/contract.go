@@ -224,6 +224,24 @@ type Service interface {
 	// AddCampaignStep adds a TODO step at the end of a campaign's order
 	// (MaxCampaignSteps). A person's call.
 	AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error)
+	// ListCampaignWorkflows lists the workflows linked to a campaign, oldest
+	// first, each with its name, owner, purpose, whether an activation is
+	// enabled and how its latest firing went (WorkflowCatalog,
+	// TriggerStatus). The run is named for the workflow's owner only.
+	ListCampaignWorkflows(ctx context.Context, actor Actor, in ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error)
+	// LinkCampaignWorkflow links a workflow the actor may read to a campaign
+	// (agent or person). A workflow with no org is given the campaign's;
+	// one of another org is ErrWorkflowOtherOrg. It never enables anything.
+	LinkCampaignWorkflow(ctx context.Context, actor Actor, in LinkCampaignWorkflowInput) (LinkCampaignWorkflowResult, error)
+	// UnlinkCampaignWorkflow removes a link; the workflow is untouched.
+	UnlinkCampaignWorkflow(ctx context.Context, actor Actor, in UnlinkCampaignWorkflowInput) error
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults (DefaultWorkflowTemplates()) it lacks.
+	ListWorkflowTemplates(ctx context.Context, actor Actor, in ListWorkflowTemplatesInput) (ListWorkflowTemplatesResult, error)
+	// GetWorkflowTemplate returns one template by key, seeding first.
+	GetWorkflowTemplate(ctx context.Context, actor Actor, in GetWorkflowTemplateInput) (WorkflowTemplate, error)
+	// UpsertWorkflowTemplate creates or changes a template: a person's act.
+	UpsertWorkflowTemplate(ctx context.Context, actor Actor, in UpsertWorkflowTemplateInput) (UpsertWorkflowTemplateResult, error)
 }
 
 // Connections reports whether the actor can reach an integration now, for
@@ -485,6 +503,36 @@ type Store interface {
 	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
 	// written).
 	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
+	// ListCampaignWorkflows returns orgID's campaign's links, oldest first
+	// (at most MaxCampaignWorkflows).
+	ListCampaignWorkflows(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignWorkflow, error)
+	// CountCampaignWorkflows counts orgID's campaign's links.
+	CountCampaignWorkflows(ctx context.Context, orgID, campaignID string) (int64, error)
+	// GetCampaignWorkflow returns the link of workflowID to orgID's campaign.
+	GetCampaignWorkflow(ctx context.Context, orgID, campaignID, workflowID string) (*store.GtmCampaignWorkflow, error)
+	// CreateCampaignWorkflow inserts row; a campaign the org does not have
+	// is a *LinkError.
+	CreateCampaignWorkflow(ctx context.Context, row *store.GtmCampaignWorkflow) error
+	// DeleteCampaignWorkflow removes a link and reports whether it did.
+	DeleteCampaignWorkflow(ctx context.Context, orgID, campaignID, workflowID string) (bool, error)
+	// ListWorkflowTemplates returns orgID's workflow templates by key.
+	ListWorkflowTemplates(ctx context.Context, orgID string) ([]*store.GtmWorkflowTemplate, error)
+	// GetWorkflowTemplate returns orgID's template id.
+	GetWorkflowTemplate(ctx context.Context, orgID, id string) (*store.GtmWorkflowTemplate, error)
+	// GetWorkflowTemplateByKey returns orgID's template with key.
+	GetWorkflowTemplateByKey(ctx context.Context, orgID, key string) (*store.GtmWorkflowTemplate, error)
+	// SeedWorkflowTemplates inserts rows, each skipped when its org already
+	// holds its key.
+	SeedWorkflowTemplates(ctx context.Context, rows []*store.GtmWorkflowTemplate) error
+	// RefreshSeededWorkflowTemplate rewrites the seeded content of row's key
+	// while the stored row is still SEED and of an older seed_version.
+	RefreshSeededWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error
+	// CreateWorkflowTemplate inserts row; a key the org holds is
+	// ErrWorkflowTemplateExists.
+	CreateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error
+	// UpdateWorkflowTemplate is UpdateIdea for a template (its key is never
+	// written).
+	UpdateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate, expected int32) error
 }
 
 // Deps are the service's collaborators.
@@ -515,4 +563,20 @@ type Deps struct {
 	// ErrAttachmentsUnavailable.
 	// forge:optional-dep
 	Attachments Attachments
+	// Workflows reads and assigns saved workflows for linking; nil makes
+	// LinkCampaignWorkflow ErrWorkflowsUnavailable and lists the links
+	// without their workflows' names.
+	// forge:optional-dep
+	Workflows WorkflowCatalog
+	// Triggers reads linked workflows' activations; nil lists the links
+	// with no activity.
+	// forge:optional-dep
+	Triggers TriggerStatus
+	// Pools names a template's default machine pool; nil leaves it unnamed.
+	// forge:optional-dep
+	Pools MachinePools
+	// Tools says which agent tools are registered; nil reports every
+	// workflow template available.
+	// forge:optional-dep
+	Tools ToolCatalog
 }

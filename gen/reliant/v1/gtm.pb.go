@@ -8839,7 +8839,7 @@ var File_reliant_v1_gtm_proto protoreflect.FileDescriptor
 const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"\x14reliant/v1/gtm.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1breliant/v1/gtm_common.proto\x1a\x1areliant/v1/gtm_steps.proto\"\xd0\x06\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1breliant/v1/gtm_common.proto\x1a\x1areliant/v1/gtm_steps.proto\x1a\x1ereliant/v1/gtm_workflows.proto\"\xd0\x06\n" +
 	"\vGtmStrategy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -9770,7 +9770,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\"GTM_CLAIM_FINDING_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED\x10\x01\x12-\n" +
 	")GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED\x10\x02\x12*\n" +
-	"&GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY\x10\x032\x993\n" +
+	"&GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY\x10\x032\xdf;\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
 	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12o\n" +
@@ -9870,7 +9870,19 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\fgtm_campaign\x12\vcampaign_id\"\x06org_id\x12\xb0\x01\n" +
 	"\x0fAddCampaignStep\x12\".reliant.v1.AddCampaignStepRequest\x1a#.reliant.v1.AddCampaignStepResponse\"T\xa2\xbb\x18P\b\x01:L\n" +
 	"\x06create\x12:\n" +
-	"\x11gtm_campaign_step\x12\x10response.step.id\x1a\x13response.step.title\"\x06org_idB:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x11gtm_campaign_step\x12\x10response.step.id\x1a\x13response.step.title\"\x06org_id\x12\x84\x01\n" +
+	"\x15ListCampaignWorkflows\x12(.reliant.v1.ListCampaignWorkflowsRequest\x1a).reliant.v1.ListCampaignWorkflowsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xd3\x01\n" +
+	"\x14LinkCampaignWorkflow\x12'.reliant.v1.LinkCampaignWorkflowRequest\x1a(.reliant.v1.LinkCampaignWorkflowResponse\"h\xa2\xbb\x18d\b\x01:`\n" +
+	"\x04link\x12-\n" +
+	"\x15gtm_campaign_workflow\x12\x14response.workflow.id\"\x06org_id*\vcampaign_id*\vworkflow_id*\apurpose\x12\xbc\x01\n" +
+	"\x16UnlinkCampaignWorkflow\x12).reliant.v1.UnlinkCampaignWorkflowRequest\x1a*.reliant.v1.UnlinkCampaignWorkflowResponse\"K\xa2\xbb\x18G\b\x01:C\n" +
+	"\x06unlink\x12$\n" +
+	"\x15gtm_campaign_workflow\x12\vworkflow_id\"\x06org_id*\vcampaign_id\x12\xac\x01\n" +
+	"\x15ListWorkflowTemplates\x12(.reliant.v1.ListWorkflowTemplatesRequest\x1a).reliant.v1.ListWorkflowTemplatesResponse\">\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x12\xa6\x01\n" +
+	"\x13GetWorkflowTemplate\x12&.reliant.v1.GetWorkflowTemplateRequest\x1a'.reliant.v1.GetWorkflowTemplateResponse\">\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x12\xcf\x01\n" +
+	"\x16UpsertWorkflowTemplate\x12).reliant.v1.UpsertWorkflowTemplateRequest\x1a*.reliant.v1.UpsertWorkflowTemplateResponse\"^\xa2\xbb\x18Z\b\x01:V\n" +
+	"\x06upsert\x12D\n" +
+	"\x15gtm_workflow_template\x12\x14response.template.id\x1a\x15response.template.key\"\x06org_idB:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_gtm_proto_rawDescOnce sync.Once
@@ -10013,13 +10025,25 @@ var file_reliant_v1_gtm_proto_goTypes = []any{
 	(*UpdateCampaignStepRequest)(nil),       // 123: reliant.v1.UpdateCampaignStepRequest
 	(*ReorderCampaignStepsRequest)(nil),     // 124: reliant.v1.ReorderCampaignStepsRequest
 	(*AddCampaignStepRequest)(nil),          // 125: reliant.v1.AddCampaignStepRequest
-	(*ListCampaignTemplatesResponse)(nil),   // 126: reliant.v1.ListCampaignTemplatesResponse
-	(*UpsertCampaignTemplateResponse)(nil),  // 127: reliant.v1.UpsertCampaignTemplateResponse
-	(*ApplyCampaignTemplateResponse)(nil),   // 128: reliant.v1.ApplyCampaignTemplateResponse
-	(*ListCampaignStepsResponse)(nil),       // 129: reliant.v1.ListCampaignStepsResponse
-	(*UpdateCampaignStepResponse)(nil),      // 130: reliant.v1.UpdateCampaignStepResponse
-	(*ReorderCampaignStepsResponse)(nil),    // 131: reliant.v1.ReorderCampaignStepsResponse
-	(*AddCampaignStepResponse)(nil),         // 132: reliant.v1.AddCampaignStepResponse
+	(*ListCampaignWorkflowsRequest)(nil),    // 126: reliant.v1.ListCampaignWorkflowsRequest
+	(*LinkCampaignWorkflowRequest)(nil),     // 127: reliant.v1.LinkCampaignWorkflowRequest
+	(*UnlinkCampaignWorkflowRequest)(nil),   // 128: reliant.v1.UnlinkCampaignWorkflowRequest
+	(*ListWorkflowTemplatesRequest)(nil),    // 129: reliant.v1.ListWorkflowTemplatesRequest
+	(*GetWorkflowTemplateRequest)(nil),      // 130: reliant.v1.GetWorkflowTemplateRequest
+	(*UpsertWorkflowTemplateRequest)(nil),   // 131: reliant.v1.UpsertWorkflowTemplateRequest
+	(*ListCampaignTemplatesResponse)(nil),   // 132: reliant.v1.ListCampaignTemplatesResponse
+	(*UpsertCampaignTemplateResponse)(nil),  // 133: reliant.v1.UpsertCampaignTemplateResponse
+	(*ApplyCampaignTemplateResponse)(nil),   // 134: reliant.v1.ApplyCampaignTemplateResponse
+	(*ListCampaignStepsResponse)(nil),       // 135: reliant.v1.ListCampaignStepsResponse
+	(*UpdateCampaignStepResponse)(nil),      // 136: reliant.v1.UpdateCampaignStepResponse
+	(*ReorderCampaignStepsResponse)(nil),    // 137: reliant.v1.ReorderCampaignStepsResponse
+	(*AddCampaignStepResponse)(nil),         // 138: reliant.v1.AddCampaignStepResponse
+	(*ListCampaignWorkflowsResponse)(nil),   // 139: reliant.v1.ListCampaignWorkflowsResponse
+	(*LinkCampaignWorkflowResponse)(nil),    // 140: reliant.v1.LinkCampaignWorkflowResponse
+	(*UnlinkCampaignWorkflowResponse)(nil),  // 141: reliant.v1.UnlinkCampaignWorkflowResponse
+	(*ListWorkflowTemplatesResponse)(nil),   // 142: reliant.v1.ListWorkflowTemplatesResponse
+	(*GetWorkflowTemplateResponse)(nil),     // 143: reliant.v1.GetWorkflowTemplateResponse
+	(*UpsertWorkflowTemplateResponse)(nil),  // 144: reliant.v1.UpsertWorkflowTemplateResponse
 }
 var file_reliant_v1_gtm_proto_depIdxs = []int32{
 	4,   // 0: reliant.v1.GtmStrategy.status:type_name -> reliant.v1.GtmStrategyStatus
@@ -10224,52 +10248,64 @@ var file_reliant_v1_gtm_proto_depIdxs = []int32{
 	123, // 199: reliant.v1.GtmService.UpdateCampaignStep:input_type -> reliant.v1.UpdateCampaignStepRequest
 	124, // 200: reliant.v1.GtmService.ReorderCampaignSteps:input_type -> reliant.v1.ReorderCampaignStepsRequest
 	125, // 201: reliant.v1.GtmService.AddCampaignStep:input_type -> reliant.v1.AddCampaignStepRequest
-	42,  // 202: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
-	44,  // 203: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
-	46,  // 204: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
-	48,  // 205: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
-	50,  // 206: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
-	52,  // 207: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
-	54,  // 208: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
-	56,  // 209: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
-	58,  // 210: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
-	60,  // 211: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
-	62,  // 212: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
-	64,  // 213: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
-	66,  // 214: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
-	70,  // 215: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
-	68,  // 216: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
-	72,  // 217: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
-	74,  // 218: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
-	76,  // 219: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
-	78,  // 220: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
-	80,  // 221: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
-	82,  // 222: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
-	84,  // 223: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
-	86,  // 224: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
-	88,  // 225: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
-	90,  // 226: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
-	92,  // 227: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
-	94,  // 228: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
-	96,  // 229: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
-	98,  // 230: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
-	100, // 231: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
-	103, // 232: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
-	105, // 233: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
-	107, // 234: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
-	109, // 235: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
-	111, // 236: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
-	113, // 237: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
-	115, // 238: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
-	126, // 239: reliant.v1.GtmService.ListCampaignTemplates:output_type -> reliant.v1.ListCampaignTemplatesResponse
-	127, // 240: reliant.v1.GtmService.UpsertCampaignTemplate:output_type -> reliant.v1.UpsertCampaignTemplateResponse
-	128, // 241: reliant.v1.GtmService.ApplyCampaignTemplate:output_type -> reliant.v1.ApplyCampaignTemplateResponse
-	129, // 242: reliant.v1.GtmService.ListCampaignSteps:output_type -> reliant.v1.ListCampaignStepsResponse
-	130, // 243: reliant.v1.GtmService.UpdateCampaignStep:output_type -> reliant.v1.UpdateCampaignStepResponse
-	131, // 244: reliant.v1.GtmService.ReorderCampaignSteps:output_type -> reliant.v1.ReorderCampaignStepsResponse
-	132, // 245: reliant.v1.GtmService.AddCampaignStep:output_type -> reliant.v1.AddCampaignStepResponse
-	202, // [202:246] is the sub-list for method output_type
-	158, // [158:202] is the sub-list for method input_type
+	126, // 202: reliant.v1.GtmService.ListCampaignWorkflows:input_type -> reliant.v1.ListCampaignWorkflowsRequest
+	127, // 203: reliant.v1.GtmService.LinkCampaignWorkflow:input_type -> reliant.v1.LinkCampaignWorkflowRequest
+	128, // 204: reliant.v1.GtmService.UnlinkCampaignWorkflow:input_type -> reliant.v1.UnlinkCampaignWorkflowRequest
+	129, // 205: reliant.v1.GtmService.ListWorkflowTemplates:input_type -> reliant.v1.ListWorkflowTemplatesRequest
+	130, // 206: reliant.v1.GtmService.GetWorkflowTemplate:input_type -> reliant.v1.GetWorkflowTemplateRequest
+	131, // 207: reliant.v1.GtmService.UpsertWorkflowTemplate:input_type -> reliant.v1.UpsertWorkflowTemplateRequest
+	42,  // 208: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
+	44,  // 209: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
+	46,  // 210: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
+	48,  // 211: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
+	50,  // 212: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
+	52,  // 213: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
+	54,  // 214: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
+	56,  // 215: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
+	58,  // 216: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
+	60,  // 217: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
+	62,  // 218: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
+	64,  // 219: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
+	66,  // 220: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
+	70,  // 221: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
+	68,  // 222: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
+	72,  // 223: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
+	74,  // 224: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
+	76,  // 225: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
+	78,  // 226: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
+	80,  // 227: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
+	82,  // 228: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
+	84,  // 229: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
+	86,  // 230: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
+	88,  // 231: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
+	90,  // 232: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
+	92,  // 233: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
+	94,  // 234: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
+	96,  // 235: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
+	98,  // 236: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
+	100, // 237: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
+	103, // 238: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
+	105, // 239: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
+	107, // 240: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
+	109, // 241: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
+	111, // 242: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
+	113, // 243: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
+	115, // 244: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
+	132, // 245: reliant.v1.GtmService.ListCampaignTemplates:output_type -> reliant.v1.ListCampaignTemplatesResponse
+	133, // 246: reliant.v1.GtmService.UpsertCampaignTemplate:output_type -> reliant.v1.UpsertCampaignTemplateResponse
+	134, // 247: reliant.v1.GtmService.ApplyCampaignTemplate:output_type -> reliant.v1.ApplyCampaignTemplateResponse
+	135, // 248: reliant.v1.GtmService.ListCampaignSteps:output_type -> reliant.v1.ListCampaignStepsResponse
+	136, // 249: reliant.v1.GtmService.UpdateCampaignStep:output_type -> reliant.v1.UpdateCampaignStepResponse
+	137, // 250: reliant.v1.GtmService.ReorderCampaignSteps:output_type -> reliant.v1.ReorderCampaignStepsResponse
+	138, // 251: reliant.v1.GtmService.AddCampaignStep:output_type -> reliant.v1.AddCampaignStepResponse
+	139, // 252: reliant.v1.GtmService.ListCampaignWorkflows:output_type -> reliant.v1.ListCampaignWorkflowsResponse
+	140, // 253: reliant.v1.GtmService.LinkCampaignWorkflow:output_type -> reliant.v1.LinkCampaignWorkflowResponse
+	141, // 254: reliant.v1.GtmService.UnlinkCampaignWorkflow:output_type -> reliant.v1.UnlinkCampaignWorkflowResponse
+	142, // 255: reliant.v1.GtmService.ListWorkflowTemplates:output_type -> reliant.v1.ListWorkflowTemplatesResponse
+	143, // 256: reliant.v1.GtmService.GetWorkflowTemplate:output_type -> reliant.v1.GetWorkflowTemplateResponse
+	144, // 257: reliant.v1.GtmService.UpsertWorkflowTemplate:output_type -> reliant.v1.UpsertWorkflowTemplateResponse
+	208, // [208:258] is the sub-list for method output_type
+	158, // [158:208] is the sub-list for method input_type
 	158, // [158:158] is the sub-list for extension type_name
 	158, // [158:158] is the sub-list for extension extendee
 	0,   // [0:158] is the sub-list for field type_name
@@ -10282,6 +10318,7 @@ func file_reliant_v1_gtm_proto_init() {
 	}
 	file_reliant_v1_gtm_common_proto_init()
 	file_reliant_v1_gtm_steps_proto_init()
+	file_reliant_v1_gtm_workflows_proto_init()
 	file_reliant_v1_gtm_proto_msgTypes[22].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[26].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[28].OneofWrappers = []any{}

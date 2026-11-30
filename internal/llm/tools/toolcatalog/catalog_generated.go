@@ -313,6 +313,12 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
 	},
+	"get_gtm_workflow_template": {
+		Bindable: map[string]struct{}{
+			"key": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"get_integration_schema": {
 		Bindable: map[string]struct{}{
 			"ref": {},
@@ -933,6 +939,15 @@ var generatedToolParams = map[string]ToolParams{
 			"response_format":  {},
 			"timeout":          {},
 			"url":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"link_gtm_workflow": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"label":       {},
+			"purpose":     {},
+			"workflow_id": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1788,6 +1803,8 @@ var generatedFeatureGated = map[string]string{
 	"attach_gtm_asset":          "gtm",
 	"check_gtm_claims":          "gtm",
 	"get_gtm_positioning":       "gtm",
+	"get_gtm_workflow_template": "gtm",
+	"link_gtm_workflow":         "gtm",
 	"list_gtm_calendar":         "gtm",
 	"list_gtm_campaign_steps":   "gtm",
 	"list_gtm_campaigns":        "gtm",
