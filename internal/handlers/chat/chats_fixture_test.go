@@ -152,6 +152,10 @@ type boundReads struct {
 	view func(context.Context, string) (*db.Chat, error)
 }
 
+func (b *boundReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
+	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
+}
+
 func (b *boundReads) GetChatRow(ctx context.Context, id string) (*db.ChatRow, error) {
 	if b.row == nil {
 		return nil, fmt.Errorf("chat fixture: GetChatRow not programmed")
@@ -176,6 +180,10 @@ func BindChatReads[R any](repo R, view func(context.Context, string) (*db.Chat, 
 // MockChatReads answers every read as not programmed, so an unprogrammed fixture
 // is loud.
 type MockChatReads struct{}
+
+func (*MockChatReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
+	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
+}
 
 func (*MockChatReads) GetChatRow(context.Context, string) (*db.ChatRow, error) {
 	return nil, fmt.Errorf("chat fixture: GetChatRow not programmed")
