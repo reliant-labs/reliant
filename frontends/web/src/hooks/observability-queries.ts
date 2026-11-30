@@ -1338,6 +1338,8 @@ export async function linkIssueChat(queryClient: QueryClient, req: LinkIssueChat
  * The activity feed runs on ActivityService's generated infinite hook, keyed
  * by its request (the scope and the target it narrows to). `root()` is every
  * feed, which an issue's triage, assignment and the panel's Refresh re-read.
+ * The generated listActivity.all prefix covers listActivityInfinite too;
+ * membership activity has a separate method prefix and is not a feed read.
  */
 export const activityKeys = {
   root: () => activityServiceKeys.listActivity.all,

@@ -12,12 +12,14 @@
 
 import type { ReactNode } from "react";
 import { QueryClient } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
-import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { Code, ConnectError, createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ActivityActorKind, ActivityService, type ListActivityRequest } from "@/gen/controlplane/services/activity/v1/activity_pb";
 import { DeliveryInsightsService, type GetDoraMetricsRequest, type ListReleasesRequest } from "@/gen/controlplane/services/delivery_insights/v1/delivery_insights_pb";
+import { IssuesService } from "@/gen/controlplane/services/issues/v1/issues_pb";
+import { activityServiceKeys } from "@/hooks/controlplane/activity-service-hooks_gen";
 import { deliveryInsightsServiceKeys } from "@/hooks/controlplane/delivery-insights-service-hooks_gen";
 import { deliveryHandlers } from "@/fixtures/shop/handlers/delivery";
 import { setTransport } from "@/lib/connect";
@@ -28,13 +30,13 @@ import { releasesRequest } from "@/services/controlPlane/observability/deliveryA
 import type { DeliveryScope } from "@/services/controlPlane/observability/deliveryTypes";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 
-import { activityKeys, deliveryKeys, useActivity, useDoraMetrics, useReleases } from "../observability-queries";
+import { activityKeys, deliveryKeys, useActivity, useAssignIssue, useDoraMetrics, useReleases, useUpdateIssueStatus } from "../observability-queries";
 
 const SCOPE: DeliveryScope = { orgId: "org", projectId: "shop", envIds: ["env-prod"] };
 const DAY = 86_400_000;
 const seconds = (d: { seconds: bigint } | undefined) => Number(d?.seconds ?? 0n);
 
-function setup() {
+function setup(conflict = false) {
   const releases: ListReleasesRequest[] = [];
   const dora: GetDoraMetricsRequest[] = [];
   const activity: ListActivityRequest[] = [];
@@ -49,6 +51,11 @@ function setup() {
         return { failureWindowHours: 24, environmentCount: 1, deploymentFrequency: { deployments: 3, perDay: 0.1 } };
       },
     });
+    const triage = () => {
+      if (conflict) throw new ConnectError("stale issue version", Code.Aborted);
+      return { issue: { id: "iss-1" } };
+    };
+    router.service(IssuesService, { updateIssueStatus: triage, assignIssue: triage });
     router.service(ActivityService, {
       listActivity: (req) => {
         activity.push(req);
@@ -138,6 +145,39 @@ describe("DeliveryInsightsService reads on generated hooks", () => {
 });
 
 describe("ActivityService's feed on its generated infinite hook", () => {
+  it.each([false, true])("re-reads all feed targets after status and assignment writes (conflict: %s)", async (conflict) => {
+    const { activity, client, wrapper } = setup(conflict);
+    const { result } = renderHook(() => ({
+      feed: useActivity(SCOPE),
+      history: useActivity(SCOPE, { kind: "issue", id: "iss-1" }),
+      status: useUpdateIssueStatus(),
+      assign: useAssignIssue(),
+    }), { wrapper });
+    await waitFor(() => expect(result.current.feed.isSuccess && result.current.history.isSuccess).toBe(true));
+    expect(activity).toHaveLength(2);
+    // The generated method prefix includes both ordinary and infinite reads.
+    const keys = client.getQueryCache().findAll().map((query) => query.queryKey);
+    expect(keys).toHaveLength(2);
+    for (const key of keys) {
+      expect(key.slice(0, activityServiceKeys.listActivity.all.length)).toEqual(activityServiceKeys.listActivity.all);
+      expect(key.at(-1)).toBe("infinite");
+    }
+    await act(async () => {
+      const write = result.current.status.mutateAsync({ issueId: "iss-1", envId: "env-prod", change: { status: "unresolved" }, expectedVersion: 3 });
+      if (conflict) await expect(write).rejects.toMatchObject({ code: Code.Aborted });
+      else await write;
+    });
+    await waitFor(() => expect(activity).toHaveLength(4));
+    await waitFor(() => expect(result.current.feed.isFetching || result.current.history.isFetching).toBe(false));
+    await act(async () => {
+      const write = result.current.assign.mutateAsync({ issueId: "iss-1", assigneeUserId: "u1", expectedVersion: 3 });
+      if (conflict) await expect(write).rejects.toMatchObject({ code: Code.Aborted });
+      else await write;
+    });
+    await waitFor(() => expect(activity).toHaveLength(6));
+    expect(appCalls).toEqual([]);
+  });
+
   it("pages by token on the scope and target it names, mapped in select, and the activity root re-reads it", async () => {
     const { activity, client, wrapper } = setup();
     const feed = renderHook(() => useActivity(SCOPE, { kind: "issue", id: "iss-1" }), { wrapper });
