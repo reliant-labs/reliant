@@ -10,7 +10,7 @@ import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { REVISIONS, SERVICES } from "@/fixtures/shop/model/ml/world";
 import { subjectAlertLabels } from "@/services/controlPlane/ml/telemetry";
 
-import { armDeltaLabel, armMetricRows, armVerdict, byKey, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, owningServiceId, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
+import { armDeltaLabel, armMetricRows, armVerdict, byKey, ciScaleX, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, owningServiceId, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
 
 const NOW = Date.UTC(2026, 10, 26, 15, 30);
 const method = (name: string) => MlEarlyAccessService.methods.find((m) => m.localName === name)!;
@@ -31,6 +31,16 @@ describe("inferenceModel", () => {
     }
     expect(servingAlertBelongsToServices({}, serviceIds)).toBe(false);
     expect(servingAlertBelongsToServices(subjectAlertLabels({ kind: MlSubjectKind.RUN, id: SERVICES.prod.id }), serviceIds)).toBe(false);
+  });
+
+  it("ciScaleX maps a row's shared scale onto 0-100, clamping and guarding a degenerate scale", () => {
+    expect(ciScaleX(10, 10, 30)).toBe(0);
+    expect(ciScaleX(20, 10, 30)).toBe(50);
+    expect(ciScaleX(30, 10, 30)).toBe(100);
+    expect(ciScaleX(5, 10, 30)).toBe(0);
+    expect(ciScaleX(40, 10, 30)).toBe(100);
+    expect(ciScaleX(7, 7, 7)).toBe(0);
+    expect(ciScaleX(NaN, 10, 30)).toBe(0);
   });
 
   it("resolves a serving subject's owner by full service ID, including IDs that contain a slash", () => {

@@ -34,7 +34,7 @@ import {
   verdictOf,
   type MlColumn,
 } from "../kit";
-import { armDeltaLabel, armMetricRows, armVerdict, byKey, daysSince, deltaTone, fmtDelta, orderRevisions, relDelta, type ArmMetricRow } from "./inferenceModel";
+import { armDeltaLabel, armMetricRows, armVerdict, byKey, ciScaleX, daysSince, deltaTone, fmtDelta, orderRevisions, relDelta, type ArmMetricRow } from "./inferenceModel";
 import { SeriesTile, useServingSeries } from "./parts";
 
 export function RevisionsTab({ d, events }: { d: GetMlInferenceServiceResponse; events: readonly MlEvent[] }) {
@@ -250,19 +250,25 @@ function ArmTable({ rows }: { rows: readonly ArmMetricRow[] }) {
   );
 }
 
+/**
+ * Each interval on the row's shared scale, in an explicit 0–100 × 18 user
+ * space (viewBox, stretched with preserveAspectRatio="none"). Strokes do not
+ * scale, and the point estimate is a vertical tick rather than a circle, so
+ * the stretch distorts neither; overflow stays visible so a bound at either
+ * end of the scale is not clipped.
+ */
 function CiBars({ row }: { row: ArmMetricRow }) {
-  const span = row.hi - row.lo || 1;
-  const x = (v: number) => `${((v - row.lo) / span) * 100}%`;
+  const x = (v: number) => ciScaleX(v, row.lo, row.hi);
   const bar = (m: ArmMetricRow["control"], dashed: boolean, y: number, tone: string) => (
     <g>
-      <line x1={x(m.ciLow)} x2={x(m.ciHigh)} y1={y} y2={y} stroke={tone} strokeWidth={2} strokeDasharray={dashed ? "3 2" : undefined} />
-      <circle cx={x(m.value)} cy={y} r={3} fill={tone} />
+      <line x1={x(m.ciLow)} x2={x(m.ciHigh)} y1={y} y2={y} stroke={tone} strokeWidth={2} strokeDasharray={dashed ? "3 2" : undefined} vectorEffect="non-scaling-stroke" />
+      <line x1={x(m.value)} x2={x(m.value)} y1={y - 3} y2={y + 3} stroke={tone} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </g>
   );
   const arm = row.arms[0]?.metric;
   const armTone = arm ? (arm.significant ? (arm.better ? "hsl(var(--success))" : "hsl(var(--warning))") : "hsl(var(--chart-1))") : "hsl(var(--chart-1))";
   return (
-    <svg width="100%" height={18} role="img" aria-label={`${row.label}: control ${fmtUnit(row.control.value, row.unit)}${arm ? `, arm ${fmtUnit(arm.value, row.unit)}` : ""}`}>
+    <svg width="100%" height={18} viewBox="0 0 100 18" preserveAspectRatio="none" overflow="visible" role="img" aria-label={`${row.label}: control ${fmtUnit(row.control.value, row.unit)}${arm ? `, arm ${fmtUnit(arm.value, row.unit)}` : ""}`}>
       {bar(row.control, true, 5, "hsl(var(--muted-foreground))")}
       {arm && bar(arm, false, 13, armTone)}
     </svg>

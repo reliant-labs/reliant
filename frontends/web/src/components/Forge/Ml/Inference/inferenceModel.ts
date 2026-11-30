@@ -55,6 +55,17 @@ export function servingAlertBelongsToServices(labels: Readonly<Record<string, st
   return owningServiceId(subjectOfAlertLabels(labels), serviceIds) !== null;
 }
 
+/**
+ * A value's x on a confidence-interval row's shared scale, in the 0–100 user
+ * space CiBars draws in: lo is 0, hi is 100, a degenerate scale (lo = hi) puts
+ * everything at 0, and a value outside [lo, hi] (or not finite) is clamped.
+ */
+export function ciScaleX(value: number, lo: number, hi: number): number {
+  const span = hi - lo;
+  if (!Number.isFinite(value) || !Number.isFinite(span) || span <= 0) return 0;
+  return Math.min(100, Math.max(0, ((value - lo) / span) * 100));
+}
+
 export interface ServicesKpis {
   services: number;
   rps: number;
