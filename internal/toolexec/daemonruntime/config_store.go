@@ -92,13 +92,13 @@ func (f *filesystemConfigStore) GetProjectConfigRecord(ctx context.Context, proj
 
 	mcpConfigs := flattenMCPConfigBytes(userMCP, mergedProjectMCP, mergedLocalMCP)
 
-	workflowSources, err := readWorkflowSources(ctx, projectPath)
+	definitions, err := readProjectDefinitions(ctx, projectPath)
 	if err != nil {
 		return nil, err
 	}
-	workflows, _ := indexWorkflows(workflowSources)
-	presets, _ := indexPresets(projectPath, workflowSources)
-	scenarios, _ := indexScenarios(workflowSources)
+	workflows, _ := indexWorkflows(definitions)
+	presets, _ := indexPresets(definitions)
+	scenarios, _ := indexScenarios(definitions)
 	skills, _ := indexSkills(projectPath)
 	repoMemories, _ := collectRepoMemories(projectPath)
 
