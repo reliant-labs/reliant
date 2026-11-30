@@ -474,6 +474,13 @@ as they are and no "shop (sample)" row. `FIXTURE_APP` is the one name the pack
 | fg-done | ✓ | ✓ | ✓ | ✓ |
 | **steps** | 16 | 11 | 10 | 17 |
 
+On the production build's public demo (the demo layer, `src/lib/demoLayer.ts`,
+`src/demoLayer/`), How it was built is a page of the shell at
+`/how-it-was-built` (`DEMO_BUILT_PATH`): the page is `[data-tour='page-built']`
+and its nav row `[data-tour='nav-built']`. The demo's welcome starts the tour
+with `?tour=` `WELCOME_TOUR` (`src/demoLayer/Welcome.tsx`), the one place it
+names the journey.
+
 fg-built is the demo's last step before the end card. It does not replace
 fg-instrumented, which runs in every cut; the short cut leaves out fg-agent
 instead (fg-built's card says what forge gives an agent, and fg-ask hands the

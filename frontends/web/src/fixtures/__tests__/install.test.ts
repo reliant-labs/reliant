@@ -79,6 +79,26 @@ describe("the probe's interceptors", () => {
     await expect(client.getPrivacySettings({})).rejects.toThrow();
     expect(p).toMatchObject({ started: 3, inflight: 0, refused: ["reliant.v1.SettingsService/GetSetting"], unknown: ["reliant.v1.SettingsService/GetPrivacySettings"] });
   });
+
+  it("tells the demo layer of each refused write, and of nothing else", async () => {
+    const p = { refused: [] as string[], unknown: [] as string[] };
+    const onRefused = vi.fn();
+    const transport = createRouterTransport(
+      (router) =>
+        router.service(SettingsService, {
+          listSettings: () => ({}),
+          getSetting: () => {
+            throw new ConnectError(SHOP_READ_ONLY_MESSAGE, Code.PermissionDenied);
+          },
+        }),
+      { transport: { interceptors: [recordingInterceptor(p, SHOP_READ_ONLY_MESSAGE, onRefused)] } },
+    );
+    const client = createClient(SettingsService, transport);
+    await client.listSettings({});
+    await expect(client.getSetting({ key: "k" })).rejects.toThrow();
+    await expect(client.getPrivacySettings({})).rejects.toThrow();
+    expect(onRefused.mock.calls).toEqual([["reliant.v1.SettingsService/GetSetting"]]);
+  });
 });
 
 describe("installFixtures", () => {
