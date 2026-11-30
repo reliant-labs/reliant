@@ -709,7 +709,12 @@ An `inline:` body is part of the run that embeds it, not a child run: its declar
   propagate_outcome: true   # an iteration's outcome: failure fails the loop
   inline:
     entry: [check]
-    nodes: [...]
+    nodes:
+      - id: check
+        type: save_message
+        outcome: failure
+        args:
+          content: "Could not finish checking {{ iter.item }}."
 ```
 
 Only a body's own nodes count: a ref'd `workflow:` node or a nested loop inside the body judges its own body, by the rules above, and an `inline:` body inside it declares nothing.

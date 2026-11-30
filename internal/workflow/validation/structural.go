@@ -494,7 +494,7 @@ func validateInlineWorkflows(node *reliantv1.Node, basePath []string, result *Re
 		validateInlineWorkflow(wfArgs.GetInline(), append(basePath, "inline"), result)
 	}
 	if loopArgs := node.GetLoop(); loopArgs != nil && loopArgs.GetInline() != nil {
-		validateInlineWorkflow(loopArgs.GetInline(), append(basePath, "inline"), result)
+		validateInlineBody(loopArgs.GetInline(), append(basePath, "inline"), result, true)
 	}
 }
 
@@ -530,6 +530,10 @@ func warnInlineBodyInputFields(inline, hasArgs, hasPassthrough, hasPresets bool,
 
 // validateInlineWorkflow validates an inline workflow with lenient rules.
 func validateInlineWorkflow(wf *reliantv1.Workflow, basePath []string, result *Result) {
+	validateInlineBody(wf, basePath, result, false)
+}
+
+func validateInlineBody(wf *reliantv1.Workflow, basePath []string, result *Result, loopBody bool) {
 	seenNodeIDs := make(map[string]int)
 	nodeMap := make(map[string]*reliantv1.Node)
 
@@ -572,13 +576,12 @@ func validateInlineWorkflow(wf *reliantv1.Workflow, basePath []string, result *R
 		// Per-node-type validation
 		validateNodeArgs(node, nodePath, result)
 
-		// An inline block (a loop body, or an inline sub-workflow) is executed
-		// by the inline executor, which does not run the run's outcome. A
-		// declaration here would look right and do nothing — the exact failure
-		// mode the field exists to prevent — so reject it instead. Put the
-		// terminal node on the OWNING graph, or in a referenced workflow, which
-		// gets its own execution and its own recorded outcome.
-		if node.GetOutcome() != "" {
+		// Loop bodies record their own iteration verdict. Inline workflow and
+		// handler bodies do not, so reject declarations there rather than
+		// silently ignoring them. Nested bodies are checked in their own scope.
+		if loopBody {
+			validateNodeOutcome(node, nodePath, result)
+		} else if node.GetOutcome() != "" {
 			result.AddErrorWithSuggestion(CategoryStructure, nodePath, "outcome",
 				"outcome cannot be declared inside an inline workflow",
 				"declare it on a node of the workflow's own graph (or in a referenced workflow, which records its own outcome)")

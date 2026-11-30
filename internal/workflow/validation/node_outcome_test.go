@@ -98,8 +98,7 @@ name: outcome-inline
 entry: [attempt]
 nodes:
   - id: attempt
-    type: loop
-    while: iter.iteration < 2
+    type: workflow
     inline:
       entry: [work]
       nodes:
@@ -120,5 +119,38 @@ nodes:
 			found = true
 		}
 	}
-	assert.True(t, found, "an outcome inside a loop body must be rejected, not silently ignored: %+v", result.Errors())
+	assert.True(t, found, "an outcome inside an inline workflow must be rejected, not silently ignored: %+v", result.Errors())
+}
+
+func TestNodeOutcomeInLoopBody(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []string{"failure", "success", "skipped", "failed"} {
+		t.Run(outcome, func(t *testing.T) {
+			wf, err := wfyaml.ParseWorkflow([]byte(`
+name: outcome-loop
+entry: [attempt]
+nodes:
+  - id: attempt
+    type: loop
+    while: iter.iteration < 2
+    propagate_outcome: true
+    inline:
+      entry: [work]
+      nodes:
+        - id: work
+          type: save_message
+          outcome: ` + outcome + `
+          args: {content: checked}
+`))
+			require.NoError(t, err)
+			result := &Result{}
+			validateStructure(wf, nil, result)
+			if outcome == "failed" {
+				require.NotEmpty(t, result.Errors(), "loop bodies must still validate outcome values")
+				assert.Contains(t, result.Errors()[0].Message, `unknown outcome "failed"`)
+			} else {
+				assert.Empty(t, result.Errors(), "loop body outcomes are recorded by the runtime")
+			}
+		})
+	}
 }
