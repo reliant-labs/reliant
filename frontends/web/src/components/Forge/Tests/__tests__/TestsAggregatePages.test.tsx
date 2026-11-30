@@ -27,11 +27,9 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
   deployedAppOf: () => null,
 }));
 
-import { useTestPortfolio } from "@/hooks/test-queries";
 import type { GetTestPortfolioRequest } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { WireIngestState, WireRunOutcome, WireRunSource, type WirePortfolioProject, type WireRunSummary } from "@/services/controlPlane/tests/wire";
 
-import { ProjectsOverviewPage } from "../../Console/ProjectsOverview";
 import { fixtureTests, type FixtureTests } from "../fixtures";
 import { portfolioWire } from "../portfolioFixtures";
 import { CoverageAggregatePage, TestsAggregatePage } from "../TestsAggregatePages";
@@ -142,18 +140,6 @@ for (const mode of ["many", "all"] as const) {
       expect(within(screen.getByTestId(`${prefix}-aggregate-row-k0`)).getByText("No data yet")).toBeInTheDocument();
     });
   }
-
-  it(`omits partial Overview test figures when ${mode === "many" ? "capped" : "truncated"}`, async () => {
-    function Answered() {
-      const portfolio = useTestPortfolio(mode === "all" ? "all" : apps.map((app) => app.app));
-      return portfolio.data ? <span data-testid="overview-portfolio-answered" /> : null;
-    }
-    renderWithTests(portfolioFixture(read()), <><ProjectsOverviewPage page={{ kind: "overview" }} apps={apps} mode={mode} /><Answered /></>);
-    await screen.findByTestId("overview-portfolio-answered");
-    expect(screen.queryByText("Test pass rate")).toBeNull();
-    expect(screen.queryByText(/^Coverage ·/)).toBeNull();
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
-  });
 }
 
 describe("the aggregate Tests › Overview", () => {

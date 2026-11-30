@@ -57,6 +57,21 @@ export interface AppEnv {
   loading: boolean;
   /** The status read failed: `release` is "" because nothing could be read, not because nothing was deployed. */
   unread: boolean;
+  /**
+   * Its live deployments as GetStatus counts them: every one, the ones the
+   * control plane judged converged, and the static sites among them. Absent
+   * until the status answers.
+   */
+  workloadCounts?: { total: number; converged: number; static: number };
+}
+
+/** The deployments an environment's status lists, counted (AppEnv.workloadCounts). */
+export function workloadCountsOf(workloads: readonly ForgeHostedWorkload[]): NonNullable<AppEnv["workloadCounts"]> {
+  return {
+    total: workloads.length,
+    converged: workloads.filter((workload) => workload.verdict === "converged").length,
+    static: workloads.filter((workload) => workload.tier === "static").length,
+  };
 }
 
 export interface AppSummary {
@@ -130,6 +145,7 @@ function toAppEnv(env: CloudEnv, status: AppEnvStatus): AppEnv {
     links: status ? appLinksOf(status.workloads) : [],
     loading: status === undefined,
     unread: status === null,
+    ...(status ? { workloadCounts: workloadCountsOf(status.workloads) } : {}),
   };
 }
 

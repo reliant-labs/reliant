@@ -30,17 +30,26 @@ vi.mock("@/hooks/apps-queries", () => ({
   }),
 }));
 vi.mock("@/hooks/organization-usage-queries", () => ({
-  useProjectCost: (orgId: string | null, app: string | null) => ({ data: orgId && app ? { monthToDate: { usdNanos: 12_340_000_000n } } : undefined }),
+  useProjectCosts: (orgId: string | null, apps: (string | null)[]) => apps.map((app) => ({ data: orgId && app ? { monthToDate: { usdNanos: 12_340_000_000n } } : undefined })),
 }));
+const figures = { series: [{ label: "requests", value: 100, values: [] }, { label: "errors", value: 3, values: [] }, { label: "p95", value: 0.25, values: [] }] };
 vi.mock("@/hooks/observability-queries", () => ({
   useObservabilityOrg: () => ({ orgId: "org-1" }),
-  usePanelQuery: (scope: { projectId: string } | null) => ({
-    data: scope ? { series: [{ label: "errors", value: 3 }, { label: "p95", value: 0.25 }] } : undefined,
-  }),
+  usePanelQuery: (scope: unknown) => ({ data: scope ? figures : undefined }),
+  usePanelQueries: (reads: { scope: unknown }[]) => reads.map((read) => ({ data: read.scope ? figures : undefined })),
+  useIssues: () => ({ data: undefined }),
 }));
-// The portfolio read the Overview's totals take their tests figures from (TestsAggregatePages.test.tsx covers it).
+// The portfolio reads the Overview takes its tests and findings from (projectsOverviewScorecard.test.tsx covers them).
 vi.mock("@/hooks/test-queries", () => ({
   useTestPortfolio: () => ({ data: undefined, error: null, isPending: true, isFetching: true, refetch: () => undefined, capped: false }),
+}));
+vi.mock("@/hooks/vulnerability-queries", () => ({ useVulnerabilityPortfolio: () => ({ data: undefined, capped: false }) }));
+vi.mock("@/hooks/release-queries", () => ({ useReleasesAcross: () => ({ data: undefined, tooMany: false }) }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useSearch: () => ({}),
+  useNavigate: () => vi.fn(),
+  useParams: () => ({ project: "shop" }),
 }));
 
 const { severalModeOf } = await import("../../severalProjects");
@@ -216,19 +225,12 @@ describe("the aggregate frame", () => {
 });
 
 describe("the Overview's aggregate page", () => {
-  it("keeps the Overview's columns and reads: a pinned total of the one read's errors, p95 not combined, the undeployed folded", async () => {
-    const user = userEvent.setup();
+  it("is a scorecard: no totals strip and no hint, a row per active project opening its Overview, the idle folded", () => {
     render(<ProjectsOverviewPage page={{ kind: "overview" }} apps={APPS} mode="many" />);
     expect(screen.getByTestId("projects-overview")).toBeInTheDocument();
-    expect(screen.getByTestId("aggregate-scope")).toHaveTextContent("2 projects, in prod over the last 24 hours; cost is this month to date.");
+    expect(screen.getByTestId("aggregate-scope")).toHaveTextContent("1 active of 2 projects. Prod over the last 24 hours, tests and coverage on each default branch, cost month to date.");
     expect(screen.queryByTestId("aggregate-totals")).toBeNull();
     expect(screen.queryByTestId("drill-down-hint")).toBeNull();
-
-    // The one observability read across them: its errors, never the rows summed; a percentile is not combined.
-    const total = screen.getByTestId("aggregate-total");
-    expect(within(total).getByTestId("projects-overview-total-errors")).toHaveTextContent("3");
-    expect(within(total).getByText("not combined")).toBeInTheDocument();
-    expect(within(total).getByText("1 project deployed")).toBeInTheDocument();
 
     const shop = screen.getByTestId("projects-overview-row-p1");
     expect(shop).toHaveAttribute("href", "/forge/p/shop");
@@ -237,9 +239,8 @@ describe("the Overview's aggregate page", () => {
     expect(within(shop).getByText("$12.34")).toBeInTheDocument();
     expect(within(shop).getByText("3")).toBeInTheDocument();
 
-    // Blog is not deployed: folded, then a row opening its Overview.
+    // Blog has nothing deployed, tested or released: it is in the idle fold, not a row of its own.
     expect(screen.queryByTestId("projects-overview-row-p2")).toBeNull();
-    await user.click(screen.getByTestId("aggregate-idle-toggle"));
-    expect(screen.getByTestId("projects-overview-row-p2")).toHaveAttribute("href", "/forge/p/blog-site");
+    expect(screen.getByTestId("scorecard-idle-toggle")).toHaveTextContent("1 project with nothing deployed or tested");
   });
 });

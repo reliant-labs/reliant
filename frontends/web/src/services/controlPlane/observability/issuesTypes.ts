@@ -160,6 +160,12 @@ export interface IssueEventList {
 export interface IssueScope {
   orgId: string;
   projectId?: string;
+  /**
+   * Several projects (IssueScope.project_ids, control-plane#3957): the union
+   * of their environments, narrowed by envIds. Not with projectId; sent only
+   * when projectId is unset.
+   */
+  projectIds?: string[];
   envIds: string[];
   services?: string[];
 }
