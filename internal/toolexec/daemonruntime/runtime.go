@@ -318,7 +318,7 @@ type Guards struct {
 	// heavyjob.DefaultCommands; empty declares nothing heavy by pattern.
 	HeavyCommands []string
 	// HeavyShare is the CPUs each slotted command may use; zero derives
-	// it from the slot pool (heavyjob.DefaultShare).
+	// it from the slot pool (forge's hostslot.DefaultShare).
 	HeavyShare int
 	// HeavyCPUWeight is the cpu.weight each slotted command's cgroup is
 	// lowered to; zero is heavyjob.DefaultCPUWeight, 100 or more is none.

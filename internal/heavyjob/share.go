@@ -9,15 +9,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/hostslot"
 )
 
-// shareVars are the variables a slotted command's CPU share is exported as:
-// GOMAXPROCS bounds every Go process the command runs (the go command, the
-// compiler and linker it spawns, each test binary — and the go command's
-// package parallelism, -p, which defaults to its own GOMAXPROCS), and
-// UV_THREADPOOL_SIZE bounds node's libuv pool. GOFLAGS is deliberately not
-// among them: with GOMAXPROCS set, an appended -p would only restate the
-// default.
-var shareVars = []string{gomaxprocsVar, "UV_THREADPOOL_SIZE"}
-
 const gomaxprocsVar = "GOMAXPROCS"
 
 // childEnv is the environment the wrapper runs its command with: its own,
@@ -41,53 +32,50 @@ func childEnv(env []string, childGOMAXPROCS *string) []string {
 	return out
 }
 
-// minShare is the smallest share: a build with one CPU serializes its own
-// compile and link.
-const minShare = 2
+// shareEnvVar is forge's knob for the heavy class's CPU share,
+// FORGE_HEAVY_SHARE: a positive integer fixes every holder's share, "off"
+// exports none, unset or "auto" is hostslot.DefaultShare.
+var shareEnvVar = hostslot.ShareEnv(hostslot.Heavy)
 
-// DefaultShare is the number of CPUs one heavy command may use when cpus CPUs
-// are shared by slots heavy slots: max(2, 3*cpus/(2*slots)), so every slot
-// busy at once holds at most 1.5x the machine. The share is a hard cap
-// (cpu.max, cpumax_linux.go), so an oversubscribed share is load: at twice the
-// even split, eight jobs on 31 CPUs were allowed 56, and the machine ran at
-// load 150–320 while its commands timed out. At 1.5x the CPUs idle between
-// one job's busy phases are still mostly taken by another's.
-func DefaultShare(cpus, slots int) int {
-	if slots < 1 {
-		slots = 1
-	}
-	return max(minShare, 3*cpus/(2*slots))
-}
-
-// shareOf is the share for a command holding slot: want when the daemon
-// configured one, otherwise DefaultShare of the slot pool's machine and
-// capacity. Zero — export nothing — when there is no pool to share: the
-// command runs without a slot, or with the limit switched off.
-func shareOf(slot *hostslot.Slot, want int) int {
-	if want > 0 {
-		return want
-	}
-	if slot == nil || slot.Unlimited() || slot.Capacity().Slots < 1 {
-		return 0
-	}
-	capy := slot.Capacity()
-	return DefaultShare(max(1, int(math.Floor(capy.Machine.CPUs))), capy.Slots)
-}
-
-// shareEnv is what to append to env so a command runs on share CPUs: each
-// shareVars variable env does not already set. A command that set its own
-// (GOMAXPROCS=16 go test ...) keeps it, and so does a nested slotted command,
-// which inherits its parent's.
-func shareEnv(env []string, share int) []string {
+// pinShare returns opt with the share its slot will run on fixed in its
+// environment (FORGE_HEAVY_SHARE), so the slot's Share and CPUEnv — forge's
+// own — give the command exactly that share: want when the daemon configured
+// one (--share), otherwise the pool's Capacity().Share, the share
+// hostslot.DefaultShare gives a holder when every slot is held. Either is
+// clamped to inheritedCap, the cpu.max this wrapper already runs under, so
+// neither the cap nor the GOMAXPROCS it exports goes above what it inherited.
+// opt is returned as it is when there is no share to pin: the limit or the
+// share is switched off, or the environment holds a value Acquire will refuse
+// (and report).
+//
+// Fixed, not forge's default of the share for the holders busy when the slot
+// is taken (Slot.Share without a pin). forge exports that as GOMAXPROCS
+// alone, a hint read once at process start. Here the share is also a hard
+// cap, cpu.max on the command's own cgroup (cpumax_linux.go), set once when
+// the command starts and never resized: a command that started on an idle
+// machine would keep a cap of the whole machine (48 CPUs on 48) while the
+// other fifteen slots filled up, and the slots' total would again be many
+// times the machine — the overload the cap exists to prevent. The share of a
+// full pool is the one that stays correct for the command's whole life. What
+// a lone build loses on an idle machine is bounded: the share already allows
+// 1.5x an even split of the CPUs.
+func pinShare(opt hostslot.Options, want int, inheritedCap func() (float64, bool)) hostslot.Options {
+	share := want
 	if share < 1 {
-		return nil
-	}
-	var out []string
-	for _, key := range shareVars {
-		if v, _ := lookup(env, key); v != "" {
-			continue
+		env := opt.Env
+		if opt.Slots > 0 {
+			// --slots overrides the slot count as Options.Slots does.
+			env = append(append([]string(nil), env...), hostslot.SlotsEnv(hostslot.Heavy)+"="+strconv.Itoa(opt.Slots))
 		}
-		out = append(out, key+"="+strconv.Itoa(share))
+		capy, err := hostslot.CapacityFor(hostslot.Heavy, env)
+		if err != nil || capy.Unlimited || capy.Share < 1 {
+			return opt
+		}
+		share = capy.Share
 	}
-	return out
+	if cpus, capped := inheritedCap(); capped {
+		share = min(share, max(1, int(math.Floor(cpus))))
+	}
+	opt.Env = append(append([]string(nil), opt.Env...), shareEnvVar+"="+strconv.Itoa(share))
+	return opt
 }
