@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=864b22df12bf5bbca77d817b2f22823cae5ce078cfbaf458c49939d45dedb1e6
+// forge:hash=9d6c7d87e22adfb6a11e67816487e3a170c7323b98f8377ad688342de88a4f7d
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -64,6 +64,14 @@ type MockServiceService struct {
 	UpdateStrategyFunc          func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaimFunc             func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	UseLibraryStrategyFunc      func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
+	GetStyleGuidesFunc          func(context.Context, gtm.Actor, gtm.GetStyleGuidesInput) ([]gtm.StyleGuide, error)
+	UpdateStyleGuideFunc        func(context.Context, gtm.Actor, gtm.UpdateStyleGuideInput) (gtm.UpdateStyleGuideResult, error)
+	ListAnglesFunc              func(context.Context, gtm.Actor, gtm.ListAnglesInput) ([]gtm.Angle, error)
+	GetAngleFunc                func(context.Context, gtm.Actor, gtm.GetAngleInput) (gtm.Angle, error)
+	CreateAngleFunc             func(context.Context, gtm.Actor, gtm.CreateAngleInput) (gtm.Angle, error)
+	UpdateAngleFunc             func(context.Context, gtm.Actor, gtm.UpdateAngleInput) (gtm.Angle, error)
+	SetCampaignDefaultAngleFunc func(context.Context, gtm.Actor, gtm.SetCampaignDefaultAngleInput) (gtm.SetCampaignDefaultAngleResult, error)
+	GetDraftingBriefFunc        func(context.Context, gtm.Actor, gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 }
 
 // CheckClaims records the call and delegates to CheckClaimsFunc when set.
@@ -397,6 +405,78 @@ func (m *MockServiceService) UseLibraryStrategy(ctx context.Context, actor gtm.A
 		return m.UseLibraryStrategyFunc(ctx, actor, in)
 	}
 	return *new(gtm.UseLibraryStrategyResult), contractkit.MockNotSet("MockServiceService", "UseLibraryStrategy")
+}
+
+// GetStyleGuides records the call and delegates to GetStyleGuidesFunc when set.
+func (m *MockServiceService) GetStyleGuides(ctx context.Context, actor gtm.Actor, in gtm.GetStyleGuidesInput) ([]gtm.StyleGuide, error) {
+	m.Recorder.Record("GetStyleGuides", ctx, actor, in)
+	if m.GetStyleGuidesFunc != nil {
+		return m.GetStyleGuidesFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "GetStyleGuides")
+}
+
+// UpdateStyleGuide records the call and delegates to UpdateStyleGuideFunc when set.
+func (m *MockServiceService) UpdateStyleGuide(ctx context.Context, actor gtm.Actor, in gtm.UpdateStyleGuideInput) (gtm.UpdateStyleGuideResult, error) {
+	m.Recorder.Record("UpdateStyleGuide", ctx, actor, in)
+	if m.UpdateStyleGuideFunc != nil {
+		return m.UpdateStyleGuideFunc(ctx, actor, in)
+	}
+	return *new(gtm.UpdateStyleGuideResult), contractkit.MockNotSet("MockServiceService", "UpdateStyleGuide")
+}
+
+// ListAngles records the call and delegates to ListAnglesFunc when set.
+func (m *MockServiceService) ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error) {
+	m.Recorder.Record("ListAngles", ctx, actor, in)
+	if m.ListAnglesFunc != nil {
+		return m.ListAnglesFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ListAngles")
+}
+
+// GetAngle records the call and delegates to GetAngleFunc when set.
+func (m *MockServiceService) GetAngle(ctx context.Context, actor gtm.Actor, in gtm.GetAngleInput) (gtm.Angle, error) {
+	m.Recorder.Record("GetAngle", ctx, actor, in)
+	if m.GetAngleFunc != nil {
+		return m.GetAngleFunc(ctx, actor, in)
+	}
+	return *new(gtm.Angle), contractkit.MockNotSet("MockServiceService", "GetAngle")
+}
+
+// CreateAngle records the call and delegates to CreateAngleFunc when set.
+func (m *MockServiceService) CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error) {
+	m.Recorder.Record("CreateAngle", ctx, actor, in)
+	if m.CreateAngleFunc != nil {
+		return m.CreateAngleFunc(ctx, actor, in)
+	}
+	return *new(gtm.Angle), contractkit.MockNotSet("MockServiceService", "CreateAngle")
+}
+
+// UpdateAngle records the call and delegates to UpdateAngleFunc when set.
+func (m *MockServiceService) UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error) {
+	m.Recorder.Record("UpdateAngle", ctx, actor, in)
+	if m.UpdateAngleFunc != nil {
+		return m.UpdateAngleFunc(ctx, actor, in)
+	}
+	return *new(gtm.Angle), contractkit.MockNotSet("MockServiceService", "UpdateAngle")
+}
+
+// SetCampaignDefaultAngle records the call and delegates to SetCampaignDefaultAngleFunc when set.
+func (m *MockServiceService) SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.SetCampaignDefaultAngleResult, error) {
+	m.Recorder.Record("SetCampaignDefaultAngle", ctx, actor, in)
+	if m.SetCampaignDefaultAngleFunc != nil {
+		return m.SetCampaignDefaultAngleFunc(ctx, actor, in)
+	}
+	return *new(gtm.SetCampaignDefaultAngleResult), contractkit.MockNotSet("MockServiceService", "SetCampaignDefaultAngle")
+}
+
+// GetDraftingBrief records the call and delegates to GetDraftingBriefFunc when set.
+func (m *MockServiceService) GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error) {
+	m.Recorder.Record("GetDraftingBrief", ctx, actor, in)
+	if m.GetDraftingBriefFunc != nil {
+		return m.GetDraftingBriefFunc(ctx, actor, in)
+	}
+	return *new(gtm.DraftingBrief), contractkit.MockNotSet("MockServiceService", "GetDraftingBrief")
 }
 
 // MockServiceServiceCheckClaimsCall is one recorded call of MockServiceService.CheckClaims, one
@@ -1204,6 +1284,182 @@ func (m *MockServiceService) UseLibraryStrategyCalls() []MockServiceServiceUseLi
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.UseLibraryStrategyInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetStyleGuidesCall is one recorded call of MockServiceService.GetStyleGuides, one
+// field per parameter.
+type MockServiceServiceGetStyleGuidesCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetStyleGuidesInput
+}
+
+// GetStyleGuidesCalls returns every recorded GetStyleGuides call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetStyleGuides").
+func (m *MockServiceService) GetStyleGuidesCalls() []MockServiceServiceGetStyleGuidesCall {
+	var out []MockServiceServiceGetStyleGuidesCall
+	for _, c := range m.Recorder.Calls("GetStyleGuides") {
+		var r MockServiceServiceGetStyleGuidesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetStyleGuidesInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateStyleGuideCall is one recorded call of MockServiceService.UpdateStyleGuide, one
+// field per parameter.
+type MockServiceServiceUpdateStyleGuideCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateStyleGuideInput
+}
+
+// UpdateStyleGuideCalls returns every recorded UpdateStyleGuide call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateStyleGuide").
+func (m *MockServiceService) UpdateStyleGuideCalls() []MockServiceServiceUpdateStyleGuideCall {
+	var out []MockServiceServiceUpdateStyleGuideCall
+	for _, c := range m.Recorder.Calls("UpdateStyleGuide") {
+		var r MockServiceServiceUpdateStyleGuideCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateStyleGuideInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListAnglesCall is one recorded call of MockServiceService.ListAngles, one
+// field per parameter.
+type MockServiceServiceListAnglesCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListAnglesInput
+}
+
+// ListAnglesCalls returns every recorded ListAngles call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAngles").
+func (m *MockServiceService) ListAnglesCalls() []MockServiceServiceListAnglesCall {
+	var out []MockServiceServiceListAnglesCall
+	for _, c := range m.Recorder.Calls("ListAngles") {
+		var r MockServiceServiceListAnglesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListAnglesInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetAngleCall is one recorded call of MockServiceService.GetAngle, one
+// field per parameter.
+type MockServiceServiceGetAngleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetAngleInput
+}
+
+// GetAngleCalls returns every recorded GetAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAngle").
+func (m *MockServiceService) GetAngleCalls() []MockServiceServiceGetAngleCall {
+	var out []MockServiceServiceGetAngleCall
+	for _, c := range m.Recorder.Calls("GetAngle") {
+		var r MockServiceServiceGetAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetAngleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceCreateAngleCall is one recorded call of MockServiceService.CreateAngle, one
+// field per parameter.
+type MockServiceServiceCreateAngleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.CreateAngleInput
+}
+
+// CreateAngleCalls returns every recorded CreateAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAngle").
+func (m *MockServiceService) CreateAngleCalls() []MockServiceServiceCreateAngleCall {
+	var out []MockServiceServiceCreateAngleCall
+	for _, c := range m.Recorder.Calls("CreateAngle") {
+		var r MockServiceServiceCreateAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.CreateAngleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateAngleCall is one recorded call of MockServiceService.UpdateAngle, one
+// field per parameter.
+type MockServiceServiceUpdateAngleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateAngleInput
+}
+
+// UpdateAngleCalls returns every recorded UpdateAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateAngle").
+func (m *MockServiceService) UpdateAngleCalls() []MockServiceServiceUpdateAngleCall {
+	var out []MockServiceServiceUpdateAngleCall
+	for _, c := range m.Recorder.Calls("UpdateAngle") {
+		var r MockServiceServiceUpdateAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateAngleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetCampaignDefaultAngleCall is one recorded call of MockServiceService.SetCampaignDefaultAngle, one
+// field per parameter.
+type MockServiceServiceSetCampaignDefaultAngleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.SetCampaignDefaultAngleInput
+}
+
+// SetCampaignDefaultAngleCalls returns every recorded SetCampaignDefaultAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetCampaignDefaultAngle").
+func (m *MockServiceService) SetCampaignDefaultAngleCalls() []MockServiceServiceSetCampaignDefaultAngleCall {
+	var out []MockServiceServiceSetCampaignDefaultAngleCall
+	for _, c := range m.Recorder.Calls("SetCampaignDefaultAngle") {
+		var r MockServiceServiceSetCampaignDefaultAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.SetCampaignDefaultAngleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetDraftingBriefCall is one recorded call of MockServiceService.GetDraftingBrief, one
+// field per parameter.
+type MockServiceServiceGetDraftingBriefCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetDraftingBriefInput
+}
+
+// GetDraftingBriefCalls returns every recorded GetDraftingBrief call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetDraftingBrief").
+func (m *MockServiceService) GetDraftingBriefCalls() []MockServiceServiceGetDraftingBriefCall {
+	var out []MockServiceServiceGetDraftingBriefCall
+	for _, c := range m.Recorder.Calls("GetDraftingBrief") {
+		var r MockServiceServiceGetDraftingBriefCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetDraftingBriefInput)
 		out = append(out, r)
 	}
 	return out

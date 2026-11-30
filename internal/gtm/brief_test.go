@@ -1,0 +1,155 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// briefText is the text a brief carries: everything fitBrief counts.
+func briefRunes(b DraftingBrief) int {
+	n := utf8.RuneCountInString(b.Note) + utf8.RuneCountInString(b.PositioningMD)
+	for _, g := range b.Guides {
+		n += utf8.RuneCountInString(g.Label) + utf8.RuneCountInString(g.GuideMD)
+	}
+	for _, a := range b.Audiences {
+		n += utf8.RuneCountInString(a)
+	}
+	if c := b.Channel; c != nil {
+		n += utf8.RuneCountInString(c.Name) + utf8.RuneCountInString(c.ManualInstructionsMD)
+	}
+	if a := b.Angle; a != nil {
+		n += utf8.RuneCountInString(a.Name) + utf8.RuneCountInString(a.AudienceMD)
+		for _, l := range append(append(append([]string{}, a.KeyPoints...), a.Dos...), a.Donts...) {
+			n += utf8.RuneCountInString(l)
+		}
+		for _, p := range a.Proofs {
+			n += utf8.RuneCountInString(p.Text)
+		}
+	}
+	return n
+}
+
+func TestShareBudget(t *testing.T) {
+	// Short texts keep everything; the long ones share what is left evenly.
+	assert.Equal(t, []int{10, 45, 20, 45}, shareBudget([]int{10, 100, 20, 60}, 120))
+	assert.Equal(t, []int{10, 100, 20}, shareBudget([]int{10, 100, 20}, 1000), "all fit")
+	assert.Equal(t, []int{0, 0}, shareBudget([]int{5, 5}, 0))
+	assert.Empty(t, shareBudget(nil, 10))
+}
+
+func TestFitBrief(t *testing.T) {
+	long := func(c string, n int) string { return strings.Repeat(c, n) }
+	brief := func() DraftingBrief {
+		return DraftingBrief{
+			Note: briefNote,
+			Guides: []BriefGuide{
+				{Scope: ScopeOrg, Label: "Org voice", GuideMD: "Short and plain."},
+				{Scope: ScopeChannel, Label: "Channel: Blog", GuideMD: long("c", 20000)},
+				{Scope: ScopeFormat, Label: "Format: LONG_POST", GuideMD: long("f", 20000)},
+			},
+			PositioningMD: long("p", 9000),
+			Angle: &Angle{
+				Name: "Own infra", AudienceMD: "Teams.", KeyPoints: []string{"One", long("k", 500)},
+				Proofs: []AngleProof{{ClaimID: "c1", Text: long("x", 500), Status: ClaimVerified}},
+			},
+		}
+	}
+
+	b := brief()
+	fitBrief(&b, MaxBriefChars)
+	assert.True(t, b.Truncated)
+	assert.LessOrEqual(t, briefRunes(b), MaxBriefChars, "the whole brief fits the budget")
+	assert.Equal(t, "Short and plain.", b.Guides[0].GuideMD, "a short guide is kept whole")
+	assert.False(t, b.Guides[0].Truncated)
+	assert.True(t, b.Guides[1].Truncated)
+	assert.True(t, b.Guides[2].Truncated)
+	assert.True(t, strings.HasSuffix(b.Guides[1].GuideMD, briefCut))
+	assert.Equal(t, utf8.RuneCountInString(b.Guides[1].GuideMD), utf8.RuneCountInString(b.Guides[2].GuideMD), "the longest are cut to the same length")
+	assert.Equal(t, long("x", 500), b.Angle.Proofs[0].Text, "a proof fact is never cut")
+	assert.Equal(t, "One", b.Angle.KeyPoints[0])
+
+	again := brief()
+	fitBrief(&again, MaxBriefChars)
+	assert.Equal(t, b, again, "the same brief is cut the same way")
+
+	small := DraftingBrief{Note: briefNote, Guides: []BriefGuide{{Scope: ScopeOrg, Label: "Org voice", GuideMD: "Plain."}}}
+	fitBrief(&small, MaxBriefChars)
+	assert.False(t, small.Truncated)
+	assert.Equal(t, "Plain.", small.Guides[0].GuideMD)
+}
+
+func TestBriefTextDropsInvisibleCharacters(t *testing.T) {
+	assert.Equal(t, "Be brief.\n\tNo hype.", briefText("Be\u200b brief.\u202e\n\tNo hype.\x00\r"))
+	assert.Equal(t, "ab\uFFFD", briefText("ab\xff"))
+	assert.Equal(t, "", cutText("abc", 0))
+	assert.Equal(t, "ab…", cutText("ab cdef", 4), "trailing space trimmed before the cut mark")
+}
+
+// Through the service on the fake store: a request's fields win over the
+// item's, the limits are read when wired (and left out when they fail), and
+// a missing link is the bare NotFound.
+func TestGetDraftingBrief(t *testing.T) {
+	ctx := context.Background()
+	limits := &MockBriefLimits{
+		SuppressedCountFunc: func(context.Context, string) (int, error) { return 12, nil },
+		CapsFunc: func(_ context.Context, _ string, channelID string) ([]BriefCap, error) {
+			return []BriefCap{{Name: "daily sends on " + channelID, Value: "20"}}, nil
+		},
+	}
+	st := newFakeStore()
+	svc := New(Deps{Store: st, Gate: allowGate(orgA), BriefLimits: limits})
+
+	_, err := svc.UpdateStyleGuide(ctx, person, UpdateStyleGuideInput{Scope: ScopeOrg, GuideMD: "Voice."})
+	require.NoError(t, err)
+	_, err = svc.UpdateStyleGuide(ctx, person, UpdateStyleGuideInput{Scope: ScopeFormat, ScopeRef: string(FormatColdOutreach), GuideMD: "Three lines."})
+	require.NoError(t, err)
+	_, err = svc.UpdateStyleGuide(ctx, person, UpdateStyleGuideInput{Scope: ScopeFormat, ScopeRef: string(FormatLongPost), GuideMD: "Blog style."})
+	require.NoError(t, err)
+
+	b, err := svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{Format: FormatColdOutreach})
+	require.NoError(t, err)
+	require.Len(t, b.Guides, 2)
+	assert.Equal(t, "Voice.", b.Guides[0].GuideMD)
+	assert.Equal(t, "Three lines.", b.Guides[1].GuideMD)
+	assert.Equal(t, "Format: COLD_OUTREACH", b.Guides[1].Label)
+	require.NotNil(t, b.SuppressedCount)
+	assert.Equal(t, 12, *b.SuppressedCount)
+	assert.Equal(t, []BriefCap{{Name: "daily sends on ", Value: "20"}}, b.Caps)
+
+	item, err := svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatLongPost, Title: "Post"})
+	require.NoError(t, err)
+	b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: item.ID})
+	require.NoError(t, err)
+	assert.Equal(t, FormatLongPost, b.Format, "the item brings its format")
+	assert.Equal(t, "Blog style.", b.Guides[1].GuideMD)
+	b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: item.ID, Format: FormatColdOutreach})
+	require.NoError(t, err)
+	assert.Equal(t, FormatColdOutreach, b.Format, "a requested format wins over the item's")
+
+	limits.SuppressedCountFunc = func(context.Context, string) (int, error) { return 0, errors.New("down") }
+	b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{})
+	require.NoError(t, err, "the limits are display only: an outage leaves them out")
+	assert.Nil(t, b.SuppressedCount)
+
+	for _, in := range []GetDraftingBriefInput{{ItemID: "missing"}, {CampaignID: "missing"}, {ChannelID: "missing"}} {
+		_, err = svc.GetDraftingBrief(ctx, agent, in)
+		require.ErrorIs(t, err, ErrNotFound)
+	}
+	_, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{Format: "GTM_ITEM_FORMAT_NOPE"})
+	var ve *ValidationError
+	require.ErrorAs(t, err, &ve)
+
+	noLimits := New(Deps{Store: st, Gate: allowGate(orgA)})
+	b, err = noLimits.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{})
+	require.NoError(t, err)
+	assert.Nil(t, b.SuppressedCount, "nil BriefLimits leaves them out")
+	assert.Nil(t, b.Caps)
+}

@@ -202,6 +202,50 @@ type Service interface {
 	// UseLibraryStrategy makes a DRAFT strategy from a bank entry, and
 	// optionally a first DRAFT campaign planning the matching channels.
 	UseLibraryStrategy(ctx context.Context, actor Actor, in UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
+
+	// GetStyleGuides lists the org's style guides, ORG first, then
+	// CHANNEL, FORMAT and ANGLE, each by scope_ref.
+	GetStyleGuides(ctx context.Context, actor Actor, in GetStyleGuidesInput) ([]StyleGuide, error)
+	// UpdateStyleGuide creates (ExpectedRevision 0) or replaces the org's
+	// guide for one scope. A person's call; a CHANNEL or ANGLE ref the org
+	// does not hold is a *LinkError.
+	UpdateStyleGuide(ctx context.Context, actor Actor, in UpdateStyleGuideInput) (UpdateStyleGuideResult, error)
+	// ListAngles lists the org's angles by key (at most MaxAngles), each
+	// with its proof facts.
+	ListAngles(ctx context.Context, actor Actor, in ListAnglesInput) ([]Angle, error)
+	// GetAngle returns one angle with its proof facts.
+	GetAngle(ctx context.Context, actor Actor, in GetAngleInput) (Angle, error)
+	// CreateAngle adds an angle. An agent adds DRAFT angles only; a key the
+	// org holds is ErrAngleExists, a claim it does not hold a *LinkError.
+	CreateAngle(ctx context.Context, actor Actor, in CreateAngleInput) (Angle, error)
+	// UpdateAngle edits an angle. An agent edits DRAFT angles only and
+	// never changes an angle's status.
+	UpdateAngle(ctx context.Context, actor Actor, in UpdateAngleInput) (Angle, error)
+	// SetCampaignDefaultAngle sets or clears (AngleID "") the angle a
+	// campaign's items are drafted under; an ARCHIVED angle is
+	// ErrAngleArchived.
+	SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (SetCampaignDefaultAngleResult, error)
+	// GetDraftingBrief assembles what a draft is written from (brief.go),
+	// within MaxBriefChars.
+	GetDraftingBrief(ctx context.Context, actor Actor, in GetDraftingBriefInput) (DraftingBrief, error)
+	// GetCampaignBrief is a campaign's goal, direction and default angle,
+	// with the drafting brief for its main channel and format: what every
+	// run working on the campaign reads first (get_gtm_campaign_brief).
+	GetCampaignBrief(ctx context.Context, actor Actor, in GetCampaignBriefInput) (CampaignBrief, error)
+}
+
+// BriefLimits is what the drafting brief shows of the org's sending limits:
+// how many addresses and domains it suppresses, and the caps that apply to
+// a channel. The auto-approve work implements it over its tables
+// (gtm_suppressions, gtm_auto_rules); until then it is nil, and the brief
+// leaves both out. Display only: nothing is decided on it, and sending
+// enforces its own checks.
+type BriefLimits interface {
+	// SuppressedCount counts orgID's suppressed addresses and domains.
+	SuppressedCount(ctx context.Context, orgID string) (int, error)
+	// Caps are the sending caps that apply to channelID ("" for none
+	// chosen) in orgID, as name and value for a reader.
+	Caps(ctx context.Context, orgID, channelID string) ([]BriefCap, error)
 }
 
 // Connections reports whether the actor can reach an integration now, for
@@ -444,6 +488,47 @@ type Store interface {
 	DeletePendingAsset(ctx context.Context, orgID, id string, createdBefore time.Time) (bool, error)
 	// DeleteAsset removes orgID's asset id; a missing one is not an error.
 	DeleteAsset(ctx context.Context, orgID, id string) error
+
+	// ListStyleGuides returns up to limit of orgID's guides, of scope ("":
+	// every scope).
+	ListStyleGuides(ctx context.Context, orgID string, scope StyleScope, limit int) ([]*store.GtmStyleGuide, error)
+	// GetStyleGuide returns orgID's guide for (scope, ref).
+	GetStyleGuide(ctx context.Context, orgID string, scope StyleScope, ref string) (*store.GtmStyleGuide, error)
+	// CreateStyleGuide inserts row; a scope the org holds a guide for is
+	// ErrRevisionConflict.
+	CreateStyleGuide(ctx context.Context, row *store.GtmStyleGuide) error
+	// UpdateStyleGuide is UpdateIdea for a guide (only its text and who
+	// wrote it are written).
+	UpdateStyleGuide(ctx context.Context, row *store.GtmStyleGuide, expected int32) error
+	// ListAngles returns up to limit of orgID's angles in status ("": any),
+	// by key.
+	ListAngles(ctx context.Context, orgID string, status AngleStatus, limit int) ([]*store.GtmAngle, error)
+	// CountAngles counts orgID's angles.
+	CountAngles(ctx context.Context, orgID string) (int64, error)
+	// GetAngle returns orgID's angle id.
+	GetAngle(ctx context.Context, orgID, id string) (*store.GtmAngle, error)
+	// CreateAngle inserts row; a key the org holds is ErrAngleExists.
+	CreateAngle(ctx context.Context, row *store.GtmAngle) error
+	// UpdateAngle is UpdateIdea for an angle (its key is never written).
+	UpdateAngle(ctx context.Context, row *store.GtmAngle, expected int32) error
+	// ListAngleClaims returns orgID's proof links of angleIDs, by angle and
+	// position.
+	ListAngleClaims(ctx context.Context, orgID string, angleIDs []string) ([]*store.GtmAngleClaim, error)
+	// ReplaceAngleClaims makes rows angleID's proof links, whole; a claim
+	// the org does not hold is a *LinkError.
+	ReplaceAngleClaims(ctx context.Context, orgID, angleID string, rows []*store.GtmAngleClaim) error
+	// ListClaimsByID returns orgID's claims among ids (any order; a missing
+	// one is left out).
+	ListClaimsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmClaim, error)
+	// GetCampaignAngle returns orgID's campaign's angle pick for segment
+	// ("" is the default).
+	GetCampaignAngle(ctx context.Context, orgID, campaignID, segment string) (*store.GtmCampaignAngle, error)
+	// SetCampaignAngle inserts row, or points the (campaign, segment)'s
+	// pick at row's angle.
+	SetCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error
+	// DeleteCampaignAngle removes the (campaign, segment) pick; a missing
+	// one is not an error.
+	DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string) error
 }
 
 // Deps are the service's collaborators.
@@ -474,4 +559,8 @@ type Deps struct {
 	// ErrAttachmentsUnavailable.
 	// forge:optional-dep
 	Attachments Attachments
+	// BriefLimits is what the drafting brief shows of the org's sending
+	// limits; nil leaves them out of the brief.
+	// forge:optional-dep
+	BriefLimits BriefLimits
 }

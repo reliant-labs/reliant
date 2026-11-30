@@ -93,6 +93,13 @@ type GTMService interface {
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
+
+	// Voice: the briefs and angles (gtm_voice_tools.go).
+	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+	GetCampaignBrief(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignBriefInput) (gtm.CampaignBrief, error)
+	ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error)
+	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
+	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
