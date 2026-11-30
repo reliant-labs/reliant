@@ -110,13 +110,16 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
     else if (entitlement.error || (ml && refusalSettled(refusal, ml))) recover(refusal.orgId);
   }, [refusal, orgId, ml, entitlement.error, recover]);
   const refused = refusal !== null && refusal.orgId === orgId;
-  // Runs after useRequestMlAccess's onSuccess, which awaits the entitlement's
-  // refetch: the refused read is re-evaluated once, against a fresh grant. A
-  // server that still refuses relatches (the page then says "Requested on …"
-  // and the button is disabled), so a request never starts a re-read loop.
+  // A recorded request refetches the entitlement FIRST, then re-evaluates the
+  // refused read once, against that fresh answer: a grant that is now enabled
+  // opens the pages, one that is disabled keeps the access page. A server that
+  // still refuses under an unchanged grant relatches once (the page then says
+  // "Requested on …" with the button disabled), so a request never starts a
+  // re-read loop, and only a changed entitlement reopens ML after that.
   const onRequestRecorded = useCallback(() => {
-    if (orgId) recover(orgId);
-  }, [orgId, recover]);
+    if (!orgId) return;
+    void qc.refetchQueries({ queryKey: mlKeys.entitlements(orgId), exact: true }).then(() => recover(orgId));
+  }, [orgId, qc, recover]);
   const gate = useMemo<MlGate | null>(() => (orgId ? { orgId, reportNotEntitled } : null), [orgId, reportNotEntitled]);
 
   if (org.isLoading || (orgId && entitlement.isLoading)) {

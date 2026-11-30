@@ -25,19 +25,34 @@ import { has } from "../kit/format";
 
 // ── Services list ─────────────────────────────────────────────────────────────
 
-/** Revision and replica subject IDs are rooted at their owning service ID. */
-export function servingAlertBelongsToServices(labels: Readonly<Record<string, string>>, serviceIds: ReadonlySet<string>): boolean {
-  const subject = subjectOfAlertLabels(labels);
-  if (!subject) return false;
+/**
+ * The known service a serving subject belongs to, or null. A service is its
+ * own owner; a revision or replica ID is rooted at its service's full ID
+ * (`<service id>/<child>`), and a service ID may itself contain "/", so the
+ * owner is the longest known ID the subject's ID extends at a "/" boundary.
+ */
+export function owningServiceId(subject: { kind: MlSubjectKind; id: string } | null | undefined, serviceIds: Iterable<string>): string | null {
+  if (!subject) return null;
   switch (subject.kind) {
     case MlSubjectKind.INFERENCE_SERVICE:
-      return serviceIds.has(subject.id);
+      for (const id of serviceIds) if (id === subject.id) return id;
+      return null;
     case MlSubjectKind.REVISION:
-    case MlSubjectKind.REPLICA:
-      return serviceIds.has(subject.id.split("/")[0]);
+    case MlSubjectKind.REPLICA: {
+      let owner: string | null = null;
+      for (const id of serviceIds) {
+        if (id !== "" && subject.id.startsWith(`${id}/`) && (owner === null || id.length > owner.length)) owner = id;
+      }
+      return owner;
+    }
     default:
-      return false;
+      return null;
   }
+}
+
+/** Whether a serving alert's subject belongs to one of the org's known services. */
+export function servingAlertBelongsToServices(labels: Readonly<Record<string, string>>, serviceIds: ReadonlySet<string>): boolean {
+  return owningServiceId(subjectOfAlertLabels(labels), serviceIds) !== null;
 }
 
 export interface ServicesKpis {

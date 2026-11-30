@@ -36,7 +36,7 @@ import {
   verdictOf,
   type MlColumn,
 } from "../kit";
-import { kvTone, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
+import { kvTone, owningServiceId, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
 
 const SERVING_KINDS = new Set([MlSubjectKind.INFERENCE_SERVICE, MlSubjectKind.REVISION, MlSubjectKind.REPLICA]);
 const isServing = (kind: MlSubjectKind | undefined) => kind !== undefined && SERVING_KINDS.has(kind);
@@ -153,7 +153,7 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
       </Panel>
       <Grid cols={2}>
         <ServingAlerts services={services} />
-        <ServingEvents />
+        <ServingEvents services={services} />
       </Grid>
     </div>
   );
@@ -183,8 +183,9 @@ function ServingAlerts({ services }: { services: readonly MlInferenceService[] }
   );
 }
 
-function ServingEvents() {
+function ServingEvents({ services }: { services: readonly MlInferenceService[] }) {
   const events = useMlEvents(ORG_SUBJECT, { range: "7d" });
+  const serviceIds = services.map((s) => s.id);
   return (
     <Panel title="Recent serving events" note="Releases, Changes ramps, restarts and findings" flush>
       <MlRead query={events} what="events">
@@ -197,7 +198,11 @@ function ServingEvents() {
             { key: "kind", header: "Kind", render: (e) => <StatusDot tone={eventKindOf(e.kind).tone} label={eventKindOf(e.kind).label} /> },
             { key: "title", header: "Event", render: (e) => <span className="block max-w-md truncate" title={e.detail}>{e.title}</span> },
           ];
-          return <MlTable columns={cols} rows={rows} rowKey={(e) => e.id} rowHref={(e) => (e.subject ? mlHref("inference", [e.subject.id.split("/")[0]]) : null)} maxRows={6} />;
+          return <MlTable columns={cols} rows={rows} rowKey={(e) => e.id} rowHref={(e) => {
+            // The event's owning service, matched against the known IDs (an ID may contain "/").
+            const owner = owningServiceId(e.subject, serviceIds);
+            return owner === null ? null : mlHref("inference", [owner]);
+          }} maxRows={6} />;
         }}
       </MlRead>
     </Panel>

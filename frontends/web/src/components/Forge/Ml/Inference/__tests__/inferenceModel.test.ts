@@ -10,7 +10,7 @@ import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { REVISIONS, SERVICES } from "@/fixtures/shop/model/ml/world";
 import { subjectAlertLabels } from "@/services/controlPlane/ml/telemetry";
 
-import { armDeltaLabel, armMetricRows, armVerdict, byKey, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
+import { armDeltaLabel, armMetricRows, armVerdict, byKey, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, owningServiceId, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
 
 const NOW = Date.UTC(2026, 10, 26, 15, 30);
 const method = (name: string) => MlEarlyAccessService.methods.find((m) => m.localName === name)!;
@@ -31,6 +31,26 @@ describe("inferenceModel", () => {
     }
     expect(servingAlertBelongsToServices({}, serviceIds)).toBe(false);
     expect(servingAlertBelongsToServices(subjectAlertLabels({ kind: MlSubjectKind.RUN, id: SERVICES.prod.id }), serviceIds)).toBe(false);
+  });
+
+  it("resolves a serving subject's owner by full service ID, including IDs that contain a slash", () => {
+    const ids = ["team/chat", "team", "team/chat-canary"];
+    const own = (kind: MlSubjectKind, id: string) => owningServiceId({ kind, id }, ids);
+    expect(own(MlSubjectKind.INFERENCE_SERVICE, "team/chat")).toBe("team/chat");
+    expect(own(MlSubjectKind.INFERENCE_SERVICE, "team/other")).toBeNull();
+    for (const kind of [MlSubjectKind.REVISION, MlSubjectKind.REPLICA]) {
+      expect(own(kind, "team/chat/rev-7")).toBe("team/chat");
+      expect(own(kind, "team/chat/rev-7/replica-2")).toBe("team/chat");
+      expect(own(kind, "team/chat-canary/rev-1")).toBe("team/chat-canary");
+      expect(own(kind, "team/other/rev-1")).toBe("team");
+      expect(own(kind, "teamx/rev-1")).toBeNull();
+      expect(own(kind, "team/chat")).toBe("team");
+    }
+    expect(own(MlSubjectKind.RUN, "team/chat/rev-7")).toBeNull();
+    expect(owningServiceId(undefined, ids)).toBeNull();
+    const alert = subjectAlertLabels({ kind: MlSubjectKind.REPLICA, id: "team/chat/rev-7/replica-2" });
+    expect(servingAlertBelongsToServices(alert, new Set(["team/chat"]))).toBe(true);
+    expect(servingAlertBelongsToServices(alert, new Set(["chat"]))).toBe(false);
   });
 
   it("servicesKpis: total rps, the worst SLO and TTFT, blended $/1M and GPU-weighted busy", () => {
