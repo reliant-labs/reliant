@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -124,4 +125,53 @@ func TestProjectTagsOrgAdmin(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(set(f.Admin, "unshared-"+f.OwnerID, "team:mobile")))
 	assert.Empty(t, tagsOf("unshared-"+f.OwnerID))
 	require.NoError(t, set(f.Owner, "unshared-"+f.OwnerID, "team:mobile"), "its owner still may")
+}
+
+// interleavedTagWriter commits a project change after the handler authorized its
+// snapshot, but before the real store evaluates the write predicate.
+type interleavedTagWriter struct {
+	ProjectTagWriter
+	before func()
+}
+
+func (w interleavedTagWriter) SetProjectTagsIfAuthorized(ctx context.Context, p *core.Project, tags []string) error {
+	w.before()
+	return w.ProjectTagWriter.SetProjectTagsIfAuthorized(ctx, p, tags)
+}
+
+func TestProjectTagsRejectChangedAuthorization(t *testing.T) {
+	for _, change := range []struct {
+		name string
+		sql  string
+	}{
+		{"unshare", "visibility = NULL, shared_at = NULL"},
+		{"move org", "org_id = 'another-org'"},
+		{"change owner", "user_id = 'another-owner'"},
+		{"delete", "delete_after = NOW()"},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			repo, cleanup := db.SetupTestDB(t)
+			t.Cleanup(cleanup)
+			f := viewertest.New(t, repo)
+			svc := newProjectService(t, repo, nil)
+			svc.deps.Orgs = f.Membership
+			_, err := svc.SetProjectTags(f.Owner, connect.NewRequest(&reliantv1.SetProjectTagsRequest{
+				ProjectId: f.ProjectID, Tags: []string{"team:original"},
+			}))
+			require.NoError(t, err)
+			svc.deps.Tags = interleavedTagWriter{ProjectTagWriter: svc.deps.Tags, before: func() {
+				_, err := repo.ORM().Bun().NewRaw("UPDATE projects SET "+change.sql+" WHERE id = ?", f.ProjectID).Exec(context.Background())
+				require.NoError(t, err)
+			}}
+			_, err = svc.SetProjectTags(f.Admin, connect.NewRequest(&reliantv1.SetProjectTagsRequest{
+				ProjectId: f.ProjectID, Tags: []string{"team:unauthorized"},
+			}))
+			require.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+			var row struct {
+				Tags []string `bun:"tags,array"`
+			}
+			require.NoError(t, repo.ORM().Bun().NewRaw("SELECT tags FROM projects WHERE id = ?", f.ProjectID).Scan(context.Background(), &row))
+			assert.Equal(t, []string{"team:original"}, row.Tags)
+		})
+	}
 }

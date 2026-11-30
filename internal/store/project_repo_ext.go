@@ -348,6 +348,36 @@ func SetProjectTags(ctx context.Context, db orm.Context, id string, tags []strin
 	return nil
 }
 
+// SetProjectTagsIfAuthorized refuses a stale authorization snapshot. The update
+// predicate is checked atomically with the write, including after a concurrent
+// update of the project has committed.
+func SetProjectTagsIfAuthorized(ctx context.Context, db orm.Context, project *core.Project, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	res, err := db.Bun().NewUpdate().Model((*Project)(nil)).
+		Set("tags = ?", pgdialect.Array(tags)).
+		Set("updated_at = NOW()").
+		Where("id = ?", project.ID).
+		Where("user_id = ?", project.UserID).
+		Where("org_id IS NOT DISTINCT FROM ?", project.OrgID).
+		Where("COALESCE(visibility, '') = ?", string(project.Visibility)).
+		Where("delete_after IS NULL").
+		Where("purge_started_at IS NULL").
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("set authorized project tags: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("set authorized project tags rows affected: %w", err)
+	}
+	if n == 0 {
+		return svcerr.NotFound("project")
+	}
+	return nil
+}
+
 // firstProject returns the first project matching opts, or nil when none
 // does.
 func firstProject(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (*core.Project, error) {

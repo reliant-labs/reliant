@@ -2144,7 +2144,7 @@ func (m *MockSharedProjects) ListSharedProjectsCalls() []MockSharedProjectsListS
 var _ SharedProjects = (*MockSharedProjects)(nil)
 
 // forge:section MockProjectTagWriter
-// forge:hash=81e2e207f2eaf9a1ee4eeba30cfccd9e0b535c13ccf8067e86080736f5fbf209
+// forge:hash=1ef199cd1cd82d2747e751689ad65ef9e7cad0d19da1f7ffbe0e995b55d32068
 
 // MockProjectTagWriter is a test mock for the ProjectTagWriter interface.
 //
@@ -2155,34 +2155,34 @@ var _ SharedProjects = (*MockSharedProjects)(nil)
 // canonical "MockProjectTagWriter.<Method>Func not set" error.
 type MockProjectTagWriter struct {
 	contractkit.Recorder
-	SetProjectTagsFunc func(context.Context, string, []string) error
+	SetProjectTagsIfAuthorizedFunc func(context.Context, *core.Project, []string) error
 }
 
-// SetProjectTags records the call and delegates to SetProjectTagsFunc when set.
-func (m *MockProjectTagWriter) SetProjectTags(ctx context.Context, id string, tags []string) error {
-	m.Recorder.Record("SetProjectTags", ctx, id, tags)
-	if m.SetProjectTagsFunc != nil {
-		return m.SetProjectTagsFunc(ctx, id, tags)
+// SetProjectTagsIfAuthorized records the call and delegates to SetProjectTagsIfAuthorizedFunc when set.
+func (m *MockProjectTagWriter) SetProjectTagsIfAuthorized(ctx context.Context, project *core.Project, tags []string) error {
+	m.Recorder.Record("SetProjectTagsIfAuthorized", ctx, project, tags)
+	if m.SetProjectTagsIfAuthorizedFunc != nil {
+		return m.SetProjectTagsIfAuthorizedFunc(ctx, project, tags)
 	}
-	return contractkit.MockNotSet("MockProjectTagWriter", "SetProjectTags")
+	return contractkit.MockNotSet("MockProjectTagWriter", "SetProjectTagsIfAuthorized")
 }
 
-// MockProjectTagWriterSetProjectTagsCall is one recorded call of MockProjectTagWriter.SetProjectTags, one
+// MockProjectTagWriterSetProjectTagsIfAuthorizedCall is one recorded call of MockProjectTagWriter.SetProjectTagsIfAuthorized, one
 // field per parameter.
-type MockProjectTagWriterSetProjectTagsCall struct {
-	Ctx  context.Context
-	ID   string
-	Tags []string
+type MockProjectTagWriterSetProjectTagsIfAuthorizedCall struct {
+	Ctx     context.Context
+	Project *core.Project
+	Tags    []string
 }
 
-// SetProjectTagsCalls returns every recorded SetProjectTags call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetProjectTags").
-func (m *MockProjectTagWriter) SetProjectTagsCalls() []MockProjectTagWriterSetProjectTagsCall {
-	var out []MockProjectTagWriterSetProjectTagsCall
-	for _, c := range m.Recorder.Calls("SetProjectTags") {
-		var r MockProjectTagWriterSetProjectTagsCall
+// SetProjectTagsIfAuthorizedCalls returns every recorded SetProjectTagsIfAuthorized call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetProjectTagsIfAuthorized").
+func (m *MockProjectTagWriter) SetProjectTagsIfAuthorizedCalls() []MockProjectTagWriterSetProjectTagsIfAuthorizedCall {
+	var out []MockProjectTagWriterSetProjectTagsIfAuthorizedCall
+	for _, c := range m.Recorder.Calls("SetProjectTagsIfAuthorized") {
+		var r MockProjectTagWriterSetProjectTagsIfAuthorizedCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
+		r.Project, _ = c.Args[1].(*core.Project)
 		r.Tags, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}

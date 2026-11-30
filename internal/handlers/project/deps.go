@@ -178,11 +178,11 @@ type SharedProjects interface {
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
 }
 
-// ProjectTagWriter replaces a project's tags (already normalized). It checks
-// no owner: the handler decided the caller may change the project.
+// ProjectTagWriter replaces normalized tags only while the authorized project's
+// owner, org and visibility are unchanged and it is not scheduled for deletion.
 // store.ProjectExtStore satisfies it.
 type ProjectTagWriter interface {
-	SetProjectTags(ctx context.Context, id string, tags []string) error
+	SetProjectTagsIfAuthorized(ctx context.Context, project *core.Project, tags []string) error
 }
 
 // TagCounter counts the tags in use in an org over the projects a caller may

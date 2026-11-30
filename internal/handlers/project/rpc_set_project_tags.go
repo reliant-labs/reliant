@@ -39,7 +39,7 @@ func (s *Service) SetProjectTags(
 	if s.deps.Tags == nil {
 		return nil, svcerr.Unimplemented("project tags are not available here")
 	}
-	if err := s.deps.Tags.SetProjectTags(ctx, project.ID, tags); err != nil {
+	if err := s.deps.Tags.SetProjectTagsIfAuthorized(ctx, project, tags); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to set the project's tags"))
 	}
 	return connect.NewResponse(&pb.SetProjectTagsResponse{Tags: tags}), nil
