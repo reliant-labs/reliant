@@ -501,3 +501,29 @@ func TestResolverCacheIsBounded(t *testing.T) {
 		}
 	}
 }
+
+// ErrEnvNotQueryable carries the environment's name only when it is a valid
+// analytics name; anything else is left out of the text, whoever calls it.
+func TestErrEnvNotQueryableCarriesOnlyAValidName(t *testing.T) {
+	const fixed = "environment could not be queried; it may have been recreated, retry"
+	err := ErrEnvNotQueryable("prod")
+	if got := err.(gtm.CallerDetailError).CallerDetail(); got != "environment prod could not be queried; it may have been recreated, retry" {
+		t.Errorf("valid name: detail %q", got)
+	}
+	if !IsEnvNotQueryable(err) || !errors.Is(err, gtm.ErrAnalyticsFailed) {
+		t.Errorf("valid name: %v", err)
+	}
+	for _, name := range []string{"", "pr od", "prod; DROP TABLE events", "prod\nsecret=1", "envé", strings.Repeat("a", 65)} {
+		err := ErrEnvNotQueryable(name)
+		got := err.(gtm.CallerDetailError).CallerDetail()
+		if got != "the named "+fixed {
+			t.Errorf("%q: detail %q, want the fixed text", name, got)
+		}
+		if name != "" && strings.Contains(err.Error(), name) {
+			t.Errorf("%q: the text carries it: %q", name, err.Error())
+		}
+		if !IsEnvNotQueryable(err) || !errors.Is(err, gtm.ErrAnalyticsFailed) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}

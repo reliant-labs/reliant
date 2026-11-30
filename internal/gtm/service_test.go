@@ -221,6 +221,21 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 			assert.False(t, got.Enabled)
 		})
 	}
+	// No store: the same bare refusal, never a panic on the first read.
+	for mname, call := range methods {
+		t.Run("no store/"+mname, func(t *testing.T) {
+			svc := New(Deps{Store: nil, Gate: allowGate(orgA), Analytics: &MockAnalytics{}, Email: &MockEmail{}})
+			var err error
+			require.NotPanics(t, func() { err = call(svc, person) })
+			require.ErrorIs(t, err, ErrNotFound)
+			assert.Equal(t, "not found", err.Error())
+		})
+	}
+	t.Run("no store/GetAccess", func(t *testing.T) {
+		got, err := New(Deps{Store: nil, Gate: allowGate(orgA)}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.False(t, got.Enabled)
+	})
 	t.Run("a gate error is logged, never attached", func(t *testing.T) {
 		g := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return false, gateErr }}
 		svc := New(Deps{Store: &MockStore{}, Gate: g})
