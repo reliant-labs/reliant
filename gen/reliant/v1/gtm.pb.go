@@ -1249,57 +1249,6 @@ func (GtmClaimSourceKind) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
 }
 
-// GtmActorKind is who wrote a record: a person (a person-class credential),
-// or an agent (an agent tool, or any credential that is not a person's).
-type GtmActorKind int32
-
-const (
-	GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED GtmActorKind = 0
-	GtmActorKind_GTM_ACTOR_KIND_PERSON      GtmActorKind = 1
-	GtmActorKind_GTM_ACTOR_KIND_AGENT       GtmActorKind = 2
-)
-
-// Enum value maps for GtmActorKind.
-var (
-	GtmActorKind_name = map[int32]string{
-		0: "GTM_ACTOR_KIND_UNSPECIFIED",
-		1: "GTM_ACTOR_KIND_PERSON",
-		2: "GTM_ACTOR_KIND_AGENT",
-	}
-	GtmActorKind_value = map[string]int32{
-		"GTM_ACTOR_KIND_UNSPECIFIED": 0,
-		"GTM_ACTOR_KIND_PERSON":      1,
-		"GTM_ACTOR_KIND_AGENT":       2,
-	}
-)
-
-func (x GtmActorKind) Enum() *GtmActorKind {
-	p := new(GtmActorKind)
-	*p = x
-	return p
-}
-
-func (x GtmActorKind) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (GtmActorKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[19].Descriptor()
-}
-
-func (GtmActorKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[19]
-}
-
-func (x GtmActorKind) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use GtmActorKind.Descriptor instead.
-func (GtmActorKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
-}
-
 // GtmClaimFindingKind is what the registry says about one candidate claim.
 type GtmClaimFindingKind int32
 
@@ -1348,11 +1297,11 @@ func (x GtmClaimFindingKind) String() string {
 }
 
 func (GtmClaimFindingKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[20].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[19].Descriptor()
 }
 
 func (GtmClaimFindingKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[20]
+	return &file_reliant_v1_gtm_proto_enumTypes[19]
 }
 
 func (x GtmClaimFindingKind) Number() protoreflect.EnumNumber {
@@ -1361,7 +1310,7 @@ func (x GtmClaimFindingKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmClaimFindingKind.Descriptor instead.
 func (GtmClaimFindingKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
 }
 
 // GtmStrategy is one strategy (gtm_strategies): a goal over a period, and the
@@ -3208,8 +3157,11 @@ type GtmPositioningRevision struct {
 	// The revision this one restored; 0 for an ordinary write.
 	RestoredFromRevision int32                  `protobuf:"varint,9,opt,name=restored_from_revision,json=restoredFromRevision,proto3" json:"restored_from_revision,omitempty"`
 	CreatedAt            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// An agent's revision that changed fields a person wrote, after that
+	// person (actor_user_id) said yes in the agent's chat.
+	ConfirmedByPerson bool `protobuf:"varint,11,opt,name=confirmed_by_person,json=confirmedByPerson,proto3" json:"confirmed_by_person,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GtmPositioningRevision) Reset() {
@@ -3312,6 +3264,105 @@ func (x *GtmPositioningRevision) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GtmPositioningRevision) GetConfirmedByPerson() bool {
+	if x != nil {
+		return x.ConfirmedByPerson
+	}
+	return false
+}
+
+// GtmFirstPartySources is the org's own domains and repos
+// (gtm_first_party_sources): a SOURCED claim's docs, product or pricing page
+// must be on one of the domains (or a subdomain), and its code permalink
+// under one of the repos.
+type GtmFirstPartySources struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// Bare hosts, lower-cased ("example.com"); each covers its subdomains.
+	Domains []string `protobuf:"bytes,2,rep,name=domains,proto3" json:"domains,omitempty"`
+	// "host/owner/" or "host/owner/repo/" on github.com, gitlab.com or
+	// bitbucket.org, lower-cased.
+	Repos []string `protobuf:"bytes,3,rep,name=repos,proto3" json:"repos,omitempty"`
+	// 0 when the org has set none.
+	Revision      int32                  `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	UpdatedBy     string                 `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmFirstPartySources) Reset() {
+	*x = GtmFirstPartySources{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmFirstPartySources) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmFirstPartySources) ProtoMessage() {}
+
+func (x *GtmFirstPartySources) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmFirstPartySources.ProtoReflect.Descriptor instead.
+func (*GtmFirstPartySources) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GtmFirstPartySources) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GtmFirstPartySources) GetDomains() []string {
+	if x != nil {
+		return x.Domains
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetRepos() []string {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *GtmFirstPartySources) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *GtmFirstPartySources) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
 // GtmClaim is one fact an item may state (gtm_claims). text_norm is the
 // lower-cased, whitespace-collapsed form postgres derives; an org holds each
 // once.
@@ -3346,7 +3397,7 @@ type GtmClaim struct {
 
 func (x *GtmClaim) Reset() {
 	*x = GtmClaim{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3358,7 +3409,7 @@ func (x *GtmClaim) String() string {
 func (*GtmClaim) ProtoMessage() {}
 
 func (x *GtmClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3371,7 +3422,7 @@ func (x *GtmClaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmClaim.ProtoReflect.Descriptor instead.
 func (*GtmClaim) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GtmClaim) GetId() string {
@@ -3518,10 +3569,13 @@ type GtmClaimFinding struct {
 	// and MATCHED_SOURCED).
 	Blocking bool `protobuf:"varint,8,opt,name=blocking,proto3" json:"blocking,omitempty"`
 	// What kind of claim the mention makes: "first_party" (the product's own
-	// features, integrations, limits, prices and licenses: a SOURCED fact
-	// backs it), "comparison" (against a competitor, or a superlative),
-	// "customer" (customer counts and outcomes) or "third_party" (others'
-	// numbers): those need a VERIFIED fact.
+	// features, integrations and licenses, and quantities tied to its own
+	// unit, limit or price: a SOURCED fact backs it), "unqualified" (a
+	// number, percent or multiplier not tied to the product's own unit, limit
+	// or price), "comparison" (a competitor, a superlative or comparative
+	// phrasing), "customer" (customer counts and outcomes) or "third_party"
+	// (numbers from or about others): all but first_party need a VERIFIED
+	// fact.
 	ClaimClass    string `protobuf:"bytes,9,opt,name=claim_class,json=claimClass,proto3" json:"claim_class,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3529,7 +3583,7 @@ type GtmClaimFinding struct {
 
 func (x *GtmClaimFinding) Reset() {
 	*x = GtmClaimFinding{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3541,7 +3595,7 @@ func (x *GtmClaimFinding) String() string {
 func (*GtmClaimFinding) ProtoMessage() {}
 
 func (x *GtmClaimFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3554,7 +3608,7 @@ func (x *GtmClaimFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmClaimFinding.ProtoReflect.Descriptor instead.
 func (*GtmClaimFinding) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GtmClaimFinding) GetKind() GtmClaimFindingKind {
@@ -3633,7 +3687,7 @@ type GtmRevisionConflict struct {
 
 func (x *GtmRevisionConflict) Reset() {
 	*x = GtmRevisionConflict{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3645,7 +3699,7 @@ func (x *GtmRevisionConflict) String() string {
 func (*GtmRevisionConflict) ProtoMessage() {}
 
 func (x *GtmRevisionConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3658,7 +3712,7 @@ func (x *GtmRevisionConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmRevisionConflict.ProtoReflect.Descriptor instead.
 func (*GtmRevisionConflict) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GtmRevisionConflict) GetId() string {
@@ -3691,7 +3745,7 @@ type GetGtmAccessRequest struct {
 
 func (x *GetGtmAccessRequest) Reset() {
 	*x = GetGtmAccessRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3703,7 +3757,7 @@ func (x *GetGtmAccessRequest) String() string {
 func (*GetGtmAccessRequest) ProtoMessage() {}
 
 func (x *GetGtmAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3716,7 +3770,7 @@ func (x *GetGtmAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGtmAccessRequest.ProtoReflect.Descriptor instead.
 func (*GetGtmAccessRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetGtmAccessRequest) GetOrgId() string {
@@ -3735,7 +3789,7 @@ type GetGtmAccessResponse struct {
 
 func (x *GetGtmAccessResponse) Reset() {
 	*x = GetGtmAccessResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3747,7 +3801,7 @@ func (x *GetGtmAccessResponse) String() string {
 func (*GetGtmAccessResponse) ProtoMessage() {}
 
 func (x *GetGtmAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3760,7 +3814,7 @@ func (x *GetGtmAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGtmAccessResponse.ProtoReflect.Descriptor instead.
 func (*GetGtmAccessResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetGtmAccessResponse) GetEnabled() bool {
@@ -3783,7 +3837,7 @@ type ListStrategiesRequest struct {
 
 func (x *ListStrategiesRequest) Reset() {
 	*x = ListStrategiesRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3795,7 +3849,7 @@ func (x *ListStrategiesRequest) String() string {
 func (*ListStrategiesRequest) ProtoMessage() {}
 
 func (x *ListStrategiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3808,7 +3862,7 @@ func (x *ListStrategiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategiesRequest.ProtoReflect.Descriptor instead.
 func (*ListStrategiesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListStrategiesRequest) GetOrgId() string {
@@ -3849,7 +3903,7 @@ type ListStrategiesResponse struct {
 
 func (x *ListStrategiesResponse) Reset() {
 	*x = ListStrategiesResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3861,7 +3915,7 @@ func (x *ListStrategiesResponse) String() string {
 func (*ListStrategiesResponse) ProtoMessage() {}
 
 func (x *ListStrategiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3874,7 +3928,7 @@ func (x *ListStrategiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategiesResponse.ProtoReflect.Descriptor instead.
 func (*ListStrategiesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListStrategiesResponse) GetStrategies() []*GtmStrategy {
@@ -3901,7 +3955,7 @@ type GetStrategyRequest struct {
 
 func (x *GetStrategyRequest) Reset() {
 	*x = GetStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3913,7 +3967,7 @@ func (x *GetStrategyRequest) String() string {
 func (*GetStrategyRequest) ProtoMessage() {}
 
 func (x *GetStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3926,7 +3980,7 @@ func (x *GetStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyRequest.ProtoReflect.Descriptor instead.
 func (*GetStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetStrategyRequest) GetOrgId() string {
@@ -3956,7 +4010,7 @@ type GetStrategyResponse struct {
 
 func (x *GetStrategyResponse) Reset() {
 	*x = GetStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3968,7 +4022,7 @@ func (x *GetStrategyResponse) String() string {
 func (*GetStrategyResponse) ProtoMessage() {}
 
 func (x *GetStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3981,7 +4035,7 @@ func (x *GetStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyResponse.ProtoReflect.Descriptor instead.
 func (*GetStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetStrategyResponse) GetStrategy() *GtmStrategy {
@@ -4024,7 +4078,7 @@ type CreateStrategyRequest struct {
 
 func (x *CreateStrategyRequest) Reset() {
 	*x = CreateStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4036,7 +4090,7 @@ func (x *CreateStrategyRequest) String() string {
 func (*CreateStrategyRequest) ProtoMessage() {}
 
 func (x *CreateStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4049,7 +4103,7 @@ func (x *CreateStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStrategyRequest.ProtoReflect.Descriptor instead.
 func (*CreateStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CreateStrategyRequest) GetOrgId() string {
@@ -4117,7 +4171,7 @@ type CreateStrategyResponse struct {
 
 func (x *CreateStrategyResponse) Reset() {
 	*x = CreateStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4129,7 +4183,7 @@ func (x *CreateStrategyResponse) String() string {
 func (*CreateStrategyResponse) ProtoMessage() {}
 
 func (x *CreateStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4142,7 +4196,7 @@ func (x *CreateStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStrategyResponse.ProtoReflect.Descriptor instead.
 func (*CreateStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CreateStrategyResponse) GetStrategy() *GtmStrategy {
@@ -4173,7 +4227,7 @@ type UpdateStrategyRequest struct {
 
 func (x *UpdateStrategyRequest) Reset() {
 	*x = UpdateStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4185,7 +4239,7 @@ func (x *UpdateStrategyRequest) String() string {
 func (*UpdateStrategyRequest) ProtoMessage() {}
 
 func (x *UpdateStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4198,7 +4252,7 @@ func (x *UpdateStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStrategyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *UpdateStrategyRequest) GetOrgId() string {
@@ -4280,7 +4334,7 @@ type UpdateStrategyResponse struct {
 
 func (x *UpdateStrategyResponse) Reset() {
 	*x = UpdateStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4292,7 +4346,7 @@ func (x *UpdateStrategyResponse) String() string {
 func (*UpdateStrategyResponse) ProtoMessage() {}
 
 func (x *UpdateStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4305,7 +4359,7 @@ func (x *UpdateStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStrategyResponse.ProtoReflect.Descriptor instead.
 func (*UpdateStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *UpdateStrategyResponse) GetStrategy() *GtmStrategy {
@@ -4326,7 +4380,7 @@ type ListChannelsRequest struct {
 
 func (x *ListChannelsRequest) Reset() {
 	*x = ListChannelsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4338,7 +4392,7 @@ func (x *ListChannelsRequest) String() string {
 func (*ListChannelsRequest) ProtoMessage() {}
 
 func (x *ListChannelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4351,7 +4405,7 @@ func (x *ListChannelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChannelsRequest.ProtoReflect.Descriptor instead.
 func (*ListChannelsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListChannelsRequest) GetOrgId() string {
@@ -4385,7 +4439,7 @@ type ListChannelsResponse struct {
 
 func (x *ListChannelsResponse) Reset() {
 	*x = ListChannelsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4397,7 +4451,7 @@ func (x *ListChannelsResponse) String() string {
 func (*ListChannelsResponse) ProtoMessage() {}
 
 func (x *ListChannelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4410,7 +4464,7 @@ func (x *ListChannelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChannelsResponse.ProtoReflect.Descriptor instead.
 func (*ListChannelsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListChannelsResponse) GetChannels() []*GtmChannel {
@@ -4430,7 +4484,7 @@ type GetChannelRequest struct {
 
 func (x *GetChannelRequest) Reset() {
 	*x = GetChannelRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4442,7 +4496,7 @@ func (x *GetChannelRequest) String() string {
 func (*GetChannelRequest) ProtoMessage() {}
 
 func (x *GetChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4455,7 +4509,7 @@ func (x *GetChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChannelRequest.ProtoReflect.Descriptor instead.
 func (*GetChannelRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetChannelRequest) GetOrgId() string {
@@ -4481,7 +4535,7 @@ type GetChannelResponse struct {
 
 func (x *GetChannelResponse) Reset() {
 	*x = GetChannelResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4493,7 +4547,7 @@ func (x *GetChannelResponse) String() string {
 func (*GetChannelResponse) ProtoMessage() {}
 
 func (x *GetChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4506,7 +4560,7 @@ func (x *GetChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChannelResponse.ProtoReflect.Descriptor instead.
 func (*GetChannelResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetChannelResponse) GetChannel() *GtmChannel {
@@ -4537,7 +4591,7 @@ type CreateChannelRequest struct {
 
 func (x *CreateChannelRequest) Reset() {
 	*x = CreateChannelRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4549,7 +4603,7 @@ func (x *CreateChannelRequest) String() string {
 func (*CreateChannelRequest) ProtoMessage() {}
 
 func (x *CreateChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4562,7 +4616,7 @@ func (x *CreateChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateChannelRequest.ProtoReflect.Descriptor instead.
 func (*CreateChannelRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CreateChannelRequest) GetOrgId() string {
@@ -4637,7 +4691,7 @@ type CreateChannelResponse struct {
 
 func (x *CreateChannelResponse) Reset() {
 	*x = CreateChannelResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4649,7 +4703,7 @@ func (x *CreateChannelResponse) String() string {
 func (*CreateChannelResponse) ProtoMessage() {}
 
 func (x *CreateChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4662,7 +4716,7 @@ func (x *CreateChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateChannelResponse.ProtoReflect.Descriptor instead.
 func (*CreateChannelResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CreateChannelResponse) GetChannel() *GtmChannel {
@@ -4696,7 +4750,7 @@ type UpdateChannelRequest struct {
 
 func (x *UpdateChannelRequest) Reset() {
 	*x = UpdateChannelRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4708,7 +4762,7 @@ func (x *UpdateChannelRequest) String() string {
 func (*UpdateChannelRequest) ProtoMessage() {}
 
 func (x *UpdateChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4721,7 +4775,7 @@ func (x *UpdateChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChannelRequest.ProtoReflect.Descriptor instead.
 func (*UpdateChannelRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UpdateChannelRequest) GetOrgId() string {
@@ -4810,7 +4864,7 @@ type UpdateChannelResponse struct {
 
 func (x *UpdateChannelResponse) Reset() {
 	*x = UpdateChannelResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4822,7 +4876,7 @@ func (x *UpdateChannelResponse) String() string {
 func (*UpdateChannelResponse) ProtoMessage() {}
 
 func (x *UpdateChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4835,7 +4889,7 @@ func (x *UpdateChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChannelResponse.ProtoReflect.Descriptor instead.
 func (*UpdateChannelResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UpdateChannelResponse) GetChannel() *GtmChannel {
@@ -4859,7 +4913,7 @@ type ListAssetsRequest struct {
 
 func (x *ListAssetsRequest) Reset() {
 	*x = ListAssetsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4871,7 +4925,7 @@ func (x *ListAssetsRequest) String() string {
 func (*ListAssetsRequest) ProtoMessage() {}
 
 func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4884,7 +4938,7 @@ func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ListAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{39}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListAssetsRequest) GetOrgId() string {
@@ -4932,7 +4986,7 @@ type ListAssetsResponse struct {
 
 func (x *ListAssetsResponse) Reset() {
 	*x = ListAssetsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4944,7 +4998,7 @@ func (x *ListAssetsResponse) String() string {
 func (*ListAssetsResponse) ProtoMessage() {}
 
 func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4957,7 +5011,7 @@ func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ListAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{40}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListAssetsResponse) GetAssets() []*GtmAsset {
@@ -4984,7 +5038,7 @@ type GetAssetRequest struct {
 
 func (x *GetAssetRequest) Reset() {
 	*x = GetAssetRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4996,7 +5050,7 @@ func (x *GetAssetRequest) String() string {
 func (*GetAssetRequest) ProtoMessage() {}
 
 func (x *GetAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5009,7 +5063,7 @@ func (x *GetAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetRequest.ProtoReflect.Descriptor instead.
 func (*GetAssetRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{41}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetAssetRequest) GetOrgId() string {
@@ -5035,7 +5089,7 @@ type GetAssetResponse struct {
 
 func (x *GetAssetResponse) Reset() {
 	*x = GetAssetResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5047,7 +5101,7 @@ func (x *GetAssetResponse) String() string {
 func (*GetAssetResponse) ProtoMessage() {}
 
 func (x *GetAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5060,7 +5114,7 @@ func (x *GetAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetResponse.ProtoReflect.Descriptor instead.
 func (*GetAssetResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{42}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetAssetResponse) GetAsset() *GtmAsset {
@@ -5094,7 +5148,7 @@ type CreateAssetUploadRequest struct {
 
 func (x *CreateAssetUploadRequest) Reset() {
 	*x = CreateAssetUploadRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5106,7 +5160,7 @@ func (x *CreateAssetUploadRequest) String() string {
 func (*CreateAssetUploadRequest) ProtoMessage() {}
 
 func (x *CreateAssetUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5119,7 +5173,7 @@ func (x *CreateAssetUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAssetUploadRequest.ProtoReflect.Descriptor instead.
 func (*CreateAssetUploadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{43}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CreateAssetUploadRequest) GetOrgId() string {
@@ -5205,7 +5259,7 @@ type CreateAssetUploadResponse struct {
 
 func (x *CreateAssetUploadResponse) Reset() {
 	*x = CreateAssetUploadResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5217,7 +5271,7 @@ func (x *CreateAssetUploadResponse) String() string {
 func (*CreateAssetUploadResponse) ProtoMessage() {}
 
 func (x *CreateAssetUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5230,7 +5284,7 @@ func (x *CreateAssetUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAssetUploadResponse.ProtoReflect.Descriptor instead.
 func (*CreateAssetUploadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{44}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CreateAssetUploadResponse) GetAsset() *GtmAsset {
@@ -5271,7 +5325,7 @@ type ConfirmAssetUploadRequest struct {
 
 func (x *ConfirmAssetUploadRequest) Reset() {
 	*x = ConfirmAssetUploadRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5283,7 +5337,7 @@ func (x *ConfirmAssetUploadRequest) String() string {
 func (*ConfirmAssetUploadRequest) ProtoMessage() {}
 
 func (x *ConfirmAssetUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5296,7 +5350,7 @@ func (x *ConfirmAssetUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAssetUploadRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmAssetUploadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{45}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ConfirmAssetUploadRequest) GetOrgId() string {
@@ -5323,7 +5377,7 @@ type ConfirmAssetUploadResponse struct {
 
 func (x *ConfirmAssetUploadResponse) Reset() {
 	*x = ConfirmAssetUploadResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5335,7 +5389,7 @@ func (x *ConfirmAssetUploadResponse) String() string {
 func (*ConfirmAssetUploadResponse) ProtoMessage() {}
 
 func (x *ConfirmAssetUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5348,7 +5402,7 @@ func (x *ConfirmAssetUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAssetUploadResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmAssetUploadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{46}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ConfirmAssetUploadResponse) GetAsset() *GtmAsset {
@@ -5368,7 +5422,7 @@ type GetAssetDownloadRequest struct {
 
 func (x *GetAssetDownloadRequest) Reset() {
 	*x = GetAssetDownloadRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5380,7 +5434,7 @@ func (x *GetAssetDownloadRequest) String() string {
 func (*GetAssetDownloadRequest) ProtoMessage() {}
 
 func (x *GetAssetDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5393,7 +5447,7 @@ func (x *GetAssetDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetDownloadRequest.ProtoReflect.Descriptor instead.
 func (*GetAssetDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{47}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *GetAssetDownloadRequest) GetOrgId() string {
@@ -5422,7 +5476,7 @@ type GetAssetDownloadResponse struct {
 
 func (x *GetAssetDownloadResponse) Reset() {
 	*x = GetAssetDownloadResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5434,7 +5488,7 @@ func (x *GetAssetDownloadResponse) String() string {
 func (*GetAssetDownloadResponse) ProtoMessage() {}
 
 func (x *GetAssetDownloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5447,7 +5501,7 @@ func (x *GetAssetDownloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetDownloadResponse.ProtoReflect.Descriptor instead.
 func (*GetAssetDownloadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *GetAssetDownloadResponse) GetDownloadUrl() string {
@@ -5474,7 +5528,7 @@ type DeleteAssetRequest struct {
 
 func (x *DeleteAssetRequest) Reset() {
 	*x = DeleteAssetRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5486,7 +5540,7 @@ func (x *DeleteAssetRequest) String() string {
 func (*DeleteAssetRequest) ProtoMessage() {}
 
 func (x *DeleteAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5499,7 +5553,7 @@ func (x *DeleteAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAssetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAssetRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *DeleteAssetRequest) GetOrgId() string {
@@ -5524,7 +5578,7 @@ type DeleteAssetResponse struct {
 
 func (x *DeleteAssetResponse) Reset() {
 	*x = DeleteAssetResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5536,7 +5590,7 @@ func (x *DeleteAssetResponse) String() string {
 func (*DeleteAssetResponse) ProtoMessage() {}
 
 func (x *DeleteAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5549,7 +5603,7 @@ func (x *DeleteAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAssetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAssetResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{50}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{51}
 }
 
 type ListStrategyLibraryRequest struct {
@@ -5586,7 +5640,7 @@ type ListStrategyLibraryRequest struct {
 
 func (x *ListStrategyLibraryRequest) Reset() {
 	*x = ListStrategyLibraryRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5598,7 +5652,7 @@ func (x *ListStrategyLibraryRequest) String() string {
 func (*ListStrategyLibraryRequest) ProtoMessage() {}
 
 func (x *ListStrategyLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5611,7 +5665,7 @@ func (x *ListStrategyLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategyLibraryRequest.ProtoReflect.Descriptor instead.
 func (*ListStrategyLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{51}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListStrategyLibraryRequest) GetOrgId() string {
@@ -5715,7 +5769,7 @@ type ListStrategyLibraryResponse struct {
 
 func (x *ListStrategyLibraryResponse) Reset() {
 	*x = ListStrategyLibraryResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5727,7 +5781,7 @@ func (x *ListStrategyLibraryResponse) String() string {
 func (*ListStrategyLibraryResponse) ProtoMessage() {}
 
 func (x *ListStrategyLibraryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5740,7 +5794,7 @@ func (x *ListStrategyLibraryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategyLibraryResponse.ProtoReflect.Descriptor instead.
 func (*ListStrategyLibraryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{52}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListStrategyLibraryResponse) GetEntries() []*GtmStrategyLibraryEntry {
@@ -5767,7 +5821,7 @@ type GetStrategyLibraryEntryRequest struct {
 
 func (x *GetStrategyLibraryEntryRequest) Reset() {
 	*x = GetStrategyLibraryEntryRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5779,7 +5833,7 @@ func (x *GetStrategyLibraryEntryRequest) String() string {
 func (*GetStrategyLibraryEntryRequest) ProtoMessage() {}
 
 func (x *GetStrategyLibraryEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5792,7 +5846,7 @@ func (x *GetStrategyLibraryEntryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyLibraryEntryRequest.ProtoReflect.Descriptor instead.
 func (*GetStrategyLibraryEntryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{53}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetStrategyLibraryEntryRequest) GetOrgId() string {
@@ -5818,7 +5872,7 @@ type GetStrategyLibraryEntryResponse struct {
 
 func (x *GetStrategyLibraryEntryResponse) Reset() {
 	*x = GetStrategyLibraryEntryResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5830,7 +5884,7 @@ func (x *GetStrategyLibraryEntryResponse) String() string {
 func (*GetStrategyLibraryEntryResponse) ProtoMessage() {}
 
 func (x *GetStrategyLibraryEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5843,7 +5897,7 @@ func (x *GetStrategyLibraryEntryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyLibraryEntryResponse.ProtoReflect.Descriptor instead.
 func (*GetStrategyLibraryEntryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{54}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetStrategyLibraryEntryResponse) GetEntry() *GtmStrategyLibraryEntry {
@@ -5866,7 +5920,7 @@ type UseLibraryStrategyRequest struct {
 
 func (x *UseLibraryStrategyRequest) Reset() {
 	*x = UseLibraryStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5878,7 +5932,7 @@ func (x *UseLibraryStrategyRequest) String() string {
 func (*UseLibraryStrategyRequest) ProtoMessage() {}
 
 func (x *UseLibraryStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5891,7 +5945,7 @@ func (x *UseLibraryStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UseLibraryStrategyRequest.ProtoReflect.Descriptor instead.
 func (*UseLibraryStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{55}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *UseLibraryStrategyRequest) GetOrgId() string {
@@ -5934,7 +5988,7 @@ type UseLibraryStrategyResponse struct {
 
 func (x *UseLibraryStrategyResponse) Reset() {
 	*x = UseLibraryStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5946,7 +6000,7 @@ func (x *UseLibraryStrategyResponse) String() string {
 func (*UseLibraryStrategyResponse) ProtoMessage() {}
 
 func (x *UseLibraryStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5959,7 +6013,7 @@ func (x *UseLibraryStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UseLibraryStrategyResponse.ProtoReflect.Descriptor instead.
 func (*UseLibraryStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{56}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UseLibraryStrategyResponse) GetStrategy() *GtmStrategy {
@@ -5992,7 +6046,7 @@ type ListIdeasRequest struct {
 
 func (x *ListIdeasRequest) Reset() {
 	*x = ListIdeasRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6004,7 +6058,7 @@ func (x *ListIdeasRequest) String() string {
 func (*ListIdeasRequest) ProtoMessage() {}
 
 func (x *ListIdeasRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6017,7 +6071,7 @@ func (x *ListIdeasRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIdeasRequest.ProtoReflect.Descriptor instead.
 func (*ListIdeasRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{57}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListIdeasRequest) GetOrgId() string {
@@ -6073,7 +6127,7 @@ type ListIdeasResponse struct {
 
 func (x *ListIdeasResponse) Reset() {
 	*x = ListIdeasResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6085,7 +6139,7 @@ func (x *ListIdeasResponse) String() string {
 func (*ListIdeasResponse) ProtoMessage() {}
 
 func (x *ListIdeasResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6098,7 +6152,7 @@ func (x *ListIdeasResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIdeasResponse.ProtoReflect.Descriptor instead.
 func (*ListIdeasResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{58}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListIdeasResponse) GetIdeas() []*GtmIdea {
@@ -6125,7 +6179,7 @@ type GetIdeaRequest struct {
 
 func (x *GetIdeaRequest) Reset() {
 	*x = GetIdeaRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6137,7 +6191,7 @@ func (x *GetIdeaRequest) String() string {
 func (*GetIdeaRequest) ProtoMessage() {}
 
 func (x *GetIdeaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6150,7 +6204,7 @@ func (x *GetIdeaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIdeaRequest.ProtoReflect.Descriptor instead.
 func (*GetIdeaRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{59}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetIdeaRequest) GetOrgId() string {
@@ -6176,7 +6230,7 @@ type GetIdeaResponse struct {
 
 func (x *GetIdeaResponse) Reset() {
 	*x = GetIdeaResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6188,7 +6242,7 @@ func (x *GetIdeaResponse) String() string {
 func (*GetIdeaResponse) ProtoMessage() {}
 
 func (x *GetIdeaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6201,7 +6255,7 @@ func (x *GetIdeaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIdeaResponse.ProtoReflect.Descriptor instead.
 func (*GetIdeaResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{60}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetIdeaResponse) GetIdea() *GtmIdea {
@@ -6234,7 +6288,7 @@ type CreateIdeaRequest struct {
 
 func (x *CreateIdeaRequest) Reset() {
 	*x = CreateIdeaRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6246,7 +6300,7 @@ func (x *CreateIdeaRequest) String() string {
 func (*CreateIdeaRequest) ProtoMessage() {}
 
 func (x *CreateIdeaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6259,7 +6313,7 @@ func (x *CreateIdeaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIdeaRequest.ProtoReflect.Descriptor instead.
 func (*CreateIdeaRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{61}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *CreateIdeaRequest) GetOrgId() string {
@@ -6341,7 +6395,7 @@ type CreateIdeaResponse struct {
 
 func (x *CreateIdeaResponse) Reset() {
 	*x = CreateIdeaResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6353,7 +6407,7 @@ func (x *CreateIdeaResponse) String() string {
 func (*CreateIdeaResponse) ProtoMessage() {}
 
 func (x *CreateIdeaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6366,7 +6420,7 @@ func (x *CreateIdeaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIdeaResponse.ProtoReflect.Descriptor instead.
 func (*CreateIdeaResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{62}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *CreateIdeaResponse) GetIdea() *GtmIdea {
@@ -6401,7 +6455,7 @@ type UpdateIdeaRequest struct {
 
 func (x *UpdateIdeaRequest) Reset() {
 	*x = UpdateIdeaRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6413,7 +6467,7 @@ func (x *UpdateIdeaRequest) String() string {
 func (*UpdateIdeaRequest) ProtoMessage() {}
 
 func (x *UpdateIdeaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6426,7 +6480,7 @@ func (x *UpdateIdeaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateIdeaRequest.ProtoReflect.Descriptor instead.
 func (*UpdateIdeaRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{63}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *UpdateIdeaRequest) GetOrgId() string {
@@ -6515,7 +6569,7 @@ type UpdateIdeaResponse struct {
 
 func (x *UpdateIdeaResponse) Reset() {
 	*x = UpdateIdeaResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6527,7 +6581,7 @@ func (x *UpdateIdeaResponse) String() string {
 func (*UpdateIdeaResponse) ProtoMessage() {}
 
 func (x *UpdateIdeaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6540,7 +6594,7 @@ func (x *UpdateIdeaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateIdeaResponse.ProtoReflect.Descriptor instead.
 func (*UpdateIdeaResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{64}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *UpdateIdeaResponse) GetIdea() *GtmIdea {
@@ -6562,7 +6616,7 @@ type SetIdeaStatusRequest struct {
 
 func (x *SetIdeaStatusRequest) Reset() {
 	*x = SetIdeaStatusRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6574,7 +6628,7 @@ func (x *SetIdeaStatusRequest) String() string {
 func (*SetIdeaStatusRequest) ProtoMessage() {}
 
 func (x *SetIdeaStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6587,7 +6641,7 @@ func (x *SetIdeaStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIdeaStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetIdeaStatusRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{65}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *SetIdeaStatusRequest) GetOrgId() string {
@@ -6627,7 +6681,7 @@ type SetIdeaStatusResponse struct {
 
 func (x *SetIdeaStatusResponse) Reset() {
 	*x = SetIdeaStatusResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6639,7 +6693,7 @@ func (x *SetIdeaStatusResponse) String() string {
 func (*SetIdeaStatusResponse) ProtoMessage() {}
 
 func (x *SetIdeaStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6652,7 +6706,7 @@ func (x *SetIdeaStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIdeaStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetIdeaStatusResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{66}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *SetIdeaStatusResponse) GetIdea() *GtmIdea {
@@ -6676,7 +6730,7 @@ type ListCampaignsRequest struct {
 
 func (x *ListCampaignsRequest) Reset() {
 	*x = ListCampaignsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6688,7 +6742,7 @@ func (x *ListCampaignsRequest) String() string {
 func (*ListCampaignsRequest) ProtoMessage() {}
 
 func (x *ListCampaignsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6701,7 +6755,7 @@ func (x *ListCampaignsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCampaignsRequest.ProtoReflect.Descriptor instead.
 func (*ListCampaignsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{67}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ListCampaignsRequest) GetOrgId() string {
@@ -6749,7 +6803,7 @@ type ListCampaignsResponse struct {
 
 func (x *ListCampaignsResponse) Reset() {
 	*x = ListCampaignsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6761,7 +6815,7 @@ func (x *ListCampaignsResponse) String() string {
 func (*ListCampaignsResponse) ProtoMessage() {}
 
 func (x *ListCampaignsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6774,7 +6828,7 @@ func (x *ListCampaignsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCampaignsResponse.ProtoReflect.Descriptor instead.
 func (*ListCampaignsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{68}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListCampaignsResponse) GetCampaigns() []*GtmCampaign {
@@ -6801,7 +6855,7 @@ type GetCampaignRequest struct {
 
 func (x *GetCampaignRequest) Reset() {
 	*x = GetCampaignRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6813,7 +6867,7 @@ func (x *GetCampaignRequest) String() string {
 func (*GetCampaignRequest) ProtoMessage() {}
 
 func (x *GetCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6826,7 +6880,7 @@ func (x *GetCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCampaignRequest.ProtoReflect.Descriptor instead.
 func (*GetCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{69}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *GetCampaignRequest) GetOrgId() string {
@@ -6868,7 +6922,7 @@ type GetCampaignResponse struct {
 
 func (x *GetCampaignResponse) Reset() {
 	*x = GetCampaignResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6880,7 +6934,7 @@ func (x *GetCampaignResponse) String() string {
 func (*GetCampaignResponse) ProtoMessage() {}
 
 func (x *GetCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6893,7 +6947,7 @@ func (x *GetCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCampaignResponse.ProtoReflect.Descriptor instead.
 func (*GetCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{70}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *GetCampaignResponse) GetCampaign() *GtmCampaign {
@@ -6950,7 +7004,7 @@ type CreateCampaignRequest struct {
 
 func (x *CreateCampaignRequest) Reset() {
 	*x = CreateCampaignRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6962,7 +7016,7 @@ func (x *CreateCampaignRequest) String() string {
 func (*CreateCampaignRequest) ProtoMessage() {}
 
 func (x *CreateCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6975,7 +7029,7 @@ func (x *CreateCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCampaignRequest.ProtoReflect.Descriptor instead.
 func (*CreateCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{71}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *CreateCampaignRequest) GetOrgId() string {
@@ -7050,7 +7104,7 @@ type CreateCampaignResponse struct {
 
 func (x *CreateCampaignResponse) Reset() {
 	*x = CreateCampaignResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7062,7 +7116,7 @@ func (x *CreateCampaignResponse) String() string {
 func (*CreateCampaignResponse) ProtoMessage() {}
 
 func (x *CreateCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7075,7 +7129,7 @@ func (x *CreateCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCampaignResponse.ProtoReflect.Descriptor instead.
 func (*CreateCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{72}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *CreateCampaignResponse) GetCampaign() *GtmCampaign {
@@ -7109,7 +7163,7 @@ type UpdateCampaignRequest struct {
 
 func (x *UpdateCampaignRequest) Reset() {
 	*x = UpdateCampaignRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7121,7 +7175,7 @@ func (x *UpdateCampaignRequest) String() string {
 func (*UpdateCampaignRequest) ProtoMessage() {}
 
 func (x *UpdateCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7134,7 +7188,7 @@ func (x *UpdateCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCampaignRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{73}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *UpdateCampaignRequest) GetOrgId() string {
@@ -7237,7 +7291,7 @@ type UpdateCampaignResponse struct {
 
 func (x *UpdateCampaignResponse) Reset() {
 	*x = UpdateCampaignResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7249,7 +7303,7 @@ func (x *UpdateCampaignResponse) String() string {
 func (*UpdateCampaignResponse) ProtoMessage() {}
 
 func (x *UpdateCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7262,7 +7316,7 @@ func (x *UpdateCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCampaignResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{74}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *UpdateCampaignResponse) GetCampaign() *GtmCampaign {
@@ -7292,7 +7346,7 @@ type ListItemsRequest struct {
 
 func (x *ListItemsRequest) Reset() {
 	*x = ListItemsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7304,7 +7358,7 @@ func (x *ListItemsRequest) String() string {
 func (*ListItemsRequest) ProtoMessage() {}
 
 func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7317,7 +7371,7 @@ func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListItemsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{75}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ListItemsRequest) GetOrgId() string {
@@ -7393,7 +7447,7 @@ type ListItemsResponse struct {
 
 func (x *ListItemsResponse) Reset() {
 	*x = ListItemsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7405,7 +7459,7 @@ func (x *ListItemsResponse) String() string {
 func (*ListItemsResponse) ProtoMessage() {}
 
 func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7418,7 +7472,7 @@ func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListItemsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{76}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ListItemsResponse) GetItems() []*GtmItem {
@@ -7445,7 +7499,7 @@ type GetItemRequest struct {
 
 func (x *GetItemRequest) Reset() {
 	*x = GetItemRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7457,7 +7511,7 @@ func (x *GetItemRequest) String() string {
 func (*GetItemRequest) ProtoMessage() {}
 
 func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7470,7 +7524,7 @@ func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemRequest.ProtoReflect.Descriptor instead.
 func (*GetItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{77}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GetItemRequest) GetOrgId() string {
@@ -7496,7 +7550,7 @@ type GetItemResponse struct {
 
 func (x *GetItemResponse) Reset() {
 	*x = GetItemResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7508,7 +7562,7 @@ func (x *GetItemResponse) String() string {
 func (*GetItemResponse) ProtoMessage() {}
 
 func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7521,7 +7575,7 @@ func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemResponse.ProtoReflect.Descriptor instead.
 func (*GetItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{78}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *GetItemResponse) GetItem() *GtmItem {
@@ -7554,7 +7608,7 @@ type CreateItemRequest struct {
 
 func (x *CreateItemRequest) Reset() {
 	*x = CreateItemRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7566,7 +7620,7 @@ func (x *CreateItemRequest) String() string {
 func (*CreateItemRequest) ProtoMessage() {}
 
 func (x *CreateItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7579,7 +7633,7 @@ func (x *CreateItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemRequest.ProtoReflect.Descriptor instead.
 func (*CreateItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{79}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *CreateItemRequest) GetOrgId() string {
@@ -7668,7 +7722,7 @@ type CreateItemResponse struct {
 
 func (x *CreateItemResponse) Reset() {
 	*x = CreateItemResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7680,7 +7734,7 @@ func (x *CreateItemResponse) String() string {
 func (*CreateItemResponse) ProtoMessage() {}
 
 func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7693,7 +7747,7 @@ func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemResponse.ProtoReflect.Descriptor instead.
 func (*CreateItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{80}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *CreateItemResponse) GetItem() *GtmItem {
@@ -7714,7 +7768,7 @@ type GtmEmailRecipients struct {
 
 func (x *GtmEmailRecipients) Reset() {
 	*x = GtmEmailRecipients{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7726,7 +7780,7 @@ func (x *GtmEmailRecipients) String() string {
 func (*GtmEmailRecipients) ProtoMessage() {}
 
 func (x *GtmEmailRecipients) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7739,7 +7793,7 @@ func (x *GtmEmailRecipients) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmEmailRecipients.ProtoReflect.Descriptor instead.
 func (*GtmEmailRecipients) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{81}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *GtmEmailRecipients) GetAddresses() []string {
@@ -7779,7 +7833,7 @@ type UpdateItemRequest struct {
 
 func (x *UpdateItemRequest) Reset() {
 	*x = UpdateItemRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7791,7 +7845,7 @@ func (x *UpdateItemRequest) String() string {
 func (*UpdateItemRequest) ProtoMessage() {}
 
 func (x *UpdateItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7804,7 +7858,7 @@ func (x *UpdateItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateItemRequest.ProtoReflect.Descriptor instead.
 func (*UpdateItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{82}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *UpdateItemRequest) GetOrgId() string {
@@ -7921,7 +7975,7 @@ type UpdateItemResponse struct {
 
 func (x *UpdateItemResponse) Reset() {
 	*x = UpdateItemResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7933,7 +7987,7 @@ func (x *UpdateItemResponse) String() string {
 func (*UpdateItemResponse) ProtoMessage() {}
 
 func (x *UpdateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7946,7 +8000,7 @@ func (x *UpdateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateItemResponse.ProtoReflect.Descriptor instead.
 func (*UpdateItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{83}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *UpdateItemResponse) GetItem() *GtmItem {
@@ -7971,7 +8025,7 @@ type ResolveItemSendRequest struct {
 
 func (x *ResolveItemSendRequest) Reset() {
 	*x = ResolveItemSendRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7983,7 +8037,7 @@ func (x *ResolveItemSendRequest) String() string {
 func (*ResolveItemSendRequest) ProtoMessage() {}
 
 func (x *ResolveItemSendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7996,7 +8050,7 @@ func (x *ResolveItemSendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveItemSendRequest.ProtoReflect.Descriptor instead.
 func (*ResolveItemSendRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{84}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ResolveItemSendRequest) GetOrgId() string {
@@ -8036,7 +8090,7 @@ type ResolveItemSendResponse struct {
 
 func (x *ResolveItemSendResponse) Reset() {
 	*x = ResolveItemSendResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8048,7 +8102,7 @@ func (x *ResolveItemSendResponse) String() string {
 func (*ResolveItemSendResponse) ProtoMessage() {}
 
 func (x *ResolveItemSendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8061,7 +8115,7 @@ func (x *ResolveItemSendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveItemSendResponse.ProtoReflect.Descriptor instead.
 func (*ResolveItemSendResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{85}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ResolveItemSendResponse) GetItem() *GtmItem {
@@ -8083,7 +8137,7 @@ type ListPositioningRevisionsRequest struct {
 
 func (x *ListPositioningRevisionsRequest) Reset() {
 	*x = ListPositioningRevisionsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8095,7 +8149,7 @@ func (x *ListPositioningRevisionsRequest) String() string {
 func (*ListPositioningRevisionsRequest) ProtoMessage() {}
 
 func (x *ListPositioningRevisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8108,7 +8162,7 @@ func (x *ListPositioningRevisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPositioningRevisionsRequest.ProtoReflect.Descriptor instead.
 func (*ListPositioningRevisionsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{86}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ListPositioningRevisionsRequest) GetOrgId() string {
@@ -8142,7 +8196,7 @@ type ListPositioningRevisionsResponse struct {
 
 func (x *ListPositioningRevisionsResponse) Reset() {
 	*x = ListPositioningRevisionsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8154,7 +8208,7 @@ func (x *ListPositioningRevisionsResponse) String() string {
 func (*ListPositioningRevisionsResponse) ProtoMessage() {}
 
 func (x *ListPositioningRevisionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8167,7 +8221,7 @@ func (x *ListPositioningRevisionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPositioningRevisionsResponse.ProtoReflect.Descriptor instead.
 func (*ListPositioningRevisionsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{87}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ListPositioningRevisionsResponse) GetRevisions() []*GtmPositioningRevision {
@@ -8197,7 +8251,7 @@ type RestorePositioningRevisionRequest struct {
 
 func (x *RestorePositioningRevisionRequest) Reset() {
 	*x = RestorePositioningRevisionRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8209,7 +8263,7 @@ func (x *RestorePositioningRevisionRequest) String() string {
 func (*RestorePositioningRevisionRequest) ProtoMessage() {}
 
 func (x *RestorePositioningRevisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8222,7 +8276,7 @@ func (x *RestorePositioningRevisionRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RestorePositioningRevisionRequest.ProtoReflect.Descriptor instead.
 func (*RestorePositioningRevisionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{88}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *RestorePositioningRevisionRequest) GetOrgId() string {
@@ -8255,7 +8309,7 @@ type RestorePositioningRevisionResponse struct {
 
 func (x *RestorePositioningRevisionResponse) Reset() {
 	*x = RestorePositioningRevisionResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8267,7 +8321,7 @@ func (x *RestorePositioningRevisionResponse) String() string {
 func (*RestorePositioningRevisionResponse) ProtoMessage() {}
 
 func (x *RestorePositioningRevisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8280,12 +8334,216 @@ func (x *RestorePositioningRevisionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RestorePositioningRevisionResponse.ProtoReflect.Descriptor instead.
 func (*RestorePositioningRevisionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{89}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *RestorePositioningRevisionResponse) GetPositioning() *GtmPositioning {
 	if x != nil {
 		return x.Positioning
+	}
+	return nil
+}
+
+type GetFirstPartySourcesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFirstPartySourcesRequest) Reset() {
+	*x = GetFirstPartySourcesRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFirstPartySourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFirstPartySourcesRequest) ProtoMessage() {}
+
+func (x *GetFirstPartySourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFirstPartySourcesRequest.ProtoReflect.Descriptor instead.
+func (*GetFirstPartySourcesRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *GetFirstPartySourcesRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type GetFirstPartySourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       *GtmFirstPartySources  `protobuf:"bytes,1,opt,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFirstPartySourcesResponse) Reset() {
+	*x = GetFirstPartySourcesResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFirstPartySourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFirstPartySourcesResponse) ProtoMessage() {}
+
+func (x *GetFirstPartySourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFirstPartySourcesResponse.ProtoReflect.Descriptor instead.
+func (*GetFirstPartySourcesResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *GetFirstPartySourcesResponse) GetSources() *GtmFirstPartySources {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+type UpdateFirstPartySourcesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The revision the caller read; 0 when the org has none yet.
+	ExpectedRevision int32 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	// Replaces the list. Each a bare host ("example.com"); at most 50.
+	Domains []string `protobuf:"bytes,3,rep,name=domains,proto3" json:"domains,omitempty"`
+	// Replaces the list. Each "host/owner/" or "host/owner/repo/" on
+	// github.com, gitlab.com or bitbucket.org; at most 50.
+	Repos         []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateFirstPartySourcesRequest) Reset() {
+	*x = UpdateFirstPartySourcesRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateFirstPartySourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateFirstPartySourcesRequest) ProtoMessage() {}
+
+func (x *UpdateFirstPartySourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateFirstPartySourcesRequest.ProtoReflect.Descriptor instead.
+func (*UpdateFirstPartySourcesRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetExpectedRevision() int32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetDomains() []string {
+	if x != nil {
+		return x.Domains
+	}
+	return nil
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetRepos() []string {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+type UpdateFirstPartySourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       *GtmFirstPartySources  `protobuf:"bytes,1,opt,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateFirstPartySourcesResponse) Reset() {
+	*x = UpdateFirstPartySourcesResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateFirstPartySourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateFirstPartySourcesResponse) ProtoMessage() {}
+
+func (x *UpdateFirstPartySourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateFirstPartySourcesResponse.ProtoReflect.Descriptor instead.
+func (*UpdateFirstPartySourcesResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *UpdateFirstPartySourcesResponse) GetSources() *GtmFirstPartySources {
+	if x != nil {
+		return x.Sources
 	}
 	return nil
 }
@@ -8299,7 +8557,7 @@ type GetPositioningRequest struct {
 
 func (x *GetPositioningRequest) Reset() {
 	*x = GetPositioningRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8311,7 +8569,7 @@ func (x *GetPositioningRequest) String() string {
 func (*GetPositioningRequest) ProtoMessage() {}
 
 func (x *GetPositioningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8324,7 +8582,7 @@ func (x *GetPositioningRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPositioningRequest.ProtoReflect.Descriptor instead.
 func (*GetPositioningRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{90}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *GetPositioningRequest) GetOrgId() string {
@@ -8343,7 +8601,7 @@ type GetPositioningResponse struct {
 
 func (x *GetPositioningResponse) Reset() {
 	*x = GetPositioningResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8355,7 +8613,7 @@ func (x *GetPositioningResponse) String() string {
 func (*GetPositioningResponse) ProtoMessage() {}
 
 func (x *GetPositioningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8368,7 +8626,7 @@ func (x *GetPositioningResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPositioningResponse.ProtoReflect.Descriptor instead.
 func (*GetPositioningResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{91}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *GetPositioningResponse) GetPositioning() *GtmPositioning {
@@ -8389,10 +8647,11 @@ type UpdatePositioningRequest struct {
 	BusinessType GtmBusinessType `protobuf:"varint,5,opt,name=business_type,json=businessType,proto3,enum=reliant.v1.GtmBusinessType" json:"business_type,omitempty"`
 	// Each at most once; empty: not said.
 	BusinessModels []GtmBusinessModel `protobuf:"varint,6,rep,packed,name=business_models,json=businessModels,proto3,enum=reliant.v1.GtmBusinessModel" json:"business_models,omitempty"`
-	// An agent's statement that the person it acts for said yes to this
-	// change. Without it, an agent's write that changes a non-empty field a
-	// person last wrote is refused (FailedPrecondition). A person's write
-	// ignores it.
+	// The agent tool's statement, in an attended chat, that the person it acts
+	// for said yes to this change. Without it, an agent's write that changes a
+	// non-empty field a person last wrote is refused (FailedPrecondition). No
+	// person is present behind an access token, so a token caller that sets it
+	// is refused (InvalidArgument). A person's write ignores it.
 	ConfirmedByPerson bool `protobuf:"varint,7,opt,name=confirmed_by_person,json=confirmedByPerson,proto3" json:"confirmed_by_person,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -8400,7 +8659,7 @@ type UpdatePositioningRequest struct {
 
 func (x *UpdatePositioningRequest) Reset() {
 	*x = UpdatePositioningRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8412,7 +8671,7 @@ func (x *UpdatePositioningRequest) String() string {
 func (*UpdatePositioningRequest) ProtoMessage() {}
 
 func (x *UpdatePositioningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8425,7 +8684,7 @@ func (x *UpdatePositioningRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePositioningRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePositioningRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{92}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *UpdatePositioningRequest) GetOrgId() string {
@@ -8486,7 +8745,7 @@ type UpdatePositioningResponse struct {
 
 func (x *UpdatePositioningResponse) Reset() {
 	*x = UpdatePositioningResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8498,7 +8757,7 @@ func (x *UpdatePositioningResponse) String() string {
 func (*UpdatePositioningResponse) ProtoMessage() {}
 
 func (x *UpdatePositioningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8511,7 +8770,7 @@ func (x *UpdatePositioningResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePositioningResponse.ProtoReflect.Descriptor instead.
 func (*UpdatePositioningResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{93}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *UpdatePositioningResponse) GetPositioning() *GtmPositioning {
@@ -8537,7 +8796,7 @@ type ListClaimsRequest struct {
 
 func (x *ListClaimsRequest) Reset() {
 	*x = ListClaimsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8549,7 +8808,7 @@ func (x *ListClaimsRequest) String() string {
 func (*ListClaimsRequest) ProtoMessage() {}
 
 func (x *ListClaimsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8562,7 +8821,7 @@ func (x *ListClaimsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaimsRequest.ProtoReflect.Descriptor instead.
 func (*ListClaimsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{94}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ListClaimsRequest) GetOrgId() string {
@@ -8617,7 +8876,7 @@ type ListClaimsResponse struct {
 
 func (x *ListClaimsResponse) Reset() {
 	*x = ListClaimsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[95]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8629,7 +8888,7 @@ func (x *ListClaimsResponse) String() string {
 func (*ListClaimsResponse) ProtoMessage() {}
 
 func (x *ListClaimsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[95]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8642,7 +8901,7 @@ func (x *ListClaimsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaimsResponse.ProtoReflect.Descriptor instead.
 func (*ListClaimsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{95}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ListClaimsResponse) GetClaims() []*GtmClaim {
@@ -8687,7 +8946,7 @@ type UpsertClaimRequest struct {
 
 func (x *UpsertClaimRequest) Reset() {
 	*x = UpsertClaimRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[96]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8699,7 +8958,7 @@ func (x *UpsertClaimRequest) String() string {
 func (*UpsertClaimRequest) ProtoMessage() {}
 
 func (x *UpsertClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[96]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8712,7 +8971,7 @@ func (x *UpsertClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertClaimRequest.ProtoReflect.Descriptor instead.
 func (*UpsertClaimRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{96}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *UpsertClaimRequest) GetOrgId() string {
@@ -8810,7 +9069,7 @@ type UpsertClaimResponse struct {
 
 func (x *UpsertClaimResponse) Reset() {
 	*x = UpsertClaimResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[97]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8822,7 +9081,7 @@ func (x *UpsertClaimResponse) String() string {
 func (*UpsertClaimResponse) ProtoMessage() {}
 
 func (x *UpsertClaimResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[97]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8835,7 +9094,7 @@ func (x *UpsertClaimResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertClaimResponse.ProtoReflect.Descriptor instead.
 func (*UpsertClaimResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{97}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *UpsertClaimResponse) GetClaim() *GtmClaim {
@@ -8863,7 +9122,7 @@ type CheckClaimsRequest struct {
 
 func (x *CheckClaimsRequest) Reset() {
 	*x = CheckClaimsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[98]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8875,7 +9134,7 @@ func (x *CheckClaimsRequest) String() string {
 func (*CheckClaimsRequest) ProtoMessage() {}
 
 func (x *CheckClaimsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[98]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8888,7 +9147,7 @@ func (x *CheckClaimsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckClaimsRequest.ProtoReflect.Descriptor instead.
 func (*CheckClaimsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{98}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *CheckClaimsRequest) GetOrgId() string {
@@ -8916,7 +9175,7 @@ type CheckClaimsResponse struct {
 
 func (x *CheckClaimsResponse) Reset() {
 	*x = CheckClaimsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[99]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8928,7 +9187,7 @@ func (x *CheckClaimsResponse) String() string {
 func (*CheckClaimsResponse) ProtoMessage() {}
 
 func (x *CheckClaimsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[99]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8941,7 +9200,7 @@ func (x *CheckClaimsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckClaimsResponse.ProtoReflect.Descriptor instead.
 func (*CheckClaimsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{99}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *CheckClaimsResponse) GetFindings() []*GtmClaimFinding {
@@ -8963,7 +9222,7 @@ var File_reliant_v1_gtm_proto protoreflect.FileDescriptor
 const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"\x14reliant/v1/gtm.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xad\x04\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1breliant/v1/gtm_common.proto\"\xad\x04\n" +
 	"\vGtmStrategy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -9159,7 +9418,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12@\n" +
 	"\rbusiness_type\x18\a \x01(\x0e2\x1b.reliant.v1.GtmBusinessTypeR\fbusinessType\x12E\n" +
 	"\x0fbusiness_models\x18\b \x03(\x0e2\x1c.reliant.v1.GtmBusinessModelR\x0ebusinessModels\x12@\n" +
-	"\x0fupdated_by_kind\x18\t \x01(\x0e2\x18.reliant.v1.GtmActorKindR\rupdatedByKind\"\xe7\x03\n" +
+	"\x0fupdated_by_kind\x18\t \x01(\x0e2\x18.reliant.v1.GtmActorKindR\rupdatedByKind\"\x97\x04\n" +
 	"\x16GtmPositioningRevision\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12%\n" +
@@ -9173,7 +9432,17 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x16restored_from_revision\x18\t \x01(\x05R\x14restoredFromRevision\x129\n" +
 	"\n" +
 	"created_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe1\x05\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12.\n" +
+	"\x13confirmed_by_person\x18\v \x01(\bR\x11confirmedByPerson\"\xd3\x01\n" +
+	"\x14GtmFirstPartySources\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x18\n" +
+	"\adomains\x18\x02 \x03(\tR\adomains\x12\x14\n" +
+	"\x05repos\x18\x03 \x03(\tR\x05repos\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x05R\brevision\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x05 \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xe1\x05\n" +
 	"\bGtmClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -9689,7 +9958,18 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\brevision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\brevision\x124\n" +
 	"\x11expected_revision\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x10expectedRevision\"b\n" +
 	"\"RestorePositioningRevisionResponse\x12<\n" +
-	"\vpositioning\x18\x01 \x01(\v2\x1a.reliant.v1.GtmPositioningR\vpositioning\"6\n" +
+	"\vpositioning\x18\x01 \x01(\v2\x1a.reliant.v1.GtmPositioningR\vpositioning\"<\n" +
+	"\x1bGetFirstPartySourcesRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"Z\n" +
+	"\x1cGetFirstPartySourcesResponse\x12:\n" +
+	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"\xb9\x01\n" +
+	"\x1eUpdateFirstPartySourcesRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x124\n" +
+	"\x11expected_revision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\x12\"\n" +
+	"\adomains\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\adomains\x12\x1e\n" +
+	"\x05repos\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\x05repos\"]\n" +
+	"\x1fUpdateFirstPartySourcesResponse\x12:\n" +
+	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"6\n" +
 	"\x15GetPositioningRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"V\n" +
 	"\x16GetPositioningResponse\x12<\n" +
@@ -9889,17 +10169,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"%GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG\x10\x02\x12\x1e\n" +
 	"\x1aGTM_CLAIM_SOURCE_KIND_CODE\x10\x03\x12-\n" +
 	")GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY\x10\x04\x12&\n" +
-	"\"GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE\x10\x05*c\n" +
-	"\fGtmActorKind\x12\x1e\n" +
-	"\x1aGTM_ACTOR_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
-	"\x15GTM_ACTOR_KIND_PERSON\x10\x01\x12\x18\n" +
-	"\x14GTM_ACTOR_KIND_AGENT\x10\x02*\xf1\x01\n" +
+	"\"GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE\x10\x05*\xf1\x01\n" +
 	"\x13GtmClaimFindingKind\x12&\n" +
 	"\"GTM_CLAIM_FINDING_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED\x10\x01\x12-\n" +
 	")GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED\x10\x02\x12*\n" +
 	"&GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY\x10\x03\x12*\n" +
-	"&GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED\x10\x042\xf2+\n" +
+	"&GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED\x10\x042\xa8.\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
 	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12o\n" +
@@ -9980,7 +10256,11 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x18ListPositioningRevisions\x12+.reliant.v1.ListPositioningRevisionsRequest\x1a,.reliant.v1.ListPositioningRevisionsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xbb\x01\n" +
 	"\x1aRestorePositioningRevision\x12-.reliant.v1.RestorePositioningRevisionRequest\x1a..reliant.v1.RestorePositioningRevisionResponse\">\xa2\xbb\x18:\b\x01:6\n" +
 	"\arestore\x12\x19\n" +
-	"\x0fgtm_positioning\x12\x06org_id\"\x06org_id*\brevision\x12c\n" +
+	"\x0fgtm_positioning\x12\x06org_id\"\x06org_id*\brevision\x12\x81\x01\n" +
+	"\x14GetFirstPartySources\x12'.reliant.v1.GetFirstPartySourcesRequest\x1a(.reliant.v1.GetFirstPartySourcesResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xaf\x01\n" +
+	"\x17UpdateFirstPartySources\x12*.reliant.v1.UpdateFirstPartySourcesRequest\x1a+.reliant.v1.UpdateFirstPartySourcesResponse\";\xa2\xbb\x187\b\x01:3\n" +
+	"\x06update\x12!\n" +
+	"\x17gtm_first_party_sources\x12\x06org_id\"\x06org_id\x12c\n" +
 	"\n" +
 	"ListClaims\x12\x1d.reliant.v1.ListClaimsRequest\x1a\x1e.reliant.v1.ListClaimsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xa5\x01\n" +
 	"\vUpsertClaim\x12\x1e.reliant.v1.UpsertClaimRequest\x1a\x1f.reliant.v1.UpsertClaimResponse\"U\xa2\xbb\x18Q\b\x01:M\n" +
@@ -10000,8 +10280,8 @@ func file_reliant_v1_gtm_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_gtm_proto_rawDescData
 }
 
-var file_reliant_v1_gtm_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
-var file_reliant_v1_gtm_proto_msgTypes = make([]protoimpl.MessageInfo, 101)
+var file_reliant_v1_gtm_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
+var file_reliant_v1_gtm_proto_msgTypes = make([]protoimpl.MessageInfo, 106)
 var file_reliant_v1_gtm_proto_goTypes = []any{
 	(GtmIdeaKind)(0),                           // 0: reliant.v1.GtmIdeaKind
 	(GtmIdeaStatus)(0),                         // 1: reliant.v1.GtmIdeaStatus
@@ -10022,26 +10302,26 @@ var file_reliant_v1_gtm_proto_goTypes = []any{
 	(GtmClaimCategory)(0),                      // 16: reliant.v1.GtmClaimCategory
 	(GtmClaimStatus)(0),                        // 17: reliant.v1.GtmClaimStatus
 	(GtmClaimSourceKind)(0),                    // 18: reliant.v1.GtmClaimSourceKind
-	(GtmActorKind)(0),                          // 19: reliant.v1.GtmActorKind
-	(GtmClaimFindingKind)(0),                   // 20: reliant.v1.GtmClaimFindingKind
-	(*GtmStrategy)(nil),                        // 21: reliant.v1.GtmStrategy
-	(*GtmChannel)(nil),                         // 22: reliant.v1.GtmChannel
-	(*GtmChannelTypeList)(nil),                 // 23: reliant.v1.GtmChannelTypeList
-	(*GtmStrategyLibraryEntry)(nil),            // 24: reliant.v1.GtmStrategyLibraryEntry
-	(*GtmTailorAnswer)(nil),                    // 25: reliant.v1.GtmTailorAnswer
-	(*GtmTailorAnswerList)(nil),                // 26: reliant.v1.GtmTailorAnswerList
-	(*GtmAsset)(nil),                           // 27: reliant.v1.GtmAsset
-	(*GtmEvidence)(nil),                        // 28: reliant.v1.GtmEvidence
-	(*GtmEvidenceList)(nil),                    // 29: reliant.v1.GtmEvidenceList
-	(*GtmIdea)(nil),                            // 30: reliant.v1.GtmIdea
-	(*GtmCampaign)(nil),                        // 31: reliant.v1.GtmCampaign
-	(*GtmChannelIdList)(nil),                   // 32: reliant.v1.GtmChannelIdList
-	(*GtmItemFormatList)(nil),                  // 33: reliant.v1.GtmItemFormatList
-	(*GtmItemStatusCount)(nil),                 // 34: reliant.v1.GtmItemStatusCount
-	(*GtmCoverageRow)(nil),                     // 35: reliant.v1.GtmCoverageRow
-	(*GtmItem)(nil),                            // 36: reliant.v1.GtmItem
-	(*GtmPositioning)(nil),                     // 37: reliant.v1.GtmPositioning
-	(*GtmPositioningRevision)(nil),             // 38: reliant.v1.GtmPositioningRevision
+	(GtmClaimFindingKind)(0),                   // 19: reliant.v1.GtmClaimFindingKind
+	(*GtmStrategy)(nil),                        // 20: reliant.v1.GtmStrategy
+	(*GtmChannel)(nil),                         // 21: reliant.v1.GtmChannel
+	(*GtmChannelTypeList)(nil),                 // 22: reliant.v1.GtmChannelTypeList
+	(*GtmStrategyLibraryEntry)(nil),            // 23: reliant.v1.GtmStrategyLibraryEntry
+	(*GtmTailorAnswer)(nil),                    // 24: reliant.v1.GtmTailorAnswer
+	(*GtmTailorAnswerList)(nil),                // 25: reliant.v1.GtmTailorAnswerList
+	(*GtmAsset)(nil),                           // 26: reliant.v1.GtmAsset
+	(*GtmEvidence)(nil),                        // 27: reliant.v1.GtmEvidence
+	(*GtmEvidenceList)(nil),                    // 28: reliant.v1.GtmEvidenceList
+	(*GtmIdea)(nil),                            // 29: reliant.v1.GtmIdea
+	(*GtmCampaign)(nil),                        // 30: reliant.v1.GtmCampaign
+	(*GtmChannelIdList)(nil),                   // 31: reliant.v1.GtmChannelIdList
+	(*GtmItemFormatList)(nil),                  // 32: reliant.v1.GtmItemFormatList
+	(*GtmItemStatusCount)(nil),                 // 33: reliant.v1.GtmItemStatusCount
+	(*GtmCoverageRow)(nil),                     // 34: reliant.v1.GtmCoverageRow
+	(*GtmItem)(nil),                            // 35: reliant.v1.GtmItem
+	(*GtmPositioning)(nil),                     // 36: reliant.v1.GtmPositioning
+	(*GtmPositioningRevision)(nil),             // 37: reliant.v1.GtmPositioningRevision
+	(*GtmFirstPartySources)(nil),               // 38: reliant.v1.GtmFirstPartySources
 	(*GtmClaim)(nil),                           // 39: reliant.v1.GtmClaim
 	(*GtmClaimFinding)(nil),                    // 40: reliant.v1.GtmClaimFinding
 	(*GtmRevisionConflict)(nil),                // 41: reliant.v1.GtmRevisionConflict
@@ -10114,259 +10394,271 @@ var file_reliant_v1_gtm_proto_goTypes = []any{
 	(*ListPositioningRevisionsResponse)(nil),   // 108: reliant.v1.ListPositioningRevisionsResponse
 	(*RestorePositioningRevisionRequest)(nil),  // 109: reliant.v1.RestorePositioningRevisionRequest
 	(*RestorePositioningRevisionResponse)(nil), // 110: reliant.v1.RestorePositioningRevisionResponse
-	(*GetPositioningRequest)(nil),              // 111: reliant.v1.GetPositioningRequest
-	(*GetPositioningResponse)(nil),             // 112: reliant.v1.GetPositioningResponse
-	(*UpdatePositioningRequest)(nil),           // 113: reliant.v1.UpdatePositioningRequest
-	(*UpdatePositioningResponse)(nil),          // 114: reliant.v1.UpdatePositioningResponse
-	(*ListClaimsRequest)(nil),                  // 115: reliant.v1.ListClaimsRequest
-	(*ListClaimsResponse)(nil),                 // 116: reliant.v1.ListClaimsResponse
-	(*UpsertClaimRequest)(nil),                 // 117: reliant.v1.UpsertClaimRequest
-	(*UpsertClaimResponse)(nil),                // 118: reliant.v1.UpsertClaimResponse
-	(*CheckClaimsRequest)(nil),                 // 119: reliant.v1.CheckClaimsRequest
-	(*CheckClaimsResponse)(nil),                // 120: reliant.v1.CheckClaimsResponse
-	nil,                                        // 121: reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
-	(*timestamppb.Timestamp)(nil),              // 122: google.protobuf.Timestamp
+	(*GetFirstPartySourcesRequest)(nil),        // 111: reliant.v1.GetFirstPartySourcesRequest
+	(*GetFirstPartySourcesResponse)(nil),       // 112: reliant.v1.GetFirstPartySourcesResponse
+	(*UpdateFirstPartySourcesRequest)(nil),     // 113: reliant.v1.UpdateFirstPartySourcesRequest
+	(*UpdateFirstPartySourcesResponse)(nil),    // 114: reliant.v1.UpdateFirstPartySourcesResponse
+	(*GetPositioningRequest)(nil),              // 115: reliant.v1.GetPositioningRequest
+	(*GetPositioningResponse)(nil),             // 116: reliant.v1.GetPositioningResponse
+	(*UpdatePositioningRequest)(nil),           // 117: reliant.v1.UpdatePositioningRequest
+	(*UpdatePositioningResponse)(nil),          // 118: reliant.v1.UpdatePositioningResponse
+	(*ListClaimsRequest)(nil),                  // 119: reliant.v1.ListClaimsRequest
+	(*ListClaimsResponse)(nil),                 // 120: reliant.v1.ListClaimsResponse
+	(*UpsertClaimRequest)(nil),                 // 121: reliant.v1.UpsertClaimRequest
+	(*UpsertClaimResponse)(nil),                // 122: reliant.v1.UpsertClaimResponse
+	(*CheckClaimsRequest)(nil),                 // 123: reliant.v1.CheckClaimsRequest
+	(*CheckClaimsResponse)(nil),                // 124: reliant.v1.CheckClaimsResponse
+	nil,                                        // 125: reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
+	(*timestamppb.Timestamp)(nil),              // 126: google.protobuf.Timestamp
+	(GtmActorKind)(0),                          // 127: reliant.v1.GtmActorKind
 }
 var file_reliant_v1_gtm_proto_depIdxs = []int32{
 	4,   // 0: reliant.v1.GtmStrategy.status:type_name -> reliant.v1.GtmStrategyStatus
-	122, // 1: reliant.v1.GtmStrategy.created_at:type_name -> google.protobuf.Timestamp
-	122, // 2: reliant.v1.GtmStrategy.updated_at:type_name -> google.protobuf.Timestamp
+	126, // 1: reliant.v1.GtmStrategy.created_at:type_name -> google.protobuf.Timestamp
+	126, // 2: reliant.v1.GtmStrategy.updated_at:type_name -> google.protobuf.Timestamp
 	11,  // 3: reliant.v1.GtmStrategy.category:type_name -> reliant.v1.GtmStrategyCategory
 	5,   // 4: reliant.v1.GtmChannel.mode:type_name -> reliant.v1.GtmChannelMode
 	6,   // 5: reliant.v1.GtmChannel.status:type_name -> reliant.v1.GtmChannelStatus
 	7,   // 6: reliant.v1.GtmChannel.connection_state:type_name -> reliant.v1.GtmConnectionState
-	122, // 7: reliant.v1.GtmChannel.created_at:type_name -> google.protobuf.Timestamp
-	122, // 8: reliant.v1.GtmChannel.updated_at:type_name -> google.protobuf.Timestamp
+	126, // 7: reliant.v1.GtmChannel.created_at:type_name -> google.protobuf.Timestamp
+	126, // 8: reliant.v1.GtmChannel.updated_at:type_name -> google.protobuf.Timestamp
 	10,  // 9: reliant.v1.GtmChannel.source:type_name -> reliant.v1.GtmChannelSource
 	11,  // 10: reliant.v1.GtmStrategyLibraryEntry.category:type_name -> reliant.v1.GtmStrategyCategory
 	12,  // 11: reliant.v1.GtmStrategyLibraryEntry.business_types:type_name -> reliant.v1.GtmBusinessType
 	13,  // 12: reliant.v1.GtmStrategyLibraryEntry.business_models:type_name -> reliant.v1.GtmBusinessModel
-	25,  // 13: reliant.v1.GtmTailorAnswerList.answers:type_name -> reliant.v1.GtmTailorAnswer
+	24,  // 13: reliant.v1.GtmTailorAnswerList.answers:type_name -> reliant.v1.GtmTailorAnswer
 	14,  // 14: reliant.v1.GtmAsset.source:type_name -> reliant.v1.GtmAssetSource
-	122, // 15: reliant.v1.GtmAsset.created_at:type_name -> google.protobuf.Timestamp
+	126, // 15: reliant.v1.GtmAsset.created_at:type_name -> google.protobuf.Timestamp
 	9,   // 16: reliant.v1.GtmAsset.status:type_name -> reliant.v1.GtmAssetStatus
-	122, // 17: reliant.v1.GtmEvidence.observed_at:type_name -> google.protobuf.Timestamp
-	28,  // 18: reliant.v1.GtmEvidenceList.evidence:type_name -> reliant.v1.GtmEvidence
+	126, // 17: reliant.v1.GtmEvidence.observed_at:type_name -> google.protobuf.Timestamp
+	27,  // 18: reliant.v1.GtmEvidenceList.evidence:type_name -> reliant.v1.GtmEvidence
 	0,   // 19: reliant.v1.GtmIdea.kind:type_name -> reliant.v1.GtmIdeaKind
-	28,  // 20: reliant.v1.GtmIdea.evidence:type_name -> reliant.v1.GtmEvidence
+	27,  // 20: reliant.v1.GtmIdea.evidence:type_name -> reliant.v1.GtmEvidence
 	1,   // 21: reliant.v1.GtmIdea.status:type_name -> reliant.v1.GtmIdeaStatus
 	2,   // 22: reliant.v1.GtmIdea.source:type_name -> reliant.v1.GtmIdeaSource
-	122, // 23: reliant.v1.GtmIdea.created_at:type_name -> google.protobuf.Timestamp
-	122, // 24: reliant.v1.GtmIdea.updated_at:type_name -> google.protobuf.Timestamp
-	25,  // 25: reliant.v1.GtmIdea.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
-	122, // 26: reliant.v1.GtmCampaign.period_start:type_name -> google.protobuf.Timestamp
-	122, // 27: reliant.v1.GtmCampaign.period_end:type_name -> google.protobuf.Timestamp
+	126, // 23: reliant.v1.GtmIdea.created_at:type_name -> google.protobuf.Timestamp
+	126, // 24: reliant.v1.GtmIdea.updated_at:type_name -> google.protobuf.Timestamp
+	24,  // 25: reliant.v1.GtmIdea.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	126, // 26: reliant.v1.GtmCampaign.period_start:type_name -> google.protobuf.Timestamp
+	126, // 27: reliant.v1.GtmCampaign.period_end:type_name -> google.protobuf.Timestamp
 	3,   // 28: reliant.v1.GtmCampaign.status:type_name -> reliant.v1.GtmCampaignStatus
-	122, // 29: reliant.v1.GtmCampaign.created_at:type_name -> google.protobuf.Timestamp
-	122, // 30: reliant.v1.GtmCampaign.updated_at:type_name -> google.protobuf.Timestamp
+	126, // 29: reliant.v1.GtmCampaign.created_at:type_name -> google.protobuf.Timestamp
+	126, // 30: reliant.v1.GtmCampaign.updated_at:type_name -> google.protobuf.Timestamp
 	8,   // 31: reliant.v1.GtmCampaign.planned_formats:type_name -> reliant.v1.GtmItemFormat
 	8,   // 32: reliant.v1.GtmItemFormatList.formats:type_name -> reliant.v1.GtmItemFormat
 	15,  // 33: reliant.v1.GtmItemStatusCount.status:type_name -> reliant.v1.GtmItemStatus
 	8,   // 34: reliant.v1.GtmCoverageRow.format:type_name -> reliant.v1.GtmItemFormat
-	34,  // 35: reliant.v1.GtmCoverageRow.counts:type_name -> reliant.v1.GtmItemStatusCount
+	33,  // 35: reliant.v1.GtmCoverageRow.counts:type_name -> reliant.v1.GtmItemStatusCount
 	8,   // 36: reliant.v1.GtmItem.format:type_name -> reliant.v1.GtmItemFormat
 	15,  // 37: reliant.v1.GtmItem.status:type_name -> reliant.v1.GtmItemStatus
-	122, // 38: reliant.v1.GtmItem.scheduled_at:type_name -> google.protobuf.Timestamp
-	122, // 39: reliant.v1.GtmItem.sent_at:type_name -> google.protobuf.Timestamp
-	122, // 40: reliant.v1.GtmItem.created_at:type_name -> google.protobuf.Timestamp
-	122, // 41: reliant.v1.GtmItem.updated_at:type_name -> google.protobuf.Timestamp
-	122, // 42: reliant.v1.GtmPositioning.updated_at:type_name -> google.protobuf.Timestamp
+	126, // 38: reliant.v1.GtmItem.scheduled_at:type_name -> google.protobuf.Timestamp
+	126, // 39: reliant.v1.GtmItem.sent_at:type_name -> google.protobuf.Timestamp
+	126, // 40: reliant.v1.GtmItem.created_at:type_name -> google.protobuf.Timestamp
+	126, // 41: reliant.v1.GtmItem.updated_at:type_name -> google.protobuf.Timestamp
+	126, // 42: reliant.v1.GtmPositioning.updated_at:type_name -> google.protobuf.Timestamp
 	12,  // 43: reliant.v1.GtmPositioning.business_type:type_name -> reliant.v1.GtmBusinessType
 	13,  // 44: reliant.v1.GtmPositioning.business_models:type_name -> reliant.v1.GtmBusinessModel
-	19,  // 45: reliant.v1.GtmPositioning.updated_by_kind:type_name -> reliant.v1.GtmActorKind
+	127, // 45: reliant.v1.GtmPositioning.updated_by_kind:type_name -> reliant.v1.GtmActorKind
 	12,  // 46: reliant.v1.GtmPositioningRevision.business_type:type_name -> reliant.v1.GtmBusinessType
 	13,  // 47: reliant.v1.GtmPositioningRevision.business_models:type_name -> reliant.v1.GtmBusinessModel
-	19,  // 48: reliant.v1.GtmPositioningRevision.actor_kind:type_name -> reliant.v1.GtmActorKind
-	122, // 49: reliant.v1.GtmPositioningRevision.created_at:type_name -> google.protobuf.Timestamp
-	16,  // 50: reliant.v1.GtmClaim.category:type_name -> reliant.v1.GtmClaimCategory
-	17,  // 51: reliant.v1.GtmClaim.status:type_name -> reliant.v1.GtmClaimStatus
-	18,  // 52: reliant.v1.GtmClaim.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
-	122, // 53: reliant.v1.GtmClaim.verified_at:type_name -> google.protobuf.Timestamp
-	122, // 54: reliant.v1.GtmClaim.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
-	122, // 55: reliant.v1.GtmClaim.created_at:type_name -> google.protobuf.Timestamp
-	122, // 56: reliant.v1.GtmClaim.updated_at:type_name -> google.protobuf.Timestamp
-	19,  // 57: reliant.v1.GtmClaim.created_by_kind:type_name -> reliant.v1.GtmActorKind
-	20,  // 58: reliant.v1.GtmClaimFinding.kind:type_name -> reliant.v1.GtmClaimFindingKind
-	4,   // 59: reliant.v1.ListStrategiesRequest.status:type_name -> reliant.v1.GtmStrategyStatus
-	21,  // 60: reliant.v1.ListStrategiesResponse.strategies:type_name -> reliant.v1.GtmStrategy
-	21,  // 61: reliant.v1.GetStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	31,  // 62: reliant.v1.GetStrategyResponse.campaigns:type_name -> reliant.v1.GtmCampaign
-	4,   // 63: reliant.v1.CreateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
-	11,  // 64: reliant.v1.CreateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
-	21,  // 65: reliant.v1.CreateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	4,   // 66: reliant.v1.UpdateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
-	11,  // 67: reliant.v1.UpdateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
-	21,  // 68: reliant.v1.UpdateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	6,   // 69: reliant.v1.ListChannelsRequest.status:type_name -> reliant.v1.GtmChannelStatus
-	5,   // 70: reliant.v1.ListChannelsRequest.mode:type_name -> reliant.v1.GtmChannelMode
-	22,  // 71: reliant.v1.ListChannelsResponse.channels:type_name -> reliant.v1.GtmChannel
-	22,  // 72: reliant.v1.GetChannelResponse.channel:type_name -> reliant.v1.GtmChannel
-	5,   // 73: reliant.v1.CreateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
-	6,   // 74: reliant.v1.CreateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
-	22,  // 75: reliant.v1.CreateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
-	5,   // 76: reliant.v1.UpdateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
-	6,   // 77: reliant.v1.UpdateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
-	23,  // 78: reliant.v1.UpdateChannelRequest.channel_types:type_name -> reliant.v1.GtmChannelTypeList
-	22,  // 79: reliant.v1.UpdateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
-	27,  // 80: reliant.v1.ListAssetsResponse.assets:type_name -> reliant.v1.GtmAsset
-	27,  // 81: reliant.v1.GetAssetResponse.asset:type_name -> reliant.v1.GtmAsset
-	27,  // 82: reliant.v1.CreateAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
-	121, // 83: reliant.v1.CreateAssetUploadResponse.required_headers:type_name -> reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
-	122, // 84: reliant.v1.CreateAssetUploadResponse.expires_at:type_name -> google.protobuf.Timestamp
-	27,  // 85: reliant.v1.ConfirmAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
-	122, // 86: reliant.v1.GetAssetDownloadResponse.expires_at:type_name -> google.protobuf.Timestamp
-	11,  // 87: reliant.v1.ListStrategyLibraryRequest.categories:type_name -> reliant.v1.GtmStrategyCategory
-	12,  // 88: reliant.v1.ListStrategyLibraryRequest.business_types:type_name -> reliant.v1.GtmBusinessType
-	13,  // 89: reliant.v1.ListStrategyLibraryRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
-	24,  // 90: reliant.v1.ListStrategyLibraryResponse.entries:type_name -> reliant.v1.GtmStrategyLibraryEntry
-	24,  // 91: reliant.v1.GetStrategyLibraryEntryResponse.entry:type_name -> reliant.v1.GtmStrategyLibraryEntry
-	21,  // 92: reliant.v1.UseLibraryStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	31,  // 93: reliant.v1.UseLibraryStrategyResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	0,   // 94: reliant.v1.ListIdeasRequest.kind:type_name -> reliant.v1.GtmIdeaKind
-	1,   // 95: reliant.v1.ListIdeasRequest.status:type_name -> reliant.v1.GtmIdeaStatus
-	30,  // 96: reliant.v1.ListIdeasResponse.ideas:type_name -> reliant.v1.GtmIdea
-	30,  // 97: reliant.v1.GetIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
-	0,   // 98: reliant.v1.CreateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
-	28,  // 99: reliant.v1.CreateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidence
-	25,  // 100: reliant.v1.CreateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
-	30,  // 101: reliant.v1.CreateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
-	0,   // 102: reliant.v1.UpdateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
-	29,  // 103: reliant.v1.UpdateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidenceList
-	26,  // 104: reliant.v1.UpdateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswerList
-	30,  // 105: reliant.v1.UpdateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
-	1,   // 106: reliant.v1.SetIdeaStatusRequest.status:type_name -> reliant.v1.GtmIdeaStatus
-	30,  // 107: reliant.v1.SetIdeaStatusResponse.idea:type_name -> reliant.v1.GtmIdea
-	3,   // 108: reliant.v1.ListCampaignsRequest.status:type_name -> reliant.v1.GtmCampaignStatus
-	31,  // 109: reliant.v1.ListCampaignsResponse.campaigns:type_name -> reliant.v1.GtmCampaign
-	31,  // 110: reliant.v1.GetCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	30,  // 111: reliant.v1.GetCampaignResponse.ideas:type_name -> reliant.v1.GtmIdea
-	36,  // 112: reliant.v1.GetCampaignResponse.items:type_name -> reliant.v1.GtmItem
-	35,  // 113: reliant.v1.GetCampaignResponse.coverage:type_name -> reliant.v1.GtmCoverageRow
-	122, // 114: reliant.v1.CreateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
-	122, // 115: reliant.v1.CreateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
-	3,   // 116: reliant.v1.CreateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
-	8,   // 117: reliant.v1.CreateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormat
-	31,  // 118: reliant.v1.CreateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	122, // 119: reliant.v1.UpdateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
-	122, // 120: reliant.v1.UpdateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
-	3,   // 121: reliant.v1.UpdateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
-	32,  // 122: reliant.v1.UpdateCampaignRequest.planned_channel_ids:type_name -> reliant.v1.GtmChannelIdList
-	33,  // 123: reliant.v1.UpdateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormatList
-	31,  // 124: reliant.v1.UpdateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	8,   // 125: reliant.v1.ListItemsRequest.format:type_name -> reliant.v1.GtmItemFormat
-	15,  // 126: reliant.v1.ListItemsRequest.status:type_name -> reliant.v1.GtmItemStatus
-	122, // 127: reliant.v1.ListItemsRequest.scheduled_from:type_name -> google.protobuf.Timestamp
-	122, // 128: reliant.v1.ListItemsRequest.scheduled_to:type_name -> google.protobuf.Timestamp
-	36,  // 129: reliant.v1.ListItemsResponse.items:type_name -> reliant.v1.GtmItem
-	36,  // 130: reliant.v1.GetItemResponse.item:type_name -> reliant.v1.GtmItem
-	8,   // 131: reliant.v1.CreateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
-	122, // 132: reliant.v1.CreateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
-	15,  // 133: reliant.v1.CreateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
-	36,  // 134: reliant.v1.CreateItemResponse.item:type_name -> reliant.v1.GtmItem
-	8,   // 135: reliant.v1.UpdateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
-	122, // 136: reliant.v1.UpdateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
-	102, // 137: reliant.v1.UpdateItemRequest.email_to:type_name -> reliant.v1.GtmEmailRecipients
-	15,  // 138: reliant.v1.UpdateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
-	36,  // 139: reliant.v1.UpdateItemResponse.item:type_name -> reliant.v1.GtmItem
-	36,  // 140: reliant.v1.ResolveItemSendResponse.item:type_name -> reliant.v1.GtmItem
-	38,  // 141: reliant.v1.ListPositioningRevisionsResponse.revisions:type_name -> reliant.v1.GtmPositioningRevision
-	37,  // 142: reliant.v1.RestorePositioningRevisionResponse.positioning:type_name -> reliant.v1.GtmPositioning
-	37,  // 143: reliant.v1.GetPositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
-	12,  // 144: reliant.v1.UpdatePositioningRequest.business_type:type_name -> reliant.v1.GtmBusinessType
-	13,  // 145: reliant.v1.UpdatePositioningRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
-	37,  // 146: reliant.v1.UpdatePositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
-	17,  // 147: reliant.v1.ListClaimsRequest.status:type_name -> reliant.v1.GtmClaimStatus
-	16,  // 148: reliant.v1.ListClaimsRequest.category:type_name -> reliant.v1.GtmClaimCategory
-	39,  // 149: reliant.v1.ListClaimsResponse.claims:type_name -> reliant.v1.GtmClaim
-	16,  // 150: reliant.v1.UpsertClaimRequest.category:type_name -> reliant.v1.GtmClaimCategory
-	17,  // 151: reliant.v1.UpsertClaimRequest.status:type_name -> reliant.v1.GtmClaimStatus
-	18,  // 152: reliant.v1.UpsertClaimRequest.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
-	122, // 153: reliant.v1.UpsertClaimRequest.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
-	39,  // 154: reliant.v1.UpsertClaimResponse.claim:type_name -> reliant.v1.GtmClaim
-	40,  // 155: reliant.v1.CheckClaimsResponse.findings:type_name -> reliant.v1.GtmClaimFinding
-	42,  // 156: reliant.v1.GtmService.GetGtmAccess:input_type -> reliant.v1.GetGtmAccessRequest
-	44,  // 157: reliant.v1.GtmService.ListStrategies:input_type -> reliant.v1.ListStrategiesRequest
-	46,  // 158: reliant.v1.GtmService.GetStrategy:input_type -> reliant.v1.GetStrategyRequest
-	48,  // 159: reliant.v1.GtmService.CreateStrategy:input_type -> reliant.v1.CreateStrategyRequest
-	50,  // 160: reliant.v1.GtmService.UpdateStrategy:input_type -> reliant.v1.UpdateStrategyRequest
-	52,  // 161: reliant.v1.GtmService.ListChannels:input_type -> reliant.v1.ListChannelsRequest
-	54,  // 162: reliant.v1.GtmService.GetChannel:input_type -> reliant.v1.GetChannelRequest
-	56,  // 163: reliant.v1.GtmService.CreateChannel:input_type -> reliant.v1.CreateChannelRequest
-	58,  // 164: reliant.v1.GtmService.UpdateChannel:input_type -> reliant.v1.UpdateChannelRequest
-	60,  // 165: reliant.v1.GtmService.ListAssets:input_type -> reliant.v1.ListAssetsRequest
-	62,  // 166: reliant.v1.GtmService.GetAsset:input_type -> reliant.v1.GetAssetRequest
-	64,  // 167: reliant.v1.GtmService.CreateAssetUpload:input_type -> reliant.v1.CreateAssetUploadRequest
-	66,  // 168: reliant.v1.GtmService.ConfirmAssetUpload:input_type -> reliant.v1.ConfirmAssetUploadRequest
-	70,  // 169: reliant.v1.GtmService.DeleteAsset:input_type -> reliant.v1.DeleteAssetRequest
-	68,  // 170: reliant.v1.GtmService.GetAssetDownload:input_type -> reliant.v1.GetAssetDownloadRequest
-	72,  // 171: reliant.v1.GtmService.ListStrategyLibrary:input_type -> reliant.v1.ListStrategyLibraryRequest
-	74,  // 172: reliant.v1.GtmService.GetStrategyLibraryEntry:input_type -> reliant.v1.GetStrategyLibraryEntryRequest
-	76,  // 173: reliant.v1.GtmService.UseLibraryStrategy:input_type -> reliant.v1.UseLibraryStrategyRequest
-	78,  // 174: reliant.v1.GtmService.ListIdeas:input_type -> reliant.v1.ListIdeasRequest
-	80,  // 175: reliant.v1.GtmService.GetIdea:input_type -> reliant.v1.GetIdeaRequest
-	82,  // 176: reliant.v1.GtmService.CreateIdea:input_type -> reliant.v1.CreateIdeaRequest
-	84,  // 177: reliant.v1.GtmService.UpdateIdea:input_type -> reliant.v1.UpdateIdeaRequest
-	86,  // 178: reliant.v1.GtmService.SetIdeaStatus:input_type -> reliant.v1.SetIdeaStatusRequest
-	88,  // 179: reliant.v1.GtmService.ListCampaigns:input_type -> reliant.v1.ListCampaignsRequest
-	90,  // 180: reliant.v1.GtmService.GetCampaign:input_type -> reliant.v1.GetCampaignRequest
-	92,  // 181: reliant.v1.GtmService.CreateCampaign:input_type -> reliant.v1.CreateCampaignRequest
-	94,  // 182: reliant.v1.GtmService.UpdateCampaign:input_type -> reliant.v1.UpdateCampaignRequest
-	96,  // 183: reliant.v1.GtmService.ListItems:input_type -> reliant.v1.ListItemsRequest
-	98,  // 184: reliant.v1.GtmService.GetItem:input_type -> reliant.v1.GetItemRequest
-	100, // 185: reliant.v1.GtmService.CreateItem:input_type -> reliant.v1.CreateItemRequest
-	103, // 186: reliant.v1.GtmService.UpdateItem:input_type -> reliant.v1.UpdateItemRequest
-	105, // 187: reliant.v1.GtmService.ResolveItemSend:input_type -> reliant.v1.ResolveItemSendRequest
-	111, // 188: reliant.v1.GtmService.GetPositioning:input_type -> reliant.v1.GetPositioningRequest
-	113, // 189: reliant.v1.GtmService.UpdatePositioning:input_type -> reliant.v1.UpdatePositioningRequest
-	107, // 190: reliant.v1.GtmService.ListPositioningRevisions:input_type -> reliant.v1.ListPositioningRevisionsRequest
-	109, // 191: reliant.v1.GtmService.RestorePositioningRevision:input_type -> reliant.v1.RestorePositioningRevisionRequest
-	115, // 192: reliant.v1.GtmService.ListClaims:input_type -> reliant.v1.ListClaimsRequest
-	117, // 193: reliant.v1.GtmService.UpsertClaim:input_type -> reliant.v1.UpsertClaimRequest
-	119, // 194: reliant.v1.GtmService.CheckClaims:input_type -> reliant.v1.CheckClaimsRequest
-	43,  // 195: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
-	45,  // 196: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
-	47,  // 197: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
-	49,  // 198: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
-	51,  // 199: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
-	53,  // 200: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
-	55,  // 201: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
-	57,  // 202: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
-	59,  // 203: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
-	61,  // 204: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
-	63,  // 205: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
-	65,  // 206: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
-	67,  // 207: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
-	71,  // 208: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
-	69,  // 209: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
-	73,  // 210: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
-	75,  // 211: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
-	77,  // 212: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
-	79,  // 213: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
-	81,  // 214: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
-	83,  // 215: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
-	85,  // 216: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
-	87,  // 217: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
-	89,  // 218: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
-	91,  // 219: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
-	93,  // 220: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
-	95,  // 221: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
-	97,  // 222: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
-	99,  // 223: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
-	101, // 224: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
-	104, // 225: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
-	106, // 226: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
-	112, // 227: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
-	114, // 228: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
-	108, // 229: reliant.v1.GtmService.ListPositioningRevisions:output_type -> reliant.v1.ListPositioningRevisionsResponse
-	110, // 230: reliant.v1.GtmService.RestorePositioningRevision:output_type -> reliant.v1.RestorePositioningRevisionResponse
-	116, // 231: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
-	118, // 232: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
-	120, // 233: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
-	195, // [195:234] is the sub-list for method output_type
-	156, // [156:195] is the sub-list for method input_type
-	156, // [156:156] is the sub-list for extension type_name
-	156, // [156:156] is the sub-list for extension extendee
-	0,   // [0:156] is the sub-list for field type_name
+	127, // 48: reliant.v1.GtmPositioningRevision.actor_kind:type_name -> reliant.v1.GtmActorKind
+	126, // 49: reliant.v1.GtmPositioningRevision.created_at:type_name -> google.protobuf.Timestamp
+	126, // 50: reliant.v1.GtmFirstPartySources.updated_at:type_name -> google.protobuf.Timestamp
+	16,  // 51: reliant.v1.GtmClaim.category:type_name -> reliant.v1.GtmClaimCategory
+	17,  // 52: reliant.v1.GtmClaim.status:type_name -> reliant.v1.GtmClaimStatus
+	18,  // 53: reliant.v1.GtmClaim.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
+	126, // 54: reliant.v1.GtmClaim.verified_at:type_name -> google.protobuf.Timestamp
+	126, // 55: reliant.v1.GtmClaim.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
+	126, // 56: reliant.v1.GtmClaim.created_at:type_name -> google.protobuf.Timestamp
+	126, // 57: reliant.v1.GtmClaim.updated_at:type_name -> google.protobuf.Timestamp
+	127, // 58: reliant.v1.GtmClaim.created_by_kind:type_name -> reliant.v1.GtmActorKind
+	19,  // 59: reliant.v1.GtmClaimFinding.kind:type_name -> reliant.v1.GtmClaimFindingKind
+	4,   // 60: reliant.v1.ListStrategiesRequest.status:type_name -> reliant.v1.GtmStrategyStatus
+	20,  // 61: reliant.v1.ListStrategiesResponse.strategies:type_name -> reliant.v1.GtmStrategy
+	20,  // 62: reliant.v1.GetStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	30,  // 63: reliant.v1.GetStrategyResponse.campaigns:type_name -> reliant.v1.GtmCampaign
+	4,   // 64: reliant.v1.CreateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
+	11,  // 65: reliant.v1.CreateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
+	20,  // 66: reliant.v1.CreateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	4,   // 67: reliant.v1.UpdateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
+	11,  // 68: reliant.v1.UpdateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
+	20,  // 69: reliant.v1.UpdateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	6,   // 70: reliant.v1.ListChannelsRequest.status:type_name -> reliant.v1.GtmChannelStatus
+	5,   // 71: reliant.v1.ListChannelsRequest.mode:type_name -> reliant.v1.GtmChannelMode
+	21,  // 72: reliant.v1.ListChannelsResponse.channels:type_name -> reliant.v1.GtmChannel
+	21,  // 73: reliant.v1.GetChannelResponse.channel:type_name -> reliant.v1.GtmChannel
+	5,   // 74: reliant.v1.CreateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
+	6,   // 75: reliant.v1.CreateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
+	21,  // 76: reliant.v1.CreateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
+	5,   // 77: reliant.v1.UpdateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
+	6,   // 78: reliant.v1.UpdateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
+	22,  // 79: reliant.v1.UpdateChannelRequest.channel_types:type_name -> reliant.v1.GtmChannelTypeList
+	21,  // 80: reliant.v1.UpdateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
+	26,  // 81: reliant.v1.ListAssetsResponse.assets:type_name -> reliant.v1.GtmAsset
+	26,  // 82: reliant.v1.GetAssetResponse.asset:type_name -> reliant.v1.GtmAsset
+	26,  // 83: reliant.v1.CreateAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
+	125, // 84: reliant.v1.CreateAssetUploadResponse.required_headers:type_name -> reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
+	126, // 85: reliant.v1.CreateAssetUploadResponse.expires_at:type_name -> google.protobuf.Timestamp
+	26,  // 86: reliant.v1.ConfirmAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
+	126, // 87: reliant.v1.GetAssetDownloadResponse.expires_at:type_name -> google.protobuf.Timestamp
+	11,  // 88: reliant.v1.ListStrategyLibraryRequest.categories:type_name -> reliant.v1.GtmStrategyCategory
+	12,  // 89: reliant.v1.ListStrategyLibraryRequest.business_types:type_name -> reliant.v1.GtmBusinessType
+	13,  // 90: reliant.v1.ListStrategyLibraryRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
+	23,  // 91: reliant.v1.ListStrategyLibraryResponse.entries:type_name -> reliant.v1.GtmStrategyLibraryEntry
+	23,  // 92: reliant.v1.GetStrategyLibraryEntryResponse.entry:type_name -> reliant.v1.GtmStrategyLibraryEntry
+	20,  // 93: reliant.v1.UseLibraryStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	30,  // 94: reliant.v1.UseLibraryStrategyResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	0,   // 95: reliant.v1.ListIdeasRequest.kind:type_name -> reliant.v1.GtmIdeaKind
+	1,   // 96: reliant.v1.ListIdeasRequest.status:type_name -> reliant.v1.GtmIdeaStatus
+	29,  // 97: reliant.v1.ListIdeasResponse.ideas:type_name -> reliant.v1.GtmIdea
+	29,  // 98: reliant.v1.GetIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
+	0,   // 99: reliant.v1.CreateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
+	27,  // 100: reliant.v1.CreateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidence
+	24,  // 101: reliant.v1.CreateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	29,  // 102: reliant.v1.CreateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
+	0,   // 103: reliant.v1.UpdateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
+	28,  // 104: reliant.v1.UpdateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidenceList
+	25,  // 105: reliant.v1.UpdateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswerList
+	29,  // 106: reliant.v1.UpdateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
+	1,   // 107: reliant.v1.SetIdeaStatusRequest.status:type_name -> reliant.v1.GtmIdeaStatus
+	29,  // 108: reliant.v1.SetIdeaStatusResponse.idea:type_name -> reliant.v1.GtmIdea
+	3,   // 109: reliant.v1.ListCampaignsRequest.status:type_name -> reliant.v1.GtmCampaignStatus
+	30,  // 110: reliant.v1.ListCampaignsResponse.campaigns:type_name -> reliant.v1.GtmCampaign
+	30,  // 111: reliant.v1.GetCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	29,  // 112: reliant.v1.GetCampaignResponse.ideas:type_name -> reliant.v1.GtmIdea
+	35,  // 113: reliant.v1.GetCampaignResponse.items:type_name -> reliant.v1.GtmItem
+	34,  // 114: reliant.v1.GetCampaignResponse.coverage:type_name -> reliant.v1.GtmCoverageRow
+	126, // 115: reliant.v1.CreateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
+	126, // 116: reliant.v1.CreateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
+	3,   // 117: reliant.v1.CreateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
+	8,   // 118: reliant.v1.CreateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormat
+	30,  // 119: reliant.v1.CreateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	126, // 120: reliant.v1.UpdateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
+	126, // 121: reliant.v1.UpdateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
+	3,   // 122: reliant.v1.UpdateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
+	31,  // 123: reliant.v1.UpdateCampaignRequest.planned_channel_ids:type_name -> reliant.v1.GtmChannelIdList
+	32,  // 124: reliant.v1.UpdateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormatList
+	30,  // 125: reliant.v1.UpdateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	8,   // 126: reliant.v1.ListItemsRequest.format:type_name -> reliant.v1.GtmItemFormat
+	15,  // 127: reliant.v1.ListItemsRequest.status:type_name -> reliant.v1.GtmItemStatus
+	126, // 128: reliant.v1.ListItemsRequest.scheduled_from:type_name -> google.protobuf.Timestamp
+	126, // 129: reliant.v1.ListItemsRequest.scheduled_to:type_name -> google.protobuf.Timestamp
+	35,  // 130: reliant.v1.ListItemsResponse.items:type_name -> reliant.v1.GtmItem
+	35,  // 131: reliant.v1.GetItemResponse.item:type_name -> reliant.v1.GtmItem
+	8,   // 132: reliant.v1.CreateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
+	126, // 133: reliant.v1.CreateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
+	15,  // 134: reliant.v1.CreateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
+	35,  // 135: reliant.v1.CreateItemResponse.item:type_name -> reliant.v1.GtmItem
+	8,   // 136: reliant.v1.UpdateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
+	126, // 137: reliant.v1.UpdateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
+	102, // 138: reliant.v1.UpdateItemRequest.email_to:type_name -> reliant.v1.GtmEmailRecipients
+	15,  // 139: reliant.v1.UpdateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
+	35,  // 140: reliant.v1.UpdateItemResponse.item:type_name -> reliant.v1.GtmItem
+	35,  // 141: reliant.v1.ResolveItemSendResponse.item:type_name -> reliant.v1.GtmItem
+	37,  // 142: reliant.v1.ListPositioningRevisionsResponse.revisions:type_name -> reliant.v1.GtmPositioningRevision
+	36,  // 143: reliant.v1.RestorePositioningRevisionResponse.positioning:type_name -> reliant.v1.GtmPositioning
+	38,  // 144: reliant.v1.GetFirstPartySourcesResponse.sources:type_name -> reliant.v1.GtmFirstPartySources
+	38,  // 145: reliant.v1.UpdateFirstPartySourcesResponse.sources:type_name -> reliant.v1.GtmFirstPartySources
+	36,  // 146: reliant.v1.GetPositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
+	12,  // 147: reliant.v1.UpdatePositioningRequest.business_type:type_name -> reliant.v1.GtmBusinessType
+	13,  // 148: reliant.v1.UpdatePositioningRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
+	36,  // 149: reliant.v1.UpdatePositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
+	17,  // 150: reliant.v1.ListClaimsRequest.status:type_name -> reliant.v1.GtmClaimStatus
+	16,  // 151: reliant.v1.ListClaimsRequest.category:type_name -> reliant.v1.GtmClaimCategory
+	39,  // 152: reliant.v1.ListClaimsResponse.claims:type_name -> reliant.v1.GtmClaim
+	16,  // 153: reliant.v1.UpsertClaimRequest.category:type_name -> reliant.v1.GtmClaimCategory
+	17,  // 154: reliant.v1.UpsertClaimRequest.status:type_name -> reliant.v1.GtmClaimStatus
+	18,  // 155: reliant.v1.UpsertClaimRequest.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
+	126, // 156: reliant.v1.UpsertClaimRequest.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
+	39,  // 157: reliant.v1.UpsertClaimResponse.claim:type_name -> reliant.v1.GtmClaim
+	40,  // 158: reliant.v1.CheckClaimsResponse.findings:type_name -> reliant.v1.GtmClaimFinding
+	42,  // 159: reliant.v1.GtmService.GetGtmAccess:input_type -> reliant.v1.GetGtmAccessRequest
+	44,  // 160: reliant.v1.GtmService.ListStrategies:input_type -> reliant.v1.ListStrategiesRequest
+	46,  // 161: reliant.v1.GtmService.GetStrategy:input_type -> reliant.v1.GetStrategyRequest
+	48,  // 162: reliant.v1.GtmService.CreateStrategy:input_type -> reliant.v1.CreateStrategyRequest
+	50,  // 163: reliant.v1.GtmService.UpdateStrategy:input_type -> reliant.v1.UpdateStrategyRequest
+	52,  // 164: reliant.v1.GtmService.ListChannels:input_type -> reliant.v1.ListChannelsRequest
+	54,  // 165: reliant.v1.GtmService.GetChannel:input_type -> reliant.v1.GetChannelRequest
+	56,  // 166: reliant.v1.GtmService.CreateChannel:input_type -> reliant.v1.CreateChannelRequest
+	58,  // 167: reliant.v1.GtmService.UpdateChannel:input_type -> reliant.v1.UpdateChannelRequest
+	60,  // 168: reliant.v1.GtmService.ListAssets:input_type -> reliant.v1.ListAssetsRequest
+	62,  // 169: reliant.v1.GtmService.GetAsset:input_type -> reliant.v1.GetAssetRequest
+	64,  // 170: reliant.v1.GtmService.CreateAssetUpload:input_type -> reliant.v1.CreateAssetUploadRequest
+	66,  // 171: reliant.v1.GtmService.ConfirmAssetUpload:input_type -> reliant.v1.ConfirmAssetUploadRequest
+	70,  // 172: reliant.v1.GtmService.DeleteAsset:input_type -> reliant.v1.DeleteAssetRequest
+	68,  // 173: reliant.v1.GtmService.GetAssetDownload:input_type -> reliant.v1.GetAssetDownloadRequest
+	72,  // 174: reliant.v1.GtmService.ListStrategyLibrary:input_type -> reliant.v1.ListStrategyLibraryRequest
+	74,  // 175: reliant.v1.GtmService.GetStrategyLibraryEntry:input_type -> reliant.v1.GetStrategyLibraryEntryRequest
+	76,  // 176: reliant.v1.GtmService.UseLibraryStrategy:input_type -> reliant.v1.UseLibraryStrategyRequest
+	78,  // 177: reliant.v1.GtmService.ListIdeas:input_type -> reliant.v1.ListIdeasRequest
+	80,  // 178: reliant.v1.GtmService.GetIdea:input_type -> reliant.v1.GetIdeaRequest
+	82,  // 179: reliant.v1.GtmService.CreateIdea:input_type -> reliant.v1.CreateIdeaRequest
+	84,  // 180: reliant.v1.GtmService.UpdateIdea:input_type -> reliant.v1.UpdateIdeaRequest
+	86,  // 181: reliant.v1.GtmService.SetIdeaStatus:input_type -> reliant.v1.SetIdeaStatusRequest
+	88,  // 182: reliant.v1.GtmService.ListCampaigns:input_type -> reliant.v1.ListCampaignsRequest
+	90,  // 183: reliant.v1.GtmService.GetCampaign:input_type -> reliant.v1.GetCampaignRequest
+	92,  // 184: reliant.v1.GtmService.CreateCampaign:input_type -> reliant.v1.CreateCampaignRequest
+	94,  // 185: reliant.v1.GtmService.UpdateCampaign:input_type -> reliant.v1.UpdateCampaignRequest
+	96,  // 186: reliant.v1.GtmService.ListItems:input_type -> reliant.v1.ListItemsRequest
+	98,  // 187: reliant.v1.GtmService.GetItem:input_type -> reliant.v1.GetItemRequest
+	100, // 188: reliant.v1.GtmService.CreateItem:input_type -> reliant.v1.CreateItemRequest
+	103, // 189: reliant.v1.GtmService.UpdateItem:input_type -> reliant.v1.UpdateItemRequest
+	105, // 190: reliant.v1.GtmService.ResolveItemSend:input_type -> reliant.v1.ResolveItemSendRequest
+	115, // 191: reliant.v1.GtmService.GetPositioning:input_type -> reliant.v1.GetPositioningRequest
+	117, // 192: reliant.v1.GtmService.UpdatePositioning:input_type -> reliant.v1.UpdatePositioningRequest
+	107, // 193: reliant.v1.GtmService.ListPositioningRevisions:input_type -> reliant.v1.ListPositioningRevisionsRequest
+	109, // 194: reliant.v1.GtmService.RestorePositioningRevision:input_type -> reliant.v1.RestorePositioningRevisionRequest
+	111, // 195: reliant.v1.GtmService.GetFirstPartySources:input_type -> reliant.v1.GetFirstPartySourcesRequest
+	113, // 196: reliant.v1.GtmService.UpdateFirstPartySources:input_type -> reliant.v1.UpdateFirstPartySourcesRequest
+	119, // 197: reliant.v1.GtmService.ListClaims:input_type -> reliant.v1.ListClaimsRequest
+	121, // 198: reliant.v1.GtmService.UpsertClaim:input_type -> reliant.v1.UpsertClaimRequest
+	123, // 199: reliant.v1.GtmService.CheckClaims:input_type -> reliant.v1.CheckClaimsRequest
+	43,  // 200: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
+	45,  // 201: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
+	47,  // 202: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
+	49,  // 203: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
+	51,  // 204: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
+	53,  // 205: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
+	55,  // 206: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
+	57,  // 207: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
+	59,  // 208: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
+	61,  // 209: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
+	63,  // 210: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
+	65,  // 211: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
+	67,  // 212: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
+	71,  // 213: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
+	69,  // 214: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
+	73,  // 215: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
+	75,  // 216: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
+	77,  // 217: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
+	79,  // 218: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
+	81,  // 219: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
+	83,  // 220: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
+	85,  // 221: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
+	87,  // 222: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
+	89,  // 223: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
+	91,  // 224: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
+	93,  // 225: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
+	95,  // 226: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
+	97,  // 227: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
+	99,  // 228: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
+	101, // 229: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
+	104, // 230: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
+	106, // 231: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
+	116, // 232: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
+	118, // 233: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
+	108, // 234: reliant.v1.GtmService.ListPositioningRevisions:output_type -> reliant.v1.ListPositioningRevisionsResponse
+	110, // 235: reliant.v1.GtmService.RestorePositioningRevision:output_type -> reliant.v1.RestorePositioningRevisionResponse
+	112, // 236: reliant.v1.GtmService.GetFirstPartySources:output_type -> reliant.v1.GetFirstPartySourcesResponse
+	114, // 237: reliant.v1.GtmService.UpdateFirstPartySources:output_type -> reliant.v1.UpdateFirstPartySourcesResponse
+	120, // 238: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
+	122, // 239: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
+	124, // 240: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
+	200, // [200:241] is the sub-list for method output_type
+	159, // [159:200] is the sub-list for method input_type
+	159, // [159:159] is the sub-list for extension type_name
+	159, // [159:159] is the sub-list for extension extendee
+	0,   // [0:159] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_proto_init() }
@@ -10374,37 +10666,38 @@ func file_reliant_v1_gtm_proto_init() {
 	if File_reliant_v1_gtm_proto != nil {
 		return
 	}
-	file_reliant_v1_gtm_proto_msgTypes[23].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[27].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[29].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[31].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[35].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[37].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[39].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[43].OneofWrappers = []any{
+	file_reliant_v1_gtm_common_proto_init()
+	file_reliant_v1_gtm_proto_msgTypes[24].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[28].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[30].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[32].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[36].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[38].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[40].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[44].OneofWrappers = []any{
 		(*CreateAssetUploadRequest_ItemId)(nil),
 		(*CreateAssetUploadRequest_CampaignId)(nil),
 	}
-	file_reliant_v1_gtm_proto_msgTypes[51].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[55].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[57].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[63].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[67].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[71].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[73].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[75].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[79].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[82].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[84].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[94].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[96].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[52].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[56].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[58].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[64].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[68].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[72].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[74].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[76].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[80].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[83].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[85].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[99].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[101].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_proto_rawDesc), len(file_reliant_v1_gtm_proto_rawDesc)),
-			NumEnums:      21,
-			NumMessages:   101,
+			NumEnums:      20,
+			NumMessages:   106,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

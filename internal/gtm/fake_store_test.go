@@ -23,7 +23,9 @@ type fakeStore struct {
 	claims      map[string]*store.GtmClaim
 	// revisions are gtm_positioning_revisions, by org then revision.
 	revisions map[string]map[int32]*store.GtmPositioningRevision
-	seq       int
+	// firstParty are gtm_first_party_sources, by org.
+	firstParty map[string]*store.GtmFirstPartySource
+	seq        int
 	// r2s holds the r2/r3 tables (fake_store_r2_test.go).
 	r2s *fakeR2
 	// failUpdateItem, when set, is returned by the next UpdateItem.
@@ -38,6 +40,7 @@ func newFakeStore() *fakeStore {
 		positioning: map[string]*store.GtmPositioning{},
 		claims:      map[string]*store.GtmClaim{},
 		revisions:   map[string]map[int32]*store.GtmPositioningRevision{},
+		firstParty:  map[string]*store.GtmFirstPartySource{},
 	}
 }
 
@@ -302,6 +305,53 @@ func (f *fakeStore) GetPositioningRevision(_ context.Context, orgID string, revi
 	}
 	c := *r
 	return &c, nil
+}
+
+func (f *fakeStore) PrunePositioningRevisions(_ context.Context, orgID string, keep int) error {
+	org := f.revisions[orgID]
+	var latest int32
+	targets := map[int32]bool{}
+	for rev, r := range org {
+		latest = max(latest, rev)
+		if r.RestoredFromRevision != nil {
+			targets[*r.RestoredFromRevision] = true
+		}
+	}
+	for rev := range org {
+		if rev <= latest-int32(keep) && !targets[rev] {
+			delete(org, rev)
+		}
+	}
+	return nil
+}
+
+func (f *fakeStore) GetFirstPartySources(_ context.Context, orgID string) (*store.GtmFirstPartySource, error) {
+	r, ok := f.firstParty[orgID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	c := *r
+	return &c, nil
+}
+
+func (f *fakeStore) CreateFirstPartySources(_ context.Context, row *store.GtmFirstPartySource) error {
+	if _, ok := f.firstParty[row.OrgID]; ok {
+		return ErrRevisionConflict
+	}
+	c := *row
+	f.firstParty[row.OrgID] = &c
+	return nil
+}
+
+func (f *fakeStore) UpdateFirstPartySources(_ context.Context, row *store.GtmFirstPartySource, expected int32) error {
+	cur, ok := f.firstParty[row.OrgID]
+	if !ok || cur.Revision != expected {
+		return ErrRevisionConflict
+	}
+	c := *row
+	c.Revision = expected + 1
+	f.firstParty[row.OrgID] = &c
+	return nil
 }
 
 func (f *fakeStore) ListClaims(_ context.Context, flt ClaimFilter) ([]*store.GtmClaim, error) {

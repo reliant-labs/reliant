@@ -171,6 +171,8 @@ func positioningRevisionFromRow(r *store.GtmPositioningRevision) PositioningRevi
 		ActorKind:      WrittenBy(r.ActorKind),
 		ActorUserID:    r.ActorUserID,
 		CreatedAt:      r.CreatedAt,
+
+		ConfirmedByPerson: r.ConfirmedByPerson,
 	}
 	for _, m := range r.BusinessModels {
 		out.BusinessModels = append(out.BusinessModels, BusinessModel(m))

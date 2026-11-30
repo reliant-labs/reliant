@@ -275,12 +275,19 @@ type PositioningRevision struct {
 	// write.
 	RestoredFromRevision int32
 	CreatedAt            time.Time
+	// ConfirmedByPerson marks an agent's revision that changed fields a
+	// person wrote, after that person (ActorUserID) said yes in its chat.
+	ConfirmedByPerson bool
 }
 
 // Positioning revision paging.
 const (
 	DefaultPositioningRevisionPageSize = 20
 	MaxPositioningRevisionPageSize     = 100
+	// MaxPositioningRevisions is how many of the latest revisions an org's
+	// history keeps; older ones are pruned on each write, except a revision
+	// a kept one restored.
+	MaxPositioningRevisions = 200
 )
 
 // PositioningField names one field of the positioning, as the agent tools

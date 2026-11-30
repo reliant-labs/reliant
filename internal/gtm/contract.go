@@ -137,6 +137,11 @@ type Service interface {
 	// its latest revisions with the fields each changed: what an agent
 	// reads to draft only empty fields and fields an agent wrote.
 	GetPositioningAuthorship(ctx context.Context, actor Actor, in GetPositioningAuthorshipInput) (PositioningAuthorship, error)
+	// GetFirstPartySources returns the org's own domains and repos, where a
+	// SOURCED claim's evidence must be; revision 0 when none are set.
+	GetFirstPartySources(ctx context.Context, actor Actor) (FirstPartySources, error)
+	// UpdateFirstPartySources replaces them: a person's act.
+	UpdateFirstPartySources(ctx context.Context, actor Actor, in UpdateFirstPartySourcesInput) (FirstPartySources, error)
 
 	// ListClaims lists the org's claims registry.
 	ListClaims(ctx context.Context, actor Actor, in ListClaimsInput) (ListClaimsResult, error)
@@ -405,6 +410,18 @@ type Store interface {
 	// GetPositioningRevision returns orgID's recorded revision; ErrNotFound
 	// when it was never recorded.
 	GetPositioningRevision(ctx context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error)
+	// PrunePositioningRevisions deletes orgID's recorded revisions older
+	// than its latest keep, except any a kept revision restored.
+	PrunePositioningRevisions(ctx context.Context, orgID string, keep int) error
+
+	// GetFirstPartySources returns orgID's first-party sources; ErrNotFound
+	// when none are set.
+	GetFirstPartySources(ctx context.Context, orgID string) (*store.GtmFirstPartySource, error)
+	// CreateFirstPartySources inserts orgID's first row; one that exists is
+	// ErrRevisionConflict.
+	CreateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource) error
+	// UpdateFirstPartySources is UpdateIdea for the first-party sources.
+	UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error
 
 	// ListClaims returns the claims f matches, newest first.
 	ListClaims(ctx context.Context, f ClaimFilter) ([]*store.GtmClaim, error)

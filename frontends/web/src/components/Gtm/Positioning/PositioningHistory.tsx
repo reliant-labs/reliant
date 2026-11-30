@@ -14,7 +14,8 @@ import { Bot, RotateCcw, UserRound } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Tag from "@/components/forge-ui/tag";
-import { GtmActorKind, GtmBusinessType, type GtmPositioning, type GtmPositioningRevision } from "@/gen/reliant/v1/gtm_pb";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmBusinessType, type GtmPositioning, type GtmPositioningRevision } from "@/gen/reliant/v1/gtm_pb";
 import { useListPositioningRevisions, useRestorePositioningRevision } from "@/hooks/gtm-service-hooks_gen";
 
 import { useGtmOrgId } from "../shared/GtmShell";
@@ -29,12 +30,10 @@ export function DraftedByAgentTag() {
   return <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Drafted by agent</Tag>;
 }
 
-function WrittenBy({ kind }: { kind: GtmActorKind }) {
-  return kind === GtmActorKind.AGENT ? (
-    <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Agent</Tag>
-  ) : (
-    <Tag icon={<UserRound className="size-3" aria-hidden="true" />}>Person</Tag>
-  );
+/** Who wrote a revision; an agent's that changed a person's fields says who said yes in the chat. */
+function WrittenBy({ revision: r }: { revision: GtmPositioningRevision }) {
+  if (r.actorKind !== GtmActorKind.AGENT) return <Tag icon={<UserRound className="size-3" aria-hidden="true" />}>Person</Tag>;
+  return <Tag icon={<Bot className="size-3" aria-hidden="true" />}>{r.confirmedByPerson ? `Agent, confirmed by ${r.actorUserId} in chat` : "Agent"}</Tag>;
 }
 
 /** The record as lines, so one diff covers every field. */
@@ -94,7 +93,7 @@ export function PositioningHistory({ positioning }: { positioning: GtmPositionin
         {revisions.map((r) => (
           <li key={r.revision} className="flex flex-wrap items-center gap-2 py-2">
             <span className="font-medium text-ink">Revision {r.revision}</span>
-            <WrittenBy kind={r.actorKind} />
+            <WrittenBy revision={r} />
             <span className="text-xs text-ink-muted">
               {r.actorUserId}, {formatDay(r.createdAt)}
               {r.restoredFromRevision ? ` (restored revision ${r.restoredFromRevision})` : ""}

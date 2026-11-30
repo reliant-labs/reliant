@@ -6,6 +6,7 @@ package reliant.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
@@ -608,6 +609,34 @@ service GtmService {
     };
   }
 
+  // GetFirstPartySources returns the org's own domains and repos: where a
+  // SOURCED claim's evidence must be. An org that has none gets empty lists
+  // at revision 0, and nothing can be SOURCED until a person sets them.
+  rpc GetFirstPartySources(GetFirstPartySourcesRequest) returns (GetFirstPartySourcesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateFirstPartySources replaces the org's own domains and repos: a
+  // person's act (an agent or access token is PermissionDenied).
+  // expected_revision 0 creates them; a stale one is Aborted.
+  rpc UpdateFirstPartySources(UpdateFirstPartySourcesRequest) returns (UpdateFirstPartySourcesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_first_party_sources"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
   // ListClaims lists the org's claims registry.
   rpc ListClaims(ListClaimsRequest) returns (ListClaimsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -958,14 +987,6 @@ enum GtmClaimSourceKind {
   GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY = 4;
   // A page of the product's own site (a feature or landing page).
   GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE = 5;
-}
-
-// GtmActorKind is who wrote a record: a person (a person-class credential),
-// or an agent (an agent tool, or any credential that is not a person's).
-enum GtmActorKind {
-  GTM_ACTOR_KIND_UNSPECIFIED = 0;
-  GTM_ACTOR_KIND_PERSON = 1;
-  GTM_ACTOR_KIND_AGENT = 2;
 }
 
 // GtmClaimFindingKind is what the registry says about one candidate claim.
@@ -1323,6 +1344,26 @@ message GtmPositioningRevision {
   // The revision this one restored; 0 for an ordinary write.
   int32 restored_from_revision = 9;
   google.protobuf.Timestamp created_at = 10;
+  // An agent's revision that changed fields a person wrote, after that
+  // person (actor_user_id) said yes in the agent's chat.
+  bool confirmed_by_person = 11;
+}
+
+// GtmFirstPartySources is the org's own domains and repos
+// (gtm_first_party_sources): a SOURCED claim's docs, product or pricing page
+// must be on one of the domains (or a subdomain), and its code permalink
+// under one of the repos.
+message GtmFirstPartySources {
+  string org_id = 1;
+  // Bare hosts, lower-cased ("example.com"); each covers its subdomains.
+  repeated string domains = 2;
+  // "host/owner/" or "host/owner/repo/" on github.com, gitlab.com or
+  // bitbucket.org, lower-cased.
+  repeated string repos = 3;
+  // 0 when the org has set none.
+  int32 revision = 4;
+  string updated_by = 5;
+  google.protobuf.Timestamp updated_at = 6;
 }
 
 // GtmClaim is one fact an item may state (gtm_claims). text_norm is the
@@ -1378,10 +1419,13 @@ message GtmClaimFinding {
   // and MATCHED_SOURCED).
   bool blocking = 8;
   // What kind of claim the mention makes: "first_party" (the product's own
-  // features, integrations, limits, prices and licenses: a SOURCED fact
-  // backs it), "comparison" (against a competitor, or a superlative),
-  // "customer" (customer counts and outcomes) or "third_party" (others'
-  // numbers): those need a VERIFIED fact.
+  // features, integrations and licenses, and quantities tied to its own
+  // unit, limit or price: a SOURCED fact backs it), "unqualified" (a
+  // number, percent or multiplier not tied to the product's own unit, limit
+  // or price), "comparison" (a competitor, a superlative or comparative
+  // phrasing), "customer" (customer counts and outcomes) or "third_party"
+  // (numbers from or about others): all but first_party need a VERIFIED
+  // fact.
   string claim_class = 9;
 }
 
@@ -2189,6 +2233,29 @@ message RestorePositioningRevisionResponse {
   GtmPositioning positioning = 1;
 }
 
+message GetFirstPartySourcesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetFirstPartySourcesResponse {
+  GtmFirstPartySources sources = 1;
+}
+
+message UpdateFirstPartySourcesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The revision the caller read; 0 when the org has none yet.
+  int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
+  // Replaces the list. Each a bare host ("example.com"); at most 50.
+  repeated string domains = 3 [(buf.validate.field).repeated.max_items = 50];
+  // Replaces the list. Each "host/owner/" or "host/owner/repo/" on
+  // github.com, gitlab.com or bitbucket.org; at most 50.
+  repeated string repos = 4 [(buf.validate.field).repeated.max_items = 50];
+}
+
+message UpdateFirstPartySourcesResponse {
+  GtmFirstPartySources sources = 1;
+}
+
 message GetPositioningRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
@@ -2216,10 +2283,11 @@ message UpdatePositioningRequest {
       }
     }
   }];
-  // An agent's statement that the person it acts for said yes to this
-  // change. Without it, an agent's write that changes a non-empty field a
-  // person last wrote is refused (FailedPrecondition). A person's write
-  // ignores it.
+  // The agent tool's statement, in an attended chat, that the person it acts
+  // for said yes to this change. Without it, an agent's write that changes a
+  // non-empty field a person last wrote is refused (FailedPrecondition). No
+  // person is present behind an access token, so a token caller that sets it
+  // is refused (InvalidArgument). A person's write ignores it.
   bool confirmed_by_person = 7;
 }
 

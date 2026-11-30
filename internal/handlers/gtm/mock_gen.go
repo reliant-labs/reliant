@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=d19c25eb997960ccfd9ab140a70d84ec24b53e3c72cb531d85db1a666c834043
+// forge:hash=16db47c8e517ea4a6a6d1f11a32e669b5b890851e0970e346d538dc2a6016962
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -30,6 +30,8 @@ type MockServiceService struct {
 	CheckClaimsFunc                func(context.Context, gtm.Actor, gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ListPositioningRevisionsFunc   func(context.Context, gtm.Actor, gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
 	RestorePositioningRevisionFunc func(context.Context, gtm.Actor, gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)
+	GetFirstPartySourcesFunc       func(context.Context, gtm.Actor) (gtm.FirstPartySources, error)
+	UpdateFirstPartySourcesFunc    func(context.Context, gtm.Actor, gtm.UpdateFirstPartySourcesInput) (gtm.FirstPartySources, error)
 	ConfirmAssetUploadFunc         func(context.Context, gtm.Actor, gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
 	CreateAssetUploadFunc          func(context.Context, gtm.Actor, gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
 	CreateCampaignFunc             func(context.Context, gtm.Actor, gtm.CreateCampaignInput) (gtm.Campaign, error)
@@ -93,6 +95,24 @@ func (m *MockServiceService) RestorePositioningRevision(ctx context.Context, act
 		return m.RestorePositioningRevisionFunc(ctx, actor, in)
 	}
 	return *new(gtm.Positioning), contractkit.MockNotSet("MockServiceService", "RestorePositioningRevision")
+}
+
+// GetFirstPartySources records the call and delegates to GetFirstPartySourcesFunc when set.
+func (m *MockServiceService) GetFirstPartySources(ctx context.Context, actor gtm.Actor) (gtm.FirstPartySources, error) {
+	m.Recorder.Record("GetFirstPartySources", ctx, actor)
+	if m.GetFirstPartySourcesFunc != nil {
+		return m.GetFirstPartySourcesFunc(ctx, actor)
+	}
+	return *new(gtm.FirstPartySources), contractkit.MockNotSet("MockServiceService", "GetFirstPartySources")
+}
+
+// UpdateFirstPartySources records the call and delegates to UpdateFirstPartySourcesFunc when set.
+func (m *MockServiceService) UpdateFirstPartySources(ctx context.Context, actor gtm.Actor, in gtm.UpdateFirstPartySourcesInput) (gtm.FirstPartySources, error) {
+	m.Recorder.Record("UpdateFirstPartySources", ctx, actor, in)
+	if m.UpdateFirstPartySourcesFunc != nil {
+		return m.UpdateFirstPartySourcesFunc(ctx, actor, in)
+	}
+	return *new(gtm.FirstPartySources), contractkit.MockNotSet("MockServiceService", "UpdateFirstPartySources")
 }
 
 // ConfirmAssetUpload records the call and delegates to ConfirmAssetUploadFunc when set.
@@ -480,6 +500,48 @@ func (m *MockServiceService) RestorePositioningRevisionCalls() []MockServiceServ
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.RestorePositioningRevisionInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetFirstPartySourcesCall is one recorded call of MockServiceService.GetFirstPartySources, one
+// field per parameter.
+type MockServiceServiceGetFirstPartySourcesCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// GetFirstPartySourcesCalls returns every recorded GetFirstPartySources call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetFirstPartySources").
+func (m *MockServiceService) GetFirstPartySourcesCalls() []MockServiceServiceGetFirstPartySourcesCall {
+	var out []MockServiceServiceGetFirstPartySourcesCall
+	for _, c := range m.Recorder.Calls("GetFirstPartySources") {
+		var r MockServiceServiceGetFirstPartySourcesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateFirstPartySourcesCall is one recorded call of MockServiceService.UpdateFirstPartySources, one
+// field per parameter.
+type MockServiceServiceUpdateFirstPartySourcesCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateFirstPartySourcesInput
+}
+
+// UpdateFirstPartySourcesCalls returns every recorded UpdateFirstPartySources call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateFirstPartySources").
+func (m *MockServiceService) UpdateFirstPartySourcesCalls() []MockServiceServiceUpdateFirstPartySourcesCall {
+	var out []MockServiceServiceUpdateFirstPartySourcesCall
+	for _, c := range m.Recorder.Calls("UpdateFirstPartySources") {
+		var r MockServiceServiceUpdateFirstPartySourcesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateFirstPartySourcesInput)
 		out = append(out, r)
 	}
 	return out

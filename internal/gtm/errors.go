@@ -99,6 +99,11 @@ var (
 	// (FailedPrecondition). *PersonWrittenError names the fields.
 	ErrPersonWritten = svcerr.FailedPrecondition("a person wrote this; an agent changes it only once they say yes")
 
+	// ErrNoFirstPartySources is a SOURCED claim in an org whose person has
+	// not set its first-party domains and repos (FailedPrecondition): no
+	// evidence can be first-party yet. An UNVERIFIED claim still can be.
+	ErrNoFirstPartySources = svcerr.FailedPrecondition("a person must set your first-party domains and repos in Positioning & facts first")
+
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
 

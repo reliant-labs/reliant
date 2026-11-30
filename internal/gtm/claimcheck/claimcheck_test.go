@@ -769,6 +769,25 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		{claimcheck.ClassCustomer, "Trusted by 500 teams.", "Trusted by 500 teams."},
 		{claimcheck.ClassCustomer, "Acme cuts build time by 40%.", "Acme cuts build time by 40%."},
 		{claimcheck.ClassThirdParty, "According to a survey, 70% of teams deploy weekly.", "According to a survey, 70% of teams deploy weekly."},
+		// First-party quantities: a product unit in a limit frame, a size, a price on our plan.
+		{claimcheck.ClassFirstParty, "The Pro plan supports 50 concurrent builds.", "The Pro plan supports 50 concurrent builds."},
+		{claimcheck.ClassFirstParty, "Uploads hold up to 10 GB.", "Uploads hold up to 10 GB."},
+		{claimcheck.ClassFirstParty, "The Pro plan costs $20/month.", "The Pro plan costs $20/month."},
+		{claimcheck.ClassFirstParty, "The free plan includes 3 projects.", "The free plan includes 3 projects."},
+		// Fail closed: none of these is backed by a SOURCED fact, only a verified one.
+		{claimcheck.ClassCustomer, "Over 10,000 developers ship with Acme.", "Over 10,000 developers ship with Acme."},
+		{claimcheck.ClassCustomer, "500 companies rely on Acme.", "500 companies rely on Acme."},
+		{claimcheck.ClassCustomer, "Acme powers 2,000 startups.", "Acme powers 2,000 startups."},
+		{claimcheck.ClassComparison, "More than 1,200 teams deploy on Acme every day.", "More than 1,200 teams deploy on Acme every day."},
+		{claimcheck.ClassCustomer, "Half of the Fortune 500 run on Acme.", "Half of the Fortune 500 run on Acme."},
+		{claimcheck.ClassComparison, "Acme replaces Jenkins for 800 teams.", "Acme replaces Jenkins for 800 teams."},
+		{claimcheck.ClassCustomer, "Builds are 40% shorter with Acme.", "Builds are 40% shorter with Acme."},
+		{claimcheck.ClassCustomer, "Teams ship 5x more often.", "Teams ship 5x more often."},
+		{claimcheck.ClassComparison, "Unlike Render, deploys take 2 minutes.", "Unlike Render, deploys take 2 minutes."},
+		{claimcheck.ClassComparison, "Compared to Northflank, builds finish in 90 seconds.", "Compared to Northflank, builds finish in 90 seconds."},
+		{claimcheck.ClassThirdParty, "Render charges $25/mo for the same plan.", "Render charges $25/mo for the same plan."},
+		{claimcheck.ClassUnqualified, "Uptime is 99.9%.", "Uptime is 99.9%."},
+		{claimcheck.ClassUnqualified, "Acme handles 40,000 a day.", "Acme handles 40,000 a day."},
 	}
 	want := map[claimcheck.Status]func(claimcheck.ClaimClass) claimcheck.FindingKind{
 		claimcheck.StatusVerified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedVerified },
@@ -807,6 +826,24 @@ func TestMatch_ClassByStatus(t *testing.T) {
 			})
 		}
 	}
+	t.Run("a feature or an integration names no quantity, so never blocks", func(t *testing.T) {
+		for _, text := range []string{"Acme supports SSO.", "Acme works with GitHub."} {
+			if fs := claimcheck.Check(ex, text, nil, now); claimcheck.Blocking(fs) {
+				t.Errorf("%q blocks: %+v", text, fs)
+			}
+		}
+	})
+	t.Run("the tenant's competitor names make a quantity a comparison", func(t *testing.T) {
+		text := "Northpole deploys in 2 minutes."
+		claims := []claimcheck.Claim{{ID: "c1", Text: text, Status: claimcheck.StatusSourced}}
+		if fs := claimcheck.Check(ex, text, claims, now); len(fs) != 1 || fs[0].Kind != claimcheck.MatchedSourced {
+			t.Fatalf("without the name: %+v", fs)
+		}
+		fs := claimcheck.Check(claimcheck.Rules{Competitors: []string{"Northpole"}}, text, claims, now)
+		if len(fs) != 1 || fs[0].Class != claimcheck.ClassComparison || !fs[0].Blocking() {
+			t.Fatalf("with the name: %+v", fs)
+		}
+	})
 	t.Run("a registry comparison is a comparison whatever the text", func(t *testing.T) {
 		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
 			{ID: "c1", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced, Class: claimcheck.ClassComparison},

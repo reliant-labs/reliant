@@ -19220,6 +19220,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetFirstPartySources",
+          "name": "GetFirstPartySources",
+          "input": "reliant.v1.GetFirstPartySourcesRequest",
+          "output": "reliant.v1.GetFirstPartySourcesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmAccess",
           "name": "GetGtmAccess",
           "input": "reliant.v1.GetGtmAccessRequest",
@@ -19414,6 +19424,16 @@
           "name": "UpdateChannel",
           "input": "reliant.v1.UpdateChannelRequest",
           "output": "reliant.v1.UpdateChannelResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateFirstPartySources",
+          "name": "UpdateFirstPartySources",
+          "input": "reliant.v1.UpdateFirstPartySourcesRequest",
+          "output": "reliant.v1.UpdateFirstPartySourcesResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20224,6 +20244,47 @@
             }
           },
           {
+            "Name": "GetFirstPartySources",
+            "InputType": "GetFirstPartySourcesRequest",
+            "OutputType": "GetFirstPartySourcesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetFirstPartySourcesRequest",
+            "OutputTypeFQ": "reliant.v1.GetFirstPartySourcesResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            }
+          },
+          {
+            "Name": "UpdateFirstPartySources",
+            "InputType": "UpdateFirstPartySourcesRequest",
+            "OutputType": "UpdateFirstPartySourcesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateFirstPartySourcesRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateFirstPartySourcesResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_first_party_sources",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
             "Name": "ListClaims",
             "InputType": "ListClaimsRequest",
             "OutputType": "ListClaimsResponse",
@@ -20798,6 +20859,21 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmChannel"
+            }
+          ],
+          "GetFirstPartySourcesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetFirstPartySourcesResponse": [
+            {
+              "Name": "sources",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmFirstPartySources"
             }
           ],
           "GetGtmAccessRequest": [
@@ -21550,6 +21626,36 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmChannel"
+            }
+          ],
+          "UpdateFirstPartySourcesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "domains",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "repos",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "UpdateFirstPartySourcesResponse": [
+            {
+              "Name": "sources",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmFirstPartySources"
             }
           ],
           "UpdateIdeaRequest": [
@@ -22497,6 +22603,22 @@
               "type_name": "reliant.v1.GtmChannel"
             }
           ],
+          "reliant.v1.GetFirstPartySourcesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetFirstPartySourcesResponse": [
+            {
+              "name": "sources",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
           "reliant.v1.GetGtmAccessRequest": [
             {
               "name": "org_id",
@@ -23012,6 +23134,35 @@
               "repeated": true
             }
           ],
+          "reliant.v1.GtmFirstPartySources": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "domains",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "repos",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmIdea": [
             {
               "name": "id",
@@ -23289,6 +23440,10 @@
               "name": "created_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "confirmed_by_person",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmStrategy": [
@@ -24173,6 +24328,39 @@
               "type_name": "reliant.v1.GtmChannel"
             }
           ],
+          "reliant.v1.UpdateFirstPartySourcesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "domains",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "repos",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.UpdateFirstPartySourcesResponse": [
+            {
+              "name": "sources",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
           "reliant.v1.UpdateIdeaRequest": [
             {
               "name": "org_id",
@@ -24634,6 +24822,8 @@
           "reliant.v1.GetCampaignResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetChannelRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetChannelResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetFirstPartySourcesRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetIdeaRequest": "reliant/v1/gtm.proto",
@@ -24657,6 +24847,7 @@
           "reliant.v1.GtmEmailRecipients": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidence": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidenceList": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmFirstPartySources": "reliant/v1/gtm.proto",
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
@@ -24695,6 +24886,8 @@
           "reliant.v1.UpdateCampaignResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateChannelRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateChannelResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateFirstPartySourcesRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateIdeaRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateItemRequest": "reliant/v1/gtm.proto",

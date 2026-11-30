@@ -1,4 +1,4 @@
--- forge:backward-compatible — widens two CHECKs (a superset of the old values), adds NOT NULL columns with constant defaults to gtm_claims and gtm_positioning, and adds a new table; the previous release never names the new columns or the table, never writes the new values, and its inserts get the defaults.
+-- forge:backward-compatible — widens two CHECKs (a superset of the old values), adds NOT NULL columns with constant defaults to gtm_claims and gtm_positioning, and adds two new tables; the previous release never names the new columns or the table, never writes the new values, and its inserts get the defaults.
 
 -- Migration: gtm_sourced_facts_positioning_revisions
 -- Created: 2026-11-30T19:45:00Z
@@ -28,9 +28,21 @@
 -- it; a restore writes a NEW revision, it never rewinds). Revisions written
 -- before this release are not in it.
 --
--- Existing rows: before this release no agent tool wrote facts or the
--- positioning, so the defaults (PERSON) are what they are. The proto zero
+-- Existing rows get the default, PERSON, though some were an agent's:
+-- agents could already create UNVERIFIED claims and update the positioning
+-- (through an access token, and the earlier agent tools), and nothing
+-- recorded who wrote them. That badge gap is accepted. The proto zero
 -- (…_UNSPECIFIED) is never stored.
+--
+-- gtm_positioning_revisions.confirmed_by_person marks an agent's revision
+-- that changed fields a person wrote, after the person said yes in the
+-- agent's chat (the history shows "Agent, confirmed by <person> in chat").
+--
+-- gtm_first_party_sources is one row per org, written only by a person: the
+-- domains (each covering its subdomains) and repos ("github.com/acme/") that
+-- are the org's own. A SOURCED claim's evidence must be on one of them: a
+-- docs, product or pricing page on a first-party domain, a code permalink
+-- under a first-party repo. With no row, nothing can be SOURCED.
 --
 -- Every ADD COLUMN has a constant default: a catalog change, no rewrite. The
 -- new and widened CHECKs are validated against the existing rows under the
@@ -82,6 +94,21 @@ CREATE TABLE gtm_positioning_revisions (
     actor_user_id TEXT NOT NULL CHECK (actor_user_id <> ''),
     -- The revision a restore copied; NULL for an ordinary write.
     restored_from_revision INTEGER CHECK (restored_from_revision > 0),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- An agent's revision the person confirmed in the agent's chat.
+    confirmed_by_person BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT gtm_positioning_revisions_confirmed_is_agent CHECK (NOT confirmed_by_person OR actor_kind = 'GTM_ACTOR_KIND_AGENT')
 );
 CREATE UNIQUE INDEX gtm_positioning_revisions_org_id_revision_key ON gtm_positioning_revisions (org_id, revision);
+
+-- The org's own domains and repos, which a SOURCED claim's evidence must be
+-- on. Each entry is normalized by the service (lower-cased; a domain a bare
+-- host, a repo "host/owner/" or "host/owner/repo/").
+CREATE TABLE gtm_first_party_sources (
+    org_id TEXT PRIMARY KEY CHECK (org_id <> ''),
+    domains TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(domains) <= 50),
+    repos TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(repos) <= 50),
+    updated_by TEXT NOT NULL CHECK (updated_by <> ''),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/claimcheck"
+	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -23,11 +25,14 @@ type memRegistry struct {
 	claims    map[string]*store.GtmClaim
 	pos       *store.GtmPositioning
 	revisions map[int32]*store.GtmPositioningRevision
-	seq       int
+	// firstParty is the org's first-party sources; nil is none set.
+	firstParty *store.GtmFirstPartySource
+	seq        int
 }
 
 func newMemRegistry() *memRegistry {
-	return &memRegistry{claims: map[string]*store.GtmClaim{}, revisions: map[int32]*store.GtmPositioningRevision{}}
+	return &memRegistry{claims: map[string]*store.GtmClaim{}, revisions: map[int32]*store.GtmPositioningRevision{},
+		firstParty: &store.GtmFirstPartySource{OrgID: gtmTestOrg, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, UpdatedBy: gtmTestUser, Revision: 1}}
 }
 
 func (m *memRegistry) service() gtm.Service {
@@ -113,6 +118,14 @@ func (m *memRegistry) service() gtm.Service {
 			sort.Slice(out, func(i, j int) bool { return out[i].Revision > out[j].Revision })
 			out = out[min(offset, len(out)):]
 			return out[:min(limit, len(out))], nil
+		},
+		PrunePositioningRevisionsFunc: func(context.Context, string, int) error { return nil },
+		GetFirstPartySourcesFunc: func(context.Context, string) (*store.GtmFirstPartySource, error) {
+			if m.firstParty == nil {
+				return nil, gtm.ErrNotFound
+			}
+			cp := *m.firstParty
+			return &cp, nil
 		},
 		GetPositioningRevisionFunc: func(_ context.Context, _ string, revision int32) (*store.GtmPositioningRevision, error) {
 			r, ok := m.revisions[revision]
@@ -235,6 +248,46 @@ func TestSaveGtmFact_Tiers(t *testing.T) {
 
 func ptrTo[T any](v T) *T { return &v }
 
+// With no first-party sources set, nothing is SOURCED, and the refusal says
+// who sets them; an UNVERIFIED fact still saves.
+func TestSaveGtmFact_NoFirstPartySources(t *testing.T) {
+	m := newMemRegistry()
+	m.firstParty = nil
+	tool := newGTMTestTool(ToolSaveGtmFact, m.service(), nil)
+	resp := runGTM(t, tool, gtmTestChat, `{"text":"Supports SAML SSO","category":"CAPABILITY","status":"SOURCED","source_url":"https://docs.acme.dev/sso","source_kind":"DOCS","excerpt":"SAML"}`)
+	assert.True(t, resp.IsError)
+	assert.Equal(t, "A person must set your first-party domains and repos in Positioning & facts first. Until then, save the fact as UNVERIFIED with its source, and ask the user to set them. Nothing was saved.", resp.Content)
+	out := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{"text":"Supports SAML SSO","category":"CAPABILITY","source_url":"https://docs.acme.dev/sso"}`))
+	assert.Equal(t, "UNVERIFIED", out["status"])
+}
+
+// SOURCED evidence off the org's first-party sources is refused.
+func TestSaveGtmFact_FirstPartyEvidence(t *testing.T) {
+	m := newMemRegistry()
+	tool := newGTMTestTool(ToolSaveGtmFact, m.service(), nil)
+	for name, url := range map[string]string{
+		"a third-party site":     "https://blog.other.example/acme-sso",
+		"an unlisted repo":       "https://github.com/other/app/blob/0123456789abcdef0123456789abcdef01234567/sso.go#L1-L2",
+		"userinfo before a host": "https://github.com@evil.example/acme/app",
+		"an IP literal":          "https://192.0.2.1/docs",
+	} {
+		resp := runGTM(t, tool, gtmTestChat, `{"text":"Supports SCIM","category":"CAPABILITY","status":"SOURCED","source_url":"`+url+`","source_kind":"DOCS","excerpt":"SCIM"}`)
+		assert.True(t, resp.IsError, name)
+		assert.Contains(t, resp.Content, "Invalid source_", name)
+	}
+}
+
+// An agent edits only the facts an agent added.
+func TestSaveGtmFact_PersonsFactIsTheirs(t *testing.T) {
+	m := newMemRegistry()
+	tool := newGTMTestTool(ToolSaveGtmFact, m.service(), nil)
+	id := m.seed(store.GtmClaim{Text: "Up to 10 seats", Category: string(gtm.ClaimLimit), Status: string(gtm.ClaimUnverified), Notes: "the person's note"})
+	resp := runGTM(t, tool, gtmTestChat, `{"id":"`+id+`","expected_revision":1,"citation":"Agent: the plans page says 12"}`)
+	assert.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "Only a person can edit a fact a person added")
+	assert.Equal(t, "the person's note", m.claims[id].Notes)
+}
+
 func TestListGtmFacts(t *testing.T) {
 	m := newMemRegistry()
 	m.seed(store.GtmClaim{Text: "Hosting costs $5 a month", Category: string(gtm.ClaimPricing), Status: string(gtm.ClaimUnverified), Notes: strings.Repeat("n", 400)})
@@ -335,6 +388,46 @@ func TestGetGtmPositioning_Authorship(t *testing.T) {
 	require.Len(t, recent, 1)
 	assert.Equal(t, "v1", recent[0].(map[string]any)["positioning_md"])
 	assert.True(t, runGTM(t, get, gtmTestChat, `{"history":21}`).IsError)
+
+	fp := out["first_party_sources"].(map[string]any)
+	assert.Equal(t, []any{"acme.dev"}, fp["domains"])
+	assert.Equal(t, []any{"github.com/acme/"}, fp["repos"])
+	m.firstParty = nil
+	fp = decodeGTM(t, runGTM(t, get, gtmTestChat, `{}`))["first_party_sources"].(map[string]any)
+	assert.Equal(t, []any{}, fp["domains"])
+	assert.Contains(t, fp["note"], "no fact can be SOURCED")
+}
+
+// confirmed_by_person needs a person attending the chat: an unattended run
+// is refused before anything is read or written.
+func TestSaveGtmPositioning_ConfirmedNeedsAnAttendedChat(t *testing.T) {
+	m := newMemRegistry()
+	svc := m.service()
+	person := gtm.Actor{Kind: gtm.ActorPerson, UserID: gtmTestUser, OrgID: gtmTestOrg}
+	_, err := svc.UpdatePositioning(context.Background(), person, gtm.UpdatePositioningInput{PositioningMD: "v1"})
+	require.NoError(t, err)
+	tool := newGTMTestTool(ToolSaveGtmPositioning, svc, nil)
+	input := `{"expected_revision":1,"positioning_md":"agent's","confirmed_by_person":true}`
+
+	unattended := automationpolicy.WithExecution(context.Background(), automationpolicy.Execution{Unattended: true})
+	resp, err := tool.Run(rctx.NewToolContext(unattended, gtmTestChat, "thread-1", nil, nil), ToolCall{ID: "call-1", Name: tool.Name(), Input: input})
+	require.NoError(t, err)
+	assert.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "nobody is attending this run")
+	assert.Equal(t, "v1", m.pos.PositioningMd, "nothing was written")
+
+	out := decodeGTM(t, runGTM(t, tool, gtmTestChat, input))
+	assert.Equal(t, "agent's", out["positioning_md"], "an attended chat may confirm")
+	assert.True(t, m.revisions[2].ConfirmedByPerson)
+}
+
+// list_gtm_facts shows the first-party sources a SOURCED fact must be on.
+func TestListGtmFacts_ShowsFirstPartySources(t *testing.T) {
+	m := newMemRegistry()
+	out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmFacts, m.service(), nil), gtmTestChat, `{}`))
+	fp := out["first_party_sources"].(map[string]any)
+	assert.Equal(t, []any{"acme.dev"}, fp["domains"])
+	assert.Equal(t, []any{"github.com/acme/"}, fp["repos"])
 }
 
 // The tool guidance names the tiers and the evidence rules.

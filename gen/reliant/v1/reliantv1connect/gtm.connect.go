@@ -127,6 +127,12 @@ const (
 	// GtmServiceRestorePositioningRevisionProcedure is the fully-qualified name of the GtmService's
 	// RestorePositioningRevision RPC.
 	GtmServiceRestorePositioningRevisionProcedure = "/reliant.v1.GtmService/RestorePositioningRevision"
+	// GtmServiceGetFirstPartySourcesProcedure is the fully-qualified name of the GtmService's
+	// GetFirstPartySources RPC.
+	GtmServiceGetFirstPartySourcesProcedure = "/reliant.v1.GtmService/GetFirstPartySources"
+	// GtmServiceUpdateFirstPartySourcesProcedure is the fully-qualified name of the GtmService's
+	// UpdateFirstPartySources RPC.
+	GtmServiceUpdateFirstPartySourcesProcedure = "/reliant.v1.GtmService/UpdateFirstPartySources"
 	// GtmServiceListClaimsProcedure is the fully-qualified name of the GtmService's ListClaims RPC.
 	GtmServiceListClaimsProcedure = "/reliant.v1.GtmService/ListClaims"
 	// GtmServiceUpsertClaimProcedure is the fully-qualified name of the GtmService's UpsertClaim RPC.
@@ -319,6 +325,14 @@ type GtmServiceClient interface {
 	// current revision the caller read; a stale one is Aborted, so nobody's
 	// later edit is overwritten.
 	RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error)
+	// GetFirstPartySources returns the org's own domains and repos: where a
+	// SOURCED claim's evidence must be. An org that has none gets empty lists
+	// at revision 0, and nothing can be SOURCED until a person sets them.
+	GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error)
+	// UpdateFirstPartySources replaces the org's own domains and repos: a
+	// person's act (an agent or access token is PermissionDenied).
+	// expected_revision 0 creates them; a stale one is Aborted.
+	UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error)
 	// ListClaims lists the org's claims registry.
 	ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error)
 	// UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,
@@ -588,6 +602,19 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("RestorePositioningRevision")),
 			connect.WithClientOptions(opts...),
 		),
+		getFirstPartySources: connect.NewClient[v1.GetFirstPartySourcesRequest, v1.GetFirstPartySourcesResponse](
+			httpClient,
+			baseURL+GtmServiceGetFirstPartySourcesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetFirstPartySources")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateFirstPartySources: connect.NewClient[v1.UpdateFirstPartySourcesRequest, v1.UpdateFirstPartySourcesResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateFirstPartySourcesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateFirstPartySources")),
+			connect.WithClientOptions(opts...),
+		),
 		listClaims: connect.NewClient[v1.ListClaimsRequest, v1.ListClaimsResponse](
 			httpClient,
 			baseURL+GtmServiceListClaimsProcedure,
@@ -649,6 +676,8 @@ type gtmServiceClient struct {
 	updatePositioning          *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
 	listPositioningRevisions   *connect.Client[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse]
 	restorePositioningRevision *connect.Client[v1.RestorePositioningRevisionRequest, v1.RestorePositioningRevisionResponse]
+	getFirstPartySources       *connect.Client[v1.GetFirstPartySourcesRequest, v1.GetFirstPartySourcesResponse]
+	updateFirstPartySources    *connect.Client[v1.UpdateFirstPartySourcesRequest, v1.UpdateFirstPartySourcesResponse]
 	listClaims                 *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
 	upsertClaim                *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
 	checkClaims                *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
@@ -832,6 +861,16 @@ func (c *gtmServiceClient) ListPositioningRevisions(ctx context.Context, req *co
 // RestorePositioningRevision calls reliant.v1.GtmService.RestorePositioningRevision.
 func (c *gtmServiceClient) RestorePositioningRevision(ctx context.Context, req *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error) {
 	return c.restorePositioningRevision.CallUnary(ctx, req)
+}
+
+// GetFirstPartySources calls reliant.v1.GtmService.GetFirstPartySources.
+func (c *gtmServiceClient) GetFirstPartySources(ctx context.Context, req *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error) {
+	return c.getFirstPartySources.CallUnary(ctx, req)
+}
+
+// UpdateFirstPartySources calls reliant.v1.GtmService.UpdateFirstPartySources.
+func (c *gtmServiceClient) UpdateFirstPartySources(ctx context.Context, req *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error) {
+	return c.updateFirstPartySources.CallUnary(ctx, req)
 }
 
 // ListClaims calls reliant.v1.GtmService.ListClaims.
@@ -1033,6 +1072,14 @@ type GtmServiceHandler interface {
 	// current revision the caller read; a stale one is Aborted, so nobody's
 	// later edit is overwritten.
 	RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error)
+	// GetFirstPartySources returns the org's own domains and repos: where a
+	// SOURCED claim's evidence must be. An org that has none gets empty lists
+	// at revision 0, and nothing can be SOURCED until a person sets them.
+	GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error)
+	// UpdateFirstPartySources replaces the org's own domains and repos: a
+	// person's act (an agent or access token is PermissionDenied).
+	// expected_revision 0 creates them; a stale one is Aborted.
+	UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error)
 	// ListClaims lists the org's claims registry.
 	ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error)
 	// UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,
@@ -1298,6 +1345,19 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("RestorePositioningRevision")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetFirstPartySourcesHandler := connect.NewUnaryHandler(
+		GtmServiceGetFirstPartySourcesProcedure,
+		svc.GetFirstPartySources,
+		connect.WithSchema(gtmServiceMethods.ByName("GetFirstPartySources")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateFirstPartySourcesHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateFirstPartySourcesProcedure,
+		svc.UpdateFirstPartySources,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateFirstPartySources")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceListClaimsHandler := connect.NewUnaryHandler(
 		GtmServiceListClaimsProcedure,
 		svc.ListClaims,
@@ -1392,6 +1452,10 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceListPositioningRevisionsHandler.ServeHTTP(w, r)
 		case GtmServiceRestorePositioningRevisionProcedure:
 			gtmServiceRestorePositioningRevisionHandler.ServeHTTP(w, r)
+		case GtmServiceGetFirstPartySourcesProcedure:
+			gtmServiceGetFirstPartySourcesHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateFirstPartySourcesProcedure:
+			gtmServiceUpdateFirstPartySourcesHandler.ServeHTTP(w, r)
 		case GtmServiceListClaimsProcedure:
 			gtmServiceListClaimsHandler.ServeHTTP(w, r)
 		case GtmServiceUpsertClaimProcedure:
@@ -1549,6 +1613,14 @@ func (UnimplementedGtmServiceHandler) ListPositioningRevisions(context.Context, 
 
 func (UnimplementedGtmServiceHandler) RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RestorePositioningRevision is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetFirstPartySources is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateFirstPartySources is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error) {

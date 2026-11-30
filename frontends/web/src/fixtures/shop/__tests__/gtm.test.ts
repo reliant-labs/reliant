@@ -11,8 +11,8 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
-  GtmActorKind,
   GtmAssetStatus,
   GtmBusinessModel,
   GtmBusinessType,
@@ -585,6 +585,30 @@ describe("the writes", () => {
     expect((await rejection(client.restorePositioningRevision({ ...org, revision: 99, expectedRevision: restored.revision }))).code).toBe(Code.NotFound);
   });
 
+  it("holds SOURCED evidence to the org's first-party sources, which a person sets", async () => {
+    const client = gtmClient();
+    const { sources } = await client.getFirstPartySources(org);
+    expect([sources?.domains, sources?.repos]).toEqual([["example.com"], ["github.com/example/"]]);
+    const fact = { ...org, category: GtmClaimCategory.CAPABILITY, status: GtmClaimStatus.SOURCED, excerpt: "Grinds on request." };
+    const pinned = "https://github.com/example/shop/blob/0123456789abcdef0123456789abcdef01234567/grind.ts#L4-L9";
+    expect((await client.upsertClaim({ ...fact, text: "Sample grinds on request.", sourceKind: GtmClaimSourceKind.CODE, sourceUrl: pinned })).claim?.status).toBe(GtmClaimStatus.SOURCED);
+    for (const [why, sourceUrl, sourceKind] of [
+      ["an unlisted repo", "https://github.com/other/shop/blob/0123456789abcdef0123456789abcdef01234567/grind.ts#L4", GtmClaimSourceKind.CODE],
+      ["a third-party site", "https://blog.other.example/grind", GtmClaimSourceKind.DOCS],
+      ["userinfo before the host", "https://example.com@evil.example/grind", GtmClaimSourceKind.DOCS],
+      ["an IP literal", "https://192.0.2.1/grind", GtmClaimSourceKind.DOCS],
+      ["a blame link", "https://github.com/example/shop/blame/0123456789abcdef0123456789abcdef01234567/grind.ts#L4", GtmClaimSourceKind.CODE],
+    ] as const) {
+      expect((await rejection(client.upsertClaim({ ...fact, text: `Sample claim ${why}.`, sourceKind, sourceUrl }))).code, why).toBe(Code.InvalidArgument);
+    }
+    const cleared = (await client.updateFirstPartySources({ ...org, expectedRevision: sources!.revision, domains: [], repos: [] })).sources!;
+    const none = await rejection(client.upsertClaim({ ...fact, text: "Sample docs fact.", sourceKind: GtmClaimSourceKind.DOCS, sourceUrl: "https://example.com/docs" }));
+    expect([none.code, none.rawMessage]).toEqual([Code.FailedPrecondition, "a person must set your first-party domains and repos in Positioning & facts first"]);
+    const set = (await client.updateFirstPartySources({ ...org, expectedRevision: cleared.revision, domains: ["https://Docs.Example.com/"], repos: ["GitHub.com/Example"] })).sources!;
+    expect([set.domains, set.repos, set.revision]).toEqual([["docs.example.com"], ["github.com/example/"], cleared.revision + 1]);
+    expect((await rejection(client.updateFirstPartySources({ ...org, expectedRevision: set.revision, domains: ["github.com"] }))).code).toBe(Code.InvalidArgument);
+  });
+
   it("holds a SOURCED fact to its evidence, and checks it as first-party only", async () => {
     const client = gtmClient();
     const fact = { ...org, text: "Sample exports finish in 47 minutes.", category: GtmClaimCategory.LIMIT, status: GtmClaimStatus.SOURCED, sourceKind: GtmClaimSourceKind.DOCS };
@@ -805,12 +829,14 @@ describe("the writes", () => {
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       listPositioningRevisions: () => client.listPositioningRevisions(other),
+      getFirstPartySources: () => client.getFirstPartySources(other),
+      updateFirstPartySources: () => client.updateFirstPartySources({ ...other, expectedRevision: 0 }),
       restorePositioningRevision: () => client.restorePositioningRevision({ ...other, revision: 1, expectedRevision: 1 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; wave 5 added the positioning's revisions and restore.
-    expect(GtmService.methods.length).toBe(39);
+    // r4 dropped the five import, prune and audit rpcs; wave 5 added the positioning's revisions and restore, and the first-party sources.
+    expect(GtmService.methods.length).toBe(41);
   });
 
   it("does not bump the revision when SetIdeaStatus names the status the idea already has", async () => {

@@ -85,17 +85,27 @@ type ClaimClass string
 // Claim classes, least demanding first.
 const (
 	// ClassFirstParty is the product's own features, integrations ("supports
-	// X", "works with Y"), limits, durations, prices and licenses: what its
-	// own code, docs and pricing page say.
+	// X", "works with Y"), licenses, and quantities that carry a product
+	// unit or sit in a limit or price frame about the product ("up to 10
+	// GB", "the Pro plan costs $20/month", "supports 50 concurrent builds"):
+	// what its own code, docs and pricing page say.
 	ClassFirstParty ClaimClass = "first_party"
-	// ClassComparison is a statement against others: a competitor named, or
-	// a superlative ("the fastest"), and anything it says about them.
+	// ClassUnqualified is a quantity the text does not tie to the product's
+	// own unit, limit or price (a bare count, a percent, a multiplier): it
+	// may be a customer count, an outcome or someone else's figure, so it
+	// fails closed and needs a verified fact.
+	ClassUnqualified ClaimClass = "unqualified"
+	// ClassComparison is a statement against others: a competitor named, a
+	// superlative ("the fastest"), or comparative phrasing ("unlike",
+	// "compared to", "than", "vs", "instead of", "replaces", "faster"), and
+	// anything it says about them.
 	ClassComparison ClaimClass = "comparison"
 	// ClassCustomer is customer counts and outcomes ("trusted by 10,000
 	// teams", "cuts build time by 40%").
 	ClassCustomer ClaimClass = "customer"
 	// ClassThirdParty is a number someone else measured ("according to a
-	// survey", "the industry average").
+	// survey", "the industry average"), or a price or number said of
+	// another company ("Render charges $25/mo").
 	ClassThirdParty ClaimClass = "third_party"
 )
 
@@ -142,9 +152,10 @@ const (
 // of class c: that class needs a person's verification.
 func ReasonSourcedInsufficient(c ClaimClass) string {
 	what := map[ClaimClass]string{
-		ClassComparison: "a comparison with others (a competitor or a superlative)",
-		ClassCustomer:   "a customer count or outcome",
-		ClassThirdParty: "a number from a third party",
+		ClassComparison:  "a comparison with others (a competitor, a superlative or comparative phrasing)",
+		ClassCustomer:    "a customer count or outcome",
+		ClassThirdParty:  "a number from or about a third party",
+		ClassUnqualified: "a number not tied to the product's own unit, limit or price",
 	}[c]
 	if what == "" {
 		what = string(c)
@@ -217,27 +228,23 @@ func Match(ex Extractor, mentions []Mention, claims []Claim, now time.Time) []Fi
 	for i := range claims {
 		views[i] = newClaimView(ex, &claims[i])
 	}
-	// A sentence that compares (a competitor or a superlative flagged in
-	// it) is about others: every claim in it is a comparison. So is a
-	// number in a sentence that names a competitor at all ("Vercel takes 10
-	// minutes to deploy"): a figure about others, which may be dated. A
-	// feature or an integration that names one ("works with Kubernetes") is
-	// not a number, and stays first-party.
-	others := builtinCompetitorRE
-	if r, ok := ex.(Rules); ok && len(r.Competitors) > 0 {
-		others = competitorRE(append(slices.Clone(builtinCompetitors), r.Competitors...))
-	}
+	// A sentence that compares (a competitor, a superlative or comparative
+	// phrasing in it) is about others: every claim in it is a comparison.
+	// The tenant's competitor names count when ex is its Rules.
+	rules, _ := ex.(Rules)
+	classes := make([]ClaimClass, len(mentions))
 	comparing := map[string]bool{}
-	for _, m := range mentions {
-		if Classify(m) == ClassComparison {
+	for i, m := range mentions {
+		classes[i] = rules.Classify(m)
+		if classes[i] == ClassComparison {
 			comparing[m.Context] = true
 		}
 	}
 	var out []Finding
 	cache := map[string][]tok{}
-	for _, m := range mentions {
-		class := Classify(m)
-		if comparing[m.Context] || (numericKinds[m.Kind] && others != nil && others.MatchString(m.Context)) {
+	for i, m := range mentions {
+		class := classes[i]
+		if comparing[m.Context] {
 			class = ClassComparison
 		}
 		out = append(out, match(m, class, views, cache, now))
@@ -755,7 +762,7 @@ func vouch(c *Claim, cls ClaimClass, now time.Time) (FindingKind, string) {
 
 // classRank orders the classes by the evidence they need; any class but
 // first-party needs a verified fact.
-var classRank = map[ClaimClass]int{ClassFirstParty: 0, ClassThirdParty: 1, ClassCustomer: 2, ClassComparison: 3}
+var classRank = map[ClaimClass]int{ClassFirstParty: 0, ClassUnqualified: 1, ClassThirdParty: 2, ClassCustomer: 3, ClassComparison: 4}
 
 // stricter is the more demanding of a and b ("" is no opinion).
 func stricter(a, b ClaimClass) ClaimClass {
@@ -776,32 +783,135 @@ var numericKinds = map[string]bool{
 var (
 	// reCustomerWords mark a quantity as a count of customers or users of
 	// the product ("trusted by 10,000 teams", "500 customers").
-	reCustomerWords = regexp.MustCompile(`(?i)\b(customers?|clients?|trusted|used by|join(?:ed)?|loved by|adopted|sign-?ups|downloads|installs|stars|companies use|teams use|users love)\b`)
+	reCustomerWords = regexp.MustCompile(`(?i)\b(customers?|clients?|trusted|used by|join(?:ed)?|loved by|adopted|sign-?ups|downloads|installs|stars|companies use|teams use|users love|rely on|relies on|powers|powering|fortune)\b`)
 	// reOutcomeWords mark a quantity as an outcome for the customer ("cuts
 	// build time by 40%", "3x faster").
-	reOutcomeWords = regexp.MustCompile(`(?i)\b(saves?|saved|saving|faster|slower|quicker|reduces?|reduced|reduction|cuts?|increases?|increased|boosts?|improves?|improved|roi|revenue|conversions?|productivity|fewer|less time|more time)\b`)
+	reOutcomeWords = regexp.MustCompile(`(?i)\b(saves?|saved|saving|faster|slower|quicker|shorter|reduces?|reduced|reduction|cuts?|increases?|increased|boosts?|improves?|improved|roi|revenue|conversions?|productivity|fewer|less time|more time|more often)\b`)
 	// reThirdPartyWords mark a quantity someone else measured.
 	reThirdPartyWords = regexp.MustCompile(`(?i)\b(according to|surveys?|study|studies|reports?|industry|market|analysts?|gartner|forrester|on average|average)\b`)
+	// reComparisonPhrase is comparative phrasing: a sentence holding it is a
+	// comparison whether or not it names a known competitor.
+	reComparisonPhrase = regexp.MustCompile(`(?i)\b(?:unlike|compared\s+(?:to|with)|comparison|than|vs|versus|instead\s+of|alternatives?\s+to|replac(?:e|es|ed|ing)|better|faster|cheaper|slower|quicker|switch(?:ed|ing)?\s+from|outperforms?|beats)\b`)
+	// reAttributed is a price said of another company: a capitalized subject
+	// (with an optional "'s plan") and a pricing verb, as in "Render charges
+	// $25/mo" or "Northflank's Pro plan costs $20". The product's own name is
+	// not known here, so "Acme costs $20" reads as attributed too: it fails
+	// closed, and needs a verified fact.
+	reAttributed = regexp.MustCompile(`\b([A-Z][\w.&-]*(?:\s+[A-Z][\w.&-]*)*)(?:['’]s(?:\s+[\w-]+){0,3})?\s+(?:charges?|bills?|asks?|lists?|prices?|priced|costs?|sells?|starts?\s+at)\b`)
+	// reCustomerCount is a count of people or organizations: what follows a
+	// number that counts customers, not product units.
+	reCustomerCount = regexp.MustCompile(`(?i)^\s*\+?\s*(?:(?:happy|paying|active|monthly|daily|weekly|enterprise|fortune|developer|engineering|small|large)\s+)*(?:developers?|engineers?|teams?|companies|company|startups?|customers?|users?|organi[sz]ations?|orgs?|businesses|enterprises?|brands?|agencies|people|makers?|creators?|founders?|devs?|shops?|stores?|merchants?)\b`)
+	// reProductUnit is a product unit within two words after a number ("50
+	// concurrent builds", "10 projects").
+	reProductUnit = regexp.MustCompile(`(?i)^\s*(?:[\w-]+\s+){0,2}?(?:projects?|builds?|seats?|users?|members?|collaborators?|requests?|calls?|environments?|services?|workers?|jobs?|repos?|repositories|apps?|sites?|domains?|regions?|replicas?|instances?|containers?|connections?|deploys?|deployments?|pipelines?|runners?|agents?|machines?|nodes?|databases?|branches|previews?|workflows?|runs?|tokens?|messages?|emails?|events?|files?|uploads?|photos?|images?|items?|records?|rows?|credits?|integrations?|channels?|webhooks?|keys?|secrets?|tables?|queries|pages?|posts?|contacts?|subscribers?)\b`)
+	// reLimitFrame is a limit or plan frame about the product itself.
+	reLimitFrame = regexp.MustCompile(`(?i)\b(?:up\s+to|supports?|includes?|included|including|limits?|limited\s+to|max(?:imum)?|at\s+most|allows?|quotas?|caps?|capped|per\s+(?:plan|seat|user|project|month|org|workspace)|plans?|tiers?)\b`)
+	// rePriceFrame is a price frame: a price stated as the product's.
+	rePriceFrame = regexp.MustCompile(`(?i)\b(?:costs?|priced|pricing|plans?|tiers?|starts?\s+at|per|monthly|annually|a\s+(?:month|year|seat|user)|our|we)\b|/`)
 )
 
+// ownSubjects are the capitalized words that open a sentence about the
+// product itself, not another company ("The Pro plan costs", "Hosting
+// costs", "Each seat costs").
+var ownSubjects = map[string]bool{
+	"our": true, "we": true, "it": true, "its": true, "this": true, "that": true, "these": true,
+	"each": true, "every": true, "the": true, "a": true, "an": true, "all": true, "any": true,
+	"plans": true, "plan": true, "pricing": true, "hosting": true, "storage": true, "bandwidth": true,
+	"compute": true, "usage": true, "support": true, "seats": true, "builds": true, "extra": true,
+	"additional": true, "everything": true, "pro": true, "team": true, "starter": true,
+	"hobby": true, "free": true, "enterprise": true, "business": true, "basic": true, "premium": true,
+}
+
+// attributedElsewhere reports whether ctx says a quantity of another
+// company: a capitalized subject that is not one of ownSubjects, before a
+// pricing or measuring verb.
+func attributedElsewhere(ctx string) bool {
+	for _, g := range reAttributed.FindAllStringSubmatch(ctx, -1) {
+		first := strings.ToLower(strings.Fields(g[1])[0])
+		if !ownSubjects[first] {
+			return true
+		}
+	}
+	return false
+}
+
+// Classify is Rules{}.Classify: the built-in competitor names only.
+func Classify(m Mention) ClaimClass { return Rules{}.Classify(m) }
+
 // Classify is a mention's claim class, from its kind and its sentence (Match
-// also makes every mention in a sentence that compares a comparison). A
-// competitor or a superlative is a comparison; a quantity said of
-// customers, of their outcomes, or measured by someone else is a customer or
-// third-party claim; everything else (features, integrations, limits,
-// prices, licenses, "free") is first-party.
-func Classify(m Mention) ClaimClass {
+// also makes every mention in a sentence that compares a comparison). It
+// fails closed: a mention is first-party only when its kind says so (a
+// feature, a license, "free") or it is a quantity tied to the product
+// itself. In order:
+//
+//   - a competitor, a superlative, comparative phrasing, or a quantity in a
+//     sentence naming a competitor (built-in or r.Competitors) is a
+//     comparison;
+//   - any other non-quantity is first-party;
+//   - a quantity someone else measured, or said of another company
+//     ("Render charges $25/mo"), is third-party;
+//   - a quantity said of customers or their outcomes is a customer claim;
+//   - a duration or size is first-party (it carries a product unit); a price
+//     is first-party in a price frame ("costs", "/month", "plan");
+//   - a bare count is first-party only with a product unit after it and a
+//     limit frame ("supports 50 concurrent builds", "includes 10 projects");
+//     a count of people or organizations is a customer claim;
+//   - anything else (a percent, a multiplier, a bare count) is unqualified.
+func (r Rules) Classify(m Mention) ClaimClass {
+	numeric := numericKinds[m.Kind]
 	switch {
 	case m.Kind == KindCompetitor || m.Kind == KindSuperlative:
 		return ClassComparison
-	case !numericKinds[m.Kind]:
+	case reComparisonPhrase.MatchString(m.Context):
+		return ClassComparison
+	case numeric && r.namesCompetitor(m.Context):
+		return ClassComparison
+	case !numeric:
 		return ClassFirstParty
-	case reThirdPartyWords.MatchString(m.Context):
+	case reThirdPartyWords.MatchString(m.Context), attributedElsewhere(m.Context):
 		return ClassThirdParty
 	case reCustomerWords.MatchString(m.Context), reOutcomeWords.MatchString(m.Context):
 		return ClassCustomer
 	}
-	return ClassFirstParty
+	after := m.Context
+	if at := mentionAt(m); at >= 0 {
+		after = m.Context[at+len(m.Text):]
+	}
+	switch m.Kind {
+	case KindDuration, KindSize:
+		return ClassFirstParty
+	case KindPrice:
+		if rePriceFrame.MatchString(m.Context) {
+			return ClassFirstParty
+		}
+	case KindNumber:
+		switch {
+		case reProductUnit.MatchString(after) && reLimitFrame.MatchString(m.Context):
+			return ClassFirstParty
+		case reCustomerCount.MatchString(after):
+			return ClassCustomer
+		}
+	}
+	return ClassUnqualified
+}
+
+// namesCompetitor reports whether ctx names a built-in competitor or one of
+// r.Competitors.
+func (r Rules) namesCompetitor(ctx string) bool {
+	if builtinCompetitorRE.MatchString(ctx) {
+		return true
+	}
+	re := competitorRE(r.Competitors)
+	return re != nil && re.MatchString(ctx)
+}
+
+// mentionAt is the offset of m.Text in m.Context: At when it fits, else the
+// first occurrence, else -1.
+func mentionAt(m Mention) int {
+	if m.At >= 0 && m.At+len(m.Text) <= len(m.Context) && m.Context[m.At:m.At+len(m.Text)] == m.Text {
+		return m.At
+	}
+	return strings.Index(m.Context, m.Text)
 }
 
 var (

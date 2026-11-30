@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
@@ -96,6 +97,7 @@ type GTMService interface {
 	GetPositioning(ctx context.Context, actor gtm.Actor) (gtm.Positioning, error)
 	UpdatePositioning(ctx context.Context, actor gtm.Actor, in gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	GetPositioningAuthorship(ctx context.Context, actor gtm.Actor, in gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error)
+	GetFirstPartySources(ctx context.Context, actor gtm.Actor) (gtm.FirstPartySources, error)
 	ListClaims(ctx context.Context, actor gtm.Actor, in gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
@@ -230,6 +232,8 @@ func gtmErrorText(err error, notFound string) string {
 		return "The org already has this fact: the same words, ignoring case, spacing and a trailing period. Find it with list_gtm_facts (search) and edit it by its id instead"
 	case errors.As(err, &personOnly):
 		return "Only a person can " + personOnly.Action + ", in the GTM pages of the Reliant web app; tell the user what you would like them to do"
+	case errors.Is(err, gtm.ErrNoFirstPartySources):
+		return "A person must set your first-party domains and repos in Positioning & facts first. Until then, save the fact as UNVERIFIED with its source, and ask the user to set them"
 	case errors.As(err, &personWrote):
 		fields := make([]string, 0, len(personWrote.Fields))
 		for _, f := range personWrote.Fields {
@@ -266,7 +270,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
 	gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
-	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
@@ -1317,6 +1321,10 @@ func getGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p G
 	if err != nil {
 		return gtmFailure(err, "Not found.", false)
 	}
+	sources, err := svc.GetFirstPartySources(ctx, actor)
+	if err != nil {
+		return gtmFailure(err, "Not found.", false)
+	}
 	pos := a.Positioning
 	out := struct {
 		PositioningMD   string              `json:"positioning_md"`
@@ -1328,8 +1336,9 @@ func getGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p G
 		UpdatedAt       string              `json:"updated_at,omitempty"`
 		Fields          []gtmFieldAuthorOut `json:"fields"`
 		RecentRevisions []gtmRevisionOut    `json:"recent_revisions"`
+		FirstParty      gtmFirstPartyOut    `json:"first_party_sources"`
 		Note            string              `json:"note,omitempty"`
-	}{PositioningMD: pos.PositioningMD, Audiences: pos.Audiences, Revision: pos.Revision, UpdatedAt: gtmTimeOut(&pos.UpdatedAt),
+	}{FirstParty: gtmFirstParty(sources), PositioningMD: pos.PositioningMD, Audiences: pos.Audiences, Revision: pos.Revision, UpdatedAt: gtmTimeOut(&pos.UpdatedAt),
 		BusinessType: gtmShort(gtmBusinessType, string(pos.BusinessType)), BusinessModels: gtmShorts(gtmBusinessModel, pos.BusinessModels),
 		UpdatedByKind: gtmShort(gtmActorKind, string(pos.UpdatedByKind)), RecentRevisions: []gtmRevisionOut{}}
 	if out.Audiences == nil {
@@ -1372,6 +1381,24 @@ func getGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p G
 
 const gtmActorKind = "GTM_ACTOR_KIND_"
 
+// gtmFirstPartyOut is the org's first-party sources, for the model: where a
+// SOURCED fact's evidence must be.
+type gtmFirstPartyOut struct {
+	Domains []string `json:"domains"`
+	Repos   []string `json:"repos"`
+	Note    string   `json:"note,omitempty"`
+}
+
+func gtmFirstParty(f gtm.FirstPartySources) gtmFirstPartyOut {
+	out := gtmFirstPartyOut{Domains: append([]string{}, f.Domains...), Repos: append([]string{}, f.Repos...)}
+	if f.Empty() {
+		out.Note = "None set: no fact can be SOURCED until a person sets the org's first-party domains and repos in Positioning & facts. Save facts as UNVERIFIED with their source, and ask the user to set them."
+	} else {
+		out.Note = "A SOURCED fact's page must be on one of these domains (or a subdomain), and its code permalink under one of these repos."
+	}
+	return out
+}
+
 type SaveGtmPositioningParams struct {
 	ExpectedRevision  int32     `json:"expected_revision" jsonschema:"required,description=The revision get_gtm_positioning returned (0 when the org has none yet). A positioning changed since is refused\\, never overwritten."`
 	PositioningMD     *string   `json:"positioning_md,omitempty" jsonschema:"description=What the product is\\, for whom\\, and why\\, in markdown. Omit to keep it."`
@@ -1381,11 +1408,20 @@ type SaveGtmPositioningParams struct {
 	ConfirmedByPerson bool      `json:"confirmed_by_person,omitempty" jsonschema:"description=Set true only when the user said yes in this chat to exactly this change of a field a person wrote\\, after you showed them the before and after. Never set it on your own judgement\\, and never in an unattended run."`
 }
 
-const saveGtmPositioningDescription = "Write the org's positioning: positioning_md (what the product is, for whom, and why, in markdown), audiences, business_type and business_models. Read it first with get_gtm_positioning and pass its revision as expected_revision: if anyone (a person, most likely) changed it since, the save is refused as a conflict and nothing is overwritten; read it again, fold your change into theirs, and save with the new revision. Fields you omit keep their current values; a list you send replaces the list. You may fill empty fields and change fields an agent wrote; a save that changes a non-empty field a person wrote (get_gtm_positioning's fields, written_by PERSON) is refused unless confirmed_by_person is true. Set it only after you showed the user the before and after in this chat and they said yes to it. Every save is a new revision in the positioning's history, marked as drafted by an agent: a person sees the diff on GTM › Positioning & facts and can restore any earlier revision. Ground it in the product itself: read the repo (cite files at a pinned commit), the docs and the product's own site, and the org's facts (list_gtm_facts); state no capability, price or number the facts do not hold, and save new ones with save_gtm_fact."
+const saveGtmPositioningDescription = "Write the org's positioning: positioning_md (what the product is, for whom, and why, in markdown), audiences, business_type and business_models. Read it first with get_gtm_positioning and pass its revision as expected_revision: if anyone (a person, most likely) changed it since, the save is refused as a conflict and nothing is overwritten; read it again, fold your change into theirs, and save with the new revision. Fields you omit keep their current values; a list you send replaces the list. You may fill empty fields and change fields an agent wrote; a save that changes a non-empty field a person wrote (get_gtm_positioning's fields, written_by PERSON) is refused unless confirmed_by_person is true. Set it only after you showed the user the before and after in this chat and they said yes to it. In an unattended run (a schedule, a trigger, another run) it is refused: nobody is there to say yes. Every save is a new revision in the positioning's history, marked as drafted by an agent: a person sees the diff on GTM › Positioning & facts and can restore any earlier revision. Ground it in the product itself: read the repo (cite files at a pinned commit), the docs and the product's own site, and the org's facts (list_gtm_facts); state no capability, price or number the facts do not hold, and save new ones with save_gtm_fact."
+
+// gtmUnattendedConfirm is save_gtm_positioning's refusal of
+// confirmed_by_person where no person can have said yes.
+const gtmUnattendedConfirm = "confirmed_by_person needs the person to say yes in this chat, and nobody is attending this run. Save only empty fields and fields an agent wrote, or ask the user in an interactive chat"
 
 func saveGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmPositioningParams) ToolResponse {
 	if p.ExpectedRevision < 0 {
 		return gtmInvalid("expected_revision is 0 or more")
+	}
+	// Only a person attending the chat can have said yes: an unattended run
+	// (a trigger, a schedule, another run) has nobody to ask.
+	if p.ConfirmedByPerson && (automationpolicy.From(ctx).Unattended || actor.ChatID == "") {
+		return gtmInvalid(gtmUnattendedConfirm)
 	}
 	cur, err := svc.GetPositioning(ctx, actor)
 	if err != nil {
@@ -1492,10 +1528,15 @@ func listGtmFacts(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGt
 	if err != nil {
 		return gtmFailure(err, "Not found.", false)
 	}
+	sources, err := svc.GetFirstPartySources(ctx, actor)
+	if err != nil {
+		return gtmFailure(err, "Not found.", false)
+	}
 	out := struct {
-		Facts         []gtmFactView `json:"facts"`
-		NextPageToken string        `json:"next_page_token,omitempty"`
-	}{Facts: []gtmFactView{}, NextPageToken: res.NextPageToken}
+		Facts         []gtmFactView    `json:"facts"`
+		NextPageToken string           `json:"next_page_token,omitempty"`
+		FirstParty    gtmFirstPartyOut `json:"first_party_sources"`
+	}{Facts: []gtmFactView{}, NextPageToken: res.NextPageToken, FirstParty: gtmFirstParty(sources)}
 	for _, c := range res.Claims {
 		out.Facts = append(out.Facts, gtmFact(c, false))
 	}
@@ -1517,9 +1558,10 @@ type SaveGtmFactParams struct {
 const saveGtmFactDescription = `Propose a GTM fact for the org's facts registry (what copy may claim: prices, capabilities, integrations, limits, licenses, timings, comparisons), or edit one that is still UNVERIFIED or SOURCED. Research first: read the product's code (the repo, at a pinned commit), its docs and its own site with your fetch and web tools, and the org's positioning (get_gtm_positioning); search list_gtm_facts so you never propose a duplicate.
 Facts have tiers:
 - UNVERIFIED: a proposal. It still needs its source: source_url, or for a source with no URL a citation.
-- SOURCED: backed by concrete first-party evidence: source_url, source_kind and excerpt, the exact words quoted from the source. The evidence is a commit-pinned repo permalink (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20, source_kind CODE; a branch link such as /blob/main/ is refused), a docs page (DOCS), the pricing page (PRICING_CATALOG) or a product page (PRODUCT_PAGE), all https. Prefer reading the repo and the docs and citing a permalink plus an excerpt.
+- SOURCED: backed by concrete first-party evidence: source_url, source_kind and excerpt, the exact words quoted from the source. The evidence is a commit-pinned repo permalink (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20, source_kind CODE; a branch link such as /blob/main/ is refused), a docs page (DOCS), the pricing page (PRICING_CATALOG) or a product page (PRODUCT_PAGE), all https. The evidence must be on the org's first-party sources, which a person sets (first_party_sources in get_gtm_positioning and list_gtm_facts): a docs, pricing or product page on one of its domains (or a subdomain), or a permalink under one of its repos. Any other repo, gist, blame, wiki or branch link, a third-party site, an IP address or a URL with a user name is refused. With no first-party sources set, SOURCED is refused with "a person must set your first-party domains and repos in Positioning & facts first": save the fact as UNVERIFIED with its source, and ask the user to set them. Prefer reading the repo and the docs and citing a permalink plus an excerpt.
 - VERIFIED and RETIRED are a person's: you cannot set them, and you cannot edit a VERIFIED or RETIRED fact.
-check_gtm_claims accepts a SOURCED fact for first-party product claims (features, "supports X", "works with Y", limits, and prices read from the product's own code or pricing page). Comparisons with competitors, superlatives, customer counts and outcomes, third-party numbers and anything time-sensitive about others still need a fact a person verified: save those as UNVERIFIED with your source, for a person to verify. Facts you save stay UNVERIFIED or SOURCED until a person verifies them on GTM › Positioning & facts: never say or imply a fact is verified, and tell the user which facts you saved and at which tier. A fact's text and category never change; a text the org already holds is refused.`
+You may edit only facts an agent added; a fact a person added is theirs (its notes and evidence too): propose the change to the user instead.
+check_gtm_claims accepts a SOURCED fact for first-party product claims only: features, "supports X", "works with Y", licenses, and quantities tied to the product's own unit, limit or price ("up to 10 GB", "the Pro plan costs $20/month", "supports 50 concurrent builds"). Everything else needs a fact a person verified: comparisons (a competitor, a superlative, or "unlike", "compared to", "than", "vs", "instead of", "replaces", "faster"), customer counts and outcomes ("10,000 developers", "40% shorter builds", "5x more often"), prices and numbers of other companies, and any bare count, percent or multiplier not tied to the product's own unit, limit or price. Save those as UNVERIFIED with your source, for a person to verify. Facts you save stay UNVERIFIED or SOURCED until a person verifies them on GTM › Positioning & facts: never say or imply a fact is verified, and tell the user which facts you saved and at which tier. A fact's text and category never change; a text the org already holds is refused.`
 
 func saveGtmFact(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmFactParams) ToolResponse {
 	var status *gtm.ClaimStatus

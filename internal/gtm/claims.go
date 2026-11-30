@@ -4,7 +4,6 @@ package gtm
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -18,11 +17,6 @@ var (
 	claimSources    = []ClaimSourceKind{ClaimSourceNone, ClaimSourceDocs, ClaimSourcePricingCatalog, ClaimSourceCode, ClaimSourcePrimaryThirdParty, ClaimSourceProductPage}
 	// sourcedKinds are the first-party evidence a SOURCED claim may rest on.
 	sourcedKinds = []ClaimSourceKind{ClaimSourceCode, ClaimSourceDocs, ClaimSourcePricingCatalog, ClaimSourceProductPage}
-	// rePermalink is a repo link pinned to a commit: a full 40-hex SHA, a
-	// file, and a line or line range (GitHub's #L10-L20, GitLab's #L10-20).
-	rePermalink = regexp.MustCompile(`^https://(?:github\.com/[\w.-]+/[\w.-]+/blob|gitlab\.com/[\w./-]+/-/blob)/[0-9a-f]{40}/[^?#\s]+#L\d+(?:-L?\d+)?$`)
-	// reRepoLink is any link into a repo's files, pinned or not.
-	reRepoLink = regexp.MustCompile(`^https?://(?:(?:www\.)?github\.com/[^/]+/[^/]+/(?:blob|tree|raw)/|raw\.githubusercontent\.com/|gitlab\.com/.+/-/(?:blob|tree|raw)/)`)
 )
 
 // agentStatuses are the statuses an agent may set: it proposes and sources
@@ -101,6 +95,11 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 			return invalid("category", "a claim's category never changes; create a new claim")
 		}
 		evidence := in.SourceURL != nil || in.SourceKind != nil || in.ExpiresOrRecheckAt != nil || in.ClearExpiresOrRecheckAt
+		// An agent edits only the facts an agent added: a person's notes
+		// and evidence are theirs. It proposes a change to one in the chat.
+		if !actor.Person() && WrittenBy(row.CreatedByKind) != WrittenByAgent {
+			return personOnly("edit a fact a person added (propose the change to them instead)")
+		}
 		if !actor.Person() && !slices.Contains(agentStatuses, ClaimStatus(row.Status)) {
 			return personOnly("change a claim that is " + strings.ToLower(strings.TrimPrefix(row.Status, "GTM_CLAIM_STATUS_")))
 		}
@@ -116,7 +115,7 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 		if err := checkVerified(row); err != nil {
 			return err
 		}
-		if err := checkSourced(row); err != nil {
+		if err := s.checkSourcedEvidence(ctx, actor.OrgID, row); err != nil {
 			return err
 		}
 		if err := checkAgentSourced(actor, row); err != nil {
@@ -172,7 +171,7 @@ func (s *service) createClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 	if err := checkVerified(row); err != nil {
 		return UpsertClaimResult{}, err
 	}
-	if err := checkSourced(row); err != nil {
+	if err := s.checkSourcedEvidence(ctx, actor.OrgID, row); err != nil {
 		return UpsertClaimResult{}, err
 	}
 	if err := checkAgentSourced(actor, row); err != nil {
@@ -273,31 +272,6 @@ func checkVerified(row *store.GtmClaim) error {
 		return invalid("verified_by", "a verified claim needs its verifier")
 	case ClaimCategory(row.Category) == ClaimComparison && ClaimSourceKind(row.SourceKind) != ClaimSourcePrimaryThirdParty:
 		return invalid("source_kind", "a verified comparison needs a primary third-party source")
-	}
-	return nil
-}
-
-// checkSourced is a SOURCED claim's evidence rule, for anyone who sets or
-// keeps it: first-party evidence of a known kind, at an https URL, with the
-// words quoted from it. A repo link must be a permalink pinned to a full
-// commit SHA with a line range (a branch's file moves under it), and CODE
-// evidence must be one.
-func checkSourced(row *store.GtmClaim) error {
-	if ClaimStatus(row.Status) != ClaimSourced {
-		return nil
-	}
-	kind := ClaimSourceKind(row.SourceKind)
-	switch {
-	case row.SourceURL == "":
-		return invalid("source_url", "a sourced claim needs its evidence URL")
-	case !strings.HasPrefix(row.SourceURL, "https://"):
-		return invalid("source_url", "a sourced claim's evidence URL must be https")
-	case !slices.Contains(sourcedKinds, kind):
-		return invalid("source_kind", "a sourced claim needs CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE evidence")
-	case (kind == ClaimSourceCode || reRepoLink.MatchString(row.SourceURL)) && !rePermalink.MatchString(row.SourceURL):
-		return invalid("source_url", "repo evidence must be a permalink pinned to a full commit SHA, with a line range (…/blob/<40-hex sha>/path#L10-L20), not a branch")
-	case strings.TrimSpace(row.Excerpt) == "":
-		return invalid("excerpt", "a sourced claim needs the words quoted from its evidence")
 	}
 	return nil
 }

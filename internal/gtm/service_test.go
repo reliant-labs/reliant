@@ -81,6 +81,11 @@ func newFixture(t *testing.T) *fixture {
 		}},
 	}
 	f.blobs.now = func() time.Time { return f.now }
+	// orgA's own domains and repos, so its SOURCED facts can be.
+	f.store.firstParty[orgA] = &store.GtmFirstPartySource{
+		OrgID: orgA, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/", "gitlab.com/acme/"},
+		UpdatedBy: person.UserID, Revision: 1, UpdatedAt: t0,
+	}
 	f.svc = New(Deps{
 		Store:       f.store,
 		Gate:        allowGate(orgA, orgB),

@@ -376,6 +376,10 @@ func gtmMock(t *testing.T) *gtm.MockService {
 			agent(a)
 			return channel, nil
 		},
+		GetFirstPartySourcesFunc: func(_ context.Context, a gtm.Actor) (gtm.FirstPartySources, error) {
+			agent(a)
+			return gtm.FirstPartySources{Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, Revision: 1}, nil
+		},
 		GetPositioningAuthorshipFunc: func(_ context.Context, a gtm.Actor, _ gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error) {
 			agent(a)
 			return gtm.PositioningAuthorship{
@@ -590,6 +594,7 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 			assert.Equal(t, "DEVELOPER_TOOLS", out["business_type"])
 			assert.Equal(t, []any{"FREEMIUM", "SUBSCRIPTION"}, out["business_models"])
 			assert.Equal(t, "PERSON", out["fields"].([]any)[0].(map[string]any)["written_by"])
+			assert.Equal(t, []any{"acme.dev"}, out["first_party_sources"].(map[string]any)["domains"])
 		}},
 		{ToolCheckGtmClaims, `{"text":"Free forever."}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			assert.Equal(t, "Free forever.", lastInput[gtm.CheckClaimsInput](t, m, "CheckClaims").Text)

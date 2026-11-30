@@ -25,9 +25,9 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmAssetSchema,
-  GtmActorKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmAssetSource,
@@ -51,6 +51,7 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  GtmFirstPartySourcesSchema,
   GtmPositioningRevisionSchema,
   GtmPositioningSchema,
   GtmStrategyCategory,
@@ -66,6 +67,7 @@ import {
   type GtmIdea,
   type GtmItem,
   type GtmPositioning,
+  type GtmFirstPartySources,
   type GtmPositioningRevision,
   type GtmStrategy,
   type GtmStrategyLibraryEntry,
@@ -186,6 +188,8 @@ export interface GtmSampleData {
   positioning: GtmPositioning;
   /** The positioning's recorded revisions (ListPositioningRevisions), oldest first. */
   positioningRevisions: GtmPositioningRevision[];
+  /** The org's own domains and repos (GetFirstPartySources), which a SOURCED fact's evidence must be on. */
+  firstPartySources: GtmFirstPartySources;
   claims: GtmClaim[];
 }
 
@@ -681,5 +685,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     }, at(-90)),
   ];
 
-  return { strategies, channels, ideas, campaigns, items, assets, library, positioning, positioningRevisions, claims };
+  const firstPartySources = create(GtmFirstPartySourcesSchema, {
+    orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
+  });
+
+  return { strategies, channels, ideas, campaigns, items, assets, library, positioning, positioningRevisions, firstPartySources, claims };
 }

@@ -56,6 +56,11 @@ var (
 		store.GtmChannelFieldChannelTypes,
 		store.GtmChannelFieldRevision,
 	}
+	firstPartySourceUpdateCols = []string{
+		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos,
+		store.GtmFirstPartySourceFieldUpdatedBy, store.GtmFirstPartySourceFieldRevision,
+		store.GtmFirstPartySourceFieldUpdatedAt,
+	}
 	positioningUpdateCols = []string{
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,
 		store.GtmPositioningFieldUpdatedBy, store.GtmPositioningFieldRevision,
@@ -263,6 +268,40 @@ func (p pgStore) GetPositioningRevision(ctx context.Context, orgID string, revis
 		orm.WhereEq(store.GtmPositioningRevisionFieldOrgID, orgID),
 		orm.WhereEq(store.GtmPositioningRevisionFieldRevision, revision), orm.WithLimit(1))
 	return one(rows, err, "gtm positioning revision")
+}
+
+func (p pgStore) PrunePositioningRevisions(ctx context.Context, orgID string, keep int) error {
+	_, err := p.db.Exec(ctx, `DELETE FROM gtm_positioning_revisions r
+		WHERE r.org_id = $1
+		  AND r.revision <= (SELECT max(revision) FROM gtm_positioning_revisions WHERE org_id = $1) - $2
+		  AND NOT EXISTS (SELECT 1 FROM gtm_positioning_revisions t WHERE t.org_id = $1 AND t.restored_from_revision = r.revision)`,
+		orgID, keep)
+	return classify(err, "prune gtm positioning revisions")
+}
+
+// --- first-party sources ---
+
+func (p pgStore) GetFirstPartySources(ctx context.Context, orgID string) (*store.GtmFirstPartySource, error) {
+	rows, err := store.ListGtmFirstPartySource(ctx, p.db, orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, orgID), orm.WithLimit(1))
+	return one(rows, err, "gtm first-party sources")
+}
+
+func (p pgStore) CreateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource) error {
+	err := store.CreateGtmFirstPartySource(ctx, p.db, row)
+	if orm.IsUniqueViolation(err) {
+		// The org's row appeared since the read: someone else wrote first.
+		return ErrRevisionConflict
+	}
+	return classify(err, "create gtm first-party sources")
+}
+
+func (p pgStore) UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error {
+	v := *row
+	v.Revision = expected + 1
+	n, err := store.UpdateGtmFirstPartySourceWhere(ctx, p.db, &v, firstPartySourceUpdateCols,
+		orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, row.OrgID),
+		orm.WhereEq(store.GtmFirstPartySourceFieldRevision, expected))
+	return updated(n, err, "update gtm first-party sources")
 }
 
 // --- claims ---

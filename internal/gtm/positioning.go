@@ -53,6 +53,12 @@ func (s *service) UpdatePositioning(ctx context.Context, actor Actor, in UpdateP
 	if err := checkBusiness(in.BusinessType, in.BusinessModels); err != nil {
 		return Positioning{}, err
 	}
+	// Only the agent tool, in a chat a person attends, can say the person
+	// said yes: no person is present behind an access token (an agent with
+	// no chat), so it may not.
+	if in.ConfirmedByPerson && !actor.Person() && actor.ChatID == "" {
+		return Positioning{}, invalid("confirmed_by_person", "only the agent tool, in a chat the person attends, can say the person said yes; no person is present behind an access token")
+	}
 	var out Positioning
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		var err error
@@ -72,6 +78,7 @@ func (s *service) writePositioning(ctx context.Context, actor Actor, in UpdatePo
 		models = append(models, string(m))
 	}
 	org := actor.OrgID
+	confirmed := false
 	current := func() (int32, error) {
 		cur, err := s.store.GetPositioning(ctx, org)
 		if err != nil {
@@ -91,10 +98,16 @@ func (s *service) writePositioning(ctx context.Context, actor Actor, in UpdatePo
 	case row.Revision != in.ExpectedRevision:
 		return Positioning{}, conflict(org, in.ExpectedRevision, row.Revision)
 	default:
-		if !actor.Person() && !in.ConfirmedByPerson {
-			if err := s.checkPersonWritten(ctx, row, in); err != nil {
+		if !actor.Person() {
+			fields, err := s.personWritten(ctx, row, in)
+			switch {
+			case err != nil:
 				return Positioning{}, err
+			case len(fields) > 0 && !in.ConfirmedByPerson:
+				return Positioning{}, &PersonWrittenError{Fields: fields}
 			}
+			// The yes is recorded only where it was needed.
+			confirmed = len(fields) > 0
 		}
 		if err := s.recordBaseline(ctx, row); err != nil {
 			return Positioning{}, s.writeErr(err, org, in.ExpectedRevision, current)
@@ -119,21 +132,25 @@ func (s *service) writePositioning(ctx context.Context, actor Actor, in UpdatePo
 		return Positioning{}, err
 	}
 	rev := &store.GtmPositioningRevision{
-		OrgID:          org,
-		Revision:       stored.Revision,
-		PositioningMd:  stored.PositioningMd,
-		Audiences:      slices.Clone(stored.Audiences),
-		BusinessType:   stored.BusinessType,
-		BusinessModels: slices.Clone(stored.BusinessModels),
-		ActorKind:      string(actor.writtenBy()),
-		ActorUserID:    actor.UserID,
-		CreatedAt:      stored.UpdatedAt,
+		OrgID:             org,
+		Revision:          stored.Revision,
+		PositioningMd:     stored.PositioningMd,
+		Audiences:         slices.Clone(stored.Audiences),
+		BusinessType:      stored.BusinessType,
+		BusinessModels:    slices.Clone(stored.BusinessModels),
+		ActorKind:         string(actor.writtenBy()),
+		ActorUserID:       actor.UserID,
+		CreatedAt:         stored.UpdatedAt,
+		ConfirmedByPerson: confirmed,
 	}
 	if restoredFrom > 0 {
 		rev.RestoredFromRevision = &restoredFrom
 	}
 	if err := s.store.CreatePositioningRevision(ctx, rev); err != nil {
 		return Positioning{}, s.writeErr(err, org, in.ExpectedRevision, current)
+	}
+	if err := s.store.PrunePositioningRevisions(ctx, org, MaxPositioningRevisions); err != nil {
+		return Positioning{}, err
 	}
 	return positioningFromRow(stored), nil
 }
@@ -378,14 +395,14 @@ func (h history) authors() []FieldAuthor {
 	return out
 }
 
-// checkPersonWritten refuses an agent's write, in, over row that changes a
-// non-empty field a person last wrote: the agent proposes that change to
-// the person and writes it with ConfirmedByPerson once they say yes. An
+// personWritten is the non-empty fields a person last wrote that an
+// agent's write, in, over row would change: the agent proposes that change
+// to the person and writes it with ConfirmedByPerson once they say yes. An
 // empty field, and one an agent last wrote, it may write freely.
-func (s *service) checkPersonWritten(ctx context.Context, row *store.GtmPositioning, in UpdatePositioningInput) error {
+func (s *service) personWritten(ctx context.Context, row *store.GtmPositioning, in UpdatePositioningInput) ([]PositioningField, error) {
 	h, err := s.loadHistory(ctx, row, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	next := PositioningRevision{PositioningMD: in.PositioningMD, Audiences: in.Audiences, BusinessType: in.BusinessType, BusinessModels: in.BusinessModels}
 	var refused []PositioningField
@@ -394,10 +411,7 @@ func (s *service) checkPersonWritten(ctx context.Context, row *store.GtmPosition
 			refused = append(refused, a.Field)
 		}
 	}
-	if len(refused) > 0 {
-		return &PersonWrittenError{Fields: refused}
-	}
-	return nil
+	return refused, nil
 }
 
 // recordBaseline records row, the revision a write replaces, when it was
