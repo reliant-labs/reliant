@@ -18,6 +18,11 @@ type LoadWorkflowInput struct {
 	// presets from it, so one run executes one definition tree. Empty pins
 	// the catalog as it is now: a root load, or a run recorded before pins.
 	CatalogPin string `json:"catalog_pin,omitempty" reliant:"-"`
+	// Root marks a run's root load, which also describes where the run's
+	// definitions come from (LoadWorkflowOutput.WorkflowSource) for the run
+	// to record. False for every other load (a child, a loop body, a router
+	// target), and from a workflow that predates it.
+	Root bool `json:"root,omitempty" reliant:"-"`
 }
 
 // LoadPresetParamsInput is the input for loading preset params
