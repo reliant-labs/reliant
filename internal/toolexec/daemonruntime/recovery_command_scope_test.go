@@ -121,6 +121,8 @@ func TestGitPublishIsAdmittedByItsCheckoutAndGitDirs(t *testing.T) {
 				{linked, linked},
 				{main, linked}, // the linked worktree's git directories are in main
 				{main, main},
+				{admin, main}, // main's .git scope overlaps nested linked-worktree metadata
+				{admin, linked},
 				{filepath.Join(linked, "sub"), linked},
 			} {
 				if err := try(c.leased, c.worktree); !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
