@@ -1,16 +1,54 @@
 package project_group
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/orm"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
+
+// Groups stores project groups. store.ProjectGroupExtStore satisfies it.
+type Groups interface {
+	InsertProjectGroup(ctx context.Context, g *core.ProjectGroup) error
+	GetProjectGroup(ctx context.Context, id string) (*core.ProjectGroup, error)
+	// LockProjectGroup reads the group under its row lock, inside the
+	// transaction an edit runs in (Deps.Tx).
+	LockProjectGroup(ctx context.Context, id string) (*core.ProjectGroup, error)
+	ListProjectGroupsVisibleTo(ctx context.Context, orgID, userID string) ([]*core.ProjectGroup, error)
+	ReplaceProjectGroup(ctx context.Context, g *core.ProjectGroup) error
+	RemoveProjectGroup(ctx context.Context, id string) error
+}
+
+// Members resolves a group's members for a caller, and decides which of a
+// list of projects a caller may read. projectgroups.Resolver satisfies it.
+type Members interface {
+	Resolve(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string][]projectgroups.Member, error)
+	Readable(ctx context.Context, userID string, ids []string) (map[string]projectgroups.Member, error)
+}
+
+// OrgResolver names the org a request acts in. *orgs.Resolver is one.
+type OrgResolver interface {
+	// Named is the org the request names, once the caller is verified a
+	// live member of it; "" when it names none.
+	Named(ctx context.Context, userID, requested string) (string, error)
+	// DefaultOrg is the caller's default org; "" when they have none or the
+	// deployment has no orgs.
+	DefaultOrg(ctx context.Context, userID string) (string, error)
+}
+
+// TxRunner runs fn in one transaction. *orm.Client is one.
+type TxRunner interface {
+	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
+}
 
 // Deps holds dependencies for the project_group service. Composition
 // (internal/app/compose.go) supplies Logger/Config and resolves added fields
@@ -19,9 +57,17 @@ import (
 type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
-	// Add your dependencies here (e.g. Repo Repository). Required ones get
-	// a validateDeps() check below. Tag intentionally-optional fields with
-	// the `forge:optional-dep` directive directly above the field.
+	// Groups stores the groups.
+	Groups Groups
+	// Members resolves a group's members for the caller.
+	Members Members
+	// Tx opens the transaction an edit reads, decides and writes in.
+	Tx TxRunner
+	// Orgs names the org a list or a create acts in. Without one (a
+	// deployment with no orgs) every group has no org and is private.
+	//
+	// forge:optional-dep
+	Orgs OrgResolver
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -33,8 +79,15 @@ func (d Deps) validateDeps() error {
 	if d.Config == nil {
 		return fmt.Errorf("project_group: Deps.Config is required")
 	}
-	// Add checks for your required Deps fields here. Example:
-	//   if d.Repo == nil { return fmt.Errorf("project_group: Deps.Repo is required") }
+	if d.Groups == nil {
+		return fmt.Errorf("project_group: Deps.Groups is required")
+	}
+	if d.Members == nil {
+		return fmt.Errorf("project_group: Deps.Members is required")
+	}
+	if d.Tx == nil {
+		return fmt.Errorf("project_group: Deps.Tx is required")
+	}
 	return nil
 }
 

@@ -7560,7 +7560,7 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x1cPROJECT_APP_LINK_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPROJECT_APP_LINK_NOT_HOSTED\x10\x01\x12\x19\n" +
 	"\x15PROJECT_APP_LINK_NAME\x10\x02\x12\x1b\n" +
-	"\x17PROJECT_APP_LINK_SOURCE\x10\x032\xb3(\n" +
+	"\x17PROJECT_APP_LINK_SOURCE\x10\x032\xa4(\n" +
 	"\x0eProjectService\x12\x9b\x01\n" +
 	"\rCreateProject\x12 .reliant.v1.CreateProjectRequest\x1a!.reliant.v1.CreateProjectResponse\"E\xa2\xbb\x18A:?\n" +
 	"\x06create\x125\n" +
@@ -7640,11 +7640,11 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x11GetProjectOrgMove\x12$.reliant.v1.GetProjectOrgMoveRequest\x1a%.reliant.v1.GetProjectOrgMoveResponse\"\x03\x90\x02\x01\x12k\n" +
 	"\x13ListProjectOrgMoves\x12&.reliant.v1.ListProjectOrgMovesRequest\x1a'.reliant.v1.ListProjectOrgMovesResponse\"\x03\x90\x02\x01\x12n\n" +
 	"\x14ListProjectsWithApps\x12'.reliant.v1.ListProjectsWithAppsRequest\x1a(.reliant.v1.ListProjectsWithAppsResponse\"\x03\x90\x02\x01\x12}\n" +
-	"\x19PreviewProjectMachineMove\x12,.reliant.v1.PreviewProjectMachineMoveRequest\x1a-.reliant.v1.PreviewProjectMachineMoveResponse\"\x03\x90\x02\x01\x12\x8f\x01\n" +
-	"\x0eSetProjectTags\x12!.reliant.v1.SetProjectTagsRequest\x1a\".reliant.v1.SetProjectTagsResponse\"6\xa2\xbb\x182:0\n" +
+	"\x19PreviewProjectMachineMove\x12,.reliant.v1.PreviewProjectMachineMoveRequest\x1a-.reliant.v1.PreviewProjectMachineMoveResponse\"\x03\x90\x02\x01\x12\x80\x01\n" +
+	"\x0eSetProjectTags\x12!.reliant.v1.SetProjectTagsRequest\x1a\".reliant.v1.SetProjectTagsResponse\"'\xa2\xbb\x18#:!\n" +
 	"\bset_tags\x12\x15\n" +
 	"\aproject\x12\n" +
-	"project_id*\rresponse.tags\x12_\n" +
+	"project_id\x12_\n" +
 	"\x0fListProjectTags\x12\".reliant.v1.ListProjectTagsRequest\x1a#.reliant.v1.ListProjectTagsResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (

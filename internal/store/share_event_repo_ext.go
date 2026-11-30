@@ -42,6 +42,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -217,6 +219,56 @@ func ListSharedProjects(ctx context.Context, db orm.Context, f core.SharedProjec
 		orm.WithOffset(f.Offset))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list shared projects: %w", err)
+	}
+	out := make([]*core.Project, len(rows))
+	for i, row := range rows {
+		out[i] = projectToCore(row)
+	}
+	return out, nil
+}
+
+// ProjectCandidates selects the projects of one org a viewer may be able to
+// read, for a caller that decides each one through authz: the viewer's own
+// and those shared with the org (visibility 'org'), never one scheduled for
+// deletion. OrgID "" (a deployment without orgs) selects the viewer's own
+// projects that have no org.
+type ProjectCandidates struct {
+	OrgID        string
+	ViewerUserID string
+	// AnyTag narrows to projects carrying at least one of these tags
+	// (tags && AnyTag, the GIN index). Empty: every project with a tag.
+	AnyTag []string
+}
+
+// projectCandidatesLimit bounds a candidates read: a group or tag list over
+// an org larger than this is resolved over its most recently active
+// projects.
+const projectCandidatesLimit = 2000
+
+// ListTaggedProjectCandidates lists f's candidates that carry a tag (any of
+// f.AnyTag when set), by name. A visibility predicate: the caller decides
+// each row (authz.ReadProjectAccess).
+func ListTaggedProjectCandidates(ctx context.Context, db orm.Context, f ProjectCandidates) ([]*core.Project, error) {
+	if f.ViewerUserID == "" {
+		return []*core.Project{}, nil
+	}
+	var rows []*Project
+	q := db.Bun().NewSelect().Model(&rows).Where("delete_after IS NULL")
+	if f.OrgID == "" {
+		q = q.Where("org_id IS NULL AND user_id = ?", f.ViewerUserID)
+	} else {
+		q = q.Where("org_id = ?", f.OrgID).
+			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
+				return sq.Where("user_id = ?", f.ViewerUserID).WhereOr("visibility = ?", string(core.VisibilityOrg))
+			})
+	}
+	if len(f.AnyTag) > 0 {
+		q = q.Where("tags && ?", pgdialect.Array(f.AnyTag))
+	} else {
+		q = q.Where("cardinality(tags) > 0")
+	}
+	if err := q.OrderExpr("last_active DESC, id").Limit(projectCandidatesLimit).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("list tagged projects: %w", err)
 	}
 	out := make([]*core.Project, len(rows))
 	for i, row := range rows {

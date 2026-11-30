@@ -478,7 +478,6 @@ service ProjectService {
           kind: "project"
           id: "project_id"
         }
-        detail: ["response.tags"]
       }
     };
   }

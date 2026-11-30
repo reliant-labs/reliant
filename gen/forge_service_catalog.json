@@ -34610,7 +34610,10 @@
             "OutputProtoFile": "reliant/v1/project.proto",
             "Activity": {
               "Mutating": true,
-              "Error": "reliant.v1.ProjectService.SetProjectTags: invalid activity declaration: detail[0]: path \"response.tags\": field \"tags\" is repeated; a path names one value"
+              "Declared": true,
+              "Verb": "set_tags",
+              "TargetKind": "project",
+              "Writer": "INTERCEPTOR"
             }
           },
           {
@@ -66527,6 +66530,15 @@
     },
     {
       "consumer": "Chat",
+      "field": "GroupMembers",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.GroupMembers",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Chat",
       "field": "LocalModels",
       "interface": "github.com/reliant-labs/reliant/internal/llm/drivers/local.Directory",
       "methods": [],
@@ -66594,6 +66606,17 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "ProjectGroups",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ProjectGroupReader",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -68578,6 +68601,67 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.SharedProjects",
       "methods": [],
       "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
+      "field": "TagCounts",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.TagCounter",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
+      "field": "Tags",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectTagWriter",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Groups",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Groups",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Members",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Members",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.OrgResolver",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Tx",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.TxRunner",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -71009,6 +71093,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Chat.GroupMembers",
+      "source": {
+        "path": "internal/handlers/chat/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "ChatTrace.Spans",
       "source": {
         "path": "internal/handlers/chat_trace/service.go",
@@ -71284,6 +71376,46 @@
       "component": "Project.Shared",
       "source": {
         "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.TagCounts",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.Tags",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Groups",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Members",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Tx",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
         "symbol": "New"
       }
     },

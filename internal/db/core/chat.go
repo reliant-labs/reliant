@@ -297,6 +297,12 @@ type Chat struct {
 	// inferred (chats.app_name). nil: about no particular app. Written only
 	// on insert; a branch copies it.
 	AppName *string `json:"app_name,omitempty"`
+	// ProjectGroupID is the project group the chat was started on
+	// (chats.project_group_id), for display. Its projects were snapshotted
+	// into chat_projects at the start; the group may since have changed or
+	// gone. nil: started on one project. Written only on insert; a branch
+	// copies it.
+	ProjectGroupID *string `json:"project_group_id,omitempty"`
 
 	// ProjectDeleted: the chat's project is scheduled for deletion, so the
 	// chat is hidden with it and internal/authz treats it as absent. Set by

@@ -63,6 +63,227 @@
 //	}
 package store
 
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
+)
+
+// PROJECT GROUPS (project_groups, project_group_members).
+//
+// These are rows, not decisions: a group's members are project ids, and
+// nothing here intersects them with what a viewer may read. internal/authz
+// decides who sees and edits a group, and internal/projectgroups resolves its
+// members for one viewer. The visibility predicate of
+// ListProjectGroupsVisibleTo is a filter the caller confirms through authz.
+
+// ErrProjectGroupNotFound is a group that does not exist.
+var ErrProjectGroupNotFound = svcerr.NotFound("project group")
+
+// InsertProjectGroup stores a new group and, for an explicit group, its
+// members in g.MemberIDs order, as one unit (a transaction of its own unless
+// ctx already carries one). created_at and updated_at are stamped now.
+func InsertProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGroup) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		now := time.Now().UTC()
+		g.CreatedAt, g.UpdatedAt = now, now
+		if err := CreateProjectGroup(ctx, db, projectGroupFromCore(g)); err != nil {
+			return fmt.Errorf("create project group: %w", err)
+		}
+		return insertProjectGroupMembers(ctx, db, g.ID, g.MemberIDs)
+	})
+}
+
+// GetProjectGroup returns the group with its stored members, in position
+// order, or ErrProjectGroupNotFound.
+func GetProjectGroup(ctx context.Context, db orm.Context, id string) (*core.ProjectGroup, error) {
+	return getProjectGroup(ctx, db, id, false)
+}
+
+// LockProjectGroup is GetProjectGroup taking the group's row lock (FOR
+// UPDATE) in ctx's transaction: an edit reads, decides and writes the group
+// with no other edit in between. It must run inside a transaction.
+func LockProjectGroup(ctx context.Context, db orm.Context, id string) (*core.ProjectGroup, error) {
+	if !orm.InTx(ctx) {
+		return nil, errors.New("LockProjectGroup must run inside a transaction")
+	}
+	return getProjectGroup(ctx, db, id, true)
+}
+
+func getProjectGroup(ctx context.Context, db orm.Context, id string, lock bool) (*core.ProjectGroup, error) {
+	if id == "" {
+		return nil, ErrProjectGroupNotFound
+	}
+	q := db.Bun().NewSelect().Model((*ProjectGroup)(nil)).Where("id = ?", id)
+	if lock {
+		q = q.For("UPDATE")
+	}
+	var rows []*ProjectGroup
+	if err := q.Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("get project group: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, ErrProjectGroupNotFound
+	}
+	groups, err := withProjectGroupMembers(ctx, db, rows)
+	if err != nil {
+		return nil, err
+	}
+	return groups[0], nil
+}
+
+// ListProjectGroupsVisibleTo lists the groups userID may see in orgID, by
+// name: the org's 'org' groups and userID's own 'private' ones there. An
+// empty orgID (a deployment without orgs) lists userID's groups that have
+// no org. It is a visibility predicate; the caller confirms each group
+// through authz (a member who has left the org sees none of them).
+func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, userID string) ([]*core.ProjectGroup, error) {
+	if userID == "" {
+		return []*core.ProjectGroup{}, nil
+	}
+	var rows []*ProjectGroup
+	q := db.Bun().NewSelect().Model(&rows)
+	if orgID == "" {
+		q = q.Where("org_id IS NULL AND created_by = ? AND visibility = ?", userID, string(core.ProjectGroupPrivate))
+	} else {
+		q = q.Where("org_id = ?", orgID).
+			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
+				return sq.Where("visibility = ?", string(core.ProjectGroupOrg)).
+					WhereOr("(visibility = ? AND created_by = ?)", string(core.ProjectGroupPrivate), userID)
+			})
+	}
+	if err := q.OrderExpr("lower(name), id").Scan(ctx); err != nil {
+		return nil, fmt.Errorf("list project groups: %w", err)
+	}
+	return withProjectGroupMembers(ctx, db, rows)
+}
+
+// ReplaceProjectGroup writes g's name, visibility, membership, tag rule and
+// creator, replaces its member list with g.MemberIDs (in order), and stamps
+// updated_at, as one unit. A group that does not exist is
+// ErrProjectGroupNotFound.
+func ReplaceProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGroup) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		g.UpdatedAt = time.Now().UTC()
+		res, err := db.Bun().NewUpdate().Model(projectGroupFromCore(g)).
+			Column(ProjectGroupFieldName, ProjectGroupFieldVisibility, ProjectGroupFieldMembership,
+				ProjectGroupFieldTagRule, ProjectGroupFieldCreatedBy, ProjectGroupFieldUpdatedAt).
+			WherePK().
+			Exec(ctx)
+		if err != nil {
+			return fmt.Errorf("update project group: %w", err)
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return ErrProjectGroupNotFound
+		}
+		if _, err := db.Bun().NewDelete().Model((*ProjectGroupMember)(nil)).Where("group_id = ?", g.ID).Exec(ctx); err != nil {
+			return fmt.Errorf("replace project group members: %w", err)
+		}
+		return insertProjectGroupMembers(ctx, db, g.ID, g.MemberIDs)
+	})
+}
+
+// RemoveProjectGroup deletes a group and its member rows (the cascade). A
+// group that does not exist is ErrProjectGroupNotFound.
+func RemoveProjectGroup(ctx context.Context, db orm.Context, id string) error {
+	res, err := db.Bun().NewDelete().Model((*ProjectGroup)(nil)).Where("id = ?", id).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("delete project group: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrProjectGroupNotFound
+	}
+	return nil
+}
+
+func insertProjectGroupMembers(ctx context.Context, db orm.Context, groupID string, projectIDs []string) error {
+	if len(projectIDs) == 0 {
+		return nil
+	}
+	rows := make([]*ProjectGroupMember, len(projectIDs))
+	for i, id := range projectIDs {
+		rows[i] = &ProjectGroupMember{GroupID: groupID, ProjectID: id, Position: int32(i)}
+	}
+	if _, err := db.Bun().NewInsert().Model(&rows).Exec(ctx); err != nil {
+		return fmt.Errorf("insert project group members: %w", err)
+	}
+	return nil
+}
+
+// withProjectGroupMembers maps rows to core groups, reading every explicit
+// group's members in one query.
+func withProjectGroupMembers(ctx context.Context, db orm.Context, rows []*ProjectGroup) ([]*core.ProjectGroup, error) {
+	out := make([]*core.ProjectGroup, len(rows))
+	byID := make(map[string]*core.ProjectGroup, len(rows))
+	ids := make([]string, 0, len(rows))
+	for i, row := range rows {
+		out[i] = projectGroupToCore(row)
+		byID[row.ID] = out[i]
+		ids = append(ids, row.ID)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var members []*ProjectGroupMember
+	if err := db.Bun().NewSelect().Model(&members).
+		Where("group_id IN (?)", bun.List(ids)).
+		OrderExpr("group_id, position, project_id").
+		Scan(ctx); err != nil {
+		return nil, fmt.Errorf("list project group members: %w", err)
+	}
+	for _, m := range members {
+		if g := byID[m.GroupID]; g != nil {
+			g.MemberIDs = append(g.MemberIDs, m.ProjectID)
+		}
+	}
+	return out, nil
+}
+
+func projectGroupFromCore(g *core.ProjectGroup) *ProjectGroup {
+	visibility := string(g.Visibility)
+	tags := g.TagRule
+	if tags == nil {
+		tags = []string{}
+	}
+	return &ProjectGroup{
+		ID:         g.ID,
+		OrgID:      g.OrgID,
+		CreatedBy:  g.CreatedBy,
+		Name:       g.Name,
+		Visibility: &visibility,
+		Membership: string(g.Membership),
+		TagRule:    tags,
+		CreatedAt:  g.CreatedAt,
+		UpdatedAt:  g.UpdatedAt,
+	}
+}
+
+func projectGroupToCore(row *ProjectGroup) *core.ProjectGroup {
+	g := &core.ProjectGroup{
+		ID:         row.ID,
+		OrgID:      row.OrgID,
+		CreatedBy:  row.CreatedBy,
+		Name:       row.Name,
+		Visibility: core.ProjectGroupPrivate,
+		Membership: core.ProjectGroupMembership(row.Membership),
+		TagRule:    append([]string(nil), row.TagRule...),
+		CreatedAt:  row.CreatedAt,
+		UpdatedAt:  row.UpdatedAt,
+	}
+	if row.Visibility != nil {
+		g.Visibility = core.ProjectGroupVisibility(*row.Visibility)
+	}
+	return g
+}
+
 // ProjectGroupExtra carries fields on ProjectGroup that are NOT columns — computed
 // values, transient state, anything derived rather than stored. ProjectGroup is
 // embedded on ProjectGroupExtra (see project_group_orm.go), so a field added here is a field on

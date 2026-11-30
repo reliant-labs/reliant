@@ -57,6 +57,10 @@ type Deps struct {
 	Questions Questions
 	// Spawns reads the spawn tree (Spawns, deps.go).
 	Spawns Spawns
+	// ProjectGroups reads the group a chat is started on, and GroupMembers
+	// resolves its members for the caller (StartChat's project_group_id).
+	ProjectGroups ProjectGroupReader
+	GroupMembers  GroupMembers
 	// Selections stores each chat's composer selection (chatselection.Store;
 	// store.ChatSelectionExtStore satisfies it).
 	Selections chatselection.Store
@@ -185,6 +189,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Spawns == nil {
 		return fmt.Errorf("chat: Deps.Spawns is required")
+	}
+	if d.ProjectGroups == nil {
+		return fmt.Errorf("chat: Deps.ProjectGroups is required")
+	}
+	if d.GroupMembers == nil {
+		return fmt.Errorf("chat: Deps.GroupMembers is required")
 	}
 	if d.Selections == nil {
 		return fmt.Errorf("chat: Deps.Selections is required")
