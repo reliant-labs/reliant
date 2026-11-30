@@ -237,6 +237,18 @@ describe("the URL follows what the app opens and closes by itself", () => {
     await waitFor(() => expect(shown().active).toBeNull());
     expect(path()).toBe("/");
   });
+
+  it("replaces the new-chat view with the chat its first message made", async () => {
+    await open("/new?project=p-1");
+    await waitFor(() => expect(applied).toHaveLength(1));
+    // The router's first load has settled, as it has long before a person
+    // sends: lib/chatUrlFollow.ts leaves a change made while a navigation is
+    // pending to that navigation, so a loaded host made this flaky.
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+    act(() => useChatStore.setState({ activeChatId: "fresh" }));
+    await waitFor(() => expect(path()).toBe("/c/fresh"));
+    expect(router.history.length).toBe(1);
+  });
 });
 
 describe("the new-chat view", () => {

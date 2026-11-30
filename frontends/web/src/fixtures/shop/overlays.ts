@@ -42,8 +42,9 @@ import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
-import { projectGroupsDefaultScopeOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
+import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
+import { chatScopeHandlers } from "./overlays/chatScope";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
 import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
@@ -349,6 +350,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-groups": projectGroupsOverlay,
   /** The same, with "Always open in" set to forge (Settings → Navigation & scope). */
   "project-groups-default-scope": projectGroupsDefaultScopeOverlay,
+  /** The same, as a new chat on it sees it: every project checked out on the cloud machine, and a group the editor creates answered and listed. */
+  "project-groups-new-chat": projectGroupsNewChatOverlay,
   /** The app's Code card: shop deployed from two repositories, held by Alex's fork and a teammate's shared project. */
   "app-code-card": () => defineFixturePack({ name: "app-code-card", scenario: serve(ProjectService, { listProjectsWithApps: appCodeCatalog }) }),
   /** The Setup Guide open, six of eight done (Onboarding/OnboardingChecklist.tsx). */
@@ -357,6 +360,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "setup-guide-collapsed": () => setupGuide("collapsed"),
   /** The fixture chat with docs attached beside shop: the composer's project chips. */
   "chat-attached-projects": () => defineFixturePack({ name: "chat-attached-projects", scenario: serve(ChatService, { listChatProjects: chatProjects }) }),
+  /** Project groups (Platform, Web, Mobile) and four more projects for a new chat's scope picker; the fixture chat started on Platform (overlays/chatScope.ts). */
+  "chat-scope": () => defineFixturePack({ name: "chat-scope", scenario: chatScopeHandlers() }),
   /** Where Alex's projects are checked out, for the phone's new chat: shop on the cloud machine, docs on a machine that is gone. */
   "new-chat-installs": () => defineFixturePack({ name: "new-chat-installs", scenario: serve(ProjectService, { listProjectDaemons: newChatInstalls }) }),
   /** A dashboard opened by URL, never listed: a figure and a two-series line, for the chart hover surfaces (overlays/dashboards.ts). */

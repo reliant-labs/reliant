@@ -93,6 +93,8 @@ const chat = (id: string, projectId: string, worktree?: typeof feature) => ({
 });
 // api: two chats on main only. web: one on main, one on a branch workspace.
 const CHATS = [chat("api-1", "p-api"), chat("api-2", "p-api"), chat("web-main", "p-web"), chat("web-branch", "p-web", feature)];
+// What the list answers; a test that empties it sets `listed.chats`.
+const listed = vi.hoisted(() => ({ chats: undefined as unknown[] | undefined }));
 const ARCHIVED = [
   { ...chat("api-old", "p-api"), state: ChatState.ARCHIVED, worktreeName: "main" },
   { ...chat("web-old", "p-web"), state: ChatState.ARCHIVED, worktreeName: "main" },
@@ -100,7 +102,7 @@ const ARCHIVED = [
 
 vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({
-    data: { chats: CHATS, lastUserUpdateSequence: 0, mainWorktrees: MAIN_WORKTREES },
+    data: { chats: listed.chats ?? CHATS, lastUserUpdateSequence: 0, mainWorktrees: MAIN_WORKTREES },
     isLoading: false,
   }),
   useArchivedChats: () => ({ data: ARCHIVED, isFetched: true }),
@@ -137,6 +139,7 @@ function renderSidebar() {
 }
 
 beforeEach(() => {
+  listed.chats = undefined;
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   useChatStore.setState({ activeChatId: "web-branch", selectChat: vi.fn() } as Partial<
     ReturnType<typeof useChatStore.getState>
@@ -266,5 +269,22 @@ describe("Sidebar: which project a chat is in", () => {
     expect(await screen.findByText("api")).toBeInTheDocument();
     expect(screen.getByText("web")).toBeInTheDocument();
     expect(screen.queryByText("main")).toBeNull();
+  });
+
+  it("says a project in view has no chats once, under its heading, and adds no line of its own below", () => {
+    listed.chats = [];
+    // Used just now, so neither is folded under "More projects".
+    const was = projects.map((p) => p.last_active);
+    projects.forEach((p) => (p.last_active = new Date().toISOString()));
+    try {
+      renderSidebar();
+      for (const name of ["api", "web"]) {
+        expect(within(section(name)).getAllByText(/^No chats/)).toHaveLength(1);
+        expect(within(section(name)).getByRole("button", { name: "No chats yet · start one" })).toBeInTheDocument();
+      }
+      expect(screen.queryByTestId("sidebar-chats-empty")).toBeNull();
+    } finally {
+      projects.forEach((p, i) => (p.last_active = was[i]));
+    }
   });
 });
