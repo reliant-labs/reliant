@@ -1491,9 +1491,15 @@ type Chat struct {
 	// StartChatRequest.app_name) and never inferred. Fixed for the chat's life;
 	// a branch of the chat carries it. Unset: a chat about no particular app,
 	// which is every chat started from the sidebar.
-	AppName       *string `protobuf:"bytes,48,opt,name=app_name,json=appName,proto3,oneof" json:"app_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AppName *string `protobuf:"bytes,48,opt,name=app_name,json=appName,proto3,oneof" json:"app_name,omitempty"`
+	// The project group the chat was started on
+	// (StartChatRequest.project_group_id), for display. The chat's projects
+	// were snapshotted from the group when it started; this never changes them,
+	// and it may name a group that has since been deleted or that the caller
+	// cannot see. Unset: started on one project.
+	ProjectGroupId *string `protobuf:"bytes,49,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Chat) Reset() {
@@ -1774,6 +1780,13 @@ func (x *Chat) GetSharedAt() string {
 func (x *Chat) GetAppName() string {
 	if x != nil && x.AppName != nil {
 		return *x.AppName
+	}
+	return ""
+}
+
+func (x *Chat) GetProjectGroupId() string {
+	if x != nil && x.ProjectGroupId != nil {
+		return *x.ProjectGroupId
 	}
 	return ""
 }
@@ -2728,9 +2741,27 @@ type StartChatRequest struct {
 	// AttachProjectToChat's error, and nothing is created. project_id itself
 	// and repeats are ignored. Ignored when chat_id names an existing chat
 	// (attach to it instead).
+	//
+	// Deprecated: use project_group_id. It keeps working, unchanged, for older
+	// clients. Setting both is INVALID_ARGUMENT.
 	AttachedProjectIds []string `protobuf:"bytes,25,rep,name=attached_project_ids,json=attachedProjectIds,proto3" json:"attached_project_ids,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Start the new chat on a project group (ProjectGroupService). The server
+	// resolves the group's members for the caller and keeps those the caller
+	// may work in (their own projects; a project shared with them is left
+	// out). The primary project (the chat's project_id) is project_id when it
+	// is one of them, else the group's first, in group order; the others are
+	// attached to the chat exactly as attached_project_ids attaches them, with
+	// the same checks and errors (each must be installed on the chat's
+	// machine). The members are SNAPSHOTTED: changing the group later never
+	// changes the chat. The chat records the group (Chat.project_group_id).
+	//
+	// NOT_FOUND when the caller cannot see the group; FAILED_PRECONDITION when
+	// none of its members is the caller's. INVALID_ARGUMENT with
+	// attached_project_ids, with chat_id, or with a worktree_id whose project
+	// is not the chosen primary.
+	ProjectGroupId *string `protobuf:"bytes,26,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StartChatRequest) Reset() {
@@ -2887,6 +2918,13 @@ func (x *StartChatRequest) GetAttachedProjectIds() []string {
 		return x.AttachedProjectIds
 	}
 	return nil
+}
+
+func (x *StartChatRequest) GetProjectGroupId() string {
+	if x != nil && x.ProjectGroupId != nil {
+		return *x.ProjectGroupId
+	}
+	return ""
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.
@@ -8475,7 +8513,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\"T\n" +
 	"\x1dDetachProjectFromChatResponse\x123\n" +
-	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xa7\x0e\n" +
+	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xeb\x0e\n" +
 	"\x04Chat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -8525,7 +8563,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"visibility\x12#\n" +
 	"\rviewer_access\x18. \x01(\bR\fviewerAccess\x12 \n" +
 	"\tshared_at\x18/ \x01(\tH\fR\bsharedAt\x88\x01\x01\x12\x1e\n" +
-	"\bapp_name\x180 \x01(\tH\rR\aappName\x88\x01\x01\x1aB\n" +
+	"\bapp_name\x180 \x01(\tH\rR\aappName\x88\x01\x01\x12-\n" +
+	"\x10project_group_id\x181 \x01(\tH\x0eR\x0eprojectGroupId\x88\x01\x01\x1aB\n" +
 	"\x14SelectedPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +
@@ -8543,7 +8582,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\a_org_idB\f\n" +
 	"\n" +
 	"_shared_atB\v\n" +
-	"\t_app_name\"\xe3\x01\n" +
+	"\t_app_nameB\x13\n" +
+	"\x11_project_group_id\"\xe3\x01\n" +
 	"\rChatSelection\x12#\n" +
 	"\rworkflow_name\x18\x01 \x01(\tR\fworkflowName\x12/\n" +
 	"\x06params\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06params\x12C\n" +
@@ -8672,7 +8712,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x04role\x18\x01 \x01(\x0e2\x17.reliant.v1.MessageRoleR\x04role\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12B\n" +
 	"\rdisplay_style\x18\x03 \x01(\x0e2\x18.reliant.v1.DisplayStyleH\x00R\fdisplayStyle\x88\x01\x01B\x10\n" +
-	"\x0e_display_style\"\xb7\b\n" +
+	"\x0e_display_style\"\xfb\b\n" +
 	"\x10StartChatRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x19\n" +
@@ -8695,7 +8735,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x06org_id\x18\x17 \x01(\tH\tR\x05orgId\x88\x01\x01\x12\x1e\n" +
 	"\bapp_name\x18\x18 \x01(\tH\n" +
 	"R\aappName\x88\x01\x01\x120\n" +
-	"\x14attached_project_ids\x18\x19 \x03(\tR\x12attachedProjectIds\x1aY\n" +
+	"\x14attached_project_ids\x18\x19 \x03(\tR\x12attachedProjectIds\x12-\n" +
+	"\x10project_group_id\x18\x1a \x01(\tH\vR\x0eprojectGroupId\x88\x01\x01\x1aY\n" +
 	"\x13WorkflowParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1aB\n" +
@@ -8715,7 +8756,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\b_cli_runB\x14\n" +
 	"\x12_client_message_idB\t\n" +
 	"\a_org_idB\v\n" +
-	"\t_app_name\"q\n" +
+	"\t_app_nameB\x13\n" +
+	"\x11_project_group_id\"q\n" +
 	"\x11StartChatResponse\x12$\n" +
 	"\x04chat\x18\x01 \x01(\v2\x10.reliant.v1.ChatR\x04chat\x12\x1f\n" +
 	"\vworkflow_id\x18\x02 \x01(\tR\n" +

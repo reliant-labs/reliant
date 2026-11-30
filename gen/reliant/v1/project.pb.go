@@ -440,8 +440,12 @@ type Project struct {
 	// cannot be restored, only purged (PurgeProjectNow resumes it). Set only
 	// by ListDeletedProjects with include_purging.
 	PurgeStartedAt *string `protobuf:"bytes,20,opt,name=purge_started_at,json=purgeStartedAt,proto3,oneof" json:"purge_started_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The project's tags: `key:value` labels (team:mobile, kind:site), lower
+	// case, sorted, each once (SetProjectTags). A project group's tag rule
+	// selects projects by them.
+	Tags          []string `protobuf:"bytes,21,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -612,6 +616,13 @@ func (x *Project) GetPurgeStartedAt() string {
 		return *x.PurgeStartedAt
 	}
 	return ""
+}
+
+func (x *Project) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
 }
 
 // ProjectDaemon records that a daemon has a local clone of a project.
@@ -6717,12 +6728,257 @@ func (x *HostedAppSource) GetLastSeenAt() string {
 	return ""
 }
 
+type SetProjectTagsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// The project's new tags, each `key:value`: a key of letters, digits, `-`,
+	// `_` or `.` (at most 32), a colon, and a value of letters, digits, `-`,
+	// `_`, `.` or `/` (at most 64). At most 20.
+	Tags          []string `protobuf:"bytes,2,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProjectTagsRequest) Reset() {
+	*x = SetProjectTagsRequest{}
+	mi := &file_reliant_v1_project_proto_msgTypes[95]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectTagsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectTagsRequest) ProtoMessage() {}
+
+func (x *SetProjectTagsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[95]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectTagsRequest.ProtoReflect.Descriptor instead.
+func (*SetProjectTagsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{95}
+}
+
+func (x *SetProjectTagsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SetProjectTagsRequest) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+type SetProjectTagsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The project's tags as stored: normalized, sorted, each once.
+	Tags          []string `protobuf:"bytes,1,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProjectTagsResponse) Reset() {
+	*x = SetProjectTagsResponse{}
+	mi := &file_reliant_v1_project_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectTagsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectTagsResponse) ProtoMessage() {}
+
+func (x *SetProjectTagsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectTagsResponse.ProtoReflect.Descriptor instead.
+func (*SetProjectTagsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *SetProjectTagsResponse) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+type ListProjectTagsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The organization to list in; it must be one the caller is a live member
+	// of. Unset: the caller's default organization.
+	OrgId         *string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectTagsRequest) Reset() {
+	*x = ListProjectTagsRequest{}
+	mi := &file_reliant_v1_project_proto_msgTypes[97]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectTagsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectTagsRequest) ProtoMessage() {}
+
+func (x *ListProjectTagsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[97]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectTagsRequest.ProtoReflect.Descriptor instead.
+func (*ListProjectTagsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{97}
+}
+
+func (x *ListProjectTagsRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+// ProjectTagCount is a tag and how many of the projects the caller may read
+// carry it.
+type ProjectTagCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tag           string                 `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
+	ProjectCount  int32                  `protobuf:"varint,2,opt,name=project_count,json=projectCount,proto3" json:"project_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectTagCount) Reset() {
+	*x = ProjectTagCount{}
+	mi := &file_reliant_v1_project_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectTagCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectTagCount) ProtoMessage() {}
+
+func (x *ProjectTagCount) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectTagCount.ProtoReflect.Descriptor instead.
+func (*ProjectTagCount) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *ProjectTagCount) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *ProjectTagCount) GetProjectCount() int32 {
+	if x != nil {
+		return x.ProjectCount
+	}
+	return 0
+}
+
+type ListProjectTagsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By tag.
+	Tags          []*ProjectTagCount `protobuf:"bytes,1,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectTagsResponse) Reset() {
+	*x = ListProjectTagsResponse{}
+	mi := &file_reliant_v1_project_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectTagsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectTagsResponse) ProtoMessage() {}
+
+func (x *ListProjectTagsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectTagsResponse.ProtoReflect.Descriptor instead.
+func (*ListProjectTagsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{99}
+}
+
+func (x *ListProjectTagsResponse) GetTags() []*ProjectTagCount {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
 var File_reliant_v1_project_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/project.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xe9\x06\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xfd\x06\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
@@ -6750,7 +7006,8 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\tshared_at\x18\x11 \x01(\tH\x05R\bsharedAt\x88\x01\x01\x12&\n" +
 	"\fdelete_after\x18\x12 \x01(\tH\x06R\vdeleteAfter\x88\x01\x01\x120\n" +
 	"\x12deleted_by_user_id\x18\x13 \x01(\tH\aR\x0fdeletedByUserId\x88\x01\x01\x12-\n" +
-	"\x10purge_started_at\x18\x14 \x01(\tH\bR\x0epurgeStartedAt\x88\x01\x01B\x0e\n" +
+	"\x10purge_started_at\x18\x14 \x01(\tH\bR\x0epurgeStartedAt\x88\x01\x01\x12\x12\n" +
+	"\x04tags\x18\x15 \x03(\tR\x04tagsB\x0e\n" +
 	"\f_descriptionB\x11\n" +
 	"\x0f_default_branchB\r\n" +
 	"\v_remote_urlB\x15\n" +
@@ -7254,7 +7511,21 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\asubpath\x18\x02 \x01(\tR\asubpath\x12\x16\n" +
 	"\x06commit\x18\x03 \x01(\tR\x06commit\x12 \n" +
 	"\flast_seen_at\x18\x04 \x01(\tR\n" +
-	"lastSeenAt*\xa4\x02\n" +
+	"lastSeenAt\"]\n" +
+	"\x15SetProjectTagsRequest\x12&\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\tprojectId\x12\x1c\n" +
+	"\x04tags\x18\x02 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10\x14R\x04tags\",\n" +
+	"\x16SetProjectTagsResponse\x12\x12\n" +
+	"\x04tags\x18\x01 \x03(\tR\x04tags\"?\n" +
+	"\x16ListProjectTagsRequest\x12\x1a\n" +
+	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"H\n" +
+	"\x0fProjectTagCount\x12\x10\n" +
+	"\x03tag\x18\x01 \x01(\tR\x03tag\x12#\n" +
+	"\rproject_count\x18\x02 \x01(\x05R\fprojectCount\"J\n" +
+	"\x17ListProjectTagsResponse\x12/\n" +
+	"\x04tags\x18\x01 \x03(\v2\x1b.reliant.v1.ProjectTagCountR\x04tags*\xa4\x02\n" +
 	"\x17ProjectMachineMoveCheck\x12*\n" +
 	"&PROJECT_MACHINE_MOVE_CHECK_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"PROJECT_MACHINE_MOVE_CHECK_CHECKED\x10\x01\x12.\n" +
@@ -7289,7 +7560,7 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x1cPROJECT_APP_LINK_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPROJECT_APP_LINK_NOT_HOSTED\x10\x01\x12\x19\n" +
 	"\x15PROJECT_APP_LINK_NAME\x10\x02\x12\x1b\n" +
-	"\x17PROJECT_APP_LINK_SOURCE\x10\x032\xc0&\n" +
+	"\x17PROJECT_APP_LINK_SOURCE\x10\x032\xb3(\n" +
 	"\x0eProjectService\x12\x9b\x01\n" +
 	"\rCreateProject\x12 .reliant.v1.CreateProjectRequest\x1a!.reliant.v1.CreateProjectResponse\"E\xa2\xbb\x18A:?\n" +
 	"\x06create\x125\n" +
@@ -7369,7 +7640,12 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x11GetProjectOrgMove\x12$.reliant.v1.GetProjectOrgMoveRequest\x1a%.reliant.v1.GetProjectOrgMoveResponse\"\x03\x90\x02\x01\x12k\n" +
 	"\x13ListProjectOrgMoves\x12&.reliant.v1.ListProjectOrgMovesRequest\x1a'.reliant.v1.ListProjectOrgMovesResponse\"\x03\x90\x02\x01\x12n\n" +
 	"\x14ListProjectsWithApps\x12'.reliant.v1.ListProjectsWithAppsRequest\x1a(.reliant.v1.ListProjectsWithAppsResponse\"\x03\x90\x02\x01\x12}\n" +
-	"\x19PreviewProjectMachineMove\x12,.reliant.v1.PreviewProjectMachineMoveRequest\x1a-.reliant.v1.PreviewProjectMachineMoveResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x19PreviewProjectMachineMove\x12,.reliant.v1.PreviewProjectMachineMoveRequest\x1a-.reliant.v1.PreviewProjectMachineMoveResponse\"\x03\x90\x02\x01\x12\x8f\x01\n" +
+	"\x0eSetProjectTags\x12!.reliant.v1.SetProjectTagsRequest\x1a\".reliant.v1.SetProjectTagsResponse\"6\xa2\xbb\x182:0\n" +
+	"\bset_tags\x12\x15\n" +
+	"\aproject\x12\n" +
+	"project_id*\rresponse.tags\x12_\n" +
+	"\x0fListProjectTags\x12\".reliant.v1.ListProjectTagsRequest\x1a#.reliant.v1.ListProjectTagsResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_project_proto_rawDescOnce sync.Once
@@ -7384,7 +7660,7 @@ func file_reliant_v1_project_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_project_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_reliant_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 95)
+var file_reliant_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 100)
 var file_reliant_v1_project_proto_goTypes = []any{
 	(ProjectMachineMoveCheck)(0),                // 0: reliant.v1.ProjectMachineMoveCheck
 	(ProjectMachineRemovalStatus)(0),            // 1: reliant.v1.ProjectMachineRemovalStatus
@@ -7487,12 +7763,17 @@ var file_reliant_v1_project_proto_goTypes = []any{
 	(*ProjectApp)(nil),                          // 98: reliant.v1.ProjectApp
 	(*HostedApp)(nil),                           // 99: reliant.v1.HostedApp
 	(*HostedAppSource)(nil),                     // 100: reliant.v1.HostedAppSource
-	(v1.ResourceVisibility)(0),                  // 101: reliant.v1.ResourceVisibility
-	(v1.FileChangeStatus)(0),                    // 102: reliant.v1.FileChangeStatus
-	(v1.ChatActivity)(0),                        // 103: reliant.v1.ChatActivity
+	(*SetProjectTagsRequest)(nil),               // 101: reliant.v1.SetProjectTagsRequest
+	(*SetProjectTagsResponse)(nil),              // 102: reliant.v1.SetProjectTagsResponse
+	(*ListProjectTagsRequest)(nil),              // 103: reliant.v1.ListProjectTagsRequest
+	(*ProjectTagCount)(nil),                     // 104: reliant.v1.ProjectTagCount
+	(*ListProjectTagsResponse)(nil),             // 105: reliant.v1.ListProjectTagsResponse
+	(v1.ResourceVisibility)(0),                  // 106: reliant.v1.ResourceVisibility
+	(v1.FileChangeStatus)(0),                    // 107: reliant.v1.FileChangeStatus
+	(v1.ChatActivity)(0),                        // 108: reliant.v1.ChatActivity
 }
 var file_reliant_v1_project_proto_depIdxs = []int32{
-	101, // 0: reliant.v1.Project.visibility:type_name -> reliant.v1.ResourceVisibility
+	106, // 0: reliant.v1.Project.visibility:type_name -> reliant.v1.ResourceVisibility
 	2,   // 1: reliant.v1.ProjectDaemon.install_state:type_name -> reliant.v1.ProjectInstallState
 	8,   // 2: reliant.v1.ProjectDaemon.nested_repos:type_name -> reliant.v1.ProjectDaemonNestedRepo
 	2,   // 3: reliant.v1.ProjectDaemonNestedRepo.install_state:type_name -> reliant.v1.ProjectInstallState
@@ -7513,7 +7794,7 @@ var file_reliant_v1_project_proto_depIdxs = []int32{
 	6,   // 18: reliant.v1.ListDeletedProjectsResponse.projects:type_name -> reliant.v1.Project
 	6,   // 19: reliant.v1.UpdateProjectMetadataResponse.project:type_name -> reliant.v1.Project
 	40,  // 20: reliant.v1.GetProjectGitBranchesResponse.branches:type_name -> reliant.v1.GitBranch
-	102, // 21: reliant.v1.FileChange.status:type_name -> reliant.v1.FileChangeStatus
+	107, // 21: reliant.v1.FileChange.status:type_name -> reliant.v1.FileChangeStatus
 	47,  // 22: reliant.v1.GetProjectChangesResponse.files:type_name -> reliant.v1.FileChange
 	50,  // 23: reliant.v1.GetProjectPromptsResponse.prompts:type_name -> reliant.v1.Prompt
 	50,  // 24: reliant.v1.SaveProjectPromptsRequest.prompts:type_name -> reliant.v1.Prompt
@@ -7528,7 +7809,7 @@ var file_reliant_v1_project_proto_depIdxs = []int32{
 	80,  // 33: reliant.v1.PreviewProjectOrgMoveResponse.blockers:type_name -> reliant.v1.ProjectOrgMoveBlockers
 	82,  // 34: reliant.v1.PreviewProjectOrgMoveResponse.effects:type_name -> reliant.v1.ProjectOrgMoveEffects
 	81,  // 35: reliant.v1.ProjectOrgMoveBlockers.chats:type_name -> reliant.v1.ProjectOrgMoveBlockedChat
-	103, // 36: reliant.v1.ProjectOrgMoveBlockedChat.activity:type_name -> reliant.v1.ChatActivity
+	108, // 36: reliant.v1.ProjectOrgMoveBlockedChat.activity:type_name -> reliant.v1.ChatActivity
 	83,  // 37: reliant.v1.ProjectOrgMoveEffects.triggers_needing_setup:type_name -> reliant.v1.ProjectOrgMoveTriggerSetup
 	84,  // 38: reliant.v1.ProjectOrgMoveEffects.machines:type_name -> reliant.v1.ProjectOrgMoveMachine
 	3,   // 39: reliant.v1.ProjectOrgMove.state:type_name -> reliant.v1.ProjectOrgMoveState
@@ -7547,81 +7828,86 @@ var file_reliant_v1_project_proto_depIdxs = []int32{
 	5,   // 52: reliant.v1.ProjectApp.link:type_name -> reliant.v1.ProjectAppLink
 	99,  // 53: reliant.v1.ProjectApp.hosted:type_name -> reliant.v1.HostedApp
 	100, // 54: reliant.v1.HostedApp.sources:type_name -> reliant.v1.HostedAppSource
-	15,  // 55: reliant.v1.ProjectService.CreateProject:input_type -> reliant.v1.CreateProjectRequest
-	17,  // 56: reliant.v1.ProjectService.ListProjects:input_type -> reliant.v1.ListProjectsRequest
-	19,  // 57: reliant.v1.ProjectService.GetProject:input_type -> reliant.v1.GetProjectRequest
-	21,  // 58: reliant.v1.ProjectService.UpdateProject:input_type -> reliant.v1.UpdateProjectRequest
-	23,  // 59: reliant.v1.ProjectService.DeleteProject:input_type -> reliant.v1.DeleteProjectRequest
-	26,  // 60: reliant.v1.ProjectService.RestoreProject:input_type -> reliant.v1.RestoreProjectRequest
-	28,  // 61: reliant.v1.ProjectService.PurgeProjectNow:input_type -> reliant.v1.PurgeProjectNowRequest
-	30,  // 62: reliant.v1.ProjectService.ListDeletedProjects:input_type -> reliant.v1.ListDeletedProjectsRequest
-	32,  // 63: reliant.v1.ProjectService.TouchProject:input_type -> reliant.v1.TouchProjectRequest
-	34,  // 64: reliant.v1.ProjectService.GetProjectMetadata:input_type -> reliant.v1.GetProjectMetadataRequest
-	36,  // 65: reliant.v1.ProjectService.UpdateProjectMetadata:input_type -> reliant.v1.UpdateProjectMetadataRequest
-	38,  // 66: reliant.v1.ProjectService.GetProjectGitInfo:input_type -> reliant.v1.GetProjectGitInfoRequest
-	41,  // 67: reliant.v1.ProjectService.GetProjectGitBranches:input_type -> reliant.v1.GetProjectGitBranchesRequest
-	43,  // 68: reliant.v1.ProjectService.GetProjectInitStatus:input_type -> reliant.v1.GetProjectInitStatusRequest
-	45,  // 69: reliant.v1.ProjectService.InitializeProject:input_type -> reliant.v1.InitializeProjectRequest
-	48,  // 70: reliant.v1.ProjectService.GetProjectChanges:input_type -> reliant.v1.GetProjectChangesRequest
-	51,  // 71: reliant.v1.ProjectService.GetProjectPrompts:input_type -> reliant.v1.GetProjectPromptsRequest
-	53,  // 72: reliant.v1.ProjectService.SaveProjectPrompts:input_type -> reliant.v1.SaveProjectPromptsRequest
-	55,  // 73: reliant.v1.ProjectService.InitializeGitRepo:input_type -> reliant.v1.InitializeGitRepoRequest
-	57,  // 74: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:input_type -> reliant.v1.ListProjectDaemonsForDaemonRequest
-	59,  // 75: reliant.v1.ProjectService.ListProjectDaemons:input_type -> reliant.v1.ListProjectDaemonsRequest
-	61,  // 76: reliant.v1.ProjectService.MarkProjectInstalled:input_type -> reliant.v1.MarkProjectInstalledRequest
-	63,  // 77: reliant.v1.ProjectService.CreateProjectFromRepo:input_type -> reliant.v1.CreateProjectFromRepoRequest
-	66,  // 78: reliant.v1.ProjectService.ListRepositoriesForDaemon:input_type -> reliant.v1.ListRepositoriesForDaemonRequest
-	68,  // 79: reliant.v1.ProjectService.PullProjectOnDaemon:input_type -> reliant.v1.PullProjectOnDaemonRequest
-	70,  // 80: reliant.v1.ProjectService.RemoveProjectFromDaemon:input_type -> reliant.v1.RemoveProjectFromDaemonRequest
-	72,  // 81: reliant.v1.ProjectService.AttachProjectToDaemon:input_type -> reliant.v1.AttachProjectToDaemonRequest
-	74,  // 82: reliant.v1.ProjectService.DetachProjectFromDaemon:input_type -> reliant.v1.DetachProjectFromDaemonRequest
-	76,  // 83: reliant.v1.ProjectService.RecloneProjectOnDaemon:input_type -> reliant.v1.RecloneProjectOnDaemonRequest
-	78,  // 84: reliant.v1.ProjectService.PreviewProjectOrgMove:input_type -> reliant.v1.PreviewProjectOrgMoveRequest
-	87,  // 85: reliant.v1.ProjectService.MoveProjectToOrg:input_type -> reliant.v1.MoveProjectToOrgRequest
-	89,  // 86: reliant.v1.ProjectService.GetProjectOrgMove:input_type -> reliant.v1.GetProjectOrgMoveRequest
-	91,  // 87: reliant.v1.ProjectService.ListProjectOrgMoves:input_type -> reliant.v1.ListProjectOrgMovesRequest
-	93,  // 88: reliant.v1.ProjectService.ListProjectsWithApps:input_type -> reliant.v1.ListProjectsWithAppsRequest
-	9,   // 89: reliant.v1.ProjectService.PreviewProjectMachineMove:input_type -> reliant.v1.PreviewProjectMachineMoveRequest
-	16,  // 90: reliant.v1.ProjectService.CreateProject:output_type -> reliant.v1.CreateProjectResponse
-	18,  // 91: reliant.v1.ProjectService.ListProjects:output_type -> reliant.v1.ListProjectsResponse
-	20,  // 92: reliant.v1.ProjectService.GetProject:output_type -> reliant.v1.GetProjectResponse
-	22,  // 93: reliant.v1.ProjectService.UpdateProject:output_type -> reliant.v1.UpdateProjectResponse
-	24,  // 94: reliant.v1.ProjectService.DeleteProject:output_type -> reliant.v1.DeleteProjectResponse
-	27,  // 95: reliant.v1.ProjectService.RestoreProject:output_type -> reliant.v1.RestoreProjectResponse
-	29,  // 96: reliant.v1.ProjectService.PurgeProjectNow:output_type -> reliant.v1.PurgeProjectNowResponse
-	31,  // 97: reliant.v1.ProjectService.ListDeletedProjects:output_type -> reliant.v1.ListDeletedProjectsResponse
-	33,  // 98: reliant.v1.ProjectService.TouchProject:output_type -> reliant.v1.TouchProjectResponse
-	35,  // 99: reliant.v1.ProjectService.GetProjectMetadata:output_type -> reliant.v1.GetProjectMetadataResponse
-	37,  // 100: reliant.v1.ProjectService.UpdateProjectMetadata:output_type -> reliant.v1.UpdateProjectMetadataResponse
-	39,  // 101: reliant.v1.ProjectService.GetProjectGitInfo:output_type -> reliant.v1.GetProjectGitInfoResponse
-	42,  // 102: reliant.v1.ProjectService.GetProjectGitBranches:output_type -> reliant.v1.GetProjectGitBranchesResponse
-	44,  // 103: reliant.v1.ProjectService.GetProjectInitStatus:output_type -> reliant.v1.GetProjectInitStatusResponse
-	46,  // 104: reliant.v1.ProjectService.InitializeProject:output_type -> reliant.v1.InitializeProjectResponse
-	49,  // 105: reliant.v1.ProjectService.GetProjectChanges:output_type -> reliant.v1.GetProjectChangesResponse
-	52,  // 106: reliant.v1.ProjectService.GetProjectPrompts:output_type -> reliant.v1.GetProjectPromptsResponse
-	54,  // 107: reliant.v1.ProjectService.SaveProjectPrompts:output_type -> reliant.v1.SaveProjectPromptsResponse
-	56,  // 108: reliant.v1.ProjectService.InitializeGitRepo:output_type -> reliant.v1.InitializeGitRepoResponse
-	58,  // 109: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:output_type -> reliant.v1.ListProjectDaemonsForDaemonResponse
-	60,  // 110: reliant.v1.ProjectService.ListProjectDaemons:output_type -> reliant.v1.ListProjectDaemonsResponse
-	62,  // 111: reliant.v1.ProjectService.MarkProjectInstalled:output_type -> reliant.v1.MarkProjectInstalledResponse
-	64,  // 112: reliant.v1.ProjectService.CreateProjectFromRepo:output_type -> reliant.v1.CreateProjectFromRepoResponse
-	67,  // 113: reliant.v1.ProjectService.ListRepositoriesForDaemon:output_type -> reliant.v1.ListRepositoriesForDaemonResponse
-	69,  // 114: reliant.v1.ProjectService.PullProjectOnDaemon:output_type -> reliant.v1.PullProjectOnDaemonResponse
-	71,  // 115: reliant.v1.ProjectService.RemoveProjectFromDaemon:output_type -> reliant.v1.RemoveProjectFromDaemonResponse
-	73,  // 116: reliant.v1.ProjectService.AttachProjectToDaemon:output_type -> reliant.v1.AttachProjectToDaemonResponse
-	75,  // 117: reliant.v1.ProjectService.DetachProjectFromDaemon:output_type -> reliant.v1.DetachProjectFromDaemonResponse
-	77,  // 118: reliant.v1.ProjectService.RecloneProjectOnDaemon:output_type -> reliant.v1.RecloneProjectOnDaemonResponse
-	79,  // 119: reliant.v1.ProjectService.PreviewProjectOrgMove:output_type -> reliant.v1.PreviewProjectOrgMoveResponse
-	88,  // 120: reliant.v1.ProjectService.MoveProjectToOrg:output_type -> reliant.v1.MoveProjectToOrgResponse
-	90,  // 121: reliant.v1.ProjectService.GetProjectOrgMove:output_type -> reliant.v1.GetProjectOrgMoveResponse
-	92,  // 122: reliant.v1.ProjectService.ListProjectOrgMoves:output_type -> reliant.v1.ListProjectOrgMovesResponse
-	94,  // 123: reliant.v1.ProjectService.ListProjectsWithApps:output_type -> reliant.v1.ListProjectsWithAppsResponse
-	10,  // 124: reliant.v1.ProjectService.PreviewProjectMachineMove:output_type -> reliant.v1.PreviewProjectMachineMoveResponse
-	90,  // [90:125] is the sub-list for method output_type
-	55,  // [55:90] is the sub-list for method input_type
-	55,  // [55:55] is the sub-list for extension type_name
-	55,  // [55:55] is the sub-list for extension extendee
-	0,   // [0:55] is the sub-list for field type_name
+	104, // 55: reliant.v1.ListProjectTagsResponse.tags:type_name -> reliant.v1.ProjectTagCount
+	15,  // 56: reliant.v1.ProjectService.CreateProject:input_type -> reliant.v1.CreateProjectRequest
+	17,  // 57: reliant.v1.ProjectService.ListProjects:input_type -> reliant.v1.ListProjectsRequest
+	19,  // 58: reliant.v1.ProjectService.GetProject:input_type -> reliant.v1.GetProjectRequest
+	21,  // 59: reliant.v1.ProjectService.UpdateProject:input_type -> reliant.v1.UpdateProjectRequest
+	23,  // 60: reliant.v1.ProjectService.DeleteProject:input_type -> reliant.v1.DeleteProjectRequest
+	26,  // 61: reliant.v1.ProjectService.RestoreProject:input_type -> reliant.v1.RestoreProjectRequest
+	28,  // 62: reliant.v1.ProjectService.PurgeProjectNow:input_type -> reliant.v1.PurgeProjectNowRequest
+	30,  // 63: reliant.v1.ProjectService.ListDeletedProjects:input_type -> reliant.v1.ListDeletedProjectsRequest
+	32,  // 64: reliant.v1.ProjectService.TouchProject:input_type -> reliant.v1.TouchProjectRequest
+	34,  // 65: reliant.v1.ProjectService.GetProjectMetadata:input_type -> reliant.v1.GetProjectMetadataRequest
+	36,  // 66: reliant.v1.ProjectService.UpdateProjectMetadata:input_type -> reliant.v1.UpdateProjectMetadataRequest
+	38,  // 67: reliant.v1.ProjectService.GetProjectGitInfo:input_type -> reliant.v1.GetProjectGitInfoRequest
+	41,  // 68: reliant.v1.ProjectService.GetProjectGitBranches:input_type -> reliant.v1.GetProjectGitBranchesRequest
+	43,  // 69: reliant.v1.ProjectService.GetProjectInitStatus:input_type -> reliant.v1.GetProjectInitStatusRequest
+	45,  // 70: reliant.v1.ProjectService.InitializeProject:input_type -> reliant.v1.InitializeProjectRequest
+	48,  // 71: reliant.v1.ProjectService.GetProjectChanges:input_type -> reliant.v1.GetProjectChangesRequest
+	51,  // 72: reliant.v1.ProjectService.GetProjectPrompts:input_type -> reliant.v1.GetProjectPromptsRequest
+	53,  // 73: reliant.v1.ProjectService.SaveProjectPrompts:input_type -> reliant.v1.SaveProjectPromptsRequest
+	55,  // 74: reliant.v1.ProjectService.InitializeGitRepo:input_type -> reliant.v1.InitializeGitRepoRequest
+	57,  // 75: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:input_type -> reliant.v1.ListProjectDaemonsForDaemonRequest
+	59,  // 76: reliant.v1.ProjectService.ListProjectDaemons:input_type -> reliant.v1.ListProjectDaemonsRequest
+	61,  // 77: reliant.v1.ProjectService.MarkProjectInstalled:input_type -> reliant.v1.MarkProjectInstalledRequest
+	63,  // 78: reliant.v1.ProjectService.CreateProjectFromRepo:input_type -> reliant.v1.CreateProjectFromRepoRequest
+	66,  // 79: reliant.v1.ProjectService.ListRepositoriesForDaemon:input_type -> reliant.v1.ListRepositoriesForDaemonRequest
+	68,  // 80: reliant.v1.ProjectService.PullProjectOnDaemon:input_type -> reliant.v1.PullProjectOnDaemonRequest
+	70,  // 81: reliant.v1.ProjectService.RemoveProjectFromDaemon:input_type -> reliant.v1.RemoveProjectFromDaemonRequest
+	72,  // 82: reliant.v1.ProjectService.AttachProjectToDaemon:input_type -> reliant.v1.AttachProjectToDaemonRequest
+	74,  // 83: reliant.v1.ProjectService.DetachProjectFromDaemon:input_type -> reliant.v1.DetachProjectFromDaemonRequest
+	76,  // 84: reliant.v1.ProjectService.RecloneProjectOnDaemon:input_type -> reliant.v1.RecloneProjectOnDaemonRequest
+	78,  // 85: reliant.v1.ProjectService.PreviewProjectOrgMove:input_type -> reliant.v1.PreviewProjectOrgMoveRequest
+	87,  // 86: reliant.v1.ProjectService.MoveProjectToOrg:input_type -> reliant.v1.MoveProjectToOrgRequest
+	89,  // 87: reliant.v1.ProjectService.GetProjectOrgMove:input_type -> reliant.v1.GetProjectOrgMoveRequest
+	91,  // 88: reliant.v1.ProjectService.ListProjectOrgMoves:input_type -> reliant.v1.ListProjectOrgMovesRequest
+	93,  // 89: reliant.v1.ProjectService.ListProjectsWithApps:input_type -> reliant.v1.ListProjectsWithAppsRequest
+	9,   // 90: reliant.v1.ProjectService.PreviewProjectMachineMove:input_type -> reliant.v1.PreviewProjectMachineMoveRequest
+	101, // 91: reliant.v1.ProjectService.SetProjectTags:input_type -> reliant.v1.SetProjectTagsRequest
+	103, // 92: reliant.v1.ProjectService.ListProjectTags:input_type -> reliant.v1.ListProjectTagsRequest
+	16,  // 93: reliant.v1.ProjectService.CreateProject:output_type -> reliant.v1.CreateProjectResponse
+	18,  // 94: reliant.v1.ProjectService.ListProjects:output_type -> reliant.v1.ListProjectsResponse
+	20,  // 95: reliant.v1.ProjectService.GetProject:output_type -> reliant.v1.GetProjectResponse
+	22,  // 96: reliant.v1.ProjectService.UpdateProject:output_type -> reliant.v1.UpdateProjectResponse
+	24,  // 97: reliant.v1.ProjectService.DeleteProject:output_type -> reliant.v1.DeleteProjectResponse
+	27,  // 98: reliant.v1.ProjectService.RestoreProject:output_type -> reliant.v1.RestoreProjectResponse
+	29,  // 99: reliant.v1.ProjectService.PurgeProjectNow:output_type -> reliant.v1.PurgeProjectNowResponse
+	31,  // 100: reliant.v1.ProjectService.ListDeletedProjects:output_type -> reliant.v1.ListDeletedProjectsResponse
+	33,  // 101: reliant.v1.ProjectService.TouchProject:output_type -> reliant.v1.TouchProjectResponse
+	35,  // 102: reliant.v1.ProjectService.GetProjectMetadata:output_type -> reliant.v1.GetProjectMetadataResponse
+	37,  // 103: reliant.v1.ProjectService.UpdateProjectMetadata:output_type -> reliant.v1.UpdateProjectMetadataResponse
+	39,  // 104: reliant.v1.ProjectService.GetProjectGitInfo:output_type -> reliant.v1.GetProjectGitInfoResponse
+	42,  // 105: reliant.v1.ProjectService.GetProjectGitBranches:output_type -> reliant.v1.GetProjectGitBranchesResponse
+	44,  // 106: reliant.v1.ProjectService.GetProjectInitStatus:output_type -> reliant.v1.GetProjectInitStatusResponse
+	46,  // 107: reliant.v1.ProjectService.InitializeProject:output_type -> reliant.v1.InitializeProjectResponse
+	49,  // 108: reliant.v1.ProjectService.GetProjectChanges:output_type -> reliant.v1.GetProjectChangesResponse
+	52,  // 109: reliant.v1.ProjectService.GetProjectPrompts:output_type -> reliant.v1.GetProjectPromptsResponse
+	54,  // 110: reliant.v1.ProjectService.SaveProjectPrompts:output_type -> reliant.v1.SaveProjectPromptsResponse
+	56,  // 111: reliant.v1.ProjectService.InitializeGitRepo:output_type -> reliant.v1.InitializeGitRepoResponse
+	58,  // 112: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:output_type -> reliant.v1.ListProjectDaemonsForDaemonResponse
+	60,  // 113: reliant.v1.ProjectService.ListProjectDaemons:output_type -> reliant.v1.ListProjectDaemonsResponse
+	62,  // 114: reliant.v1.ProjectService.MarkProjectInstalled:output_type -> reliant.v1.MarkProjectInstalledResponse
+	64,  // 115: reliant.v1.ProjectService.CreateProjectFromRepo:output_type -> reliant.v1.CreateProjectFromRepoResponse
+	67,  // 116: reliant.v1.ProjectService.ListRepositoriesForDaemon:output_type -> reliant.v1.ListRepositoriesForDaemonResponse
+	69,  // 117: reliant.v1.ProjectService.PullProjectOnDaemon:output_type -> reliant.v1.PullProjectOnDaemonResponse
+	71,  // 118: reliant.v1.ProjectService.RemoveProjectFromDaemon:output_type -> reliant.v1.RemoveProjectFromDaemonResponse
+	73,  // 119: reliant.v1.ProjectService.AttachProjectToDaemon:output_type -> reliant.v1.AttachProjectToDaemonResponse
+	75,  // 120: reliant.v1.ProjectService.DetachProjectFromDaemon:output_type -> reliant.v1.DetachProjectFromDaemonResponse
+	77,  // 121: reliant.v1.ProjectService.RecloneProjectOnDaemon:output_type -> reliant.v1.RecloneProjectOnDaemonResponse
+	79,  // 122: reliant.v1.ProjectService.PreviewProjectOrgMove:output_type -> reliant.v1.PreviewProjectOrgMoveResponse
+	88,  // 123: reliant.v1.ProjectService.MoveProjectToOrg:output_type -> reliant.v1.MoveProjectToOrgResponse
+	90,  // 124: reliant.v1.ProjectService.GetProjectOrgMove:output_type -> reliant.v1.GetProjectOrgMoveResponse
+	92,  // 125: reliant.v1.ProjectService.ListProjectOrgMoves:output_type -> reliant.v1.ListProjectOrgMovesResponse
+	94,  // 126: reliant.v1.ProjectService.ListProjectsWithApps:output_type -> reliant.v1.ListProjectsWithAppsResponse
+	10,  // 127: reliant.v1.ProjectService.PreviewProjectMachineMove:output_type -> reliant.v1.PreviewProjectMachineMoveResponse
+	102, // 128: reliant.v1.ProjectService.SetProjectTags:output_type -> reliant.v1.SetProjectTagsResponse
+	105, // 129: reliant.v1.ProjectService.ListProjectTags:output_type -> reliant.v1.ListProjectTagsResponse
+	93,  // [93:130] is the sub-list for method output_type
+	56,  // [56:93] is the sub-list for method input_type
+	56,  // [56:56] is the sub-list for extension type_name
+	56,  // [56:56] is the sub-list for extension extendee
+	0,   // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_project_proto_init() }
@@ -7646,13 +7932,14 @@ func file_reliant_v1_project_proto_init() {
 	file_reliant_v1_project_proto_msgTypes[85].OneofWrappers = []any{}
 	file_reliant_v1_project_proto_msgTypes[87].OneofWrappers = []any{}
 	file_reliant_v1_project_proto_msgTypes[93].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[97].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_project_proto_rawDesc), len(file_reliant_v1_project_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   95,
+			NumMessages:   100,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

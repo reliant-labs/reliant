@@ -77,6 +77,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/plan"
 	"github.com/reliant-labs/reliant/internal/handlers/preset"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
+	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
@@ -1124,6 +1125,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		ChatTrace:          g.ChatTrace(),
 		Pipeline:           g.Pipeline(),
 		SvcGtm:             g.SvcGtm(),
+		ProjectGroup:       g.ProjectGroup(),
 	})
 }
 
@@ -2208,6 +2210,14 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 // newSvcGtm constructs the gtm handler (internal/handlers/gtm).
 func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+	})
+}
+
+// newProjectGroup constructs the project-group handler (internal/handlers/project_group).
+func (g *Graph) newProjectGroup() (*project_group.Service, error) {
+	return project_group.New(project_group.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
 	})

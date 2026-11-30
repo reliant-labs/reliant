@@ -393,7 +393,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ProjectService
-  // forge:hash=599f6f789f1bab3333752dd6d6bd26925cd314960f4125d11720de58ecfb4943
+  // forge:hash=4b20d02f832de15602b4f8c5407765d89df3a38bc234631e6966fb2b54601e86
   & {
     "reliant.v1.ProjectService/CreateProject"?: (req: import("@/gen/reliant/v1/project_pb").CreateProjectRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").CreateProjectResponseSchema>>;
     "reliant.v1.ProjectService/ListProjects"?: (req: import("@/gen/reliant/v1/project_pb").ListProjectsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").ListProjectsResponseSchema>>;
@@ -430,6 +430,18 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ProjectService/ListProjectOrgMoves"?: (req: import("@/gen/reliant/v1/project_pb").ListProjectOrgMovesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").ListProjectOrgMovesResponseSchema>>;
     "reliant.v1.ProjectService/ListProjectsWithApps"?: (req: import("@/gen/reliant/v1/project_pb").ListProjectsWithAppsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").ListProjectsWithAppsResponseSchema>>;
     "reliant.v1.ProjectService/PreviewProjectMachineMove"?: (req: import("@/gen/reliant/v1/project_pb").PreviewProjectMachineMoveRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").PreviewProjectMachineMoveResponseSchema>>;
+    "reliant.v1.ProjectService/SetProjectTags"?: (req: import("@/gen/reliant/v1/project_pb").SetProjectTagsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").SetProjectTagsResponseSchema>>;
+    "reliant.v1.ProjectService/ListProjectTags"?: (req: import("@/gen/reliant/v1/project_pb").ListProjectTagsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_pb").ListProjectTagsResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.ProjectGroupService
+  // forge:hash=980ee9fc375a14e6e11f1f2fde0fe941b57360f63fb334c40ff0c4f0159753fe
+  & {
+    "reliant.v1.ProjectGroupService/ListProjectGroups"?: (req: import("@/gen/reliant/v1/project_group_pb").ListProjectGroupsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_group_pb").ListProjectGroupsResponseSchema>>;
+    "reliant.v1.ProjectGroupService/GetProjectGroup"?: (req: import("@/gen/reliant/v1/project_group_pb").GetProjectGroupRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_group_pb").GetProjectGroupResponseSchema>>;
+    "reliant.v1.ProjectGroupService/CreateProjectGroup"?: (req: import("@/gen/reliant/v1/project_group_pb").CreateProjectGroupRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_group_pb").CreateProjectGroupResponseSchema>>;
+    "reliant.v1.ProjectGroupService/UpdateProjectGroup"?: (req: import("@/gen/reliant/v1/project_group_pb").UpdateProjectGroupRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_group_pb").UpdateProjectGroupResponseSchema>>;
+    "reliant.v1.ProjectGroupService/DeleteProjectGroup"?: (req: import("@/gen/reliant/v1/project_group_pb").DeleteProjectGroupRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/project_group_pb").DeleteProjectGroupResponseSchema>>;
   }
 
   // forge:section reliant.v1.ProviderAccountService
