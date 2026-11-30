@@ -11,10 +11,31 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/store"
 )
+
+// NormalizeEmailText is what sending does to an email's subject and body
+// before it builds the message: the Gmail integration's message.send
+// executor reads both through strings.TrimSpace (gmail.str), and nothing
+// else it does changes their content (the subject is RFC 2047-encoded when
+// not ASCII and the body base64-encoded, both decoding to the same bytes;
+// line breaks are kept as stored). The domain stores an email-type item's
+// subject and body already normalized, so what is stored, hashed
+// (ApprovalHash), shown on the approval card and sent are the same bytes;
+// SendItemEmail refuses a row that is not (ErrEmailNotNormalized).
+func NormalizeEmailText(s string) string { return strings.TrimSpace(s) }
+
+// checkEmailNormalized is the send path's guard for a row written by any
+// path that skipped the normalization on write.
+func checkEmailNormalized(subject, body string) error {
+	if NormalizeEmailText(subject) != subject || NormalizeEmailText(body) != body {
+		return ErrEmailNotNormalized
+	}
+	return nil
+}
 
 // EmailSendTimeout bounds one Email.Send. A send that times out is in doubt
 // (it may have left), so the item stays held.
@@ -234,6 +255,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		}
 		if row.EmailSubject == "" {
 			return invalid("email_subject", "an email needs a subject")
+		}
+		// Before the hold and the send: a row sending would change is
+		// refused, so nothing goes out other than as approved.
+		if err := checkEmailNormalized(row.EmailSubject, row.BodyMd); err != nil {
+			return err
 		}
 		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd}
 		if err := s.store.HoldItemSend(ctx, org, id, rev, hash, s.now()); err != nil {

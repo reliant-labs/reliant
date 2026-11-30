@@ -176,7 +176,7 @@ func TestPipelineSwitchReachesTheWorkerDispatcher(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			got, ok := env[pipelineSwitchEnv]
 			require.True(t, ok, "the worker's projected env has no %s: %v", pipelineSwitchEnv, env)
 			require.Equal(t, tc.wantEnv, got)
@@ -286,7 +286,7 @@ func TestPipelineSwitchReachesTheAPIServer(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			got, ok := env[pipelineSwitchEnv]
 			require.True(t, ok, "the API server's projected env has no %s: %v", pipelineSwitchEnv, env)
 			require.Equal(t, tc.wantEnv, got)

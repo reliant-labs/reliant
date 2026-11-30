@@ -183,8 +183,14 @@ type reaperRun struct {
 
 // reaperRunner runs one reaper pass and returns once it has exited. A non-zero
 // exit is a result (reaperRun.ExitCode), not an error; err is for a command
-// that could not run at all or was stopped by ctx.
-type reaperRunner func(ctx context.Context, policyPath string) (reaperRun, error)
+// that could not run at all or was stopped by ctx. pressure is set for a pass
+// the disk's shortage started (the pressure schedule, the disk guard, an
+// urgent trim): forge prunes harder (`auto-gc --pressure`).
+type reaperRunner func(ctx context.Context, policyPath string, pressure bool) (reaperRun, error)
+
+// goCacheRunner runs one Go-cache pass and returns once it has exited, with
+// reaperRunner's contract.
+type goCacheRunner func(ctx context.Context, policyPath string) (reaperRun, error)
 
 // reaperState is the routine's state on a Watcher.
 type reaperState struct {
@@ -193,7 +199,7 @@ type reaperState struct {
 	sem chan struct{}
 	run reaperRunner
 	// goCache runs the Go-cache pass (`forge machine storage gocache --apply`).
-	goCache reaperRunner
+	goCache goCacheRunner
 	// scanGoCaches lists the Go build caches running builds use
 	// (gocaches.go); nil sees none (tests, a watcher not on the system env).
 	scanGoCaches func() []string
@@ -309,7 +315,7 @@ func (w *Watcher) reaperTick(ctx context.Context) (ran bool) {
 	// builds' work dirs) on the same cadence; under pressure, to the urgent
 	// budgets.
 	w.trimNativeCaches(ctx, trigger == "pressure", false, trigger)
-	w.reaperPass(ctx, policy, trigger)
+	w.reaperPass(ctx, policy, trigger, trigger == "pressure")
 	return true
 }
 
@@ -556,10 +562,13 @@ type ReaperResult struct {
 	OverBudget []string
 }
 
-// reaperPass runs the reaper once and logs the outcome. The caller holds the
-// single-flight. It never panics and never returns an error: a failure is a
-// WARN line, because a failed clean-up must not take the daemon down.
-func (w *Watcher) reaperPass(ctx context.Context, policyPath, trigger string) (res ReaperResult) {
+// reaperPass runs the reaper once and logs the outcome. pressure asks forge
+// for its pressure pass (reaperRunner): set by the passes the disk's shortage
+// starts, never by the schedule's routine pass or a user's clean-up. The
+// caller holds the single-flight. It never panics and never returns an error:
+// a failure is a WARN line, because a failed clean-up must not take the
+// daemon down.
+func (w *Watcher) reaperPass(ctx context.Context, policyPath, trigger string, pressure bool) (res ReaperResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			logging.WarnContext(ctx, "[diskwatch] Storage reaper pass panicked", "trigger", trigger, "panic", fmt.Sprint(r))
@@ -574,7 +583,7 @@ func (w *Watcher) reaperPass(ctx context.Context, policyPath, trigger string) (r
 
 	start := w.now()
 	freeBefore := w.reclaimableFree()
-	run, err := w.reaper.run(ctx, policyPath)
+	run, err := w.reaper.run(ctx, policyPath, pressure)
 	freeAfter := w.reclaimableFree()
 	// Stamp the attempt whatever happened, so a failing reaper is retried at
 	// the interval and not on every poll.
