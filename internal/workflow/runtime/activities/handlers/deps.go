@@ -594,9 +594,20 @@ type TriggerPauser interface {
 	SystemPauseTrigger(ctx context.Context, id, reason string) (paused bool, err error)
 }
 
+// MachinePause records or clears a chat's daemon-offline breaker mark.
+// store.ChatExtStore satisfies it.
+type MachinePause interface {
+	SetChatPausedForMachine(context.Context, string, bool) (bool, error)
+}
+
 // WorkflowStatusDeps is what NewWorkflowStatusActivity takes.
 type WorkflowStatusDeps struct {
 	Repo WorkflowStatusStore
+	// MachinePause records the daemon-offline breaker mark; nil skips the
+	// best-effort mark (for callers that do not manage machines).
+	//
+	// forge:optional-dep
+	MachinePause MachinePause
 	// Triggers reads the trigger a run was launched by (NewTriggerReads).
 	Triggers StatusTriggers
 	// Updates tells the chat's clients to re-read its workflow executions
@@ -646,7 +657,6 @@ type WorkflowStatusStore interface {
 	ReviveThread(ctx context.Context, threadID string) (int64, error)
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
-	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	threads.Repository
 	ChatTransitioner

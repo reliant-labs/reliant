@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -47,11 +48,25 @@ type activationSnapshot struct {
 	// what the approval policy compares before and after a change. The row's
 	// own identity and machine are added by the caller.
 	Capabilities automationpolicy.Capabilities
-	bytes        int
+	// EntitlementOrgs is the sorted org set the card judged feature-gated
+	// tools in (entitlementOrgs), set only when the closure reaches a gated
+	// tool. It is in the hash, so an approval given under one org set does
+	// not carry over to another; omitted otherwise, so a card that reaches
+	// no gated tool hashes exactly as it did before gating existed.
+	EntitlementOrgs []string `json:",omitempty"`
+	bytes           int
 }
 
-func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.TriggerDefinition, wf *pb.Workflow) (*activationSnapshot, error) {
+// orgsOf is the activation's org set (activationOrgs): the card names a
+// feature-gated tool only to an owner entitled to it in every one of them
+// (gatedToolHidden). It is resolved, and recorded in the snapshot, only when
+// the closure reaches a gated tool.
+func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.TriggerDefinition, wf *pb.Workflow, orgsOf func() ([]string, error)) (*activationSnapshot, error) {
 	snap := &activationSnapshot{Workflows: map[string]string{}, Presets: map[string]*preset.Preset{}, Capabilities: automationpolicy.Capabilities{}}
+	hidden := s.gatedToolHidden(ctx, user, func() []string {
+		snap.EntitlementOrgs = entitlementOrgs(orgsOf)
+		return snap.EntitlementOrgs
+	})
 	bindings, err := s.deps.Repo.ListSettingsByKey(ctx, user, "tool.bindings.%")
 	if err != nil {
 		return nil, svcerr.Wrap(err)
@@ -471,15 +486,27 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 							declarations = append(declarations, "*")
 						}
 						snap.Summary = append(snap.Summary, "Agent tier: "+tools.NormalizePermission(model.CelStringValue(tc.GetPermission())))
-						known := map[string]bool{}
+						// A feature-gated tool the owner is not entitled to does
+						// not exist for this card: it is not a known tool, and a
+						// tag, glob or "*" does not expand to it. Named exactly,
+						// it reads as any unknown name does. hidden is asked only
+						// of the names the declaration reaches or binds.
+						registered := map[string]bool{}
 						for _, entry := range tools.GetToolRegistry() {
-							known[entry.Name] = true
+							registered[entry.Name] = true
 						}
-						allowed := tools.ExpandToolFilter(declarations, nil)
+						known := func(name string) bool { return registered[name] && !hidden(name) }
+						declared := map[string]bool{}
+						for _, d := range declarations {
+							declared[d] = true
+						}
+						allowed := slices.DeleteFunc(tools.ExpandToolFilter(declarations, nil), func(name string) bool {
+							return hidden(name) && !declared[name]
+						})
 						sort.Strings(allowed)
 						nonCatalog := false
 						for _, name := range allowed {
-							if !known[name] {
+							if !known(name) {
 								nonCatalog = true
 							}
 						}
@@ -508,7 +535,7 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 						}
 						sort.Strings(boundTools)
 						for _, name := range boundTools {
-							if known[name] {
+							if known(name) {
 								snap.Summary = append(snap.Summary, "Fixed tool binding: "+name+"; "+targetDisclosure(tc.GetTools()[name].GetFields(), values, k, tainted))
 							}
 						}

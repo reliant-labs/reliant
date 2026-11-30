@@ -54,7 +54,7 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	router := &unmovedRouter{}
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Router: router})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: repo, Projects: projectaccesstest.For(repo), Router: router})))
 	ctx, userID := fromRepoCtx()
 	machine := "laptop-" + uuid.NewString()[:8]
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID, Hostname: ptrStr("laptop")}))

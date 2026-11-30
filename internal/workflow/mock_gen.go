@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockPauseStore
-// forge:hash=f4123d65bbe384bc1c1b6ce9dbc1b0a2cc87574a2fce7b0ae0d775c4d0dee14f
+// forge:hash=f845271d6d400eee6d5eebb6d56d0b331de7edaabf6c96c44ab823733b0a9bd1
 
 // MockPauseStore is a test mock for the PauseStore interface.
 //
@@ -33,7 +33,6 @@ type MockPauseStore struct {
 	CompareAndSwapWorkflowStatusFunc         func(context.Context, string, db.WorkflowStatus, db.WorkflowStatus) (bool, error)
 	PauseRunningWorkflowsByChatFunc          func(context.Context, string) error
 	ResumeWorkflowsByChatFunc                func(context.Context, string) error
-	SetChatPausedForMachineFunc              func(context.Context, string, bool) (bool, error)
 	ReviveSubtreeLiveAtFunc                  func(context.Context, string, time.Time) (int64, int64, error)
 	CascadeTerminalStatusToDescendantsFunc   func(context.Context, string, db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtreeFunc func(context.Context, string, db.WorkflowStopReason) error
@@ -74,15 +73,6 @@ func (m *MockPauseStore) ResumeWorkflowsByChat(ctx context.Context, chatID strin
 		return m.ResumeWorkflowsByChatFunc(ctx, chatID)
 	}
 	return contractkit.MockNotSet("MockPauseStore", "ResumeWorkflowsByChat")
-}
-
-// SetChatPausedForMachine records the call and delegates to SetChatPausedForMachineFunc when set.
-func (m *MockPauseStore) SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error) {
-	m.Recorder.Record("SetChatPausedForMachine", ctx, chatID, paused)
-	if m.SetChatPausedForMachineFunc != nil {
-		return m.SetChatPausedForMachineFunc(ctx, chatID, paused)
-	}
-	return false, contractkit.MockNotSet("MockPauseStore", "SetChatPausedForMachine")
 }
 
 // ReviveSubtreeLiveAt records the call and delegates to ReviveSubtreeLiveAtFunc when set.
@@ -202,28 +192,6 @@ func (m *MockPauseStore) ResumeWorkflowsByChatCalls() []MockPauseStoreResumeWork
 		var r MockPauseStoreResumeWorkflowsByChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockPauseStoreSetChatPausedForMachineCall is one recorded call of MockPauseStore.SetChatPausedForMachine, one
-// field per parameter.
-type MockPauseStoreSetChatPausedForMachineCall struct {
-	Ctx    context.Context
-	ChatID string
-	Paused bool
-}
-
-// SetChatPausedForMachineCalls returns every recorded SetChatPausedForMachine call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetChatPausedForMachine").
-func (m *MockPauseStore) SetChatPausedForMachineCalls() []MockPauseStoreSetChatPausedForMachineCall {
-	var out []MockPauseStoreSetChatPausedForMachineCall
-	for _, c := range m.Recorder.Calls("SetChatPausedForMachine") {
-		var r MockPauseStoreSetChatPausedForMachineCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Paused, _ = c.Args[2].(bool)
 		out = append(out, r)
 	}
 	return out

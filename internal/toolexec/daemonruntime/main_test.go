@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
@@ -50,8 +50,8 @@ func TestMain(m *testing.M) {
 	// No test resolves, builds or runs a real pinned forge for the framework
 	// memory (forge_memory.go): every project is served by the embedded forge
 	// unless a test installs fakes (useFakePinnedForges).
-	pinnedForge = forgepin.New(forgepin.Deps{Resolve: func(context.Context, string, string, io.Writer) (forgecli.PinnedForge, bool, error) {
-		return forgecli.PinnedForge{}, false, nil
+	pinnedForge = forgepin.New(forgepin.Deps{Resolve: func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error) {
+		return fpin.Forge{}, false, nil
 	}})
 	os.Exit(runIsolated(m))
 }
