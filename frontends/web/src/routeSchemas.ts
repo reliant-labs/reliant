@@ -174,7 +174,14 @@ const projectsParam = z
 const focusSearchParam = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined);
 
 /** The search keys every chat shell and app console navigation keeps (a navigation that sets one to undefined drops it). */
-export const PROJECTS_CARRIED = ["projects", "focus"] as const;
+export const PROJECTS_CARRIED = ["projects", "focus", "group", "tag"] as const;
+
+/**
+ * `?group=<id>` and `?tag=<key:value>[,…]`: the shell's lens, a project group
+ * or the projects carrying a tag (lib/urlState/shellScope.ts groupParam,
+ * tagParam), parsed there; anything unreadable is no lens.
+ */
+const lensSearchParam = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined);
 
 export const indexSearchSchema = z.object({
   plan: launchPlanSchema.optional(),
@@ -204,6 +211,8 @@ export const indexSearchSchema = z.object({
   start: z.enum(START_VALUES).optional(),
   projects: projectsParam,
   focus: focusSearchParam,
+  group: lensSearchParam,
+  tag: lensSearchParam,
 });
 
 /**
@@ -211,7 +220,7 @@ export const indexSearchSchema = z.object({
  * (PROJECTS_CARRIED): the chat list's project filter. Validated on their
  * layout routes, so each tab's selection is its own URL.
  */
-export const projectsCarrySearchSchema = z.object({ projects: projectsParam, focus: focusSearchParam });
+export const projectsCarrySearchSchema = z.object({ projects: projectsParam, focus: focusSearchParam, group: lensSearchParam, tag: lensSearchParam });
 
 export const authSearchSchema = z.object({
   redirect: z.string().optional(),
@@ -351,6 +360,10 @@ export const SETTINGS_SECTION_IDS = [
   "automations",
   "browser",
   "appearance",
+  // Where a fresh tab opens (where I left off, or always in a project, group
+  // or tag) and whether the scope switcher folds ungrouped projects
+  // (Settings/NavigationScopeSettings.tsx, project groups).
+  "navigation",
   // Chat, transcript and editor display: response streaming, spawn and
   // tool-call display, the workflow viewer, the file browser and the code
   // editor. Split out of Appearance, which keeps theme, scheme and fonts.
