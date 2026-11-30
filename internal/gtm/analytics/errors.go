@@ -90,17 +90,25 @@ func ErrTokenNeedsDeployRead() error { return errTokenNeedsDeployRead }
 
 // ErrEnvNotQueryable is QueryPanel refusing a read over the ids an
 // Environment resolved to (PermissionDenied or InvalidArgument), whose
-// cached resolution was dropped. name must be a validated environment name,
-// so the text stays fixed but for it.
+// cached resolution was dropped. The text stays fixed but for name, which it
+// carries only when name passes gtm.ValidAnalyticsName (the check
+// gtm.AnalyticsQuery.Validate makes of an Environment); any other name is
+// left out.
 func ErrEnvNotQueryable(name string) error {
-	return failedError{detail: "environment " + name + " could not be queried; it may have been recreated, retry"}
+	if !gtm.ValidAnalyticsName(name) {
+		return failedError{detail: "the named environment" + envNotQueryableSuffix}
+	}
+	return failedError{detail: "environment " + name + envNotQueryableSuffix}
 }
+
+const envNotQueryableSuffix = " could not be queried; it may have been recreated, retry"
 
 // IsEnvNotQueryable reports whether err is the error a read returns when the
 // control plane refused the environment it named.
 func IsEnvNotQueryable(err error) bool {
 	var f failedError
-	return errors.As(err, &f) && strings.HasPrefix(f.detail, "environment ") && strings.HasSuffix(f.detail, "; it may have been recreated, retry")
+	return errors.As(err, &f) && (strings.HasPrefix(f.detail, "environment ") || strings.HasPrefix(f.detail, "the named environment ")) &&
+		strings.HasSuffix(f.detail, envNotQueryableSuffix)
 }
 
 // ErrEnvLookupFailed is any other ListEnvironments failure.
