@@ -302,7 +302,7 @@ function CampaignCard({
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={`rounded-lg border bg-surface p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      className={`rounded-lg border bg-surface p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
         selected ? "border-ink/40 ring-1 ring-ink/20" : "border-border hover:border-border-strong"
       }`}
     >
