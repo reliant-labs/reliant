@@ -13,14 +13,12 @@ export interface IdeaBody {
 }
 
 export function splitIdeaBody(bodyMd: string): IdeaBody {
-  const text = bodyMd.replace(/\r\n/g, "\n").trim();
-  const gap = text.search(/\n\s*\n/);
-  if (gap < 0) return { why: text, draft: "" };
-  return { why: text.slice(0, gap).trim(), draft: text.slice(gap).trim() };
+  const gap = /\r?\n[^\S\r\n]*\r?\n/.exec(bodyMd);
+  // With no draft payload, keep trailing blank lines in the rationale.
+  if (!gap || gap.index + gap[0].length === bodyMd.length) return { why: bodyMd, draft: "" };
+  return { why: bodyMd.slice(0, gap.index), draft: bodyMd.slice(gap.index + gap[0].length) };
 }
 
 export function joinIdeaBody({ why, draft }: IdeaBody): string {
-  const w = why.trim();
-  const d = draft.trim();
-  return w && d ? `${w}\n\n${d}` : w || d;
+  return draft ? `${why}\n\n${draft}` : why;
 }

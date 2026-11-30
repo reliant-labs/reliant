@@ -64,6 +64,27 @@ describe("ideaBody", () => {
     expect(joinIdeaBody(body)).toBe(proposed.bodyMd);
     expect(splitIdeaBody("Only a reason.")).toEqual({ why: "Only a reason.", draft: "" });
   });
+
+  it.each([
+    "  Reason with spaces.  \n\n  Draft with spaces.  ",
+    "\nReason.\n\n\nDraft.\n\n",
+    "\n\nDraft without a reason.\n",
+    "Reason.\n\n    code  \n\n    more code\n\n",
+    "  Only a reason.  \n",
+    "Reason.\n\n",
+    "\n\n",
+    " \t ",
+    "",
+  ])("round-trips authored whitespace in %j", (source) => {
+    expect(joinIdeaBody(splitIdeaBody(source))).toBe(source);
+  });
+
+  it("normalizes only the first blank-line separator", () => {
+    const body = splitIdeaBody("  Reason.\r\n \t\r\n\r\n  Draft.  \r\n\r\n");
+    expect(body).toEqual({ why: "  Reason.", draft: "\r\n  Draft.  \r\n\r\n" });
+    expect(joinIdeaBody(body)).toBe("  Reason.\n\n\r\n  Draft.  \r\n\r\n");
+    expect(joinIdeaBody({ why: body.why, draft: "\n  Edited draft.  \n\n" })).toBe("  Reason.\n\n\n  Edited draft.  \n\n");
+  });
 });
 
 describe("IdeasView", () => {
