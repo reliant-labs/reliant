@@ -277,10 +277,13 @@ type GtmServiceClient interface {
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
 	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
 	// the request says otherwise. Every planned channel id must be a channel of
-	// the org (NotFound otherwise).
+	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
+	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org.
+	// the campaign to another strategy of the same org. A campaign's status is
+	// a person's: an agent that sets status to anything but the stored one is
+	// PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),
@@ -1070,10 +1073,13 @@ type GtmServiceHandler interface {
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
 	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
 	// the request says otherwise. Every planned channel id must be a channel of
-	// the org (NotFound otherwise).
+	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
+	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org.
+	// the campaign to another strategy of the same org. A campaign's status is
+	// a person's: an agent that sets status to anything but the stored one is
+	// PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),

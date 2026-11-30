@@ -5183,7 +5183,8 @@ export const GtmService: GenService<{
   /**
    * CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
    * the request says otherwise. Every planned channel id must be a channel of
-   * the org (NotFound otherwise).
+   * the org (NotFound otherwise). An agent creates DRAFT campaigns only
+   * (PermissionDenied otherwise): a person activates.
    *
    * @generated from rpc reliant.v1.GtmService.CreateCampaign
    */
@@ -5194,7 +5195,9 @@ export const GtmService: GenService<{
   },
   /**
    * UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-   * the campaign to another strategy of the same org.
+   * the campaign to another strategy of the same org. A campaign's status is
+   * a person's: an agent that sets status to anything but the stored one is
+   * PermissionDenied.
    *
    * @generated from rpc reliant.v1.GtmService.UpdateCampaign
    */

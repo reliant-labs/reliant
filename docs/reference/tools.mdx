@@ -44,7 +44,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (100 tools)
+- [Other Tools](#other-tools) (102 tools)
 
 ---
 
@@ -2259,6 +2259,8 @@ _Miscellaneous tools and utilities._
 | [`gmail__message_get`](#gmail__message_get) | integration | Read a message by id. format full (the default) decodes the body into text (and html when the mes... |
 | [`gmail__message_list`](#gmail__message_list) | integration | List message ids in the mailbox, newest first, matching q (Gmail's search box syntax: "from:ann i... |
 | [`gmail__message_send`](#gmail__message_send) | integration | Send an email as the connected Google account. Give to (and optionally cc and bcc) as addresses, ... |
+| [`gmail__sendas_list`](#gmail__sendas_list) | integration | List the addresses the connected Google account can send as: its primary address and the aliases ... |
+| [`gmail__thread_get`](#gmail__thread_get) | integration | Read a thread by id (a message's thread_id), oldest message first by when Gmail received each one... |
 | [`google_calendar__calendar_list`](#google_calendar__calendar_list) | integration | List the calendars the connected account has on its calendar list: its own primary calendar, ones... |
 | [`google_calendar__event_create`](#google_calendar__event_create) | integration | Create an event on a calendar (default the primary one). Give a summary (the title) and start and... |
 | [`google_calendar__event_delete`](#google_calendar__event_delete) | integration | Delete an event from a calendar. send_updates decides who Google emails about the cancellation: n... |
@@ -2780,7 +2782,7 @@ Start a GitHub Actions workflow run on a branch or tag. The workflow file must d
 
 **Tags:** `integration`
 
-Save an email to the Drafts folder of the connected Google account. It sends nothing: the person reviews, edits and sends it from Gmail. Takes the same fields as Send email (a subject, a body as plain text, HTML or both, and optionally to, cc and bcc; a draft may have no recipient yet). To draft a reply, pass the original message's thread_id and its Message-ID header as in_reply_to (and references when the thread has several), and keep its subject ("Re: " is added if missing). Returns the draft_id, the message_id and the thread_id. Needs the gmail.compose permission, which connections made before this action existed lack: a permission error means the person must reconnect Gmail and allow every permission it asks for.
+Save an email to the Drafts folder of the connected Google account. It sends nothing: the person reviews, edits and sends it from Gmail. Takes the same fields as Send email (a subject, a body as plain text, HTML or both, and optionally to, cc and bcc; a draft may have no recipient yet). To draft a reply, pass the original message's thread_id and its Message-ID header as in_reply_to (and references when the thread has several), and keep its subject ("Re: " is added if missing). Pass from to draft it as one of the account's send-as aliases, checked exactly as Send email checks it. Returns the draft_id, the message_id and the thread_id. Needs the gmail.compose permission, which connections made before this action existed lack: a permission error means the person must reconnect Gmail and allow every permission it asks for.
 
 ---
 
@@ -2812,7 +2814,23 @@ List message ids in the mailbox, newest first, matching q (Gmail's search box sy
 
 **Tags:** `integration`
 
-Send an email as the connected Google account. Give to (and optionally cc and bcc) as addresses, a subject, and a body as plain text, HTML or both. To reply, pass the original message's thread_id and its Message-ID header as in_reply_to (and references when the thread has several), and keep its subject ("Re: " is added if missing): Gmail only threads a reply whose headers and subject match. Returns the sent message's id and thread_id.
+Send an email as the connected Google account. Give to (and optionally cc and bcc) as addresses, a subject, and a body as plain text, HTML or both. To reply, pass the original message's thread_id and its Message-ID header as in_reply_to (and references when the thread has several), and keep its subject ("Re: " is added if missing): Gmail only threads a reply whose headers and subject match. To send from one of the account's "Send mail as" aliases, pass it as from (List send-as addresses shows them); it must be the primary address or an alias whose verification Gmail accepted, checked when the email is sent, and anything else is refused without sending. Returns the sent message's id and thread_id.
+
+---
+
+### gmail__sendas_list
+
+**Tags:** `integration`
+
+List the addresses the connected Google account can send as: its primary address and the aliases set up under Gmail's Settings, Accounts, "Send mail as". Send email and Create draft accept one of them as from only when it is the primary (is_primary) or its verification_status is accepted; a pending alias is refused until its owner confirms it in Gmail. The primary always reports accepted.
+
+---
+
+### gmail__thread_get
+
+**Tags:** `integration`
+
+Read a thread by id (a message's thread_id), oldest message first by when Gmail received each one. Drafts are left out and counted in drafts_omitted. A thread of more than 50 messages returns the newest 50 and counts the rest in messages_omitted. Each message carries Get email's header fields: id, thread_id, from, to, cc, subject, date, message_id (its Message-ID header, what a reply's in_reply_to takes), references, label_ids and snippet; plus in_reply_to, and auto_submitted and precedence, the headers that mark an auto-reply or out-of-office answer (Auto-Submitted other than "no", or a Precedence of auto_reply, bulk or junk). format full (the default) adds each message's decoded text, or its html when it has no plain-text part (Get email returns both; this returns one, to keep a long thread small), and no attachment list. Each body is cut to max_body_chars, and all of them together to max_total_chars, filled newest first, so the oldest bodies are the ones cut. metadata returns only headers, labels and snippets.
 
 ---
 
