@@ -7,7 +7,6 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -164,9 +163,4 @@ func (s *Service) readHabitual(ctx context.Context, userID string, candidates []
 		}
 	}
 	return out
-}
-
-// pendingItemID is the item id inboxItemFromPending gives p.
-func pendingItemID(p *core.InboxPending) string {
-	return inboxItemFromPending(p).ItemId
 }

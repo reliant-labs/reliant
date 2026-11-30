@@ -20,8 +20,8 @@ import (
 )
 
 // An automation that fails every hour must notify once per failure streak, not
-// once per failure (WORKFLOW_UI.md §6.4). A success ends the streak; a streak
-// that begins within triggers.QuietWindow of the last failure is not news.
+// once per failure (WORKFLOW_UI.md §6.4). A success ends the episode; a new
+// failure after recovery notifies even within triggers.QuietWindow.
 
 type streakFixture struct {
 	t         *testing.T
@@ -173,12 +173,12 @@ func TestWorkflowStatus_AutomationFailureNotifiesOncePerStreak(t *testing.T) {
 			ok := f.launch(ev, db.Active())
 			f.finish(ok, "completed")
 
-			// A success ends the streak, but an automation that fails again
-			// within the quiet window of its last failure flaps: it is the
-			// same unhealthy period, and it was reported.
+			// Recovery ends the episode. A subsequent failure is a new
+			// transition even within the earlier failure's quiet window.
 			afterSuccess := f.launch(ev, db.Active())
-			unread, _ = f.finish(afterSuccess, "failed")
-			assert.False(t, unread, "a new streak within a day of the last failure does not notify")
+			unread, reason = f.finish(afterSuccess, "failed")
+			assert.True(t, unread, "a new failure after recovery notifies")
+			assert.Equal(t, "workflow_failed", reason)
 
 			// A day without a failure: the next one is news again.
 			f.finish(f.launch(ev, db.Active()), "completed")

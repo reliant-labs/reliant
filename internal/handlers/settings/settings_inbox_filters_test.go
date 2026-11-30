@@ -22,10 +22,13 @@ func TestSettingsService_InboxFiltersRoundTrip(t *testing.T) {
 	defer cleanup()
 
 	var refetched []core.RefetchType
-	svc := newTestService(t, Deps{Repo: repo, Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(_ context.Context, _ string, rt core.RefetchType, _ core.RefetchOpts) error {
+	svc := NewTestSettings(t, WithPlaceholderDeps())
+	svc.deps.Repo = repo
+	svc.deps.Accounts = db.TestAccounts(t, repo)
+	svc.deps.Refetch = &MockUserRefetch{EmitUserRefetchFunc: func(_ context.Context, _ string, rt core.RefetchType, _ core.RefetchOpts) error {
 		refetched = append(refetched, rt)
 		return nil
-	}}})
+	}}
 	ctx := newSettingsServiceTestContext()
 	get := func() *reliantv1.GetPreferencesResponse {
 		t.Helper()
