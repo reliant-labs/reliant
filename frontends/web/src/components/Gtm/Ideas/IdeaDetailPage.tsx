@@ -164,7 +164,7 @@ function MadeItem({ item, onOpen }: { item: GtmItem; onOpen: () => void }) {
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full flex-col gap-1 py-2.5 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex w-full flex-col gap-1 py-2.5 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-ring"
       >
         <span className="text-sm font-medium text-ink">{item.title}</span>
         <span className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
