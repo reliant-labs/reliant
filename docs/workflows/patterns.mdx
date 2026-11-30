@@ -699,7 +699,7 @@ An `inline:` body is part of the run that embeds it, not a child run: its declar
 **A loop's body** follows the same rule, one iteration at a time: an iteration's verdict is the last one a node of that iteration's body declared.
 
 - **By default** an iteration that ends on a declared `outcome: failure` does not stop the loop. Its `while`, `items` and outputs are unchanged, but the declaring node is recorded as a failed attempt of that iteration, so a run that then completes ends `failure_handled`, naming it (`each.blocked`).
-- **`propagate_outcome: true`** on the loop node fails the iteration, as an unhandled error would. A sequential loop stops at that iteration and the loop node fails: the parent's handler runs with `failure.node_path` naming the declaring node and `failure.attempt` its iteration, and `tolerate_failure: true` on the loop tolerates it. A parallel loop judges the failed iteration by its `on_failure` policy: `fail_fast` and `fail_all` fail the loop, and under `continue` (the default) the loop goes on and the failure is recorded as a handled one.
+- **`propagate_outcome: true`** on the loop node fails the iteration, as an unhandled error would. Both sequential and parallel loops judge the failed iteration by their `on_failure` policy: `fail_fast` and `fail_all` fail the loop, and under `continue` (the default) the loop goes on and the failure is recorded as a handled one. When the loop fails, the parent's handler runs with `failure.node_path` naming the declaring node and `failure.attempt` its iteration, and `tolerate_failure: true` on the loop tolerates it.
 
 ```yaml
 - id: each

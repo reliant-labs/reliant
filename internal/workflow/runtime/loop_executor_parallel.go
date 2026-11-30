@@ -694,7 +694,7 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 			}
 			// An iteration that ended on a declared failure is recorded, or
 			// fails when the loop propagates its outcome (loop_outcome.go).
-			if err := e.settleIterationOutcome(gCtx, verdict, index, true); err != nil {
+			if err := e.settleIterationOutcome(gCtx, verdict, index); err != nil {
 				result.Error = err
 				return result
 			}

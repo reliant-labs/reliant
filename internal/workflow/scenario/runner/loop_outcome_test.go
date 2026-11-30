@@ -237,11 +237,11 @@ func runLoopOutcomeWith(t *testing.T, wfYAML string, refs map[string]string, eve
 	return outcomeRun{res: res, recorded: recorded}
 }
 
-// propagate_outcome on a sequential loop: the iteration's declared failure
-// fails the loop node there, so the loop stops, the root's handler runs naming
+// propagate_outcome on a sequential loop with fail_fast: the iteration's
+// declared failure stops the loop, and the root's handler runs naming
 // the declaring node and its iteration, and the run fails.
 func TestLoopDeclaredFailure_PropagateOutcomeFailsASequentialLoop(t *testing.T) {
-	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    propagate_outcome: true\n"), nil)
+	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    propagate_outcome: true\n    on_failure: fail_fast\n"), nil)
 	require.Equal(t, "error", run.res.Execution.Outcome, "the run fails")
 	texts := savedTexts(run.res)
 	assert.GreaterOrEqual(t, indexContaining(texts, "parent handler: each.blocked node_error 2"), 0, "%q", texts)
@@ -262,7 +262,7 @@ func TestLoopDeclaredFailure_PropagateOutcomeOnASuccess(t *testing.T) {
 // A propagated failure is a failure like any other: tolerate_failure on the
 // loop node tolerates it, records the loop node, and the run goes on.
 func TestLoopDeclaredFailure_PropagatedFailureCanBeTolerated(t *testing.T) {
-	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    propagate_outcome: true\n    tolerate_failure: true\n"), nil)
+	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    propagate_outcome: true\n    on_failure: fail_fast\n    tolerate_failure: true\n"), nil)
 	require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
 	assert.GreaterOrEqual(t, indexContaining(savedTexts(run.res), "after loop"), 0, "%q", savedTexts(run.res))
 	require.Len(t, run.recorded, 1, "%+v", run.recorded)
@@ -287,16 +287,17 @@ func TestLoopDeclaredFailure_PropagateOutcomeFailsAParallelIteration(t *testing.
 }
 
 // [B1] Every propagate_outcome policy that propagates the failure — a
-// sequential loop, and a parallel one under fail_fast or fail_all — takes the
+// sequential or parallel loop under fail_fast or fail_all — takes the
 // ordinary failure path: the run fails (which the run's outcome reads as
 // failed, never failure_handled, whatever attempts it has:
 // activities/handlers/run_outcome.go), and no failed attempt is put on record
 // as a handled one, for the declaring node or any other.
 func TestLoopDeclaredFailure_APropagatedFailureIsNeverRecordedAsHandled(t *testing.T) {
 	for name, extra := range map[string]string{
-		"sequential":         "",
-		"parallel/fail_fast": "    parallel: true\n    on_failure: fail_fast\n",
-		"parallel/fail_all":  "    parallel: true\n    on_failure: fail_all\n",
+		"sequential/fail_fast": "    on_failure: fail_fast\n",
+		"sequential/fail_all":  "    on_failure: fail_all\n",
+		"parallel/fail_fast":   "    parallel: true\n    on_failure: fail_fast\n",
+		"parallel/fail_all":    "    parallel: true\n    on_failure: fail_all\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := runLoopOutcome(t, loopOutcomeYAML(threeItems, extra+"    propagate_outcome: true\n"), nil)
@@ -327,15 +328,24 @@ func TestLoopDeclaredFailure_AHandledIterationIsNotWhereTheRunFailed(t *testing.
 	assert.Equal(t, "each.blocked", run.recorded[0]["node_path"])
 }
 
-// Under on_failure: continue (the default) the parallel loop goes on past the
+// Under on_failure: continue (the default) either loop goes on past the
 // failed iteration, so the failure is a handled one and is recorded.
-func TestLoopDeclaredFailure_PropagatedFailureAParallelLoopContinuesPastIsRecorded(t *testing.T) {
-	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    parallel: true\n    propagate_outcome: true\n"), nil)
-	require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
-	assert.GreaterOrEqual(t, indexContaining(savedTexts(run.res), "after loop"), 0, "%q", savedTexts(run.res))
-	require.Len(t, run.recorded, 1, "%+v", run.recorded)
-	assert.Equal(t, "each.blocked", run.recorded[0]["node_path"])
-	assert.EqualValues(t, 1, run.recorded[0]["loop_iteration"])
+func TestLoopDeclaredFailure_PropagatedFailureALoopContinuesPastIsRecorded(t *testing.T) {
+	for name, extra := range map[string]string{"sequential": "", "parallel": "    parallel: true\n"} {
+		for _, policy := range []string{"", "    on_failure: continue\n"} {
+			t.Run(name+"/"+strings.TrimSpace(policy), func(t *testing.T) {
+				run := runLoopOutcome(t, loopOutcomeYAML(threeItems, extra+policy+"    propagate_outcome: true\n"), nil)
+				require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
+				texts := savedTexts(run.res)
+				assert.GreaterOrEqual(t, indexContaining(texts, "iter three"), 0, "%q", texts)
+				assert.GreaterOrEqual(t, indexContaining(texts, "after loop"), 0, "%q", texts)
+				assert.Equal(t, -1, indexContaining(texts, "parent handler:"), "%q", texts)
+				require.Len(t, run.recorded, 1, "%+v", run.recorded)
+				assert.Equal(t, "each.blocked", run.recorded[0]["node_path"])
+				assert.EqualValues(t, 1, run.recorded[0]["loop_iteration"])
+			})
+		}
+	}
 }
 
 func TestLoopDeclaredFailure_PropagatedContinuePreservesLegacyOutcome(t *testing.T) {

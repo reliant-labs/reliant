@@ -27,11 +27,11 @@ import (
 //     it. The loop goes on exactly as before: its while, items and outputs
 //     are unchanged.
 //   - with `propagate_outcome: true` on the loop node, the iteration FAILS,
-//     as on an error nothing in the body handled. A sequential loop stops
-//     there and the loop node fails (tolerate_failure on it tolerates it, the
-//     parent's on_failure names the declaring node); a parallel loop judges
-//     the iteration by its on_failure policy, and under `continue`, which
-//     keeps the loop going, the failure is also recorded as a handled one.
+//     as on an error nothing in the body handled. The loop judges the
+//     iteration by its on_failure policy: fail_fast and fail_all fail the
+//     loop (tolerate_failure on it tolerates it, the parent's on_failure
+//     names the declaring node). Under continue, the default, the loop
+//     keeps going and the failure is recorded as a handled one.
 //
 // Only the body's own nodes count: a nested loop or ref'd `workflow:` node judges
 // its own body, and an inline `workflow:` body declares nothing
@@ -65,7 +65,7 @@ func (v *bodyVerdict) note(node *reliantv1.Node) {
 // (propagate_outcome), or nil after recording the declaring node's failure.
 // nil, with nothing recorded, for an iteration that declared no failure, and
 // in a handler's graph. ctx is the iteration's (a parallel iteration's own).
-func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v bodyVerdict, iteration int, parallel bool) error {
+func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v bodyVerdict, iteration int) error {
 	if v.outcome != model.OutcomeFailure || v.node == "" || e.pauseCtrl.failsFast() {
 		return nil
 	}
@@ -80,7 +80,7 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 		e.recordDeclaredFailure(ctx, scope)
 		return nil
 	}
-	if parallel && parallelContinues(la) {
+	if loopContinues(la) {
 		// The loop goes on past the failed iteration, so the failure is a
 		// handled one: put it on record, as the default does. This adds an
 		// activity command even when propagation is opted in, so legacy
@@ -90,8 +90,8 @@ func (e *InlineLoopExecutor) settleIterationOutcome(ctx workflow.Context, v body
 		e.recordDeclaredFailure(ctx, scope)
 		return nil
 	} else {
-		// The failure propagates (a sequential loop, or a parallel one under
-		// fail_fast or fail_all) and takes the ordinary failure path: nothing
+		// The failure propagates under fail_fast or fail_all and takes the
+		// ordinary failure path: nothing
 		// is put on record as handled. This only notes, in memory, where the
 		// run failed, for a handler's failure.node_path: the declaring node,
 		// not the loop around it. It adds no command.
@@ -111,9 +111,9 @@ func (e *InlineLoopExecutor) recordDeclaredFailure(ctx workflow.Context, scope t
 	recordNodeFailure(ctx, scope, loopDeclaredFailureText)
 }
 
-// parallelContinues reports whether a parallel loop's on_failure policy keeps
+// loopContinues reports whether a loop's on_failure policy keeps
 // it going past a failed iteration (continue, the default).
-func parallelContinues(la *reliantv1.LoopArgs) bool {
+func loopContinues(la *reliantv1.LoopArgs) bool {
 	policy := la.GetOnFailure()
 	return policy == "" || policy == "continue"
 }

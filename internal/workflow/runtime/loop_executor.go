@@ -1977,7 +1977,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 
 			// An iteration that ended on a declared failure is recorded, or
 			// fails when the loop propagates its outcome (loop_outcome.go).
-			if err := e.settleIterationOutcome(e.ctx, verdict, e.iteration, false); err != nil {
+			if err := e.settleIterationOutcome(e.ctx, verdict, e.iteration); err != nil {
 				return nil, err
 			}
 

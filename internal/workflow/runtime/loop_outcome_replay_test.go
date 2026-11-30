@@ -41,7 +41,7 @@ func loopContinueProbe(legacy bool) func(workflow.Context) (string, error) {
 			if version := workflow.GetVersion(ctx, loopDeclaredFailureRecordChangeID, workflow.DefaultVersion, 1); version != workflow.DefaultVersion {
 				return "", fmt.Errorf("legacy replay must use DefaultVersion, got %v", version)
 			}
-			if err := e.settleIterationOutcome(ctx, bodyVerdict{outcome: model.OutcomeFailure, node: "blocked"}, 1, true); err != nil {
+			if err := e.settleIterationOutcome(ctx, bodyVerdict{outcome: model.OutcomeFailure, node: "blocked"}, 1); err != nil {
 				return "", fmt.Errorf("legacy iteration must continue without propagating failure: %w", err)
 			}
 			if rec.set {

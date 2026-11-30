@@ -2659,9 +2659,10 @@ export type LoopArgs = Message<"reliant.v1.LoopArgs"> & {
    * PropagateOutcome makes an iteration's declared verdict the iteration's
    * own: when an iteration's body ends after reaching a node that declares
    * `outcome: failure`, the iteration FAILS, as it would on an error nothing
-   * in the body handled. A sequential loop stops and this node fails (so
-   * tolerate_failure and the parent's on_failure treat it as one); a parallel
-   * loop judges the iteration by its on_failure policy. Unset (the default),
+   * in the body handled. Both sequential and parallel loops judge the
+   * iteration by on_failure: continue (the default) records a handled failure
+   * and keeps going; fail_fast and fail_all fail the loop node (so
+   * tolerate_failure and the parent's on_failure treat it as one). Unset,
    * the loop goes on; the declaring node is recorded as a failed attempt of
    * its iteration, so the run's outcome is failure_handled rather than
    * succeeded.
