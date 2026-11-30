@@ -19,7 +19,7 @@ func TestResolveEntitledOrgs_DecodesTheOrgs(t *testing.T) {
 		return 200, `{"orgIds":["org-a"," ","org-b"]}`
 	})
 	defer srv.Close()
-	got, err := New(Deps{BaseURL: srv.URL, Sign: sign}).ResolveEntitledOrgs(context.Background(), "gtm")
+	got, err := New(Deps{BaseURL: srv.URL, Sign: sign, HTTPClient: srv.Client()}).ResolveEntitledOrgs(context.Background(), "gtm")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestResolveEntitledOrgs_DecodesTheOrgs(t *testing.T) {
 	// No org granted: protojson omits the empty list.
 	none := fakeCP(t, func(string, map[string]any) (int, string) { return 200, `{}` })
 	defer none.Close()
-	got, err = New(Deps{BaseURL: none.URL, Sign: sign}).ResolveEntitledOrgs(context.Background(), "gtm")
+	got, err = New(Deps{BaseURL: none.URL, Sign: sign, HTTPClient: none.Client()}).ResolveEntitledOrgs(context.Background(), "gtm")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("no grants: %v, %v; want none and no error", got, err)
 	}
@@ -53,7 +53,7 @@ func TestResolveEntitledOrgs_UnsupportedOutageAndGarbage(t *testing.T) {
 		{"not a list", 200, `{"orgIds":"org-a"}`, false},
 	} {
 		srv := fakeCP(t, func(string, map[string]any) (int, string) { return tc.status, tc.body })
-		got, err := New(Deps{BaseURL: srv.URL, Sign: sign}).ResolveEntitledOrgs(context.Background(), "gtm")
+		got, err := New(Deps{BaseURL: srv.URL, Sign: sign, HTTPClient: srv.Client()}).ResolveEntitledOrgs(context.Background(), "gtm")
 		srv.Close()
 		if err == nil || errors.Is(err, ErrUnsupported) != tc.unsupported || got != nil {
 			t.Errorf("%s: %v, %v; want an error with unsupported=%v", tc.name, got, err, tc.unsupported)
