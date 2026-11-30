@@ -331,7 +331,9 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var attention handlers.AttentionRecorder
 	var pauser handlers.TriggerPauser
 	var checkpoints handlers.WorkflowCheckpointStore
+	var machinePause handlers.MachinePause
 	if deps.Repo != nil {
+		machinePause = store.NewChatExtStore(deps.Repo.ORM())
 		runRecords = handlers.NewRunRecords(deps.Repo.ORM())
 		attention = handlers.NewAttentionRecorder(deps.Repo.ORM())
 		pauser = store.NewTriggerWritesExtStore(deps.Repo.ORM())
@@ -343,7 +345,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(deps.Repo, launchEvents, workspaceRows, deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewGreenfieldProbeActivity(deps.Repo, deps.DaemonRouter))
-	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: deps.Repo, Triggers: statusTriggers, Updates: chatRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser}))
+	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: deps.Repo, MachinePause: machinePause, Triggers: statusTriggers, Updates: chatRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: deps.Repo, Mailbox: mailboxStore.resolver}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewUsageLimitWaitActivity(handlers.UsageLimitWaitDeps{Store: deps.Repo, Waits: deps.ProviderBackoff, Threads: deps.Threads}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewTriggerCapacitySlotActivity(handlers.TriggerCapacitySlotDeps{Slots: capacitySlots}))
