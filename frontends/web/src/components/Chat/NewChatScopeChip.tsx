@@ -227,7 +227,9 @@ export function NewChatScopeChip({
             className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
         </div>
-        <div className="max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain p-1.5" role="radiogroup" aria-label="Start this chat in">
+        {/* Short enough that the panel opens below the chip, mid-page, rather
+            than being pushed up over it: the list scrolls instead. */}
+        <div className="max-h-[min(22rem,40vh)] overflow-y-auto overscroll-contain p-1.5" role="radiogroup" aria-label="Start this chat in">
           {shownGroups.length > 0 && (
             <>
               <div className="flex items-end px-2 pb-1 pt-1.5 text-meta font-medium text-muted-foreground">

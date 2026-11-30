@@ -595,6 +595,25 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-groups'] },
   },
   {
+    // A new chat on a project group (Chat/NewChatScopeChip): the shell is on
+    // Platform, so the home's new chat starts on Group Platform, and its
+    // picker lists the groups, then the projects, each labelled by what
+    // starting there does to the machine, with "+ New group" (the shell's
+    // group editor) at its foot.
+    name: 'new-chat-group',
+    path: '/?group=grp-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('new-chat-scope-chip').getByText('Platform'),
+    act: async (page) => {
+      // The home focuses its composer once it has rendered, and the picker
+      // closes on losing focus (as scope-switcher says): open it after.
+      await expect(page.getByTestId('chat-input')).toBeFocused()
+      await page.getByTestId('new-chat-scope-chip').click()
+      await expect(page.getByTestId('scope-new-group')).toBeVisible()
+    },
+    harness: { overlays: ['project-groups-new-chat'] },
+  },
+  {
     // The chat list once three projects are chosen, from the URL: the
     // switcher names them; the Chats heading has no filter of its own.
     name: 'chat-list-several',
