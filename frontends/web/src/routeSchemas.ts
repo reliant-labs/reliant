@@ -575,7 +575,7 @@ export const settingsSearchSchema = z.object({
 // a route error), so a link from a newer build opens on an older one.
 
 /** The right panel's tabs (store/workspaceStateStore.ts RightSidebarTab; held equal by hooks/useChatRoute.ts). */
-export const CHAT_PANELS = ["files", "changes", "processes", "tasks", "trace", "browser"] as const;
+export const CHAT_PANELS = ["files", "changes", "processes", "tasks", "browser"] as const;
 export type ChatPanel = (typeof CHAT_PANELS)[number];
 
 /** How the transcript shows a turn (Chat/thread-views/useChatThreadMode.ts). */
