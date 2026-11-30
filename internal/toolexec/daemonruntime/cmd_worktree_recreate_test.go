@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -126,6 +127,84 @@ func TestRecreate_MovesAParkedCheckoutBack(t *testing.T) {
 	}
 	if len(resp.RestoredFromQuarantine) != 1 {
 		t.Errorf("RestoredFromQuarantine = %v", resp.RestoredFromQuarantine)
+	}
+}
+
+// A checkout the machine sweep parked under .reliant-reclaim when it stopped
+// (obs 6d590acc) is settled by the recreate itself, through the dispatcher
+// exactly as a daemon command runs: its admission first, then the handler.
+// That admission used to be unknown-scope, so the recovery lease the settle
+// takes over the parked copy was refused by the very command asking for it
+// ("daemon work is running in it: workspace has active daemon work"), and the
+// workspace stayed incomplete until a sweep pass got to it (obs eeb11814,
+// ef9e81b4). Not parallel: the dispatcher admits on the daemon's one gate,
+// which an unknown-scope admission of another test would make refuse the lease.
+func TestRecreate_SettlesASweepParkedCheckoutUnderItsOwnAdmission(t *testing.T) {
+	r, err := sharedWorktreeReclaimer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// This tests admission, not host process inspection. An unrelated process
+	// with an unreadable cwd would otherwise fail closed and block recovery.
+	prevProcessUse, prevCwds := r.ProcessUse, r.Cwds
+	r.ProcessUse = func(context.Context, []string) error { return nil }
+	r.Cwds = func(context.Context) ([]string, error) { return nil, nil }
+	t.Cleanup(func() { r.ProcessUse, r.Cwds = prevProcessUse, prevCwds })
+	recoveryAdmissions.mu.Lock()
+	prevInspect := recoveryAdmissions.processUse
+	recoveryAdmissions.processUse = func(context.Context, []string) error { return nil }
+	recoveryAdmissions.mu.Unlock()
+	t.Cleanup(func() {
+		recoveryAdmissions.mu.Lock()
+		recoveryAdmissions.processUse = prevInspect
+		recoveryAdmissions.mu.Unlock()
+	})
+
+	for _, command := range []string{"worktree.recreate", toolexec.WorkspaceEnsureCommand} {
+		t.Run(command, func(t *testing.T) {
+			base := t.TempDir()
+			repo := filepath.Join(base, "repo")
+			newRepo(t, repo)
+			ws := filepath.Join(base, "ws")
+			orig := filepath.Join(ws, "api")
+			rcGit(t, repo, "worktree", "add", "-q", "-b", "feat/swept", orig, "main")
+			// Parked the way the sweep parks one (sweepQuarantinePath), and
+			// stopped before its reclaiming lock: the parked copy still has the
+			// branch checked out, so `git worktree add` refuses it.
+			key := worktreereclaim.CaptureKey(orig)
+			q := filepath.Join(ws, ".reliant-reclaim", key, "1-aa")
+			if err := os.MkdirAll(filepath.Dir(q), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			marker, _ := json.Marshal(map[string]string{"key": key, "orig": orig})
+			for suffix, data := range map[string]string{".origin": orig, ".prelock": "", ".capture": string(marker)} {
+				if err := os.WriteFile(q+suffix, []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rcGit(t, repo, "worktree", "move", orig, q)
+
+			req := worktreeRecreateRequest{
+				WorktreePath: ws, Branch: "feat/swept", WorktreeID: uniqueWorkspaceID(t, "swept"),
+				Repos: []worktreeRecreateRepo{{RepoPath: repo, Rel: "api"}},
+			}
+			payload, _ := json.Marshal(req)
+			ctx, release, err := beginRecoveryCommand(context.Background(), command, payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := recreateWorktree(ctx, req)
+			release()
+			if !resp.Success {
+				t.Fatalf("recreate under the %s admission failed: %+v", command, resp)
+			}
+			if got := strings.TrimSpace(rcGit(t, orig, "rev-parse", "--abbrev-ref", "HEAD")); got != "feat/swept" {
+				t.Errorf("checkout at %s is on %q, want feat/swept", orig, got)
+			}
+			if _, err := os.Lstat(q); !os.IsNotExist(err) {
+				t.Errorf("the parked copy is still at %s: %v", q, err)
+			}
+		})
 	}
 }
 

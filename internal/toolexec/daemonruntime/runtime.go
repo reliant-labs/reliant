@@ -1833,7 +1833,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 	ctx = daemonpolicy.NewContext(ctx, policy)
 
-	releaseRecovery, admissionErr := beginRecoveryCommand(req.CommandType, req.Payload)
+	ctx, releaseRecovery, admissionErr := beginRecoveryCommand(ctx, req.CommandType, req.Payload)
 	if admissionErr != nil {
 		d.sendCommandFailure(s, req, admissionErr)
 		return
