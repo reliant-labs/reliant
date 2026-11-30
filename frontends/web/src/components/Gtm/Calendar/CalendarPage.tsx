@@ -17,7 +17,7 @@
  */
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
@@ -77,6 +77,18 @@ export function CalendarPage() {
   );
 }
 
+/**
+ * Sets item id's scheduledAt in every cached ListItems answer that holds it,
+ * leaving every other row as it is now. A paged read under the same key holds
+ * pages, not items: left alone.
+ */
+function moveCachedItem(queryClient: QueryClient, id: string | undefined, scheduledAt: GtmItem["scheduledAt"]) {
+  if (!id) return;
+  queryClient.setQueriesData<ListItemsResponse>({ queryKey: gtmServiceKeys.listItems.all }, (old) =>
+    old && Array.isArray(old.items) ? { ...old, items: old.items.map((i) => (i.id === id ? { ...i, scheduledAt } : i)) } : old,
+  );
+}
+
 export function GtmCalendarView() {
   const orgId = useGtmOrgId();
   const navigate = useNavigate();
@@ -102,20 +114,26 @@ export function GtmCalendarView() {
   const onError = useGtmWriteError();
   const queryClient = useQueryClient();
   // The chip moves at once (the cached lists show the new date); a refused
-  // move puts it back, and the success invalidation reads the server's answer.
+  // move puts only that chip back (every other cached change since stays) and
+  // re-reads the lists, and the success invalidation reads the server's answer.
   const reschedule = useUpdateItem({
     onMutate: async (req) => {
       const lists = { queryKey: gtmServiceKeys.listItems.all };
       await queryClient.cancelQueries(lists);
-      const before = queryClient.getQueriesData<ListItemsResponse>(lists);
-      queryClient.setQueriesData<ListItemsResponse>(lists, (old) =>
-        // A paged read under the same key holds pages, not items: left alone.
-        old && Array.isArray(old.items) ? { ...old, items: old.items.map((i) => (i.id === req.id ? { ...i, scheduledAt: req.scheduledAt as typeof i.scheduledAt } : i)) } : old,
-      );
-      return { before };
+      let previous: GtmItem["scheduledAt"];
+      for (const [, data] of queryClient.getQueriesData<ListItemsResponse>(lists)) {
+        const hit = data && Array.isArray(data.items) ? data.items.find((i) => i.id === req.id) : undefined;
+        if (hit) {
+          previous = hit.scheduledAt;
+          break;
+        }
+      }
+      moveCachedItem(queryClient, req.id, req.scheduledAt as GtmItem["scheduledAt"]);
+      return { previous };
     },
-    onError: (error, _req, context) => {
-      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data);
+    onError: (error, req, context) => {
+      moveCachedItem(queryClient, req.id, context?.previous);
+      void queryClient.invalidateQueries({ queryKey: gtmServiceKeys.listItems.all });
       onError(error);
     },
   });

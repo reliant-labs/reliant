@@ -10,9 +10,11 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GtmChannelMode, GtmChannelSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type ListItemsRequest, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
+import { GtmChannelMode, GtmChannelSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type ListItemsRequest, type ListItemsResponse, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
+import { gtmServiceKeys } from "@/hooks/gtm-service-hooks_gen";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
 import { GtmCalendarView, visibleRange } from "../CalendarPage";
@@ -99,9 +101,12 @@ describe("GtmCalendarView", () => {
   it("reads as an agenda on a phone: each day with its items' times, titles and channels", async () => {
     const realMatchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as never;
+    // The page anchors on today: pin the clock so the fixture's month is the
+    // one shown, whenever the test runs (only Date is faked; timers stay real).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
     try {
-      const today = new Date();
-      const onDay = (d: number, h: number) => timestampFromDate(new Date(today.getFullYear(), today.getMonth(), d, h, 0));
+      const onDay = (d: number, h: number) => timestampFromDate(new Date(2026, 10, d, h, 0));
       const a = create(GtmItemSchema, { ...post, scheduledAt: onDay(3, 9) });
       const b = create(GtmItemSchema, { ...sent, scheduledAt: onDay(3, 14) });
       renderGtm(<GtmCalendarView />, { ...reads, "GtmService.ListItems": { response: { items: [a, b] } } }, { path: "/gtm/calendar" });
@@ -113,6 +118,7 @@ describe("GtmCalendarView", () => {
       fireEvent.click(within(agenda).getByRole("button", { name: /Show HN post/ }));
       expect(await screen.findByTestId("gtm-item-dialog")).toBeInTheDocument();
     } finally {
+      vi.useRealTimers();
       window.matchMedia = realMatchMedia;
     }
   });
@@ -126,6 +132,43 @@ describe("GtmCalendarView", () => {
     expect(req).toEqual(expect.objectContaining({ orgId: TEST_ORG, id: "item-1", expectedRevision: 4 }));
     expect(timestampDate(req.scheduledAt!).getTime()).toBe(NEW_DAY.getTime());
     expect(req.status).toBeUndefined();
+  });
+
+  // A refused move puts back only the moved chip: a change another read made
+  // to the cached lists while the move was in flight is kept, never
+  // overwritten by a snapshot taken before it.
+  it("puts back only the refused move, keeping what changed meanwhile", async () => {
+    // The first read answers at once; every re-read waits until the test has
+    // looked at the cache, so what the rollback itself wrote is what is seen.
+    let listCalls = 0;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const list = vi.fn(async () => {
+      if (listCalls++ > 0) await released;
+      return { items: [post, sent, undated] };
+    });
+    let refuse!: () => void;
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    const update = vi.fn(async () => {
+      await refused;
+      throw new ConnectError("revision moved", Code.Aborted);
+    });
+    const { queryClient } = renderGtm(<GtmCalendarView />, { ...reads, "GtmService.ListItems": list, "GtmService.UpdateItem": update }, { path: "/gtm/calendar" });
+    fireEvent.click(await screen.findByRole("button", { name: "move Show HN post" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    const cached = (id: string) =>
+      queryClient.getQueriesData<ListItemsResponse>({ queryKey: gtmServiceKeys.listItems.all }).flatMap(([, d]) => d?.items ?? []).find((i) => i.id === id);
+    expect(timestampDate(cached("item-1")!.scheduledAt!).getTime()).toBe(NEW_DAY.getTime());
+
+    // Meanwhile another write lands in the cached list: item-2 is renamed.
+    queryClient.setQueriesData<ListItemsResponse>({ queryKey: gtmServiceKeys.listItems.all }, (old) =>
+      old ? { ...old, items: old.items.map((i) => (i.id === "item-2" ? { ...i, title: "Invite v2" } : i)) } : old,
+    );
+    refuse();
+
+    await waitFor(() => expect(timestampDate(cached("item-1")!.scheduledAt!).getTime()).toBe(timestampDate(when).getTime()));
+    expect(cached("item-2")!.title, "the rollback leaves the intervening change").toBe("Invite v2");
+    release();
   });
 
   it("filters by channel and by format", async () => {
