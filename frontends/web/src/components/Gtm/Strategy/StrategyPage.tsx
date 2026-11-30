@@ -48,7 +48,7 @@ export function StrategyView() {
       <Tabs
         tabs={[
           { id: "strategies", label: "Your strategies" },
-          { id: "library", label: "Library" },
+          { id: "library", label: "Idea bank" },
         ]}
         activeTab={view}
         onChange={(id) => (id === "library" ? nav.library() : nav.list())}

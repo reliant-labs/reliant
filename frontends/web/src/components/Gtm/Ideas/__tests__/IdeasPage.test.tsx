@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * GTM › Ideas over GtmService (a mock transport): the list reads the org's
+ * GTM › My ideas over GtmService (a mock transport): the list reads the org's
  * ideas, the status tabs filter them, and "Ask the agent for ideas" opens a
- * chat with the prompt waiting, unsent, and creates no workflow. One idea's
+ * chat with the prompt waiting, unsent, and creates no workflow. With no ideas
+ * yet the page starts from the idea bank; adding an entry is a person's click. One idea's
  * page: Accept and Reject are SetIdeaStatus on the revision on screen, and a
  * draft edit writes the body back whole.
  */
@@ -15,8 +16,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GtmEvidenceSchema, GtmIdeaKind, GtmIdeaSchema, GtmIdeaSource, GtmIdeaStatus, GtmStrategyLibraryEntrySchema, GtmTailorAnswerSchema } from "@/gen/reliant/v1/gtm_pb";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
-import { IdeaDetailView } from "../IdeaDetailPage";
-import { ASK_FOR_IDEAS_PROMPT } from "../AskForIdeas";
+import { AskAgentModeProvider } from "../../../Forge/Observability/AskReliant/askAgentMode";
+import { IdeaDetailView, tailorQuestionsOf } from "../IdeaDetailPage";
+import { ASK_FOR_IDEAS_PROMPT, PROMPT_COPIED, PROMPT_COPY_FAILED } from "../AskForIdeas";
+import { BANK_STRIP_SIZE } from "../IdeaBankStrip";
 import { joinIdeaBody, splitIdeaBody } from "../ideaBody";
 import { IdeasView } from "../IdeasPage";
 
@@ -49,6 +52,10 @@ const proposed = create(GtmIdeaSchema, {
   revision: 2,
 });
 const accepted = create(GtmIdeaSchema, { ...proposed, id: "idea-2", title: "Launch post", status: GtmIdeaStatus.ACCEPTED, source: GtmIdeaSource.HUMAN });
+
+const bankEntries = Array.from({ length: BANK_STRIP_SIZE }, (_, i) =>
+  create(GtmStrategyLibraryEntrySchema, { key: `play-${i + 1}`, name: `Play ${i + 1}`, summaryMd: `Why play ${i + 1} works.\nMore detail.`, suggestedWorkflowMd: `Run play ${i + 1} weekly.` }),
+);
 
 const lists = {
   "GtmService.ListCampaigns": { response: { campaigns: [] } },
@@ -122,6 +129,69 @@ describe("IdeasView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
     await waitFor(() => expect(started.calls).toHaveLength(1));
     expect(started.calls[0]).toEqual(expect.objectContaining({ prompt: ASK_FOR_IDEAS_PROMPT, send: false, project: expect.objectContaining({ id: "p1" }) }));
+    expect(ASK_FOR_IDEAS_PROMPT).toContain("list_gtm_strategy_library with diverse=true");
+    expect(ASK_FOR_IDEAS_PROMPT).toContain("library_key");
+  });
+
+  it("starts with no ideas: a line, Ask the agent, and a spread of the idea bank", async () => {
+    const bank = vi.fn(() => ({ entries: bankEntries }));
+    renderGtm(<IdeasView />, { ...lists, "GtmService.ListIdeas": { response: { ideas: [] } }, "GtmService.ListStrategyLibrary": bank }, { path: "/gtm/ideas" });
+    const first = await screen.findByTestId("gtm-ideas-first-run");
+    expect(first).toHaveTextContent("Your ideas will appear here. Start from the idea bank.");
+    expect(within(first).getByRole("button", { name: "Ask the agent for ideas" })).toBeInTheDocument();
+    expect(await within(first).findAllByTestId("gtm-idea-bank-card")).toHaveLength(BANK_STRIP_SIZE);
+    expect(bank).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, diverse: true, fitsMyBusiness: true, pageSize: BANK_STRIP_SIZE }));
+    expect(within(first).getByRole("link", { name: "Browse the whole idea bank" })).toHaveAttribute("href", "/gtm/strategy?view=library");
+    expect(screen.getByRole("heading", { name: "My ideas" })).toBeInTheDocument();
+  });
+
+  it("adds a bank entry to my ideas on a click, and opens it", async () => {
+    const createIdea = vi.fn(() => ({ idea: create(GtmIdeaSchema, { id: "idea-new", orgId: TEST_ORG, title: "Play 3", revision: 1 }) }));
+    const { router } = renderGtm(
+      <IdeasView />,
+      { ...lists, "GtmService.ListIdeas": { response: { ideas: [] } }, "GtmService.ListStrategyLibrary": { response: { entries: bankEntries } }, "GtmService.CreateIdea": createIdea },
+      { path: "/gtm/ideas" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add to my ideas: Play 3" }));
+    await waitFor(() => expect(createIdea).toHaveBeenCalled());
+    expect(createIdea).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: TEST_ORG, kind: GtmIdeaKind.GTM, title: "Play 3", bodyMd: "Why play 3 works.\nMore detail.", libraryKey: "play-3", suggestedWorkflowMd: "Run play 3 weekly." }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe("/gtm/ideas/idea-new"));
+  });
+
+  it("offers the idea bank beside the list once there are ideas", async () => {
+    renderGtm(
+      <IdeasView />,
+      { ...lists, "GtmService.ListIdeas": { response: { ideas: [proposed] } }, "GtmService.ListStrategyLibrary": { response: { entries: bankEntries } } },
+      { path: "/gtm/ideas" },
+    );
+    await screen.findByText("Explain flows in one post");
+    expect(screen.queryByTestId("gtm-ideas-first-run")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add from the idea bank" }));
+    expect(await screen.findAllByTestId("gtm-idea-bank-card")).toHaveLength(BANK_STRIP_SIZE);
+  });
+
+  it("where no chat can start, copies the prompt, and selects it when the clipboard refuses", async () => {
+    const { toast } = await import("@/lib/toast-manager");
+    const writeText = vi.fn((_text: string): Promise<void> => Promise.reject(new Error("denied")));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderGtm(
+      <AskAgentModeProvider mode="handoff">
+        <IdeasView />
+      </AskAgentModeProvider>,
+      { ...lists, "GtmService.ListIdeas": { response: { ideas: [] } }, "GtmService.ListStrategyLibrary": { response: { entries: [] } } },
+      { path: "/gtm/ideas" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the agent for ideas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(PROMPT_COPY_FAILED));
+    expect(writeText).toHaveBeenCalledWith(ASK_FOR_IDEAS_PROMPT);
+    expect(screen.getByLabelText("Prompt")).toHaveFocus();
+    expect(started.calls).toHaveLength(0);
+    writeText.mockImplementation(() => Promise.resolve());
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(PROMPT_COPIED));
   });
 });
 
@@ -220,9 +290,48 @@ describe("IdeaDetailView", () => {
     const card = await screen.findByTestId("gtm-idea-library");
     const link = await within(card).findByRole("link", { name: "Host a local meetup" });
     expect(link).toHaveAttribute("href", "/gtm/strategy?view=library&entry=sample-local-meetup");
-    expect(within(card).getByText("Where do your users gather?")).toBeInTheDocument();
-    expect(within(card).getByText("Two coworking spaces downtown.")).toBeInTheDocument();
+    expect(within(card).getByLabelText("Where do your users gather?")).toHaveValue("Two coworking spaces downtown.");
     expect(within(within(card).getByTestId("gtm-suggested-workflow")).getByRole("button", { name: "Create this workflow" })).toBeInTheDocument();
+  });
+
+  it("asks every tailor question the entry has, and saves a person's answers on the revision on screen", async () => {
+    const fromBank = create(GtmIdeaSchema, {
+      ...proposed,
+      libraryKey: "sample-local-meetup",
+      tailorAnswers: [create(GtmTailorAnswerSchema, { question: "Where do your users gather?", answer: "Two coworking spaces." })],
+    });
+    const entry = create(GtmStrategyLibraryEntrySchema, { key: "sample-local-meetup", name: "Host a local meetup", tailorQuestions: ["Where do your users gather?", "Who would speak?"] });
+    const update = vi.fn(() => ({ idea: fromBank }));
+    renderGtm(
+      <IdeaDetailView />,
+      { ...lists, "GtmService.GetIdea": { response: { idea: fromBank } }, "GtmService.GetStrategyLibraryEntry": { response: { entry } }, "GtmService.UpdateIdea": update },
+      at,
+    );
+    const tailor = await screen.findByTestId("gtm-idea-tailor");
+    const speak = await within(tailor).findByLabelText("Who would speak?");
+    expect(speak).toHaveValue("");
+    const save = within(tailor).getByRole("button", { name: "Save answers" });
+    expect(save).toBeDisabled();
+    fireEvent.change(speak, { target: { value: "  Our founder.  " } });
+    fireEvent.click(save);
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: TEST_ORG,
+        id: "idea-1",
+        expectedRevision: 2,
+        tailorAnswers: expect.objectContaining({
+          answers: [
+            expect.objectContaining({ question: "Where do your users gather?", answer: "Two coworking spaces." }),
+            expect.objectContaining({ question: "Who would speak?", answer: "Our founder." }),
+          ],
+        }),
+      }),
+    );
+  });
+
+  it("orders tailor questions as the entry asks them, then answered ones it no longer asks", () => {
+    expect(tailorQuestionsOf(["a", "b"], [{ question: "c" }, { question: "a" }])).toEqual(["a", "b", "c"]);
   });
 
   it("shows the raw key when the library no longer has the entry", async () => {

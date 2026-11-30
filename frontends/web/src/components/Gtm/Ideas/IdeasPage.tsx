@@ -1,18 +1,24 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * GTM › Ideas: what to build, say or launch next, proposed by agents (a chat)
- * or by people. A tab per status (`?status=`), a row per idea with its
+ * GTM › My ideas: what to build, say or launch next, proposed by agents (a
+ * chat) or by people. A tab per status (`?status=`), a row per idea with its
  * source, status and why; a row opens the idea's page with its draft.
+ *
+ * An org with no ideas yet starts from the idea bank: a spread of entries
+ * that fit the business, each with "Add to my ideas" (a person's click, never
+ * automatic), a link to the whole bank, and "Ask the agent for ideas". Once
+ * there are ideas, "Add from the idea bank" opens the same spread.
  */
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 import EmptyState from "@/components/forge-ui/empty_state";
+import Modal from "@/components/forge-ui/modal";
 import PageHeader from "@/components/forge-ui/page_header";
 import Tabs from "@/components/forge-ui/tabs";
 import { GtmIdeaStatus, type GtmIdea } from "@/gen/reliant/v1/gtm_pb";
@@ -22,6 +28,7 @@ import { gtmIdeaPath } from "@/lib/paths";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { formatDay, IDEA_KIND, IDEA_STATUS, IdeaStatusBadge, SourceTag, tsMs } from "../shared/ui";
 import { AskForIdeasDialog } from "./AskForIdeas";
+import { IdeaBankStrip } from "./IdeaBankStrip";
 import { splitIdeaBody } from "./ideaBody";
 
 const TAB_STATUS = {
@@ -61,10 +68,13 @@ export function IdeasView() {
   const search = useSearch({ strict: false }) as Record<string, unknown>;
   const tab = statusTabOf(search.status);
   const [asking, setAsking] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
   const setTab = (next: StatusTab) =>
     void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, status: next === "all" ? undefined : next }) } as never);
 
   const ideas = useMemo(() => ideasQ.data?.ideas ?? [], [ideasQ.data]);
+  // No ideas at all (not just none in this tab): start from the idea bank.
+  const firstRun = ideasQ.isSuccess && ideas.length === 0;
   const campaigns = campaignsQ.data?.campaigns ?? [];
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: ideas.length };
@@ -111,39 +121,72 @@ export function IdeasView() {
       {/* The action wraps under the title on a phone: PageHeader keeps actions
           beside it and squeezes the meta line to a column. */}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <PageHeader title="Ideas" meta={<span>What to build, say or launch next. Agents propose; a person accepts or rejects.</span>} className="" />
-        <Button variant="primary" size="sm" leftIcon={<Sparkles />} onClick={() => setAsking(true)} aria-haspopup="dialog">
-          Ask the agent for ideas
-        </Button>
+        <PageHeader title="My ideas" meta={<span>What to build, say or launch next. Agents propose; a person accepts or rejects.</span>} className="" />
+        {!firstRun && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" leftIcon={<BookOpen />} onClick={() => setBankOpen(true)} aria-haspopup="dialog">
+              Add from the idea bank
+            </Button>
+            <Button variant="primary" size="sm" leftIcon={<Sparkles />} onClick={() => setAsking(true)} aria-haspopup="dialog">
+              Ask the agent for ideas
+            </Button>
+          </div>
+        )}
       </div>
-      <Tabs
-        tabs={STATUS_TABS.map((id) => ({ id, label: id === "all" ? "All" : IDEA_STATUS[TAB_STATUS[id]]!.label, badge: counts[id] ?? 0 }))}
-        activeTab={tab}
-        onChange={(id) => setTab(statusTabOf(id))}
-        ariaLabel="Idea status"
-      />
-      {ideasQ.isError ? (
-        <EmptyState title="Couldn't load ideas" description="Something went wrong reading this org's ideas." actionLabel="Try again" onAction={() => void ideasQ.refetch()} />
+      {firstRun ? (
+        <section className="space-y-5 rounded-lg border border-border bg-surface-muted p-4 sm:p-5" data-testid="gtm-ideas-first-run">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-base font-medium text-ink">Your ideas will appear here. Start from the idea bank.</p>
+            <Button variant="primary" size="sm" leftIcon={<Sparkles />} onClick={() => setAsking(true)} aria-haspopup="dialog">
+              Ask the agent for ideas
+            </Button>
+          </div>
+          <IdeaBankStrip />
+        </section>
       ) : (
-        <DataTable
-          columns={columns}
-          data={rows}
-          loading={ideasQ.isPending}
-          getRowKey={(row) => row.id}
-          getRowHref={(row) => gtmIdeaPath(row.id)}
-          getRowLabel={(row) => row.title}
-          layout="fixed"
-          stacked
-          ariaLabel="Ideas"
-          emptyMessage={tab === "all" ? "No ideas yet. Ask the agent for some, or add your own in a chat." : "No ideas with this status."}
-        />
+        renderList()
       )}
-      {ideasQ.data?.nextPageToken ? (
-        <p className="text-xs text-ink-muted" data-testid="gtm-ideas-truncated">
-          Showing the first {IDEAS_PAGE} ideas.
-        </p>
-      ) : null}
       <AskForIdeasDialog open={asking} onClose={() => setAsking(false)} />
+      {bankOpen && (
+        <Modal open onClose={() => setBankOpen(false)} size="xl" sheetOnMobile title="Add from the idea bank" description="Generic plays that fit your business. Add one to tailor it.">
+          <IdeaBankStrip />
+        </Modal>
+      )}
     </>
   );
+
+  /** The tabs and the list: called, not mounted as a component, so they keep their DOM between renders. */
+  function renderList() {
+    return (
+      <>
+        <Tabs
+          tabs={STATUS_TABS.map((id) => ({ id, label: id === "all" ? "All" : IDEA_STATUS[TAB_STATUS[id]]!.label, badge: counts[id] ?? 0 }))}
+          activeTab={tab}
+          onChange={(id) => setTab(statusTabOf(id))}
+          ariaLabel="Idea status"
+        />
+        {ideasQ.isError ? (
+          <EmptyState title="Couldn't load ideas" description="Something went wrong reading this org's ideas." actionLabel="Try again" onAction={() => void ideasQ.refetch()} />
+        ) : (
+          <DataTable
+            columns={columns}
+            data={rows}
+            loading={ideasQ.isPending}
+            getRowKey={(row) => row.id}
+            getRowHref={(row) => gtmIdeaPath(row.id)}
+            getRowLabel={(row) => row.title}
+            layout="fixed"
+            stacked
+            ariaLabel="Ideas"
+            emptyMessage={tab === "all" ? "No ideas yet. Ask the agent for some, or add your own in a chat." : "No ideas with this status."}
+          />
+        )}
+        {ideasQ.data?.nextPageToken ? (
+          <p className="text-xs text-ink-muted" data-testid="gtm-ideas-truncated">
+            Showing the first {IDEAS_PAGE} ideas.
+          </p>
+        ) : null}
+      </>
+    );
+  }
 }

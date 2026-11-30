@@ -9,6 +9,7 @@
  * (shared/writes.ts).
  */
 
+import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { useParams } from "@tanstack/react-router";
 import { Check, CheckCheck, Pencil, X } from "lucide-react";
@@ -23,7 +24,7 @@ import Mono from "@/components/forge-ui/mono";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Textarea from "@/components/forge-ui/textarea";
-import { GtmIdeaStatus, type GtmIdea, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { GtmIdeaStatus, GtmTailorAnswerListSchema, type GtmIdea, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
 import { useGetIdea, useGetStrategyLibraryEntry, useListCampaigns, useListItems, useSetIdeaStatus, useUpdateIdea } from "@/hooks/gtm-service-hooks_gen";
 import { chatPath, gtmLibraryPath, gtmPath } from "@/lib/paths";
 
@@ -70,7 +71,7 @@ export function IdeaDetailView() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "Ideas", href: gtmPath("ideas") }, { label: idea.title }]}
+        breadcrumbs={[{ label: "My ideas", href: gtmPath("ideas") }, { label: idea.title }]}
         title={idea.title}
         titleAccessory={<IdeaStatusBadge status={idea.status} />}
         meta={
@@ -99,7 +100,7 @@ export function IdeaDetailView() {
             </CardBody>
           </Card>
           <DraftCard key={`${idea.id}@${idea.revision}`} idea={idea} />
-          <LibraryCard idea={idea} />
+          <LibraryCard key={`${idea.id}@${idea.revision}`} idea={idea} />
         </div>
         <div className="space-y-6">
           <Card>
@@ -179,14 +180,35 @@ function MadeItem({ item, onOpen }: { item: GtmItem; onOpen: () => void }) {
 /**
  * Where the idea came from in the strategy library and how it was tailored:
  * the cited entry (linked into the library; the raw key when the bank no
- * longer has it), the agent's answers to that entry's tailor questions, and
- * the suggested workflow with Create this workflow.
+ * longer has it), the answers to that entry's tailor questions, and the
+ * suggested workflow with Create this workflow.
+ *
+ * Every question the entry asks is shown, answered or not, each with an
+ * answer box a person can fill in; Save answers writes the whole list back
+ * (UpdateIdea tailor_answers, on the revision on screen). Answers to
+ * questions the entry no longer asks are kept. Keyed on the idea's revision
+ * by its caller, so a conflict starts the boxes again from the current one.
  */
 function LibraryCard({ idea }: { idea: GtmIdea }) {
   const orgId = useGtmOrgId();
   const entryQ = useGetStrategyLibraryEntry({ orgId, key: idea.libraryKey }, { enabled: !!orgId && idea.libraryKey !== "", retry: false });
-  if (!idea.libraryKey && idea.tailorAnswers.length === 0 && !idea.suggestedWorkflowMd.trim()) return null;
   const entry = entryQ.data?.entry;
+  // The entry's questions first, in its order, then any other answered ones.
+  const questions = tailorQuestionsOf(entry?.tailorQuestions ?? [], idea.tailorAnswers);
+  const saved = (q: string) => idea.tailorAnswers.find((a) => a.question === q)?.answer ?? "";
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const answerOf = (q: string) => answers[q] ?? saved(q);
+  const dirty = questions.some((q) => answerOf(q) !== saved(q));
+  const onError = useGtmWriteError();
+  const update = useUpdateIdea({ onError });
+  if (!idea.libraryKey && idea.tailorAnswers.length === 0 && !idea.suggestedWorkflowMd.trim()) return null;
+  const save = () =>
+    update.mutate({
+      orgId,
+      id: idea.id,
+      expectedRevision: idea.revision,
+      tailorAnswers: create(GtmTailorAnswerListSchema, { answers: questions.map((question) => ({ question, answer: answerOf(question).trim() })) }),
+    });
   return (
     <Card>
       <CardHeader title="From the library" />
@@ -209,17 +231,29 @@ function LibraryCard({ idea }: { idea: GtmIdea }) {
               )}
             </p>
           )}
-          {idea.tailorAnswers.length > 0 && (
-            <section aria-label="Tailored to this business" className="space-y-2">
+          {questions.length > 0 && (
+            <section aria-label="Tailored to this business" className="space-y-3" data-testid="gtm-idea-tailor">
               <h3 className="font-medium text-ink">Tailored to this business</h3>
-              <dl className="space-y-3">
-                {idea.tailorAnswers.map((a, i) => (
-                  <div key={`${a.question}-${i}`}>
-                    <dt className="text-ink-muted">{a.question}</dt>
-                    <dd className="mt-0.5 whitespace-pre-wrap text-ink">{a.answer || "Not answered."}</dd>
-                  </div>
-                ))}
-              </dl>
+              {questions.map((q, i) => (
+                <div key={q} className="space-y-1">
+                  <label htmlFor={`gtm-tailor-${i}`} className="block text-ink-muted">
+                    {q}
+                  </label>
+                  <Textarea
+                    id={`gtm-tailor-${i}`}
+                    value={answerOf(q)}
+                    onChange={(e) => setAnswers((cur) => ({ ...cur, [q]: e.target.value }))}
+                    rows={2}
+                    resize="vertical"
+                    placeholder="Not answered yet."
+                  />
+                </div>
+              ))}
+              <div className="flex justify-end">
+                <Button variant="primary" size="sm" onClick={save} loading={update.isPending} disabled={!dirty}>
+                  Save answers
+                </Button>
+              </div>
             </section>
           )}
           <SuggestedWorkflow text={idea.suggestedWorkflowMd} />
@@ -227,6 +261,13 @@ function LibraryCard({ idea }: { idea: GtmIdea }) {
       </CardBody>
     </Card>
   );
+}
+
+/** The questions to show: the entry's, in its order, then any answered question it no longer asks. */
+export function tailorQuestionsOf(entryQuestions: readonly string[], answers: readonly { question: string }[]): string[] {
+  const out = [...entryQuestions];
+  for (const a of answers) if (!out.includes(a.question)) out.push(a.question);
+  return out;
 }
 
 /** Accept or reject: a person's call (SetIdeaStatus), so it is here and never in an agent's tools. */

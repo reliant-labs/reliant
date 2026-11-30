@@ -235,7 +235,7 @@ export function LibraryView({
           <span>
             Your business type and models are not set, so every entry counts as a fit.{" "}
             <Link href={gtmPath("positioning")} className="font-medium text-ink underline underline-offset-2">
-              Set them on Positioning
+              Set your business type in Positioning to see what fits
             </Link>
             .
           </span>

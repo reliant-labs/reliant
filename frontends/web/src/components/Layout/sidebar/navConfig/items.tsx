@@ -71,7 +71,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
 
@@ -544,9 +544,14 @@ function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
   return { kind: "row", id: `gtm-${page}`, label, flatIcon: icon(Icon), href: () => gtmPath(page), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath(page)) };
 }
 
+/** The idea bank is Strategy's library view (`/gtm/strategy?view=library`); it gets its own row so first-run users find it. */
+const inIdeaBank = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && ctx.search.view === "library";
+
+const gtmIdeaBank: NavRow = { kind: "row", id: "gtm-idea-bank", label: "Idea bank", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inIdeaBank };
+
 /**
- * GTM › — a drill-in like Agents: Strategy, Ideas, Campaigns, Calendar,
- * Channels, Positioning & facts. Org-gated: shown only when the server says the org may see it
+ * GTM › — a drill-in like Agents: Strategy, My ideas, Idea bank, Campaigns,
+ * Calendar, Channels, Positioning & facts. Org-gated: shown only when the server says the org may see it
  * (`ctx.features.gtm`, components/Gtm/shared/access.ts); hidden while that
  * answer is missing.
  */
@@ -559,8 +564,10 @@ export const gtmArea: NavArea = {
   href: () => gtmPath("ideas"),
   available: (ctx) => ctx.features?.gtm === true,
   children: [
-    gtmRow("strategy", "Strategy", Compass),
-    gtmRow("ideas", "Ideas", Lightbulb),
+    // Strategy stays dark on the idea bank: that row is lit instead.
+    { ...gtmRow("strategy", "Strategy", Compass), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inIdeaBank(ctx) },
+    gtmRow("ideas", "My ideas", Lightbulb),
+    gtmIdeaBank,
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("channels", "Channels", Radio),

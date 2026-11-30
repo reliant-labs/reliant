@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 
-import { gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
+import { gtmLibraryPath, gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
 
 import { getVisibleSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME } from "../../../Settings/SettingsNavigation";
 
@@ -434,13 +434,29 @@ describe("GTM ›, gated per org", () => {
     expect(topIds(ctxAt(inboxPath(), { features: { gtm: false } }))).not.toContain("gtm");
   });
 
-  it("sits right after Agents when shown, and drills into its six pages", () => {
+  it("sits right after Agents when shown, and drills into its pages and the idea bank", () => {
     const ctx = ctxAt(inboxPath(), on);
     const ids = topIds(ctx);
     expect(ids.indexOf("gtm")).toBe(ids.indexOf("agents") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-idea-bank", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
     expect(hrefOf(gtm, ctx)).toBe(gtmPath("ideas"));
+    const kids = childrenOf(gtm, ctx);
+    const labelOf = (id: string) => {
+      const row = kids.find((item) => item.id === id);
+      return row?.kind === "row" && row.label;
+    };
+    expect(labelOf("gtm-ideas")).toBe("My ideas");
+    expect(labelOf("gtm-idea-bank")).toBe("Idea bank");
+    const bank = kids.find((item) => item.id === "gtm-idea-bank")!;
+    expect(hrefOf(bank, ctx)).toBe(gtmLibraryPath());
+  });
+
+  it("lights the idea bank, not Strategy, on the library view", () => {
+    const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
+    const lit = (href: string) => childrenOf(gtm, ctxAt(href, on)).filter((item) => isCurrent(item, ctxAt(href, on))).map((item) => item.id);
+    expect(lit(gtmLibraryPath())).toEqual(["gtm-idea-bank"]);
+    expect(lit(gtmPath("strategy"))).toEqual(["gtm-strategy"]);
   });
 
   it("is the area on its pages", () => {

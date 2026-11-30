@@ -10,11 +10,12 @@
  * reject.
  *
  * Where no chat can start (AskAgentModeProvider mode="handoff": the forge
- * shell, a demo), the dialog offers the prompt to copy instead.
+ * shell, a demo), the dialog offers the prompt to copy instead; when the
+ * clipboard refuses, the prompt is selected in its box for a manual copy.
  */
 
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Modal from "@/components/forge-ui/modal";
@@ -27,12 +28,12 @@ import { mostRecentProject, useProjectStore } from "@/store/projectStore";
 import { useAskAgentMode } from "../../Forge/Observability/AskReliant/askAgentMode";
 import { startAskReliantChat } from "../../Forge/Observability/AskReliant/startAskReliantChat";
 
-/** The prompt the chat starts with: the GTM tools' names (plan B.4), and that ideas stay Proposed. */
-export const ASK_FOR_IDEAS_PROMPT = [
-  "Propose three GTM ideas for the next two weeks.",
-  "Read our positioning and the verified facts first (get_gtm_positioning), and the open campaigns (list_gtm_campaigns).",
-  "Use product analytics for evidence (read_product_analytics). Save each idea with save_gtm_idea; leave them Proposed.",
-].join(" ");
+/** The prompt the chat starts with: ideas from the idea bank, spread across categories, each citing its entry. */
+export const ASK_FOR_IDEAS_PROMPT =
+  "Using the GTM idea bank, propose 5 go-to-market ideas for our business. Use list_gtm_strategy_library with diverse=true, cover at least 4 categories including in-person/community and founder-led outreach, cite each idea's library_key and answer its tailor questions, and save them with save_gtm_idea.";
+
+export const PROMPT_COPIED = "Prompt copied, paste it into the new chat";
+export const PROMPT_COPY_FAILED = "Couldn't copy the prompt. It is selected below: copy it, then paste it into the new chat.";
 
 /** A workspace name (and branch) of its own for each ask. */
 function workspaceName(): string {
@@ -42,6 +43,7 @@ function workspaceName(): string {
 export function AskForIdeasDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [prompt, setPrompt] = useState(ASK_FOR_IDEAS_PROMPT);
   const [starting, setStarting] = useState(false);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const router = useRouter({ warn: false });
   const { mode } = useAskAgentMode();
   const handoff = mode === "handoff";
@@ -70,8 +72,15 @@ export function AskForIdeasDialog({ open, onClose }: { open: boolean; onClose: (
   }
 
   async function copy() {
-    await navigator.clipboard.writeText(prompt);
-    toast.success("Prompt copied");
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast.success(PROMPT_COPIED);
+    } catch {
+      // Leave it to a person: the prompt, selected, ready to copy by hand.
+      promptRef.current?.focus();
+      promptRef.current?.select();
+      toast.warning(PROMPT_COPY_FAILED);
+    }
   }
 
   return (
@@ -106,7 +115,7 @@ export function AskForIdeasDialog({ open, onClose }: { open: boolean; onClose: (
       <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor="gtm-ask-prompt">
         Prompt
       </label>
-      <Textarea id="gtm-ask-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={6} resize="vertical" />
+      <Textarea ref={promptRef} id="gtm-ask-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={6} resize="vertical" />
     </Modal>
   );
 }

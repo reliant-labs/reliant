@@ -268,7 +268,7 @@ describe("the library", () => {
       at("?view=library"),
     );
     const hint = await screen.findByTestId("gtm-library-profile-hint");
-    expect(within(hint).getByRole("link", { name: "Set them on Positioning" })).toHaveAttribute("href", "/gtm/positioning");
+    expect(within(hint).getByRole("link", { name: "Set your business type in Positioning to see what fits" })).toHaveAttribute("href", "/gtm/positioning");
     cleanup();
     renderGtm(<StrategyView />, reads, at("?view=library"));
     await screen.findByRole("heading", { name: "Ship something daily" });
