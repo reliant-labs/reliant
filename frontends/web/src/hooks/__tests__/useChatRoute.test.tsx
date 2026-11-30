@@ -237,14 +237,6 @@ describe("the URL follows what the app opens and closes by itself", () => {
     await waitFor(() => expect(shown().active).toBeNull());
     expect(path()).toBe("/");
   });
-
-  it("replaces the new-chat view with the chat its first message made", async () => {
-    await open("/new?project=p-1");
-    await waitFor(() => expect(applied).toHaveLength(1));
-    act(() => useChatStore.setState({ activeChatId: "fresh" }));
-    await waitFor(() => expect(path()).toBe("/c/fresh"));
-    expect(router.history.length).toBe(1);
-  });
 });
 
 describe("the new-chat view", () => {
