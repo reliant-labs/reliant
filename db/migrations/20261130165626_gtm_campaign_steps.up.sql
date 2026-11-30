@@ -1,4 +1,4 @@
--- forge:backward-compatible — two new tables, and a NOT NULL column on gtm_campaigns whose constant default ('') is a catalog-only change; the previous release never names any of them, its inserts get the default, and its reads select named columns.
+-- forge:backward-compatible — two new tables, and on gtm_campaigns three NOT NULL columns whose constant default ('') is a catalog-only change plus one nullable column; the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
 
 -- Migration: gtm_campaign_steps
 -- Created: 2026-11-30T16:56:26Z
@@ -17,10 +17,11 @@
 --                           TODO, DOING, DONE or SKIPPED. Progress counters
 --                           ("3/12 sent") are derived from the campaign's
 --                           items when read, never stored.
---   gtm_campaigns.direction_md
+--   gtm_campaigns.direction_md (+ direction_updated_by, _by_kind, _at)
 --                           what the campaign's agents are told to do now:
 --                           read by every linked workflow, so editing it
---                           changes the next run with no workflow edit.
+--                           changes the next run with no workflow edit; who
+--                           last changed it, and when.
 --
 -- Conventions as 20261129081827_create_gtm: org_id on every row with no
 -- foreign key (orgs live in control-plane); a link is a composite foreign key
@@ -30,24 +31,39 @@
 -- $expected sets revision + 1).
 --
 -- The tables are new and empty, so their indexes and constraints are built
--- here, in the transaction that creates them. The gtm_campaigns column has a
--- constant default and no CHECK (its length bound is the service's), so the
+-- here, in the transaction that creates them. The gtm_campaigns columns have
+-- constant defaults (or none) and no CHECK (their bounds are the service's), so the
 -- ACCESS EXCLUSIVE lock covers the catalog update only; lock_timeout bounds
 -- the wait behind a long transaction, and the next deploy retries.
 --
 -- Post-deploy verification (prod): the tables exist and are empty, and the
--- column is there:
+-- columns are there:
 --   reliant forge db query prod --database reliant --confirm-env prod \
 --     --reason "verify gtm campaign steps" \
 --     "SELECT (SELECT count(*) FROM gtm_campaign_templates), (SELECT count(*) FROM gtm_campaign_steps), (SELECT count(*) FROM gtm_campaigns WHERE direction_md <> '')"
 --
 -- Rollback: none needed. The previous release never names these tables or
--- the column; they stay in place, unread.
+-- the columns; they stay in place, unread.
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE gtm_campaigns ADD COLUMN direction_md TEXT NOT NULL DEFAULT '';
+-- direction_updated_* say who last changed direction_md and when: the
+-- direction steers every linked workflow's next run, so a change to it is
+-- attributable. An agent may change it only while the campaign is DRAFT
+-- (the service's rule); kind is a GtmActorKind value name, '' until the
+-- first change.
+ALTER TABLE gtm_campaigns
+    ADD COLUMN direction_md TEXT NOT NULL DEFAULT '',
+    ADD COLUMN direction_updated_by TEXT NOT NULL DEFAULT '',
+    ADD COLUMN direction_updated_by_kind TEXT NOT NULL DEFAULT '',
+    ADD COLUMN direction_updated_at TIMESTAMPTZ;
 COMMENT ON COLUMN gtm_campaigns.direction_md IS
     'The agent direction (markdown) every workflow linked to the campaign reads before it acts; empty for none.';
+COMMENT ON COLUMN gtm_campaigns.direction_updated_by IS
+    'The user who last changed direction_md (for an agent, the user it acted for); empty until it changes.';
+COMMENT ON COLUMN gtm_campaigns.direction_updated_by_kind IS
+    'GTM_ACTOR_KIND_PERSON or GTM_ACTOR_KIND_AGENT: who last changed direction_md; empty until it changes.';
+COMMENT ON COLUMN gtm_campaigns.direction_updated_at IS
+    'When direction_md last changed; NULL until it does.';
 
 -- A campaign template: the steps a campaign made from it starts with, and
 -- the formats it plans by default. steps is a JSON array of

@@ -362,8 +362,10 @@ type GtmServiceClient interface {
 	// derived progress counter.
 	ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error)
 	// UpdateCampaignStep edits a step. Unset fields are left alone. An agent
-	// only moves a step to DOING or DONE, with a note; its title, description,
-	// kind, and a TODO or SKIPPED status are a person's (PermissionDenied).
+	// only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
+	// DOING -> DONE) and sets its note. A step's title, description and kind,
+	// a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
+	// (reopening it, or its note) are a person's (PermissionDenied).
 	UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error)
 	// ReorderCampaignSteps puts a campaign's steps in a new order: every step,
 	// each once, at the revision read. A person's act: an agent is
@@ -1153,8 +1155,10 @@ type GtmServiceHandler interface {
 	// derived progress counter.
 	ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error)
 	// UpdateCampaignStep edits a step. Unset fields are left alone. An agent
-	// only moves a step to DOING or DONE, with a note; its title, description,
-	// kind, and a TODO or SKIPPED status are a person's (PermissionDenied).
+	// only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
+	// DOING -> DONE) and sets its note. A step's title, description and kind,
+	// a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
+	// (reopening it, or its note) are a person's (PermissionDenied).
 	UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error)
 	// ReorderCampaignSteps puts a campaign's steps in a new order: every step,
 	// each once, at the revision read. A person's act: an agent is

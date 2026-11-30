@@ -328,6 +328,10 @@ func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 		PlannedChannelIds: c.PlannedChannelIDs,
 		PlannedFormats:    formatsOut(c.PlannedFormats),
 		DirectionMd:       c.DirectionMD,
+
+		DirectionUpdatedBy:     c.DirectionUpdatedBy,
+		DirectionUpdatedByKind: enumOut[pb.GtmActorKind](c.DirectionUpdatedByKind, pb.GtmActorKind_value),
+		DirectionUpdatedAt:     optTimeOut(c.DirectionUpdatedAt),
 	}
 }
 

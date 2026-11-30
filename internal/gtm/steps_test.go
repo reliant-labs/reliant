@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -232,6 +233,18 @@ func TestCampaignSteps(t *testing.T) {
 			require.ErrorAs(t, err, &po, name)
 		}
 
+		// A DONE step is a person's: an agent neither reopens it nor
+		// touches its note, even moving it to DONE again.
+		for name, in := range map[string]UpdateCampaignStepInput{
+			"reopen DONE to DOING":   {Status: ptr(StepDoing)},
+			"note on a DONE step":    {Note: ptr("actually 39")},
+			"DONE again with a note": {Status: ptr(StepDone), Note: ptr("x")},
+		} {
+			in.ID, in.ExpectedRevision = s.ID, done.Revision
+			_, err := f.svc.UpdateCampaignStep(ctx(), agent, in)
+			require.ErrorAs(t, err, &po, name)
+		}
+
 		reopened, err := f.svc.UpdateCampaignStep(ctx(), person, UpdateCampaignStepInput{
 			ID: s.ID, ExpectedRevision: done.Revision, Status: ptr(StepTodo), Title: ptr("Find 40 companies"),
 		})
@@ -240,6 +253,30 @@ func TestCampaignSteps(t *testing.T) {
 		assert.Empty(t, reopened.DoneBy)
 		assert.Nil(t, reopened.DoneAt)
 		assert.Equal(t, person.UserID, reopened.UpdatedBy)
+
+		// A SKIPPED step is a person's too: an agent cannot un-skip it,
+		// finish it or note it.
+		skip := steps[2]
+		skipped, err := f.svc.UpdateCampaignStep(ctx(), person, UpdateCampaignStepInput{ID: skip.ID, ExpectedRevision: skip.Revision, Status: ptr(StepSkipped)})
+		require.NoError(t, err)
+		for name, in := range map[string]UpdateCampaignStepInput{
+			"un-skip to DOING":       {Status: ptr(StepDoing)},
+			"un-skip to DONE":        {Status: ptr(StepDone)},
+			"note on a SKIPPED step": {Note: ptr("x")},
+		} {
+			in.ID, in.ExpectedRevision = skip.ID, skipped.Revision
+			_, err := f.svc.UpdateCampaignStep(ctx(), agent, in)
+			require.ErrorAs(t, err, &po, name)
+		}
+
+		// TODO -> DONE directly, and a note on a TODO step, are the agent's.
+		todo := steps[3]
+		noted, err := f.svc.UpdateCampaignStep(ctx(), agent, UpdateCampaignStepInput{ID: todo.ID, ExpectedRevision: todo.Revision, Note: ptr("starting soon")})
+		require.NoError(t, err)
+		assert.Equal(t, StepTodo, noted.Status)
+		finished, err := f.svc.UpdateCampaignStep(ctx(), agent, UpdateCampaignStepInput{ID: todo.ID, ExpectedRevision: noted.Revision, Status: ptr(StepDone)})
+		require.NoError(t, err)
+		assert.Equal(t, StepDone, finished.Status)
 	})
 
 	t.Run("a stale revision is a RevisionConflictError", func(t *testing.T) {
@@ -339,5 +376,79 @@ func TestCampaignSteps(t *testing.T) {
 		}
 		_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: u.Revision, DirectionMD: ptr(string(long))})
 		require.ErrorIs(t, err, ErrInvalidArgument)
+	})
+}
+
+// An agent sets or replaces a campaign's direction only while it is DRAFT;
+// a person always may; every change records who and when.
+func TestCampaignDirection(t *testing.T) {
+	var po *PersonOnlyError
+
+	t.Run("an agent on a DRAFT campaign: allowed, and stamped", func(t *testing.T) {
+		f := newFixture(t)
+		c, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), DirectionMD: "ML teams first."})
+		require.NoError(t, err)
+		assert.Equal(t, agent.UserID, c.DirectionUpdatedBy)
+		assert.Equal(t, ActorKindNameAgent, c.DirectionUpdatedByKind)
+		require.NotNil(t, c.DirectionUpdatedAt)
+		assert.Equal(t, t0, *c.DirectionUpdatedAt)
+
+		f.advance(time.Hour)
+		u, err := f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, DirectionMD: ptr("Fintech first.")})
+		require.NoError(t, err)
+		assert.Equal(t, "Fintech first.", u.DirectionMD)
+		assert.Equal(t, t0.Add(time.Hour), *u.DirectionUpdatedAt)
+
+		f.advance(time.Hour)
+		same, err := f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: u.Revision, DirectionMD: ptr("Fintech first."), Goal: ptr("g")})
+		require.NoError(t, err)
+		assert.Equal(t, t0.Add(time.Hour), *same.DirectionUpdatedAt, "an unchanged direction is not re-stamped")
+	})
+
+	t.Run("a campaign created without a direction has no stamp", func(t *testing.T) {
+		f := newFixture(t)
+		c, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person)})
+		require.NoError(t, err)
+		assert.Empty(t, c.DirectionUpdatedBy)
+		assert.Empty(t, c.DirectionUpdatedByKind)
+		assert.Nil(t, c.DirectionUpdatedAt)
+	})
+
+	t.Run("an agent on an ACTIVE campaign: refused, nothing written; a person: allowed", func(t *testing.T) {
+		f := newFixture(t)
+		c, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: CampaignActive, DirectionMD: "v1"})
+		require.NoError(t, err)
+		assert.Equal(t, ActorKindNamePerson, c.DirectionUpdatedByKind)
+
+		_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, DirectionMD: ptr("v2")})
+		require.ErrorAs(t, err, &po)
+		assert.Contains(t, po.Error(), "propose the new direction in the chat")
+		_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, DirectionMD: ptr("")})
+		require.ErrorAs(t, err, &po, "clearing it is a change too")
+		got, err := f.svc.GetCampaign(ctx(), person, GetCampaignInput{ID: c.ID})
+		require.NoError(t, err)
+		assert.Equal(t, "v1", got.Campaign.DirectionMD)
+		assert.Equal(t, c.Revision, got.Campaign.Revision, "nothing was written")
+
+		ok, err := f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, Goal: ptr("still the agent's")})
+		require.NoError(t, err, "an agent's other edits of a live campaign are unchanged")
+
+		f.advance(time.Minute)
+		p, err := f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: ok.Revision, DirectionMD: ptr("v2")})
+		require.NoError(t, err)
+		assert.Equal(t, "v2", p.DirectionMD)
+		assert.Equal(t, person.UserID, p.DirectionUpdatedBy)
+		assert.Equal(t, ActorKindNamePerson, p.DirectionUpdatedByKind)
+		assert.Equal(t, t0.Add(time.Minute), *p.DirectionUpdatedAt)
+	})
+
+	t.Run("an agent may not create a live campaign with a direction, or leave DRAFT while setting one", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: CampaignActive, DirectionMD: "d"})
+		require.ErrorAs(t, err, &po)
+		c, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person)})
+		require.NoError(t, err)
+		_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, DirectionMD: ptr("d"), Status: ptr(CampaignActive)})
+		require.ErrorAs(t, err, &po)
 	})
 }

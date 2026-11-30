@@ -22315,7 +22315,7 @@
               "name": "template_key",
               "kind": "string",
               "validate": {
-                "required": true
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
               }
             }
           ],
@@ -22505,7 +22505,10 @@
             },
             {
               "name": "template_key",
-              "kind": "string"
+              "kind": "string",
+              "validate": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              }
             },
             {
               "name": "direction_md",
@@ -23159,6 +23162,20 @@
             {
               "name": "direction_md",
               "kind": "string"
+            },
+            {
+              "name": "direction_updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "direction_updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "direction_updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmCampaignStep": [
@@ -25392,6 +25409,11 @@
           "reliant.v1.UseLibraryStrategyResponse": "reliant/v1/gtm.proto"
         },
         "Enums": {
+          "reliant.v1.GtmActorKind": [
+            "GTM_ACTOR_KIND_UNSPECIFIED",
+            "GTM_ACTOR_KIND_PERSON",
+            "GTM_ACTOR_KIND_AGENT"
+          ],
           "reliant.v1.GtmAssetSource": [
             "GTM_ASSET_SOURCE_UNSPECIFIED",
             "GTM_ASSET_SOURCE_CHAT",
@@ -25575,6 +25597,11 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.GtmActorKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmAssetSource": [
             0,
             1,
@@ -25758,6 +25785,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.GtmActorKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmActorKind"
+          },
           "reliant.v1.GtmAssetSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmAssetSource"

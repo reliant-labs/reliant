@@ -177,6 +177,11 @@ type Campaign struct {
 	UpdatedAt         time.Time
 	// DirectionMD is the agent direction every linked workflow reads.
 	DirectionMD string
+	// DirectionUpdatedBy, DirectionUpdatedByKind and DirectionUpdatedAt
+	// say who last changed DirectionMD, and when; zero until it changes.
+	DirectionUpdatedBy     string
+	DirectionUpdatedByKind ActorKindName
+	DirectionUpdatedAt     *time.Time
 }
 
 // CampaignDetail is a campaign with the ideas and items linked to it, each

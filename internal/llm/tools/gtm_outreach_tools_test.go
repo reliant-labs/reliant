@@ -143,3 +143,31 @@ func TestGTMOutreachTools_UpdateStepRealService(t *testing.T) {
 	require.True(t, other.IsError)
 	assert.Equal(t, missing.Content, other.Content, "the gate's refusal reads as a missing row")
 }
+
+// save_gtm_campaign's direction_md on a live campaign is a person's: the
+// service refuses it and the agent is told to propose it in the chat.
+func TestGTMTools_SaveCampaignDirectionOnLiveCampaign(t *testing.T) {
+	row := &store.GtmCampaign{ID: "camp-1", OrgID: gtmTestOrg, Name: "Launch", Status: string(gtm.CampaignActive), StrategyID: "strat-1", Revision: 2}
+	st := &gtm.MockStore{
+		InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		GetCampaignFunc: func(_ context.Context, org, id string) (*store.GtmCampaign, error) {
+			if org != row.OrgID || id != row.ID {
+				return nil, gtm.ErrNotFound
+			}
+			c := *row
+			return &c, nil
+		},
+	}
+	svc := gtm.New(gtm.Deps{
+		Store: st,
+		Gate: &gtm.MockGate{AllowedFunc: func(_ context.Context, f featuregate.Feature, _, org string) (bool, error) {
+			return f == featuregate.GTM && org == gtmTestOrg, nil
+		}},
+		Clock: &gtm.MockClock{NowFunc: gtmNow},
+	})
+	resp := runGTM(t, newGTMTestTool(ToolSaveGtmCampaign, svc, nil), gtmTestChat, `{"id":"camp-1","expected_revision":2,"direction_md":"Fintech next."}`)
+	require.True(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "Only a person can change the direction of a campaign that is not DRAFT")
+	assert.Contains(t, resp.Content, "propose the new direction in the chat")
+	assert.Zero(t, st.CallCount("UpdateCampaign"), "nothing was written")
+}

@@ -594,6 +594,30 @@ func TestGtmViewerMatrix(t *testing.T) {
 		}))
 		require.NoError(t, err, "an agent may start a campaign from a template")
 		assert.Equal(t, "ML teams first.", c.Msg.GetCampaign().GetDirectionMd())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, c.Msg.GetCampaign().GetDirectionUpdatedByKind())
+		assert.Equal(t, "alice", c.Msg.GetCampaign().GetDirectionUpdatedBy())
+		assert.NotNil(t, c.Msg.GetCampaign().GetDirectionUpdatedAt())
+
+		// Once a person makes it ACTIVE, the direction is a person's.
+		campaignID := c.Msg.GetCampaign().GetId()
+		live, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(),
+			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		require.NoError(t, err)
+		_, err = svc.UpdateCampaign(token, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: live.Msg.GetCampaign().GetRevision(), DirectionMd: proto.String("Fintech next."),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not redirect a live campaign")
+		redirected, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: live.Msg.GetCampaign().GetRevision(), DirectionMd: proto.String("Fintech next."),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_PERSON, redirected.Msg.GetCampaign().GetDirectionUpdatedByKind())
+		_, err = svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "x", StrategyId: strategy.Msg.GetStrategy().GetId(), TemplateKey: "Not A Key",
+		}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "template_key has ApplyCampaignTemplate's pattern")
 		steps, err := svc.ListCampaignSteps(token, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: orgA, CampaignId: c.Msg.GetCampaign().GetId()}))
 		require.NoError(t, err)
 		require.Len(t, steps.Msg.GetSteps(), 11)

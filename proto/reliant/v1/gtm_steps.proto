@@ -14,9 +14,13 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // Everything GtmService's own comment says holds here too: the gate, org
 // scoping, NotFound on refusal, and optimistic revisions.
 //
-// This file does not import gtm.proto (gtm.proto imports it), so a field that
-// names a gtm.proto enum carries the enum's value NAME as a string
-// (GtmCampaignTemplate.default_formats: "GTM_ITEM_FORMAT_LONG_POST").
+// This file does not import gtm.proto (gtm.proto imports it, and an import
+// cycle is not allowed), so a field that names a gtm.proto enum carries the
+// enum's value NAME as a string (GtmCampaignTemplate.default_formats:
+// "GTM_ITEM_FORMAT_LONG_POST"), validated against exactly those names.
+// Moving GtmItemFormat into a shared file instead would be a breaking change
+// under buf's FILE rules (an enum deleted from gtm.proto) and would move the
+// TypeScript module that exports it.
 
 // ---------------------------------------------------------------------------
 // Enums. The tables store each value by its name; the UNSPECIFIED zero means
@@ -60,6 +64,14 @@ enum GtmCampaignStepStatus {
   GTM_CAMPAIGN_STEP_STATUS_DOING = 2;
   GTM_CAMPAIGN_STEP_STATUS_DONE = 3;
   GTM_CAMPAIGN_STEP_STATUS_SKIPPED = 4;
+}
+
+// GtmActorKind is who did something: a person, or an agent acting for one
+// (GtmCampaign.direction_updated_by_kind).
+enum GtmActorKind {
+  GTM_ACTOR_KIND_UNSPECIFIED = 0;
+  GTM_ACTOR_KIND_PERSON = 1;
+  GTM_ACTOR_KIND_AGENT = 2;
 }
 
 // GtmCampaignTemplateSource is where a template came from.
@@ -185,11 +197,13 @@ message UpsertCampaignTemplateRequest {
     min_items: 1
     max_items: 50
   }];
-  // GtmItemFormat value names, each once.
+  // GtmItemFormat value names (never UNSPECIFIED), each once.
   repeated string default_formats = 7 [(buf.validate.field).repeated = {
     unique: true
     items: {
-      string: {pattern: "^GTM_ITEM_FORMAT_[A-Z_]+$"}
+      string: {
+        in: ["GTM_ITEM_FORMAT_SHORT_POST", "GTM_ITEM_FORMAT_LONG_POST", "GTM_ITEM_FORMAT_EMAIL", "GTM_ITEM_FORMAT_COLD_OUTREACH", "GTM_ITEM_FORMAT_VIDEO", "GTM_ITEM_FORMAT_MEDIA_PITCH", "GTM_ITEM_FORMAT_AD", "GTM_ITEM_FORMAT_OTHER"]
+      }
     }
   }];
 }
@@ -202,7 +216,7 @@ message UpsertCampaignTemplateResponse {
 message ApplyCampaignTemplateRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string campaign_id = 2 [(buf.validate.field).required = true];
-  string template_key = 3 [(buf.validate.field).required = true];
+  string template_key = 3 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
 }
 
 message ApplyCampaignTemplateResponse {

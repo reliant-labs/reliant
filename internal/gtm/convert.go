@@ -98,6 +98,10 @@ func campaignFromRow(r *store.GtmCampaign) Campaign {
 		CreatedAt:         r.CreatedAt,
 		UpdatedAt:         r.UpdatedAt,
 		DirectionMD:       r.DirectionMd,
+
+		DirectionUpdatedBy:     r.DirectionUpdatedBy,
+		DirectionUpdatedByKind: ActorKindName(r.DirectionUpdatedByKind),
+		DirectionUpdatedAt:     r.DirectionUpdatedAt,
 	}
 }
 

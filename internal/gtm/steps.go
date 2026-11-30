@@ -20,8 +20,9 @@ import (
 // stored.
 //
 // Who may do what: a person edits, adds and reorders steps and sets any
-// status. An agent moves a step to DOING or DONE, with a note, and does
-// nothing else to a step; it may start a campaign's steps from a template
+// status. An agent moves a TODO or DOING step forward (TODO -> DOING,
+// TODO -> DONE, DOING -> DONE) and sets its note, and does nothing else to a
+// step: a DONE or SKIPPED step is a person's; it may start a campaign's steps from a template
 // (ApplyCampaignTemplate, CreateCampaign's TemplateKey), which writes only
 // TODO steps to a campaign that has none.
 
@@ -168,8 +169,9 @@ func (s *service) ListCampaignSteps(ctx context.Context, actor Actor, in ListCam
 	return s.campaignSteps(ctx, actor.OrgID, in.CampaignID)
 }
 
-// UpdateCampaignStep edits a step. An agent only moves it to DOING or DONE,
-// with a note.
+// UpdateCampaignStep edits a step. An agent only moves a TODO or DOING step
+// forward (TODO -> DOING, TODO -> DONE, DOING -> DONE) and sets its note
+// (agentStepChange).
 func (s *service) UpdateCampaignStep(ctx context.Context, actor Actor, in UpdateCampaignStepInput) (CampaignStep, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return CampaignStep{}, err
@@ -212,6 +214,11 @@ func (s *service) UpdateCampaignStep(ctx context.Context, actor Actor, in Update
 		}
 		if row.Revision != in.ExpectedRevision {
 			return conflict(in.ID, in.ExpectedRevision, row.Revision)
+		}
+		if !actor.Person() {
+			if err := agentStepChange(CampaignStepStatus(row.Status)); err != nil {
+				return err
+			}
 		}
 		now := s.now()
 		if in.Title != nil {
@@ -412,6 +419,22 @@ func (s *service) AddCampaignStep(ctx context.Context, actor Actor, in AddCampai
 	return out, nil
 }
 
+// agentStepChange is an agent's rule on a step it read at status from: it
+// touches (status or note) only a TODO or DOING step. With the target
+// statuses UpdateCampaignStep already holds to DOING and DONE, its moves
+// are TODO -> DOING, TODO -> DONE and DOING -> DONE (DOING -> DOING changes
+// only the note). Reopening a DONE step, un-skipping one, or a note on
+// either is a person's.
+func agentStepChange(from CampaignStepStatus) error {
+	switch from {
+	case StepTodo, StepDoing:
+		return nil
+	case StepDone:
+		return personOnly("change a DONE campaign step (reopen it or edit its note)")
+	}
+	return personOnly("change a SKIPPED campaign step")
+}
+
 // campaignSteps is a campaign's steps in order, with their counters.
 func (s *service) campaignSteps(ctx context.Context, orgID, campaignID string) ([]CampaignStep, error) {
 	rows, err := s.store.ListCampaignSteps(ctx, orgID, campaignID)
@@ -523,6 +546,48 @@ func campaignStepFromRow(r *store.GtmCampaignStep) CampaignStep {
 		CreatedAt:     r.CreatedAt,
 		UpdatedAt:     r.UpdatedAt,
 	}
+}
+
+// ActorKindName is an ActorKind as its stored GtmActorKind value name.
+type ActorKindName string
+
+// ActorKindName values.
+const (
+	ActorKindNamePerson ActorKindName = "GTM_ACTOR_KIND_PERSON"
+	ActorKindNameAgent  ActorKindName = "GTM_ACTOR_KIND_AGENT"
+)
+
+// kindName is a's kind as its stored name.
+func (a Actor) kindName() ActorKindName {
+	if a.Person() {
+		return ActorKindNamePerson
+	}
+	return ActorKindNameAgent
+}
+
+// checkDirectionWriter is who may set or replace a campaign's direction: a
+// person always, an agent only while the campaign is DRAFT (status is the
+// campaign's, before and after the write). The direction steers every
+// linked workflow's next run, so once a campaign is live an agent proposes
+// a new one and a person applies it.
+func checkDirectionWriter(actor Actor, statuses ...CampaignStatus) error {
+	if actor.Person() {
+		return nil
+	}
+	for _, st := range statuses {
+		if st != CampaignDraft {
+			return personOnly("change the direction of a campaign that is not DRAFT; propose the new direction in the chat for a person to apply")
+		}
+	}
+	return nil
+}
+
+// setDirection writes md as row's direction, stamped with who and when.
+func setDirection(row *store.GtmCampaign, actor Actor, md string, now time.Time) {
+	row.DirectionMd = md
+	row.DirectionUpdatedBy = actor.UserID
+	row.DirectionUpdatedByKind = string(actor.kindName())
+	row.DirectionUpdatedAt = &now
 }
 
 // checkDirection is a campaign direction's rule.

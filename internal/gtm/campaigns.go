@@ -199,6 +199,11 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 			return Campaign{}, err
 		}
 	}
+	if in.DirectionMD != "" {
+		if err := checkDirectionWriter(actor, status); err != nil {
+			return Campaign{}, err
+		}
+	}
 	now := s.now()
 	var out Campaign
 	if err := checkID("strategy_id", in.StrategyID); err != nil {
@@ -235,7 +240,9 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 			Revision:          1,
 			CreatedAt:         now,
 			UpdatedAt:         now,
-			DirectionMd:       in.DirectionMD,
+		}
+		if in.DirectionMD != "" {
+			setDirection(row, actor, in.DirectionMD, now)
 		}
 		if err := s.store.CreateCampaign(ctx, row); err != nil {
 			return err
@@ -289,6 +296,16 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 		if row.Revision != in.ExpectedRevision {
 			return conflict(in.ID, in.ExpectedRevision, row.Revision)
 		}
+		if in.DirectionMD != nil && *in.DirectionMD != row.DirectionMd {
+			after := CampaignStatus(row.Status)
+			if in.Status != nil {
+				after = *in.Status
+			}
+			if err := checkDirectionWriter(actor, CampaignStatus(row.Status), after); err != nil {
+				return err
+			}
+			setDirection(row, actor, *in.DirectionMD, s.now())
+		}
 		if in.Name != nil {
 			row.Name = *in.Name
 		}
@@ -331,9 +348,6 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 				return err
 			}
 			row.PlannedChannelIds, row.PlannedFormats = nonNil(channels), formatNames(formats)
-		}
-		if in.DirectionMD != nil {
-			row.DirectionMd = *in.DirectionMD
 		}
 		row.UpdatedAt = s.now()
 		if err := s.store.UpdateCampaign(ctx, row, in.ExpectedRevision); err != nil {

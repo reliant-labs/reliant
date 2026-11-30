@@ -13,9 +13,10 @@ import (
 // The GTM outreach tools: a campaign's steps (its plan as a checklist). Like
 // every GTM tool (gtm_tools.go) they act as gtm.Actor{Kind: Agent} for the
 // chat's user, in the chat's org, are feature-gated behind GTM and
-// server-placed. An agent reads a campaign's steps and moves one to DOING or
-// DONE with a note; editing, adding, reordering, reopening or skipping steps
-// is a person's, in the GTM pages of the web app.
+// server-placed. An agent reads a campaign's steps and moves a TODO or DOING
+// one forward (to DOING or DONE) with a note; editing, adding, reordering,
+// reopening, skipping, and any change to a DONE or SKIPPED step are a
+// person's, in the GTM pages of the web app (gtm's agentStepChange).
 
 const (
 	ToolListGtmCampaignSteps  = names.ToolListGtmCampaignSteps
@@ -97,7 +98,7 @@ type UpdateGtmCampaignStepParams struct {
 	Note             *string `json:"note,omitempty" jsonschema:"description=A short status note a person reads beside the step: what was done and what is left (at most 2000 characters). Replaces the step's note."`
 }
 
-const updateGtmCampaignStepDescription = "Mark a step of a GTM campaign DOING when you start it or DONE when it is finished, with a short note on what was done and what is left. Read the step's id and revision with list_gtm_campaign_steps. Only a person edits, adds, reorders, reopens or skips steps."
+const updateGtmCampaignStepDescription = "Mark a step of a GTM campaign DOING when you start it or DONE when it is finished, with a short note on what was done and what is left. Only a TODO or DOING step: TODO to DOING, TODO or DOING to DONE, and the note of a TODO or DOING step. Read the step's id, status and revision with list_gtm_campaign_steps. A DONE or SKIPPED step is a person's, as are editing, adding, reordering, reopening and skipping steps."
 
 func updateGtmCampaignStep(ctx context.Context, svc GTMService, actor gtm.Actor, p UpdateGtmCampaignStepParams) ToolResponse {
 	id := strings.TrimSpace(p.ID)
@@ -115,7 +116,7 @@ func updateGtmCampaignStep(ctx context.Context, svc GTMService, actor gtm.Actor,
 		st := gtm.CampaignStepStatus(gtmLong(gtmStepStatus, status))
 		in.Status = &st
 	default:
-		return gtmInvalid("status is DOING or DONE; only a person moves a step to TODO or SKIPPED")
+		return gtmInvalid("status is DOING or DONE; only a person moves a step to TODO or SKIPPED, or changes a DONE or SKIPPED step")
 	}
 	s, err := svc.UpdateCampaignStep(ctx, actor, in)
 	if err != nil {

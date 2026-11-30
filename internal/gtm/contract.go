@@ -73,9 +73,12 @@ type Service interface {
 	// at most MaxCampaignIdeas / MaxCampaignItems of each (Truncated says
 	// when either was cut).
 	GetCampaign(ctx context.Context, actor Actor, in GetCampaignInput) (CampaignDetail, error)
-	// CreateCampaign creates a campaign (DRAFT unless a status is given).
+	// CreateCampaign creates a campaign (DRAFT unless a status is given). An
+	// agent sets DirectionMD only on a DRAFT one (checkDirectionWriter).
 	CreateCampaign(ctx context.Context, actor Actor, in CreateCampaignInput) (Campaign, error)
-	// UpdateCampaign changes a campaign's fields.
+	// UpdateCampaign changes a campaign's fields. An agent changes
+	// DirectionMD only while the campaign is DRAFT, before and after the
+	// write; a person always may. Who changed it, and when, is recorded.
 	UpdateCampaign(ctx context.Context, actor Actor, in UpdateCampaignInput) (Campaign, error)
 
 	// ListItems lists the org's items: scheduled ones soonest first, then the
@@ -217,8 +220,9 @@ type Service interface {
 	// ListCampaignSteps lists a campaign's steps in order, each with its
 	// derived progress counter.
 	ListCampaignSteps(ctx context.Context, actor Actor, in ListCampaignStepsInput) ([]CampaignStep, error)
-	// UpdateCampaignStep edits a step. An agent only moves it to DOING or
-	// DONE, with a note.
+	// UpdateCampaignStep edits a step. An agent only moves a TODO or DOING
+	// step forward (TODO -> DOING, TODO -> DONE, DOING -> DONE) and sets its
+	// note; a DONE or SKIPPED step is a person's.
 	UpdateCampaignStep(ctx context.Context, actor Actor, in UpdateCampaignStepInput) (CampaignStep, error)
 	// ReorderCampaignSteps puts every step of a campaign in a new order. A
 	// person's call.
