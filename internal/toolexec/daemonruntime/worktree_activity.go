@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -59,6 +60,8 @@ func (g *recoveryAdmission) clock() time.Time {
 
 // admissionScope is what one admitted piece of daemon work may touch.
 type admissionScope struct {
+	// owner is an unforgeable capability for this live admission.
+	owner *admissionOwner
 	// started is when the work was admitted.
 	started time.Time
 	// paths are canonical. Empty means unknown, which conflicts with every
@@ -147,7 +150,8 @@ func AcquireIdleRecovery(ctx context.Context, paths []string, staleAfter time.Du
 }
 
 func acquireChecked(ctx context.Context, paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
-	lease, err := recoveryAdmissions.acquireSince(paths, staleBefore)
+	own, _ := ctx.Value(ownAdmissionKey{}).(*admissionOwner)
+	lease, err := recoveryAdmissions.acquireFor(paths, staleBefore, own)
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +225,21 @@ func (g *recoveryAdmission) begin(paths []string) (func(), error) {
 		}
 		canonical = append(canonical, p)
 	}
+	_, release, err := g.admit(admissionScope{paths: canonical})
+	return release, err
+}
+
+// beginID is begin that also returns the admission's capability, which a
+// lease taken by that live admitted work can exempt (acquireFor).
+func (g *recoveryAdmission) beginID(paths []string) (*admissionOwner, func(), error) {
+	canonical := make([]string, 0, len(paths))
+	for _, path := range paths {
+		p, err := canonicalAdmissionPath(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		canonical = append(canonical, p)
+	}
 	return g.admit(admissionScope{paths: canonical})
 }
 
@@ -232,23 +251,30 @@ func (g *recoveryAdmission) beginIn(dir string) (func(), error) {
 	if err != nil {
 		scope = admissionScope{}
 	}
-	return g.admit(scope)
+	_, release, err := g.admit(scope)
+	return release, err
 }
 
-func (g *recoveryAdmission) admit(scope admissionScope) (func(), error) {
+type admissionOwner struct {
+	gate *recoveryAdmission
+	id   uint64
+}
+
+func (g *recoveryAdmission) admit(scope admissionScope) (*admissionOwner, func(), error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, lease := range g.leases {
 		if scope.conflicts(lease.paths) {
-			return nil, errRecoveryAdmission
+			return nil, nil, errRecoveryAdmission
 		}
 	}
 	g.next++
 	id := g.next
+	scope.owner = &admissionOwner{gate: g, id: id}
 	scope.started = g.clock()
 	g.work[id] = scope
 	var once sync.Once
-	return func() {
+	return scope.owner, func() {
 		once.Do(func() { g.mu.Lock(); delete(g.work, id); delete(g.staleLogged, id); g.mu.Unlock() })
 	}, nil
 }
@@ -275,6 +301,14 @@ func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, err
 // acquireSince is acquire where work admitted, or managed work last active,
 // before staleBefore (non-zero) does not hold the paths.
 func (g *recoveryAdmission) acquireSince(paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
+	return g.acquireFor(paths, staleBefore, nil)
+}
+
+// acquireFor is acquireSince for a lease taken by admitted work itself: its
+// own live admission, own (nil: none), does not hold the paths against it.
+// Every other admitted work still does. An ended or foreign capability fails
+// closed, even when no other work currently holds the paths.
+func (g *recoveryAdmission) acquireFor(paths []string, staleBefore time.Time, own *admissionOwner) (*WorktreeRecoveryLease, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("recovery paths required")
 	}
@@ -288,8 +322,11 @@ func (g *recoveryAdmission) acquireSince(paths []string, staleBefore time.Time) 
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if own != nil && (own.gate != g || g.work[own.id].owner != own) {
+		return nil, errors.New("recovery admission owner expired or invalid")
+	}
 	for id, work := range g.work {
-		if !work.conflicts(canonical) {
+		if (own != nil && work.owner == own) || !work.conflicts(canonical) {
 			continue
 		}
 		if !staleBefore.IsZero() && work.started.Before(staleBefore) {
@@ -476,17 +513,48 @@ func selfAdmittedCommand(name string) bool {
 	}
 }
 
+// settlesOwnWorkspaceCommand names the commands whose handler, while admitted,
+// takes recovery leases of its own over the workspace it puts back:
+// worktree.ensure and worktree.recreate settle what an interrupted reclaim
+// parked beside a checkout before recreating it (Reclaimer.SettleParkedFor),
+// under a lease over the parked copy and the checkout's path. Admitted with
+// unknown scope like any unscoped command, their own admission refused that
+// lease every time ("daemon work is running in it: workspace has active daemon
+// work"), so the settle never ran and the workspace stayed incomplete until a
+// sweep pass got to it (obs eeb11814, ef9e81b4). Their context carries their
+// admission (ownAdmissionKey), which such a lease does not count against them.
+func settlesOwnWorkspaceCommand(name string) bool {
+	switch name {
+	case toolexec.WorkspaceEnsureCommand, "worktree.recreate":
+		return true
+	default:
+		return false
+	}
+}
+
+// ownAdmissionKey is the context key of the admission a
+// settlesOwnWorkspaceCommand runs under (a capability for a live admission).
+type ownAdmissionKey struct{}
+
 // Only schemas whose complete path scope is known are inferred; the rest are
 // unknown and refused conservatively during the short finalization window
 // only. Exec and terminals are scoped to where they run by their handlers.
-func beginRecoveryCommand(name string, payload []byte) (func(), error) {
+// The context returned is the one the handler runs with.
+func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (context.Context, func(), error) {
 	if usesPathsCommand(name) {
 		noteWorktreeUse(string(payload))
 	}
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
-		return func() {}, nil
+		return ctx, func() {}, nil
 	}
-	return recoveryAdmissions.begin(recoveryCommandPaths(name, payload))
+	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload))
+	if err != nil {
+		return ctx, nil, err
+	}
+	if settlesOwnWorkspaceCommand(name) {
+		ctx = context.WithValue(ctx, ownAdmissionKey{}, id)
+	}
+	return ctx, release, nil
 }
 
 // recoveryCommandPaths is the complete path scope of a command, inferred from
@@ -506,6 +574,23 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 			paths = []string{req.Path}
 		}
 		return paths
+	}
+	if name == gitpublish.CommandPrepare || name == gitpublish.CommandPush {
+		// A publish runs git in the checkout it names and writes there and
+		// into that checkout's git directories (a linked worktree's own and
+		// the repository's common one, which lives in another checkout), so
+		// it is scoped to all three. Unscoped, a publish was refused for as
+		// long as the reclaim sweep finalized ANY worktree on the machine:
+		// ~7h of pr-workflow publishes on a pool member after a daemon
+		// restart (prod 2026-11-29). A checkout whose git directories cannot
+		// be told stays unknown.
+		var req struct {
+			Worktree string `json:"worktree"`
+		}
+		if json.Unmarshal(payload, &req) == nil {
+			return gitCheckoutScope(req.Worktree)
+		}
+		return nil
 	}
 	if name == WorktreeReclaimDecideCommand || name == WorktreeReclaimApproveCommand {
 		// It writes only the reclaim's own state (approvals.json), never a
@@ -544,6 +629,72 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 	}
 	return paths
+}
+
+// gitCheckoutScope is the complete path scope of git work in the checkout at
+// worktree: the checkout, and the git directories outside it that the work
+// writes (a linked worktree's administrative directory and the repository's
+// common directory, both in the main checkout's .git). nil, which is unknown,
+// when worktree is not an absolute checkout root or its .git cannot be read.
+// The paths are read from the .git file and the commondir file, as git reads
+// them; nothing is run.
+func gitCheckoutScope(worktree string) []string {
+	if worktree == "" || !filepath.IsAbs(worktree) {
+		return nil
+	}
+	// Git follows checkout and metadata aliases. Resolve both before
+	// bounding its writes: .git can point outside the checkout entirely.
+	worktree, err := filepath.EvalSymlinks(worktree)
+	if err != nil {
+		return nil
+	}
+	dotGit, err := filepath.EvalSymlinks(filepath.Join(worktree, ".git"))
+	if err != nil {
+		return nil
+	}
+	fi, err := os.Lstat(dotGit)
+	if err != nil {
+		return nil
+	}
+	if fi.IsDir() {
+		return []string{worktree, dotGit}
+	}
+	if !fi.Mode().IsRegular() {
+		return nil
+	}
+	data, err := os.ReadFile(dotGit)
+	if err != nil {
+		return nil
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if gitDir = strings.TrimSpace(gitDir); !ok || gitDir == "" {
+		return nil
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(worktree, gitDir)
+	}
+	gitDir, err = filepath.EvalSymlinks(gitDir)
+	if err != nil {
+		return nil
+	}
+	data, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
+	if err != nil {
+		// A .git file may name a linked worktree's admin directory;
+		// without commondir its shared metadata scope is unknown.
+		return nil
+	}
+	common := strings.TrimSpace(string(data))
+	if common == "" {
+		return nil
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(gitDir, common)
+	}
+	common, err = filepath.EvalSymlinks(common)
+	if err != nil {
+		return nil
+	}
+	return []string{worktree, gitDir, common}
 }
 
 // beginRecoveryWorkIn admits work that runs in dir ("" = the daemon's own
