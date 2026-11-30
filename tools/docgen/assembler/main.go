@@ -635,7 +635,7 @@ on_failure:
 - **It runs when** a node's error was not handled (a config that will not evaluate, a sub-workflow that failed, an agent that never produced its response and ended the step), or the graph reached a node that declares ` + bt + `outcome: failure` + bt + `. It does not run when the run completes, pauses (a step that exhausts its retries pauses the run, it does not fail it), or is cancelled.
 - **` + bt + `failure` + bt + `** exists only inside the handler: ` + bt + `failure.node_id` + bt + `, ` + bt + `failure.node_path` + bt + ` (dotted, through loops and sub-workflows), ` + bt + `failure.error` + bt + ` (one line), ` + bt + `failure.error_code` + bt + ` (` + bt + `node_error` + bt + `, ` + bt + `outcome` + bt + `, ` + bt + `panic` + bt + ` or ` + bt + `run_timeout` + bt + `), ` + bt + `failure.attempt` + bt + ` (the loop iteration, 1 if none). ` + bt + `inputs` + bt + ` are the run's. ` + bt + `nodes` + bt + ` are the outputs the run had produced when it failed, as a read-only copy.
 - **Guard every ` + bt + `nodes.<main node>` + bt + ` read** with ` + bt + `has()` + bt + ` or ` + bt + `.?` + bt + `: whichever node failed, the ones after it never ran, and validation rejects an unguarded read. A handler node may not reuse a main-graph node id, and ` + bt + `on_failure` + bt + ` itself is a reserved id.
-- **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no ` + bt + `outputs` + bt + `, ` + bt + `inputs` + bt + ` or nested ` + bt + `on_failure` + bt + `. It can contain actions, ` + bt + `save_message` + bt + `, sub-workflows and agents, but no ` + bt + `approval` + bt + ` or ` + bt + `ask_question` + bt + `: nobody is answering.
+- **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no ` + bt + `outputs` + bt + `, ` + bt + `inputs` + bt + ` or nested ` + bt + `on_failure` + bt + `. It can contain actions, ` + bt + `save_message` + bt + `, sub-workflows and agents, but no ` + bt + `approval` + bt + ` or waiting ` + bt + `ask_question` + bt + `: nobody is answering (an async one, which waits for nobody, is allowed).
 - **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with ` + bt + `outcome: failure` + bt + `. In a child started by a ` + bt + `workflow:` + bt + ` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is ` + bt + `failure_handled` + bt + ` (not ` + bt + `succeeded` + bt + `), naming the declaring node. Set ` + bt + `propagate_outcome: true` + bt + ` on the ` + bt + `workflow:` + bt + ` node to make it fail the parent too. A loop body is judged per iteration the same way: an iteration that declares it is recorded and the loop goes on, and ` + bt + `propagate_outcome: true` + bt + ` on the loop node fails the iteration instead (a sequential loop stops; a parallel one applies its ` + bt + `on_failure` + bt + ` policy).
 - **Tell a person once.** The Autopilot pack's ` + bt + `builtin://autopilot-failure-note` + bt + ` posts one comment per pull request head commit (or issue): it searches the thread for its own marker first, posts nothing if the thread cannot be read, and writes as whoever the run acts as.
 - **Test it.** A scenario names the handler's nodes ` + bt + `on_failure.<node>` + bt + ` in ` + bt + `events` + bt + `, ` + bt + `reached` + bt + `, ` + bt + `completed` + bt + ` and ` + bt + `messages` + bt + `, and asserts ` + bt + `expect.on_failure: {ran, node_id, node_path, error_code, attempt, error_contains, handler_failed}` + bt + `.
@@ -667,7 +667,7 @@ finally:
 - **It runs when** the run completes, fails (after on_failure), or is cancelled. Not when it pauses (it is coming back) or hands off to a successor run.
 - **` + bt + `run.status` + bt + `** is ` + bt + `'completed'` + bt + `, ` + bt + `'failed'` + bt + ` or ` + bt + `'cancelled'` + bt + `, and exists only inside finally. ` + bt + `failure.*` + bt + ` is declared too, every key present and empty unless ` + bt + `run.status == 'failed'` + bt + `.
 - **On a cancel**, the run's in-flight steps are cancelled first, and a ` + bt + `run` + bt + ` node's command is stopped on its machine. Then finally runs, on its own budget, so its own commands are not cancelled. A run that does not stop within a few seconds of the cancel is hard-terminated without it.
-- **The same rules as on_failure:** guard ` + bt + `nodes.<main node>` + bt + ` reads (a cancel can stop the graph anywhere), no node id shared with the main graph, ` + bt + `finally` + bt + ` is a reserved id, no ` + bt + `outputs` + bt + `, ` + bt + `inputs` + bt + ` or nested handlers, no ` + bt + `approval` + bt + ` or ` + bt + `ask_question` + bt + `, a 5-minute budget, and an error in it is logged and never changes how the run ended. Make its steps idempotent: releasing a lease that is not held must succeed.
+- **The same rules as on_failure:** guard ` + bt + `nodes.<main node>` + bt + ` reads (a cancel can stop the graph anywhere), no node id shared with the main graph, ` + bt + `finally` + bt + ` is a reserved id, no ` + bt + `outputs` + bt + `, ` + bt + `inputs` + bt + ` or nested handlers, no ` + bt + `approval` + bt + ` or waiting ` + bt + `ask_question` + bt + `, a 5-minute budget, and an error in it is logged and never changes how the run ended. Make its steps idempotent: releasing a lease that is not held must succeed.
 - **A child's finally.** A workflow started by a ` + bt + `workflow:` + bt + ` node with ` + bt + `ref:` + bt + ` runs its own finally when it ends, in its own scope, before the parent's (` + bt + `release.finally.<id>` + bt + `).
 - **Test it.** Name its nodes ` + bt + `finally.<node>` + bt + ` in a scenario and assert ` + bt + `expect.finally: {ran, status, handler_failed}` + bt + `.
 
@@ -714,7 +714,48 @@ triggers:
 - **One check per firing.** A retried or resumed fire and a resumed run update the same check; a re-run is a new firing
   and a new check. Only runs an event trigger fires post one (GitHub events, webhooks): a chat, a schedule or a builder
   test does not.
-- **Test it.** A scenario runs the graph; what the check concludes follows from how the run ends.`
+- **Test it.** A scenario runs the graph; what the check concludes follows from how the run ends.
+
+` + generateAsyncAskQuestion()
+}
+
+// generateAsyncAskQuestion is the "Asking a person from an automation" subsection.
+func generateAsyncAskQuestion() string {
+	bt := "`"
+	return `### Asking a person from an automation: an async ` + bt + `ask_question` + bt + `
+
+A run a trigger starts is unattended: a waiting ` + bt + `ask_question` + bt + ` (or ` + bt + `approval` + bt + `) resolves at once with no answer.
+To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+the run goes on. A ` + bt + `key` + bt + ` names the question for the owner across runs, so a later run of the same automation reads the
+answer (or withdraws the question) instead of asking again:
+
+` + "```yaml" + `
+- id: ask
+  type: ask_question
+  args:
+    async: true
+    key: "pr:{{ inputs.repo }}#{{ inputs.pr }}@{{ inputs.head_sha }}:review"
+    mode: ask            # ask (default): post it unless the key already names one | get: read only | withdraw
+    withdraw_reason: "The head moved; a new question asks about the new head."   # with mode: withdraw
+    metadata: '{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve","description":"Merge"},{"label":"Fix","description":"Say what to change"}]}]}'
+- id: decide
+  type: compute
+  outputs:
+    approved: "{{ nodes.ask.status == 'answered' && 'Approve' in nodes.ask.selected }}"
+` + "```" + `
+
+- **Outputs.** ` + bt + `status` + bt + ` is ` + bt + `none` + bt + ` (get/withdraw found no question by the key), ` + bt + `pending` + bt + `, ` + bt + `answered` + bt + ` or ` + bt + `withdrawn` + bt + `; ` + bt + `question_id` + bt + `,
+  ` + bt + `answered_by` + bt + ` (a user id) and ` + bt + `answered_at` + bt + ` (RFC 3339). An answered question also sets ` + bt + `has_feedback` + bt + ` and ` + bt + `response` + bt + ` as a
+  waiting ask_question does (the typed text, else the picked labels joined by ", "), ` + bt + `selected` + bt + ` (the option labels picked,
+  so an option is still readable when the person also typed text) and ` + bt + `response_data` + bt + ` (the stored answer verbatim:
+  ` + bt + `{"answers":[{"question","selected":[...],"freetext"}]}` + bt + `).
+- **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
+  status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
+  ` + bt + `get` + bt + ` and ` + bt + `withdraw` + bt + ` need a key; ` + bt + `key` + bt + `, ` + bt + `mode` + bt + ` and ` + bt + `withdraw_reason` + bt + ` need ` + bt + `async: true` + bt + `.
+- **The answer is only recorded.** Answering wakes no run and messages no chat; the next run reads it. The question
+  stays in the owner's Inbox, even after the asking run's chat is archived, until it is answered or withdrawn.
+- **Allowed in ` + bt + `on_failure` + bt + ` and ` + bt + `finally` + bt + `**, since it waits for nobody. A scenario mocks it with the state:
+  ` + bt + `{status: answered, selected: [Approve]}` + bt + `, ` + bt + `{response: "rename it", selected: [Fix]}` + bt + ` or ` + bt + `{status: pending}` + bt + `.`
 }
 
 func generateGotchas() string {

@@ -220,6 +220,11 @@ func outputCeilingFor(toolName string) int {
 	return MaxOutputSize
 }
 
+// OutputCeilingFor is outputCeilingFor for the layers after the wrapper: the
+// backstop that caps what a model reads of a tool result (toolexec) must leave
+// a tool's own ceiling whole, or it cuts a read the wrapper delivered.
+func OutputCeilingFor(toolName string) int { return outputCeilingFor(toolName) }
+
 // CheckOutputSize checks if the output size is within acceptable limits
 // Returns the output, a truncation indicator, and any error
 func CheckOutputSize(toolName string, output string) (string, bool, error) {

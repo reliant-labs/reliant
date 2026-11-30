@@ -62,9 +62,10 @@ func savedDefinition(existing *core.Trigger) (*pb.TriggerDefinition, error) {
 
 // approvalMode is the owner's automation-approvals setting for a change to
 // project (and, when an update moves the activation, the stricter of the two
-// projects' settings), raised to the floor of the org the activation belongs
-// to (row, and existing's when it is another), never lowered by it.
-func (s *Service) approvalMode(ctx context.Context, user, project string, row, existing *core.Trigger) (automationpolicy.ApprovalMode, error) {
+// projects' settings), raised to the floor of the orgs the activation belongs
+// to (activationOrgs: row's, and existing's when it is another, resolved by
+// the caller with orgsErr), never lowered by it.
+func (s *Service) approvalMode(ctx context.Context, user, project string, existing *core.Trigger, orgs []string, orgsErr error) (automationpolicy.ApprovalMode, error) {
 	settings, err := s.deps.Repo.ListSettingsByKey(ctx, user, automationpolicy.ApprovalSettingKey)
 	if err != nil {
 		return "", tools.RefuseActivation("automation approval settings could not be read", svcerr.Wrap(err))
@@ -74,9 +75,8 @@ func (s *Service) approvalMode(ctx context.Context, user, project string, row, e
 		projects = append(projects, existing.ProjectID)
 	}
 	mode := automationpolicy.ResolveApprovalMode(settings, projects...)
-	orgs, err := s.activationOrgs(ctx, user, project, row, existing)
-	if err != nil {
-		return "", tools.RefuseActivation("the activation's organization could not be resolved, so its approval floor is unknown; try again", err)
+	if orgsErr != nil {
+		return "", tools.RefuseActivation("the activation's organization could not be resolved, so its approval floor is unknown; try again", orgsErr)
 	}
 	return automationpolicy.WithOrgFloor(ctx, mode, orgs...), nil
 }
@@ -137,7 +137,9 @@ func (s *Service) savedCapabilities(ctx context.Context, user string, existing *
 	if err != nil {
 		return nil
 	}
-	closure, err := s.activationSnapshot(ctx, user, def, wf)
+	closure, err := s.activationSnapshot(ctx, user, def, wf, func() ([]string, error) {
+		return s.activationOrgs(ctx, user, def.ProjectId, existing, nil)
+	})
 	if err != nil {
 		return nil
 	}
@@ -380,7 +382,11 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	// An org GitHub App installation is carried too: it has no ConnectionID,
 	// and dropping it would apply the activation unbound.
 	def.ConnectionId = effectiveConnectionID(row)
-	closure, err := s.activationSnapshot(ctx, user, def, wf)
+	// The orgs the activation belongs to (the row's, and the existing
+	// trigger's when it is another): a gated tool is named only to an owner
+	// entitled in all of them, and a set that cannot be resolved names none.
+	orgs, orgsErr := s.activationOrgs(ctx, user, def.ProjectId, row, existing)
+	closure, err := s.activationSnapshot(ctx, user, def, wf, func() ([]string, error) { return orgs, orgsErr })
 	if err != nil {
 		return nil, tools.ActivationPreview{}, none, tools.RefuseActivation("workflow dependencies could not be resolved for approval ("+svcerr.Code(err).String()+")", err)
 	}
@@ -402,7 +408,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	// under on_capability_change, only one that widens what the activation
 	// can do (automationpolicy.Decide). The decision is recomputed inside the
 	// apply transaction, so it binds as tightly as the card's hash.
-	mode, err := s.approvalMode(ctx, user, def.ProjectId, row, existing)
+	mode, err := s.approvalMode(ctx, user, def.ProjectId, existing, orgs, orgsErr)
 	if err != nil {
 		return nil, tools.ActivationPreview{}, none, err
 	}
@@ -416,11 +422,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	decision := automationpolicy.Decide(mode, approvalOperation(operation), base, next)
 	// No raw configuration is ever a card title. Hash the full canonical
 	// dependency closure in memory, display only the allowlisted projection.
-	raw, err := json.Marshal(struct {
-		Definition string
-		Previous   string
-		Closure    *activationSnapshot
-	}{definition, string(before), closure})
+	raw, err := activationApprovalRaw(definition, string(before), closure)
 	if err != nil || len(raw) > maxApprovalSnapshotBytes {
 		return nil, tools.ActivationPreview{}, none, refusedPrecondition("Activation approval snapshot size limit exceeded")
 	}
@@ -446,12 +448,28 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	if len(title) > automationpolicy.MaxDisplayBytes {
 		return nil, tools.ActivationPreview{}, none, refusedPrecondition("Activation approval display size limit exceeded")
 	}
-	hash := sha256.Sum256(append(raw, []byte(title)...))
 	revision := time.Time{}
 	if existing != nil {
 		revision = existing.UpdatedAt
 	}
-	return def, tools.ActivationPreview{Title: title, Hash: fmt.Sprintf("%x", hash), Revision: revision}, decision, nil
+	return def, tools.ActivationPreview{Title: title, Hash: activationApprovalHash(raw, title), Revision: revision}, decision, nil
+}
+
+// activationApprovalRaw is the canonical, memory-only form of what a card
+// approves: the definition, the row it replaces, and the full dependency
+// closure (including the org set its gated tools were judged in).
+func activationApprovalRaw(definition, previous string, closure *activationSnapshot) ([]byte, error) {
+	return json.Marshal(struct {
+		Definition string
+		Previous   string
+		Closure    *activationSnapshot
+	}{definition, previous, closure})
+}
+
+// activationApprovalHash is the card's hash: the approval binds to it.
+func activationApprovalHash(raw []byte, title string) string {
+	hash := sha256.Sum256(append(raw, []byte(title)...))
+	return fmt.Sprintf("%x", hash)
 }
 
 // ManageActivation always revalidates the preview before calling the app RPC.

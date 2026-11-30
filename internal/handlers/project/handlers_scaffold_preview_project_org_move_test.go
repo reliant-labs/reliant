@@ -79,7 +79,7 @@ func TestPreviewProjectOrgMove_Generated(t *testing.T) {
 			}, nil
 		},
 	}
-	svc := project.NewTestProject(t, withDeps(project.Deps{Repo: store, Projects: projectaccesstest.For(store), Ledger: storeLedger}))
+	svc := project.NewTestProject(t, withDeps(project.Deps{Merges: &project.MockProjectMerges{}, Repo: store, Projects: projectaccesstest.For(store), Ledger: storeLedger}))
 	person := func(m authz.Membership) context.Context {
 		return authz.WithCredentialKind(authz.WithMembership(project.AuthedContext(t), m), authz.CredentialKindPerson)
 	}
@@ -179,7 +179,7 @@ func TestPreviewProjectOrgMove_RefusalReasons(t *testing.T) {
 	store := &stubRepo{MockRepository: &project.MockRepository{},
 		GetProjectFunc: func(_ context.Context, id string) (*db.Project, error) { return projects[id], nil },
 	}
-	svc := project.NewTestProject(t, withDeps(project.Deps{Repo: store, Projects: projectaccesstest.For(store)}))
+	svc := project.NewTestProject(t, withDeps(project.Deps{Merges: &project.MockProjectMerges{}, Repo: store, Projects: projectaccesstest.For(store)}))
 	person := authz.WithCredentialKind(authz.WithMembership(project.AuthedContext(t), moveOrgs{}), authz.CredentialKindPerson)
 	software := authz.WithCredentialKind(authz.WithMembership(project.AuthedContext(t), moveOrgs{}), authz.CredentialKindSoftware)
 	for _, tc := range []struct {

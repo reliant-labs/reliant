@@ -199,6 +199,10 @@ Pause workflow execution to ask the user a question
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `metadata` | string | No | - | The questions to ask, as JSON: `{"type": "ask_user", "questions": [...]}`, each question with its text and options. Without "type": "ask_user" the app shows no options and nothing can answer it |
+| `async` | boolean | No | false | Post the question to the run owner's Inbox and complete at once, without waiting for the answer. Works in automation (trigger-started) runs. Read the answer later by key (mode: get) |
+| `key` | string | No | - | With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key |
+| `mode` | string | No | ask | With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key (enum: ask\|get\|withdraw) |
+| `withdraw_reason` | string | No | - | With mode withdraw: why the question no longer needs an answer, shown on its card |
 
 ### Outputs
 
@@ -206,6 +210,12 @@ Pause workflow execution to ask the user a question
 |-------|------|-------------|
 | `has_feedback` | boolean | - |
 | `response` | string | - |
+| `question_id` | string | - |
+| `status` | string | - |
+| `answered_by` | string | - |
+| `answered_at` | string | - |
+| `selected` | array | - |
+| `response_data` | string | - |
 
 ---
 

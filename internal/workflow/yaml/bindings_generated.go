@@ -77,7 +77,11 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 		oneofFieldName: "ask_question",
 		isStructural:   false,
 		argFieldKeys: map[string]struct{}{
-			"metadata": {},
+			"async":           {},
+			"key":             {},
+			"metadata":        {},
+			"mode":            {},
+			"withdraw_reason": {},
 		},
 	},
 	"call_llm": {

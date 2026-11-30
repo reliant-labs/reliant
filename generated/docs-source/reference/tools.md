@@ -828,7 +828,7 @@ FEATURES:
 - Suggests similar file names when the requested file isn't found
 
 LIMITATIONS:
-- Maximum output size is 64KB (~16K tokens) - larger files are truncated with head+tail
+- Maximum output size is 64KB (~16K tokens), line numbers included - a larger read stops at the last whole line that fits and names the offset to continue from
 - Default reading limit is 1500 lines, which reads most source files whole
 - Lines longer than 500 characters are truncated
 - Cannot display binary files (executables, archives, etc.)
@@ -840,11 +840,11 @@ TIPS:
 - Prefer ONE whole-file read over several paged reads: each call costs a model
   round-trip, while the read itself takes milliseconds. Omit offset/limit unless
   the file is genuinely too big to arrive in one piece.
-- A file OVER ~64KB cannot arrive whole whatever limit you pass — the response is
-  capped and you get head+tail with the middle removed. Two calls settle it, and
-  neither is a search: read the head (default) to get the shape, then ONE offset
-  read for the region you need. The truncation notice tells you the total line
-  count, so you can aim the second call directly.
+- A file OVER ~64KB cannot arrive whole whatever limit you pass — the read stops
+  at the last whole line that fits. Two calls settle it, and neither is a
+  search: read the head (default) to get the shape, then ONE offset read for
+  the region you need. The truncation notice tells you the total line count and
+  the offset to continue from, so you can aim the second call directly.
 - Do NOT fall back to repeated 'grep' on a large file to page through it by
   symbol. Measured: eleven agents greping one 52KB proto one message at a time
   was the single largest recoverable cost in a long run — each grep is a whole
@@ -3479,6 +3479,8 @@ FILE COPYING:
   from this checkout). When that install may not match the new checkout's
   lockfile, the result says so and names the install to run: run it before
   building or testing, or the errors come from stale packages, not from the branch
+- In a copied node_modules the files pnpm linked from its store are hard-linked
+  again, never byte-copied; only a file the source checkout alone has is copied
 - A new worktree has no node_modules unless one is copied. With pnpm, prefer
   installing in the worktree (pnpm install --offline --frozen-lockfile links from
   the machine's store, usually in about a second) over copying or symlinking

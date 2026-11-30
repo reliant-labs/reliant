@@ -33,6 +33,8 @@ type Store interface {
 	InsertQuestion(ctx context.Context, q *db.Question) error
 	GetQuestion(ctx context.Context, id string) (*db.Question, error)
 	ResolveQuestion(ctx context.Context, id string, responseData *string, resolvedAt time.Time) error
+	AnswerPendingQuestion(ctx context.Context, id string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error)
+	WithdrawPendingAsyncQuestion(ctx context.Context, id string, reason string) (bool, error)
 }
 
 // ChatActivity announces a chat's current activity to its watchers, after the
@@ -113,6 +115,49 @@ func (s *Service) ResolveQuestion(ctx context.Context, id string, responseData *
 		}
 	}
 	return nil
+}
+
+// AnswerQuestion records answeredBy's answer on the question if it is still
+// pending, and reports whether it was; then, like ResolveQuestion, announces
+// the chat's activity and puts the resolved question on its feed (both
+// best-effort). It delivers the answer to nobody: it is for a question whose
+// asker reads the answer from the row (an async ask_question node's).
+func (s *Service) AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error) {
+	if id == "" {
+		return false, errors.New("question ID cannot be empty")
+	}
+	answered, err := s.store.AnswerPendingQuestion(ctx, id, responseData, answeredBy, s.now())
+	if err != nil || !answered {
+		return answered, err
+	}
+	if q, err := s.store.GetQuestion(ctx, id); err == nil && q != nil {
+		_ = s.activity.EmitChatActivityIfChanged(ctx, q.ChatID)
+		if err := s.updates.EmitQuestionUpdate(ctx, q.ChatID, questionUpdate(q, "resolved")); err != nil {
+			logging.WarnContext(ctx, "Failed to emit an answered question update", "questionID", id, "error", err)
+		}
+	}
+	return true, nil
+}
+
+// WithdrawQuestion withdraws the async question id with reason if it is still
+// pending, and reports whether it was; the withdrawn question goes on its
+// chat's feed (best-effort), whose card shows the reason.
+func (s *Service) WithdrawQuestion(ctx context.Context, id, reason string) (bool, error) {
+	if id == "" {
+		return false, errors.New("question ID cannot be empty")
+	}
+	withdrawn, err := s.store.WithdrawPendingAsyncQuestion(ctx, id, reason)
+	if err != nil || !withdrawn {
+		return withdrawn, err
+	}
+	if q, err := s.store.GetQuestion(ctx, id); err == nil && q != nil {
+		update := questionUpdate(q, "resolved")
+		update.WithdrawnReason = reason
+		if err := s.updates.EmitQuestionUpdate(ctx, q.ChatID, update); err != nil {
+			logging.WarnContext(ctx, "Failed to announce a withdrawn question", "questionID", id, "error", err)
+		}
+	}
+	return true, nil
 }
 
 // questionUpdate is the feed entry for q's status.

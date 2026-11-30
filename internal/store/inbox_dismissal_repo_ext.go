@@ -63,7 +63,8 @@ import (
 // machine, 5 automation launch failed (one per failure episode), 10 paused
 // automation run. 4 (automation failing) is derived in Go from the trigger's
 // firings — internal/triggers owns that rule. Archived chats are not waiting
-// on anyone. A run that completed successfully is never an item, whatever its
+// on anyone, except for an async ask_question node's question, which a later
+// run reads by key. A run that completed successfully is never an item, whatever its
 // automation's notify_on_complete says: nothing here waits on the person.
 //
 // Every item must be OPENABLE, so every branch INNER-joins its project and
@@ -163,9 +164,9 @@ SELECT * FROM (
         COALESCE(q.metadata, ''),
         q.async::integer
     FROM (
-        SELECT q.id, q.chat_id, q.status, q.created_at, q.thread_id, q.metadata, q.async FROM questions q
+        SELECT q.id, q.chat_id, q.status, q.created_at, q.thread_id, q.metadata, q.async, q.record_answer_only FROM questions q
         JOIN chats ch ON ch.id = q.chat_id
-        WHERE q.status = 1 AND ch.user_id = $1::text AND ch.state IS DISTINCT FROM 3
+        WHERE q.status = 1 AND ch.user_id = $1::text AND (ch.state IS DISTINCT FROM 3 OR q.record_answer_only)
         OFFSET 0
     ) q
     JOIN chats_with_activity c ON c.id = q.chat_id
@@ -173,7 +174,10 @@ SELECT * FROM (
     LEFT JOIN triggers t ON t.id = c.trigger_id
     WHERE q.status = 1
       AND c.user_id = $1::text
-      AND c.state IS DISTINCT FROM 3
+      -- An async ask_question node's question (record_answer_only) waits on
+      -- the user after its chat is archived: a trigger run archives its chat
+      -- when it succeeds, and a later run reads the answer by key.
+      AND (c.state IS DISTINCT FROM 3 OR q.record_answer_only)
       -- An async question waits on the user whatever its run did: its answer
       -- is delivered as a message, which resumes or restarts the run. A
       -- blocking one is answerable only while its runs are.
