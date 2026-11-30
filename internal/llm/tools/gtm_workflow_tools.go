@@ -38,7 +38,7 @@ const gtmWorkflowPurpose = "GTM_WORKFLOW_PURPOSE_"
 // gtmWorkflowSentinels are the linked-workflow errors whose fixed message a
 // tool may return as is.
 var gtmWorkflowSentinels = []error{
-	gtm.ErrWorkflowsUnavailable, gtm.ErrWorkflowOtherOrg, gtm.ErrTooManyCampaignWorkflows,
+	gtm.ErrWorkflowsUnavailable, gtm.ErrWorkflowOtherOrg, gtm.ErrTooManyCampaignWorkflows, gtm.ErrWorkflowOrgUnset,
 	gtm.ErrWorkflowTemplateExists, gtm.ErrTooManyWorkflowTemplates,
 }
 
@@ -46,7 +46,9 @@ func gtmWorkflowFailure(err error, notFound string, write bool) ToolResponse {
 	for _, safe := range gtmWorkflowSentinels {
 		if errors.Is(err, safe) {
 			msg := svcerr.ToConnect(safe).Message()
-			if write {
+			// The one write failure that saved something: the link is
+			// there, only the workflow's org is not set.
+			if write && safe != gtm.ErrWorkflowOrgUnset {
 				msg += ". Nothing was saved."
 			}
 			return NewTextErrorResponse(msg)

@@ -99,6 +99,10 @@ var (
 	ErrWorkflowOtherOrg = svcerr.FailedPrecondition("the workflow belongs to another organization than the campaign")
 	// ErrTooManyCampaignWorkflows is a link past MaxCampaignWorkflows.
 	ErrTooManyCampaignWorkflows = svcerr.ResourceExhausted(fmt.Sprintf("a campaign links at most %d workflows", MaxCampaignWorkflows))
+	// ErrWorkflowOrgUnset is a link that was saved to a workflow whose org
+	// could not then be set (Unavailable): the link stays, the workflow
+	// lists as missing until it is linked again, which sets it.
+	ErrWorkflowOrgUnset = svcerr.Unavailable("the link was saved, but the workflow's organization could not be set: link it again")
 	// ErrWorkflowTemplateExists is a template key the org already holds.
 	ErrWorkflowTemplateExists = svcerr.AlreadyExists("a workflow template with this key exists")
 	// ErrTooManyWorkflowTemplates is a template past MaxWorkflowTemplates.
@@ -443,7 +447,8 @@ func (s *service) LinkCampaignWorkflow(ctx context.Context, actor Actor, in Link
 		// org stamped for a link that failed.
 		org, err := s.workflows.AssignOrg(ctx, actor.UserID, info.ID, actor.OrgID)
 		if err != nil {
-			return LinkCampaignWorkflowResult{}, err
+			s.log.WarnContext(ctx, "gtm: setting a linked workflow's org failed", "workflow_id", info.ID, "error", err)
+			return LinkCampaignWorkflowResult{}, ErrWorkflowOrgUnset
 		}
 		if org != actor.OrgID {
 			// It took another org between the read and the stamp: undo the

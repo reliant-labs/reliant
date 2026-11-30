@@ -318,10 +318,15 @@ func (s *service) ListWorkflowDraftsByUser(ctx context.Context, userID string) (
 // (written before orgs, or where no org was known), under the owner's org
 // lock, and returns its org afterwards: orgID, or the one it already had,
 // which is never replaced. A workflow that is missing or not ownerID's is
-// NotFound. The caller has decided ownerID may act in orgID.
+// NotFound; an owner who is not a live member of orgID (or a membership that
+// cannot be checked) is PermissionDenied, and nothing is written.
 func (s *service) AssignOrg(ctx context.Context, ownerID, workflowID, orgID string) (string, error) {
 	if ownerID == "" || workflowID == "" || orgID == "" {
 		return "", svcerr.InvalidArgument("owner, workflow and org are required")
+	}
+	// The owner acts in orgID only while a live member of it, whoever calls.
+	if err := authz.OrgMemberDenial(ctx, ownerID, orgID); err != nil {
+		return "", svcerr.WithCause(svcerr.PermissionDenied("the workflow's owner is not a member of the organization"), err)
 	}
 	var org string
 	err := s.run(ctx, func(txCtx context.Context) error {

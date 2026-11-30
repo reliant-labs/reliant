@@ -132,6 +132,15 @@ func TestGTMWorkflowTools_Errors(t *testing.T) {
 	assert.True(t, resp.IsError)
 	assert.Contains(t, resp.Content, "another organization")
 	assert.Contains(t, resp.Content, "Nothing was saved")
+
+	// The link was saved; only the workflow's org was not set.
+	m.LinkCampaignWorkflowFunc = func(context.Context, gtm.Actor, gtm.LinkCampaignWorkflowInput) (gtm.LinkCampaignWorkflowResult, error) {
+		return gtm.LinkCampaignWorkflowResult{}, gtm.ErrWorkflowOrgUnset
+	}
+	resp = runGTM(t, newGTMTestTool(ToolLinkGtmWorkflow, m, nil), gtmTestChat, `{"campaign_id":"camp-1","workflow_id":"wf-1","purpose":"OTHER"}`)
+	assert.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "the link was saved, but the workflow's organization could not be set: link it again")
+	assert.NotContains(t, resp.Content, "Nothing was saved")
 }
 
 // Over the real service, an org the gate refuses reads exactly as a missing

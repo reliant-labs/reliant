@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // fakeCatalog is a WorkflowCatalog over a map: readers maps a workflow to
@@ -19,6 +21,10 @@ type fakeCatalog struct {
 	workflows map[string]*WorkflowInfo
 	readers   map[string][]string
 	assigned  []string
+	// assignTo, when set, is the org AssignOrg reports the workflow has (one
+	// that took another org first); assignErr fails it.
+	assignTo  string
+	assignErr error
 }
 
 func (c *fakeCatalog) Get(_ context.Context, userID, id string) (WorkflowInfo, error) {
@@ -36,6 +42,12 @@ func (c *fakeCatalog) AssignOrg(_ context.Context, ownerID, id, orgID string) (s
 	w, ok := c.workflows[id]
 	if !ok || w.OwnerID != ownerID {
 		return "", ErrNotFound
+	}
+	switch {
+	case c.assignErr != nil:
+		return "", c.assignErr
+	case c.assignTo != "":
+		return c.assignTo, nil
 	}
 	if w.OrgID == "" {
 		w.OrgID = orgID
@@ -445,4 +457,54 @@ func TestRequiredTools(t *testing.T) {
 	def := "name: x\nnodes:\n  - id: a\n    args:\n      tools: [b_tool, \"tag:web\", \"mcp__apollo__*\", \"mcp__crm__x\", \"!shell\", \"gtm_*\", \"{{ inputs.tools }}\", a_tool]\n  - id: b\n    args:\n      tools: [a_tool, c_tool]\n"
 	assert.Equal(t, []string{"a_tool", "b_tool", "c_tool"}, RequiredTools(def))
 	assert.Empty(t, RequiredTools("- not: [a mapping"))
+}
+
+// An org-less workflow that took another org between the read and the stamp:
+// the link this call made is removed, and one that was there before is kept.
+func TestLinkCampaignWorkflow_StampRaceUndoesOnlyItsOwnLink(t *testing.T) {
+	f := newWorkflowFixture(t)
+	c := f.campaign(t, person)
+	f.cat.assignTo = orgB
+
+	_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-orgless", Purpose: WorkflowOther})
+	require.ErrorIs(t, err, ErrWorkflowOtherOrg)
+	_, err = f.store.GetCampaignWorkflow(ctx(), orgA, c.ID, "wf-orgless")
+	require.ErrorIs(t, err, ErrNotFound, "the link this call created is removed")
+
+	existing := f.addLink(t, c.ID, "wf-orgless")
+	_, err = f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-orgless", Purpose: WorkflowOther})
+	require.ErrorIs(t, err, ErrWorkflowOtherOrg)
+	kept, err := f.store.GetCampaignWorkflow(ctx(), orgA, c.ID, "wf-orgless")
+	require.NoError(t, err, "a link that was there before is kept")
+	assert.Equal(t, existing, kept.ID)
+}
+
+// A stamp that fails after the link is saved is ErrWorkflowOrgUnset, and the
+// link stays: linking again sets the org.
+func TestLinkCampaignWorkflow_StampFailureKeepsTheLink(t *testing.T) {
+	f := newWorkflowFixture(t)
+	c := f.campaign(t, person)
+	f.cat.assignErr = fmt.Errorf("lock wait: %w", ErrNotFound)
+
+	_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-orgless", Purpose: WorkflowOther})
+	require.ErrorIs(t, err, ErrWorkflowOrgUnset)
+	_, err = f.store.GetCampaignWorkflow(ctx(), orgA, c.ID, "wf-orgless")
+	require.NoError(t, err, "the link was saved")
+	assert.Empty(t, f.cat.workflows["wf-orgless"].OrgID)
+
+	f.cat.assignErr = nil
+	res, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-orgless", Purpose: WorkflowOther})
+	require.NoError(t, err)
+	assert.False(t, res.Created)
+	assert.Equal(t, orgA, f.cat.workflows["wf-orgless"].OrgID, "linking again sets it")
+}
+
+// addLink stores a link of workflowID to campaignID directly, as one made
+// before this call, and returns its id.
+func (f *workflowFixture) addLink(t *testing.T, campaignID, workflowID string) string {
+	t.Helper()
+	row := &store.GtmCampaignWorkflow{ID: "link-before", OrgID: orgA, CampaignID: campaignID, WorkflowID: workflowID,
+		WorkflowOwnerID: person.UserID, Purpose: string(WorkflowOther), CreatedBy: person.UserID, CreatedAt: t0}
+	require.NoError(t, f.store.CreateCampaignWorkflow(ctx(), row))
+	return row.ID
 }
