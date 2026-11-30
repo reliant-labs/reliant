@@ -118,7 +118,8 @@ A workflow declares its priority with `placement: {priority: <int | CEL over
 trigger>}`. It is not `concurrency.priority`: that orders one workflow's own
 waiting firings for its own cap; `placement.priority` orders the runs of every
 workflow sharing a pool for the pool's slots, and decides which may use its
-reserved slots.
+reserved slots. How placement uses all of this: "Priority and reserved slots"
+below.
 
 ## Placement
 
@@ -236,15 +237,11 @@ recorded:
   (`PlaceRunInput.Priority`; a CEL expression is over `trigger` and only a
   firing can evaluate it), else 0.
 
-`concurrency.priority` orders firings within one workflow's scope;
-`placement.priority` orders runs across every workflow sharing a pool.
-
 ### Reserved slots
 
-A pool's `reserved_slots` R and `reserved_min_priority` P: on every member, a
-run of declared priority below P may use at most `max_runs_per_member - R`
-slots (`Pool.Cap`); one at or above P may use all of them. R = 0 is the rule
-before the queue. Valid only with a run limit, R below it, and P ≥ 1.
+A pool's `reserved_slots` R and `reserved_min_priority` P (see "Data model"):
+`Pool.Cap(p)` is `max_runs_per_member - R` for a declared priority below P,
+and `max_runs_per_member` otherwise. R = 0 is the rule before the queue.
 
 ### The queue
 
