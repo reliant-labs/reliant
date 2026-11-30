@@ -27,8 +27,9 @@ const (
 )
 
 // GtmIdeaKind is what an idea is about.
-// Deprecated: ideas are folded into strategies. Removed in the gtm_ideas
-// cleanup PR.
+// Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+// removes it (a breaking change that needs approval) or keeps it as a
+// reserved stub.
 //
 // Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdeaKind int32
@@ -88,8 +89,9 @@ func (GtmIdeaKind) EnumDescriptor() ([]byte, []int) {
 
 // GtmIdeaStatus is an idea's lifecycle: PROPOSED -> ACCEPTED -> DONE, or
 // REJECTED.
-// Deprecated: ideas are folded into strategies. Removed in the gtm_ideas
-// cleanup PR.
+// Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+// removes it (a breaking change that needs approval) or keeps it as a
+// reserved stub.
 //
 // Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdeaStatus int32
@@ -150,8 +152,9 @@ func (GtmIdeaStatus) EnumDescriptor() ([]byte, []int) {
 }
 
 // GtmIdeaSource is who proposed an idea.
-// Deprecated: ideas are folded into strategies (GtmStrategySource). Removed in
-// the gtm_ideas cleanup PR.
+// Deprecated: ideas are folded into strategies (GtmStrategySource). The
+// gtm_ideas cleanup PR removes it (a breaking change that needs approval) or
+// keeps it as a reserved stub.
 //
 // Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdeaSource int32
@@ -261,7 +264,8 @@ func (GtmCampaignStatus) EnumDescriptor() ([]byte, []int) {
 
 // GtmStrategyStatus is a strategy's lifecycle: PROPOSED -> ACTIVE -> DONE,
 // or REJECTED, and ARCHIVED from any. An agent creates and edits PROPOSED
-// strategies only (and may withdraw one, ARCHIVED); only a person moves one to
+// strategies only (and may withdraw an agent's proposal, ARCHIVED); only a
+// person moves one to
 // ACTIVE, REJECTED or DONE.
 type GtmStrategyStatus int32
 
@@ -2377,8 +2381,9 @@ func (x *GtmEvidenceList) GetEvidence() []*GtmEvidence {
 }
 
 // GtmIdea is one idea (gtm_ideas).
-// Deprecated: ideas are folded into strategies (GtmStrategy). Removed in the
-// gtm_ideas cleanup PR.
+// Deprecated: ideas are folded into strategies (GtmStrategy). The gtm_ideas
+// cleanup PR removes it (a breaking change that needs approval) or keeps it as
+// a reserved stub.
 //
 // Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdea struct {
@@ -2944,8 +2949,9 @@ type GtmItem struct {
 	OrgId string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// The campaign it belongs to; empty for none.
 	CampaignId string `protobuf:"bytes,3,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
-	// Deprecated: ideas are folded into strategies; never set. Removed in the
-	// gtm_ideas cleanup PR.
+	// Deprecated: ideas are folded into strategies; never set. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, unset.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId string        `protobuf:"bytes,4,opt,name=idea_id,json=ideaId,proto3" json:"idea_id,omitempty"`
@@ -4119,7 +4125,8 @@ type UpdateStrategyRequest struct {
 	PeriodStart *string `protobuf:"bytes,7,opt,name=period_start,json=periodStart,proto3,oneof" json:"period_start,omitempty"`
 	PeriodEnd   *string `protobuf:"bytes,8,opt,name=period_end,json=periodEnd,proto3,oneof" json:"period_end,omitempty"`
 	// ACTIVE, REJECTED and DONE are a person's act only; an agent may move a
-	// PROPOSED strategy to ARCHIVED (withdraw it). DRAFT is taken as PROPOSED.
+	// PROPOSED strategy an agent proposed to ARCHIVED (withdraw it), never a
+	// person's. DRAFT is taken as PROPOSED.
 	Status *GtmStrategyStatus `protobuf:"varint,9,opt,name=status,proto3,enum=reliant.v1.GtmStrategyStatus,oneof" json:"status,omitempty"`
 	// Set: its category; UNSPECIFIED clears it.
 	Category *GtmStrategyCategory `protobuf:"varint,10,opt,name=category,proto3,enum=reliant.v1.GtmStrategyCategory,oneof" json:"category,omitempty"`
@@ -6865,8 +6872,9 @@ func (x *GetCampaignRequest) GetId() string {
 type GetCampaignResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Campaign *GtmCampaign           `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
-	// Deprecated: ideas are folded into strategies; always empty. Removed in
-	// the gtm_ideas cleanup PR.
+	// Deprecated: ideas are folded into strategies; always empty. The
+	// gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
+	// change that needs approval) or keeps it, empty.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	Ideas []*GtmIdea `protobuf:"bytes,2,rep,name=ideas,proto3" json:"ideas,omitempty"`
@@ -7565,8 +7573,9 @@ type CreateItemRequest struct {
 	ChannelId string `protobuf:"bytes,5,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	// Empty: no campaign.
 	CampaignId string `protobuf:"bytes,6,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
-	// Deprecated: ideas are folded into strategies; ignored. Removed in the
-	// gtm_ideas cleanup PR.
+	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, ignored.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      string                 `protobuf:"bytes,7,opt,name=idea_id,json=ideaId,proto3" json:"idea_id,omitempty"`
@@ -7790,8 +7799,9 @@ type UpdateItemRequest struct {
 	ChannelId *string `protobuf:"bytes,7,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
 	// Set: links the campaign; empty unlinks it.
 	CampaignId *string `protobuf:"bytes,8,opt,name=campaign_id,json=campaignId,proto3,oneof" json:"campaign_id,omitempty"`
-	// Deprecated: ideas are folded into strategies; ignored. Removed in the
-	// gtm_ideas cleanup PR.
+	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, ignored.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      *string                `protobuf:"bytes,9,opt,name=idea_id,json=ideaId,proto3,oneof" json:"idea_id,omitempty"`
