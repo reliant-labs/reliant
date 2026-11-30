@@ -133,7 +133,9 @@ const (
 type GtmServiceClient interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
 	// rpc an org without access gets an answer from (enabled = false); the web
-	// reads it to decide whether to show GTM at all.
+	// reads it to decide whether to show GTM at all. Every authenticated
+	// caller gets {enabled: false} on refusal; an unauthenticated request is
+	// refused (Unauthenticated) by the listener and the handler alike.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error)
@@ -807,7 +809,9 @@ func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
 	// rpc an org without access gets an answer from (enabled = false); the web
-	// reads it to decide whether to show GTM at all.
+	// reads it to decide whether to show GTM at all. Every authenticated
+	// caller gets {enabled: false} on refusal; an unauthenticated request is
+	// refused (Unauthenticated) by the listener and the handler alike.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error)
