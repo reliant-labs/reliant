@@ -117,6 +117,13 @@ func strategyOut(s gtmsvc.Strategy) *pb.GtmStrategy {
 		UpdatedAt:    timeOut(s.UpdatedAt),
 		Category:     enumOut[pb.GtmStrategyCategory](s.Category, pb.GtmStrategyCategory_value),
 		LibraryKey:   s.LibraryKey,
+
+		BodyMd:              s.BodyMD,
+		Evidence:            evidenceOut(s.Evidence),
+		Source:              enumOut[pb.GtmStrategySource](s.Source, pb.GtmStrategySource_value),
+		SourceChatId:        s.SourceChatID,
+		TailorAnswers:       tailorAnswersOut(s.TailorAnswers),
+		SuggestedWorkflowMd: s.SuggestedWorkflowMD,
 	}
 }
 
@@ -281,37 +288,6 @@ func evidenceOut(ev []gtmsvc.Evidence) []*pb.GtmEvidence {
 	return out
 }
 
-func ideaOut(i gtmsvc.Idea) *pb.GtmIdea {
-	return &pb.GtmIdea{
-		Id:           i.ID,
-		OrgId:        i.OrgID,
-		Kind:         enumOut[pb.GtmIdeaKind](i.Kind, pb.GtmIdeaKind_value),
-		Title:        i.Title,
-		BodyMd:       i.BodyMD,
-		Evidence:     evidenceOut(i.Evidence),
-		Status:       enumOut[pb.GtmIdeaStatus](i.Status, pb.GtmIdeaStatus_value),
-		Source:       enumOut[pb.GtmIdeaSource](i.Source, pb.GtmIdeaSource_value),
-		SourceChatId: i.SourceChatID,
-		CreatedBy:    i.CreatedBy,
-		CampaignId:   i.CampaignID,
-		Revision:     i.Revision,
-		CreatedAt:    timeOut(i.CreatedAt),
-		UpdatedAt:    timeOut(i.UpdatedAt),
-
-		LibraryKey:          i.LibraryKey,
-		TailorAnswers:       tailorAnswersOut(i.TailorAnswers),
-		SuggestedWorkflowMd: i.SuggestedWorkflowMD,
-	}
-}
-
-func ideasOut(is []gtmsvc.Idea) []*pb.GtmIdea {
-	out := make([]*pb.GtmIdea, 0, len(is))
-	for _, i := range is {
-		out = append(out, ideaOut(i))
-	}
-	return out
-}
-
 func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 	return &pb.GtmCampaign{
 		Id:                c.ID,
@@ -364,7 +340,6 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		Id:             i.ID,
 		OrgId:          i.OrgID,
 		CampaignId:     i.CampaignID,
-		IdeaId:         i.IdeaID,
 		Format:         enumOut[pb.GtmItemFormat](i.Format, pb.GtmItemFormat_value),
 		ChannelId:      i.ChannelID,
 		Title:          i.Title,

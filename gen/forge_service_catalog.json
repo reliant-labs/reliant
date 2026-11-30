@@ -20608,6 +20608,33 @@
               "Name": "category",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "body_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "evidence",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvidence"
+            },
+            {
+              "Name": "library_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswer"
+            },
+            {
+              "Name": "suggested_workflow_md",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateStrategyResponse": [
@@ -21680,6 +21707,33 @@
               "Name": "category",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "body_md",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "evidence",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvidenceList"
+            },
+            {
+              "Name": "library_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswerList"
+            },
+            {
+              "Name": "suggested_workflow_md",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateStrategyResponse": [
@@ -21781,6 +21835,12 @@
               "Name": "campaign_name",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswer"
             }
           ],
           "UseLibraryStrategyResponse": [
@@ -21960,10 +22020,7 @@
             },
             {
               "name": "strategy_id",
-              "kind": "string",
-              "validate": {
-                "required": true
-              }
+              "kind": "string"
             },
             {
               "name": "planned_channel_ids",
@@ -22227,6 +22284,39 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmStrategyCategory",
               "optional": true
+            },
+            {
+              "name": "body_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 200000
+              }
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            },
+            {
+              "name": "library_key",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9_-]{0,127})?$"
+              }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.CreateStrategyResponse": [
@@ -23163,6 +23253,35 @@
             {
               "name": "library_key",
               "kind": "string"
+            },
+            {
+              "name": "body_md",
+              "kind": "string"
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmStrategySource"
+            },
+            {
+              "name": "source_chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmStrategyLibraryEntry": [
@@ -23816,10 +23935,7 @@
             {
               "name": "strategy_id",
               "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1
-              }
+              "optional": true
             },
             {
               "name": "planned_channel_ids",
@@ -24212,6 +24328,40 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmStrategyCategory",
               "optional": true
+            },
+            {
+              "name": "body_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200000
+              }
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidenceList"
+            },
+            {
+              "name": "library_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9_-]{0,127})?$"
+              }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswerList"
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.UpdateStrategyResponse": [
@@ -24325,6 +24475,12 @@
                 "min_len": 1,
                 "max_len": 200
               }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
             }
           ],
           "reliant.v1.UseLibraryStrategyResponse": [
@@ -24585,12 +24741,19 @@
             "GTM_STRATEGY_CATEGORY_TRUST_REPUTATION",
             "GTM_STRATEGY_CATEGORY_MARKET_RESEARCH_POSITIONING"
           ],
+          "reliant.v1.GtmStrategySource": [
+            "GTM_STRATEGY_SOURCE_UNSPECIFIED",
+            "GTM_STRATEGY_SOURCE_AGENT",
+            "GTM_STRATEGY_SOURCE_HUMAN"
+          ],
           "reliant.v1.GtmStrategyStatus": [
             "GTM_STRATEGY_STATUS_UNSPECIFIED",
             "GTM_STRATEGY_STATUS_DRAFT",
             "GTM_STRATEGY_STATUS_ACTIVE",
             "GTM_STRATEGY_STATUS_DONE",
-            "GTM_STRATEGY_STATUS_ARCHIVED"
+            "GTM_STRATEGY_STATUS_ARCHIVED",
+            "GTM_STRATEGY_STATUS_PROPOSED",
+            "GTM_STRATEGY_STATUS_REJECTED"
           ]
         },
         "EnumNumbers": {
@@ -24742,12 +24905,19 @@
             12,
             13
           ],
+          "reliant.v1.GtmStrategySource": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmStrategyStatus": [
             0,
             1,
             2,
             3,
-            4
+            4,
+            5,
+            6
           ]
         },
         "EnumGoRefs": {
@@ -24826,6 +24996,10 @@
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStrategyCategory"
+          },
+          "reliant.v1.GtmStrategySource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmStrategySource"
           },
           "reliant.v1.GtmStrategyStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

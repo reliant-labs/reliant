@@ -693,8 +693,6 @@ func GetToolRegistry() []ToolDefinition {
 		// No GTM tag: the reads carry TagReadOnly only, and the saves write
 		// drafts that never leave Reliant. send_gtm_email needs the owner's
 		// card for every send and is withheld unattended (unattended.go).
-		{ToolListGtmIdeas, (*ToolsFactory).ListGtmIdeas, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmIdea, (*ToolsFactory).SaveGtmIdea, nil, PlacementServer, false},
 		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, nil, PlacementServer, false},
 		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagReadOnly}, PlacementServer, false},

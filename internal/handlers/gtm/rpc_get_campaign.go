@@ -9,7 +9,7 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
-// GetCampaign returns a campaign with its ideas and items (capped) and its
+// GetCampaign returns a campaign with its items (capped) and its
 // coverage over all its items.
 func (s *Service) GetCampaign(
 	ctx context.Context,
@@ -26,7 +26,6 @@ func (s *Service) GetCampaign(
 	}
 	return connect.NewResponse(&pb.GetCampaignResponse{
 		Campaign:  campaignOut(d.Campaign),
-		Ideas:     ideasOut(d.Ideas),
 		Items:     itemsOut(d.Items),
 		Truncated: d.Truncated,
 		Coverage:  coverageOut(d.Coverage),

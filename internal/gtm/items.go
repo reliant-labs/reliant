@@ -104,7 +104,6 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		if err := firstErr(
 			s.checkCampaignLink(ctx, actor.OrgID, in.CampaignID),
-			s.checkIdeaLink(ctx, actor.OrgID, in.IdeaID),
 			s.checkChannelLink(ctx, actor.OrgID, in.ChannelID),
 		); err != nil {
 			return err
@@ -112,7 +111,6 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		row := &store.GtmItem{
 			OrgID:        actor.OrgID,
 			CampaignID:   strPtrOrNil(in.CampaignID),
-			IdeaID:       strPtrOrNil(in.IdeaID),
 			Format:       string(in.Format),
 			ChannelID:    strPtrOrNil(in.ChannelID),
 			Title:        in.Title,
@@ -250,7 +248,7 @@ func checkItemUpdate(in UpdateItemInput) error {
 }
 
 // itemContent is what an approval approves: title, body_md, format,
-// channel_id, email_to and email_subject. Links to a campaign or an idea,
+// channel_id, email_to and email_subject. A link to a campaign,
 // the date and published_url are not content.
 func itemContent(r *store.GtmItem) string {
 	return strings.Join([]string{r.Format, r.Title, r.BodyMd, deref(r.ChannelID), r.EmailSubject, strings.Join(r.EmailTo, "\x00")}, "\x01")
@@ -332,12 +330,6 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 			return err
 		}
 		row.CampaignID = strPtrOrNil(*in.CampaignID)
-	}
-	if in.IdeaID != nil {
-		if err := s.checkIdeaLink(ctx, orgID, *in.IdeaID); err != nil {
-			return err
-		}
-		row.IdeaID = strPtrOrNil(*in.IdeaID)
 	}
 	switch {
 	case in.ClearScheduledAt:
