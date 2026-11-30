@@ -97,6 +97,7 @@ func campaignFromRow(r *store.GtmCampaign) Campaign {
 		Revision:          r.Revision,
 		CreatedAt:         r.CreatedAt,
 		UpdatedAt:         r.UpdatedAt,
+		DirectionMD:       r.DirectionMd,
 	}
 }
 

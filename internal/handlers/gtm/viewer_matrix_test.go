@@ -217,6 +217,42 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.DeleteAsset(ctx, connect.NewRequest(&pb.DeleteAssetRequest{OrgId: org, AssetId: id}))
 			return err
 		},
+		// Campaign steps and templates (gtm_steps.proto).
+		"ListCampaignTemplates": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListCampaignTemplates(ctx, connect.NewRequest(&pb.ListCampaignTemplatesRequest{OrgId: org}))
+			return err
+		},
+		"UpsertCampaignTemplate": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertCampaignTemplate(ctx, connect.NewRequest(&pb.UpsertCampaignTemplateRequest{
+				OrgId: org, Key: "launch", Name: "Launch",
+				Steps: []*pb.GtmCampaignTemplateStep{{Title: "Announce", Kind: pb.GtmCampaignStepKind_GTM_CAMPAIGN_STEP_KIND_PUBLISH}},
+			}))
+			return err
+		},
+		"ApplyCampaignTemplate": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ApplyCampaignTemplate(ctx, connect.NewRequest(&pb.ApplyCampaignTemplateRequest{OrgId: org, CampaignId: id, TemplateKey: "outreach"}))
+			return err
+		},
+		"ListCampaignSteps": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListCampaignSteps(ctx, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		"UpdateCampaignStep": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateCampaignStep(ctx, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DOING.Enum(),
+			}))
+			return err
+		},
+		"ReorderCampaignSteps": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ReorderCampaignSteps(ctx, connect.NewRequest(&pb.ReorderCampaignStepsRequest{
+				OrgId: org, CampaignId: id, Steps: []*pb.GtmCampaignStepRef{{Id: id, ExpectedRevision: 1}},
+			}))
+			return err
+		},
+		"AddCampaignStep": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddCampaignStep(ctx, connect.NewRequest(&pb.AddCampaignStepRequest{OrgId: org, CampaignId: id, Title: "Retro"}))
+			return err
+		},
 	}
 }
 
@@ -549,6 +585,49 @@ func TestGtmViewerMatrix(t *testing.T) {
 			_, err = svc.DeleteAsset(credentialCtx("alice", c), connect.NewRequest(&pb.DeleteAssetRequest{OrgId: orgA, AssetId: missing}))
 			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), c.String())
 		}
+	})
+
+	t.Run("campaign steps: a token is an Agent (DOING/DONE only), a session a Person", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		c, err := svc.CreateCampaign(token, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "Outbound", StrategyId: strategy.Msg.GetStrategy().GetId(), TemplateKey: "outreach", DirectionMd: "ML teams first.",
+		}))
+		require.NoError(t, err, "an agent may start a campaign from a template")
+		assert.Equal(t, "ML teams first.", c.Msg.GetCampaign().GetDirectionMd())
+		steps, err := svc.ListCampaignSteps(token, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: orgA, CampaignId: c.Msg.GetCampaign().GetId()}))
+		require.NoError(t, err)
+		require.Len(t, steps.Msg.GetSteps(), 11)
+		step := steps.Msg.GetSteps()[0]
+
+		doing, err := svc.UpdateCampaignStep(token, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+			OrgId: orgA, Id: step.GetId(), ExpectedRevision: step.GetRevision(),
+			Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DOING.Enum(), Note: proto.String("started"),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DOING, doing.Msg.GetStep().GetStatus())
+		_, err = svc.UpdateCampaignStep(token, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+			OrgId: orgA, Id: step.GetId(), ExpectedRevision: doing.Msg.GetStep().GetRevision(),
+			Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_SKIPPED.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not skip a step")
+
+		upsert := &pb.UpsertCampaignTemplateRequest{
+			OrgId: orgA, Key: "launch", Name: "Launch",
+			Steps: []*pb.GtmCampaignTemplateStep{{Title: "Announce", Kind: pb.GtmCampaignStepKind_GTM_CAMPAIGN_STEP_KIND_PUBLISH}},
+		}
+		_, err = svc.UpsertCampaignTemplate(token, connect.NewRequest(upsert))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not change a template")
+		created, err := svc.UpsertCampaignTemplate(alice, connect.NewRequest(upsert))
+		require.NoError(t, err)
+		assert.True(t, created.Msg.GetCreated())
+
+		bob := sessionCtx(t, "bob")
+		_, err = svc.ListCampaignSteps(bob, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: orgB, CampaignId: c.Msg.GetCampaign().GetId()}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.UpdateCampaignStep(bob, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+			OrgId: orgB, Id: step.GetId(), ExpectedRevision: 2, Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DONE.Enum(),
+		}))
+		requireRefused(t, err, missingRow)
 	})
 
 	t.Run("over a Connect client: the refusal, and the conflict detail on the wire", func(t *testing.T) {

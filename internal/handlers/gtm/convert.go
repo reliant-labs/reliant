@@ -327,6 +327,7 @@ func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 		StrategyId:        c.StrategyID,
 		PlannedChannelIds: c.PlannedChannelIDs,
 		PlannedFormats:    formatsOut(c.PlannedFormats),
+		DirectionMd:       c.DirectionMD,
 	}
 }
 

@@ -175,6 +175,8 @@ type Campaign struct {
 	Revision          int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	// DirectionMD is the agent direction every linked workflow reads.
+	DirectionMD string
 }
 
 // CampaignDetail is a campaign with the ideas and items linked to it, each
@@ -420,6 +422,11 @@ type CreateCampaignInput struct {
 	// PlannedChannelIDs are channels of the org; PlannedFormats formats.
 	PlannedChannelIDs []string
 	PlannedFormats    []ItemFormat
+	// TemplateKey, when set, starts the campaign with that template's steps
+	// (and its default formats when PlannedFormats is empty).
+	TemplateKey string
+	// DirectionMD is the agent direction (MaxDirectionLen).
+	DirectionMD string
 }
 
 // UpdateCampaignInput is the input to Service.UpdateCampaign. A nil field is
@@ -440,6 +447,8 @@ type UpdateCampaignInput struct {
 	// (empty clears them).
 	PlannedChannelIDs *[]string
 	PlannedFormats    *[]ItemFormat
+	// DirectionMD, when set, replaces the agent direction ("" clears it).
+	DirectionMD *string
 }
 
 // ListItemsInput is the input to Service.ListItems.

@@ -190,8 +190,14 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 		checkLen("name", in.Name, 1, MaxCampaignNameLen),
 		checkLen("goal", in.Goal, 0, MaxShortTextLen),
 		checkPeriod(start, end),
+		checkDirection(in.DirectionMD),
 	); err != nil {
 		return Campaign{}, err
+	}
+	if in.TemplateKey != "" {
+		if err := checkTemplateKey(in.TemplateKey); err != nil {
+			return Campaign{}, err
+		}
 	}
 	now := s.now()
 	var out Campaign
@@ -199,6 +205,17 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 		return Campaign{}, err
 	}
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		var tpl *CampaignTemplate
+		if in.TemplateKey != "" {
+			t, err := s.templateForApply(ctx, actor.OrgID, in.TemplateKey)
+			if err != nil {
+				return err
+			}
+			tpl = &t
+			if len(in.PlannedFormats) == 0 {
+				in.PlannedFormats = t.DefaultFormats
+			}
+		}
 		if err := firstErr(
 			s.checkStrategyLink(ctx, actor.OrgID, in.StrategyID),
 			s.checkPlan(ctx, actor.OrgID, in.PlannedChannelIDs, in.PlannedFormats),
@@ -218,9 +235,15 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 			Revision:          1,
 			CreatedAt:         now,
 			UpdatedAt:         now,
+			DirectionMd:       in.DirectionMD,
 		}
 		if err := s.store.CreateCampaign(ctx, row); err != nil {
 			return err
+		}
+		if tpl != nil {
+			if err := s.applyTemplateSteps(ctx, actor, row.ID, *tpl); err != nil {
+				return err
+			}
 		}
 		out = campaignFromRow(row)
 		return nil
@@ -251,6 +274,11 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 	}
 	if in.StrategyID != nil && *in.StrategyID == "" {
 		return Campaign{}, invalid("strategy_id", "a campaign always has a strategy")
+	}
+	if in.DirectionMD != nil {
+		if err := checkDirection(*in.DirectionMD); err != nil {
+			return Campaign{}, err
+		}
 	}
 	var out Campaign
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
@@ -303,6 +331,9 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 				return err
 			}
 			row.PlannedChannelIds, row.PlannedFormats = nonNil(channels), formatNames(formats)
+		}
+		if in.DirectionMD != nil {
+			row.DirectionMd = *in.DirectionMD
 		}
 		row.UpdatedAt = s.now()
 		if err := s.store.UpdateCampaign(ctx, row, in.ExpectedRevision); err != nil {
