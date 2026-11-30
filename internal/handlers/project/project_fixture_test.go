@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -46,6 +47,12 @@ func withStores(d Deps) Deps {
 	}
 	if d.Installs == nil {
 		d.Installs = store.NewProjectDaemonExtStore(r.ORM())
+	}
+	if d.Tags == nil {
+		d.Tags = store.NewProjectExtStore(r.ORM())
+	}
+	if d.TagCounts == nil {
+		d.TagCounts = projectgroups.Resolver{ByID: store.NewProjectExtStore(r.ORM()), Tagged: store.NewShareEventExtStore(r.ORM())}
 	}
 	return d
 }

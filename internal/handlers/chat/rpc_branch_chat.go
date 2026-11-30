@@ -228,12 +228,14 @@ func (s *Service) BranchChat(
 		// A branch is the source chat's conversation continued: same org.
 		OrgID: sourceChat.OrgID,
 		// ... and about the same app.
-		AppName:      sourceChat.AppName,
-		Title:        title,
-		ProjectID:    sourceChat.ProjectID,
-		WorktreeID:   worktreeID,
-		WorkflowName: sourceChat.WorkflowName,
-		State:        db.ChatStateIdle,
+		AppName: sourceChat.AppName,
+		// ... started on the same group (its projects are copied below).
+		ProjectGroupID: sourceChat.ProjectGroupID,
+		Title:          title,
+		ProjectID:      sourceChat.ProjectID,
+		WorktreeID:     worktreeID,
+		WorkflowName:   sourceChat.WorkflowName,
+		State:          db.ChatStateIdle,
 		// The person who branched owns the branch: it is a conversation
 		// whatever started the chat it came from.
 		Origin:         db.ChatOriginUser,

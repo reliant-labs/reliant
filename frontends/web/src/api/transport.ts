@@ -302,6 +302,18 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // (2026-11-01), and the roster then read as "no environments".
   "controlplane.v1.DeployService/GetLiveView": 30_000,
   "controlplane.v1.DeployService/ListEnvironments": 30_000,
+  // Files tab uploads (api/fileUpload.ts). A chunk is up to 1 MiB of request
+  // body on the user's uplink, and a commit can copy a 2 GiB file across
+  // filesystems on the machine: at the 10s default a slow link or a big
+  // commit was aborted here while the server was still working. These mirror
+  // the server's deadlines (file_system.FileSystemRPCDeadlines) plus 5s; the
+  // server's all fit the gateway's 110s FileSystemService route
+  // (control-plane#3731).
+  "reliant.v1.FileSystemService/BeginFileUpload": 45_000,
+  "reliant.v1.FileSystemService/UploadFileChunk": 65_000,
+  "reliant.v1.FileSystemService/CommitFileUpload": 110_000,
+  "reliant.v1.FileSystemService/AbortFileUpload": 35_000,
+  "reliant.v1.FileSystemService/GetFileUploadStatus": 35_000,
   // The Files tab's Machine view (MachineBrowser): one directory read plus a
   // stat of each entry, anywhere on the machine (a network mount, a 5000-entry
   // folder). The server allows 20s (file_system.FileSystemRPCDeadlines); this

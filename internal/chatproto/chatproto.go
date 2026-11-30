@@ -90,6 +90,9 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 	}
 	// The app tag is what the conversation is about, so a viewer reads it too.
 	proto.AppName = c.AppName
+	// Which group the chat was started on is part of what it is about, as
+	// the app tag is; the group's own contents are resolved per caller.
+	proto.ProjectGroupId = c.ProjectGroupID
 	return proto
 }
 

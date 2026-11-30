@@ -13,10 +13,14 @@ export interface IdeaBody {
 }
 
 export function splitIdeaBody(bodyMd: string): IdeaBody {
-  const gap = /\r?\n[^\S\r\n]*\r?\n/.exec(bodyMd);
+  // Leading blank lines are not the separator: look for it after them, and
+  // keep them in the rationale so joining gives back the same text.
+  const lead = /^(?:[^\S\r\n]*\r?\n)*/.exec(bodyMd)?.[0].length ?? 0;
+  const gap = /\r?\n[^\S\r\n]*\r?\n/.exec(bodyMd.slice(lead));
   // With no draft payload, keep trailing blank lines in the rationale.
-  if (!gap || gap.index + gap[0].length === bodyMd.length) return { why: bodyMd, draft: "" };
-  return { why: bodyMd.slice(0, gap.index), draft: bodyMd.slice(gap.index + gap[0].length) };
+  if (!gap || lead + gap.index + gap[0].length === bodyMd.length) return { why: bodyMd, draft: "" };
+  const at = lead + gap.index;
+  return { why: bodyMd.slice(0, at), draft: bodyMd.slice(at + gap[0].length) };
 }
 
 export function joinIdeaBody({ why, draft }: IdeaBody): string {

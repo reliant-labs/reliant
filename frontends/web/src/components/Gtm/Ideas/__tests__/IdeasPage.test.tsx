@@ -9,7 +9,7 @@
  */
 
 import { create } from "@bufbuild/protobuf";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GtmEvidenceSchema, GtmIdeaKind, GtmIdeaSchema, GtmIdeaSource, GtmIdeaStatus, GtmStrategyLibraryEntrySchema, GtmTailorAnswerSchema } from "@/gen/reliant/v1/gtm_pb";
@@ -69,6 +69,8 @@ describe("ideaBody", () => {
     "  Reason with spaces.  \n\n  Draft with spaces.  ",
     "\nReason.\n\n\nDraft.\n\n",
     "\n\nDraft without a reason.\n",
+    "\n\nWhy line.\n\nDraft.",
+    "\n \n\nOnly a reason, after blank lines.\n",
     "Reason.\n\n    code  \n\n    more code\n\n",
     "  Only a reason.  \n",
     "Reason.\n\n",
@@ -77,6 +79,16 @@ describe("ideaBody", () => {
     "",
   ])("round-trips authored whitespace in %j", (source) => {
     expect(joinIdeaBody(splitIdeaBody(source))).toBe(source);
+  });
+
+  it("looks for the separator after leading blank lines, and keeps them in why", () => {
+    const body = splitIdeaBody("\n\nWhy line.\n\nDraft.");
+    expect(body).toEqual({ why: "\n\nWhy line.", draft: "Draft." });
+    expect(body.why.trim()).toBe("Why line.");
+    // Leading blank lines and no separator after them: all of it is why (it
+    // was all draft while the leading blank lines counted as the separator).
+    expect(splitIdeaBody("\n\nDraft without a reason.\n")).toEqual({ why: "\n\nDraft without a reason.\n", draft: "" });
+    expect(splitIdeaBody("\r\n \t\r\nWhy.\r\n\r\nDraft.")).toEqual({ why: "\r\n \t\r\nWhy.", draft: "Draft." });
   });
 
   it("normalizes only the first blank-line separator", () => {
@@ -122,6 +134,13 @@ describe("IdeaDetailView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
     await waitFor(() => expect(setStatus).toHaveBeenCalled());
     expect(setStatus).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "idea-1", expectedRevision: 2, status: GtmIdeaStatus.ACCEPTED }));
+  });
+
+  it("shows why without its leading blank lines", async () => {
+    const padded = create(GtmIdeaSchema, { ...proposed, bodyMd: "\n\nWhy line.\n\nDraft." });
+    renderGtm(<IdeaDetailView />, { ...lists, "GtmService.GetIdea": { response: { idea: padded } } }, at);
+    // Untrimmed matching: the card's text is exactly the line, no blank lines before it.
+    expect(await screen.findByText("Why line.", { normalizer: getDefaultNormalizer({ trim: false, collapseWhitespace: false }) })).toBeInTheDocument();
   });
 
   it("rejects after a confirm", async () => {

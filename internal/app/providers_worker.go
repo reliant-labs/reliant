@@ -66,6 +66,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/prrecords"
@@ -175,7 +176,13 @@ func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error
 // integration actions and polls authenticate with: saved connections, plus
 // the brokers this deployment delegates to (control-plane's GitHub tokens,
 // when hosted).
-type WorkerIntegrationCredentials struct{ Source httpaction.CredentialSource }
+type WorkerIntegrationCredentials struct {
+	Source httpaction.CredentialSource
+	// Runs is the connection resolver under Source, which reads a run's
+	// owner and org from the run record: the GTM email sender checks that a
+	// send's run is the acting user's, in the acting org, with it.
+	Runs *connections.Resolver
+}
 
 // WorkerIntegrationCredentialsDeps is where saved connections and their
 // secrets live, and the control plane delegated credentials come from.
@@ -203,7 +210,7 @@ func NewWorkerIntegrationCredentials(d WorkerIntegrationCredentialsDeps) (*Worke
 	if err != nil {
 		return nil, err
 	}
-	return &WorkerIntegrationCredentials{Source: src}, nil
+	return &WorkerIntegrationCredentials{Source: src, Runs: resolver}, nil
 }
 
 // checkExecutors fails boot when a shipped manifest names a go: executor this
@@ -420,7 +427,10 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Router:            d.Router,
 		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
-		AgentMessages:     store.NewAgentMessageExtStore(d.DB.ORM()),
+		// A chat started on a project group, as the api's chat service.
+		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
+		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB.ORM()), Tagged: store.NewShareEventExtStore(d.DB.ORM())},
+		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -606,6 +616,9 @@ type WorkerToolsFactoryDeps struct {
 	// manage_machine; nil when self-hosted.
 	// forge:optional-dep
 	MachineController tools.MachineController
+	// GTM is the worker's GTM domain the GTM tools act on, and the approver
+	// send_gtm_email sends through.
+	GTM *WorkerGtmDomain
 }
 
 // ChangeControllerDeps are what NewChangeController reads.
@@ -638,6 +651,13 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 	planner, err := newToolPlanning(d.Logger, d.Config, repo)
 	if err != nil {
 		return nil, err
+	}
+	// Without the GTM domain the GTM tools report GTM unavailable (nil
+	// interfaces, never a nil pointer inside one).
+	var gtmService tools.GTMService
+	var gtmEmail tools.GTMEmailSender
+	if d.GTM != nil {
+		gtmService, gtmEmail = d.GTM.Service, d.GTM.Email
 	}
 	return &WorkerToolsFactory{tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
@@ -713,6 +733,11 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// archive does; the api-server's periodic sweep catches the rest.
 		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
 			WithKeepFiles(worktreesweep.KeepSetting{R: repo}),
+		// The GTM tools execute here, as an agent for the calling chat's
+		// user and org; they are feature-gated, and the domain re-checks
+		// the gate on every call.
+		GTM:      gtmService,
+		GTMEmail: gtmEmail,
 	})}, nil
 }
 
@@ -837,6 +862,9 @@ type TemporalWorkerDeps struct {
 	// Policies is the org policy resolver every activity carries
 	// (orgpolicy).
 	Policies *orgpolicy.Resolver
+	// Gate decides which feature-gated tools call_llm offers a run's owner
+	// (NewFeatureGate).
+	Gate featuregate.Gate
 	// OrgMoves is the steps of a project's move to another org; nil, so
 	// the activities are not registered, where NewOrgMoves says.
 	// forge:optional-dep
@@ -1080,6 +1108,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		SecretResolver:         secretResolver,
 		ServerActions:          serverActions,
 		WriteLedger:            d.WriteLedger,
+		FeatureGate:            d.Gate,
 		TriggerPollers:         d.Pollers,
 		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},
 		TriggerCredentials:     triggerCredentials(creds),

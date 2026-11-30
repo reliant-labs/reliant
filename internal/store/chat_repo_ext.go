@@ -813,6 +813,8 @@ func chatToRow(chat *core.Chat) *Chat {
 		// Insert only: chatUpdateColumns never names app_name, so a chat's
 		// app tag is fixed at creation.
 		AppName: chat.AppName,
+		// Insert only, like app_name: the group a chat was started on.
+		ProjectGroupID: chat.ProjectGroupID,
 	}
 	return row
 }

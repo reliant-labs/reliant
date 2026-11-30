@@ -3,6 +3,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -102,5 +103,92 @@ func TestMergeGateRunsTheSelectedWebBuild(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repoRoot, "scripts", "web-release-build.sh")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// web-release-build.sh keeps its bundle in WEB_RELEASE_BUILD_DIST when it is
+// set (control-plane's PR check serves it to Playwright instead of building the
+// renderer twice), and leaves nothing behind when it is not. The script is read
+// here and run from a copy, with npx and node stubbed: the test reads every
+// input itself, so Go's test cache sees a change to it.
+func TestWebReleaseBuildKeepsTheBundleInAGivenDist(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "web-release-build.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, d := range []string{"scripts", "frontends/web", "bin", "tmp"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(rel, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("scripts/web-release-build.sh", string(script))
+	// npx vite build ... --outDir DIR: writes DIR/index.html. node verify-bundle.mjs --dist DIR: records DIR, exits VERIFY_RC.
+	write("bin/npx", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --outDir ] && { mkdir -p \"$2\"; echo bundle >\"$2/index.html\"; }; shift; done\n")
+	write("bin/node", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --dist ] && echo \"$2\" >>\"$VERIFIED\"; shift; done\nexit ${VERIFY_RC:-0}\n")
+	run := func(env ...string) error {
+		cmd := exec.Command("bash", filepath.Join(root, "scripts", "web-release-build.sh"))
+		cmd.Dir = filepath.Join(root, "frontends", "web")
+		cmd.Env = append(os.Environ(), append([]string{
+			"PATH=" + filepath.Join(root, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"),
+			"TMPDIR=" + filepath.Join(root, "tmp"), "VERIFIED=" + filepath.Join(root, "verified"),
+		}, env...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Logf("%s", out)
+		}
+		return err
+	}
+
+	dist := filepath.Join(root, "kept", "dist")
+	if err := run("WEB_RELEASE_BUILD_DIST=" + dist); err != nil {
+		t.Fatalf("with WEB_RELEASE_BUILD_DIST: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
+		t.Fatalf("the bundle is not kept in WEB_RELEASE_BUILD_DIST: %v", err)
+	}
+	// A relative dist is the caller's, not frontends/web's.
+	cmd := exec.Command("bash", "-c", `cd "$1" && WEB_RELEASE_BUILD_DIST=rel/dist PATH="$2:$PATH" TMPDIR="$3" VERIFIED="$4" bash "$5"`, "_",
+		root, filepath.Join(root, "bin"), filepath.Join(root, "tmp"), filepath.Join(root, "verified"), filepath.Join(root, "scripts", "web-release-build.sh"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("relative WEB_RELEASE_BUILD_DIST: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(root, "rel", "dist", "index.html")); err != nil {
+		t.Fatalf("a relative WEB_RELEASE_BUILD_DIST is not resolved against the caller's directory: %v", err)
+	}
+	// A failed verification still keeps the bundle, and still fails.
+	if err := os.RemoveAll(dist); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("WEB_RELEASE_BUILD_DIST="+dist, "VERIFY_RC=1"); err == nil {
+		t.Fatal("a failed verify-bundle.mjs must fail the script")
+	}
+	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
+		t.Fatalf("the bundle of a failed verification is not kept: %v", err)
+	}
+	// Unset: a temporary directory, verified, then removed.
+	if err := run(); err != nil {
+		t.Fatalf("without WEB_RELEASE_BUILD_DIST: %v", err)
+	}
+	left, err := os.ReadDir(filepath.Join(root, "tmp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		t.Fatalf("without WEB_RELEASE_BUILD_DIST the build leaves %d entries in TMPDIR", len(left))
+	}
+	verified, err := os.ReadFile(filepath.Join(root, "verified"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(verified)), "\n")
+	if len(lines) != 4 || lines[0] != dist || !strings.HasPrefix(lines[3], filepath.Join(root, "tmp", "web-release-build.")) {
+		t.Fatalf("verify-bundle.mjs judged %q, want the kept dist first and a temporary one last", lines)
 	}
 }

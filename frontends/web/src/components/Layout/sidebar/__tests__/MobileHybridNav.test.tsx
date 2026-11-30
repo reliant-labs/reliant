@@ -46,20 +46,23 @@ vi.mock("../../../inbox/InboxNavItem", () => ({
       Inbox
     </a>
   ),
+  SandboxesHousekeepingDot: () => null,
 }));
 
 vi.mock("../ProjectSwitcher", () => ({
-  OrgHeaderRow: ({ onSwitched }: { onSwitched?: (orgId: string) => void }) => (
-    <button type="button" data-testid="org-row" onClick={() => onSwitched?.("org-2")}>
-      Org
-    </button>
-  ),
-  ProjectSwitcherRow: ({ onPicked }: { onPicked?: () => void }) => (
-    <button type="button" data-testid="shell-switcher" onClick={() => onPicked?.()}>
-      Project
-    </button>
+  // The nav's top bar: `Org / Scope`, one chip (ShellScopeHeaderRow).
+  ShellScopeHeaderRow: ({ onOrgSwitched, onPicked }: { onOrgSwitched?: (orgId: string) => void; onPicked?: () => void }) => (
+    <div>
+      <button type="button" data-testid="org-row" onClick={() => onOrgSwitched?.("org-2")}>
+        Org
+      </button>
+      <button type="button" data-testid="shell-switcher" onClick={() => onPicked?.()}>
+        Project
+      </button>
+    </div>
   ),
 }));
+vi.mock("../../scope/ScopeNavSection", () => ({ ScopeNavSection: () => null }));
 vi.mock("../../../Mobile/MobileNavChatList", () => ({
   MobileNavChatList: ({ place, onOpen }: { place: string; onOpen: (href: string) => void }) => (
     <button type="button" data-testid="mobile-nav-chat-list" data-place={place} onClick={() => onOpen("/m/chats/c9")}>
@@ -94,11 +97,11 @@ describe("desktopPathOfMobile", () => {
 });
 
 describe("the phone's nav", () => {
-  it("is the shell's column, in its header's order: the org, Find, the project, then the rows", () => {
+  it("is the shell's column, in its header's order: the org, the scope, Find, then the rows", () => {
     renderAt(mobileInboxPath());
     const column = document.querySelector('[data-onboarding="left-sidebar"]');
     expect(column).not.toBeNull();
-    const order = ["org-row", "nav-find", "shell-switcher", "nav-top"].map((id) => screen.getByTestId(id));
+    const order = ["org-row", "shell-switcher", "nav-find", "nav-top"].map((id) => screen.getByTestId(id));
     for (let i = 1; i < order.length; i++) {
       expect(column!.contains(order[i])).toBe(true);
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

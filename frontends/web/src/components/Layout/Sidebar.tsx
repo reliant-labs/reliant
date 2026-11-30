@@ -45,7 +45,7 @@ import { useAdoptRun, useUnadoptRun, type LiveRunsScope } from "../../hooks/run-
 import { isAdoptedAutomation, withOpenChatPinned } from "../../lib/sidebarChatList";
 import { useSidebarPinStore } from "../../store/sidebarPinStore";
 import { AutomationActivityPill } from "./AutomationActivityPill";
-import { InboxNavItem } from "../inbox/InboxNavItem";
+import { InboxNavItem, SandboxesHousekeepingDot } from "../inbox/InboxNavItem";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
 import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
@@ -103,6 +103,13 @@ import {
 } from "./sidebar/primitives";
 import { ChatItem, chatNeedsAttention, rowTooltip, UNTITLED_CHAT, type ChatWithActivity } from "./sidebar/ChatItem";
 import { usePublishShellScope, useShellProject } from "./sidebar/shellProject";
+import { registerConsoleScopeBar } from "../Forge/Console/consoleScopeBar";
+import { GroupEditActions } from "./scope/GroupEditActions";
+import { ScopeBreadcrumb } from "./scope/ScopeBreadcrumb";
+
+// The app's console draws the scope's levels in its bar (the breadcrumb zoom
+// bar); the public demo, which has no app nav, keeps the console's own trail.
+registerConsoleScopeBar(ScopeBreadcrumb, GroupEditActions);
 import type { NavigateOptions, NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
 import { ShellNavColumn } from "./sidebar/ShellNavColumn";
@@ -1978,6 +1985,7 @@ function SidebarComponent({
       chatsNeedYou > 0 ? (
         <span role="img" aria-label="A chat needs you" title="A chat needs you" className="size-2 rounded-full bg-warning" />
       ) : null,
+    "sandboxes-housekeeping": () => <SandboxesHousekeepingDot />,
     inbox: () => (
       <InboxNavItem
         href={inboxHref}

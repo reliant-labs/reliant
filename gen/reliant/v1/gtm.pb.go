@@ -3293,6 +3293,8 @@ type GtmClaimFinding struct {
 	ClaimId   string `protobuf:"bytes,5,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
 	ClaimText string `protobuf:"bytes,6,opt,name=claim_text,json=claimText,proto3" json:"claim_text,omitempty"`
 	// For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
+	// For UNMATCHED_RISKY: "ambiguous negation" when whether the text negates
+	// the mention cannot be decided, otherwise empty.
 	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
 	// Whether this finding blocks approval (every kind but MATCHED_VERIFIED).
 	Blocking      bool `protobuf:"varint,8,opt,name=blocking,proto3" json:"blocking,omitempty"`

@@ -62,6 +62,8 @@ export interface NavRendererProps {
   onBack?: () => void;
   /** Draws the top level even on a route an area claims (after `onBack`). */
   topLevel?: boolean;
+  /** Drawn under the top level's rows, in their scroll (the shell's scope section: Layout/scope/ScopeNavSection). */
+  appendix?: ReactNode;
 }
 
 export interface NavigateOptions {
@@ -90,7 +92,7 @@ function Badge({ badge }: { badge: NavBadge }) {
   );
 }
 
-export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBack, topLevel = false }: NavRendererProps) {
+export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBack, topLevel = false, appendix }: NavRendererProps) {
   const area = topLevel ? null : activeArea(config, ctx);
   const link = (href: string) => href;
   // Where a row at `depth` is drawn, and the icon it shows there.
@@ -310,6 +312,7 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
         <nav className="mt-1 space-y-0.5 px-2" aria-label="Main navigation" data-tour="forge-console-nav" data-testid="nav-top">
           {renderItems(config.items, 0, "nav")}
         </nav>
+        {appendix}
       </div>
     );
   }
