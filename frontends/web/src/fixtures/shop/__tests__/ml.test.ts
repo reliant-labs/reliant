@@ -10,7 +10,7 @@
  * Requesting access is refused, as every demo write is.
  */
 
-import { toBinary, type DescMessage, type Message } from "@bufbuild/protobuf";
+import { toBinary, toJson, type DescMessage, type Message } from "@bufbuild/protobuf";
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, createClient, type Client, type Transport } from "@connectrpc/connect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -31,7 +31,24 @@ import {
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { OrganizationService } from "@/gen/controlplane/services/organization/v1/organization_pb";
 
-import { createShopTransport, SHOP_READ_ONLY_MESSAGE } from "..";
+import { shopPack, SHOP_SERVE, SHOP_READ_ONLY_MESSAGE, type ShopPackOptions } from "..";
+import { createFixtureTransport, defineFixturePack } from "../../transport";
+import { legacyMlHandlers } from "../handlers/ml";
+import { withIdPrefix } from "../handlers/idPrefix";
+import { DEMO_SCOPE } from "../handlers/scope";
+
+/** Keep the retired story's contract covered without replacing the Phase A world. */
+function createShopTransport(options: ShopPackOptions = {}): Transport {
+  const scope = { app: options.app ?? DEMO_SCOPE.app, org: options.org === undefined ? DEMO_SCOPE.org : options.org };
+  return createFixtureTransport({
+    ...SHOP_SERVE,
+    pack: defineFixturePack({
+      name: "legacy-ml",
+      extends: [shopPack(options)],
+      scenario: () => withIdPrefix(legacyMlHandlers(undefined, scope), [MlEarlyAccessService], options.idPrefix ?? "", new Set([scope.app])),
+    }),
+  });
+}
 import {
   ML_BAD_DEVICE,
   ML_BAD_NODE,
@@ -233,7 +250,8 @@ describe("the demo's ML story", () => {
       [ListMlInferenceServicesResponseSchema, await ml.listMlInferenceServices(req)],
     ];
     const clusters = new Set<string>();
-    JSON.stringify(answers.map(([, m]) => m), (k, v) => {
+    // Proto JSON omits unset scalars, including clusterId on the new nested messages.
+    JSON.stringify(answers.map(([schema, m]) => toJson(schema, m)), (k, v) => {
       if (k === "clusterId") clusters.add(v as string);
       return typeof v === "bigint" ? String(v) : v;
     });

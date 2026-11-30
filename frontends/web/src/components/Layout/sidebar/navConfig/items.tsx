@@ -34,7 +34,6 @@ import {
   ChartLine,
   Cpu,
   Flame,
-  Lightbulb,
   Sparkles,
   GitPullRequest,
   History,

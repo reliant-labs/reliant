@@ -257,7 +257,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => orgLayoutRoute,
     path: (inOrg ? '/ml/$view' : '/forge/ml/$view') as '/forge/ml/$view',
     validateSearch: forgeOrgMlSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ view: string }>(({ params, location }) => {
       if (isMlView(params.view)) return
       throw mlViewRedirect(location.pathname, location.searchStr, params.view, 1)
     }),
@@ -267,7 +267,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => orgLayoutRoute,
     path: (inOrg ? '/ml/$view/$' : '/forge/ml/$view/$') as '/forge/ml/$view/$',
     validateSearch: forgeOrgMlSearchSchema,
-    beforeLoad: memberOnly(({ params, location }) => {
+    beforeLoad: memberOnly<{ view: string; _splat?: string }>(({ params, location }) => {
       if (isMlView(params.view)) return
       const depth = 1 + (params._splat ?? '').split('/').filter(Boolean).length
       throw mlViewRedirect(location.pathname, location.searchStr, params.view, depth)

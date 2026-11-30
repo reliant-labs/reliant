@@ -8,7 +8,7 @@
  */
 
 import "@/components/Forge/Ml/__tests__/jsdomShims";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/lib/query-client";
@@ -42,9 +42,13 @@ function show(view: "inference" | "queues", sub: string[] = [], q: Record<string
   );
 }
 
-beforeEach(() => resetDemoNowForTests());
+beforeEach(() => {
+  resetDemoNowForTests();
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
+});
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   resetDemoNowForTests();
 });
 
@@ -80,11 +84,13 @@ describe("the Inference pages", () => {
     cleanup();
     show("inference", [SERVICES.prod.id], { tab: "traces", sel: TRACES.slowRequest });
     expect(await screen.findByTestId("trace-detail")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: "Waterfall" }));
     expect(await screen.findByTestId("waterfall")).toHaveTextContent("epp.schedule");
   });
 
   it("draws a request trace on its own page", async () => {
     show("inference", ["traces", TRACES.slowRequest]);
+    fireEvent.click(await screen.findByRole("tab", { name: "Waterfall" }));
     expect(await screen.findByTestId("waterfall")).toHaveTextContent("llm_request");
   });
 });
