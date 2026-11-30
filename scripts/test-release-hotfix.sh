@@ -146,7 +146,10 @@ check "each frontend installed from its own lockfile: npm ci for electron, scrip
 check "pnpm for frontends/web, scripts skipped" "$(grep -c '^pnpm frontends/web install --frozen-lockfile --ignore-scripts' "$RG_TEST_LOG")" 1
 check "and nothing for a frontend the release does not have" "$(grep -c 'protoc-gen-es' "$RG_TEST_LOG")" 0
 check "the merge gate ran against the base, every dependent included" "$(grep -c "^merge-gate MG_REACH=all --base $M0\$" "$RG_TEST_LOG")" 1
-check "the Go tests ran the packages the picks changed, and no other" "$(grep '^task test -- ' "$RG_TEST_LOG" | tr ' ' '\n' | grep -c -e '^./pkg/fix$' -e next)" 1
+# Both changed packages (the root fix.go and pkg/fix/fix.go), exactly once,
+# on the named unit lane. Counting selected tokens misses extra packages.
+check "the Go tests ran the packages the picks changed, and no other" \
+  "$(grep '^task test ' "$RG_TEST_LOG")" "task test TEST_LANE=unit -- ./. ./pkg/fix"
 check "and it is green" "$(gate check "$H")" 0
 gate hotfix --base "$M0" "$H" >/dev/null 2>&1
 check "the same hotfix gate again: its record is reused" "$(grep -c 'already has a green record' "$T/gate.out")" 1

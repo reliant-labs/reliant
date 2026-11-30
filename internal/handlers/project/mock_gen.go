@@ -2096,6 +2096,85 @@ func (m *MockMoveLedger) ProjectPipelineEnrolledCalls() []MockMoveLedgerProjectP
 // Compile-time check.
 var _ MoveLedger = (*MockMoveLedger)(nil)
 
+// forge:section MockProjectMerges
+// forge:hash=b7cd8a7f4a5217f7144383e76e87adbc0b1264d31060ec8c6dada49fce4819b7
+
+// MockProjectMerges is a test mock for the ProjectMerges interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockProjectMerges.<Method>Func not set" error.
+type MockProjectMerges struct {
+	contractkit.Recorder
+	PreviewProjectMergeFunc func(context.Context, string, string) (*core.ProjectMergePreview, error)
+	MergeProjectsFunc       func(context.Context, core.ProjectMerge) (*core.ProjectMergeResult, error)
+}
+
+// PreviewProjectMerge records the call and delegates to PreviewProjectMergeFunc when set.
+func (m *MockProjectMerges) PreviewProjectMerge(ctx context.Context, sourceID string, targetID string) (*core.ProjectMergePreview, error) {
+	m.Recorder.Record("PreviewProjectMerge", ctx, sourceID, targetID)
+	if m.PreviewProjectMergeFunc != nil {
+		return m.PreviewProjectMergeFunc(ctx, sourceID, targetID)
+	}
+	return nil, contractkit.MockNotSet("MockProjectMerges", "PreviewProjectMerge")
+}
+
+// MergeProjects records the call and delegates to MergeProjectsFunc when set.
+func (m *MockProjectMerges) MergeProjects(ctx context.Context, p1 core.ProjectMerge) (*core.ProjectMergeResult, error) {
+	m.Recorder.Record("MergeProjects", ctx, p1)
+	if m.MergeProjectsFunc != nil {
+		return m.MergeProjectsFunc(ctx, p1)
+	}
+	return nil, contractkit.MockNotSet("MockProjectMerges", "MergeProjects")
+}
+
+// MockProjectMergesPreviewProjectMergeCall is one recorded call of MockProjectMerges.PreviewProjectMerge, one
+// field per parameter.
+type MockProjectMergesPreviewProjectMergeCall struct {
+	Ctx      context.Context
+	SourceID string
+	TargetID string
+}
+
+// PreviewProjectMergeCalls returns every recorded PreviewProjectMerge call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PreviewProjectMerge").
+func (m *MockProjectMerges) PreviewProjectMergeCalls() []MockProjectMergesPreviewProjectMergeCall {
+	var out []MockProjectMergesPreviewProjectMergeCall
+	for _, c := range m.Recorder.Calls("PreviewProjectMerge") {
+		var r MockProjectMergesPreviewProjectMergeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.SourceID, _ = c.Args[1].(string)
+		r.TargetID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockProjectMergesMergeProjectsCall is one recorded call of MockProjectMerges.MergeProjects, one
+// field per parameter.
+type MockProjectMergesMergeProjectsCall struct {
+	Ctx context.Context
+	M   core.ProjectMerge
+}
+
+// MergeProjectsCalls returns every recorded MergeProjects call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MergeProjects").
+func (m *MockProjectMerges) MergeProjectsCalls() []MockProjectMergesMergeProjectsCall {
+	var out []MockProjectMergesMergeProjectsCall
+	for _, c := range m.Recorder.Calls("MergeProjects") {
+		var r MockProjectMergesMergeProjectsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.M, _ = c.Args[1].(core.ProjectMerge)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ProjectMerges = (*MockProjectMerges)(nil)
+
 // forge:section MockSharedProjects
 // forge:hash=25ed7a52e85103eda71087ece319f28f50d194d8697dcd2c6db0342066a2b167
 
