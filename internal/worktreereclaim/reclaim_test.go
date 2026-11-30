@@ -52,6 +52,9 @@ func newFixture(t *testing.T) *fixture {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not on PATH")
 	}
+	// Every reclaim inspects the tree through openat2; on a host that answers
+	// ENOSYS it holds every worktree, so no fixture test can see its outcome.
+	requireOpenat2(t)
 	// Canonical, because git reports canonical paths: on macOS t.TempDir() is
 	// under /var, a symlink to /private/var, and a fixture path compared with
 	// what git (or the repair report) says would never match.
@@ -155,6 +158,7 @@ func ignore(t *testing.T, f *fixture, patterns string) {
 }
 
 func TestReconcile_CleanMergedIsRemoved(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~35 git processes")
 	f := newFixture(t)
@@ -175,6 +179,7 @@ func TestReconcile_CleanMergedIsRemoved(t *testing.T) {
 
 // B2: ignored files are potentially work. Rebuildable output goes; data holds.
 func TestReconcile_RebuildableIgnoredFilesDoNotBlock(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~36 git processes")
 	f := newFixture(t)
@@ -266,6 +271,7 @@ func snapshotHas(t *testing.T, f *fixture, r Result, file, content string) bool 
 }
 
 func TestReconcile_UnpushedCommitIsHeld_ThenSafeOnceMergedOrPushed(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~51 git processes")
 	f := newFixture(t)
@@ -548,6 +554,7 @@ func TestReconcile_MultiRepoRootFilesPastTheCapHoldTheWorkspace(t *testing.T) {
 }
 
 func TestReconcile_MultiRepoWorkspaceWithOnlyEmptyDirsBetweenIsRemoved(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "a multi-repo workspace, every checkout through a full reclaim (~80 git processes)")
 	f := newFixture(t)

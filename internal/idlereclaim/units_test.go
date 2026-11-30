@@ -3,6 +3,7 @@ package idlereclaim
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 // machine 107 of the 108 GiB in scratch sat in directories touched within
 // the last day, and no pass stripped anything.
 func TestScratch_IdleUnitsOfAnActiveDirectoryAreStripped(t *testing.T) {
+	requireSafeRemoval(t)
 	t.Parallel()
 	h := newHarness(t)
 	dir := h.chat("c1")
@@ -43,6 +45,7 @@ func TestScratch_IdleUnitsOfAnActiveDirectoryAreStripped(t *testing.T) {
 // in it, or a git HEAD moved; and the directory's own use still counts for a
 // target directly in it.
 func TestScratch_UnitUseHoldsItsOutput(t *testing.T) {
+	requireSafeRemoval(t)
 	t.Parallel()
 	h := newHarness(t)
 	dir := h.chat("c1")
@@ -69,6 +72,7 @@ func TestScratch_UnitUseHoldsItsOutput(t *testing.T) {
 // its ignored node_modules go once it is idle, and (with the machine-wide
 // worktree reclaim off) the clean, pushed worktree itself.
 func TestScratch_IdleWorktreeInAnActiveDirectory(t *testing.T) {
+	requireSafeRemoval(t)
 	t.Parallel()
 	h := newHarness(t)
 	main := pushedClone(t, t.TempDir(), filepath.Join(t.TempDir(), "main"))
@@ -97,6 +101,7 @@ func TestScratch_IdleWorktreeInAnActiveDirectory(t *testing.T) {
 // named by recent work, stays, and so does anything not named for an agent.
 // The chat's own tool calls are not its sub-agents' use.
 func TestScratch_IdleSubAgentDirectoryGoesWhole(t *testing.T) {
+	requireSafeRemoval(t)
 	t.Parallel()
 	h := newHarness(t)
 	dir := h.chat("c1")
@@ -134,6 +139,7 @@ func TestScratch_IdleSubAgentDirectoryGoesWhole(t *testing.T) {
 // A directory too large to measure whole, or with a process in it, is still
 // stripped unit by unit.
 func TestScratch_InUseDirectoryStillStripsIdleUnits(t *testing.T) {
+	requireSafeRemoval(t)
 	t.Parallel()
 	h := newHarness(t)
 	dir := h.chat("c1")
@@ -152,6 +158,7 @@ func TestScratch_InUseDirectoryStillStripsIdleUnits(t *testing.T) {
 // Under pressure the strip floor is a day, for scratch units and worktree
 // node_modules alike; the whole-directory floor stays.
 func TestPressurePassShortensStripFloors(t *testing.T) {
+	requireSafeRemoval(t)
 	t.Parallel()
 	h := newHarness(t)
 	h.r.NodeModules = worktreereclaim.NodeModulesTargets
@@ -236,4 +243,27 @@ func TestScratch_WholeRemovalHoldsForLinkedWorktreeWork(t *testing.T) {
 	require.True(t, exists(wt), "work only it holds keeps the directory")
 	require.NotEmpty(t, e.Held)
 	require.Contains(t, e.Held[0], "uncommitted changes")
+}
+
+// A read-only git command without --no-optional-locks (a plain `git status`
+// from a poller) creates and removes index.lock in .git, which moves the .git
+// directory's own modification time. On one machine a poller did so every
+// five seconds in clones untouched for a week, and their scratch directories
+// never went. That is not use; a commit (HEAD's reflog) is.
+func TestScratch_GitLockChurnIsNotUse(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	polled, committed := h.chat("c1"), h.chat("c2")
+	for _, dir := range []string{polled, committed} {
+		pushedClone(t, t.TempDir(), filepath.Join(dir, "repo"))
+		h.age(dir, 9*day)
+	}
+	require.NoError(t, os.Chtimes(filepath.Join(polled, "repo", ".git"), h.now, h.now))
+	require.NoError(t, os.Chtimes(filepath.Join(committed, "repo", ".git", "logs", "HEAD"), h.now, h.now))
+
+	rep := h.pass()
+	require.Equal(t, ActionRemoved, h.entry(rep, polled).Action)
+	require.False(t, exists(polled))
+	require.Equal(t, ActionActive, h.entry(rep, committed).Action)
+	require.True(t, exists(committed))
 }

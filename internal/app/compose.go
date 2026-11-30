@@ -29,6 +29,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -579,6 +580,7 @@ func (g *Graph) newAgentRuns() (*agentruns.Runs, error) {
 	return NewAgentRuns(AgentRunsDeps{
 		Launcher: g.RunLauncher(),
 		Runs:     g.WorkerRun(),
+		DB:       g.Database(),
 	})
 }
 
@@ -1164,6 +1166,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        g.Database(),
+		Approvals:   store.NewApprovalExtStore(g.Database().ORM()),
 		Chats:       store.NewChatExtStore(g.Database().ORM()),
 		Signals:     g.PauseService(),
 		Connections: g.APIConnections().Service,
@@ -1250,24 +1253,28 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Chats:            chataccess.NewFromORM(g.Database().ORM()),
 		ChatRows:         store.NewChatExtStore(g.Database().ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(g.Database().ORM()),
 		QuestionResolver: questions.NewFromRepo(g.Database()),
 		Workflows:        store.NewWorkflowExtStore(g.Database().ORM()),
 		Worktrees:        store.NewWorktreeExtStore(g.Database().ORM()),
 		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
-		Questions:     store.NewQuestionExtStore(g.Database().ORM()),
-		Spawns:        store.NewToolCallExtStore(g.Database().ORM()),
-		Selections:    store.NewChatSelectionExtStore(g.Database().ORM()),
-		Messages:      store.NewMessageExtStore(g.Database().ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(g.Database().ORM()),
-		Senders:       store.NewThreadExtStore(g.Database().ORM()),
-		Backoff:       g.Providerbackoff(),
-		Temporal:      g.TemporalClient().Client,
-		Pause:         g.PauseService(),
-		Router:        g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:   local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
-		Orgs:          g.OrgResolver(),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
-		AgentMessages: store.NewAgentMessageExtStore(g.Database().ORM()),
+		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
+		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
+		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
+		Messages:          store.NewMessageExtStore(g.Database().ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),
+		MessageReads:      store.NewMessageExtStore(g.Database().ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(g.Database().ORM()),
+		Senders:           store.NewThreadExtStore(g.Database().ORM()),
+		Backoff:           g.Providerbackoff(),
+		Temporal:          g.TemporalClient().Client,
+		Pause:             g.PauseService(),
+		Router:            g.APIDaemonRouter().NATSDaemonRouter,
+		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		Orgs:              g.OrgResolver(),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
+		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
 	})
 }
 
@@ -1537,6 +1544,7 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Detachments:    store.NewProjectDaemonDetachmentExtStore(o),
 		Ledger:         store.NewProjectOrgMoveExtStore(o),
 		Shared:         store.NewShareEventExtStore(o),
+		Merges:         store.NewProjectMergeExtStore(o),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		ControlPlane:   g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
@@ -1585,6 +1593,7 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 // newQuestion constructs the question handler (internal/handlers/question).
 func (g *Graph) newQuestion() (*question.Service, error) {
 	return question.New(question.Deps{
+		Writer:    g.Messagewrite(),
 		Refetch:   g.chatUpdates(),
 		Logger:    g.Log,
 		Config:    g.Cfg,
@@ -1768,6 +1777,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 		Logger:  g.Log,
 		Config:  g.Cfg,
 		Repo:    g.Database(),
+		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
 	})
@@ -2148,6 +2158,29 @@ func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	return chatprlinks.NewServiceWithForgeMiddleware(svc), nil
 }
 
+// newMessagewrite constructs the transactional message writer
+// (internal/messagewrite) over the generated stores. Tx and Updates are the
+// repository: its RunTx keeps the retry classification, and its
+// CreateChatUpdate publishes after the commit of the context it is handed.
+func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
+	o := g.Database().ORM()
+	svc, err := messagewrite.New(messagewrite.Deps{
+		Tx:          g.Database(),
+		Order:       store.NewMessageOrderCounterExtStore(o),
+		Messages:    store.NewMessageExtStore(o),
+		Windows:     store.NewContextWindowExtStore(o),
+		Threads:     store.NewThreadExtStore(o),
+		Workflows:   store.NewWorkflowExtStore(o),
+		Blocks:      store.NewMessageContentBlockExtStore(o),
+		Attachments: store.NewAttachmentExtStore(o),
+		Updates:     g.Database(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return messagewrite.NewServiceWithForgeMiddleware(svc), nil
+}
+
 func (g *Graph) newCallerControlPlane() (*CallerControlPlane, error) {
 	return NewCallerControlPlane(CallerControlPlaneDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
@@ -2157,62 +2190,6 @@ func (g *Graph) newCallerControlPlane() (*CallerControlPlane, error) {
 func (g *Graph) newInternalControlPlane() (*InternalControlPlane, error) {
 	return NewInternalControlPlane(InternalControlPlaneDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
-	})
-}
-
-// newFeatureGate constructs the FeatureGate provider (NewFeatureGate,
-// internal/app/providers_gtm.go): one Gate for every GTM surface of the
-// process, over the org resolver authz decides with.
-func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
-	return NewFeatureGate(FeatureGateDeps{
-		Gtm:        g.ServerProcessConfig.GetGtm(),
-		Membership: g.OrgResolver(),
-		Logger:     g.Log,
-	})
-}
-
-// newGtmDomain constructs the GtmDomain provider (NewGtmDomain,
-// internal/app/providers_gtm.go).
-func (g *Graph) newGtmDomain() (*GtmDomain, error) {
-	return NewGtmDomain(GtmDomainDeps{
-		DB:              g.Database(),
-		Gate:            g.FeatureGate(),
-		ConnectionVault: g.CredentialsConnectionvault(),
-		Assets:          g.GtmAssets(),
-	})
-}
-
-// newGtmAssets constructs the GtmAssets provider (NewGtmAssets,
-// internal/app/providers_gtm.go): the GTM assets bucket, or none.
-func (g *Graph) newGtmAssets() (*GtmAssets, error) {
-	return NewGtmAssets(GtmAssetsDeps{
-		Assets: g.ServerProcessConfig.GetGtmAssets(),
-		Logger: g.Log,
-	})
-}
-
-// newGtmAssetSweep constructs the GtmAssetSweep provider (NewGtmAssetSweep,
-// internal/app/providers_gtm.go).
-func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
-	return NewGtmAssetSweep(GtmAssetSweepDeps{
-		DB:     g.Database(),
-		Assets: g.GtmAssets(),
-	})
-}
-
-// newWorkerGtmDomain constructs the WorkerGtmDomain provider
-// (NewWorkerGtmDomain, internal/app/providers_gtm.go).
-func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
-	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
-		DB:              g.Database(),
-		Gate:            g.FeatureGate(),
-		ConnectionVault: g.CredentialsConnectionvault(),
-		Credentials:     g.WorkerIntegrationCredentials(),
-		WriteLedger:     g.IntegrationsWriteledger(),
-		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
-		Gtm:             g.ServerProcessConfig.GetGtm(),
-		Logger:          g.Log,
-		Assets:          g.GtmAssets(),
 	})
 }
 
@@ -2237,11 +2214,47 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 	})
 }
 
-// newSvcGtm constructs the gtm handler (internal/handlers/gtm).
+// newSvcGtm constructs the gtm handler (internal/handlers/gtm) over the
+// api-server's GTM domain.
 func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
 		Service: g.GtmDomain().Service,
+	})
+}
+
+// newFeatureGate constructs the FeatureGate provider (NewFeatureGate,
+// internal/app/providers_gtm.go): one Gate for every GTM surface of the
+// process, over the org resolver authz decides with.
+func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
+	return NewFeatureGate(FeatureGateDeps{
+		Config:     g.Cfg,
+		Membership: g.OrgResolver(),
+	})
+}
+
+// newGtmDomain constructs the GtmDomain provider (NewGtmDomain,
+// internal/app/providers_gtm.go).
+func (g *Graph) newGtmDomain() (*GtmDomain, error) {
+	return NewGtmDomain(GtmDomainDeps{
+		DB:              g.Database(),
+		Gate:            g.FeatureGate(),
+		ConnectionVault: g.CredentialsConnectionvault(),
+	})
+}
+
+// newWorkerGtmDomain constructs the WorkerGtmDomain provider
+// (NewWorkerGtmDomain, internal/app/providers_gtm.go).
+func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
+	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
+		DB:              g.Database(),
+		Gate:            g.FeatureGate(),
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Credentials:     g.WorkerIntegrationCredentials(),
+		WriteLedger:     g.IntegrationsWriteledger(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Config:          g.Cfg,
+		Logger:          g.Log,
 	})
 }

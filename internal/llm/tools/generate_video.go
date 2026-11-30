@@ -402,7 +402,7 @@ func (t *generateVideoTool) await(tc *rctx.ToolContext, generator VideoGenerator
 	}
 
 	filename := generatedVideoFilename(response.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, job.UserID, chatOrgID(tc.Context, t.repo, job.ChatID), filename, response)
+	attachmentID, err := t.storeAttachment(tc.Context, job.UserID, chatOrgID(tc.Context, t.repo, job.ChatID, job.UserID), filename, response)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the video but could not store it: %v (provider job %s is still available at the provider for about 2 days)", err, providerJob.ID)), nil
 	}

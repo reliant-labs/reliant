@@ -69,7 +69,7 @@ func TestUnattendedWithholding_Categories(t *testing.T) {
 		ToolStartRun:       "other runs",
 		ToolSendToRun:      "other runs",
 		ToolControlRun:     "other runs",
-		ToolSendGtmEmail:   "GTM emails",
+		toolSendGtmEmail:   "GTM emails",
 	}
 	for name, reason := range withheld {
 		assert.Contains(t, UnattendedWithholding(name), reason, name)

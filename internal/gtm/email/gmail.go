@@ -37,10 +37,8 @@
 //     its unattended flag, and returns ActivationPreview{Title: title, Hash:
 //     hash} with needsApproval TRUE. It never returns needsApproval false (a
 //     NoApproval preview): every send needs a card. Every error is returned
-//     as a tools.RefuseActivation whose reason is sanitized: this package's
-//     own errors name ids and revisions only, never the email, but an error
-//     from a store or a driver can carry anything, so never pass raw error
-//     text as the reason.
+//     as tools.RefuseActivation(err.Error(), err); the errors' text names ids
+//     and revisions only, never the email.
 //   - The hash is opaque: CardHash, the item's gtm.ApprovalHash, ".", and a
 //     hash of the sender the card shows. The tool passes it through as the
 //     preview hash unchanged and never parses or rebuilds it; the runtime
@@ -127,6 +125,7 @@ type Deps struct {
 	// the run is the acting user's, in the acting org.
 	Runs RunRecords
 	// Catalog resolves SendAction; nil is the builtin catalog.
+	// forge:optional-dep
 	Catalog ActionCatalog
 }
 
@@ -393,6 +392,12 @@ func checkMessage(msg gtm.EmailMessage) error {
 	}
 	if len(msg.Subject) > maxSubjectBytes {
 		return svcerr.InvalidArgument("the subject is too long")
+	}
+	// The executor trims both (gtm.NormalizeEmailText): a subject or body it
+	// would change would go out other than as approved, so it is refused,
+	// never sent trimmed.
+	if gtm.NormalizeEmailText(msg.Subject) != msg.Subject || gtm.NormalizeEmailText(msg.BodyMD) != msg.BodyMD {
+		return gtm.ErrEmailNotNormalized
 	}
 	if _, err := gmail.Build(gmail.Message{To: msg.To, Subject: msg.Subject, Text: msg.BodyMD}); err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument("Gmail would refuse this message: "+err.Error()), err)

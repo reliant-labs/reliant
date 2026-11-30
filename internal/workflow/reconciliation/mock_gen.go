@@ -534,6 +534,53 @@ func (m *MockToolCallLists) ListBackgroundedProcessToolCallsCalls() []MockToolCa
 // Compile-time check.
 var _ ToolCallLists = (*MockToolCallLists)(nil)
 
+// forge:section MockPendingApprovals
+// forge:hash=c7fe3ad7dd45646e913aa1231d1bb84d7aa225f2043938f9e0aad6a25d65d77c
+
+// MockPendingApprovals is a test mock for the PendingApprovals interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPendingApprovals.<Method>Func not set" error.
+type MockPendingApprovals struct {
+	contractkit.Recorder
+	ListPendingApprovalsByChatFunc func(context.Context, string) ([]*db.Approval, error)
+}
+
+// ListPendingApprovalsByChat records the call and delegates to ListPendingApprovalsByChatFunc when set.
+func (m *MockPendingApprovals) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
+	m.Recorder.Record("ListPendingApprovalsByChat", ctx, chatID)
+	if m.ListPendingApprovalsByChatFunc != nil {
+		return m.ListPendingApprovalsByChatFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPendingApprovals", "ListPendingApprovalsByChat")
+}
+
+// MockPendingApprovalsListPendingApprovalsByChatCall is one recorded call of MockPendingApprovals.ListPendingApprovalsByChat, one
+// field per parameter.
+type MockPendingApprovalsListPendingApprovalsByChatCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListPendingApprovalsByChatCalls returns every recorded ListPendingApprovalsByChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingApprovalsByChat").
+func (m *MockPendingApprovals) ListPendingApprovalsByChatCalls() []MockPendingApprovalsListPendingApprovalsByChatCall {
+	var out []MockPendingApprovalsListPendingApprovalsByChatCall
+	for _, c := range m.Recorder.Calls("ListPendingApprovalsByChat") {
+		var r MockPendingApprovalsListPendingApprovalsByChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ PendingApprovals = (*MockPendingApprovals)(nil)
+
 // forge:section MockChats
 // forge:hash=8e058bc3a5483861c034f4f69fdee0188a92d8ebe04c250ae7097efba3f90dba
 
@@ -676,7 +723,7 @@ func (m *MockDaemonReader) GetDaemonCalls() []MockDaemonReaderGetDaemonCall {
 var _ DaemonReader = (*MockDaemonReader)(nil)
 
 // forge:section MockReconcilerStore
-// forge:hash=13c689cc5c6f0ccd0f9533826e4387f3705e16f4d233272f98b1b524bca5b897
+// forge:hash=180d66e79fb4de22f49c6bac159d31a773c327dc54de012ac6c22fb921d95cf9
 
 // MockReconcilerStore is a test mock for the ReconcilerStore interface.
 //
@@ -700,7 +747,6 @@ type MockReconcilerStore struct {
 	ReapOrphanedWorkflowDescendantsFunc      func(context.Context) ([]db.ReapedWorkflow, error)
 	ReapOrphanedThreadsFunc                  func(context.Context) ([]db.ReapedThread, error)
 	GetThreadFunc                            func(context.Context, string) (*db.Thread, error)
-	ListPendingApprovalsByChatFunc           func(context.Context, string) ([]*db.Approval, error)
 	UpsertToolCallResultFunc                 func(context.Context, string, *db.ToolCallResult) error
 	EmitToolCallUpdateFunc                   func(context.Context, string, db.ToolCallUpdate) error
 	UpdateChatFunc                           func(context.Context, *db.Chat) error
@@ -837,15 +883,6 @@ func (m *MockReconcilerStore) GetThread(ctx context.Context, id string) (*db.Thr
 		return m.GetThreadFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockReconcilerStore", "GetThread")
-}
-
-// ListPendingApprovalsByChat records the call and delegates to ListPendingApprovalsByChatFunc when set.
-func (m *MockReconcilerStore) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
-	m.Recorder.Record("ListPendingApprovalsByChat", ctx, chatID)
-	if m.ListPendingApprovalsByChatFunc != nil {
-		return m.ListPendingApprovalsByChatFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockReconcilerStore", "ListPendingApprovalsByChat")
 }
 
 // UpsertToolCallResult records the call and delegates to UpsertToolCallResultFunc when set.
@@ -1282,26 +1319,6 @@ func (m *MockReconcilerStore) GetThreadCalls() []MockReconcilerStoreGetThreadCal
 		var r MockReconcilerStoreGetThreadCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockReconcilerStoreListPendingApprovalsByChatCall is one recorded call of MockReconcilerStore.ListPendingApprovalsByChat, one
-// field per parameter.
-type MockReconcilerStoreListPendingApprovalsByChatCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// ListPendingApprovalsByChatCalls returns every recorded ListPendingApprovalsByChat call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListPendingApprovalsByChat").
-func (m *MockReconcilerStore) ListPendingApprovalsByChatCalls() []MockReconcilerStoreListPendingApprovalsByChatCall {
-	var out []MockReconcilerStoreListPendingApprovalsByChatCall
-	for _, c := range m.Recorder.Calls("ListPendingApprovalsByChat") {
-		var r MockReconcilerStoreListPendingApprovalsByChatCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

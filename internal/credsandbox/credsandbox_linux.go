@@ -479,6 +479,11 @@ func superviseCommand(s spec) int {
 		// machine's /tmp, which the command cannot see).
 		env = privateTmpEnv(env)
 	}
+	// Read from the view built for the command: its mounts are the ones a
+	// hard link from pnpm's store must not cross (pnpm_linux.go).
+	if mounts, err := readMounts(); err == nil {
+		env = pnpmStoreEnv(env, s.Dir, mounts)
+	}
 	// An interactive shell on the helper's terminal (Plan.Terminal) runs in
 	// the terminal's foreground: in a background process group it would stop
 	// on SIGTTIN at its first read. The helper is the session leader and the

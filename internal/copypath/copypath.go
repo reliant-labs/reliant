@@ -74,6 +74,16 @@ type Result struct {
 	Copied  []string // entries copied, in request order
 	Missing []string // entries absent from the source — skipped, not an error
 	Failed  []Failure
+	// Stale are copied node_modules entries whose install may not match the
+	// lockfile beside them in the destination, each with the sentence that
+	// says why and what to run (StaleInstall).
+	Stale []Stale
+}
+
+// Stale is a copied node_modules that StaleInstall could not trust.
+type Stale struct {
+	Path   string
+	Reason string
 }
 
 // Failure is an entry that exists in the source but could not be copied.
@@ -94,6 +104,11 @@ type Failure struct {
 //
 // An entry that already exists in the destination — a file the checkout
 // itself created — is replaced. The caller asked for the source's version.
+//
+// A node_modules is copied as an install only: its checkout's build output
+// (node_modules/.tmp, .cache, *.tsbuildinfo) is dropped, and one whose
+// install may not match the destination's lockfile is listed in Stale. See
+// node_modules.go.
 func Copy(srcRoot, dstRoot string, entries []string) Result {
 	var res Result
 	for _, entry := range entries {
@@ -106,18 +121,29 @@ func Copy(srcRoot, dstRoot string, entries []string) Result {
 			continue
 		}
 		if err == nil {
-			err = copyEntry(src, dst, info)
+			err = copyEntry(src, dst, info, isNodeModules(entry))
+		}
+		nodeModules := err == nil && info.IsDir() && isNodeModules(entry)
+		if nodeModules {
+			err = dropBuildState(dst)
 		}
 		if err != nil {
 			res.Failed = append(res.Failed, Failure{Path: entry, Err: err})
 			continue
 		}
 		res.Copied = append(res.Copied, entry)
+		if nodeModules {
+			if why := StaleInstall(srcRoot, dstRoot, entry); why != "" {
+				res.Stale = append(res.Stale, Stale{Path: entry, Reason: why})
+			}
+		}
 	}
 	return res
 }
 
-func copyEntry(src, dst string, info fs.FileInfo) error {
+// copyEntry copies one entry. linkShared is set for a node_modules: see
+// copier.linkShared.
+func copyEntry(src, dst string, info fs.FileInfo, linkShared bool) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -132,12 +158,34 @@ func copyEntry(src, dst string, info fs.FileInfo) error {
 	if cloneTree(src, dst) {
 		return nil
 	}
-	return copyTree(src, dst, info)
+	return copier{linkShared: linkShared}.tree(src, dst, info)
 }
 
-// copyTree is the portable fallback: a recursive copy that recreates
-// symlinks rather than following them and keeps permission bits.
-func copyTree(src, dst string, info fs.FileInfo) error {
+// copier is the portable fallback's settings.
+type copier struct {
+	// linkShared hard-links a file that already has more than one name
+	// instead of copying it. In a node_modules those are the files pnpm
+	// linked from its store: the copy then costs nothing on disk, exactly
+	// as a pnpm install in the destination would. Copying them byte for byte
+	// gave every worktree whose node_modules was copied a private copy of
+	// every package (Linux has no clone to fall back on; see cloneTree). A
+	// file with one name is the source checkout's own and is copied, so the
+	// destination never shares a file only the source had. Where the link
+	// fails (another filesystem), the file is copied.
+	linkShared bool
+}
+
+// copyTree copies byte for byte (copier.tree with nothing linked).
+func copyTree(src, dst string, info fs.FileInfo) error { return copier{}.tree(src, dst, info) }
+
+// copyEntries copies byte for byte (copier.entries with nothing linked).
+func copyEntries(src, dst string, entries []fs.DirEntry) error {
+	return copier{}.entries(src, dst, entries)
+}
+
+// tree is a recursive copy that recreates symlinks rather than following
+// them and keeps permission bits.
+func (c copier) tree(src, dst string, info fs.FileInfo) error {
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(src)
@@ -153,8 +201,11 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 		if err != nil {
 			return err
 		}
-		return copyEntries(src, dst, entries)
+		return c.entries(src, dst, entries)
 	case info.Mode().IsRegular():
+		if c.linkShared && sharedInode(info) && os.Link(src, dst) == nil {
+			return nil
+		}
 		return copyFile(src, dst, info.Mode().Perm())
 	default:
 		// Sockets, FIFOs and devices have no meaningful copy; a dev server's
@@ -163,7 +214,7 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 	}
 }
 
-// copyEntries copies the listed children of src into dst.
+// entries copies the listed children of src into dst.
 //
 // The source is a live tree, not a snapshot: a dev server's cache, an npm
 // install, or git's detached maintenance in a nested repository can delete a
@@ -171,10 +222,10 @@ func copyTree(src, dst string, info fs.FileInfo) error {
 // had nothing left to copy, so it is skipped. Failing on it would fail the
 // whole entry and leave the destination half-copied. Any other error,
 // including one on the destination side, still fails the copy.
-func copyEntries(src, dst string, entries []fs.DirEntry) error {
+func (c copier) entries(src, dst string, entries []fs.DirEntry) error {
 	for _, entry := range entries {
 		child := filepath.Join(src, entry.Name())
-		err := copyChild(child, filepath.Join(dst, entry.Name()), entry)
+		err := c.child(child, filepath.Join(dst, entry.Name()), entry)
 		if err != nil && goneFromSource(child) {
 			continue
 		}
@@ -185,12 +236,12 @@ func copyEntries(src, dst string, entries []fs.DirEntry) error {
 	return nil
 }
 
-func copyChild(src, dst string, entry fs.DirEntry) error {
+func (c copier) child(src, dst string, entry fs.DirEntry) error {
 	info, err := entry.Info()
 	if err != nil {
 		return err
 	}
-	return copyTree(src, dst, info)
+	return c.tree(src, dst, info)
 }
 
 func goneFromSource(path string) bool {

@@ -282,6 +282,10 @@ var corsExposedHeaders = []string{
 	// the browser's time to a visible transcript joins the server spans of the
 	// same open (api/chat-streaming-grpc.ts).
 	"Traceresponse",
+	// The chat of the live sub-agent run a worktree_subagent_running refusal
+	// names (errorReasons.ts errorSubAgentChatId), so Archive links to where
+	// the user stops it (#3967).
+	"X-Reliant-Sub-Agent-Chat-Id",
 }
 
 // newCORSHandler builds the CORS middleware that wraps the entire mux. An

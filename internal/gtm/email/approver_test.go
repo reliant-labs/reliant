@@ -344,7 +344,7 @@ func TestExecute_RefusesACardForOtherContent(t *testing.T) {
 	// A person edits and re-approves after the card was raised: the revision
 	// moves, so the old revision is a conflict, and the old card does not
 	// cover the new revision's content.
-	f.items.edit(func(r *store.GtmItem) { r.BodyMd = "Different body\n" })
+	f.items.edit(func(r *store.GtmItem) { r.BodyMd = "Different body" })
 	_, err = f.approver.Execute(approvedCtx(card.Hash), agent, sendReq, sendRun)
 	require.ErrorIs(t, err, gtm.ErrRevisionConflict)
 	_, err = f.approver.Execute(approvedCtx(card.Hash), agent, email.SendRequest{ItemID: "item-1", ExpectedRevision: 4}, sendRun)

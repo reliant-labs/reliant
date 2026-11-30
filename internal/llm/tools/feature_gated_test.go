@@ -13,11 +13,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 )
 
-// These gate websearch for the length of each test (GateToolForTest), so the
-// machinery is tested on a tool whose tags and placement they pick; the
-// shipped GTM tools are covered in gtm_tools_test.go. That swaps process-wide
-// state, so none of them runs in parallel; Go runs every parallel test after
-// them.
+// No real tool is gated yet, so these gate websearch for the length of each
+// test (GateToolForTest). That swaps process-wide state, so none of them runs
+// in parallel; Go runs every parallel test after them.
 
 // gatedTool is the registry tool the tests gate. It carries the web tag,
 // which fetch also carries, so a tag load shows one tool hidden and one not.
@@ -225,4 +223,16 @@ func TestFeatureGatedTools_HaveNoUngovernedSurface(t *testing.T) {
 		assert.Equal(t, PlacementServer, placement, "gated tool %q is not server-placed", name)
 		assert.False(t, NeedsMachine(name), "gated tool %q needs a machine", name)
 	}
+}
+
+// A nil set is what a path that carries no capabilities sees, a batch that
+// predates capability sets included. HidesTool on it does not panic: it hides
+// every feature-gated tool, and hides no tool that is not gated.
+func TestHidesTool_NilCapabilitiesHidesEveryGatedTool(t *testing.T) {
+	GateToolForTest(t, gatedTool, featuregate.GTM)
+	var none *Capabilities
+	require.NotPanics(t, func() { none.HidesTool(gatedTool) })
+	assert.True(t, none.HidesTool(gatedTool), "a nil set entitles nothing, so a gated tool is hidden")
+	assert.False(t, none.HidesTool(ToolView), "a tool that is not gated is not hidden")
+	assert.False(t, none.HidesTool(unknownTool), "a name outside the registry is not gated")
 }

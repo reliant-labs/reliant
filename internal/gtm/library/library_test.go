@@ -484,6 +484,28 @@ func TestDiverse(t *testing.T) {
 		}
 	})
 
+	t.Run("unexpected categories follow vocabulary in lexical order", func(t *testing.T) {
+		es := []Entry{
+			{Key: "z-1", Category: "z_unknown"},
+			{Key: "known-1", Category: CategoryLaunchesPR},
+			{Key: "a-1", Category: "a_unknown"},
+			{Key: "z-2", Category: "z_unknown"},
+			{Key: "known-2", Category: CategoryLaunchesPR},
+			{Key: "a-2", Category: "a_unknown"},
+		}
+		for _, tc := range []struct {
+			n    int
+			want []string
+		}{
+			{4, []string{"known-1", "a-1", "z-1", "known-2"}},
+			{6, []string{"known-1", "a-1", "z-1", "known-2", "a-2", "z-2"}},
+		} {
+			if got := keys(diverse(es, tc.n)); !slices.Equal(got, tc.want) {
+				t.Errorf("n=%d: diverse = %v, want %v", tc.n, got, tc.want)
+			}
+		}
+	})
+
 	t.Run("matches the filter", func(t *testing.T) {
 		q := Query{BusinessTypes: []string{BusinessTypeOpenSource}, BusinessModels: []string{BusinessModelFreeOSS}}
 		filtered := keys(Filter(q))

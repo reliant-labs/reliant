@@ -33,7 +33,7 @@ const kernelCPUWeight = 100
 // cache and slows its allocations, and never OOM-kills a test run half way
 // through. A build that needs more than its part runs slower rather than
 // taking the memory every other job on the machine is using. The headroom is
-// the same 1.5x as the CPU share's (DefaultShare): not every slot is at its
+// the same 1.5x as the CPU share's (hostslot.DefaultShare): not every slot is at its
 // peak at once.
 func DefaultMemoryHigh(memBytes uint64, slots int) uint64 {
 	if slots < 1 {

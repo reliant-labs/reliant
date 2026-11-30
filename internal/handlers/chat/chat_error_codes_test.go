@@ -3,7 +3,11 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -46,7 +50,7 @@ func newChatService(t *testing.T, repo *chat.MockRepository, chats ...chataccess
 	if len(chats) > 0 {
 		access = chats[0]
 	}
-	return chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{TriggerReads: &chat.MockTriggerReads{}, Repo: repo, Chats: access, Questions: &chat.MockQuestions{}, Spawns: &chat.MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &chat.MockMailbox{}, AgentMessages: &chat.MockAgentMessages{}, Messages: &chat.MockMessages{}, ToolBlocks: &chat.MockToolBlocks{}, Senders: &chat.MockSenders{}}))
+	return chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{ChatLists: &chat.MockChatLists{}, StepExecutions: &chat.MockStepExecutions{}, TriggerReads: &chat.MockTriggerReads{}, Repo: repo, Chats: access, Questions: &chat.MockQuestions{}, Spawns: &chat.MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &chat.MockMailbox{}, AgentMessages: &chat.MockAgentMessages{}, Messages: &chat.MockMessages{}, ToolBlocks: &chat.MockToolBlocks{}, MessageReads: &chat.MockMessageReads{}, ContentBlockReads: &chat.MockContentBlockReads{}, Senders: &chat.MockSenders{}}))
 }
 
 func ownedChat(_ context.Context, id string) (*db.Chat, error) {
@@ -123,9 +127,8 @@ func TestChatRepositoryCalls_FailureCodes(t *testing.T) {
 
 		t.Run("ListChats: "+tc.name, func(t *testing.T) {
 			t.Parallel()
-			svc := newChatService(t, &chat.MockRepository{
-				ListChatsFunc: func(context.Context, db.ChatFilters) ([]*db.Chat, error) { return nil, tc.err },
-			})
+			lists := &chat.MockChatLists{ListChatsFunc: func(context.Context, db.ChatFilters) ([]*db.Chat, error) { return nil, tc.err }}
+			svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{Logger: slog.Default(), Config: &config.Config{}, ChatRows: &chat.MockChatRows{}, ChatViews: &chat.MockChatViews{}, StepExecutions: &chat.MockStepExecutions{}, QuestionResolver: &chat.MockQuestionResolver{}, Backoff: &chat.StubBackoff{}, Temporal: &chat.StubTemporal{}, Pause: &chat.MockPauseController{}, Workflows: &launch.MockWorkflowLoader{}, Worktrees: &launch.MockWorktreeReader{}, ProjectRows: &launch.MockProjectReader{}, TriggerEvents: &launch.MockTriggerEventStore{}, TriggerReads: &chat.MockTriggerReads{}, Repo: &chat.MockRepository{}, ChatLists: lists, Chats: &chataccess.MockService{}, Questions: &chat.MockQuestions{}, Spawns: &chat.MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &chat.MockMailbox{}, AgentMessages: &chat.MockAgentMessages{}, Messages: &chat.MockMessages{}, ToolBlocks: &chat.MockToolBlocks{}, MessageReads: &chat.MockMessageReads{}, ContentBlockReads: &chat.MockContentBlockReads{}, Senders: &chat.MockSenders{}}))
 			_, err := svc.ListChats(ctx, connect.NewRequest(&pb.ListChatsRequest{ProjectId: "project-1"}))
 			requireClientReads(t, err, tc.want)
 		})

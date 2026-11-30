@@ -25,11 +25,11 @@ func TestNextPressure(t *testing.T) {
 		want    bool
 	}{
 		// The incident volume: 40 GiB /dev/docker-data.
-		{"40G at 84% (6.4G free) does not assert", false, usageOf(40*GiB, 64*GiB/10), false},
-		{"40G at 85% asserts", false, usageOf(40*GiB, 6*GiB), true},
+		{"40G at 74% (10.4G free) does not assert", false, usageOf(40*GiB, 104*GiB/10), false},
+		{"40G at 75% asserts", false, usageOf(40*GiB, 10*GiB), true},
 		{"40G full asserts", false, usageOf(40*GiB, 0), true},
-		{"40G at 82% holds an asserted bit (hysteresis)", true, usageOf(40*GiB, 72*GiB/10), true},
-		{"40G at 79% clears", true, usageOf(40*GiB, 84*GiB/10), false},
+		{"40G at 72% holds an asserted bit (hysteresis)", true, usageOf(40*GiB, 112*GiB/10), true},
+		{"40G at 69% clears", true, usageOf(40*GiB, 124*GiB/10), false},
 		// The home volume that was fine all along.
 		{"157G at 21% does not assert", false, usageOf(157*GiB, 124*GiB), false},
 		// Small volumes: the 2 GiB floor.
@@ -37,12 +37,13 @@ func TestNextPressure(t *testing.T) {
 		{"10G with 2.5G free holds (clear floor is 3G)", true, usageOf(10*GiB, 25*GiB/10), true},
 		{"10G with 3.1G free clears", true, usageOf(10*GiB, 31*GiB/10), false},
 		{"1G tmpfs half empty is not permanently full", false, usageOf(1*GiB, GiB/2), false},
-		// Large volumes: 85% or under 50 GiB free, whichever comes first.
+		// Large volumes: 75% or under 50 GiB free, whichever comes first.
 		{"the 2026-11-06 machine: 629G at 86% asserts", false, usageOf(629*GiB, 88*GiB), true},
-		{"629G at 81% does not assert", false, usageOf(629*GiB, 120*GiB), false},
-		{"629G at 81% holds an asserted bit", true, usageOf(629*GiB, 120*GiB), true},
-		{"629G at 78% (138G free) clears", true, usageOf(629*GiB, 138*GiB), false},
-		{"2T volume at 80% (400G free) does not assert", false, usageOf(2000*GiB, 400*GiB), false},
+		{"the 2026-11 build machine: 878G at 76% asserts", false, usageOf(878*GiB, 210*GiB), true},
+		{"629G at 73% does not assert", false, usageOf(629*GiB, 170*GiB), false},
+		{"629G at 73% holds an asserted bit", true, usageOf(629*GiB, 170*GiB), true},
+		{"629G at 68% (201G free) clears", true, usageOf(629*GiB, 201*GiB), false},
+		{"2T volume at 70% (600G free) does not assert", false, usageOf(2000*GiB, 600*GiB), false},
 		{"2T volume with 45G free asserts on the free rule first", false, usageOf(2000*GiB, 45*GiB), true},
 		{"2T volume with 55G free holds until 60G free", true, usageOf(2000*GiB, 55*GiB), true},
 		{"1T laptop at 91% (90G free) asserts", false, usageOf(1000*GiB, 90*GiB), true},
@@ -189,7 +190,7 @@ func TestDiscoverTargets_LaptopDefaultsNestCachesUnderHome(t *testing.T) {
 func watcherOn(t *testing.T, fs *fakeFS, env Environment, now *time.Time) *Watcher {
 	t.Helper()
 	w := New(Options{Env: env, Now: func() time.Time { return *now }, stat: fs.stat, noDocker: true, mounts: func() []overlayMount { return nil },
-		reaper: func(context.Context, string) (reaperRun, error) { return reaperRun{}, nil }})
+		reaper: func(context.Context, string, bool) (reaperRun, error) { return reaperRun{}, nil }})
 	// A policy location of its own, so a clean-up never reads the machine's.
 	w.ConfigureReaper(ReaperConfig{PolicyPath: filepath.Join(t.TempDir(), "storage.json")})
 	return w

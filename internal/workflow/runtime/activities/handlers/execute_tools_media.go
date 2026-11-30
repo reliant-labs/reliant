@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
 )
@@ -132,7 +133,7 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 		if _, ok := shown[hash]; ok {
 			continue
 		}
-		id, err := a.storeToolMedia(ctx, userID, chatOrg(tec.chat), tec.toolName, i, normalized, attType)
+		id, err := a.storeToolMedia(ctx, userID, tools.AttachmentOrg(ctx, userID, tec.chat), tec.toolName, i, normalized, attType)
 		if err != nil {
 			logging.ErrorContext(ctx, "[ExecuteTools] Failed to persist tool result media; the model will not see it",
 				"chat_id", tec.getChatID(), "tool", tec.toolName, "tool_call_id", tec.toolCallID,
@@ -251,15 +252,6 @@ func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, userID string
 		return "", err
 	}
 	return id, nil
-}
-
-// chatOrg is the org a tool result's media records (attachments.org_id): the
-// chat's, or nil when the chat is in none or unknown.
-func chatOrg(chat *db.Chat) *string {
-	if org := chatOrgID(chat); org != "" {
-		return &org
-	}
-	return nil
 }
 
 // toolMediaFilename names the attachment after the file the tool read, or

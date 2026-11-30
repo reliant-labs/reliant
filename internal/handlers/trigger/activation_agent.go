@@ -62,9 +62,10 @@ func savedDefinition(existing *core.Trigger) (*pb.TriggerDefinition, error) {
 
 // approvalMode is the owner's automation-approvals setting for a change to
 // project (and, when an update moves the activation, the stricter of the two
-// projects' settings), raised to the floor of the org the activation belongs
-// to (row, and existing's when it is another), never lowered by it.
-func (s *Service) approvalMode(ctx context.Context, user, project string, row, existing *core.Trigger) (automationpolicy.ApprovalMode, error) {
+// projects' settings), raised to the floor of the orgs the activation belongs
+// to (activationOrgs: row's, and existing's when it is another, resolved by
+// the caller with orgsErr), never lowered by it.
+func (s *Service) approvalMode(ctx context.Context, user, project string, existing *core.Trigger, orgs []string, orgsErr error) (automationpolicy.ApprovalMode, error) {
 	settings, err := s.deps.Repo.ListSettingsByKey(ctx, user, automationpolicy.ApprovalSettingKey)
 	if err != nil {
 		return "", tools.RefuseActivation("automation approval settings could not be read", svcerr.Wrap(err))
@@ -74,9 +75,8 @@ func (s *Service) approvalMode(ctx context.Context, user, project string, row, e
 		projects = append(projects, existing.ProjectID)
 	}
 	mode := automationpolicy.ResolveApprovalMode(settings, projects...)
-	orgs, err := s.activationOrgs(ctx, user, project, row, existing)
-	if err != nil {
-		return "", tools.RefuseActivation("the activation's organization could not be resolved, so its approval floor is unknown; try again", err)
+	if orgsErr != nil {
+		return "", tools.RefuseActivation("the activation's organization could not be resolved, so its approval floor is unknown; try again", orgsErr)
 	}
 	return automationpolicy.WithOrgFloor(ctx, mode, orgs...), nil
 }
@@ -137,7 +137,9 @@ func (s *Service) savedCapabilities(ctx context.Context, user string, existing *
 	if err != nil {
 		return nil
 	}
-	closure, err := s.activationSnapshot(ctx, user, def, wf, func() string { return ptrValue(existing.OrgID) })
+	closure, err := s.activationSnapshot(ctx, user, def, wf, func() ([]string, error) {
+		return s.activationOrgs(ctx, user, def.ProjectId, existing, nil)
+	})
 	if err != nil {
 		return nil
 	}
@@ -380,15 +382,11 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	// An org GitHub App installation is carried too: it has no ConnectionID,
 	// and dropping it would apply the activation unbound.
 	def.ConnectionId = effectiveConnectionID(row)
-	closure, err := s.activationSnapshot(ctx, user, def, wf, func() string {
-		// The org the activation acts in (activationOrgs); one that cannot be
-		// resolved names no gated tool.
-		orgs, err := s.activationOrgs(ctx, user, def.ProjectId, row, existing)
-		if err != nil || len(orgs) == 0 {
-			return ""
-		}
-		return orgs[0]
-	})
+	// The orgs the activation belongs to (the row's, and the existing
+	// trigger's when it is another): a gated tool is named only to an owner
+	// entitled in all of them, and a set that cannot be resolved names none.
+	orgs, orgsErr := s.activationOrgs(ctx, user, def.ProjectId, row, existing)
+	closure, err := s.activationSnapshot(ctx, user, def, wf, func() ([]string, error) { return orgs, orgsErr })
 	if err != nil {
 		return nil, tools.ActivationPreview{}, none, tools.RefuseActivation("workflow dependencies could not be resolved for approval ("+svcerr.Code(err).String()+")", err)
 	}
@@ -410,7 +408,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	// under on_capability_change, only one that widens what the activation
 	// can do (automationpolicy.Decide). The decision is recomputed inside the
 	// apply transaction, so it binds as tightly as the card's hash.
-	mode, err := s.approvalMode(ctx, user, def.ProjectId, row, existing)
+	mode, err := s.approvalMode(ctx, user, def.ProjectId, existing, orgs, orgsErr)
 	if err != nil {
 		return nil, tools.ActivationPreview{}, none, err
 	}
@@ -424,11 +422,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	decision := automationpolicy.Decide(mode, approvalOperation(operation), base, next)
 	// No raw configuration is ever a card title. Hash the full canonical
 	// dependency closure in memory, display only the allowlisted projection.
-	raw, err := json.Marshal(struct {
-		Definition string
-		Previous   string
-		Closure    *activationSnapshot
-	}{definition, string(before), closure})
+	raw, err := activationApprovalRaw(definition, string(before), closure)
 	if err != nil || len(raw) > maxApprovalSnapshotBytes {
 		return nil, tools.ActivationPreview{}, none, refusedPrecondition("Activation approval snapshot size limit exceeded")
 	}
@@ -454,12 +448,28 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	if len(title) > automationpolicy.MaxDisplayBytes {
 		return nil, tools.ActivationPreview{}, none, refusedPrecondition("Activation approval display size limit exceeded")
 	}
-	hash := sha256.Sum256(append(raw, []byte(title)...))
 	revision := time.Time{}
 	if existing != nil {
 		revision = existing.UpdatedAt
 	}
-	return def, tools.ActivationPreview{Title: title, Hash: fmt.Sprintf("%x", hash), Revision: revision}, decision, nil
+	return def, tools.ActivationPreview{Title: title, Hash: activationApprovalHash(raw, title), Revision: revision}, decision, nil
+}
+
+// activationApprovalRaw is the canonical, memory-only form of what a card
+// approves: the definition, the row it replaces, and the full dependency
+// closure (including the org set its gated tools were judged in).
+func activationApprovalRaw(definition, previous string, closure *activationSnapshot) ([]byte, error) {
+	return json.Marshal(struct {
+		Definition string
+		Previous   string
+		Closure    *activationSnapshot
+	}{definition, previous, closure})
+}
+
+// activationApprovalHash is the card's hash: the approval binds to it.
+func activationApprovalHash(raw []byte, title string) string {
+	hash := sha256.Sum256(append(raw, []byte(title)...))
+	return fmt.Sprintf("%x", hash)
 }
 
 // ManageActivation always revalidates the preview before calling the app RPC.
@@ -473,9 +483,17 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 	// Serializable snapshot + dependency locks bind all app re-resolutions
 	// to the approved dependency set. A row revision
 	// check alone does not protect mutable workflows, presets or connections.
+	// Deleting and pausing read none of those, and run lock-based at READ
+	// COMMITTED instead (activationTxPolicy).
 	var result tools.TriggerSummary
 	var effects *activationEffects
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	// Preparing refreshes the owner's provider access, and so does the app
+	// RPC it then calls (CreateTrigger, UpdateTrigger, SetTriggerEnabled):
+	// one refresh per activation is as fresh as it needs, so the RPC reuses
+	// the first, and so do the transaction's retries.
+	ctx = withAccessRefreshMemo(ctx)
+	ownRow := ownRowOperation(operation)
+	err := s.deps.Repo.RunTx(ctx, activationTxPolicy(operation), func(txCtx context.Context) error {
 		project := p.ProjectID
 		if p.TriggerID != "" {
 			existing, err := s.ownedTrigger(context.WithValue(txCtx, auth.UserIDContextKey, user), p.TriggerID)
@@ -488,6 +506,14 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 		}
 		if err := s.deps.TriggerWrites.LockActivationDependencies(txCtx, user, project); err != nil {
 			return svcerr.Wrap(err)
+		}
+		if ownRow && p.TriggerID != "" {
+			// After the dependency locks, in the order every trigger writer
+			// takes them (projects, then the trigger row). A missing
+			// trigger_id is refused by prepareAgentActivation below.
+			if err := s.deps.Triggers.LockTrigger(txCtx, p.TriggerID); err != nil {
+				return triggerDBError("lock trigger", err)
+			}
 		}
 		effects = &activationEffects{}
 		txCtx = context.WithValue(txCtx, activationEffectsKey{}, effects)
@@ -504,6 +530,45 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 		}
 	}
 	return result, nil
+}
+
+// ownRowOperation reports whether operation decides on the activation's own
+// row alone: deleting and pausing need ownership, not setup
+// (prepareAgentActivationDecided), so their card covers the saved row and the
+// name of its machine, never the workflow, presets or connections an edit
+// re-resolves.
+func ownRowOperation(operation string) bool {
+	return operation == tools.ToolDeleteTrigger || operation == tools.ToolPauseTrigger
+}
+
+// activationTxPolicy is the isolation ManageActivation applies operation at.
+//
+// Creating, updating and enabling re-resolve a dependency closure (workflow
+// drafts, presets, connections, settings) that the card's hash binds, and run
+// SERIALIZABLE so the closure they read is the one they commit against.
+//
+// Deleting and pausing run at READ COMMITTED. One turn makes many of them at
+// once, each on a different activation of one owner (prod chat 4d6e6e12 made
+// 14 delete_trigger calls), and under SERIALIZABLE the overlapping reads of
+// the owner's rows and the deletes' cascades aborted each other with 40001
+// for all seven attempts. Snapshot isolation buys them nothing, because every
+// input of their decision is row-locked before it is read:
+//   - the dependency rows by LockActivationDependencies (FOR SHARE, so
+//     concurrent activations of one owner never wait on each other);
+//   - the activation's row by LockTrigger (FOR UPDATE), taken before the
+//     card's hash is recomputed. Each statement after it sees the latest
+//     committed row, which no one can change until this commits: a card
+//     approved for a revision that has since changed fails the hash check,
+//     and none can change between the check and the delete or pause.
+//
+// Different activations take different trigger locks, so parallel deletes
+// and pauses never wait on, or abort, each other. The full attempt budget
+// keeps the Repo ladder for a deadlock (40P01).
+func activationTxPolicy(operation string) orm.TxPolicy {
+	if ownRowOperation(operation) {
+		return orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	}
+	return orm.Serializable
 }
 
 func (s *Service) manageActivationAtomic(ctx context.Context, user, operation string, p tools.ActivationParams, approvedHash string) (tools.TriggerSummary, error) {

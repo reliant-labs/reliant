@@ -1142,17 +1142,23 @@ var (
 )
 
 // worktreeSweepStore is what the sweep's auto-archive reads and writes: the
-// worktree queries and the one chat query that says whether a chat is bound.
-// Only the methods AutoArchiveStore names are called through it.
+// worktree queries and the two chat queries that say whether a chat, or a
+// sub-agent's live run, is bound. Only the methods AutoArchiveStore names are
+// called through it.
 type worktreeSweepStore struct {
 	store.WorktreeExtStore
 	chats interface {
 		GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error)
+		GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error)
 	}
 }
 
 func (s worktreeSweepStore) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
 	return s.chats.GetLiveChatIDForWorktree(ctx, worktreeID)
+}
+
+func (s worktreeSweepStore) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
+	return s.chats.GetLiveBoundThreadRunForWorktree(ctx, worktreeID)
 }
 
 // idleRetirementStore is what idle retirement reads (which worktrees a chat
@@ -1444,17 +1450,18 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:     d.DB,
-		Chats:     store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		ToolCalls: store.NewToolCallExtStore(d.DB.ORM()),
-		RunEvents: runevents.NewStore(d.DB.ORM()),
-		Questions: store.NewQuestionExtStore(d.DB.ORM()),
-		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.DB.UpdateWriter()}),
-		Orphans:   store.NewAgentMessageExtStore(d.DB.ORM()),
-		Temporal:  d.Temporal.Client,
-		Config:    cfg,
-		Workflows: store.NewWorkflowExtStore(d.DB.ORM()),
-		Daemons:   store.NewDaemonExtStore(d.DB.ORM()),
+		Store:            d.DB,
+		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
+		ToolCalls:        store.NewToolCallExtStore(d.DB.ORM()),
+		RunEvents:        runevents.NewStore(d.DB.ORM()),
+		Questions:        store.NewQuestionExtStore(d.DB.ORM()),
+		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.DB.UpdateWriter()}),
+		Orphans:          store.NewAgentMessageExtStore(d.DB.ORM()),
+		Temporal:         d.Temporal.Client,
+		Config:           cfg,
+		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
+		Daemons:          store.NewDaemonExtStore(d.DB.ORM()),
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
 		Observations:  d.DB,

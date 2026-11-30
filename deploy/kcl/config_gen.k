@@ -531,7 +531,7 @@ schema ReliantConfigTranscript:
         tool_body_stubs != "", "tool_body_stubs = \"\" cannot reach the process: an empty RELIANT_TRANSCRIPT_TOOL_BODY_STUBS counts as unset, so it would load the default \"on\" — set a value, or change its default in the proto"
 
 # forge:section schema ReliantConfigWorktreeReclaim
-# forge:hash=4d20036b5c2354db4a78368ef30fb336364e1cce46f5bfaf60d3da43aa99383c
+# forge:hash=7e7ae12b414998f40d923f2bc6c86386f423df7b720ac0bda785d498298c34b6
 # ReliantConfigWorktreeReclaim is the worktree_reclaim block (WorktreeReclaimConfig) — author its values in config.k as `worktree_reclaim.<field> = ...`.
 schema ReliantConfigWorktreeReclaim:
     # Machine-wide worktree reclaim: off, dry-run (report only) or on (capture, then reclaim)
@@ -542,11 +542,14 @@ schema ReliantConfigWorktreeReclaim:
     clean_idle: str = "24h"
     # Idle time before a worktree with unsaved work is proposed for approval (Go duration, minimum 24h)
     approval_idle: str = "120h"
+    # Idle time before a worktree whose only unsaved work is unpushed commits or generated/rebuildable files is captured and reclaimed without asking (Go duration, minimum 24h; off disables)
+    capture_idle: str = "72h"
 
     check:
         mode != "", "mode = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM counts as unset, so it would load the default \"dry-run\" — set a value, or change its default in the proto"
         clean_idle != "", "clean_idle = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE counts as unset, so it would load the default \"24h\" — set a value, or change its default in the proto"
         approval_idle != "", "approval_idle = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE counts as unset, so it would load the default \"120h\" — set a value, or change its default in the proto"
+        capture_idle != "", "capture_idle = \"\" cannot reach the process: an empty RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE counts as unset, so it would load the default \"72h\" — set a value, or change its default in the proto"
 
 # forge:section schema ReliantConfigMachineOrg
 # forge:hash=45095e3336021224f8daecd69c7b129c51921b6416173a048f97aa0b999109d0
@@ -559,7 +562,7 @@ schema ReliantConfigMachineOrg:
         cross_org_cleanup != "", "cross_org_cleanup = \"\" cannot reach the process: an empty RELIANT_MACHINE_ORG_CLEANUP counts as unset, so it would load the default \"on\" — set a value, or change its default in the proto"
 
 # forge:section schema ReliantConfigIdleReclaim
-# forge:hash=e9a6340c90f11ae87170e0c7c291086d1a9147cbc821d0f580ff1ccdcc835ced
+# forge:hash=2f7e45ebe7fea8542fa341a75f94bd2149eec2e2617ecdf8771aaeb6512242c0
 # ReliantConfigIdleReclaim is the idle_reclaim block (IdleReclaimConfig) — author its values in config.k as `idle_reclaim.<field> = ...`.
 schema ReliantConfigIdleReclaim:
     # Idle reclaim of scratch directories and idle worktrees' node_modules: auto (where the storage reaper runs), on, dry-run or off
@@ -570,12 +573,15 @@ schema ReliantConfigIdleReclaim:
     scratch_remove_idle: str = "168h"
     # Idle time before a kept worktree's node_modules are removed (Go duration, minimum 24h)
     worktree_node_modules_idle: str = "72h"
+    # Inactivity after which in-flight daemon work, a background process or a terminal no longer holds an idle scratch directory (Go duration, minimum 24h)
+    stale_work: str = "48h"
 
     check:
         mode != "", "mode = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM counts as unset, so it would load the default \"auto\" — set a value, or change its default in the proto"
         scratch_strip_idle != "", "scratch_strip_idle = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE counts as unset, so it would load the default \"48h\" — set a value, or change its default in the proto"
         scratch_remove_idle != "", "scratch_remove_idle = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE counts as unset, so it would load the default \"168h\" — set a value, or change its default in the proto"
         worktree_node_modules_idle != "", "worktree_node_modules_idle = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE counts as unset, so it would load the default \"72h\" — set a value, or change its default in the proto"
+        stale_work != "", "stale_work = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM_STALE_WORK counts as unset, so it would load the default \"48h\" — set a value, or change its default in the proto"
 
 # forge:section schema ReliantConfig
 # forge:hash=8e5f05c2b1de77b6022f25bc3da693beafdfcbddcc9896672935f993c479aec0
@@ -661,22 +667,24 @@ reliantConfigEnvMap = lambda c: ReliantConfig, config_secrets: [str] -> {str: st
         "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS" = c.transcript.tool_body_stubs
 
         # forge:section reliantConfigEnvMap values worktree_reclaim
-        # forge:hash=b27579c5214e2cb2f9e46e48a7d535423aea21489423f05857938a52991cea84
+        # forge:hash=620968ba2df28ad1df15f3775758b90844b576625f28146e17408e3000124c03
         "RELIANT_WORKTREE_RECLAIM" = c.worktree_reclaim.mode
         "RELIANT_WORKTREE_RECLAIM_ROOTS" = c.worktree_reclaim.roots
         "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE" = c.worktree_reclaim.clean_idle
         "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE" = c.worktree_reclaim.approval_idle
+        "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE" = c.worktree_reclaim.capture_idle
 
         # forge:section reliantConfigEnvMap values machine_org
         # forge:hash=a6139921818fc09b818d6313869c848498bf6604100259c09613497756aa133e
         "RELIANT_MACHINE_ORG_CLEANUP" = c.machine_org.cross_org_cleanup
 
         # forge:section reliantConfigEnvMap values idle_reclaim
-        # forge:hash=693c446689c40625e3be7ee0a2d3d35f2756de1904729c621c9e095f807a8a7b
+        # forge:hash=25c945418718e0892f13bdd5ff0acccb63bd38b030fe9ed7fb3a3f137d7d92a6
         "RELIANT_IDLE_RECLAIM" = c.idle_reclaim.mode
         "RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE" = c.idle_reclaim.scratch_strip_idle
         "RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE" = c.idle_reclaim.scratch_remove_idle
         "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE" = c.idle_reclaim.worktree_node_modules_idle
+        "RELIANT_IDLE_RECLAIM_STALE_WORK" = c.idle_reclaim.stale_work
 
         # forge:section reliantConfigEnvMap values (end)
         # forge:hash=e1769827ac16f2cb38e2dd9a87b234861e5af33f295889268d5884a88256e96c
@@ -695,7 +703,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=2e50cde65c0939d97cbccb44dba865abf40f8af50714bf213414de6e07ebcf69
+# forge:hash=bc080a71c4bc3e1dfea75c8205af459cc121689b067c65b3350bb6a0c6006f37
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -729,7 +737,7 @@ schema DaemonConfig:
     worktree_dir: str = ""
     # DevTools URL of an already-running browser for the chrome-devtools MCP
     chrome_browser_url: str = ""
-    # Disk use (percent, or off) past which the daemon reclaims space (default 80)
+    # Disk use (percent, or off) past which the daemon reclaims space (default 75)
     disk_reclaim_at: str = ""
     # Disk use (percent, or off) past which the daemon refuses heavy commands (default 95)
     disk_refuse_at: str = ""
@@ -765,6 +773,8 @@ schema DaemonConfig:
     heavy_memory_high: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
+    # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
+    auto_update_soak: str = "4h"
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -772,6 +782,7 @@ schema DaemonConfig:
         child_priority != "", "child_priority = \"\" cannot reach the process: an empty RELIANT_CHILD_PRIORITY counts as unset, so it would load the default \"low\" — set a value, or change its default in the proto"
         heavy_commands != "", "heavy_commands = \"\" cannot reach the process: an empty RELIANT_HEAVY_COMMANDS counts as unset, so it would load the default \"go build,go test,go vet,go install,golangci-lint run,vitest,npx vitest,npm test,npm run test*,npm run build*,npm ci,forge generate,forge lint,reliant forge generate,reliant forge lint,make test*,task test*,docker build\" — set a value, or change its default in the proto"
         background_idle_reap != "", "background_idle_reap = \"\" cannot reach the process: an empty RELIANT_BACKGROUND_IDLE_REAP counts as unset, so it would load the default \"4h\" — set a value"
+        auto_update_soak != "", "auto_update_soak = \"\" cannot reach the process: an empty RELIANT_DAEMON_AUTO_UPDATE_SOAK counts as unset, so it would load the default \"4h\" — set a value"
 
 # forge:section env-map daemonConfigEnvMap
 # forge:hash=676e66c5731f3b4e320263f77a2afc832c3c0ef1200249925c9c8336d20f6ef5
@@ -824,7 +835,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=f8901b5835fbf5e433625d5fec3d14bea80382df9bc5b9c6a80c81e97d73a1d1
+        # forge:hash=d592b34d3b15d41311c4e7d9fa753258efe25679bc50ddc8a55c7c61a1aea268
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -859,6 +870,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_CPU_WEIGHT" = str(c.heavy_cpu_weight)
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
+        "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421
@@ -1640,27 +1652,8 @@ schema ServerProcessConfigGtm:
     # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
     attach_from_chat_enabled: bool = False
 
-# forge:section schema ServerProcessConfigGtmAssets
-# forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
-# ServerProcessConfigGtmAssets is the gtm_assets block (GtmAssetsConfig) — author its values in config.k as `gtm_assets.<field> = ...`.
-schema ServerProcessConfigGtmAssets:
-    # GTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)
-    endpoint: str = ""
-    # GTM assets bucket: the S3 API base URL a browser reaches, when it differs from the endpoint (forge.bucket_env)
-    public_endpoint: str = ""
-    # GTM assets bucket: region (forge.bucket_env; unset: us-east-1)
-    region: str = ""
-    # GTM assets bucket: its name (forge.bucket_env; unset: GTM assets are off)
-    bucket: str = ""
-    # GTM assets bucket: S3 access key id (forge.bucket_env)
-    access_key_id: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_assets_access_key_id" }
-    # GTM assets bucket: S3 secret access key (forge.bucket_env)
-    secret_access_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_assets_secret_access_key" }
-    # GTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)
-    path_style: bool = False
-
 # forge:section schema ServerProcessConfig
-# forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
+# forge:hash=be49f651828024aefa4be09677c15efee1cbdf818823c9871b1db4ac95f1f8aa
 schema ServerProcessConfig:
     # Data directory for logs and certs
     data_dir: str = "./data"
@@ -1696,8 +1689,6 @@ schema ServerProcessConfig:
     reconciler: ServerProcessConfigReconciler = ServerProcessConfigReconciler {}
     # gtm config block (GtmConfig). Set its fields as `gtm.<field> = ...`.
     gtm: ServerProcessConfigGtm = ServerProcessConfigGtm {}
-    # gtm_assets config block (GtmAssetsConfig). Set its fields as `gtm_assets.<field> = ...`.
-    gtm_assets: ServerProcessConfigGtmAssets = ServerProcessConfigGtmAssets {}
 
     check:
         data_dir != "", "data_dir = \"\" cannot reach the process: an empty DATA_DIR counts as unset, so it would load the default \"./data\" — set a value, or pass --data-dir= in the workload's args to make it empty"
@@ -1735,11 +1726,6 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     # forge:hash=0da69df5e99ffed3adee8573a56e53345423e99a3c92d1138eca3e18d1e414bb
     "GTM_ANALYTICS_TOKEN"
 
-    # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV gtm_assets
-    # forge:hash=b76e797a4ae665eca1b9153c5a896ecb939bf286da7d9e94975d61ed9a7e90af
-    "GTM_ASSETS_ACCESS_KEY_ID"
-    "GTM_ASSETS_SECRET_ACCESS_KEY"
-
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV (root)
     # forge:hash=fa807b1957f7aadf24512d851ee31f0a3cce8a592088aa1c8c31993baf88d46c
     "RELIANT_OAUTH_<KEY>_CLIENT_SECRET"
@@ -1776,11 +1762,6 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV gtm
     # forge:hash=78ae2df0a749882a2534f831996250c33a208c6ca670084124edaa53287c5ead
     "GTM_ANALYTICS_TOKEN"
-
-    # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV gtm_assets
-    # forge:hash=abb328fde80908a32fd07c053b7f092c8cc66fa7299339a1567e228bc455ba45
-    "GTM_ASSETS_ACCESS_KEY_ID"
-    "GTM_ASSETS_SECRET_ACCESS_KEY"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV (root)
     # forge:hash=ba93ebc6a133877e7d793fafefbd1983453237ac12c4626f0f9d7b18d2613c3f
@@ -1829,11 +1810,6 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:section serverProcessConfigEnvMap secrets gtm
         # forge:hash=7a64aeba41707745435902ba6d2623a9bd193f816eb7933035b5ebd0e83d7511
         "GTM_ANALYTICS_TOKEN" = forge.SecretRef {name = c.gtm.analytics_token.name, key = c.gtm.analytics_token.key, store_key = "GTM_ANALYTICS_TOKEN", optional = True}
-
-        # forge:section serverProcessConfigEnvMap secrets gtm_assets
-        # forge:hash=ffd7fb8597bd133f210554cdc98cdf46703f6f69076b5697006534d9a29275e1
-        "GTM_ASSETS_ACCESS_KEY_ID" = forge.SecretRef {name = c.gtm_assets.access_key_id.name, key = c.gtm_assets.access_key_id.key, store_key = "GTM_ASSETS_ACCESS_KEY_ID", optional = True}
-        "GTM_ASSETS_SECRET_ACCESS_KEY" = forge.SecretRef {name = c.gtm_assets.secret_access_key.name, key = c.gtm_assets.secret_access_key.key, store_key = "GTM_ASSETS_SECRET_ACCESS_KEY", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets (end)
         # forge:hash=efede3d8161a204eb8a0d16899c8d3af3adbc86ab32cabf0dd06f8ee1f72642c
@@ -1957,14 +1933,6 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:hash=20abc1abc19ae85359e4f6af1b62a5c931233114149868f56567d3ce209be6b7
         "GTM_ALLOWED_ORG_IDS" = c.gtm.allowed_org_ids
         "GTM_ATTACH_FROM_CHAT_ENABLED" = "true" if c.gtm.attach_from_chat_enabled else "false"
-
-        # forge:section serverProcessConfigEnvMap values gtm_assets
-        # forge:hash=e0a1fd9b5cf3ed33f5da0fa3f5f95c8911c82e7b9d696ccec2a6317575d840fb
-        "GTM_ASSETS_ENDPOINT" = c.gtm_assets.endpoint
-        "GTM_ASSETS_PUBLIC_ENDPOINT" = c.gtm_assets.public_endpoint
-        "GTM_ASSETS_REGION" = c.gtm_assets.region
-        "GTM_ASSETS_BUCKET" = c.gtm_assets.bucket
-        "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
 
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
@@ -2294,22 +2262,24 @@ ROOTS: {str: Root} = {
             "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS",
 
             # forge:section root api env worktree_reclaim
-            # forge:hash=e4d94025ab2fbdee1969eb1cd1e15e3c7545c5c11be1e2aa892d2fbf1b815717
+            # forge:hash=94627ff157b0b6a6bddb6278d54fbd1fb1d3bb17f29e108f139d298c09b2be13
             "RELIANT_WORKTREE_RECLAIM",
             "RELIANT_WORKTREE_RECLAIM_ROOTS",
             "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE",
             "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE",
+            "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE",
 
             # forge:section root api env machine_org
             # forge:hash=20cd0d122cc069d3d0b02868699b2a171dff10db8c0c3fd01372b643fc7b93f9
             "RELIANT_MACHINE_ORG_CLEANUP",
 
             # forge:section root api env idle_reclaim
-            # forge:hash=2018ba99128ec8fa938fe90ff1c47c7f2ffea6152eb4c224f4290e593cae318e
+            # forge:hash=e120e6e2b78c20a06aa33730279e909d84b16815b96bba46b4f3ff316891d76f
             "RELIANT_IDLE_RECLAIM",
             "RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE",
             "RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE",
             "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE",
+            "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root api env (root)
             # forge:hash=5305b56f25d75cda0413c1c63d9abe6b9b80e689bc28041cc9fcd22b02b3dd2e
@@ -2490,19 +2460,6 @@ ROOTS: {str: Root} = {
             # forge:hash=61e1f0cf7fe0f4ecadd5042d5200121cc2fd39886496cc144a3210dea72032f5
             "RELIANT_RECONCILER_STALL_WATCHDOG",
 
-            # forge:section root api env gtm
-            # forge:hash=e73e25f525253ee9106ecc1d45b85a87c36f950631e1c93c1e7f9550dea129ca
-            "GTM_ALLOWED_ORG_IDS",
-            "GTM_ATTACH_FROM_CHAT_ENABLED",
-
-            # forge:section root api env gtm_assets
-            # forge:hash=6b1496425e12ca8e6f61500f352f08cccd51b0c9e9576febbec6b2d4ca0c293d
-            "GTM_ASSETS_ENDPOINT",
-            "GTM_ASSETS_PUBLIC_ENDPOINT",
-            "GTM_ASSETS_REGION",
-            "GTM_ASSETS_BUCKET",
-            "GTM_ASSETS_PATH_STYLE",
-
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
         ]
@@ -2532,15 +2489,6 @@ ROOTS: {str: Root} = {
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
-
-            # forge:section root api secrets gtm
-            # forge:hash=28385b00489d9b52f48b32775bcee9609c20935ad7c2434fbdfa12bd77b4c48d
-            "GTM_ANALYTICS_TOKEN",
-
-            # forge:section root api secrets gtm_assets
-            # forge:hash=22fe72bbecf20bae01492c2ccdfb3a75139bb8a34bf0ca1d2bcc8781a87cbeed
-            "GTM_ASSETS_ACCESS_KEY_ID",
-            "GTM_ASSETS_SECRET_ACCESS_KEY",
 
             # forge:section root api secrets (end)
             # forge:hash=51508a9c3d2d78952b193ba57b93e4722f3b40806cc9fe70a9e5e1a9d74571e5
@@ -2584,22 +2532,24 @@ ROOTS: {str: Root} = {
             "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS",
 
             # forge:section root gateway env worktree_reclaim
-            # forge:hash=5cf4d93d64c3f5fc5d02a992c181cab8ac99e6fc2e64f81a37d51e35d618de93
+            # forge:hash=9172362416875fd52737d34569def07b4bcf14ac897ae6953608666f6256933d
             "RELIANT_WORKTREE_RECLAIM",
             "RELIANT_WORKTREE_RECLAIM_ROOTS",
             "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE",
             "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE",
+            "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE",
 
             # forge:section root gateway env machine_org
             # forge:hash=2b44a18a4f8d2fc1f4633e5cb58c7fcc875e4ec0dd8b40c363d51601e56e4941
             "RELIANT_MACHINE_ORG_CLEANUP",
 
             # forge:section root gateway env idle_reclaim
-            # forge:hash=5e47e625fc2c7a408c61b410b06f71875a8e59390c1136f9b93f266530dfd31a
+            # forge:hash=ccc4146bbbaec97f11df27ab422170b5415305ff2bf3650728da1ab1aafd041e
             "RELIANT_IDLE_RECLAIM",
             "RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE",
             "RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE",
             "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE",
+            "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root gateway env (root)
             # forge:hash=751acacff603d412b87b85659d2724d1b9ea693dd4d7863993d4f5276f14383d
@@ -2737,22 +2687,24 @@ ROOTS: {str: Root} = {
             "RELIANT_TRANSCRIPT_TOOL_BODY_STUBS",
 
             # forge:section root worker env worktree_reclaim
-            # forge:hash=17ba2872d112039614d39899898c72c080ad71c67786baa886faa16f71bdb340
+            # forge:hash=06664cd27895beddf8db14fb482a312bc433468aaf6f1948774a0cce79913bd7
             "RELIANT_WORKTREE_RECLAIM",
             "RELIANT_WORKTREE_RECLAIM_ROOTS",
             "RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE",
             "RELIANT_WORKTREE_RECLAIM_APPROVAL_IDLE",
+            "RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE",
 
             # forge:section root worker env machine_org
             # forge:hash=f0a3e223537d73d37fc1c1379179d7b0040b192d461d77a0f3a943695a057686
             "RELIANT_MACHINE_ORG_CLEANUP",
 
             # forge:section root worker env idle_reclaim
-            # forge:hash=01e8ef2e70a1f5d1dc473f769f3bc8c77445bdd01717bc69cd338168fd3208cf
+            # forge:hash=2da77bc55255f602049e87f772e8b7398720e4485b25be93aba5fcb694a2ea46
             "RELIANT_IDLE_RECLAIM",
             "RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE",
             "RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE",
             "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE",
+            "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root worker env (root)
             # forge:hash=84aaf81e7e16a419f918f4ddcce4e4a5c2fb7ca9a2e408ffd246c84e9dc5f6f3
@@ -2836,19 +2788,6 @@ ROOTS: {str: Root} = {
             # forge:hash=27b08e9cee28d1479b57db4d6024cdfbb3be3797490236cbe08a4927cea191bb
             "RELIANT_PIPELINE_ENABLED",
 
-            # forge:section root worker env gtm
-            # forge:hash=76a9836847f07f4d43f10039c7fa6e61c996bdb3bcd6fc0c113314320971aba2
-            "GTM_ALLOWED_ORG_IDS",
-            "GTM_ATTACH_FROM_CHAT_ENABLED",
-
-            # forge:section root worker env gtm_assets
-            # forge:hash=d3c6fca485848e343e54c716d63812e5bb9df072cf921db1395585df3f36a559
-            "GTM_ASSETS_ENDPOINT",
-            "GTM_ASSETS_PUBLIC_ENDPOINT",
-            "GTM_ASSETS_REGION",
-            "GTM_ASSETS_BUCKET",
-            "GTM_ASSETS_PATH_STYLE",
-
             # forge:section root worker env (root) #3
             # forge:hash=70d220a87f5a1a77143da462766d214493a2c6a59bee71c9f8c96ba9896ae6b8
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
@@ -2900,15 +2839,6 @@ ROOTS: {str: Root} = {
             # forge:section root worker secrets pipeline
             # forge:hash=a077fb7d21011d7bf8648cfea9e6441e8f0bcb0e42a7d2a101cdd2ffc8d6aaa9
             "GITHUB_QUEUE_APP_CALLER_SECRET",
-
-            # forge:section root worker secrets gtm
-            # forge:hash=11dee0e938f40347af90fff57aae1c5bb93d7b3d27338a4df54839c5297f57e8
-            "GTM_ANALYTICS_TOKEN",
-
-            # forge:section root worker secrets gtm_assets
-            # forge:hash=694b2822ff06e31ec381dadd8d104c1de5dd3b3ff961cefe7e213fb78525bcb9
-            "GTM_ASSETS_ACCESS_KEY_ID",
-            "GTM_ASSETS_SECRET_ACCESS_KEY",
 
             # forge:section root worker secrets (end)
             # forge:hash=edcab42e181091b2db15b9c6ce9c0fc7d7517adfa83aff3ab74182a177bb91cf

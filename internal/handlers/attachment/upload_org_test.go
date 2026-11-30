@@ -2,6 +2,7 @@ package attachment
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -10,8 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
@@ -110,13 +115,13 @@ func (controlPlaneDown) Named(context.Context, string, string) (string, error) {
 // no org stamped, so no org-scoped read can take it.
 func TestUploadsStampNoneWhenMembershipIsUnavailable(t *testing.T) {
 	var stored []*db.Attachment
-	svc := NewTestAttachment(t, WithAttachmentDeps(Deps{
-		Attachments: &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error {
-			stored = append(stored, a)
-			return nil
-		}},
-		Orgs: controlPlaneDown{},
-	}))
+	deps := newTestAttachmentDeps(defaultTestConfig(t))
+	deps.Attachments = &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error {
+		stored = append(stored, a)
+		return nil
+	}}
+	deps.Orgs = controlPlaneDown{}
+	svc := NewTestAttachment(t, WithAttachmentDeps(deps))
 	ctx := auth.WithUser(context.Background(), "uploader", "user", "")
 
 	_, err := svc.UploadAttachment(ctx, connect.NewRequest(&pb.UploadAttachmentRequest{
@@ -138,9 +143,11 @@ func TestUploadsStampNoneWhenMembershipIsUnavailable(t *testing.T) {
 // records none, whatever the request names.
 func TestUploadsWithoutOrgsRecordNone(t *testing.T) {
 	var stored *db.Attachment
-	svc := NewTestAttachment(t, WithAttachmentDeps(Deps{Attachments: &MockAttachmentStore{
+	deps := newTestAttachmentDeps(defaultTestConfig(t))
+	deps.Attachments = &MockAttachmentStore{
 		InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error { stored = a; return nil },
-	}}))
+	}
+	svc := NewTestAttachment(t, WithAttachmentDeps(deps))
 	ctx := auth.WithUser(context.Background(), "uploader", "user", "")
 	_, err := svc.UploadAttachment(ctx, connect.NewRequest(&pb.UploadAttachmentRequest{
 		Filename: "a.png", Content: []byte{1}, MimeType: "image/png", OrgId: ptr.Of("org-a"),
@@ -148,4 +155,60 @@ func TestUploadsWithoutOrgsRecordNone(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Nil(t, stored.OrgID)
+}
+
+// membershipSource is control-plane's membership answer for the contract
+// test: member says whether the owner is in the org, err fails every call.
+type membershipSource struct {
+	member bool
+	err    error
+}
+
+func (s membershipSource) ResolveOrgMembership(_ context.Context, _, orgID string) (accesstokenclient.OrgMembership, error) {
+	if s.err != nil {
+		return accesstokenclient.OrgMembership{}, s.err
+	}
+	return accesstokenclient.OrgMembership{OrgID: orgID, Member: s.member}, nil
+}
+
+// TestUploadsAndAgentMediaStampTheSameOrgs: an upload and an attachment the
+// agent makes keep one contract over the same membership answer. Each is
+// stamped with an org only when its owner is a live member of it at the
+// moment it is stored; an owner who left, and a membership that cannot be
+// checked, stamp none (the upload of a non-member is refused outright).
+func TestUploadsAndAgentMediaStampTheSameOrgs(t *testing.T) {
+	for name, src := range map[string]membershipSource{
+		"a member":                       {member: true},
+		"an owner who left the org":      {},
+		"a membership check that errors": {member: true, err: errors.New("control plane unreachable")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := orgs.New(src)
+			var stored *db.Attachment
+			deps := newTestAttachmentDeps(defaultTestConfig(t))
+			deps.Attachments = &MockAttachmentStore{InsertAttachmentFunc: func(_ context.Context, a *db.Attachment) error { stored = a; return nil }}
+			deps.Orgs = resolver
+			svc := NewTestAttachment(t, WithAttachmentDeps(deps))
+			ctx := authz.WithMembership(auth.WithUser(context.Background(), "owner", "user", ""), resolver)
+
+			var uploadOrg *string
+			if _, err := svc.UploadAttachment(ctx, connect.NewRequest(&pb.UploadAttachmentRequest{
+				Filename: "a.png", Content: []byte{1}, MimeType: "image/png", OrgId: ptr.Of("org-a"),
+			})); err == nil {
+				require.NotNil(t, stored)
+				uploadOrg = stored.OrgID
+			} else {
+				assert.Equal(t, connect.CodeNotFound, svcerr.ToConnect(err).Code(), "only a non-member's upload is refused")
+			}
+			agentOrg := tools.AttachmentOrg(ctx, "owner", &db.Chat{ID: "chat-1", UserID: "owner", OrgID: ptr.Of("org-a")})
+
+			if src.member && src.err == nil {
+				assert.Equal(t, ptr.Of("org-a"), uploadOrg)
+				assert.Equal(t, ptr.Of("org-a"), agentOrg)
+			} else {
+				assert.Nil(t, uploadOrg)
+				assert.Nil(t, agentOrg)
+			}
+		})
+	}
 }

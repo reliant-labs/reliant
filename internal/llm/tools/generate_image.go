@@ -226,7 +226,7 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 	}
 
 	filename := generatedImageFilename(image.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, userID, chatOrgID(tc.Context, t.repo, tc.ChatID), filename, image)
+	attachmentID, err := t.storeAttachment(tc.Context, userID, chatOrgID(tc.Context, t.repo, tc.ChatID, userID), filename, image)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the image but could not store it: %v", err)), nil
 	}

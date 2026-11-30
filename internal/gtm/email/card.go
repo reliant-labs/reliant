@@ -14,11 +14,13 @@ import (
 	"unicode"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
-	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 )
 
 // ToolName is the agent tool that sends a GTM email through this package.
-const ToolName = names.ToolSendGtmEmail
+//
+// TODO(PR-7): names.ToolSendGtmEmail replaces this once the tool is
+// registered; until then the runtime wiring spells the same literal.
+const ToolName = "send_gtm_email"
 
 // senderHashVersion opens the sender part of every CardHash; a change to its
 // format is a new version.
@@ -125,6 +127,11 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 	}
 	if err := checkSubject(it.EmailSubject); err != nil {
 		return Card{}, err
+	}
+	// Sending trims both (gtm.NormalizeEmailText); a card for text sending
+	// would change would show other than what goes out.
+	if gtm.NormalizeEmailText(it.EmailSubject) != it.EmailSubject || gtm.NormalizeEmailText(it.BodyMD) != it.BodyMD {
+		return Card{}, gtm.ErrEmailNotNormalized
 	}
 	for _, addr := range it.EmailTo {
 		if checkAddress(addr) != nil {

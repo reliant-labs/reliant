@@ -255,8 +255,15 @@ type DaemonConfig struct {
 	// real, absolute directory, or is group- or world-writable, is not mounted
 	// (the gate logs why and runs on its own cache).
 	GateTrustedGoCache string `protobuf:"bytes,37,opt,name=gate_trusted_go_cache,json=gateTrustedGoCache,proto3" json:"gate_trusted_go_cache,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// How long an auto-updating daemon spreads its installs of one release
+	// over: each machine waits a delay derived from its id and the release's
+	// version, inside this window, after it first saw the release, so a pool
+	// of self-hosted daemons does not all restart in the same minute. A
+	// security or emergency RestartRequested is not held. 0 installs at the
+	// first quiet moment.
+	AutoUpdateSoak *durationpb.Duration `protobuf:"bytes,38,opt,name=auto_update_soak,json=autoUpdateSoak,proto3" json:"auto_update_soak,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -534,6 +541,13 @@ func (x *DaemonConfig) GetGateTrustedGoCache() string {
 	return ""
 }
 
+func (x *DaemonConfig) GetAutoUpdateSoak() *durationpb.Duration {
+	if x != nil {
+		return x.AutoUpdateSoak
+	}
+	return nil
+}
+
 // DaemonStatusConfig is `reliant daemon status`'s config.
 type DaemonStatusConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -726,7 +740,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xbc/\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc61\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -769,7 +783,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x12chrome_browser_url\x18\x11 \x01(\tBh\x82\xce\x18d\n" +
 	"\x1aRELIANT_CHROME_BROWSER_URL*FDevTools URL of an already-running browser for the chrome-devtools MCPR\x10chromeBrowserUrl\x12\x93\x01\n" +
 	"\x0fdisk_reclaim_at\x18\x14 \x01(\tBk\x82\xce\x18g\n" +
-	"\x17RELIANT_DISK_RECLAIM_AT*LDisk use (percent, or off) past which the daemon reclaims space (default 80)R\rdiskReclaimAt\x12\x98\x01\n" +
+	"\x17RELIANT_DISK_RECLAIM_AT*LDisk use (percent, or off) past which the daemon reclaims space (default 75)R\rdiskReclaimAt\x12\x98\x01\n" +
 	"\x0edisk_refuse_at\x18\x15 \x01(\tBr\x82\xce\x18n\n" +
 	"\x16RELIANT_DISK_REFUSE_AT*TDisk use (percent, or off) past which the daemon refuses heavy commands (default 95)R\fdiskRefuseAt\x12\xe4\x02\n" +
 	"\x0eheavy_commands\x18\x16 \x03(\tB\xbc\x02\x82\xce\x18\xb7\x02\n" +
@@ -806,7 +820,9 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x11heavy_memory_high\x18$ \x01(\tB\xac\x01\x82\xce\x18\xa7\x01\n" +
 	"\x19RELIANT_HEAVY_MEMORY_HIGH*\x89\x01memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)R\x0fheavyMemoryHigh\x12\xf4\x01\n" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
-	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache:\x1c\xca\xc1\x18\x18\n" +
+	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
+	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
+	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +
@@ -847,14 +863,15 @@ var file_reliant_config_v1_daemon_config_proto_goTypes = []any{
 var file_reliant_config_v1_daemon_config_proto_depIdxs = []int32{
 	0, // 0: reliant.config.v1.DaemonConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
 	6, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
-	0, // 2: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 3: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 4: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
+	0, // 3: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 4: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 5: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_daemon_config_proto_init() }
