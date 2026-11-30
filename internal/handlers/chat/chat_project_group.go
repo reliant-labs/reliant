@@ -39,7 +39,8 @@ func (s *Service) startOnGroup(ctx context.Context, userID string, msg *reliantv
 		return nil, svcerr.InvalidArgument("project_group_id and attached_project_ids are two ways to choose a chat's projects; set one")
 	case msg.GetChatId() != "":
 		return nil, svcerr.InvalidArgument("project_group_id starts a new chat; chat_id must be empty")
-	case s.deps.ProjectGroups == nil || s.deps.GroupMembers == nil:
+	}
+	if s.deps.ProjectGroups == nil || s.deps.GroupMembers == nil {
 		return nil, svcerr.Unimplemented("starting a chat on a project group is not available here")
 	}
 	group, err := s.deps.ProjectGroups.GetProjectGroup(ctx, msg.GetProjectGroupId())
