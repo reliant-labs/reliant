@@ -212,3 +212,26 @@ func TestDelete_LeavesADraftTheCallerMayNotWrite(t *testing.T) {
 	require.Zero(t, r.drafts.CallCount("RemoveWorkflowDraft"))
 	require.Zero(t, r.updates.CallCount("CreateUserUpdate"))
 }
+
+// AssignOrg takes the owner's org lock before it writes, and passes the
+// owner through to the write, which matches the owner's draft only.
+func TestAssignOrg_LocksTheOwnersOrgThenWrites(t *testing.T) {
+	r := newRig(t)
+	var order []string
+	r.locks.LockUserOrgsFunc = func(_ context.Context, userID string, _ ...store.OrgRead) error {
+		order = append(order, "org-lock:"+userID)
+		return nil
+	}
+	r.drafts.SetWorkflowDraftOrgFunc = func(_ context.Context, id, ownerID, orgID string) (string, error) {
+		order = append(order, "write:"+id+":"+ownerID+":"+orgID)
+		return orgID, nil
+	}
+	org, err := r.svc.AssignOrg(context.Background(), "u", "d1", "org-a")
+	require.NoError(t, err)
+	require.Equal(t, "org-a", org)
+	require.Equal(t, []string{"org-lock:u", "write:d1:u:org-a"}, order)
+
+	_, err = r.svc.AssignOrg(context.Background(), "", "d1", "org-a")
+	require.Error(t, err, "no owner, no write")
+	require.Len(t, order, 2)
+}

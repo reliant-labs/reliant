@@ -29,6 +29,7 @@ func (s *Service) UpsertWorkflowTemplate(
 		DescriptionMD:        m.DescriptionMd,
 		Definition:           m.Definition,
 		NeedsMCP:             m.NeedsMcp,
+		NeedsMachine:         m.NeedsMachine,
 		DefaultMachinePoolID: m.DefaultMachinePoolId,
 	})
 	if err != nil {

@@ -12,17 +12,24 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
+	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
 // GTM's linked workflows over the workflows and trigger domains
 // (gtm.WorkflowCatalog, gtm.TriggerStatus, gtm.MachinePools), built by both
 // GTM domains over their database.
 
-// gtmWorkflowCatalog is gtm.WorkflowCatalog over workflow_drafts.
-type gtmWorkflowCatalog struct{ db orm.Context }
+// gtmWorkflowCatalog is gtm.WorkflowCatalog over workflow_drafts: reads
+// from the store, and the one write (an org-less workflow's org) through the
+// workflows domain, which takes the owner's org lock.
+type gtmWorkflowCatalog struct {
+	db     orm.Context
+	drafts workflowdrafts.Service
+}
 
 // Get reads a saved workflow as userID may: its owner, or a live member of
 // the org its owner shared it with (authz.ReadWorkflowAccess, viewer reads
@@ -41,8 +48,15 @@ func (c gtmWorkflowCatalog) Get(ctx context.Context, userID, id string) (gtmsvc.
 	return workflowInfo(d), nil
 }
 
-func (c gtmWorkflowCatalog) AssignOrg(ctx context.Context, id, orgID string) (string, error) {
-	return store.AssignWorkflowDraftOrg(ctx, c.db, id, orgID)
+func (c gtmWorkflowCatalog) AssignOrg(ctx context.Context, ownerID, id, orgID string) (string, error) {
+	if c.drafts == nil {
+		return "", gtmsvc.ErrWorkflowsUnavailable
+	}
+	org, err := c.drafts.AssignOrg(ctx, ownerID, id, orgID)
+	if svcerr.IsNotFound(err) {
+		return "", gtmsvc.ErrNotFound
+	}
+	return org, err
 }
 
 func (c gtmWorkflowCatalog) Describe(ctx context.Context, orgID string, ids []string) (map[string]gtmsvc.WorkflowInfo, error) {
@@ -145,6 +159,15 @@ func gtmRunState(outcome, runStatus, runOutcome string) gtmsvc.WorkflowRunState 
 		return gtmsvc.WorkflowRunSkipped
 	}
 	return gtmsvc.WorkflowRunSucceeded
+}
+
+// gtmToolCatalog is gtm.ToolCatalog over the tool registry, as the workflow
+// validator reads it (toolcatalog, projected from tools.GetToolRegistry).
+type gtmToolCatalog struct{}
+
+func (gtmToolCatalog) Has(name string) bool {
+	_, ok := toolcatalog.Lookup(name)
+	return ok
 }
 
 // gtmMachinePools is gtm.MachinePools over machine_pools: a pool is named

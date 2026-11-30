@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -31,8 +32,11 @@ func (c *fakeCatalog) Get(_ context.Context, userID, id string) (WorkflowInfo, e
 	return *w, nil
 }
 
-func (c *fakeCatalog) AssignOrg(_ context.Context, id, orgID string) (string, error) {
-	w := c.workflows[id]
+func (c *fakeCatalog) AssignOrg(_ context.Context, ownerID, id, orgID string) (string, error) {
+	w, ok := c.workflows[id]
+	if !ok || w.OwnerID != ownerID {
+		return "", ErrNotFound
+	}
 	if w.OrgID == "" {
 		w.OrgID = orgID
 		c.assigned = append(c.assigned, id)
@@ -62,6 +66,11 @@ func (f fakeTriggerStatus) ForWorkflows(_ context.Context, _ string, ids []strin
 	return out, nil
 }
 
+// fakeTools registers every tool but the ones named.
+type fakeTools map[string]bool // tool -> not registered
+
+func (f fakeTools) Has(name string) bool { return !f[name] }
+
 type fakePools map[string]string // pool id -> owner
 
 func (p fakePools) Name(_ context.Context, userID, poolID string) (string, error) {
@@ -82,13 +91,14 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 	fired := t0.Add(-time.Hour)
 	cat := &fakeCatalog{
 		workflows: map[string]*WorkflowInfo{
-			"wf-mine":    {ID: "wf-mine", Name: "Prospects", Slug: "prospects", OwnerID: person.UserID, OrgID: orgA, Complete: true},
-			"wf-orgless": {ID: "wf-orgless", Name: "Old", Slug: "old", OwnerID: person.UserID},
-			"wf-other":   {ID: "wf-other", Name: "B's", Slug: "bs", OwnerID: person.UserID, OrgID: orgB},
-			"wf-mate":    {ID: "wf-mate", Name: "Shared", Slug: "shared", OwnerID: "u-mate", OrgID: orgA},
-			"wf-private": {ID: "wf-private", Name: "Private", Slug: "private", OwnerID: "u-mate", OrgID: orgA},
+			"wf-mine":         {ID: "wf-mine", Name: "Prospects", Slug: "prospects", OwnerID: person.UserID, OrgID: orgA, Complete: true},
+			"wf-orgless":      {ID: "wf-orgless", Name: "Old", Slug: "old", OwnerID: person.UserID},
+			"wf-mate-orgless": {ID: "wf-mate-orgless", Name: "Mate's old", Slug: "mates-old", OwnerID: "u-mate"},
+			"wf-other":        {ID: "wf-other", Name: "B's", Slug: "bs", OwnerID: person.UserID, OrgID: orgB},
+			"wf-mate":         {ID: "wf-mate", Name: "Shared", Slug: "shared", OwnerID: "u-mate", OrgID: orgA},
+			"wf-private":      {ID: "wf-private", Name: "Private", Slug: "private", OwnerID: "u-mate", OrgID: orgA},
 		},
-		readers: map[string][]string{"wf-mate": {person.UserID}},
+		readers: map[string][]string{"wf-mate": {person.UserID}, "wf-mate-orgless": {person.UserID}},
 	}
 	triggers := fakeTriggerStatus{
 		"wf-mine": {Activations: 1, Enabled: true, LastFiredAt: &fired, LastRunState: WorkflowRunSucceeded, LastRunChatID: "chat-run-1"},
@@ -101,6 +111,7 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 		Workflows: cat,
 		Triggers:  triggers,
 		Pools:     fakePools{"pool-1": person.UserID},
+		Tools:     fakeTools{"record_gtm_reply": true, "list_gtm_crm_outbox": true},
 	})
 	return &workflowFixture{fixture: f, cat: cat}
 }
@@ -136,6 +147,15 @@ func TestLinkCampaignWorkflow(t *testing.T) {
 		assert.True(t, res.Created)
 		assert.Equal(t, []string{"wf-orgless"}, f.cat.assigned)
 		assert.Equal(t, orgA, f.cat.workflows["wf-orgless"].OrgID)
+	})
+
+	t.Run("only its owner's link stamps an org-less workflow", func(t *testing.T) {
+		_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mate-orgless", Purpose: WorkflowOther})
+		var link *LinkError
+		require.ErrorAs(t, err, &link, "a non-owner reads it as missing")
+		assert.Equal(t, "workflow_id", link.Field)
+		assert.Empty(t, f.cat.workflows["wf-mate-orgless"].OrgID, "never stamped")
+		assert.NotContains(t, f.cat.assigned, "wf-mate-orgless")
 	})
 
 	t.Run("another org's workflow is refused", func(t *testing.T) {
@@ -219,6 +239,22 @@ func TestLinkCampaignWorkflow(t *testing.T) {
 	})
 }
 
+// A link that fails stamps no org: the assignment comes after it.
+func TestLinkCampaignWorkflow_FailedLinkAssignsNoOrg(t *testing.T) {
+	f := newWorkflowFixture(t)
+	c := f.campaign(t, person)
+	for i := range MaxCampaignWorkflows {
+		id := fmt.Sprintf("wf-fill-%02d", i)
+		f.cat.workflows[id] = &WorkflowInfo{ID: id, Name: id, Slug: id, OwnerID: person.UserID, OrgID: orgA}
+		_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: id, Purpose: WorkflowOther})
+		require.NoError(t, err)
+	}
+	_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-orgless", Purpose: WorkflowOther})
+	require.ErrorIs(t, err, ErrTooManyCampaignWorkflows)
+	assert.Empty(t, f.cat.workflows["wf-orgless"].OrgID, "a failed link leaves the org unset")
+	assert.Empty(t, f.cat.assigned)
+}
+
 func TestLinkCampaignWorkflow_NoCatalogIsUnavailable(t *testing.T) {
 	f := newFixture(t)
 	c, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "C", StrategyID: f.strategy(t, person)})
@@ -242,13 +278,18 @@ func TestWorkflowsGateRefusal(t *testing.T) {
 func TestWorkflowTemplates(t *testing.T) {
 	f := newWorkflowFixture(t)
 
-	t.Run("seeded lazily, once, with needs_mcp set", func(t *testing.T) {
+	t.Run("seeded lazily, once, with needs_mcp, needs_machine and availability", func(t *testing.T) {
 		res, err := f.svc.ListWorkflowTemplates(ctx(), agent, ListWorkflowTemplatesInput{})
 		require.NoError(t, err)
 		require.Len(t, res.Templates, len(DefaultWorkflowTemplates()))
-		mcp := map[string]bool{}
+		mcp, machine, missing := map[string]bool{}, map[string]bool{}, map[string][]string{}
 		for _, tpl := range res.Templates {
 			mcp[tpl.Key] = tpl.NeedsMCP
+			machine[tpl.Key] = tpl.NeedsMachine
+			assert.Equal(t, len(tpl.MissingTools) == 0, tpl.Available, tpl.Key)
+			if !tpl.Available {
+				missing[tpl.Key] = tpl.MissingTools
+			}
 			assert.Equal(t, WorkflowTemplateSeed, tpl.Source)
 			assert.Empty(t, tpl.DefaultMachinePoolID)
 		}
@@ -256,6 +297,11 @@ func TestWorkflowTemplates(t *testing.T) {
 			"prospect-finder": true, "crm-sync": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
 		}, mcp)
+		assert.Equal(t, map[string]bool{
+			"prospect-finder": true, "crm-sync": true, "blog-publisher": true,
+			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
+		}, machine)
+		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
 		require.NoError(t, err)
 		require.Len(t, again.Templates, 1)
@@ -368,6 +414,8 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			require.NoError(t, CheckWorkflowTemplateDefinition(d.Definition))
 			assert.True(t, workflowTemplateKey.MatchString(d.Key))
 			assert.Positive(t, d.Version)
+			assert.Equal(t, RequiredTools(d.Definition), d.RequiredTools, "RequiredTools lists what the definition names")
+			assert.True(t, !d.NeedsMCP || d.NeedsMachine, "MCP needs a machine")
 			assert.Contains(t, d.DescriptionMD, "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
 			assert.NotContains(t, d.Definition, "enabled:")
 			if d.Purpose != WorkflowReplyWatcher {
@@ -381,7 +429,20 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 		})
 		purposes[d.Purpose] = true
 	}
+	followUp := DefaultWorkflowTemplates()[3]
+	require.Equal(t, "follow-up-sender", followUp.Key)
+	assert.Equal(t, int32(2), followUp.Version)
+	assert.Contains(t, followUp.Definition, "send_gtm_email")
+	assert.Contains(t, followUp.Definition, "An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.")
+	assert.Contains(t, followUp.DescriptionMD, "unattended only where an auto-approve rule a person made covers the send")
 	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher} {
 		assert.True(t, purposes[p], "no seed for %s", p)
 	}
+}
+
+// RequiredTools keeps literal tool names only, from every tools list.
+func TestRequiredTools(t *testing.T) {
+	def := "name: x\nnodes:\n  - id: a\n    args:\n      tools: [b_tool, \"tag:web\", \"mcp__apollo__*\", \"mcp__crm__x\", \"!shell\", \"gtm_*\", \"{{ inputs.tools }}\", a_tool]\n  - id: b\n    args:\n      tools: [a_tool, c_tool]\n"
+	assert.Equal(t, []string{"a_tool", "b_tool", "c_tool"}, RequiredTools(def))
+	assert.Empty(t, RequiredTools("- not: [a mapping"))
 }

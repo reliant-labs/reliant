@@ -73,6 +73,9 @@ CREATE TABLE gtm_workflow_templates (
     -- machine can reach: it must be enabled on a machine or pool, never
     -- no_machine.
     needs_mcp BOOLEAN NOT NULL DEFAULT false,
+    -- A run needs a machine: for MCP, or for what is on the machine (a
+    -- checkout of the site repository, say). MCP implies it.
+    needs_machine BOOLEAN NOT NULL DEFAULT false,
     -- The machine pool a person enables it on (a machine_pools id, set by a
     -- person; '' for none chosen). A reference, not a foreign key: the pool
     -- is checked when the workflow is enabled, not here.
@@ -85,6 +88,7 @@ CREATE TABLE gtm_workflow_templates (
     updated_by TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT gtm_workflow_templates_mcp_needs_machine CHECK (NOT needs_mcp OR needs_machine),
     CONSTRAINT gtm_workflow_templates_org_id_key_key UNIQUE (org_id, key),
     CONSTRAINT gtm_workflow_templates_org_id_id_key UNIQUE (org_id, id)
 );

@@ -33,6 +33,7 @@ type service struct {
 	workflows WorkflowCatalog
 	triggers  TriggerStatus
 	pools     MachinePools
+	tools     ToolCatalog
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -58,6 +59,7 @@ func New(deps Deps) Service {
 		workflows:   deps.Workflows,
 		triggers:    deps.Triggers,
 		pools:       deps.Pools,
+		tools:       deps.Tools,
 		log:         slog.Default(),
 		sendTimeout: EmailSendTimeout,
 	}

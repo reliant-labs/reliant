@@ -19,9 +19,11 @@ func (s *Service) ListWorkflowTemplates(
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.deps.Service.ListWorkflowTemplates(ctx, a, gtmsvc.ListWorkflowTemplatesInput{
-		Purpose: enumIn[gtmsvc.WorkflowPurpose](m.GetPurpose()),
-	})
+	var in gtmsvc.ListWorkflowTemplatesInput
+	if p := optEnumIn[gtmsvc.WorkflowPurpose](m.Purpose); p != nil {
+		in.Purpose = *p
+	}
+	res, err := s.deps.Service.ListWorkflowTemplates(ctx, a, in)
 	if err != nil {
 		return nil, wireErr(err)
 	}

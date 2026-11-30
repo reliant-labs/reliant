@@ -70,11 +70,12 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 
 	noOrgChat, err := repo.GetChat(ctx, "chat-no-org")
 	require.NoError(t, err)
-	assert.Equal(t, noOrgChat.OrgID, create("chat-no-org", "no-org").OrgID, "a chat's absent org stays absent")
+	require.Nil(t, noOrgChat.OrgID, "the precondition: a chat with no org")
+	assert.Nil(t, create("chat-no-org", "no-org").OrgID, "a chat's absent org stays absent")
 
 	foreignChat, err := repo.GetChat(ctx, "chat-foreign")
 	require.NoError(t, err)
-	if foreignChat.OrgID != nil && *foreignChat.OrgID != org {
-		assert.Nil(t, create("chat-foreign", "foreign").OrgID, "an org the user is not a member of is never stamped")
-	}
+	require.NotNil(t, foreignChat.OrgID, "the precondition: a chat in an org")
+	require.Equal(t, foreign, *foreignChat.OrgID, "the precondition: an org the user is not a member of")
+	assert.Nil(t, create("chat-foreign", "foreign").OrgID, "an org the user is not a member of is never stamped")
 }

@@ -536,4 +536,8 @@ type Deps struct {
 	// Pools names a template's default machine pool; nil leaves it unnamed.
 	// forge:optional-dep
 	Pools MachinePools
+	// Tools says which agent tools are registered; nil reports every
+	// workflow template available.
+	// forge:optional-dep
+	Tools ToolCatalog
 }

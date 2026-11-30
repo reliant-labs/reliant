@@ -314,6 +314,33 @@ func (s *service) ListWorkflowDraftsByUser(ctx context.Context, userID string) (
 	return authz.Visible(ctx, userID, drafts, authz.CanReadWorkflow), nil
 }
 
+// AssignOrg gives ownerID's workflow workflowID orgID when it has no org yet
+// (written before orgs, or where no org was known), under the owner's org
+// lock, and returns its org afterwards: orgID, or the one it already had,
+// which is never replaced. A workflow that is missing or not ownerID's is
+// NotFound. The caller has decided ownerID may act in orgID.
+func (s *service) AssignOrg(ctx context.Context, ownerID, workflowID, orgID string) (string, error) {
+	if ownerID == "" || workflowID == "" || orgID == "" {
+		return "", svcerr.InvalidArgument("owner, workflow and org are required")
+	}
+	var org string
+	err := s.run(ctx, func(txCtx context.Context) error {
+		if err := s.deps.Locks.LockUserOrgs(txCtx, ownerID); err != nil {
+			return err
+		}
+		got, err := s.deps.Drafts.SetWorkflowDraftOrg(txCtx, workflowID, ownerID, orgID)
+		if err != nil {
+			return err
+		}
+		org = got
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return org, nil
+}
+
 // UpdateWorkflowDraft rewrites a draft's editable fields.
 func (s *service) UpdateWorkflowDraft(ctx context.Context, draft *core.WorkflowDraft) error {
 	if draft == nil {

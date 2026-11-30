@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -123,9 +124,10 @@ type WorkflowCatalog interface {
 	// shared with an org they are a live member of). A workflow they may
 	// not read is ErrNotFound, exactly as a missing one.
 	Get(ctx context.Context, userID, id string) (WorkflowInfo, error)
-	// AssignOrg gives workflow id orgID when it has no org, and returns its
-	// org afterwards: orgID, or the org it already had.
-	AssignOrg(ctx context.Context, id, orgID string) (string, error)
+	// AssignOrg gives ownerID's workflow id orgID when it has no org, under
+	// the owner's org lock, and returns its org afterwards: orgID, or the org
+	// it already had. A workflow that is not ownerID's is ErrNotFound.
+	AssignOrg(ctx context.Context, ownerID, id, orgID string) (string, error)
 	// Describe returns orgID's workflows among ids, by id. One that is
 	// gone, or not orgID's, is absent. It is not scoped to a caller: it
 	// serves every GTM member of the org the links they share.
@@ -154,6 +156,15 @@ type TriggerStatus interface {
 	// workflows among ids: the activations of each workflow's owner in
 	// orgID that run it. A workflow with none is absent.
 	ForWorkflows(ctx context.Context, orgID string, ids []string) (map[string]WorkflowActivity, error)
+}
+
+// ToolCatalog says which agent tools this deployment registers (internal/app
+// implements it over the tool registry), so a template that names a tool not
+// registered yet is reported unusable rather than tailored into a workflow
+// that fails at run start.
+type ToolCatalog interface {
+	// Has reports whether the tool named name is registered.
+	Has(name string) bool
 }
 
 // MachinePools names machine pools for display.
@@ -192,15 +203,22 @@ type WorkflowTemplate struct {
 	Definition    string
 	Source        WorkflowTemplateSource
 	NeedsMCP      bool
+	// NeedsMachine is true when a run needs a machine: for MCP (NeedsMCP
+	// implies it) or for what is on the machine, such as a checkout.
+	NeedsMachine bool
 	// DefaultMachinePoolID is the pool a person chose to enable it on.
 	DefaultMachinePoolID string
 	// DefaultMachinePoolName is its name, for the actor (MachinePools);
 	// "" when it is not theirs or cannot be read.
 	DefaultMachinePoolName string
-	Revision               int32
-	UpdatedBy              string
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
+	// Available is false when a tool its definition names is not registered
+	// here (MissingTools, sorted): it cannot run yet. Read, not stored.
+	Available    bool
+	MissingTools []string
+	Revision     int32
+	UpdatedBy    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // ListCampaignWorkflowsInput is the input to Service.ListCampaignWorkflows.
@@ -262,6 +280,7 @@ type UpsertWorkflowTemplateInput struct {
 	DescriptionMD        *string
 	Definition           *string
 	NeedsMCP             *bool
+	NeedsMachine         *bool
 	DefaultMachinePoolID *string
 }
 
@@ -365,16 +384,17 @@ func (s *service) LinkCampaignWorkflow(ctx context.Context, actor Actor, in Link
 		}
 		return LinkCampaignWorkflowResult{}, err
 	}
-	org := info.OrgID
-	if org == "" {
-		// Before orgs, or created where no org was known: it becomes the
-		// campaign's. Only its owner can read an org-less workflow, and the
-		// gate has just said the owner is a live member of this org.
-		if org, err = s.workflows.AssignOrg(ctx, info.ID, actor.OrgID); err != nil {
-			return LinkCampaignWorkflowResult{}, err
-		}
-	}
-	if org != actor.OrgID {
+	// A workflow with no org (written before orgs, or where no org was
+	// known) becomes the campaign's, but only its owner's link stamps it: the
+	// gate has just said the actor is a live member of this org. Anyone else
+	// linking it reads as a missing workflow. The stamp is the workflows
+	// domain's write, made after the link is: a link that fails stamps
+	// nothing.
+	assign := info.OrgID == ""
+	switch {
+	case assign && info.OwnerID != actor.UserID:
+		return LinkCampaignWorkflowResult{}, &LinkError{Field: "workflow_id", ID: in.WorkflowID}
+	case !assign && info.OrgID != actor.OrgID:
 		return LinkCampaignWorkflowResult{}, ErrWorkflowOtherOrg
 	}
 	now := s.now()
@@ -415,6 +435,26 @@ func (s *service) LinkCampaignWorkflow(ctx context.Context, actor Actor, in Link
 	})
 	if err != nil {
 		return LinkCampaignWorkflowResult{}, err
+	}
+	if assign {
+		// After the link, never before: across the two domains there is no
+		// one transaction, so the failure left is a link whose workflow has
+		// no org yet (listed as missing; linking again assigns it), never an
+		// org stamped for a link that failed.
+		org, err := s.workflows.AssignOrg(ctx, actor.UserID, info.ID, actor.OrgID)
+		if err != nil {
+			return LinkCampaignWorkflowResult{}, err
+		}
+		if org != actor.OrgID {
+			// It took another org between the read and the stamp: undo the
+			// link this call made.
+			if res.Created {
+				if _, derr := s.store.DeleteCampaignWorkflow(ctx, actor.OrgID, in.CampaignID, info.ID); derr != nil {
+					s.log.WarnContext(ctx, "gtm: removing a link to a workflow of another org failed", "workflow_id", info.ID, "error", derr)
+				}
+			}
+			return LinkCampaignWorkflowResult{}, ErrWorkflowOtherOrg
+		}
 	}
 	links := []CampaignWorkflow{res.Workflow}
 	s.describeWorkflows(ctx, actor, links, []string{info.ID})
@@ -507,7 +547,7 @@ func (s *service) ListWorkflowTemplates(ctx context.Context, actor Actor, in Lis
 			continue
 		}
 		t := workflowTemplateFromRow(r)
-		s.poolName(ctx, actor, &t)
+		s.decorateTemplate(ctx, actor, &t)
 		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
@@ -530,7 +570,7 @@ func (s *service) GetWorkflowTemplate(ctx context.Context, actor Actor, in GetWo
 		return WorkflowTemplate{}, s.notFound(ctx, err, "workflow template", in.Key)
 	}
 	t := workflowTemplateFromRow(row)
-	s.poolName(ctx, actor, &t)
+	s.decorateTemplate(ctx, actor, &t)
 	return t, nil
 }
 
@@ -601,6 +641,11 @@ func (s *service) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in Up
 		if in.NeedsMCP != nil && *in.NeedsMCP != row.NeedsMCP {
 			row.NeedsMCP, content = *in.NeedsMCP, true
 		}
+		if in.NeedsMachine != nil && *in.NeedsMachine != row.NeedsMachine {
+			row.NeedsMachine, content = *in.NeedsMachine, true
+		}
+		// MCP is reached only from a machine.
+		row.NeedsMachine = row.NeedsMachine || row.NeedsMCP
 		if in.DefaultMachinePoolID != nil {
 			row.DefaultMachinePoolID = *in.DefaultMachinePoolID
 		}
@@ -628,7 +673,7 @@ func (s *service) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in Up
 	if err != nil {
 		return UpsertWorkflowTemplateResult{}, err
 	}
-	s.poolName(ctx, actor, &out)
+	s.decorateTemplate(ctx, actor, &out)
 	return UpsertWorkflowTemplateResult{Template: out}, nil
 }
 
@@ -654,6 +699,7 @@ func (s *service) createWorkflowTemplate(ctx context.Context, actor Actor, in Up
 		Definition:    *in.Definition,
 		Source:        string(WorkflowTemplatePerson),
 		NeedsMCP:      in.NeedsMCP != nil && *in.NeedsMCP,
+		NeedsMachine:  (in.NeedsMachine != nil && *in.NeedsMachine) || (in.NeedsMCP != nil && *in.NeedsMCP),
 		Revision:      1,
 		UpdatedBy:     actor.UserID,
 		CreatedAt:     now,
@@ -681,12 +727,22 @@ func (s *service) createWorkflowTemplate(ctx context.Context, actor Actor, in Up
 	if err != nil {
 		return UpsertWorkflowTemplateResult{}, err
 	}
-	s.poolName(ctx, actor, &out)
+	s.decorateTemplate(ctx, actor, &out)
 	return UpsertWorkflowTemplateResult{Template: out, Created: true}, nil
 }
 
-// poolName fills t's pool name for actor: display only.
-func (s *service) poolName(ctx context.Context, actor Actor, t *WorkflowTemplate) {
+// decorateTemplate fills what t's row does not store: whether its tools are
+// registered, and its pool's name for actor (display only).
+func (s *service) decorateTemplate(ctx context.Context, actor Actor, t *WorkflowTemplate) {
+	t.Available, t.MissingTools = true, nil
+	if s.tools != nil {
+		for _, name := range RequiredTools(t.Definition) {
+			if !s.tools.Has(name) {
+				t.MissingTools = append(t.MissingTools, name)
+			}
+		}
+		t.Available = len(t.MissingTools) == 0
+	}
 	if t.DefaultMachinePoolID == "" || s.pools == nil {
 		return
 	}
@@ -751,6 +807,49 @@ func CheckWorkflowTemplateDefinition(def string) error {
 	return nil
 }
 
+// RequiredTools is the agent tools a workflow definition names in its nodes'
+// tools lists (args.tools), sorted and once each: every literal name but an
+// MCP tool (mcp__…, the run's machine supplies it), a tag (tag:…), a glob, an
+// exclusion (!…) or an expression ({{…}}). Undecodable YAML names none: its
+// own checks refuse it.
+func RequiredTools(definition string) []string {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(definition), &doc); err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		if n.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				key, val := n.Content[i], n.Content[i+1]
+				if key.Value == "tools" && val.Kind == yaml.SequenceNode {
+					for _, item := range val.Content {
+						if item.Kind == yaml.ScalarNode && literalTool(item.Value) {
+							seen[item.Value] = true
+						}
+					}
+				}
+			}
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(&doc)
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func literalTool(name string) bool {
+	return name != "" && !strings.HasPrefix(name, "mcp__") && !strings.HasPrefix(name, "tag:") &&
+		!strings.HasPrefix(name, "!") && !strings.ContainsAny(name, "*?[{")
+}
+
 // --- rows ---
 
 func campaignWorkflowFromRow(r *store.GtmCampaignWorkflow) CampaignWorkflow {
@@ -778,6 +877,7 @@ func workflowTemplateFromRow(r *store.GtmWorkflowTemplate) WorkflowTemplate {
 		Definition:           r.Definition,
 		Source:               WorkflowTemplateSource(r.Source),
 		NeedsMCP:             r.NeedsMCP,
+		NeedsMachine:         r.NeedsMachine || r.NeedsMCP,
 		DefaultMachinePoolID: r.DefaultMachinePoolID,
 		Revision:             r.Revision,
 		UpdatedBy:            r.UpdatedBy,

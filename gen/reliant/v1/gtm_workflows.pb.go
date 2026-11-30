@@ -443,8 +443,15 @@ type GtmWorkflowTemplate struct {
 	// default_machine_pool_id's name, read for the caller: set only when the
 	// pool is one the caller may use (their own).
 	DefaultMachinePoolName string `protobuf:"bytes,15,opt,name=default_machine_pool_name,json=defaultMachinePoolName,proto3" json:"default_machine_pool_name,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Every agent tool its definition names is registered here. False: it
+	// cannot run yet (missing_tools, sorted). Read, not stored.
+	Available    bool     `protobuf:"varint,16,opt,name=available,proto3" json:"available,omitempty"`
+	MissingTools []string `protobuf:"bytes,17,rep,name=missing_tools,json=missingTools,proto3" json:"missing_tools,omitempty"`
+	// A run needs a machine: for MCP (needs_mcp implies it) or for what is on
+	// the machine, such as a checkout of the site repository.
+	NeedsMachine  bool `protobuf:"varint,18,opt,name=needs_machine,json=needsMachine,proto3" json:"needs_machine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmWorkflowTemplate) Reset() {
@@ -580,6 +587,27 @@ func (x *GtmWorkflowTemplate) GetDefaultMachinePoolName() string {
 		return x.DefaultMachinePoolName
 	}
 	return ""
+}
+
+func (x *GtmWorkflowTemplate) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+func (x *GtmWorkflowTemplate) GetMissingTools() []string {
+	if x != nil {
+		return x.MissingTools
+	}
+	return nil
+}
+
+func (x *GtmWorkflowTemplate) GetNeedsMachine() bool {
+	if x != nil {
+		return x.NeedsMachine
+	}
+	return false
 }
 
 type ListCampaignWorkflowsRequest struct {
@@ -909,7 +937,7 @@ type ListWorkflowTemplatesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// Only the templates of this purpose; unset is every one.
-	Purpose       GtmWorkflowPurpose `protobuf:"varint,2,opt,name=purpose,proto3,enum=reliant.v1.GtmWorkflowPurpose" json:"purpose,omitempty"`
+	Purpose       *GtmWorkflowPurpose `protobuf:"varint,2,opt,name=purpose,proto3,enum=reliant.v1.GtmWorkflowPurpose,oneof" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -952,8 +980,8 @@ func (x *ListWorkflowTemplatesRequest) GetOrgId() string {
 }
 
 func (x *ListWorkflowTemplatesRequest) GetPurpose() GtmWorkflowPurpose {
-	if x != nil {
-		return x.Purpose
+	if x != nil && x.Purpose != nil {
+		return *x.Purpose
 	}
 	return GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_UNSPECIFIED
 }
@@ -1115,8 +1143,10 @@ type UpsertWorkflowTemplateRequest struct {
 	NeedsMcp      *bool               `protobuf:"varint,9,opt,name=needs_mcp,json=needsMcp,proto3,oneof" json:"needs_mcp,omitempty"`
 	// A machine pool id; "" clears it.
 	DefaultMachinePoolId *string `protobuf:"bytes,10,opt,name=default_machine_pool_id,json=defaultMachinePoolId,proto3,oneof" json:"default_machine_pool_id,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// needs_mcp true sets it too.
+	NeedsMachine  *bool `protobuf:"varint,11,opt,name=needs_machine,json=needsMachine,proto3,oneof" json:"needs_machine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpsertWorkflowTemplateRequest) Reset() {
@@ -1219,6 +1249,13 @@ func (x *UpsertWorkflowTemplateRequest) GetDefaultMachinePoolId() string {
 	return ""
 }
 
+func (x *UpsertWorkflowTemplateRequest) GetNeedsMachine() bool {
+	if x != nil && x.NeedsMachine != nil {
+		return *x.NeedsMachine
+	}
+	return false
+}
+
 type UpsertWorkflowTemplateResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Template      *GtmWorkflowTemplate   `protobuf:"bytes,1,opt,name=template,proto3" json:"template,omitempty"`
@@ -1300,7 +1337,7 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x10activation_count\x18\x0f \x01(\x05R\x0factivationCount\x12>\n" +
 	"\rlast_fired_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\vlastFiredAt\x12E\n" +
 	"\x0elast_run_state\x18\x11 \x01(\x0e2\x1f.reliant.v1.GtmWorkflowRunStateR\flastRunState\x12'\n" +
-	"\x10last_run_chat_id\x18\x12 \x01(\tR\rlastRunChatId\"\xe2\x04\n" +
+	"\x10last_run_chat_id\x18\x12 \x01(\tR\rlastRunChatId\"\xca\x05\n" +
 	"\x13GtmWorkflowTemplate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x10\n" +
@@ -1322,7 +1359,10 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1b\n" +
 	"\tneeds_mcp\x18\r \x01(\bR\bneedsMcp\x125\n" +
 	"\x17default_machine_pool_id\x18\x0e \x01(\tR\x14defaultMachinePoolId\x129\n" +
-	"\x19default_machine_pool_name\x18\x0f \x01(\tR\x16defaultMachinePoolName\"f\n" +
+	"\x19default_machine_pool_name\x18\x0f \x01(\tR\x16defaultMachinePoolName\x12\x1c\n" +
+	"\tavailable\x18\x10 \x01(\bR\tavailable\x12#\n" +
+	"\rmissing_tools\x18\x11 \x03(\tR\fmissingTools\x12#\n" +
+	"\rneeds_machine\x18\x12 \x01(\bR\fneedsMachine\"f\n" +
 	"\x1cListCampaignWorkflowsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
@@ -1347,17 +1387,20 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"campaignId\x12'\n" +
 	"\vworkflow_id\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"workflowId\" \n" +
-	"\x1eUnlinkCampaignWorkflowResponse\"\x81\x01\n" +
+	"\x1eUnlinkCampaignWorkflowResponse\"\x94\x01\n" +
 	"\x1cListWorkflowTemplatesRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12B\n" +
-	"\apurpose\x18\x02 \x01(\x0e2\x1e.reliant.v1.GtmWorkflowPurposeB\b\xbaH\x05\x82\x01\x02\x10\x01R\apurpose\"^\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12I\n" +
+	"\apurpose\x18\x02 \x01(\x0e2\x1e.reliant.v1.GtmWorkflowPurposeB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x00R\apurpose\x88\x01\x01B\n" +
+	"\n" +
+	"\b_purpose\"^\n" +
 	"\x1dListWorkflowTemplatesResponse\x12=\n" +
 	"\ttemplates\x18\x01 \x03(\v2\x1f.reliant.v1.GtmWorkflowTemplateR\ttemplates\"U\n" +
 	"\x1aGetWorkflowTemplateRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x18\n" +
 	"\x03key\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x03key\"Z\n" +
 	"\x1bGetWorkflowTemplateResponse\x12;\n" +
-	"\btemplate\x18\x01 \x01(\v2\x1f.reliant.v1.GtmWorkflowTemplateR\btemplate\"\xd4\x06\n" +
+	"\btemplate\x18\x01 \x01(\v2\x1f.reliant.v1.GtmWorkflowTemplateR\btemplate\"\x90\a\n" +
 	"\x1dUpsertWorkflowTemplateRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x124\n" +
@@ -1372,7 +1415,8 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"definition\x88\x01\x01\x12 \n" +
 	"\tneeds_mcp\x18\t \x01(\bH\x04R\bneedsMcp\x88\x01\x01\x12D\n" +
 	"\x17default_machine_pool_id\x18\n" +
-	" \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01H\x05R\x14defaultMachinePoolId\x88\x01\x01:\x91\x02\xbaH\x8d\x02\x1a\x8a\x02\n" +
+	" \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01H\x05R\x14defaultMachinePoolId\x88\x01\x01\x12(\n" +
+	"\rneeds_machine\x18\v \x01(\bH\x06R\fneedsMachine\x88\x01\x01:\x91\x02\xbaH\x8d\x02\x1a\x8a\x02\n" +
 	"\x1eupsert_workflow_template_shape\x12ja create (id empty) needs key, name, purpose and definition; a change (id set) needs expected_revision > 0\x1a|this.id == '' ? (this.key != '' && has(this.name) && has(this.purpose) && has(this.definition)) : this.expected_revision > 0B\a\n" +
 	"\x05_nameB\n" +
 	"\n" +
@@ -1381,7 +1425,8 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\v_definitionB\f\n" +
 	"\n" +
 	"_needs_mcpB\x1a\n" +
-	"\x18_default_machine_pool_id\"w\n" +
+	"\x18_default_machine_pool_idB\x10\n" +
+	"\x0e_needs_machine\"w\n" +
 	"\x1eUpsertWorkflowTemplateResponse\x12;\n" +
 	"\btemplate\x18\x01 \x01(\v2\x1f.reliant.v1.GtmWorkflowTemplateR\btemplate\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated*\xc5\x02\n" +
@@ -1471,6 +1516,7 @@ func file_reliant_v1_gtm_workflows_proto_init() {
 	if File_reliant_v1_gtm_workflows_proto != nil {
 		return
 	}
+	file_reliant_v1_gtm_workflows_proto_msgTypes[8].OneofWrappers = []any{}
 	file_reliant_v1_gtm_workflows_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

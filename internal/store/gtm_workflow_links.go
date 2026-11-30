@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -12,26 +10,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// The reads and the one write GTM's linked workflows make of the workflows
-// domain (internal/app's gtmWorkflowCatalog and gtmTriggerStatus): a saved
-// workflow's org at link time, an org's linked workflows, and their owners'
-// activations with each one's latest firing. No run content is read.
-
-// AssignWorkflowDraftOrg gives draft id orgID when it has no org, and returns
-// its org afterwards: orgID, or the one it already had. A missing draft is
-// NotFound. Neither the content nor the version changes: the org is fixed
-// once, as the lazy backfill (AssignUnassignedOrg) fixes it.
-func AssignWorkflowDraftOrg(ctx context.Context, db orm.Context, id, orgID string) (string, error) {
-	var org sql.NullString
-	err := db.QueryRow(ctx, `UPDATE workflow_drafts SET org_id = COALESCE(org_id, $2) WHERE id = $1 RETURNING org_id`, id, orgID).Scan(&org)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", missing("workflow draft")
-	}
-	if err != nil {
-		return "", fmt.Errorf("assign workflow draft org: %w", err)
-	}
-	return org.String, nil
-}
+// The reads GTM's linked workflows make of the workflows and trigger
+// domains (internal/app's gtmWorkflowCatalog and gtmTriggerStatus): an org's
+// linked workflows, and their owners' activations with each one's latest
+// firing. No run content is read. Stamping an org-less workflow's org is the
+// workflows domain's own write (workflowdrafts.AssignOrg).
 
 // ListOrgWorkflowDraftsByID is orgID's drafts among ids, in one read. A draft of
 // another org, or none, is absent.

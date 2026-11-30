@@ -126,6 +126,13 @@ message GtmWorkflowTemplate {
   // default_machine_pool_id's name, read for the caller: set only when the
   // pool is one the caller may use (their own).
   string default_machine_pool_name = 15;
+  // Every agent tool its definition names is registered here. False: it
+  // cannot run yet (missing_tools, sorted). Read, not stored.
+  bool available = 16;
+  repeated string missing_tools = 17;
+  // A run needs a machine: for MCP (needs_mcp implies it) or for what is on
+  // the machine, such as a checkout of the site repository.
+  bool needs_machine = 18;
 }
 
 message ListCampaignWorkflowsRequest {
@@ -167,7 +174,10 @@ message UnlinkCampaignWorkflowResponse {}
 message ListWorkflowTemplatesRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   // Only the templates of this purpose; unset is every one.
-  GtmWorkflowPurpose purpose = 2 [(buf.validate.field).enum.defined_only = true];
+  optional GtmWorkflowPurpose purpose = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message ListWorkflowTemplatesResponse {
@@ -213,6 +223,8 @@ message UpsertWorkflowTemplateRequest {
   optional bool needs_mcp = 9;
   // A machine pool id; "" clears it.
   optional string default_machine_pool_id = 10 [(buf.validate.field).string.max_len = 200];
+  // needs_mcp true sets it too.
+  optional bool needs_machine = 11;
 }
 
 message UpsertWorkflowTemplateResponse {

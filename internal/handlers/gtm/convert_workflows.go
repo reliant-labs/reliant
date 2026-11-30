@@ -55,6 +55,9 @@ func workflowTemplateOut(t gtmsvc.WorkflowTemplate) *pb.GtmWorkflowTemplate {
 		NeedsMcp:               t.NeedsMCP,
 		DefaultMachinePoolId:   t.DefaultMachinePoolID,
 		DefaultMachinePoolName: t.DefaultMachinePoolName,
+		Available:              t.Available,
+		MissingTools:           t.MissingTools,
+		NeedsMachine:           t.NeedsMachine,
 	}
 }
 

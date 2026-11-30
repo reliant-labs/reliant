@@ -21501,7 +21501,7 @@
             {
               "Name": "purpose",
               "ProtoType": "enum",
-              "IsOptional": false
+              "IsOptional": true
             }
           ],
           "ListWorkflowTemplatesResponse": [
@@ -22109,6 +22109,11 @@
             {
               "Name": "default_machine_pool_id",
               "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "needs_machine",
+              "ProtoType": "bool",
               "IsOptional": true
             }
           ],
@@ -23794,6 +23799,19 @@
             {
               "name": "default_machine_pool_name",
               "kind": "string"
+            },
+            {
+              "name": "available",
+              "kind": "bool"
+            },
+            {
+              "name": "missing_tools",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "needs_machine",
+              "kind": "bool"
             }
           ],
           "reliant.v1.LinkCampaignWorkflowRequest": [
@@ -24292,7 +24310,8 @@
             {
               "name": "purpose",
               "kind": "enum",
-              "type_name": "reliant.v1.GtmWorkflowPurpose"
+              "type_name": "reliant.v1.GtmWorkflowPurpose",
+              "optional": true
             }
           ],
           "reliant.v1.ListWorkflowTemplatesResponse": [
@@ -25014,6 +25033,11 @@
               "validate": {
                 "max_len": 200
               }
+            },
+            {
+              "name": "needs_machine",
+              "kind": "bool",
+              "optional": true
             }
           ],
           "reliant.v1.UpsertWorkflowTemplateResponse": [
@@ -69178,6 +69202,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "GtmDomain",
+      "field": "WorkflowDrafts",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.Service",
+      "methods": [],
+      "candidates": [
+        "Workflowdrafts"
+      ],
+      "providers": [
+        "Workflowdrafts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "HTTPRoutes",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/connectorgrant.Store",
@@ -72421,6 +72458,19 @@
       ],
       "providers": [
         "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerGtmDomain",
+      "field": "WorkflowDrafts",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.Service",
+      "methods": [],
+      "candidates": [
+        "Workflowdrafts"
+      ],
+      "providers": [
+        "Workflowdrafts"
       ],
       "resolution": "composition_expression"
     },

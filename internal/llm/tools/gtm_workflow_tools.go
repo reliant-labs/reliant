@@ -97,7 +97,8 @@ type GetGtmWorkflowTemplateParams struct {
 
 const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, or one the org added), or list them with no key. " +
 	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id, adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
-	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run. " +
+	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run, and needs_machine means a machine too (for example one with the site repository checked out). " +
+	"available false means a tool it names (missing_tools) is not part of Reliant here yet: do not create the workflow; tell the person it is not usable yet. " +
 	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names, in a GTM project they own (they create one if they have none; it needs no repo)."
 
 func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor gtm.Actor, p GetGtmWorkflowTemplateParams) ToolResponse {
@@ -108,15 +109,19 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 			return gtmWorkflowFailure(err, "Not found.", false)
 		}
 		type entry struct {
-			Key         string `json:"key"`
-			Name        string `json:"name"`
-			Purpose     string `json:"purpose"`
-			NeedsMCP    bool   `json:"needs_mcp"`
-			Description string `json:"description_md"`
+			Key          string   `json:"key"`
+			Name         string   `json:"name"`
+			Purpose      string   `json:"purpose"`
+			NeedsMCP     bool     `json:"needs_mcp"`
+			NeedsMachine bool     `json:"needs_machine"`
+			Available    bool     `json:"available"`
+			MissingTools []string `json:"missing_tools,omitempty"`
+			Description  string   `json:"description_md"`
 		}
 		out := make([]entry, 0, len(res.Templates))
 		for _, t := range res.Templates {
-			out = append(out, entry{Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), NeedsMCP: t.NeedsMCP, Description: t.DescriptionMD})
+			out = append(out, entry{Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), NeedsMCP: t.NeedsMCP,
+				NeedsMachine: t.NeedsMachine, Available: t.Available, MissingTools: t.MissingTools, Description: t.DescriptionMD})
 		}
 		return gtmJSON(struct {
 			Templates []entry `json:"templates"`
@@ -131,18 +136,27 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		Name string `json:"name,omitempty"`
 	}
 	out := struct {
-		Key                string `json:"key"`
-		Name               string `json:"name"`
-		Purpose            string `json:"purpose"`
-		DescriptionMD      string `json:"description_md"`
-		Definition         string `json:"definition"`
-		NeedsMCP           bool   `json:"needs_mcp"`
-		DefaultMachinePool *pool  `json:"default_machine_pool,omitempty"`
-		RunOn              string `json:"run_on"`
-		Revision           int32  `json:"revision"`
+		Key                string   `json:"key"`
+		Name               string   `json:"name"`
+		Purpose            string   `json:"purpose"`
+		DescriptionMD      string   `json:"description_md"`
+		Definition         string   `json:"definition"`
+		NeedsMCP           bool     `json:"needs_mcp"`
+		NeedsMachine       bool     `json:"needs_machine"`
+		DefaultMachinePool *pool    `json:"default_machine_pool,omitempty"`
+		Available          bool     `json:"available"`
+		MissingTools       []string `json:"missing_tools,omitempty"`
+		NotUsable          string   `json:"not_usable,omitempty"`
+		RunOn              string   `json:"run_on"`
+		Revision           int32    `json:"revision"`
 	}{
 		Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), DescriptionMD: t.DescriptionMD,
-		Definition: t.Definition, NeedsMCP: t.NeedsMCP, RunOn: gtmWorkflowRunOn(t), Revision: t.Revision,
+		Definition: t.Definition, NeedsMCP: t.NeedsMCP, NeedsMachine: t.NeedsMachine, Available: t.Available, MissingTools: t.MissingTools,
+		RunOn: gtmWorkflowRunOn(t), Revision: t.Revision,
+	}
+	if !t.Available {
+		out.NotUsable = "This template is not usable yet: Reliant here does not have these tools it needs: " + strings.Join(t.MissingTools, ", ") +
+			". Do not create a workflow from it; tell the person it is not usable yet, and why."
 	}
 	if t.DefaultMachinePoolID != "" {
 		out.DefaultMachinePool = &pool{ID: t.DefaultMachinePoolID, Name: t.DefaultMachinePoolName}
@@ -160,16 +174,26 @@ const gtmEnableInProject = "Enable it in a GTM project you own. Create one if yo
 // a workflow made from t.
 func gtmWorkflowRunOn(t gtm.WorkflowTemplate) string {
 	project := " Also tell the person: \"" + gtmEnableInProject + "\""
-	if !t.NeedsMCP {
-		return "No MCP: enabling it with no machine (no_machine) is fine, unless description_md says it needs a machine (for example a repository checkout)." + project
+	var need, where string
+	switch {
+	case t.NeedsMCP:
+		need = "Needs MCP, so it must run on a machine"
+		where = "a machine or machine pool of their own where the MCP servers it uses are configured"
+	case t.NeedsMachine:
+		need = "Needs a machine (no MCP)"
+		where = "a machine of their own with what description_md names, such as a checkout of the site repository"
+	default:
+		return "No MCP and no machine needed: enabling it with no machine (no_machine) is fine." + project
 	}
 	switch {
 	case t.DefaultMachinePoolID != "" && t.DefaultMachinePoolName != "":
-		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool \"" + t.DefaultMachinePoolName + "\" (id " + t.DefaultMachinePoolID + "), never with no machine." + project
+		return need + ": tell the person to enable it on the machine pool \"" + t.DefaultMachinePoolName + "\" (id " + t.DefaultMachinePoolID + "), never with no machine." + project
 	case t.DefaultMachinePoolID != "":
-		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool with id " + t.DefaultMachinePoolID + ", never with no machine." + project
+		// The pool is named only for its owner: this one is another person's
+		// (or gone), so the caller cannot enable on it.
+		return need + ". The template's default machine pool (id " + t.DefaultMachinePoolID + ") is another person's pool, so it cannot be used here: tell the person to enable it on " + where + ", never with no machine." + project
 	}
-	return "Needs MCP, so it must run on a machine: tell the person to enable it on a machine or machine pool where the MCP servers it uses are configured, never with no machine. No default pool is set; a person can set one on the template." + project
+	return need + ": tell the person to enable it on " + where + ", never with no machine. No default pool is set; a person can set one on the template." + project
 }
 
 // =============================================================================

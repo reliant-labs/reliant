@@ -23,14 +23,15 @@ func TestListWorkflowTemplates_Generated(t *testing.T) {
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.ListWorkflowTemplatesRequest, pb.ListWorkflowTemplatesResponse]{
 		{
 			Name: "a purpose filter maps both ways",
-			Req:  connect.NewRequest(&pb.ListWorkflowTemplatesRequest{OrgId: testOrg, Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_CRM_SYNC}),
+			Req:  connect.NewRequest(&pb.ListWorkflowTemplatesRequest{OrgId: testOrg, Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_CRM_SYNC.Enum()}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
 				m.ListWorkflowTemplatesFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.ListWorkflowTemplatesInput) (gtmsvc.ListWorkflowTemplatesResult, error) {
 					asPerson(t, a)
 					assert.Equal(t, gtmsvc.WorkflowCRMSync, in.Purpose)
 					return gtmsvc.ListWorkflowTemplatesResult{Templates: []gtmsvc.WorkflowTemplate{{
-						Key: "crm-sync", Purpose: gtmsvc.WorkflowCRMSync, Source: gtmsvc.WorkflowTemplateSeed, NeedsMCP: true, DefaultMachinePoolID: "pool-1",
+						Key: "crm-sync", Purpose: gtmsvc.WorkflowCRMSync, Source: gtmsvc.WorkflowTemplateSeed, NeedsMCP: true, NeedsMachine: true, DefaultMachinePoolID: "pool-1",
+						MissingTools: []string{"list_gtm_crm_outbox"},
 					}}}, nil
 				}
 			},
@@ -39,6 +40,9 @@ func TestListWorkflowTemplates_Generated(t *testing.T) {
 				assert.Equal(t, pb.GtmWorkflowTemplateSource_GTM_WORKFLOW_TEMPLATE_SOURCE_SEED, tpl.GetSource())
 				assert.True(t, tpl.GetNeedsMcp())
 				assert.Equal(t, "pool-1", tpl.GetDefaultMachinePoolId())
+				assert.True(t, tpl.GetNeedsMachine())
+				assert.False(t, tpl.GetAvailable())
+				assert.Equal(t, []string{"list_gtm_crm_outbox"}, tpl.GetMissingTools())
 			},
 		},
 	}, svc.ListWorkflowTemplates)

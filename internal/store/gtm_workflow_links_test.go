@@ -36,21 +36,27 @@ func TestGtmWorkflowLinkQueries(t *testing.T) {
 	draft("wf-a", "prospects", &a)
 	draft("wf-b", "elsewhere", &b)
 
-	t.Run("an org is assigned once, never replaced", func(t *testing.T) {
-		org, err := store.AssignWorkflowDraftOrg(ctx, env.ORM, "wf-orgless", orgA)
-		if err != nil || org != orgA {
-			t.Fatalf("AssignWorkflowDraftOrg = %q, %v; want %q", org, err, orgA)
+	t.Run("an org is assigned once, never replaced, and only by the owner", func(t *testing.T) {
+		if _, err := store.SetWorkflowDraftOrg(ctx, env.ORM, "wf-orgless", "someone-else", orgA); !svcerr.IsNotFound(err) {
+			t.Fatalf("SetWorkflowDraftOrg(not the owner) = %v; want NotFound", err)
 		}
-		org, err = store.AssignWorkflowDraftOrg(ctx, env.ORM, "wf-b", orgA)
+		if d, err := store.LoadWorkflowDraft(ctx, env.ORM, "wf-orgless"); err != nil || d.OrgID != nil {
+			t.Fatalf("after a non-owner's assign: %+v, %v; want no org", d, err)
+		}
+		org, err := store.SetWorkflowDraftOrg(ctx, env.ORM, "wf-orgless", storetest.SeedUserID, orgA)
+		if err != nil || org != orgA {
+			t.Fatalf("SetWorkflowDraftOrg = %q, %v; want %q", org, err, orgA)
+		}
+		org, err = store.SetWorkflowDraftOrg(ctx, env.ORM, "wf-b", storetest.SeedUserID, orgA)
 		if err != nil || org != orgB {
-			t.Fatalf("AssignWorkflowDraftOrg(other org) = %q, %v; want %q kept", org, err, orgB)
+			t.Fatalf("SetWorkflowDraftOrg(other org) = %q, %v; want %q kept", org, err, orgB)
 		}
 		d, err := store.LoadWorkflowDraft(ctx, env.ORM, "wf-orgless")
 		if err != nil || d.OrgID == nil || *d.OrgID != orgA || d.Version != 1 {
 			t.Fatalf("after assign: %+v, %v; want org %s at version 1", d, err, orgA)
 		}
-		if _, err := store.AssignWorkflowDraftOrg(ctx, env.ORM, "wf-missing", orgA); !svcerr.IsNotFound(err) {
-			t.Fatalf("AssignWorkflowDraftOrg(missing) = %v; want NotFound", err)
+		if _, err := store.SetWorkflowDraftOrg(ctx, env.ORM, "wf-missing", storetest.SeedUserID, orgA); !svcerr.IsNotFound(err) {
+			t.Fatalf("SetWorkflowDraftOrg(missing) = %v; want NotFound", err)
 		}
 	})
 

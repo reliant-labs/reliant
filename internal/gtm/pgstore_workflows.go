@@ -16,6 +16,7 @@ import (
 var workflowTemplateUpdateCols = []string{
 	store.GtmWorkflowTemplateFieldName, store.GtmWorkflowTemplateFieldPurpose, store.GtmWorkflowTemplateFieldDescriptionMd,
 	store.GtmWorkflowTemplateFieldDefinition, store.GtmWorkflowTemplateFieldSource, store.GtmWorkflowTemplateFieldNeedsMCP,
+	store.GtmWorkflowTemplateFieldNeedsMachine,
 	store.GtmWorkflowTemplateFieldDefaultMachinePoolID, store.GtmWorkflowTemplateFieldUpdatedBy,
 	store.GtmWorkflowTemplateFieldRevision,
 }
@@ -109,11 +110,11 @@ func (p pgStore) SeedWorkflowTemplates(ctx context.Context, rows []*store.GtmWor
 // default machine pool a person set is kept.
 func (p pgStore) RefreshSeededWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error {
 	_, err := p.db.Exec(ctx, `UPDATE gtm_workflow_templates
-		SET name = $1, purpose = $2, description_md = $3, definition = $4, needs_mcp = $5,
+		SET name = $1, purpose = $2, description_md = $3, definition = $4, needs_mcp = $5, needs_machine = $11,
 		    seed_version = $6, revision = revision + 1, updated_at = $7
 		WHERE org_id = $8 AND key = $9 AND source = $10 AND seed_version < $6`,
 		row.Name, row.Purpose, row.DescriptionMd, row.Definition, row.NeedsMCP,
-		row.SeedVersion, row.UpdatedAt, row.OrgID, row.Key, string(WorkflowTemplateSeed))
+		row.SeedVersion, row.UpdatedAt, row.OrgID, row.Key, string(WorkflowTemplateSeed), row.NeedsMachine)
 	return classifyWorkflow(err, "refresh gtm workflow template")
 }
 

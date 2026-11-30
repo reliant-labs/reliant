@@ -35,6 +35,12 @@ type DefaultWorkflowTemplate struct {
 	// NeedsMCP is true when the workflow calls MCP tools (Apollo, a CRM),
 	// which only a run on a machine reaches.
 	NeedsMCP bool
+	// NeedsMachine is true when a run needs a machine: NeedsMCP, or what is
+	// on the machine (the blog publisher's checkout of the site repository).
+	NeedsMachine bool
+	// RequiredTools are the agent tools its definition names, but MCP tools
+	// and tags (RequiredTools of Definition; a test holds them equal).
+	RequiredTools []string
 	// Version is the seed's version; a SEED row of an older one is
 	// refreshed.
 	Version int32
@@ -47,21 +53,25 @@ const enableInProject = " Enable it in a GTM project you own. Create one if you 
 // defaultWorkflowTemplates are the seeds, by key.
 var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 	{
-		Key:      "blog-publisher",
-		Name:     "Blog publisher",
-		Purpose:  WorkflowBlogPublisher,
-		NeedsMCP: false,
-		Version:  1,
+		Key:           "blog-publisher",
+		Name:          "Blog publisher",
+		Purpose:       WorkflowBlogPublisher,
+		NeedsMCP:      false,
+		NeedsMachine:  true,
+		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "save_gtm_item"},
+		Version:       1,
 		DescriptionMD: "Turns the campaign's APPROVED long posts into a pull request on the org's site repository, and records the PR on the item. " +
 			"It needs a machine with the site repository checked out (no MCP). A person reviews and merges the PR." + enableInProject,
 		Definition: blogPublisherYAML,
 	},
 	{
-		Key:      "crm-sync",
-		Name:     "CRM sync",
-		Purpose:  WorkflowCRMSync,
-		NeedsMCP: true,
-		Version:  1,
+		Key:           "crm-sync",
+		Name:          "CRM sync",
+		Purpose:       WorkflowCRMSync,
+		NeedsMCP:      true,
+		NeedsMachine:  true,
+		RequiredTools: []string{"ack_gtm_crm_sync", "get_gtm_campaign_brief", "list_gtm_crm_outbox"},
+		Version:       1,
 		DescriptionMD: "Every 15 minutes, pushes the campaign's new contacts, sends, replies and status changes to the org's CRM through its MCP server. " +
 			"It needs MCP, so it runs on a machine or pool where the CRM's MCP server is configured." + enableInProject,
 		Definition: crmSyncYAML,
@@ -71,6 +81,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Name:          "Weekly drafter",
 		Purpose:       WorkflowDrafter,
 		NeedsMCP:      false,
+		RequiredTools: []string{"check_gtm_claims", "get_gtm_campaign_brief", "get_gtm_drafting_brief", "list_gtm_calendar", "list_gtm_channels", "list_gtm_prospects", "save_gtm_item", "update_gtm_campaign_step"},
 		Version:       1,
 		DescriptionMD: "Every Monday, drafts the campaign's next items (emails to researched prospects, posts) for a person to review. No MCP: no_machine is fine." + enableInProject,
 		Definition:    drafterYAML,
@@ -80,26 +91,31 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Name:          "Follow-up sender",
 		Purpose:       WorkflowFollowUpSender,
 		NeedsMCP:      false,
-		Version:       1,
-		DescriptionMD: "Every weekday morning, drafts the follow-ups that fall due and sends the approved ones. Each send needs an approval card or an auto-approve rule. No MCP: no_machine is fine." + enableInProject,
-		Definition:    followUpSenderYAML,
+		RequiredTools: []string{"check_gtm_claims", "get_gtm_campaign_brief", "get_gtm_drafting_brief", "list_gtm_calendar", "save_gtm_item", "send_gtm_email"},
+		Version:       2,
+		DescriptionMD: "Every weekday morning, drafts the follow-ups that fall due and sends the APPROVED ones. " +
+			"It can send email unattended only where an auto-approve rule a person made covers the send; every other follow-up it leaves APPROVED for a person to send. No MCP: no_machine is fine." + enableInProject,
+		Definition: followUpSenderYAML,
 	},
 	{
-		Key:      "prospect-finder",
-		Name:     "Prospect finder",
-		Purpose:  WorkflowProspectFinder,
-		NeedsMCP: true,
-		Version:  1,
+		Key:           "prospect-finder",
+		Name:          "Prospect finder",
+		Purpose:       WorkflowProspectFinder,
+		NeedsMCP:      true,
+		NeedsMachine:  true,
+		RequiredTools: []string{"fetch", "get_gtm_campaign_brief", "list_gtm_prospects", "save_gtm_prospect", "set_gtm_prospect_status", "update_gtm_campaign_step", "websearch"},
+		Version:       1,
 		DescriptionMD: "Every Monday, finds target companies and contacts for the campaign (Apollo through MCP, and web research) and records them as prospects. " +
 			"It needs MCP, so it runs on a machine or pool where the Apollo MCP server is configured." + enableInProject,
 		Definition: prospectFinderYAML,
 	},
 	{
-		Key:      "reply-watcher",
-		Name:     "Reply watcher",
-		Purpose:  WorkflowReplyWatcher,
-		NeedsMCP: false,
-		Version:  1,
+		Key:           "reply-watcher",
+		Name:          "Reply watcher",
+		Purpose:       WorkflowReplyWatcher,
+		NeedsMCP:      false,
+		RequiredTools: []string{"record_gtm_reply"},
+		Version:       1,
 		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to one of the campaign's sent emails. " +
 			"The mailbox owner enables it, with their own Gmail connection. No MCP: no_machine is fine." + enableInProject,
 		Definition: replyWatcherYAML,
@@ -108,7 +124,11 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 
 // DefaultWorkflowTemplates returns the seeds, by key. The result is a copy.
 func DefaultWorkflowTemplates() []DefaultWorkflowTemplate {
-	return slices.Clone(defaultWorkflowTemplates)
+	out := slices.Clone(defaultWorkflowTemplates)
+	for i := range out {
+		out[i].RequiredTools = slices.Clone(out[i].RequiredTools)
+	}
+	return out
 }
 
 func seededWorkflowTemplateRow(orgID string, d DefaultWorkflowTemplate, now time.Time) *store.GtmWorkflowTemplate {
@@ -122,6 +142,7 @@ func seededWorkflowTemplateRow(orgID string, d DefaultWorkflowTemplate, now time
 		Definition:    d.Definition,
 		Source:        string(WorkflowTemplateSeed),
 		NeedsMCP:      d.NeedsMCP,
+		NeedsMachine:  d.NeedsMachine || d.NeedsMCP,
 		SeedVersion:   d.Version,
 		Revision:      1,
 		CreatedAt:     now,
@@ -273,7 +294,7 @@ nodes:
           You send follow-ups for GTM campaign {{ inputs.campaign_id }}.
           ` + briefFirst + `
           Then list the campaign's follow-ups that are due. Draft any that have no body yet with save_gtm_item.
-          Send only APPROVED ones with send_gtm_email; a send without an auto-approve rule waits for a person's card, so leave it and say so.
+          Send only APPROVED ones, with send_gtm_email. An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.
 `
 
 const crmSyncYAML = `name: gtm-crm-sync

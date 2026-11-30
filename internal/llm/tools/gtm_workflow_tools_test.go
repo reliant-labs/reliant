@@ -14,9 +14,10 @@ import (
 func gtmWorkflowMock(t *testing.T) *gtm.MockService {
 	t.Helper()
 	agent := func(a gtm.Actor) { assert.Equal(t, gtmAgent, a, "the tools act as the chat's agent") }
-	finder := gtm.WorkflowTemplate{Key: "prospect-finder", Name: "Prospect finder", Purpose: gtm.WorkflowProspectFinder, Definition: "name: x", NeedsMCP: true,
-		DefaultMachinePoolID: "pool-1", DefaultMachinePoolName: "outreach-pool", Revision: 2}
-	drafter := gtm.WorkflowTemplate{Key: "drafter", Name: "Weekly drafter", Purpose: gtm.WorkflowDrafter, Definition: "name: y", Revision: 1}
+	finder := gtm.WorkflowTemplate{Key: "prospect-finder", Name: "Prospect finder", Purpose: gtm.WorkflowProspectFinder, Definition: "name: x", NeedsMCP: true, NeedsMachine: true,
+		DefaultMachinePoolID: "pool-1", DefaultMachinePoolName: "outreach-pool", Available: true, Revision: 2}
+	drafter := gtm.WorkflowTemplate{Key: "drafter", Name: "Weekly drafter", Purpose: gtm.WorkflowDrafter, Definition: "name: y", Revision: 1,
+		MissingTools: []string{"get_gtm_campaign_brief", "get_gtm_drafting_brief"}}
 	return &gtm.MockService{
 		LinkCampaignWorkflowFunc: func(_ context.Context, a gtm.Actor, in gtm.LinkCampaignWorkflowInput) (gtm.LinkCampaignWorkflowResult, error) {
 			agent(a)
@@ -65,11 +66,19 @@ func TestGTMWorkflowTools_Template(t *testing.T) {
 	assert.Contains(t, finder["run_on"], `"outreach-pool" (id pool-1)`)
 	assert.Contains(t, finder["run_on"], "never with no machine")
 	assert.Equal(t, "PROSPECT_FINDER", finder["purpose"])
+	assert.Equal(t, true, finder["available"])
+	assert.Equal(t, true, finder["needs_machine"])
+	assert.Nil(t, finder["not_usable"])
 
 	drafter := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{"key":"drafter"}`))
 	assert.Equal(t, false, drafter["needs_mcp"])
 	assert.Nil(t, drafter["default_machine_pool"])
 	assert.Contains(t, drafter["run_on"], "no_machine")
+	assert.Equal(t, false, drafter["available"])
+	assert.Equal(t, []any{"get_gtm_campaign_brief", "get_gtm_drafting_brief"}, drafter["missing_tools"])
+	assert.Contains(t, drafter["not_usable"], "not usable yet")
+	assert.Contains(t, drafter["not_usable"], "get_gtm_drafting_brief")
+	assert.Contains(t, drafter["not_usable"], "Do not create a workflow from it")
 	for _, out := range []map[string]any{finder, drafter} {
 		assert.Contains(t, out["run_on"], "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.", "the enabler's own project")
 	}
@@ -77,7 +86,10 @@ func TestGTMWorkflowTools_Template(t *testing.T) {
 
 	list := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{}`))
 	require.Len(t, list["templates"], 2)
-	assert.Equal(t, "drafter", list["templates"].([]any)[0].(map[string]any)["key"])
+	first := list["templates"].([]any)[0].(map[string]any)
+	assert.Equal(t, "drafter", first["key"])
+	assert.Equal(t, false, first["available"])
+	assert.NotEmpty(t, first["missing_tools"])
 
 	missing := runGTM(t, tool, gtmTestChat, `{"key":"nope"}`)
 	assert.True(t, missing.IsError)
@@ -88,6 +100,26 @@ func TestGTMWorkflowTools_RunOnWithNoPool(t *testing.T) {
 	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true}), "No default pool is set")
 	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true}), "it needs no repo")
 	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true, DefaultMachinePoolID: "pool-9"}), "id pool-9")
+}
+
+// A pool the caller cannot see the name of is another person's: the agent
+// is told so, and to use a machine or pool of the person's own.
+func TestGTMWorkflowTools_RunOnOthersPool(t *testing.T) {
+	runOn := gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true, NeedsMachine: true, DefaultMachinePoolID: "pool-9"})
+	assert.Contains(t, runOn, "(id pool-9) is another person's pool")
+	assert.Contains(t, runOn, "of their own")
+	assert.Contains(t, runOn, "never with no machine")
+}
+
+// needs_machine without MCP (the blog publisher's checkout) is a machine,
+// never no_machine.
+func TestGTMWorkflowTools_RunOnNeedsMachine(t *testing.T) {
+	runOn := gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMachine: true})
+	assert.Contains(t, runOn, "Needs a machine")
+	assert.Contains(t, runOn, "checkout of the site repository")
+	assert.Contains(t, runOn, "never with no machine")
+	assert.NotContains(t, runOn, "is fine")
+	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{}), "no_machine) is fine")
 }
 
 // The tools' own errors read as their fixed messages, never an internal one.
