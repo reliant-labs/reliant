@@ -70,15 +70,18 @@ export function EvalRunPage({ id }: { id: string }) {
   const run = dataOf(runQ)?.evalRun;
   const suites = useMl("listMlEvalSuites", {});
   const suite = dataOf(suites)?.suites.find((s) => s.id === run?.suiteId);
-  const matrix = useMl("getMlEvalMatrix", { suiteId: run?.suiteId ?? "" }, { enabled: !!run });
+  const defaultMatrix = useMl("getMlEvalMatrix", { suiteId: run?.suiteId ?? "" }, { enabled: !!run });
+  const defaults = dataOf(defaultMatrix);
+  // URLs name eval runs; translate only at the matrix RPC boundary.
+  const baselineRow = defaults?.rows.find((r) => r.evalRunId === search.baseline);
+  const matrix = useMl("getMlEvalMatrix", { suiteId: run?.suiteId ?? "", ...(baselineRow ? { baseline: baselineRow.id } : {}) }, { enabled: !!run && (!search.baseline || !!baselineRow) });
   const m = dataOf(matrix);
-  const defaultBaseline = m?.rows.find((r) => r.id === m.baselineRowId)?.evalRunId;
+  const defaultBaseline = defaults?.rows.find((r) => r.id === defaults.baselineRowId)?.evalRunId;
   const baselineId = search.baseline || defaultBaseline || "";
   const baselineQ = useMl("getMlEvalRun", { evalRunId: baselineId }, { enabled: !!baselineId && baselineId !== id });
   const baseline = baselineId === id ? run : dataOf(baselineQ)?.evalRun;
   const row = m?.rows.find((r) => r.evalRunId === id);
-  // The matrix's cells are against the production row; use them only when that is the baseline here.
-  const cells = useMemo(() => (m && row && baselineId === defaultBaseline ? m.cells.filter((c) => c.rowId === row.id) : []), [m, row, baselineId, defaultBaseline]);
+  const cells = useMemo(() => (m && row && m.rows.find((r) => r.id === m.baselineRowId)?.evalRunId === baselineId ? m.cells.filter((c) => c.rowId === row.id) : []), [m, row, baselineId]);
   const results = useMemo(() => (run ? resultsVm(run, suite, baseline, cells) : []), [run, suite, baseline, cells]);
   const slices = useMemo(() => (run ? slicesVm(run, baseline, search.task) : []), [run, baseline, search.task]);
   const task = search.task ? suite?.tasks.find((t) => t.key === search.task) : undefined;

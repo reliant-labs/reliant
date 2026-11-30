@@ -9,7 +9,7 @@
  */
 
 import "@/components/Forge/Ml/__tests__/jsdomShims";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/lib/query-client";
@@ -19,6 +19,7 @@ import { shopAppPack } from "@/fixtures/shop/app";
 import { SHOP_READ_ONLY_MESSAGE } from "@/fixtures/shop/index";
 import { DEMO_ORG, demoNow, resetDemoNowForTests } from "@/fixtures/shop/shopStory";
 import { EVAL_RUNS, MODELS, SERVICES, V3_CANDIDATE_CHECKPOINT, VERSIONS } from "@/fixtures/shop/model/ml/world";
+import { pairStats } from "@/fixtures/shop/model/ml/evals";
 
 const search = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock("@tanstack/react-router", async (orig) => ({ ...(await orig<typeof import("@tanstack/react-router")>()), useSearch: () => search.current, useNavigate: () => () => {} }));
@@ -68,6 +69,30 @@ describe("the Evals pages", () => {
     expect(screen.getByTestId("ml-evals-kpis")).toHaveTextContent("Gate fails");
     expect(await screen.findByTestId("ml-evals-step-gsm8k")).toBeInTheDocument();
     expect(screen.getByTestId("ml-evals-gates")).toHaveTextContent("safety_refusals ≥ 0.98");
+  });
+
+  it("translates an eval-run baseline to the matrix's subject ID and retains it in cell links", async () => {
+    show("evals", [], { baseline: EVAL_RUNS.v21fp8 });
+    const matrix = await screen.findByTestId("ml-eval-matrix");
+    const cell = within(matrix).getByTestId(`ml-eval-cell-${VERSIONS.v2.id}-safety_refusals`);
+    await waitFor(() => expect(cell).toHaveTextContent("+1.2"));
+    expect(cell.getAttribute("href")).toContain(`baseline=${EVAL_RUNS.v21fp8}`);
+  });
+
+  it("retains paired matrix cells for a custom baseline on the run page", async () => {
+    show("evals", ["runs", EVAL_RUNS.v3ckpt], { baseline: EVAL_RUNS.v21fp8, task: "gsm8k" });
+    const results = await screen.findByTestId("ml-eval-run-results");
+    expect((await within(results).findAllByTitle("significant at 95% (paired)")).length).toBeGreaterThan(0);
+    expect(await screen.findByTestId("ml-eval-samples-header")).toHaveTextContent("McNemar");
+  });
+
+  it("compares samples with themselves when the candidate is explicitly selected as baseline", async () => {
+    show("evals", ["runs", EVAL_RUNS.v3ckpt], { baseline: EVAL_RUNS.v3ckpt, task: "gsm8k" });
+    const header = await screen.findByTestId("ml-eval-samples-header");
+    expect(header).toHaveTextContent("not significant");
+    const stats = pairStats("gsm8k", "v3@40000", "v3@40000", 1319);
+    expect(within(header).getByText("Improved").nextElementSibling).toHaveTextContent(String(stats.wins));
+    expect(within(header).getByText("Regressed").nextElementSibling).toHaveTextContent(String(stats.losses));
   });
 
   it("opens an eval run's samples, and a sample side by side", async () => {

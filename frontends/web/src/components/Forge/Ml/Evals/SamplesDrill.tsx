@@ -73,7 +73,7 @@ export function SamplesDrill({ run, baseline, task, suite }: { run: MlEvalRun; b
     taskKey: task,
     // Only an explicit ?baseline: unset, the server compares with the suite's production run, and
     // the request (and its cache key) does not change when the page learns which run that is.
-    ...(search.baseline && search.baseline !== run.id ? { baselineEvalRunId: search.baseline } : {}),
+    ...(search.baseline ? { baselineEvalRunId: search.baseline } : {}),
     filter,
     ...(slice ? { slice } : {}),
     limit: 200,

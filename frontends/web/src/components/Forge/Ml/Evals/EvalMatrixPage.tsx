@@ -64,7 +64,10 @@ export function EvalMatrixPage() {
   const suites = useMl("listMlEvalSuites", {});
   const suiteList = useMemo(() => dataOf(suites)?.suites ?? [], [suites]);
   const suite = pickSuite(suiteList, search.suite);
-  const matrix = useMl("getMlEvalMatrix", { suiteId: suite?.id ?? "", ...(search.baseline ? { baseline: search.baseline } : {}) }, { enabled: !!suite });
+  const defaultMatrix = useMl("getMlEvalMatrix", { suiteId: suite?.id ?? "" }, { enabled: !!suite });
+  // URLs name eval runs; the matrix RPC still takes the row's subject ID.
+  const baselineRow = dataOf(defaultMatrix)?.rows.find((r) => r.evalRunId === search.baseline);
+  const matrix = useMl("getMlEvalMatrix", { suiteId: suite?.id ?? "", ...(baselineRow ? { baseline: baselineRow.id } : {}) }, { enabled: !!suite && (!search.baseline || !!baselineRow) });
   const runs = useMl("listMlEvalRuns", {});
   const allRuns = useMemo(() => dataOf(runs)?.evalRuns ?? [], [runs]);
 
@@ -107,7 +110,7 @@ export function EvalMatrixPage() {
           <FilterMenu
             label="Baseline"
             value={search.baseline}
-            options={(m?.rows ?? []).map((r) => ({ value: r.id, label: `${r.label}${r.alias ? ` (${r.alias})` : ""}` }))}
+            options={(dataOf(defaultMatrix)?.rows ?? []).map((r) => ({ value: r.evalRunId, label: `${r.label}${r.alias ? ` (${r.alias})` : ""}` }))}
             onChange={(v) => setSearch({ baseline: v })}
             testId="ml-evals-baseline"
           />
