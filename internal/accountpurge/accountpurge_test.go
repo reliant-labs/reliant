@@ -113,6 +113,12 @@ func seedUser(t *testing.T, rawDB *sql.DB, userID string) {
 	      VALUES ($1,$2,1,2,$3,'{}',$4)`, id("chat")+"-1", id("chat"), id("appr"), now)
 	exec(`INSERT INTO chat_update_heads (chat_id, head_key, update_id, sequence_number, update_type, entity_id, data, created_at)
 	      VALUES ($1,'e:'||$2,$3,1,2,$2,'{}',$4)`, id("chat"), id("appr"), id("chat")+"-1", now)
+	// The run event log projected from the ledger, and its per-run counter:
+	// keyed by chat with no foreign key too.
+	exec(`INSERT INTO run_event_log_counters (run_id, chat_id, last_seq, lifecycle)
+	      VALUES ($1,$2,1,'run.started')`, id("wf"), id("chat"))
+	exec(`INSERT INTO run_event_log (run_id, seq, chat_id, workflow_id, event_type, source_kind, source_id, occurred_at)
+	      VALUES ($1,1,$2,$1,'run.started','chat_update',$3,$4)`, id("wf"), id("chat"), id("chat")+"-1", now)
 	// What a node's observe: block recorded: keyed by chat with no foreign key.
 	exec(`INSERT INTO node_observations (id, chat_id, workflow_id, step_id, created_at)
 	      VALUES ($1,$2,$3,'plan',$4)`, id("obs"), id("chat"), id("wf"), now)
@@ -163,9 +169,11 @@ var ownershipCount = map[string]string{
 	// The chat ids seedUser writes (chat-<user>): these rows outlive their
 	// chat row if the purge forgets them, so they are counted by id, not by
 	// a join the chat's own deletion would empty.
-	"chat_updates":      `SELECT COUNT(*) FROM chat_updates WHERE chat_id = 'chat-' || $1`,
-	"chat_update_heads": `SELECT COUNT(*) FROM chat_update_heads WHERE chat_id = 'chat-' || $1`,
-	"node_observations": `SELECT COUNT(*) FROM node_observations WHERE chat_id = 'chat-' || $1`,
+	"chat_updates":           `SELECT COUNT(*) FROM chat_updates WHERE chat_id = 'chat-' || $1`,
+	"chat_update_heads":      `SELECT COUNT(*) FROM chat_update_heads WHERE chat_id = 'chat-' || $1`,
+	"run_event_log":          `SELECT COUNT(*) FROM run_event_log WHERE chat_id = 'chat-' || $1`,
+	"run_event_log_counters": `SELECT COUNT(*) FROM run_event_log_counters WHERE chat_id = 'chat-' || $1`,
+	"node_observations":      `SELECT COUNT(*) FROM node_observations WHERE chat_id = 'chat-' || $1`,
 }
 
 func countRows(t *testing.T, rawDB *sql.DB, table, userID string) int {
@@ -210,6 +218,7 @@ func TestPurge_RemovesEverythingForUser(t *testing.T) {
 		"insights_model_calls_member_daily", "insights_tool_calls_member_daily",
 		"provider_account_limits", "thread_provider_accounts",
 		"chat_updates", "chat_update_heads", "node_observations",
+		"run_event_log", "run_event_log_counters",
 	}, credentialTables...) {
 		if n := countRows(t, rawDB, table, userID); n != 0 {
 			t.Errorf("%s: %d rows survived the purge, want 0", table, n)
@@ -346,6 +355,7 @@ func TestPurge_LeavesOtherUsersIntact(t *testing.T) {
 	for _, table := range append([]string{
 		"projects", "chats", "worktrees", "settings", "user_app_sessions",
 		"messages", "threads", "tool_calls", "chat_updates", "chat_update_heads",
+		"run_event_log", "run_event_log_counters",
 	}, credentialTables...) {
 		if n := countRows(t, rawDB, table, victim); n != 0 {
 			t.Errorf("%s: victim left %d rows, want 0", table, n)
