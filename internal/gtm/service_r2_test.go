@@ -225,7 +225,7 @@ func TestR2MethodsAreNotFoundWhenTheGateRefuses(t *testing.T) {
 	for mname, call := range methods {
 		t.Run("no store/"+mname, func(t *testing.T) {
 			blobs := newFakeBlobs()
-			svc := New(Deps{Gate: allowGate(orgA), Assets: blobs, Connections: &MockConnections{}, Attachments: &fakeAttachments{}})
+			svc := New(Deps{Store: nil, Gate: allowGate(orgA), Assets: blobs, Connections: &MockConnections{}, Attachments: &fakeAttachments{}})
 			var err error
 			require.NotPanics(t, func() { err = call(svc, person) })
 			require.ErrorIs(t, err, ErrNotFound)
