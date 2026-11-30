@@ -42,7 +42,7 @@ import { mlErrorKind } from "@/services/controlPlane/ml/errors";
 import type { OrgEntitlement } from "@/services/controlPlane/ml/types";
 import { obsErrorMessage } from "@/services/controlPlane/observability/errors";
 
-import { isMlView, ML_VIEWS, type MlView } from "../Console/paths";
+import { mlViewOf, ML_VIEWS, type MlView } from "../Console/paths";
 import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
 import { MlAccessPage } from "./MlAccessPage";
 import { MlGateContext, type MlGate } from "./MlParts";
@@ -58,7 +58,7 @@ import { MlTrainingView } from "./Training/MlTrainingView";
 
 export function MlRoute() {
   const params = useParams({ strict: false }) as { view?: string; _splat?: string };
-  const view: MlView = isMlView(params.view) ? params.view : ML_VIEWS[0];
+  const view: MlView = mlViewOf(params.view) ?? ML_VIEWS[0];
   const sub = useMemo(() => (params._splat ?? "").split("/").filter(Boolean).map(safeDecode), [params._splat]);
   return <MlGatedView view={view} sub={sub} />;
 }

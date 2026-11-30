@@ -38,7 +38,10 @@ const routeOrg = vi.hoisted(() => ({ current: undefined as string | undefined })
 vi.mock("@/lib/orgScope", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/orgScope")>()), useRouteOrgIdOverride: () => routeOrg.current }));
 vi.mock("../../Observability/charts/UPlotChart", () => ({ UPlotChart: ({ label }: { label: string }) => <figure data-testid="chart" aria-label={label} /> }));
 
-import { MlGatedView } from "../MlRoute";
+const routeParams = vi.hoisted(() => ({ view: "overview" }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({ ...(await importOriginal<typeof import("@tanstack/react-router")>()), useParams: () => routeParams }));
+
+import { MlGatedView, MlRoute } from "../MlRoute";
 
 const NO_DATA = { kind: "no-data" } as const;
 
@@ -81,6 +84,24 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("the ML gate", () => {
+  it.each([
+    ["machines", "fleet"],
+    ["stack", "setup"],
+    ["training", "runs"],
+  ] as const)("resolves the legacy route %s to %s", async (segment, view) => {
+    routeParams.view = segment;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MlApiProvider api={api()}>
+          <MlRoute />
+        </MlApiProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId("ml-access-page")).toBeInTheDocument();
+    expect(tracked).toEqual([{ name: "ml_access_page_viewed", props: { org_id: "org-1", view, source: "entitlement", requested: false } }]);
+  });
+
   it("shows the access page to an org without ml, and records the view once", async () => {
     const mlApi = api();
     renderGate(mlApi, "runs");
