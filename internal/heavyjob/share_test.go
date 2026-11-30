@@ -54,6 +54,7 @@ func TestPinShare(t *testing.T) {
 		{"configured share over the inherited cap", hostslot.Options{}, 5, func() (float64, bool) { return 3.5, true }, "3"},
 		{"inherited cap under one CPU", hostslot.Options{}, 5, func() (float64, bool) { return 0.5, true }, "1"},
 		{"configured share beats forge's knob", hostslot.Options{Env: []string{"FORGE_HEAVY_SHARE=off"}}, 6, noCap, "6"},
+		{"configured share replaces duplicate knobs", hostslot.Options{Env: []string{"FORGE_HEAVY_SHARE=off", "OTHER=kept", "FORGE_HEAVY_SHARE=9"}}, 6, noCap, "6"},
 		// Derived: the share every slot held gives, never the wider one a
 		// holder alone on the machine would get from forge's busy count.
 		{"derived from FORGE_HEAVY_SLOTS", hostslot.Options{Env: []string{"FORGE_HEAVY_SLOTS=4"}}, 0, noCap, full},
@@ -77,6 +78,16 @@ func TestPinShare(t *testing.T) {
 					t.Fatalf("pinned %s=%s, want nothing", shareEnvVar, v)
 				}
 				return
+			}
+			wantEnv := make([]string, 0, len(env)+1)
+			for _, kv := range env {
+				if k, _, _ := strings.Cut(kv, "="); k != shareEnvVar {
+					wantEnv = append(wantEnv, kv)
+				}
+			}
+			wantEnv = append(wantEnv, shareEnvVar+"="+tc.pin)
+			if !slices.Equal(got.Env, wantEnv) {
+				t.Fatalf("environment %q, want exactly one pin and unchanged other entries %q", got.Env, wantEnv)
 			}
 			v, share := pinned(t, got)
 			if v != tc.pin || strconv.Itoa(share) != tc.pin {

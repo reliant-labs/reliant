@@ -76,6 +76,14 @@ func pinShare(opt hostslot.Options, want int, inheritedCap func() (float64, bool
 	if cpus, capped := inheritedCap(); capped {
 		share = min(share, max(1, int(math.Floor(cpus))))
 	}
-	opt.Env = append(append([]string(nil), opt.Env...), shareEnvVar+"="+strconv.Itoa(share))
+	// Replace ambient assignments so the pin wins regardless of whether an
+	// environment consumer reads the first or last occurrence.
+	env := make([]string, 0, len(opt.Env)+1)
+	for _, kv := range opt.Env {
+		if k, _, _ := strings.Cut(kv, "="); k != shareEnvVar {
+			env = append(env, kv)
+		}
+	}
+	opt.Env = append(env, shareEnvVar+"="+strconv.Itoa(share))
 	return opt
 }
