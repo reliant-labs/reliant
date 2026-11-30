@@ -194,6 +194,39 @@ func TestGoModSelectsTheCodegenLanesOnlyWhenAGeneratorCompilesWhatMoved(t *testi
 	}
 }
 
+func TestGoModTransitiveMoveSelectsCodegenLane(t *testing.T) {
+	probe := fakeProbe(nil, gomodCompiles)
+	deps := probe.deps
+	probe.deps = func(ctx context.Context, pkgs []string) ([]depPkg, error) {
+		list, err := deps(ctx, pkgs)
+		for i := range list {
+			if !slices.Contains(pkgs, list[i].ImportPath) || len(list[i].Deps) == 0 {
+				continue
+			}
+			// Only the intermediate package names the moved module.
+			intermediate := depPkg{ImportPath: list[i].ImportPath + "/intermediate", Deps: list[i].Deps}
+			list[i].Deps = []string{intermediate.ImportPath}
+			list = append(list, intermediate)
+		}
+		return list, err
+	}
+	for _, tc := range []struct {
+		old, new    string
+		forge, docs bool
+	}{
+		{"yaml.v3 v3.0.1", "yaml.v3 v3.0.2", true, false},
+		{"protobuf v1.36.0", "protobuf v1.36.1", true, false},
+		{"cobra v1.8.0", "cobra v1.8.1", false, true},
+	} {
+		t.Run(tc.old, func(t *testing.T) {
+			pl := goModPlan(t, []byte(gomodBase), bumped(tc.old, tc.new), probe)
+			if pl.ForgeGen.Full != tc.forge || pl.DocGen.Full != tc.docs {
+				t.Fatalf("transitive move: forge=%v docs=%v, want forge=%v docs=%v", pl.ForgeGen.Full, pl.DocGen.Full, tc.forge, tc.docs)
+			}
+		})
+	}
+}
+
 func TestGoModIncompleteClosureRunsBothCodegenLanes(t *testing.T) {
 	for _, root := range []bool{false, true} {
 		for _, depsError := range []bool{false, true} {

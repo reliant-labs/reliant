@@ -209,10 +209,25 @@ func generatorModules(roots []genRoot, list []depPkg) (map[string]map[string]boo
 			set = map[string]bool{}
 			out[r.key] = set
 		}
-		for _, d := range append([]string{p.ImportPath}, p.Deps...) {
+		// Walk each root separately: the combined list also contains packages
+		// reachable only from other generators.
+		seen := map[string]bool{}
+		pending := []string{p.ImportPath}
+		for len(pending) > 0 {
+			d := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			if seen[d] {
+				continue
+			}
+			seen[d] = true
+			dep, ok := byPath[d]
+			if !ok {
+				return nil, fmt.Errorf("go list did not list %s", d)
+			}
 			if m := modOf[d]; m != "" {
 				set[m] = true
 			}
+			pending = append(pending, dep.Deps...)
 		}
 	}
 	return out, nil
