@@ -13,6 +13,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	// storedSkillsFor runs the real catalog in a forge project, whose
+	// pinned-forge decision (forge/pkg/forgepin.Resolve) is made by forge's
+	// CLI: linked into the reliant binary, and into this test binary here.
+	// Without it Resolve returns ErrNotEmbedded and the forge skills are
+	// listed as unavailable.
+	_ "github.com/reliant-labs/forge/cli"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
 )
