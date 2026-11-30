@@ -106,8 +106,27 @@ describe("the aggregate Experiments", () => {
     expect(nav.navigateWithShellScope).toHaveBeenCalledWith(undefined, { to: "/forge/p/blog/experiments/chg-2" });
   });
 
-  it("holds an older server's answer, whose changes name no project, to the projects named", async () => {
-    renderPage({ list: () => ({ changes: CHANGES.changes.map((change) => ({ ...change, project: "" })), nextPageToken: "" }) });
+  it.each(["many", "all"] as const)("gates an older server's unlabeled answer in %s mode rather than claiming it is complete", async (mode) => {
+    renderPage({ list: () => ({ changes: CHANGES.changes.map((change) => ({ ...change, project: "" })), nextPageToken: "" }), mode });
+    expect(await screen.findByTestId("experiments-aggregate-incomplete")).toHaveTextContent("Select one project to see its changes.");
+    expect(screen.queryByTestId("experiments-aggregate-empty")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("experiments-aggregate-list")).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])("gates an unfiltered bounded page without a continuation token (selected rows present: %s)", async (includeSelected) => {
+    renderPage({
+      list: () => ({
+        changes: [...(includeSelected ? CHANGES.changes : []), { ...CHANGES.changes[0], id: "unrelated", project: "other" }],
+        nextPageToken: "",
+      }),
+    });
+    expect(await screen.findByTestId("experiments-aggregate-incomplete")).toHaveTextContent("The changes list may be incomplete");
+    expect(screen.queryByTestId("experiments-aggregate-empty")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("experiments-aggregate-list")).not.toBeInTheDocument();
+  });
+
+  it("still shows a genuinely empty listing", async () => {
+    renderPage({ list: () => ({ changes: [], nextPageToken: "" }) });
     expect(await screen.findByTestId("experiments-aggregate-empty")).toBeInTheDocument();
   });
 

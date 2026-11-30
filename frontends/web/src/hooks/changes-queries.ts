@@ -206,8 +206,10 @@ export const CHANGES_MAX_PROJECTS = 50;
  * Read over the generated query options, page by page, so a TransportScope's
  * transport answers it (a fixture pack, a test). A server from before #4015
  * ignores `projects` and lists the org's changes, with no project on any: a
- * named set is held to its projects here, so that server shows none rather
- * than another project's. More than one read names is `tooMany`, and nothing
+ * named set is held to its projects here. Missing project labels or rows
+ * outside that set mark the answer `incomplete`: a legacy org-wide listing
+ * may be bounded even without a continuation token. More than one read
+ * names is `tooMany`, and nothing
  * is fetched. `orgId` null: nothing is fetched.
  */
 export function useChangesAcross(orgId: string | null, projects: readonly string[] | "all") {
@@ -234,7 +236,10 @@ export function useChangesAcross(orgId: string | null, projects: readonly string
     staleTime: 15_000,
     select: (resp: ListChangesResponse) => {
       const every = everyChange(resp);
-      return keep === null ? every : { ...every, changes: every.changes.filter((change) => keep.has(change.project)) };
+      // Older servers ignore the project filter and can silently cap the org
+      // listing. Exhausting their tokens does not prove this list complete.
+      const incomplete = every.changes.some((change) => !change.project || (keep !== null && !keep.has(change.project)));
+      return { ...every, incomplete, changes: keep === null ? every.changes : every.changes.filter((change) => keep.has(change.project)) };
     },
   });
   return { ...query, tooMany };

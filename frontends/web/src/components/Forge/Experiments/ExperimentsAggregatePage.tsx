@@ -83,6 +83,10 @@ export function ExperimentsAggregatePage({ page, apps, mode }: AggregatePageProp
         </p>
       ) : !list.data ? (
         <MergedLoading />
+      ) : list.data.incomplete ? (
+        <StateFrame testId="experiments-aggregate-incomplete" icon={<FlaskConical className="h-4 w-4" />} title="The changes list may be incomplete">
+          <p>This control plane returned changes without project labels or outside the selected projects. It may not support listing changes across projects yet. Select one project to see its changes.</p>
+        </StateFrame>
       ) : changes.length === 0 ? (
         <StateFrame testId="experiments-aggregate-empty" icon={<FlaskConical className="h-4 w-4" />} title="No changes yet">
           <p>None of these projects has a change. Select one project to start one.</p>
