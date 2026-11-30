@@ -112,6 +112,8 @@ import { ScopeBreadcrumb } from "./scope/ScopeBreadcrumb";
 registerConsoleScopeBar(ScopeBreadcrumb, GroupEditActions);
 import type { NavigateOptions, NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
+import { demoLayer } from "@/lib/demoLayer";
+import type { NavConfig } from "./sidebar/navConfig/types";
 import { ShellNavColumn } from "./sidebar/ShellNavColumn";
 import { useNarrowViewport } from "../../hooks/useNarrowViewport";
 import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
@@ -520,6 +522,12 @@ function capChatGroups(groups: readonly ChatGroup[], cap: number, keepId: string
     if (kept.length > 0) out.push({ ...group, chats: kept });
   }
   return out;
+}
+
+let shellNav: NavConfig | null = null;
+/** The app's nav, as the public demo's layer draws it when there is one (lib/demoLayer.ts). Settled by the first render. */
+function navConfig(): NavConfig {
+  return (shellNav ??= demoLayer()?.nav(hybridNav) ?? hybridNav);
 }
 
 function SidebarComponent({
@@ -2014,7 +2022,7 @@ function SidebarComponent({
   return (
     <ShellNavColumn
       ref={sidebarRootRef}
-      config={hybridNav}
+      config={navConfig()}
       slots={slots}
       shell={shell}
       pathname={pathname}

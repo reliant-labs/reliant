@@ -5,7 +5,8 @@ import './components/Onboarding/journeys/catalog'
 import { ActiveOrgBinding } from './components/Orgs/ActiveOrgBinding'
 import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
-import { createRootRoute, createRoute, createRouter, Outlet, Navigate, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
+import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
 import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
@@ -327,6 +328,8 @@ const App = lazyRoute(() => import('./App'), 'default')
 // agreement. MobileLayout still provides the surface for its subtree, which is
 // harmless (same value) and keeps it self-contained for tests and embeds.
 function RootShell() {
+  // The public demo's layer (lib/demoLayer.ts): its card in the guide's slot, and its overlay.
+  const demo = demoLayer()
   const { pathname, search } = useRouterState({ select: (s) => s.location });
   // The path of the page on screen (the committed matches) and its org scope,
   // which move together (lib/routeOrg.ts): the phone hand-off below reads them.
@@ -375,11 +378,12 @@ function RootShell() {
       <ShortcutHost overlays={APP_OVERLAYS}>
         {/* The one shell: one nav around every app page, above the outlet so
             moving between pages never remounts it (Layout/shell/AppShell.tsx). */}
-        <AppShellFrame nav={AppNav} guide={AppSetupGuide}>
+        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide}>
           <Outlet />
         </AppShellFrame>
       </ShortcutHost>
       <ModalLayer />
+      {demo && <demo.Overlay />}
       {/* Add project opens over any route (the sidebar, Settings, the
           new-chat project chip, the shortcut, the tray). */}
       <AddProjectDialogHost />
@@ -1167,6 +1171,25 @@ const orgOrgScopedRoutes = createOrgScopedRoutes(() => orgAppLayoutRoute, () => 
 // journey walks it (components/Forge/Sample/ForgeDemoEntry.ts).
 const [forgeDemoRoute, forgeDemoRedirectRoute] = createForgeDemoHandoffRoutes(() => rootRoute, enterForgeDemo)
 
+// How it was built (lib/demoLayer.ts DEMO_BUILT_PATH): the recorded forge run
+// that made the public demo's sample app, a page of the shell. Demo-only: the
+// route is here so its path is typed and stable (the tour's last step and the
+// nav row open it), and only the demo layer has a page for it; anywhere else
+// it is not found, like any unknown path.
+function DemoBuiltRoute() {
+  const Page = demoLayer()?.BuiltPage
+  return Page ? <Page /> : null
+}
+
+const demoBuiltRoute = createRoute({
+  getParentRoute: () => authenticatedLayoutRoute,
+  path: DEMO_BUILT_PATH,
+  beforeLoad: () => {
+    if (!demoLayer()) throw notFound()
+  },
+  component: DemoBuiltRoute,
+})
+
 const onboardingRoute = createRoute({
   getParentRoute: () => authenticatedLayoutRoute,
   path: '/onboarding',
@@ -1406,6 +1429,7 @@ export const routeTree = rootRoute.addChildren([
       mobileDiagnosticsRoute,
     ]),
     onboardingRoute,
+    demoBuiltRoute,
     settingsRoute,
     ...settingsConnectorRoutes,
     ...settingsSectionRoutes,

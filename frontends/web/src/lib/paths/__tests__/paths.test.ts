@@ -117,6 +117,7 @@ const ROWS: Record<string, Row> = {
     params: { machineId: "d-1" },
   },
   onboardingPath: { build: () => paths.onboardingPath(), url: "/onboarding", template: "/onboarding" },
+  demoBuiltPath: { build: () => paths.demoBuiltPath(), url: "/how-it-was-built", template: "/how-it-was-built" },
   authPath: { build: () => paths.authPath(), url: "/auth", template: "/auth" },
   proxyAuthPath: { build: () => paths.proxyAuthPath(), url: "/auth/proxy", template: "/auth/proxy" },
   forgeSignInPath: { build: () => paths.forgeSignInPath(), url: "/auth/sign-in", template: "/auth/sign-in" },
