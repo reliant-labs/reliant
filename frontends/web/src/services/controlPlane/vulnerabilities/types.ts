@@ -264,3 +264,8 @@ export interface ReleaseRequest extends VulnRequestBase {
   pageSize?: number;
   pageToken?: string;
 }
+
+/** @deprecated Use the generated vulnerability queries' callOptions instead. */
+export interface CallOptions {
+  signal?: AbortSignal;
+}
