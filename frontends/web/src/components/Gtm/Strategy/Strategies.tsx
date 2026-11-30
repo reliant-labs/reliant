@@ -513,7 +513,12 @@ export function TailorAnswers({ strategy }: { strategy: GtmStrategy }) {
     });
   return (
     <section aria-label="Tailored to this business" className="space-y-3 text-sm" data-testid="gtm-strategy-tailor">
-      <h3 className="font-medium text-ink">Tailored to this business</h3>
+      <div>
+        <h3 className="font-medium text-ink">Tailored to this business</h3>
+        <p className="text-xs text-ink-muted" data-testid="gtm-strategy-tailor-hint">
+          Clear an answer and save to remove it.
+        </p>
+      </div>
       {questions.map((q, i) => (
         <div key={q} className="space-y-1">
           <label htmlFor={`gtm-tailor-${i}`} className="block text-ink-muted">

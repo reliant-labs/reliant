@@ -281,6 +281,32 @@ describe("creating and editing a campaign", () => {
     expect(createC).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, name: "Spring sale", strategyId: "" }));
   });
 
+  it("creates with No strategy, the default, even when the org has strategies: strategy_id \"\"", async () => {
+    const createC = vi.fn((req: unknown) => ({ campaign: { ...other, id: "cmp-9", name: (req as CreateCampaignRequest).name } }));
+    renderGtm(<CampaignsView />, { ...reads(), "GtmService.CreateCampaign": createC }, { path: "/gtm/campaigns" });
+    fireEvent.click(await screen.findByRole("button", { name: "New campaign" }));
+    const form = await screen.findByTestId("gtm-campaign-form");
+    await waitFor(() => expect(within(form).getByRole("option", { name: "Developer-led growth" })).toBeInTheDocument());
+    expect(within(form).getByLabelText("Strategy")).toHaveValue("");
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Pop-up stall" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create campaign" }));
+    await waitFor(() => expect(createC).toHaveBeenCalled());
+    expect(((createC.mock.calls[0] as unknown[])[0] as CreateCampaignRequest).strategyId).toBe("");
+  });
+
+  it("links an unattached campaign to the strategy the person picks, sending only that change's id", async () => {
+    const loose = create(GtmCampaignSchema, { ...campaign, strategyId: "" });
+    const updateC = vi.fn(() => ({ campaign: loose }));
+    renderGtm(<CampaignsView />, { ...reads(), "GtmService.ListCampaigns": { response: { campaigns: [loose] } }, "GtmService.GetCampaign": { response: { campaign: loose, coverage } }, "GtmService.UpdateCampaign": updateC }, { path: "/gtm/campaigns" });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Sites launch" }));
+    const form = await screen.findByTestId("gtm-campaign-form");
+    await waitFor(() => expect(within(form).getByRole("option", { name: "Developer-led growth" })).toBeInTheDocument());
+    fireEvent.change(within(form).getByLabelText("Strategy"), { target: { value: "str-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateC).toHaveBeenCalled());
+    expect(((updateC.mock.calls[0] as unknown[])[0] as UpdateCampaignRequest).strategyId).toBe("str-1");
+  });
+
   it("keeps a campaign with no strategy unattached on save: never the first strategy", async () => {
     const loose = create(GtmCampaignSchema, { ...campaign, strategyId: "" });
     const updateC = vi.fn(() => ({ campaign: loose }));

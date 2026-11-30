@@ -6,6 +6,10 @@
  * review), the next five dated posts and emails, and the first-run pointer.
  */
 
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { cleanup, screen, within } from "@testing-library/react";
@@ -14,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GtmCampaignSchema, GtmCampaignStatus, GtmItemFormat, GtmItemSchema, GtmItemStatus, GtmStrategySchema, GtmStrategySource, GtmStrategyStatus } from "@/gen/reliant/v1/gtm_pb";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
-import { nextItems, OverviewView, overviewCounts, startOfWeek } from "../OverviewPage";
+import { countLabel, nextItems, OverviewView, overviewCounts, startOfWeek, weekOf } from "../OverviewPage";
 
 vi.mock("@/lib/toast-manager", () => ({ toast: { warning: vi.fn(), error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
 
@@ -43,6 +47,36 @@ describe("the overview's model", () => {
       now,
     );
     expect(counts).toEqual({ proposed: 2, active: 1, done: 1, campaignsActive: 1, inReview: 1, scheduledThisWeek: 3 });
+  });
+
+  it("ends the week at next Monday 00:00 by the calendar, across a DST change", () => {
+    // The test runner's zone is fixed for the process, so the week module runs
+    // in a plain Node under America/New_York, where clocks go back on Sunday
+    // 2026-11-01: that week is 169 hours long, and an item at 23:30 that
+    // Sunday is still in it.
+    const script = `
+      const { weekOf } = await import(${JSON.stringify(pathToFileURL(resolve(process.cwd(), "src/components/Gtm/Overview/week.ts")).href)});
+      const w = weekOf(new Date(2026, 9, 28, 12));
+      const late = new Date(2026, 10, 1, 23, 30).getTime();
+      console.log(JSON.stringify({ hours: (w.to - w.from) / 3600000, toDay: w.to.getDate(), toHour: w.to.getHours(), lateIn: late >= w.from.getTime() && late < w.to.getTime() }));
+    `;
+    const out = execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script], { env: { ...process.env, TZ: "America/New_York" }, encoding: "utf8" });
+    expect(JSON.parse(out)).toEqual({ hours: 169, toDay: 2, toHour: 0, lateIn: true });
+    // And here, in the runner's zone: Monday to Monday.
+    const week = weekOf(new Date(2026, 9, 28, 12));
+    expect([week.from, week.to]).toEqual([new Date(2026, 9, 26), new Date(2026, 10, 2)]);
+    const lateSunday = create(GtmItemSchema, { id: "late", scheduledAt: timestampFromDate(new Date(2026, 10, 1, 23, 30)), status: GtmItemStatus.SCHEDULED });
+    const nextMonday = create(GtmItemSchema, { id: "next", scheduledAt: timestampFromDate(new Date(2026, 10, 2, 0, 0)), status: GtmItemStatus.SCHEDULED });
+    expect(overviewCounts([], [], [], [lateSunday, nextMonday], new Date(2026, 9, 28, 12)).scheduledThisWeek).toBe(1);
+  });
+
+  it("says 200+ for a count from a list that stopped at its page", () => {
+    expect(countLabel(200, true)).toBe("200+");
+    expect(countLabel(3, false)).toBe("3");
+  });
+
+  it("leaves paused items out of what's next", () => {
+    expect(nextItems([item("p", GtmItemStatus.PAUSED, 1), item("d", GtmItemStatus.DRAFT, 2)], now).map((i) => i.id)).toEqual(["d"]);
   });
 
   it("lists the next five dated items not yet out, soonest first", () => {
@@ -77,6 +111,17 @@ describe("OverviewView", () => {
     expect(within(decisions).getByRole("button", { name: "Launch thread" })).toBeInTheDocument();
     expect(within(screen.getByTestId("gtm-overview-next")).getByRole("button", { name: "Monday newsletter" })).toBeInTheDocument();
     expect(screen.queryByTestId("gtm-overview-start")).not.toBeInTheDocument();
+  });
+
+  it("marks a count whose list stopped at its first page", async () => {
+    renderGtm(
+      <OverviewView />,
+      { ...reads(), "GtmService.ListCampaigns": { response: { campaigns: [create(GtmCampaignSchema, { id: "c1", orgId: TEST_ORG, name: "Launch", status: GtmCampaignStatus.ACTIVE })], nextPageToken: "more" } } },
+      { path: "/gtm" },
+    );
+    const counts = await screen.findByTestId("gtm-overview-counts");
+    expect(within(counts).getByRole("link", { name: "Active campaigns: 1+" })).toBeInTheDocument();
+    expect(within(counts).getByRole("link", { name: "In review: 1" })).toBeInTheDocument();
   });
 
   it("points a new org at Strategies", async () => {

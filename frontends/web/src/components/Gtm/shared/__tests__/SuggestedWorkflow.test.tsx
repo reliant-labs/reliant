@@ -3,8 +3,9 @@
 /**
  * The suggested workflow: "Create this workflow" opens a regular chat with a
  * prompt waiting, unsent, that has the agent build the workflow with
- * create_workflow as the person's own draft, never enabled; it says
- * "Drafting your workflow…". GTM creates nothing itself. The guide opens in
+ * create_workflow as the person's own draft, never enabled. A user workflow
+ * needs no checkout, so no workspace is made: the prompt goes to the
+ * project's new chat. GTM creates nothing itself. The guide opens in
  * a new tab.
  */
 
@@ -16,7 +17,7 @@ import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import { useComposerHandoffStore } from "@/store/composerHandoffStore";
 import { openNewChat } from "@/store/openChat";
 
-import { AUTOMATE_GUIDE_URL, SuggestedWorkflow, WORKFLOW_DRAFTING } from "../SuggestedWorkflow";
+import { AUTOMATE_GUIDE_URL, SuggestedWorkflow, WORKFLOW_CHAT_OPENED } from "../SuggestedWorkflow";
 import { renderGtm } from "./gtmHarness";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
@@ -49,26 +50,35 @@ const onMachine = {
 const noMachine = { "DaemonRegistryService.ListDaemons": { response: { daemons: [] } }, "ProjectService.ListProjectDaemons": { response: { projectDaemons: [] } } };
 
 describe("SuggestedWorkflow", () => {
-  it("opens a chat with the create_workflow draft prompt waiting, unsent, and says it is drafting", async () => {
+  it("makes no workspace, even on a machine: the create_workflow draft prompt goes to the project's new chat, unsent", async () => {
     renderGtm(<SuggestedWorkflow text={TEXT} />, onMachine, { path: "/gtm/strategy" });
     fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
-    await waitFor(() => expect(started.calls).toHaveLength(1));
-    const args = started.calls[0] as { prompt: string; send: boolean };
-    expect(args.send).toBe(false);
-    expect(args.prompt).toContain("Load the workflow-builder skill");
-    expect(args.prompt).toContain("create_workflow");
-    expect(args.prompt).toContain("never enable it");
-    expect(args.prompt).toContain(TEXT);
-    await waitFor(() => expect(toasts.info).toHaveBeenCalledWith(WORKFLOW_DRAFTING));
+    await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "p1" }));
+    expect(started.calls).toHaveLength(0);
+    const text = useComposerHandoffStore.getState().pending?.text ?? "";
+    expect(text).toContain("Load the workflow-builder skill");
+    expect(text).toContain("create_workflow");
+    expect(text).toContain("never enable it");
+    expect(text).toContain(TEXT);
+    // True when it is said: the chat is open, the prompt waiting, nothing drafted yet.
+    expect(toasts.info).toHaveBeenCalledWith(WORKFLOW_CHAT_OPENED);
+    expect(WORKFLOW_CHAT_OPENED).toBe("Chat opened: send the prompt to draft your workflow");
   });
 
-  it("with no machine, hands the same prompt to a new chat: a user workflow needs none", async () => {
+  it("does the same with no machine", async () => {
     renderGtm(<SuggestedWorkflow text={TEXT} />, noMachine, { path: "/gtm/strategy" });
     fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
     await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "p1" }));
     expect(useComposerHandoffStore.getState().pending?.text).toContain("create_workflow");
-    expect(toasts.info).toHaveBeenCalledWith(WORKFLOW_DRAFTING);
     expect(started.calls).toHaveLength(0);
+  });
+
+  it("says nothing was opened when the new chat cannot open, and offers the prompt to copy", async () => {
+    vi.mocked(openNewChat).mockRejectedValueOnce(new Error("project unavailable"));
+    renderGtm(<SuggestedWorkflow text={TEXT} />, onMachine, { path: "/gtm/strategy" });
+    fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't open the chat.");
+    expect(toasts.info).not.toHaveBeenCalled();
   });
 
   it("links the guide in a new tab, without an opener", async () => {

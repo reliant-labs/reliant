@@ -27,6 +27,7 @@ import { gtmPath, withSearch } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
+import { startOfWeek, weekOf } from "./week";
 import { CategoryIcon, formatAndChannel, formatWhen, isItemOut, ItemStatusBadge, SourceTag, tsMs } from "../shared/ui";
 
 export function OverviewPage() {
@@ -37,12 +38,7 @@ export function OverviewPage() {
   );
 }
 
-/** Monday 00:00 of `now`'s week, local time. */
-export function startOfWeek(now: Date): Date {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return d;
-}
+export { startOfWeek, weekOf } from "./week";
 
 export interface OverviewCounts {
   proposed: number;
@@ -55,8 +51,9 @@ export interface OverviewCounts {
 
 /** The Overview's numbers. `dated` is every item scheduled from the start of this week on. */
 export function overviewCounts(strategies: readonly GtmStrategy[], campaigns: readonly GtmCampaign[], inReview: readonly GtmItem[], dated: readonly GtmItem[], now: Date): OverviewCounts {
-  const from = startOfWeek(now).getTime();
-  const to = from + 7 * 24 * 3_600_000;
+  const week = weekOf(now);
+  const from = week.from.getTime();
+  const to = week.to.getTime();
   const byStatus = (s: GtmStrategyStatus) => strategies.filter((x) => x.status === s).length;
   return {
     proposed: byStatus(GtmStrategyStatus.PROPOSED),
@@ -71,15 +68,20 @@ export function overviewCounts(strategies: readonly GtmStrategy[], campaigns: re
   };
 }
 
-/** The next `n` dated items not yet out, soonest first. */
+/** The next `n` dated items that will go out, soonest first: not out yet, and not paused. */
 export function nextItems(dated: readonly GtmItem[], now: Date, n = 5): GtmItem[] {
   return dated
-    .filter((i) => i.scheduledAt && tsMs(i.scheduledAt) >= now.getTime() && !isItemOut(i.status))
+    .filter((i) => i.scheduledAt && tsMs(i.scheduledAt) >= now.getTime() && !isItemOut(i.status) && i.status !== GtmItemStatus.PAUSED)
     .sort((a, b) => tsMs(a.scheduledAt) - tsMs(b.scheduledAt))
     .slice(0, n);
 }
 
 const LIST_LIMIT = 5;
+
+/** A count from a list that stopped at its page: "200+", not 200. */
+export function countLabel(n: number, truncated: boolean): string {
+  return truncated ? `${n}+` : String(n);
+}
 
 export function OverviewView() {
   const orgId = useGtmOrgId();
@@ -103,6 +105,8 @@ export function OverviewView() {
   const loading = queries.some((q) => q.isPending);
   const failed = queries.find((q) => q.isError);
   const channelOf = (i: GtmItem) => channels.find((c) => c.id === i.channelId);
+  const more = (q: { data?: { nextPageToken: string } }) => !!q.data?.nextPageToken;
+  const strategiesMore = more(strategiesQ);
 
   return (
     <div className="space-y-6" data-testid="gtm-overview-page">
@@ -114,10 +118,16 @@ export function OverviewView() {
       ) : (
         <>
           <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Counts" data-testid="gtm-overview-counts">
-            <Stat icon={<Compass />} label="Active strategies" value={counts.active} href={withSearch(gtmPath("strategy"), { tab: "active" })} detail={`${counts.proposed} proposed · ${counts.done} done`} />
-            <Stat icon={<SquareKanban />} label="Active campaigns" value={counts.campaignsActive} href={gtmPath("campaigns")} />
-            <Stat icon={<Inbox />} label="In review" value={counts.inReview} href={gtmPath("campaigns")} detail="posts and emails" />
-            <Stat icon={<CalendarDays />} label="Scheduled this week" value={counts.scheduledThisWeek} href={gtmPath("calendar")} />
+            <Stat
+              icon={<Compass />}
+              label="Active strategies"
+              value={countLabel(counts.active, strategiesMore)}
+              href={withSearch(gtmPath("strategy"), { tab: "active" })}
+              detail={`${countLabel(counts.proposed, strategiesMore)} proposed · ${countLabel(counts.done, strategiesMore)} done`}
+            />
+            <Stat icon={<SquareKanban />} label="Active campaigns" value={countLabel(counts.campaignsActive, more(campaignsQ))} href={gtmPath("campaigns")} />
+            <Stat icon={<Inbox />} label="In review" value={countLabel(counts.inReview, more(reviewQ))} href={gtmPath("campaigns")} detail="posts and emails" />
+            <Stat icon={<CalendarDays />} label="Scheduled this week" value={countLabel(counts.scheduledThisWeek, more(datedQ))} href={gtmPath("calendar")} />
           </ul>
           {strategies.length === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-5" data-testid="gtm-overview-start">
@@ -198,7 +208,7 @@ export function OverviewView() {
   );
 }
 
-function Stat({ icon, label, value, href, detail }: { icon: ReactNode; label: string; value: number; href: string; detail?: string }) {
+function Stat({ icon, label, value, href, detail }: { icon: ReactNode; label: string; value: string; href: string; detail?: string }) {
   return (
     <li className="rounded-lg border border-border bg-surface transition-colors hover:border-border-strong">
       <Link href={href} aria-label={`${label}: ${value}`} className="block h-full rounded-lg p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

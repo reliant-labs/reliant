@@ -61,6 +61,11 @@ function readDaemons(queryClient: QueryClient): Promise<GtmChatRouteInput["daemo
   return readOrUndefined(async () => (await queryClient.fetchQuery({ ...daemonRegistryServiceQueries.listDaemons({}), staleTime: FRESH_MS })).daemons);
 }
 
+async function readMachines(queryClient: QueryClient): Promise<Pick<GtmChatRouteInput, "daemons" | "installs">> {
+  const [daemons, installs] = await Promise.all([readDaemons(queryClient), readInstalls(queryClient)]);
+  return { daemons, installs };
+}
+
 function readInstalls(queryClient: QueryClient): Promise<GtmChatRouteInput["installs"]> {
   return readOrUndefined(async () => (await queryClient.fetchQuery({ ...projectServiceQueries.listProjectDaemons({}), staleTime: FRESH_MS })).projectDaemons);
 }
@@ -76,9 +81,14 @@ export interface AskAgentButtonProps {
   size?: "xs" | "sm";
   /** Said once the chat opens with the prompt waiting (a workspace or the new chat). */
   startedToast?: string;
+  /**
+   * False: the work needs no checkout (a user workflow), so no workspace is
+   * made: the prompt goes to the project's new chat on every route.
+   */
+  preferWorkspace?: boolean;
 }
 
-export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFor, icon = <Sparkles />, variant = "secondary", size = "sm", startedToast }: AskAgentButtonProps) {
+export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFor, icon = <Sparkles />, variant = "secondary", size = "sm", startedToast, preferWorkspace = true }: AskAgentButtonProps) {
   const queryClient = useQueryClient();
   const router = useRouter({ warn: false });
   const { mode } = useAskAgentMode();
@@ -127,8 +137,8 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
         offerCopy("no_project");
         return;
       }
-      const [daemons, installs] = await Promise.all([readDaemons(queryClient), readInstalls(queryClient)]);
-      const route = gtmChatRoute({ handoff: false, projectId: project.id, daemons, installs });
+      // No checkout wanted: no machine reads either, the new chat picks its own.
+      const route = preferWorkspace ? gtmChatRoute({ handoff: false, projectId: project.id, ...(await readMachines(queryClient)) }) : "new_chat";
       if (route === "workspace") {
         let worktreeId: string | undefined;
         try {

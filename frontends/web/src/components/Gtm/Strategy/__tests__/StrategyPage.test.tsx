@@ -206,6 +206,7 @@ describe("Strategies", () => {
     const tailor = await screen.findByTestId("gtm-strategy-tailor");
     const speak = await within(tailor).findByLabelText("Who would speak?");
     expect(speak).toHaveAttribute("maxLength", String(TAILOR_ANSWER_MAX));
+    expect(within(tailor).getByTestId("gtm-strategy-tailor-hint")).toHaveTextContent("Clear an answer and save to remove it.");
     const save = within(tailor).getByRole("button", { name: "Save answers" });
     expect(save).toBeDisabled();
     fireEvent.change(speak, { target: { value: "  Our founder.  " } });

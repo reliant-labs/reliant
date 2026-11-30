@@ -9,7 +9,9 @@
  * (AskAgentButton, workflowDraftPrompt): the agent loads the workflow-builder
  * skill and builds the workflow with create_workflow as the person's own user
  * workflow, left a draft and never enabled. A user workflow needs no
- * repository or machine sync. Nothing is created until the person sends.
+ * repository or machine sync, so no workspace is made for it: the prompt goes
+ * straight to the project's new chat. Nothing is created until the person
+ * sends.
  */
 
 import { ExternalLink, Workflow } from "lucide-react";
@@ -21,7 +23,7 @@ import { OutboundLink } from "./ui";
 /** forge's generic guide to automating GTM work. */
 export const AUTOMATE_GUIDE_URL = "https://github.com/reliant-labs/forge/blob/main/internal/templates/project/skills/general/gtm/automate/SKILL.md";
 
-export const WORKFLOW_DRAFTING = "Drafting your workflow…";
+export const WORKFLOW_CHAT_OPENED = "Chat opened: send the prompt to draft your workflow";
 
 export function SuggestedWorkflow({ text, title = "Suggested workflow" }: { text: string; title?: string }) {
   if (!text.trim()) return null;
@@ -32,7 +34,7 @@ export function SuggestedWorkflow({ text, title = "Suggested workflow" }: { text
         {text}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <AskAgentButton slug="workflow" label="Create this workflow" icon={<Workflow />} variant="outline" prompt={workflowDraftPrompt(text)} startedToast={WORKFLOW_DRAFTING} />
+        <AskAgentButton slug="workflow" label="Create this workflow" icon={<Workflow />} variant="outline" prompt={workflowDraftPrompt(text)} startedToast={WORKFLOW_CHAT_OPENED} preferWorkspace={false} />
         <OutboundLink url={AUTOMATE_GUIDE_URL} className="inline-flex items-center gap-1 text-xs text-ink-muted underline underline-offset-2 hover:text-ink">
           How to automate this
           <ExternalLink className="size-3" aria-hidden="true" />
