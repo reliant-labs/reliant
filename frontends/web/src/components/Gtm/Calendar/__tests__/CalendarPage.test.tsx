@@ -78,6 +78,8 @@ describe("GtmCalendarView", () => {
     expect(screen.getByTestId("chip-item-2")).toHaveAttribute("data-movable", "false");
     expect(screen.getByRole("button", { name: "Email: Invite" })).toBeInTheDocument();
     expect(screen.queryByText("Someday post")).not.toBeInTheDocument();
+    // Ask the agent sits in the header: a chat with the calendar's prompt waiting (shared/AskAgentButton).
+    expect(screen.getByRole("button", { name: "Ask the agent" })).toBeInTheDocument();
     // One element per test id: the page's own wrapper is gtm-calendar (GtmShell), the grid gtm-calendar-grid.
     expect(screen.getAllByTestId("gtm-calendar-grid")).toHaveLength(1);
   });

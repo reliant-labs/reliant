@@ -114,6 +114,8 @@ describe("CampaignsView", () => {
     expect(screen.getByRole("button", { name: /Sites launch/, pressed: true })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Newsletter/, pressed: false })).toBeInTheDocument();
     expect(await screen.findByText("2 emails")).toBeInTheDocument();
+    // Ask the agent sits in the header beside New campaign (shared/AskAgentButton).
+    expect(screen.getByRole("button", { name: "Ask the agent" })).toBeInTheDocument();
   });
 
   it("moves a draft into review on the revision on screen", async () => {

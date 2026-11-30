@@ -30,6 +30,8 @@ import { GtmItemStatus, type GtmCampaign, type GtmChannel, type GtmItem, type Gt
 import { useGetCampaign, useListCampaigns, useListItems, useListStrategies, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { toast } from "@/lib/toast-manager";
 
+import { CAMPAIGNS_ASK_PROMPT } from "../shared/askAgent";
+import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { AssetPanel } from "../shared/Assets";
 import { ClaimCheck, ItemDialog, useGtmChannels } from "../shared/ItemDialog";
@@ -166,9 +168,12 @@ export function CampaignsView() {
   const header = (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <PageHeader title="Campaigns" meta={<span>Each campaign's plan, what covers it, and its posts and emails by stage.</span>} className="" />
-      <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => setEditing(NEW)} aria-haspopup="dialog">
-        New campaign
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <AskAgentButton slug="campaigns" prompt={CAMPAIGNS_ASK_PROMPT} />
+        <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => setEditing(NEW)} aria-haspopup="dialog">
+          New campaign
+        </Button>
+      </div>
     </div>
   );
   const editingCampaign = editing && editing !== NEW ? campaigns.find((c) => c.id === editing) : undefined;
