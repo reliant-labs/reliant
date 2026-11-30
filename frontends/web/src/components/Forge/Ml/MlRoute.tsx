@@ -116,9 +116,15 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
   // still refuses under an unchanged grant relatches once (the page then says
   // "Requested on …" with the button disabled), so a request never starts a
   // re-read loop, and only a changed entitlement reopens ML after that.
+  // Only a refresh that succeeded re-evaluates: a failed one leaves the latch
+  // and the cached reads alone, and the gate shows the entitlement error with
+  // its Retry (the same path as any failed entitlement read, above).
   const onRequestRecorded = useCallback(() => {
     if (!orgId) return;
-    void qc.refetchQueries({ queryKey: mlKeys.entitlements(orgId), exact: true }).then(() => recover(orgId));
+    qc.refetchQueries({ queryKey: mlKeys.entitlements(orgId), exact: true }, { throwOnError: true }).then(
+      () => recover(orgId),
+      () => undefined,
+    );
   }, [orgId, qc, recover]);
   const gate = useMemo<MlGate | null>(() => (orgId ? { orgId, reportNotEntitled } : null), [orgId, reportNotEntitled]);
 

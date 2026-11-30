@@ -191,7 +191,8 @@ function ServingEvents({ services }: { services: readonly MlInferenceService[] }
       <MlRead query={events} what="events">
         {(data) => {
           const now = Date.now();
-          const rows = data.events.filter((e) => isServing(e.subject?.kind)).sort((a, b) => (tsMs(b.at) ?? 0) - (tsMs(a.at) ?? 0));
+          // Like the alerts: only events whose subject belongs to a listed service.
+          const rows = data.events.filter((e) => isServing(e.subject?.kind) && owningServiceId(e.subject, serviceIds) !== null).sort((a, b) => (tsMs(b.at) ?? 0) - (tsMs(a.at) ?? 0));
           if (rows.length === 0) return <div className="px-4"><EmptyNote>No serving events.</EmptyNote></div>;
           const cols: MlColumn<MlEvent>[] = [
             { key: "when", header: "When", render: (e) => <span className="tabular-nums text-ink-muted">{fmtAgo(tsMs(e.at), now)}</span> },

@@ -259,6 +259,36 @@ describe("the ML gate", () => {
     }
   });
 
+  it("keeps a refused read latched when the refresh after an accepted request fails, and recovers via Retry", async () => {
+    const server = { refuse: true, failRefresh: false };
+    const mlApi = api({
+      getMyOrgEntitlements: vi.fn(async () => {
+        if (server.failRefresh) throw new Error("temporarily unavailable");
+        return [ENABLED];
+      }),
+      read: vi.fn(async () => (server.refuse ? { kind: "not-entitled" as const } : NO_DATA)) as unknown as MlApi["read"],
+      requestOrgEntitlement: vi.fn(async () => ({ entitlement: { ...ENABLED, requestedAtMs: Date.UTC(2026, 10, 25) }, alreadyRequested: false, alreadyEnabled: false })),
+    });
+    renderGate(mlApi, "setup");
+    expect(await screen.findByTestId("ml-access-page")).toBeInTheDocument();
+    await waitFor(() => expect(mlApi.getMyOrgEntitlements).toHaveBeenCalledTimes(2));
+    const reads = vi.mocked(mlApi.read).mock.calls.length;
+
+    server.failRefresh = true;
+    fireEvent.click(screen.getByTestId("ml-access-request"));
+    // The failed refresh is surfaced with its Retry; nothing re-reads ML against the stale grant.
+    expect(await screen.findByTestId("ml-gate-error")).toBeInTheDocument();
+    // (The entitlement read retries a transient failure on its own policy; the count is not this test's point.)
+    expect(vi.mocked(mlApi.getMyOrgEntitlements).mock.calls.length).toBeGreaterThan(2);
+    expect(mlApi.read).toHaveBeenCalledTimes(reads);
+
+    server.failRefresh = false;
+    server.refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
+    expect(screen.queryByTestId("ml-access-page")).toBeNull();
+  });
+
   it("opens the pages when a request answers already enabled", async () => {
     const server = { refuse: true };
     const mlApi = api({
