@@ -209,6 +209,34 @@ func everyRPC() map[string]rpcCall {
 			}))
 			return err
 		},
+		"ListCampaignWorkflows": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		"LinkCampaignWorkflow": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.LinkCampaignWorkflow(ctx, connect.NewRequest(&pb.LinkCampaignWorkflowRequest{
+				OrgId: org, CampaignId: id, WorkflowId: id, Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_DRAFTER,
+			}))
+			return err
+		},
+		"UnlinkCampaignWorkflow": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UnlinkCampaignWorkflow(ctx, connect.NewRequest(&pb.UnlinkCampaignWorkflowRequest{OrgId: org, CampaignId: id, WorkflowId: id}))
+			return err
+		},
+		"ListWorkflowTemplates": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListWorkflowTemplates(ctx, connect.NewRequest(&pb.ListWorkflowTemplatesRequest{OrgId: org}))
+			return err
+		},
+		"GetWorkflowTemplate": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetWorkflowTemplate(ctx, connect.NewRequest(&pb.GetWorkflowTemplateRequest{OrgId: org, Key: "drafter"}))
+			return err
+		},
+		"UpsertWorkflowTemplate": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertWorkflowTemplate(ctx, connect.NewRequest(&pb.UpsertWorkflowTemplateRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, DefaultMachinePoolId: proto.String("pool-1"),
+			}))
+			return err
+		},
 		"CheckClaims": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.CheckClaims(ctx, connect.NewRequest(&pb.CheckClaimsRequest{OrgId: org, Text: "It is free."}))
 			return err

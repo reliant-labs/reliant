@@ -235,7 +235,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=4cc77248dc9939e16c515ba167f201ddf47cbbedea7195349bec7b04f32714f5
+  // forge:hash=b591d8711ea33360823de04cd8129551e041955c5ed288f2e1b87f639a2fd354
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -274,6 +274,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").ListClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListClaimsResponseSchema>>;
     "reliant.v1.GtmService/UpsertClaim"?: (req: import("@/gen/reliant/v1/gtm_pb").UpsertClaimRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpsertClaimResponseSchema>>;
     "reliant.v1.GtmService/CheckClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").CheckClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CheckClaimsResponseSchema>>;
+    "reliant.v1.GtmService/ListCampaignWorkflows"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsResponseSchema>>;
+    "reliant.v1.GtmService/LinkCampaignWorkflow"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").LinkCampaignWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").LinkCampaignWorkflowResponseSchema>>;
+    "reliant.v1.GtmService/UnlinkCampaignWorkflow"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").UnlinkCampaignWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").UnlinkCampaignWorkflowResponseSchema>>;
+    "reliant.v1.GtmService/ListWorkflowTemplates"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListWorkflowTemplatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListWorkflowTemplatesResponseSchema>>;
+    "reliant.v1.GtmService/GetWorkflowTemplate"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").GetWorkflowTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").GetWorkflowTemplateResponseSchema>>;
+    "reliant.v1.GtmService/UpsertWorkflowTemplate"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").UpsertWorkflowTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").UpsertWorkflowTemplateResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

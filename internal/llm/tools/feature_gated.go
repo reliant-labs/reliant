@@ -41,6 +41,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolReadProductAnalytics:   featuregate.GTM,
 	ToolAttachGtmAsset:         featuregate.GTM,
 	ToolSendGtmEmail:           featuregate.GTM,
+	ToolLinkGtmWorkflow:        featuregate.GTM,
+	ToolGetGtmWorkflowTemplate: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

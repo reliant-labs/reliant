@@ -709,6 +709,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, nil, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, nil, PlacementServer, false},
+		// Linked workflows (gtm_workflow_tools.go): a link enables nothing.
+		{ToolLinkGtmWorkflow, (*ToolsFactory).LinkGtmWorkflow, nil, PlacementServer, false},
+		{ToolGetGtmWorkflowTemplate, (*ToolsFactory).GetGtmWorkflowTemplate, []ToolTag{TagReadOnly}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

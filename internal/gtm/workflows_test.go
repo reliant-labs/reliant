@@ -1,0 +1,386 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fakeCatalog is a WorkflowCatalog over a map: readers maps a workflow to
+// the users who may read it (its owner always may).
+type fakeCatalog struct {
+	workflows map[string]*WorkflowInfo
+	readers   map[string][]string
+	assigned  []string
+}
+
+func (c *fakeCatalog) Get(_ context.Context, userID, id string) (WorkflowInfo, error) {
+	w, ok := c.workflows[id]
+	if !ok {
+		return WorkflowInfo{}, ErrNotFound
+	}
+	if w.OwnerID != userID && !strings.Contains(strings.Join(c.readers[id], ","), userID) {
+		return WorkflowInfo{}, ErrNotFound
+	}
+	return *w, nil
+}
+
+func (c *fakeCatalog) AssignOrg(_ context.Context, id, orgID string) (string, error) {
+	w := c.workflows[id]
+	if w.OrgID == "" {
+		w.OrgID = orgID
+		c.assigned = append(c.assigned, id)
+	}
+	return w.OrgID, nil
+}
+
+func (c *fakeCatalog) Describe(_ context.Context, orgID string, ids []string) (map[string]WorkflowInfo, error) {
+	out := map[string]WorkflowInfo{}
+	for _, id := range ids {
+		if w, ok := c.workflows[id]; ok && w.OrgID == orgID {
+			out[id] = *w
+		}
+	}
+	return out, nil
+}
+
+type fakeTriggerStatus map[string]WorkflowActivity
+
+func (f fakeTriggerStatus) ForWorkflows(_ context.Context, _ string, ids []string) (map[string]WorkflowActivity, error) {
+	out := map[string]WorkflowActivity{}
+	for _, id := range ids {
+		if a, ok := f[id]; ok {
+			out[id] = a
+		}
+	}
+	return out, nil
+}
+
+type fakePools map[string]string // pool id -> owner
+
+func (p fakePools) Name(_ context.Context, userID, poolID string) (string, error) {
+	if p[poolID] == userID {
+		return "pool " + poolID, nil
+	}
+	return "", nil
+}
+
+type workflowFixture struct {
+	*fixture
+	cat *fakeCatalog
+}
+
+func newWorkflowFixture(t *testing.T) *workflowFixture {
+	t.Helper()
+	f := newFixture(t)
+	fired := t0.Add(-time.Hour)
+	cat := &fakeCatalog{
+		workflows: map[string]*WorkflowInfo{
+			"wf-mine":    {ID: "wf-mine", Name: "Prospects", Slug: "prospects", OwnerID: person.UserID, OrgID: orgA, Complete: true},
+			"wf-orgless": {ID: "wf-orgless", Name: "Old", Slug: "old", OwnerID: person.UserID},
+			"wf-other":   {ID: "wf-other", Name: "B's", Slug: "bs", OwnerID: person.UserID, OrgID: orgB},
+			"wf-mate":    {ID: "wf-mate", Name: "Shared", Slug: "shared", OwnerID: "u-mate", OrgID: orgA},
+			"wf-private": {ID: "wf-private", Name: "Private", Slug: "private", OwnerID: "u-mate", OrgID: orgA},
+		},
+		readers: map[string][]string{"wf-mate": {person.UserID}},
+	}
+	triggers := fakeTriggerStatus{
+		"wf-mine": {Activations: 1, Enabled: true, LastFiredAt: &fired, LastRunState: WorkflowRunSucceeded, LastRunChatID: "chat-run-1"},
+		"wf-mate": {Activations: 2, Enabled: false, LastFiredAt: &fired, LastRunState: WorkflowRunFailed, LastRunChatID: "chat-run-2"},
+	}
+	f.svc = New(Deps{
+		Store:     f.store,
+		Gate:      allowGate(orgA, orgB),
+		Clock:     &MockClock{NowFunc: func() time.Time { return f.now }},
+		Workflows: cat,
+		Triggers:  triggers,
+		Pools:     fakePools{"pool-1": person.UserID},
+	})
+	return &workflowFixture{fixture: f, cat: cat}
+}
+
+func (f *workflowFixture) campaign(t *testing.T, a Actor) Campaign {
+	t.Helper()
+	c, err := f.svc.CreateCampaign(ctx(), a, CreateCampaignInput{Name: "Outreach", StrategyID: f.strategy(t, a)})
+	require.NoError(t, err)
+	return c
+}
+
+func TestLinkCampaignWorkflow(t *testing.T) {
+	f := newWorkflowFixture(t)
+	c := f.campaign(t, person)
+
+	t.Run("an agent links its user's workflow; a re-link changes nothing", func(t *testing.T) {
+		res, err := f.svc.LinkCampaignWorkflow(ctx(), agent, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mine", Purpose: WorkflowProspectFinder, Label: "Weekly"})
+		require.NoError(t, err)
+		assert.True(t, res.Created)
+		assert.Equal(t, "Prospects", res.Workflow.WorkflowName)
+		assert.Equal(t, person.UserID, res.Workflow.WorkflowOwnerID)
+		assert.True(t, res.Workflow.Activity.Enabled, "the link reports the activation, it does not change it")
+		again, err := f.svc.LinkCampaignWorkflow(ctx(), agent, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mine", Purpose: WorkflowDrafter})
+		require.NoError(t, err)
+		assert.False(t, again.Created)
+		assert.Equal(t, res.Workflow.ID, again.Workflow.ID)
+		assert.Equal(t, WorkflowProspectFinder, again.Workflow.Purpose, "the existing link is unchanged")
+	})
+
+	t.Run("a workflow with no org takes the campaign's", func(t *testing.T) {
+		res, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-orgless", Purpose: WorkflowOther})
+		require.NoError(t, err)
+		assert.True(t, res.Created)
+		assert.Equal(t, []string{"wf-orgless"}, f.cat.assigned)
+		assert.Equal(t, orgA, f.cat.workflows["wf-orgless"].OrgID)
+	})
+
+	t.Run("another org's workflow is refused", func(t *testing.T) {
+		_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-other", Purpose: WorkflowOther})
+		require.ErrorIs(t, err, ErrWorkflowOtherOrg)
+		assert.Equal(t, orgB, f.cat.workflows["wf-other"].OrgID, "never reassigned")
+	})
+
+	t.Run("a workflow the actor cannot read is a missing link", func(t *testing.T) {
+		for _, id := range []string{"wf-private", "wf-nope"} {
+			_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: id, Purpose: WorkflowOther})
+			var link *LinkError
+			require.ErrorAs(t, err, &link, id)
+			assert.Equal(t, "workflow_id", link.Field)
+		}
+	})
+
+	t.Run("a shared workflow of a teammate links", func(t *testing.T) {
+		res, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mate", Purpose: WorkflowCRMSync})
+		require.NoError(t, err)
+		assert.Equal(t, "u-mate", res.Workflow.WorkflowOwnerID)
+		assert.Empty(t, res.Workflow.Activity.LastRunChatID, "only the owner gets the run")
+	})
+
+	t.Run("another org's campaign is not found", func(t *testing.T) {
+		other := Actor{UserID: "u-b", OrgID: orgB, Kind: ActorPerson}
+		_, err := f.svc.LinkCampaignWorkflow(ctx(), other, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-other", Purpose: WorkflowOther})
+		require.ErrorIs(t, err, ErrNotFound)
+		_, err = f.svc.ListCampaignWorkflows(ctx(), other, ListCampaignWorkflowsInput{CampaignID: c.ID})
+		require.ErrorIs(t, err, ErrNotFound)
+		require.ErrorIs(t, f.svc.UnlinkCampaignWorkflow(ctx(), other, UnlinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mine"}), ErrNotFound)
+	})
+
+	t.Run("bad input", func(t *testing.T) {
+		_, err := f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mine"})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		_, err = f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mine", Purpose: WorkflowOther, Label: strings.Repeat("x", 101)})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+	})
+
+	t.Run("list: names, status, and the run for its owner only", func(t *testing.T) {
+		res, err := f.svc.ListCampaignWorkflows(ctx(), person, ListCampaignWorkflowsInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		require.Len(t, res.Workflows, 3)
+		byID := map[string]CampaignWorkflow{}
+		for _, w := range res.Workflows {
+			byID[w.WorkflowID] = w
+		}
+		assert.Equal(t, "chat-run-1", byID["wf-mine"].Activity.LastRunChatID)
+		assert.Equal(t, WorkflowRunFailed, byID["wf-mate"].Activity.LastRunState)
+		assert.Empty(t, byID["wf-mate"].Activity.LastRunChatID)
+		assert.Equal(t, 2, byID["wf-mate"].Activity.Activations)
+
+		mate := Actor{UserID: "u-mate", OrgID: orgA, Kind: ActorPerson}
+		res, err = f.svc.ListCampaignWorkflows(ctx(), mate, ListCampaignWorkflowsInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		for _, w := range res.Workflows {
+			if w.WorkflowID == "wf-mine" {
+				assert.Empty(t, w.Activity.LastRunChatID, "a teammate never gets another's run")
+				assert.True(t, w.Activity.Enabled)
+			}
+		}
+	})
+
+	t.Run("a workflow that left the org reads as missing", func(t *testing.T) {
+		f.cat.workflows["wf-mate"].OrgID = orgB
+		res, err := f.svc.ListCampaignWorkflows(ctx(), person, ListCampaignWorkflowsInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		for _, w := range res.Workflows {
+			assert.Equal(t, w.WorkflowID == "wf-mate", w.WorkflowMissing, w.WorkflowID)
+		}
+		f.cat.workflows["wf-mate"].OrgID = orgA
+	})
+
+	t.Run("unlink", func(t *testing.T) {
+		require.NoError(t, f.svc.UnlinkCampaignWorkflow(ctx(), agent, UnlinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mate"}))
+		require.ErrorIs(t, f.svc.UnlinkCampaignWorkflow(ctx(), agent, UnlinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf-mate"}), ErrNotFound)
+		res, err := f.svc.ListCampaignWorkflows(ctx(), person, ListCampaignWorkflowsInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		assert.Len(t, res.Workflows, 2)
+	})
+}
+
+func TestLinkCampaignWorkflow_NoCatalogIsUnavailable(t *testing.T) {
+	f := newFixture(t)
+	c, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "C", StrategyID: f.strategy(t, person)})
+	require.NoError(t, err)
+	_, err = f.svc.LinkCampaignWorkflow(ctx(), person, LinkCampaignWorkflowInput{CampaignID: c.ID, WorkflowID: "wf", Purpose: WorkflowOther})
+	require.ErrorIs(t, err, ErrWorkflowsUnavailable)
+}
+
+func TestWorkflowsGateRefusal(t *testing.T) {
+	f := newWorkflowFixture(t)
+	outside := Actor{UserID: "u-c", OrgID: "org-c", Kind: ActorPerson}
+	_, err := f.svc.ListWorkflowTemplates(ctx(), outside, ListWorkflowTemplatesInput{})
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = f.svc.GetWorkflowTemplate(ctx(), outside, GetWorkflowTemplateInput{Key: "drafter"})
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = f.svc.LinkCampaignWorkflow(ctx(), outside, LinkCampaignWorkflowInput{CampaignID: "c", WorkflowID: "wf-mine", Purpose: WorkflowOther})
+	require.ErrorIs(t, err, ErrNotFound)
+	assert.Empty(t, f.store.wf().templates, "a refused caller seeds nothing")
+}
+
+func TestWorkflowTemplates(t *testing.T) {
+	f := newWorkflowFixture(t)
+
+	t.Run("seeded lazily, once, with needs_mcp set", func(t *testing.T) {
+		res, err := f.svc.ListWorkflowTemplates(ctx(), agent, ListWorkflowTemplatesInput{})
+		require.NoError(t, err)
+		require.Len(t, res.Templates, len(DefaultWorkflowTemplates()))
+		mcp := map[string]bool{}
+		for _, tpl := range res.Templates {
+			mcp[tpl.Key] = tpl.NeedsMCP
+			assert.Equal(t, WorkflowTemplateSeed, tpl.Source)
+			assert.Empty(t, tpl.DefaultMachinePoolID)
+		}
+		assert.Equal(t, map[string]bool{
+			"prospect-finder": true, "crm-sync": true,
+			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
+		}, mcp)
+		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
+		require.NoError(t, err)
+		require.Len(t, again.Templates, 1)
+		assert.Len(t, f.store.wf().templates, len(DefaultWorkflowTemplates()), "a second read seeds nothing")
+	})
+
+	t.Run("only a person upserts", func(t *testing.T) {
+		tpl, err := f.svc.GetWorkflowTemplate(ctx(), agent, GetWorkflowTemplateInput{Key: "prospect-finder"})
+		require.NoError(t, err)
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), agent, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, DefaultMachinePoolID: ptr("pool-1")})
+		require.ErrorIs(t, err, ErrPersonOnly)
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), agent, UpsertWorkflowTemplateInput{Key: "mine", Name: ptr("Mine"), Purpose: ptr(WorkflowOther), Definition: ptr(tpl.Definition)})
+		require.ErrorIs(t, err, ErrPersonOnly)
+	})
+
+	t.Run("a person sets the default pool; the seed stays the seed", func(t *testing.T) {
+		tpl, err := f.svc.GetWorkflowTemplate(ctx(), person, GetWorkflowTemplateInput{Key: "prospect-finder"})
+		require.NoError(t, err)
+		res, err := f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, DefaultMachinePoolID: ptr("pool-1")})
+		require.NoError(t, err)
+		assert.Equal(t, "pool-1", res.Template.DefaultMachinePoolID)
+		assert.Equal(t, "pool pool-1", res.Template.DefaultMachinePoolName, "named for its owner")
+		assert.Equal(t, WorkflowTemplateSeed, res.Template.Source)
+		assert.True(t, res.Template.NeedsMCP)
+
+		mate := Actor{UserID: "u-mate", OrgID: orgA, Kind: ActorAgent}
+		got, err := f.svc.GetWorkflowTemplate(ctx(), mate, GetWorkflowTemplateInput{Key: "prospect-finder"})
+		require.NoError(t, err)
+		assert.Equal(t, "pool-1", got.DefaultMachinePoolID)
+		assert.Empty(t, got.DefaultMachinePoolName, "another user's pool is not named")
+
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(false)})
+		var conflict *RevisionConflictError
+		require.ErrorAs(t, err, &conflict)
+
+		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(false)})
+		require.NoError(t, err)
+		assert.False(t, res.Template.NeedsMCP)
+		assert.Equal(t, WorkflowTemplatePerson, res.Template.Source, "a content edit makes it the person's")
+	})
+
+	t.Run("a person creates one; the definition is checked", func(t *testing.T) {
+		def := "name: mine\ninputs:\n  campaign_id:\n    type: string\nnodes: []\n"
+		res, err := f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "mine", Name: ptr("Mine"), Purpose: ptr(WorkflowOther), Definition: ptr(def), NeedsMCP: ptr(true)})
+		require.NoError(t, err)
+		assert.True(t, res.Created)
+		assert.True(t, res.Template.NeedsMCP)
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "mine", Name: ptr("Again"), Purpose: ptr(WorkflowOther), Definition: ptr(def)})
+		require.ErrorIs(t, err, ErrWorkflowTemplateExists)
+
+		for _, bad := range []string{
+			"name: x\nnodes: []\n",
+			"name: x\ninputs:\n  other: {type: string}\n",
+			"name: x\nenabled: true\ninputs:\n  campaign_id: {type: string}\n",
+			"name: x\ninputs:\n  campaign_id: {type: string}\ntriggers:\n  - name: t\n    enabled: true\n",
+			"- not a mapping",
+		} {
+			_, err := f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "bad", Name: ptr("Bad"), Purpose: ptr(WorkflowOther), Definition: ptr(bad)})
+			require.ErrorIs(t, err, ErrInvalidArgument, bad)
+		}
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "Bad Key", Name: ptr("Bad"), Purpose: ptr(WorkflowOther), Definition: ptr(def)})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "pool", Name: ptr("P"), Purpose: ptr(WorkflowOther), Definition: ptr(def), DefaultMachinePoolID: ptr("bad pool id")})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+	})
+
+	t.Run("an unknown key is not found", func(t *testing.T) {
+		_, err := f.svc.GetWorkflowTemplate(ctx(), person, GetWorkflowTemplateInput{Key: "nope"})
+		require.ErrorIs(t, err, ErrNotFound)
+	})
+}
+
+// A seed's newer version replaces a SEED row nobody edited, keeping its pool,
+// and never a person's.
+func TestWorkflowTemplateSeedRefresh(t *testing.T) {
+	f := newWorkflowFixture(t)
+	_, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{})
+	require.NoError(t, err)
+	for _, tpl := range f.store.wf().templates {
+		tpl.SeedVersion = 0
+		tpl.Definition = "old"
+		if tpl.Key == "drafter" {
+			tpl.Source = string(WorkflowTemplatePerson)
+		}
+		if tpl.Key == "crm-sync" {
+			tpl.DefaultMachinePoolID = "pool-1"
+		}
+	}
+	res, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{})
+	require.NoError(t, err)
+	for _, tpl := range res.Templates {
+		if tpl.Key == "drafter" {
+			assert.Equal(t, "old", tpl.Definition, "a person's template is never replaced")
+			continue
+		}
+		assert.NotEqual(t, "old", tpl.Definition, tpl.Key)
+		if tpl.Key == "crm-sync" {
+			assert.Equal(t, "pool-1", tpl.DefaultMachinePoolID, "the pool a person set is kept")
+		}
+	}
+}
+
+// Every seed: a purpose, YAML that declares inputs.campaign_id and never
+// enables itself, and (but the per-message reply watcher) a prompt that
+// starts from the campaign brief. Nothing org-specific in a public repo.
+func TestDefaultWorkflowTemplatesShape(t *testing.T) {
+	purposes := map[WorkflowPurpose]bool{}
+	for _, d := range DefaultWorkflowTemplates() {
+		t.Run(d.Key, func(t *testing.T) {
+			require.NoError(t, CheckWorkflowTemplateDefinition(d.Definition))
+			assert.True(t, workflowTemplateKey.MatchString(d.Key))
+			assert.Positive(t, d.Version)
+			assert.NotContains(t, d.Definition, "enabled:")
+			if d.Purpose != WorkflowReplyWatcher {
+				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
+				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
+			}
+			lower := strings.ToLower(d.Definition + d.DescriptionMD)
+			for _, specific := range []string{"attio", "hubspot", "reliantlabs", "reliant-labs", "@"} {
+				assert.NotContains(t, lower, specific)
+			}
+		})
+		purposes[d.Purpose] = true
+	}
+	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher} {
+		assert.True(t, purposes[p], "no seed for %s", p)
+	}
+}

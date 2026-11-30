@@ -19280,10 +19280,40 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetWorkflowTemplate",
+          "name": "GetWorkflowTemplate",
+          "input": "reliant.v1.GetWorkflowTemplateRequest",
+          "output": "reliant.v1.GetWorkflowTemplateResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/LinkCampaignWorkflow",
+          "name": "LinkCampaignWorkflow",
+          "input": "reliant.v1.LinkCampaignWorkflowRequest",
+          "output": "reliant.v1.LinkCampaignWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListAssets",
           "name": "ListAssets",
           "input": "reliant.v1.ListAssetsRequest",
           "output": "reliant.v1.ListAssetsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListCampaignWorkflows",
+          "name": "ListCampaignWorkflows",
+          "input": "reliant.v1.ListCampaignWorkflowsRequest",
+          "output": "reliant.v1.ListCampaignWorkflowsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -19360,6 +19390,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListWorkflowTemplates",
+          "name": "ListWorkflowTemplates",
+          "input": "reliant.v1.ListWorkflowTemplatesRequest",
+          "output": "reliant.v1.ListWorkflowTemplatesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ResolveItemSend",
           "name": "ResolveItemSend",
           "input": "reliant.v1.ResolveItemSendRequest",
@@ -19374,6 +19414,16 @@
           "name": "SetIdeaStatus",
           "input": "reliant.v1.SetIdeaStatusRequest",
           "output": "reliant.v1.SetIdeaStatusResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UnlinkCampaignWorkflow",
+          "name": "UnlinkCampaignWorkflow",
+          "input": "reliant.v1.UnlinkCampaignWorkflowRequest",
+          "output": "reliant.v1.UnlinkCampaignWorkflowResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -19444,6 +19494,16 @@
           "name": "UpsertClaim",
           "input": "reliant.v1.UpsertClaimRequest",
           "output": "reliant.v1.UpsertClaimResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertWorkflowTemplate",
+          "name": "UpsertWorkflowTemplate",
+          "input": "reliant.v1.UpsertWorkflowTemplateRequest",
+          "output": "reliant.v1.UpsertWorkflowTemplateResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20222,6 +20282,127 @@
               "Declared": true,
               "None": "read-only check: stores nothing"
             }
+          },
+          {
+            "Name": "ListCampaignWorkflows",
+            "InputType": "ListCampaignWorkflowsRequest",
+            "OutputType": "ListCampaignWorkflowsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListCampaignWorkflowsRequest",
+            "OutputTypeFQ": "reliant.v1.ListCampaignWorkflowsResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            }
+          },
+          {
+            "Name": "LinkCampaignWorkflow",
+            "InputType": "LinkCampaignWorkflowRequest",
+            "OutputType": "LinkCampaignWorkflowResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.LinkCampaignWorkflowRequest",
+            "OutputTypeFQ": "reliant.v1.LinkCampaignWorkflowResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "link",
+              "TargetKind": "gtm_campaign_workflow",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "UnlinkCampaignWorkflow",
+            "InputType": "UnlinkCampaignWorkflowRequest",
+            "OutputType": "UnlinkCampaignWorkflowResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UnlinkCampaignWorkflowRequest",
+            "OutputTypeFQ": "reliant.v1.UnlinkCampaignWorkflowResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "unlink",
+              "TargetKind": "gtm_campaign_workflow",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "ListWorkflowTemplates",
+            "InputType": "ListWorkflowTemplatesRequest",
+            "OutputType": "ListWorkflowTemplatesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ListWorkflowTemplatesRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkflowTemplatesResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read; a first read seeds the org's default templates"
+            }
+          },
+          {
+            "Name": "GetWorkflowTemplate",
+            "InputType": "GetWorkflowTemplateRequest",
+            "OutputType": "GetWorkflowTemplateResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.GetWorkflowTemplateRequest",
+            "OutputTypeFQ": "reliant.v1.GetWorkflowTemplateResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read; a first read seeds the org's default templates"
+            }
+          },
+          {
+            "Name": "UpsertWorkflowTemplate",
+            "InputType": "UpsertWorkflowTemplateRequest",
+            "OutputType": "UpsertWorkflowTemplateResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertWorkflowTemplateRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertWorkflowTemplateResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_workflow_template",
+              "Writer": "INTERCEPTOR"
+            }
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -20859,6 +21040,66 @@
               "IsOptional": false
             }
           ],
+          "GetWorkflowTemplateRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "key",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkflowTemplateResponse": [
+            {
+              "Name": "template",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
+          "LinkCampaignWorkflowRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "workflow_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "purpose",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "LinkCampaignWorkflowResponse": [
+            {
+              "Name": "workflow",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignWorkflow"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "ListAssetsRequest": [
             {
               "Name": "org_id",
@@ -20897,6 +21138,26 @@
               "Name": "next_page_token",
               "ProtoType": "string",
               "IsOptional": false
+            }
+          ],
+          "ListCampaignWorkflowsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListCampaignWorkflowsResponse": [
+            {
+              "Name": "workflows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignWorkflow"
             }
           ],
           "ListCampaignsRequest": [
@@ -21231,6 +21492,26 @@
               "IsOptional": false
             }
           ],
+          "ListWorkflowTemplatesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "purpose",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkflowTemplatesResponse": [
+            {
+              "Name": "templates",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
           "ResolveItemSendRequest": [
             {
               "Name": "org_id",
@@ -21291,6 +21572,24 @@
               "MessageType": "reliant.v1.GtmIdea"
             }
           ],
+          "UnlinkCampaignWorkflowRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "workflow_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UnlinkCampaignWorkflowResponse": null,
           "UpdateCampaignRequest": [
             {
               "Name": "org_id",
@@ -21754,6 +22053,71 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmClaim"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpsertWorkflowTemplateRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "purpose",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "description_md",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "definition",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "needs_mcp",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "default_machine_pool_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpsertWorkflowTemplateResponse": [
+            {
+              "Name": "template",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmWorkflowTemplate"
             },
             {
               "Name": "created",
@@ -22504,6 +22868,29 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GetWorkflowTemplateRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "key",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetWorkflowTemplateResponse": [
+            {
+              "name": "template",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
           "reliant.v1.GtmAsset": [
             {
               "name": "id",
@@ -22617,6 +23004,84 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmItemFormat",
               "repeated": true
+            }
+          ],
+          "reliant.v1.GtmCampaignWorkflow": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "workflow_missing",
+              "kind": "bool"
+            },
+            {
+              "name": "complete",
+              "kind": "bool"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "activation_count",
+              "kind": "int32"
+            },
+            {
+              "name": "last_fired_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_run_state",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowRunState"
+            },
+            {
+              "name": "last_run_chat_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmChannel": [
@@ -23265,6 +23730,118 @@
               "repeated": true
             }
           ],
+          "reliant.v1.GtmWorkflowTemplate": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "key",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose"
+            },
+            {
+              "name": "description_md",
+              "kind": "string"
+            },
+            {
+              "name": "definition",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowTemplateSource"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "needs_mcp",
+              "kind": "bool"
+            },
+            {
+              "name": "default_machine_pool_id",
+              "kind": "string"
+            },
+            {
+              "name": "default_machine_pool_name",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.LinkCampaignWorkflowRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose"
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "validate": {
+                "max_len": 100
+              }
+            }
+          ],
+          "reliant.v1.LinkCampaignWorkflowResponse": [
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignWorkflow"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.ListAssetsRequest": [
             {
               "name": "org_id",
@@ -23312,6 +23889,30 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.ListCampaignWorkflowsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListCampaignWorkflowsResponse": [
+            {
+              "name": "workflows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignWorkflow",
+              "repeated": true
             }
           ],
           "reliant.v1.ListCampaignsRequest": [
@@ -23680,6 +24281,28 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListWorkflowTemplatesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose"
+            }
+          ],
+          "reliant.v1.ListWorkflowTemplatesResponse": [
+            {
+              "name": "templates",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowTemplate",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ResolveItemSendRequest": [
             {
               "name": "org_id",
@@ -23753,6 +24376,30 @@
               "type_name": "reliant.v1.GtmIdea"
             }
           ],
+          "reliant.v1.UnlinkCampaignWorkflowRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.UnlinkCampaignWorkflowResponse": [],
           "reliant.v1.UpdateCampaignRequest": [
             {
               "name": "org_id",
@@ -24298,6 +24945,88 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.UpsertWorkflowTemplateRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "key",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 100
+              }
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose",
+              "optional": true
+            },
+            {
+              "name": "description_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "definition",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "needs_mcp",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "default_machine_pool_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.UpsertWorkflowTemplateResponse": [
+            {
+              "name": "template",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowTemplate"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.UseLibraryStrategyRequest": [
             {
               "name": "org_id",
@@ -24379,8 +25108,11 @@
           "reliant.v1.GetStrategyLibraryEntryResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GetWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmCampaignWorkflow": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GtmChannel": "reliant/v1/gtm.proto",
           "reliant.v1.GtmChannelIdList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmChannelTypeList": "reliant/v1/gtm.proto",
@@ -24399,8 +25131,13 @@
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswer": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.LinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.LinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListAssetsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListAssetsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListCampaignWorkflowsRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ListCampaignWorkflowsResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListCampaignsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListCampaignsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListChannelsRequest": "reliant/v1/gtm.proto",
@@ -24415,10 +25152,14 @@
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListWorkflowTemplatesRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ResolveItemSendRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UnlinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.UnlinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpdateCampaignRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateChannelRequest": "reliant/v1/gtm.proto",
@@ -24433,6 +25174,8 @@
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpsertClaimRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpsertClaimResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UseLibraryStrategyResponse": "reliant/v1/gtm.proto"
         },
@@ -24591,6 +25334,31 @@
             "GTM_STRATEGY_STATUS_ACTIVE",
             "GTM_STRATEGY_STATUS_DONE",
             "GTM_STRATEGY_STATUS_ARCHIVED"
+          ],
+          "reliant.v1.GtmWorkflowPurpose": [
+            "GTM_WORKFLOW_PURPOSE_UNSPECIFIED",
+            "GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER",
+            "GTM_WORKFLOW_PURPOSE_DRAFTER",
+            "GTM_WORKFLOW_PURPOSE_REPLY_WATCHER",
+            "GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER",
+            "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
+            "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
+            "GTM_WORKFLOW_PURPOSE_OTHER"
+          ],
+          "reliant.v1.GtmWorkflowRunState": [
+            "GTM_WORKFLOW_RUN_STATE_UNSPECIFIED",
+            "GTM_WORKFLOW_RUN_STATE_PENDING",
+            "GTM_WORKFLOW_RUN_STATE_SKIPPED",
+            "GTM_WORKFLOW_RUN_STATE_LAUNCH_FAILED",
+            "GTM_WORKFLOW_RUN_STATE_RUNNING",
+            "GTM_WORKFLOW_RUN_STATE_SUCCEEDED",
+            "GTM_WORKFLOW_RUN_STATE_FAILED",
+            "GTM_WORKFLOW_RUN_STATE_CANCELLED"
+          ],
+          "reliant.v1.GtmWorkflowTemplateSource": [
+            "GTM_WORKFLOW_TEMPLATE_SOURCE_UNSPECIFIED",
+            "GTM_WORKFLOW_TEMPLATE_SOURCE_SEED",
+            "GTM_WORKFLOW_TEMPLATE_SOURCE_PERSON"
           ]
         },
         "EnumNumbers": {
@@ -24748,6 +25516,31 @@
             2,
             3,
             4
+          ],
+          "reliant.v1.GtmWorkflowPurpose": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "reliant.v1.GtmWorkflowRunState": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "reliant.v1.GtmWorkflowTemplateSource": [
+            0,
+            1,
+            2
           ]
         },
         "EnumGoRefs": {
@@ -24830,6 +25623,18 @@
           "reliant.v1.GtmStrategyStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStrategyStatus"
+          },
+          "reliant.v1.GtmWorkflowPurpose": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkflowPurpose"
+          },
+          "reliant.v1.GtmWorkflowRunState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkflowRunState"
+          },
+          "reliant.v1.GtmWorkflowTemplateSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkflowTemplateSource"
           }
         }
       }

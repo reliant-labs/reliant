@@ -117,6 +117,9 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Gate:        d.Gate,
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
+		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM()},
+		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:       gtmMachinePools{db: d.DB.ORM()},
 	})}, nil
 }
 
@@ -162,6 +165,9 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
+		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM()},
+		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:       gtmMachinePools{db: d.DB.ORM()},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,

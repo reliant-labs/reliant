@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=0e12c6b4eca9e7a7990ac4c137525b6558f162b483076ee51bacef8dfb216b31
+// forge:hash=62cc8a41b9d46a861b1c5e761b9f32ab6d91944318f34f1bf8fc225dde9a2279
 
 // MockService is a test mock for the Service interface.
 //
@@ -70,6 +70,12 @@ type MockService struct {
 	ListStrategyLibraryFunc     func(context.Context, Actor, ListStrategyLibraryInput) (ListStrategyLibraryResult, error)
 	GetStrategyLibraryEntryFunc func(context.Context, Actor, GetStrategyLibraryEntryInput) (LibraryEntry, error)
 	UseLibraryStrategyFunc      func(context.Context, Actor, UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
+	ListCampaignWorkflowsFunc   func(context.Context, Actor, ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error)
+	LinkCampaignWorkflowFunc    func(context.Context, Actor, LinkCampaignWorkflowInput) (LinkCampaignWorkflowResult, error)
+	UnlinkCampaignWorkflowFunc  func(context.Context, Actor, UnlinkCampaignWorkflowInput) error
+	ListWorkflowTemplatesFunc   func(context.Context, Actor, ListWorkflowTemplatesInput) (ListWorkflowTemplatesResult, error)
+	GetWorkflowTemplateFunc     func(context.Context, Actor, GetWorkflowTemplateInput) (WorkflowTemplate, error)
+	UpsertWorkflowTemplateFunc  func(context.Context, Actor, UpsertWorkflowTemplateInput) (UpsertWorkflowTemplateResult, error)
 }
 
 // GetAccess records the call and delegates to GetAccessFunc when set.
@@ -430,6 +436,60 @@ func (m *MockService) UseLibraryStrategy(ctx context.Context, actor Actor, in Us
 		return m.UseLibraryStrategyFunc(ctx, actor, in)
 	}
 	return UseLibraryStrategyResult{}, contractkit.MockNotSet("MockService", "UseLibraryStrategy")
+}
+
+// ListCampaignWorkflows records the call and delegates to ListCampaignWorkflowsFunc when set.
+func (m *MockService) ListCampaignWorkflows(ctx context.Context, actor Actor, in ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error) {
+	m.Recorder.Record("ListCampaignWorkflows", ctx, actor, in)
+	if m.ListCampaignWorkflowsFunc != nil {
+		return m.ListCampaignWorkflowsFunc(ctx, actor, in)
+	}
+	return ListCampaignWorkflowsResult{}, contractkit.MockNotSet("MockService", "ListCampaignWorkflows")
+}
+
+// LinkCampaignWorkflow records the call and delegates to LinkCampaignWorkflowFunc when set.
+func (m *MockService) LinkCampaignWorkflow(ctx context.Context, actor Actor, in LinkCampaignWorkflowInput) (LinkCampaignWorkflowResult, error) {
+	m.Recorder.Record("LinkCampaignWorkflow", ctx, actor, in)
+	if m.LinkCampaignWorkflowFunc != nil {
+		return m.LinkCampaignWorkflowFunc(ctx, actor, in)
+	}
+	return LinkCampaignWorkflowResult{}, contractkit.MockNotSet("MockService", "LinkCampaignWorkflow")
+}
+
+// UnlinkCampaignWorkflow records the call and delegates to UnlinkCampaignWorkflowFunc when set.
+func (m *MockService) UnlinkCampaignWorkflow(ctx context.Context, actor Actor, in UnlinkCampaignWorkflowInput) error {
+	m.Recorder.Record("UnlinkCampaignWorkflow", ctx, actor, in)
+	if m.UnlinkCampaignWorkflowFunc != nil {
+		return m.UnlinkCampaignWorkflowFunc(ctx, actor, in)
+	}
+	return contractkit.MockNotSet("MockService", "UnlinkCampaignWorkflow")
+}
+
+// ListWorkflowTemplates records the call and delegates to ListWorkflowTemplatesFunc when set.
+func (m *MockService) ListWorkflowTemplates(ctx context.Context, actor Actor, in ListWorkflowTemplatesInput) (ListWorkflowTemplatesResult, error) {
+	m.Recorder.Record("ListWorkflowTemplates", ctx, actor, in)
+	if m.ListWorkflowTemplatesFunc != nil {
+		return m.ListWorkflowTemplatesFunc(ctx, actor, in)
+	}
+	return ListWorkflowTemplatesResult{}, contractkit.MockNotSet("MockService", "ListWorkflowTemplates")
+}
+
+// GetWorkflowTemplate records the call and delegates to GetWorkflowTemplateFunc when set.
+func (m *MockService) GetWorkflowTemplate(ctx context.Context, actor Actor, in GetWorkflowTemplateInput) (WorkflowTemplate, error) {
+	m.Recorder.Record("GetWorkflowTemplate", ctx, actor, in)
+	if m.GetWorkflowTemplateFunc != nil {
+		return m.GetWorkflowTemplateFunc(ctx, actor, in)
+	}
+	return WorkflowTemplate{}, contractkit.MockNotSet("MockService", "GetWorkflowTemplate")
+}
+
+// UpsertWorkflowTemplate records the call and delegates to UpsertWorkflowTemplateFunc when set.
+func (m *MockService) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in UpsertWorkflowTemplateInput) (UpsertWorkflowTemplateResult, error) {
+	m.Recorder.Record("UpsertWorkflowTemplate", ctx, actor, in)
+	if m.UpsertWorkflowTemplateFunc != nil {
+		return m.UpsertWorkflowTemplateFunc(ctx, actor, in)
+	}
+	return UpsertWorkflowTemplateResult{}, contractkit.MockNotSet("MockService", "UpsertWorkflowTemplate")
 }
 
 // MockServiceGetAccessCall is one recorded call of MockService.GetAccess, one
@@ -1308,6 +1368,138 @@ func (m *MockService) UseLibraryStrategyCalls() []MockServiceUseLibraryStrategyC
 	return out
 }
 
+// MockServiceListCampaignWorkflowsCall is one recorded call of MockService.ListCampaignWorkflows, one
+// field per parameter.
+type MockServiceListCampaignWorkflowsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListCampaignWorkflowsInput
+}
+
+// ListCampaignWorkflowsCalls returns every recorded ListCampaignWorkflows call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignWorkflows").
+func (m *MockService) ListCampaignWorkflowsCalls() []MockServiceListCampaignWorkflowsCall {
+	var out []MockServiceListCampaignWorkflowsCall
+	for _, c := range m.Recorder.Calls("ListCampaignWorkflows") {
+		var r MockServiceListCampaignWorkflowsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListCampaignWorkflowsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceLinkCampaignWorkflowCall is one recorded call of MockService.LinkCampaignWorkflow, one
+// field per parameter.
+type MockServiceLinkCampaignWorkflowCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    LinkCampaignWorkflowInput
+}
+
+// LinkCampaignWorkflowCalls returns every recorded LinkCampaignWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LinkCampaignWorkflow").
+func (m *MockService) LinkCampaignWorkflowCalls() []MockServiceLinkCampaignWorkflowCall {
+	var out []MockServiceLinkCampaignWorkflowCall
+	for _, c := range m.Recorder.Calls("LinkCampaignWorkflow") {
+		var r MockServiceLinkCampaignWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(LinkCampaignWorkflowInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUnlinkCampaignWorkflowCall is one recorded call of MockService.UnlinkCampaignWorkflow, one
+// field per parameter.
+type MockServiceUnlinkCampaignWorkflowCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UnlinkCampaignWorkflowInput
+}
+
+// UnlinkCampaignWorkflowCalls returns every recorded UnlinkCampaignWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UnlinkCampaignWorkflow").
+func (m *MockService) UnlinkCampaignWorkflowCalls() []MockServiceUnlinkCampaignWorkflowCall {
+	var out []MockServiceUnlinkCampaignWorkflowCall
+	for _, c := range m.Recorder.Calls("UnlinkCampaignWorkflow") {
+		var r MockServiceUnlinkCampaignWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UnlinkCampaignWorkflowInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListWorkflowTemplatesCall is one recorded call of MockService.ListWorkflowTemplates, one
+// field per parameter.
+type MockServiceListWorkflowTemplatesCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListWorkflowTemplatesInput
+}
+
+// ListWorkflowTemplatesCalls returns every recorded ListWorkflowTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListWorkflowTemplates").
+func (m *MockService) ListWorkflowTemplatesCalls() []MockServiceListWorkflowTemplatesCall {
+	var out []MockServiceListWorkflowTemplatesCall
+	for _, c := range m.Recorder.Calls("ListWorkflowTemplates") {
+		var r MockServiceListWorkflowTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListWorkflowTemplatesInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetWorkflowTemplateCall is one recorded call of MockService.GetWorkflowTemplate, one
+// field per parameter.
+type MockServiceGetWorkflowTemplateCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    GetWorkflowTemplateInput
+}
+
+// GetWorkflowTemplateCalls returns every recorded GetWorkflowTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWorkflowTemplate").
+func (m *MockService) GetWorkflowTemplateCalls() []MockServiceGetWorkflowTemplateCall {
+	var out []MockServiceGetWorkflowTemplateCall
+	for _, c := range m.Recorder.Calls("GetWorkflowTemplate") {
+		var r MockServiceGetWorkflowTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(GetWorkflowTemplateInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertWorkflowTemplateCall is one recorded call of MockService.UpsertWorkflowTemplate, one
+// field per parameter.
+type MockServiceUpsertWorkflowTemplateCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertWorkflowTemplateInput
+}
+
+// UpsertWorkflowTemplateCalls returns every recorded UpsertWorkflowTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertWorkflowTemplate").
+func (m *MockService) UpsertWorkflowTemplateCalls() []MockServiceUpsertWorkflowTemplateCall {
+	var out []MockServiceUpsertWorkflowTemplateCall
+	for _, c := range m.Recorder.Calls("UpsertWorkflowTemplate") {
+		var r MockServiceUpsertWorkflowTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertWorkflowTemplateInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
@@ -1811,7 +2003,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockStore
-// forge:hash=5b674c28234c3130585b9628bdcd8d5988a69c25e4a3e08ad89e2105e679594c
+// forge:hash=4fa87dd175c85cdee94b80cd74b67ecd32d953faee5da47b70bac46ef43cf8c0
 
 // MockStore is a test mock for the Store interface.
 //
@@ -1822,47 +2014,59 @@ var _ Email = (*MockEmail)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	InTxFunc               func(context.Context, func(ctx context.Context) error) error
-	ListIdeasFunc          func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
-	GetIdeaFunc            func(context.Context, string, string) (*store.GtmIdea, error)
-	CreateIdeaFunc         func(context.Context, *store.GtmIdea) error
-	UpdateIdeaFunc         func(context.Context, *store.GtmIdea, int32) error
-	ListCampaignsFunc      func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
-	GetCampaignFunc        func(context.Context, string, string) (*store.GtmCampaign, error)
-	CreateCampaignFunc     func(context.Context, *store.GtmCampaign) error
-	UpdateCampaignFunc     func(context.Context, *store.GtmCampaign, int32) error
-	ListItemsFunc          func(context.Context, ItemFilter) ([]*store.GtmItem, error)
-	GetItemFunc            func(context.Context, string, string) (*store.GtmItem, error)
-	HoldItemSendFunc       func(context.Context, string, string, int32, string, time.Time) error
-	ReleaseItemSendFunc    func(context.Context, string, string, int32, string, time.Time, bool) error
-	CreateItemFunc         func(context.Context, *store.GtmItem) error
-	UpdateItemFunc         func(context.Context, *store.GtmItem, int32) error
-	GetPositioningFunc     func(context.Context, string) (*store.GtmPositioning, error)
-	CreatePositioningFunc  func(context.Context, *store.GtmPositioning) error
-	UpdatePositioningFunc  func(context.Context, *store.GtmPositioning, int32) error
-	ListClaimsFunc         func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
-	GetClaimFunc           func(context.Context, string, string) (*store.GtmClaim, error)
-	CreateClaimFunc        func(context.Context, *store.GtmClaim) error
-	UpdateClaimFunc        func(context.Context, *store.GtmClaim, int32) error
-	ListStrategiesFunc     func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
-	GetStrategyFunc        func(context.Context, string, string) (*store.GtmStrategy, error)
-	CreateStrategyFunc     func(context.Context, *store.GtmStrategy) error
-	UpdateStrategyFunc     func(context.Context, *store.GtmStrategy, int32) error
-	ListChannelsFunc       func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
-	CountChannelsFunc      func(context.Context, string) (int64, error)
-	GetChannelFunc         func(context.Context, string, string) (*store.GtmChannel, error)
-	SeedChannelsFunc       func(context.Context, []*store.GtmChannel) error
-	CreateChannelFunc      func(context.Context, *store.GtmChannel) error
-	UpdateChannelFunc      func(context.Context, *store.GtmChannel, int32) error
-	CampaignItemCountsFunc func(context.Context, string, string) ([]ItemCount, error)
-	ListAssetsFunc         func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
-	GetAssetFunc           func(context.Context, string, string) (*store.GtmAsset, error)
-	SumAssetBytesFunc      func(context.Context, string, time.Time) (int64, error)
-	ListExpiredAssetsFunc  func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
-	CreateAssetFunc        func(context.Context, *store.GtmAsset) error
-	MarkAssetReadyFunc     func(context.Context, string, string, string, int64, string, time.Time) error
-	DeletePendingAssetFunc func(context.Context, string, string, time.Time) (bool, error)
-	DeleteAssetFunc        func(context.Context, string, string) error
+	InTxFunc                          func(context.Context, func(ctx context.Context) error) error
+	ListIdeasFunc                     func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
+	GetIdeaFunc                       func(context.Context, string, string) (*store.GtmIdea, error)
+	CreateIdeaFunc                    func(context.Context, *store.GtmIdea) error
+	UpdateIdeaFunc                    func(context.Context, *store.GtmIdea, int32) error
+	ListCampaignsFunc                 func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
+	GetCampaignFunc                   func(context.Context, string, string) (*store.GtmCampaign, error)
+	CreateCampaignFunc                func(context.Context, *store.GtmCampaign) error
+	UpdateCampaignFunc                func(context.Context, *store.GtmCampaign, int32) error
+	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
+	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
+	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
+	ReleaseItemSendFunc               func(context.Context, string, string, int32, string, time.Time, bool) error
+	CreateItemFunc                    func(context.Context, *store.GtmItem) error
+	UpdateItemFunc                    func(context.Context, *store.GtmItem, int32) error
+	GetPositioningFunc                func(context.Context, string) (*store.GtmPositioning, error)
+	CreatePositioningFunc             func(context.Context, *store.GtmPositioning) error
+	UpdatePositioningFunc             func(context.Context, *store.GtmPositioning, int32) error
+	ListClaimsFunc                    func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
+	GetClaimFunc                      func(context.Context, string, string) (*store.GtmClaim, error)
+	CreateClaimFunc                   func(context.Context, *store.GtmClaim) error
+	UpdateClaimFunc                   func(context.Context, *store.GtmClaim, int32) error
+	ListStrategiesFunc                func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
+	GetStrategyFunc                   func(context.Context, string, string) (*store.GtmStrategy, error)
+	CreateStrategyFunc                func(context.Context, *store.GtmStrategy) error
+	UpdateStrategyFunc                func(context.Context, *store.GtmStrategy, int32) error
+	ListChannelsFunc                  func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
+	CountChannelsFunc                 func(context.Context, string) (int64, error)
+	GetChannelFunc                    func(context.Context, string, string) (*store.GtmChannel, error)
+	SeedChannelsFunc                  func(context.Context, []*store.GtmChannel) error
+	CreateChannelFunc                 func(context.Context, *store.GtmChannel) error
+	UpdateChannelFunc                 func(context.Context, *store.GtmChannel, int32) error
+	CampaignItemCountsFunc            func(context.Context, string, string) ([]ItemCount, error)
+	ListAssetsFunc                    func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
+	GetAssetFunc                      func(context.Context, string, string) (*store.GtmAsset, error)
+	SumAssetBytesFunc                 func(context.Context, string, time.Time) (int64, error)
+	ListExpiredAssetsFunc             func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
+	CreateAssetFunc                   func(context.Context, *store.GtmAsset) error
+	MarkAssetReadyFunc                func(context.Context, string, string, string, int64, string, time.Time) error
+	DeletePendingAssetFunc            func(context.Context, string, string, time.Time) (bool, error)
+	DeleteAssetFunc                   func(context.Context, string, string) error
+	ListCampaignWorkflowsFunc         func(context.Context, string, string) ([]*store.GtmCampaignWorkflow, error)
+	CountCampaignWorkflowsFunc        func(context.Context, string, string) (int64, error)
+	GetCampaignWorkflowFunc           func(context.Context, string, string, string) (*store.GtmCampaignWorkflow, error)
+	CreateCampaignWorkflowFunc        func(context.Context, *store.GtmCampaignWorkflow) error
+	DeleteCampaignWorkflowFunc        func(context.Context, string, string, string) (bool, error)
+	ListWorkflowTemplatesFunc         func(context.Context, string) ([]*store.GtmWorkflowTemplate, error)
+	GetWorkflowTemplateFunc           func(context.Context, string, string) (*store.GtmWorkflowTemplate, error)
+	GetWorkflowTemplateByKeyFunc      func(context.Context, string, string) (*store.GtmWorkflowTemplate, error)
+	SeedWorkflowTemplatesFunc         func(context.Context, []*store.GtmWorkflowTemplate) error
+	RefreshSeededWorkflowTemplateFunc func(context.Context, *store.GtmWorkflowTemplate) error
+	CreateWorkflowTemplateFunc        func(context.Context, *store.GtmWorkflowTemplate) error
+	UpdateWorkflowTemplateFunc        func(context.Context, *store.GtmWorkflowTemplate, int32) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -2232,6 +2436,114 @@ func (m *MockStore) DeleteAsset(ctx context.Context, orgID string, id string) er
 		return m.DeleteAssetFunc(ctx, orgID, id)
 	}
 	return contractkit.MockNotSet("MockStore", "DeleteAsset")
+}
+
+// ListCampaignWorkflows records the call and delegates to ListCampaignWorkflowsFunc when set.
+func (m *MockStore) ListCampaignWorkflows(ctx context.Context, orgID string, campaignID string) ([]*store.GtmCampaignWorkflow, error) {
+	m.Recorder.Record("ListCampaignWorkflows", ctx, orgID, campaignID)
+	if m.ListCampaignWorkflowsFunc != nil {
+		return m.ListCampaignWorkflowsFunc(ctx, orgID, campaignID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCampaignWorkflows")
+}
+
+// CountCampaignWorkflows records the call and delegates to CountCampaignWorkflowsFunc when set.
+func (m *MockStore) CountCampaignWorkflows(ctx context.Context, orgID string, campaignID string) (int64, error) {
+	m.Recorder.Record("CountCampaignWorkflows", ctx, orgID, campaignID)
+	if m.CountCampaignWorkflowsFunc != nil {
+		return m.CountCampaignWorkflowsFunc(ctx, orgID, campaignID)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountCampaignWorkflows")
+}
+
+// GetCampaignWorkflow records the call and delegates to GetCampaignWorkflowFunc when set.
+func (m *MockStore) GetCampaignWorkflow(ctx context.Context, orgID string, campaignID string, workflowID string) (*store.GtmCampaignWorkflow, error) {
+	m.Recorder.Record("GetCampaignWorkflow", ctx, orgID, campaignID, workflowID)
+	if m.GetCampaignWorkflowFunc != nil {
+		return m.GetCampaignWorkflowFunc(ctx, orgID, campaignID, workflowID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetCampaignWorkflow")
+}
+
+// CreateCampaignWorkflow records the call and delegates to CreateCampaignWorkflowFunc when set.
+func (m *MockStore) CreateCampaignWorkflow(ctx context.Context, row *store.GtmCampaignWorkflow) error {
+	m.Recorder.Record("CreateCampaignWorkflow", ctx, row)
+	if m.CreateCampaignWorkflowFunc != nil {
+		return m.CreateCampaignWorkflowFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateCampaignWorkflow")
+}
+
+// DeleteCampaignWorkflow records the call and delegates to DeleteCampaignWorkflowFunc when set.
+func (m *MockStore) DeleteCampaignWorkflow(ctx context.Context, orgID string, campaignID string, workflowID string) (bool, error) {
+	m.Recorder.Record("DeleteCampaignWorkflow", ctx, orgID, campaignID, workflowID)
+	if m.DeleteCampaignWorkflowFunc != nil {
+		return m.DeleteCampaignWorkflowFunc(ctx, orgID, campaignID, workflowID)
+	}
+	return false, contractkit.MockNotSet("MockStore", "DeleteCampaignWorkflow")
+}
+
+// ListWorkflowTemplates records the call and delegates to ListWorkflowTemplatesFunc when set.
+func (m *MockStore) ListWorkflowTemplates(ctx context.Context, orgID string) ([]*store.GtmWorkflowTemplate, error) {
+	m.Recorder.Record("ListWorkflowTemplates", ctx, orgID)
+	if m.ListWorkflowTemplatesFunc != nil {
+		return m.ListWorkflowTemplatesFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListWorkflowTemplates")
+}
+
+// GetWorkflowTemplate records the call and delegates to GetWorkflowTemplateFunc when set.
+func (m *MockStore) GetWorkflowTemplate(ctx context.Context, orgID string, id string) (*store.GtmWorkflowTemplate, error) {
+	m.Recorder.Record("GetWorkflowTemplate", ctx, orgID, id)
+	if m.GetWorkflowTemplateFunc != nil {
+		return m.GetWorkflowTemplateFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetWorkflowTemplate")
+}
+
+// GetWorkflowTemplateByKey records the call and delegates to GetWorkflowTemplateByKeyFunc when set.
+func (m *MockStore) GetWorkflowTemplateByKey(ctx context.Context, orgID string, key string) (*store.GtmWorkflowTemplate, error) {
+	m.Recorder.Record("GetWorkflowTemplateByKey", ctx, orgID, key)
+	if m.GetWorkflowTemplateByKeyFunc != nil {
+		return m.GetWorkflowTemplateByKeyFunc(ctx, orgID, key)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetWorkflowTemplateByKey")
+}
+
+// SeedWorkflowTemplates records the call and delegates to SeedWorkflowTemplatesFunc when set.
+func (m *MockStore) SeedWorkflowTemplates(ctx context.Context, rows []*store.GtmWorkflowTemplate) error {
+	m.Recorder.Record("SeedWorkflowTemplates", ctx, rows)
+	if m.SeedWorkflowTemplatesFunc != nil {
+		return m.SeedWorkflowTemplatesFunc(ctx, rows)
+	}
+	return contractkit.MockNotSet("MockStore", "SeedWorkflowTemplates")
+}
+
+// RefreshSeededWorkflowTemplate records the call and delegates to RefreshSeededWorkflowTemplateFunc when set.
+func (m *MockStore) RefreshSeededWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error {
+	m.Recorder.Record("RefreshSeededWorkflowTemplate", ctx, row)
+	if m.RefreshSeededWorkflowTemplateFunc != nil {
+		return m.RefreshSeededWorkflowTemplateFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "RefreshSeededWorkflowTemplate")
+}
+
+// CreateWorkflowTemplate records the call and delegates to CreateWorkflowTemplateFunc when set.
+func (m *MockStore) CreateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error {
+	m.Recorder.Record("CreateWorkflowTemplate", ctx, row)
+	if m.CreateWorkflowTemplateFunc != nil {
+		return m.CreateWorkflowTemplateFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateWorkflowTemplate")
+}
+
+// UpdateWorkflowTemplate records the call and delegates to UpdateWorkflowTemplateFunc when set.
+func (m *MockStore) UpdateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate, expected int32) error {
+	m.Recorder.Record("UpdateWorkflowTemplate", ctx, row, expected)
+	if m.UpdateWorkflowTemplateFunc != nil {
+		return m.UpdateWorkflowTemplateFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateWorkflowTemplate")
 }
 
 // MockStoreInTxCall is one recorded call of MockStore.InTx, one
@@ -3119,6 +3431,264 @@ func (m *MockStore) DeleteAssetCalls() []MockStoreDeleteAssetCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCampaignWorkflowsCall is one recorded call of MockStore.ListCampaignWorkflows, one
+// field per parameter.
+type MockStoreListCampaignWorkflowsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// ListCampaignWorkflowsCalls returns every recorded ListCampaignWorkflows call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignWorkflows").
+func (m *MockStore) ListCampaignWorkflowsCalls() []MockStoreListCampaignWorkflowsCall {
+	var out []MockStoreListCampaignWorkflowsCall
+	for _, c := range m.Recorder.Calls("ListCampaignWorkflows") {
+		var r MockStoreListCampaignWorkflowsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountCampaignWorkflowsCall is one recorded call of MockStore.CountCampaignWorkflows, one
+// field per parameter.
+type MockStoreCountCampaignWorkflowsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// CountCampaignWorkflowsCalls returns every recorded CountCampaignWorkflows call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountCampaignWorkflows").
+func (m *MockStore) CountCampaignWorkflowsCalls() []MockStoreCountCampaignWorkflowsCall {
+	var out []MockStoreCountCampaignWorkflowsCall
+	for _, c := range m.Recorder.Calls("CountCampaignWorkflows") {
+		var r MockStoreCountCampaignWorkflowsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetCampaignWorkflowCall is one recorded call of MockStore.GetCampaignWorkflow, one
+// field per parameter.
+type MockStoreGetCampaignWorkflowCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+	WorkflowID string
+}
+
+// GetCampaignWorkflowCalls returns every recorded GetCampaignWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignWorkflow").
+func (m *MockStore) GetCampaignWorkflowCalls() []MockStoreGetCampaignWorkflowCall {
+	var out []MockStoreGetCampaignWorkflowCall
+	for _, c := range m.Recorder.Calls("GetCampaignWorkflow") {
+		var r MockStoreGetCampaignWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		r.WorkflowID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateCampaignWorkflowCall is one recorded call of MockStore.CreateCampaignWorkflow, one
+// field per parameter.
+type MockStoreCreateCampaignWorkflowCall struct {
+	Ctx context.Context
+	Row *store.GtmCampaignWorkflow
+}
+
+// CreateCampaignWorkflowCalls returns every recorded CreateCampaignWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCampaignWorkflow").
+func (m *MockStore) CreateCampaignWorkflowCalls() []MockStoreCreateCampaignWorkflowCall {
+	var out []MockStoreCreateCampaignWorkflowCall
+	for _, c := range m.Recorder.Calls("CreateCampaignWorkflow") {
+		var r MockStoreCreateCampaignWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignWorkflow)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteCampaignWorkflowCall is one recorded call of MockStore.DeleteCampaignWorkflow, one
+// field per parameter.
+type MockStoreDeleteCampaignWorkflowCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+	WorkflowID string
+}
+
+// DeleteCampaignWorkflowCalls returns every recorded DeleteCampaignWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteCampaignWorkflow").
+func (m *MockStore) DeleteCampaignWorkflowCalls() []MockStoreDeleteCampaignWorkflowCall {
+	var out []MockStoreDeleteCampaignWorkflowCall
+	for _, c := range m.Recorder.Calls("DeleteCampaignWorkflow") {
+		var r MockStoreDeleteCampaignWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		r.WorkflowID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListWorkflowTemplatesCall is one recorded call of MockStore.ListWorkflowTemplates, one
+// field per parameter.
+type MockStoreListWorkflowTemplatesCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// ListWorkflowTemplatesCalls returns every recorded ListWorkflowTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListWorkflowTemplates").
+func (m *MockStore) ListWorkflowTemplatesCalls() []MockStoreListWorkflowTemplatesCall {
+	var out []MockStoreListWorkflowTemplatesCall
+	for _, c := range m.Recorder.Calls("ListWorkflowTemplates") {
+		var r MockStoreListWorkflowTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetWorkflowTemplateCall is one recorded call of MockStore.GetWorkflowTemplate, one
+// field per parameter.
+type MockStoreGetWorkflowTemplateCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetWorkflowTemplateCalls returns every recorded GetWorkflowTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWorkflowTemplate").
+func (m *MockStore) GetWorkflowTemplateCalls() []MockStoreGetWorkflowTemplateCall {
+	var out []MockStoreGetWorkflowTemplateCall
+	for _, c := range m.Recorder.Calls("GetWorkflowTemplate") {
+		var r MockStoreGetWorkflowTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetWorkflowTemplateByKeyCall is one recorded call of MockStore.GetWorkflowTemplateByKey, one
+// field per parameter.
+type MockStoreGetWorkflowTemplateByKeyCall struct {
+	Ctx   context.Context
+	OrgID string
+	Key   string
+}
+
+// GetWorkflowTemplateByKeyCalls returns every recorded GetWorkflowTemplateByKey call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWorkflowTemplateByKey").
+func (m *MockStore) GetWorkflowTemplateByKeyCalls() []MockStoreGetWorkflowTemplateByKeyCall {
+	var out []MockStoreGetWorkflowTemplateByKeyCall
+	for _, c := range m.Recorder.Calls("GetWorkflowTemplateByKey") {
+		var r MockStoreGetWorkflowTemplateByKeyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Key, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSeedWorkflowTemplatesCall is one recorded call of MockStore.SeedWorkflowTemplates, one
+// field per parameter.
+type MockStoreSeedWorkflowTemplatesCall struct {
+	Ctx  context.Context
+	Rows []*store.GtmWorkflowTemplate
+}
+
+// SeedWorkflowTemplatesCalls returns every recorded SeedWorkflowTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SeedWorkflowTemplates").
+func (m *MockStore) SeedWorkflowTemplatesCalls() []MockStoreSeedWorkflowTemplatesCall {
+	var out []MockStoreSeedWorkflowTemplatesCall
+	for _, c := range m.Recorder.Calls("SeedWorkflowTemplates") {
+		var r MockStoreSeedWorkflowTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Rows, _ = c.Args[1].([]*store.GtmWorkflowTemplate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRefreshSeededWorkflowTemplateCall is one recorded call of MockStore.RefreshSeededWorkflowTemplate, one
+// field per parameter.
+type MockStoreRefreshSeededWorkflowTemplateCall struct {
+	Ctx context.Context
+	Row *store.GtmWorkflowTemplate
+}
+
+// RefreshSeededWorkflowTemplateCalls returns every recorded RefreshSeededWorkflowTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RefreshSeededWorkflowTemplate").
+func (m *MockStore) RefreshSeededWorkflowTemplateCalls() []MockStoreRefreshSeededWorkflowTemplateCall {
+	var out []MockStoreRefreshSeededWorkflowTemplateCall
+	for _, c := range m.Recorder.Calls("RefreshSeededWorkflowTemplate") {
+		var r MockStoreRefreshSeededWorkflowTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmWorkflowTemplate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateWorkflowTemplateCall is one recorded call of MockStore.CreateWorkflowTemplate, one
+// field per parameter.
+type MockStoreCreateWorkflowTemplateCall struct {
+	Ctx context.Context
+	Row *store.GtmWorkflowTemplate
+}
+
+// CreateWorkflowTemplateCalls returns every recorded CreateWorkflowTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateWorkflowTemplate").
+func (m *MockStore) CreateWorkflowTemplateCalls() []MockStoreCreateWorkflowTemplateCall {
+	var out []MockStoreCreateWorkflowTemplateCall
+	for _, c := range m.Recorder.Calls("CreateWorkflowTemplate") {
+		var r MockStoreCreateWorkflowTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmWorkflowTemplate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateWorkflowTemplateCall is one recorded call of MockStore.UpdateWorkflowTemplate, one
+// field per parameter.
+type MockStoreUpdateWorkflowTemplateCall struct {
+	Ctx      context.Context
+	Row      *store.GtmWorkflowTemplate
+	Expected int32
+}
+
+// UpdateWorkflowTemplateCalls returns every recorded UpdateWorkflowTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateWorkflowTemplate").
+func (m *MockStore) UpdateWorkflowTemplateCalls() []MockStoreUpdateWorkflowTemplateCall {
+	var out []MockStoreUpdateWorkflowTemplateCall
+	for _, c := range m.Recorder.Calls("UpdateWorkflowTemplate") {
+		var r MockStoreUpdateWorkflowTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmWorkflowTemplate)
+		r.Expected, _ = c.Args[2].(int32)
 		out = append(out, r)
 	}
 	return out

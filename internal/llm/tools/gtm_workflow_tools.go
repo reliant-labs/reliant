@@ -1,0 +1,221 @@
+// Copyright (c) 2026 Reliant Labs
+package tools
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
+	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/rctx"
+)
+
+// The GTM linked-workflow tools: an agent reads a workflow template, tailors
+// it into one of the user's workflows with create_workflow, and links that
+// workflow to a campaign. They never enable anything: enabling a workflow is
+// a person's act, in the automation dialog (the activation tools need an
+// interactive approval, and are withheld from unattended runs).
+
+const (
+	ToolLinkGtmWorkflow        = names.ToolLinkGtmWorkflow
+	ToolGetGtmWorkflowTemplate = names.ToolGetGtmWorkflowTemplate
+)
+
+// GTMWorkflowService is the part of gtm.Service the linked-workflow tools
+// call. The factory's GTM service satisfies it; one that does not makes the
+// tools report GTM unavailable.
+type GTMWorkflowService interface {
+	LinkCampaignWorkflow(ctx context.Context, actor gtm.Actor, in gtm.LinkCampaignWorkflowInput) (gtm.LinkCampaignWorkflowResult, error)
+	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
+	GetWorkflowTemplate(ctx context.Context, actor gtm.Actor, in gtm.GetWorkflowTemplateInput) (gtm.WorkflowTemplate, error)
+}
+
+const gtmWorkflowPurpose = "GTM_WORKFLOW_PURPOSE_"
+
+// gtmWorkflowSentinels are the linked-workflow errors whose fixed message a
+// tool may return as is.
+var gtmWorkflowSentinels = []error{
+	gtm.ErrWorkflowsUnavailable, gtm.ErrWorkflowOtherOrg, gtm.ErrTooManyCampaignWorkflows,
+	gtm.ErrWorkflowTemplateExists, gtm.ErrTooManyWorkflowTemplates,
+}
+
+func gtmWorkflowFailure(err error, notFound string, write bool) ToolResponse {
+	for _, safe := range gtmWorkflowSentinels {
+		if errors.Is(err, safe) {
+			msg := svcerr.ToConnect(safe).Message()
+			if write {
+				msg += ". Nothing was saved."
+			}
+			return NewTextErrorResponse(msg)
+		}
+	}
+	return gtmFailure(err, notFound, write)
+}
+
+// gtmWorkflowTool is one linked-workflow tool.
+type gtmWorkflowTool[P any] struct {
+	repo        runCallerStore
+	svc         GTMWorkflowService
+	name        string
+	description string
+	run         func(ctx context.Context, svc GTMWorkflowService, actor gtm.Actor, p P) ToolResponse
+}
+
+func newGTMWorkflowTool[P any](repo runCallerStore, svc GTMService, name, description string, run func(context.Context, GTMWorkflowService, gtm.Actor, P) ToolResponse) Tool {
+	wf, _ := svc.(GTMWorkflowService)
+	return NewToolWrapper[P, ToolResponse](&gtmWorkflowTool[P]{repo: repo, svc: wf, name: name, description: description, run: run})
+}
+
+func (t *gtmWorkflowTool[P]) Name() string        { return t.name }
+func (t *gtmWorkflowTool[P]) Description() string { return t.description + gtmAgentLimits }
+
+// RequiresPermission is false: a link records which campaign a workflow
+// works for, and runs or enables nothing.
+func (t *gtmWorkflowTool[P]) RequiresPermission(P) (bool, error) { return false, nil }
+
+func (t *gtmWorkflowTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, error) {
+	actor, failure := gtmActor(ctx, t.repo)
+	if failure != nil {
+		return *failure, nil
+	}
+	if t.svc == nil {
+		return NewTextErrorResponse(gtmUnavailable), nil
+	}
+	return t.run(ctx.Context, t.svc, actor, p), nil
+}
+
+// =============================================================================
+// get_gtm_workflow_template
+// =============================================================================
+
+type GetGtmWorkflowTemplateParams struct {
+	Key string `json:"key,omitempty" jsonschema:"description=The template's key (e.g. prospect-finder). Omit it to list the org's templates."`
+}
+
+const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, or one the org added), or list them with no key. " +
+	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id, adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
+	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run. " +
+	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names."
+
+func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor gtm.Actor, p GetGtmWorkflowTemplateParams) ToolResponse {
+	key := strings.TrimSpace(p.Key)
+	if key == "" {
+		res, err := svc.ListWorkflowTemplates(ctx, actor, gtm.ListWorkflowTemplatesInput{})
+		if err != nil {
+			return gtmWorkflowFailure(err, "Not found.", false)
+		}
+		type entry struct {
+			Key         string `json:"key"`
+			Name        string `json:"name"`
+			Purpose     string `json:"purpose"`
+			NeedsMCP    bool   `json:"needs_mcp"`
+			Description string `json:"description_md"`
+		}
+		out := make([]entry, 0, len(res.Templates))
+		for _, t := range res.Templates {
+			out = append(out, entry{Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), NeedsMCP: t.NeedsMCP, Description: t.DescriptionMD})
+		}
+		return gtmJSON(struct {
+			Templates []entry `json:"templates"`
+		}{out})
+	}
+	t, err := svc.GetWorkflowTemplate(ctx, actor, gtm.GetWorkflowTemplateInput{Key: key})
+	if err != nil {
+		return gtmWorkflowFailure(err, gtmNotFound("workflow template", key, "get_gtm_workflow_template with no key"), false)
+	}
+	type pool struct {
+		ID   string `json:"id"`
+		Name string `json:"name,omitempty"`
+	}
+	out := struct {
+		Key                string `json:"key"`
+		Name               string `json:"name"`
+		Purpose            string `json:"purpose"`
+		DescriptionMD      string `json:"description_md"`
+		Definition         string `json:"definition"`
+		NeedsMCP           bool   `json:"needs_mcp"`
+		DefaultMachinePool *pool  `json:"default_machine_pool,omitempty"`
+		RunOn              string `json:"run_on"`
+		Revision           int32  `json:"revision"`
+	}{
+		Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), DescriptionMD: t.DescriptionMD,
+		Definition: t.Definition, NeedsMCP: t.NeedsMCP, RunOn: gtmWorkflowRunOn(t), Revision: t.Revision,
+	}
+	if t.DefaultMachinePoolID != "" {
+		out.DefaultMachinePool = &pool{ID: t.DefaultMachinePoolID, Name: t.DefaultMachinePoolName}
+	}
+	return gtmJSON(out)
+}
+
+// gtmWorkflowRunOn is what the agent tells the person about where to enable
+// a workflow made from t.
+func gtmWorkflowRunOn(t gtm.WorkflowTemplate) string {
+	if !t.NeedsMCP {
+		return "No MCP: enabling it with no machine (no_machine) is fine, unless description_md says it needs a machine (for example a repository checkout)."
+	}
+	switch {
+	case t.DefaultMachinePoolID != "" && t.DefaultMachinePoolName != "":
+		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool \"" + t.DefaultMachinePoolName + "\" (id " + t.DefaultMachinePoolID + "), never with no machine."
+	case t.DefaultMachinePoolID != "":
+		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool with id " + t.DefaultMachinePoolID + ", never with no machine."
+	}
+	return "Needs MCP, so it must run on a machine: tell the person to enable it on a machine or machine pool where the MCP servers it uses are configured, never with no machine. No default pool is set; a person can set one on the template."
+}
+
+// =============================================================================
+// link_gtm_workflow
+// =============================================================================
+
+type LinkGtmWorkflowParams struct {
+	CampaignID string `json:"campaign_id" jsonschema:"required,description=The campaign (list_gtm_campaigns)."`
+	WorkflowID string `json:"workflow_id" jsonschema:"required,description=The workflow's id, as create_workflow returned it."`
+	Purpose    string `json:"purpose" jsonschema:"required,enum=PROSPECT_FINDER,enum=DRAFTER,enum=REPLY_WATCHER,enum=FOLLOW_UP_SENDER,enum=CRM_SYNC,enum=BLOG_PUBLISHER,enum=OTHER,description=What the workflow does for the campaign."`
+	Label      string `json:"label,omitempty" jsonschema:"description=A short label shown with the link (at most 100 characters)."`
+}
+
+const linkGtmWorkflowDescription = "Link one of the user's workflows (create_workflow's id) to a GTM campaign, as what it does for it (purpose), so the campaign's Workflows tab lists it with its status. " +
+	"Linking a workflow already linked to the campaign changes nothing. It never enables the workflow: after linking, tell the person to review it and enable it from the automation dialog, where the template's run_on says."
+
+func linkGtmWorkflow(ctx context.Context, svc GTMWorkflowService, actor gtm.Actor, p LinkGtmWorkflowParams) ToolResponse {
+	res, err := svc.LinkCampaignWorkflow(ctx, actor, gtm.LinkCampaignWorkflowInput{
+		CampaignID: strings.TrimSpace(p.CampaignID),
+		WorkflowID: strings.TrimSpace(p.WorkflowID),
+		Purpose:    gtm.WorkflowPurpose(gtmLong(gtmWorkflowPurpose, p.Purpose)),
+		Label:      p.Label,
+	})
+	if err != nil {
+		return gtmWorkflowFailure(err, gtmNotFound("campaign", p.CampaignID, "list_gtm_campaigns"), true)
+	}
+	w := res.Workflow
+	return gtmJSON(struct {
+		LinkID       string `json:"link_id"`
+		CampaignID   string `json:"campaign_id"`
+		WorkflowID   string `json:"workflow_id"`
+		WorkflowName string `json:"workflow_name,omitempty"`
+		Purpose      string `json:"purpose"`
+		Label        string `json:"label,omitempty"`
+		Created      bool   `json:"created"`
+		Enabled      bool   `json:"enabled"`
+		Next         string `json:"next"`
+	}{
+		LinkID: w.ID, CampaignID: w.CampaignID, WorkflowID: w.WorkflowID, WorkflowName: w.WorkflowName,
+		Purpose: gtmShort(gtmWorkflowPurpose, string(w.Purpose)), Label: w.Label, Created: res.Created, Enabled: w.Activity.Enabled,
+		Next: "Linked, not enabled. Ask the person to review the workflow in the builder, mark it complete, and enable it from the automation dialog (project, machine or no machine, connection). Do not enable it yourself.",
+	})
+}
+
+func NewGetGtmWorkflowTemplateTool(repo runCallerStore, svc GTMService) Tool {
+	return newGTMWorkflowTool(repo, svc, ToolGetGtmWorkflowTemplate, getGtmWorkflowTemplateDescription, getGtmWorkflowTemplate)
+}
+
+func NewLinkGtmWorkflowTool(repo runCallerStore, svc GTMService) Tool {
+	return newGTMWorkflowTool(repo, svc, ToolLinkGtmWorkflow, linkGtmWorkflowDescription, linkGtmWorkflow)
+}
+
+func (f *ToolsFactory) GetGtmWorkflowTemplate() Tool {
+	return NewGetGtmWorkflowTemplateTool(f.store(), f.gtm())
+}
+func (f *ToolsFactory) LinkGtmWorkflow() Tool { return NewLinkGtmWorkflowTool(f.store(), f.gtm()) }
