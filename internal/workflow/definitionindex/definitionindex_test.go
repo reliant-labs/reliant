@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
@@ -156,6 +157,31 @@ func TestUnsafeSourceFailsTheRead(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "control-plane")
 	require.Nil(t, catalog)
+}
+
+// Presets are read confined to their repository: a preset symlinked within it
+// syncs, and one whose link escapes it (here, a nested repo's link to the
+// project root, and the root's link out of the project) is left out rather
+// than read from outside.
+func TestReadDirConfinesPresetsToTheirRepository(t *testing.T) {
+	t.Parallel()
+	root := writeProject(t)
+	outside := filepath.Join(t.TempDir(), "secret.yaml")
+	require.NoError(t, os.WriteFile(outside, []byte("params: {secret: true}\n"), 0o600))
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, ".reliant/presets/leak.yaml")))
+	require.NoError(t, os.Symlink(filepath.Join(root, ".reliant/presets/local.yaml"), filepath.Join(root, "forge/.reliant/presets/escape.yaml")))
+	require.NoError(t, os.Symlink("local.yaml", filepath.Join(root, ".reliant/presets/alias.yaml")))
+
+	catalog, err := ReadDir(context.Background(), root, nested)
+	require.NoError(t, err)
+	byPath := map[string]string{}
+	for _, p := range catalog.Presets {
+		byPath[p.RelativePath] = string(p.Content)
+	}
+	assert.Equal(t, "params: {}\n", byPath[".reliant/presets/alias.yaml"], "a link within the repository still syncs")
+	assert.NotContains(t, byPath, ".reliant/presets/leak.yaml", "a link out of the project is never read")
+	assert.NotContains(t, byPath, "forge/.reliant/presets/escape.yaml", "a link out of its own repository is never read")
+	assert.Contains(t, byPath, "forge/.reliant/presets/implementer.yaml")
 }
 
 // A repository with no .reliant directory holds nothing; it is not an error.

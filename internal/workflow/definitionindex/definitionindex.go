@@ -14,7 +14,7 @@
 // and scenarios are what workflowref.ReadLayoutContext finds in its
 // .reliant/workflows; presets are every *.yaml / *.yml file under its
 // .reliant/presets. How a reader is opened is the caller's (ReadDir confines
-// workflows to their repository, as the CLI does); what is indexed is not.
+// each repository's reads to it, as the CLI does); what is indexed is not.
 //
 //forge:exclude-contract: pure rule over the fs.FS a caller passes (plus ReadDir, which opens a checkout's directories and calls it); no state, clock or collaborator to substitute
 package definitionindex
@@ -23,6 +23,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -267,10 +268,11 @@ func ContentHash(content []byte) string {
 // projectPath; "" and "." are the root and are skipped). Nested repos are
 // read in path order after the root.
 //
-// Each repository's workflows are read confined to it, as the CLI reads them
-// (workflowref.ReadSourceLayout), including when its .reliant/workflows is
-// itself a symlink. Presets are read through the directory as it is.
-func ReadDir(ctx context.Context, projectPath string, repos []string) (*Catalog, error) {
+// Everything is read confined to its repository (os.Root): workflows as the
+// CLI reads them (workflowref.ReadSourceLayout), and presets through the same
+// root, so a preset symlinked within its repository syncs and one whose link
+// escapes it is left out rather than read from outside.
+func ReadDir(ctx context.Context, projectPath string, repos []string) (catalog *Catalog, err error) {
 	names := []string{""}
 	sorted := append([]string(nil), repos...)
 	sort.Strings(sorted)
@@ -281,6 +283,15 @@ func ReadDir(ctx context.Context, projectPath string, repos []string) (*Catalog,
 		}
 		names = append(names, rel)
 	}
+	var roots []*os.Root
+	defer func() {
+		for _, r := range roots {
+			if closeErr := r.Close(); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("close %s: %w", r.Name(), closeErr))
+				catalog = nil
+			}
+		}
+	}()
 	sources := make([]readSource, 0, len(names))
 	for _, repo := range names {
 		repoDir := filepath.Join(projectPath, filepath.FromSlash(repo))
@@ -288,14 +299,23 @@ func ReadDir(ctx context.Context, projectPath string, repos []string) (*Catalog,
 		if err != nil {
 			return nil, fmt.Errorf("read workflows in %s: %w", repoDir, err)
 		}
+		root, err := os.OpenRoot(repoDir)
+		if err != nil {
+			return nil, fmt.Errorf("read presets in %s: %w", repoDir, err)
+		}
+		roots = append(roots, root)
+		// Workflows are only stat'ed through this: their files were read
+		// confined, and a layout holds no symlinks.
+		workflows, err := fs.Sub(root.FS(), workflowref.Dir)
+		if err != nil {
+			return nil, err
+		}
+		presets, err := fs.Sub(root.FS(), PresetsDir)
+		if err != nil {
+			return nil, err
+		}
 		sources = append(sources, readSource{
-			Source: Source{
-				Repo: repo,
-				// Only stat through this: the files were read confined,
-				// and a layout holds no symlinks.
-				Workflows: os.DirFS(filepath.Join(repoDir, filepath.FromSlash(workflowref.Dir))),
-				Presets:   os.DirFS(filepath.Join(repoDir, filepath.FromSlash(PresetsDir))),
-			},
+			Source: Source{Repo: repo, Workflows: workflows, Presets: presets},
 			layout: layout,
 		})
 	}
