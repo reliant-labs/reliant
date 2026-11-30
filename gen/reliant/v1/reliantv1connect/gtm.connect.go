@@ -127,6 +127,33 @@ const (
 	GtmServiceUpsertClaimProcedure = "/reliant.v1.GtmService/UpsertClaim"
 	// GtmServiceCheckClaimsProcedure is the fully-qualified name of the GtmService's CheckClaims RPC.
 	GtmServiceCheckClaimsProcedure = "/reliant.v1.GtmService/CheckClaims"
+	// GtmServiceGetApprovalSettingsProcedure is the fully-qualified name of the GtmService's
+	// GetApprovalSettings RPC.
+	GtmServiceGetApprovalSettingsProcedure = "/reliant.v1.GtmService/GetApprovalSettings"
+	// GtmServiceSetAutoRulesPausedProcedure is the fully-qualified name of the GtmService's
+	// SetAutoRulesPaused RPC.
+	GtmServiceSetAutoRulesPausedProcedure = "/reliant.v1.GtmService/SetAutoRulesPaused"
+	// GtmServiceCreateAutoRuleProcedure is the fully-qualified name of the GtmService's CreateAutoRule
+	// RPC.
+	GtmServiceCreateAutoRuleProcedure = "/reliant.v1.GtmService/CreateAutoRule"
+	// GtmServiceUpdateAutoRuleProcedure is the fully-qualified name of the GtmService's UpdateAutoRule
+	// RPC.
+	GtmServiceUpdateAutoRuleProcedure = "/reliant.v1.GtmService/UpdateAutoRule"
+	// GtmServiceDeleteAutoRuleProcedure is the fully-qualified name of the GtmService's DeleteAutoRule
+	// RPC.
+	GtmServiceDeleteAutoRuleProcedure = "/reliant.v1.GtmService/DeleteAutoRule"
+	// GtmServiceListSuppressionsProcedure is the fully-qualified name of the GtmService's
+	// ListSuppressions RPC.
+	GtmServiceListSuppressionsProcedure = "/reliant.v1.GtmService/ListSuppressions"
+	// GtmServiceAddSuppressionProcedure is the fully-qualified name of the GtmService's AddSuppression
+	// RPC.
+	GtmServiceAddSuppressionProcedure = "/reliant.v1.GtmService/AddSuppression"
+	// GtmServiceRemoveSuppressionProcedure is the fully-qualified name of the GtmService's
+	// RemoveSuppression RPC.
+	GtmServiceRemoveSuppressionProcedure = "/reliant.v1.GtmService/RemoveSuppression"
+	// GtmServiceListAutoActionsProcedure is the fully-qualified name of the GtmService's
+	// ListAutoActions RPC.
+	GtmServiceListAutoActionsProcedure = "/reliant.v1.GtmService/ListAutoActions"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -323,6 +350,29 @@ type GtmServiceClient interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Its creator is
+	// the approver of record of everything it approves or sends.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -576,6 +626,63 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getApprovalSettings: connect.NewClient[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse](
+			httpClient,
+			baseURL+GtmServiceGetApprovalSettingsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetApprovalSettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setAutoRulesPaused: connect.NewClient[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse](
+			httpClient,
+			baseURL+GtmServiceSetAutoRulesPausedProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
+			connect.WithClientOptions(opts...),
+		),
+		createAutoRule: connect.NewClient[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAutoRule: connect.NewClient[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAutoRule: connect.NewClient[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		listSuppressions: connect.NewClient[v1.ListSuppressionsRequest, v1.ListSuppressionsResponse](
+			httpClient,
+			baseURL+GtmServiceListSuppressionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSuppressions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		addSuppression: connect.NewClient[v1.AddSuppressionRequest, v1.AddSuppressionResponse](
+			httpClient,
+			baseURL+GtmServiceAddSuppressionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddSuppression")),
+			connect.WithClientOptions(opts...),
+		),
+		removeSuppression: connect.NewClient[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse](
+			httpClient,
+			baseURL+GtmServiceRemoveSuppressionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RemoveSuppression")),
+			connect.WithClientOptions(opts...),
+		),
+		listAutoActions: connect.NewClient[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse](
+			httpClient,
+			baseURL+GtmServiceListAutoActionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAutoActions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -618,6 +725,15 @@ type gtmServiceClient struct {
 	listClaims              *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
 	upsertClaim             *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
 	checkClaims             *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	getApprovalSettings     *connect.Client[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse]
+	setAutoRulesPaused      *connect.Client[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse]
+	createAutoRule          *connect.Client[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse]
+	updateAutoRule          *connect.Client[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse]
+	deleteAutoRule          *connect.Client[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse]
+	listSuppressions        *connect.Client[v1.ListSuppressionsRequest, v1.ListSuppressionsResponse]
+	addSuppression          *connect.Client[v1.AddSuppressionRequest, v1.AddSuppressionResponse]
+	removeSuppression       *connect.Client[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse]
+	listAutoActions         *connect.Client[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -803,6 +919,51 @@ func (c *gtmServiceClient) UpsertClaim(ctx context.Context, req *connect.Request
 // CheckClaims calls reliant.v1.GtmService.CheckClaims.
 func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return c.checkClaims.CallUnary(ctx, req)
+}
+
+// GetApprovalSettings calls reliant.v1.GtmService.GetApprovalSettings.
+func (c *gtmServiceClient) GetApprovalSettings(ctx context.Context, req *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
+	return c.getApprovalSettings.CallUnary(ctx, req)
+}
+
+// SetAutoRulesPaused calls reliant.v1.GtmService.SetAutoRulesPaused.
+func (c *gtmServiceClient) SetAutoRulesPaused(ctx context.Context, req *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
+	return c.setAutoRulesPaused.CallUnary(ctx, req)
+}
+
+// CreateAutoRule calls reliant.v1.GtmService.CreateAutoRule.
+func (c *gtmServiceClient) CreateAutoRule(ctx context.Context, req *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {
+	return c.createAutoRule.CallUnary(ctx, req)
+}
+
+// UpdateAutoRule calls reliant.v1.GtmService.UpdateAutoRule.
+func (c *gtmServiceClient) UpdateAutoRule(ctx context.Context, req *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error) {
+	return c.updateAutoRule.CallUnary(ctx, req)
+}
+
+// DeleteAutoRule calls reliant.v1.GtmService.DeleteAutoRule.
+func (c *gtmServiceClient) DeleteAutoRule(ctx context.Context, req *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error) {
+	return c.deleteAutoRule.CallUnary(ctx, req)
+}
+
+// ListSuppressions calls reliant.v1.GtmService.ListSuppressions.
+func (c *gtmServiceClient) ListSuppressions(ctx context.Context, req *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error) {
+	return c.listSuppressions.CallUnary(ctx, req)
+}
+
+// AddSuppression calls reliant.v1.GtmService.AddSuppression.
+func (c *gtmServiceClient) AddSuppression(ctx context.Context, req *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error) {
+	return c.addSuppression.CallUnary(ctx, req)
+}
+
+// RemoveSuppression calls reliant.v1.GtmService.RemoveSuppression.
+func (c *gtmServiceClient) RemoveSuppression(ctx context.Context, req *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error) {
+	return c.removeSuppression.CallUnary(ctx, req)
+}
+
+// ListAutoActions calls reliant.v1.GtmService.ListAutoActions.
+func (c *gtmServiceClient) ListAutoActions(ctx context.Context, req *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
+	return c.listAutoActions.CallUnary(ctx, req)
 }
 
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
@@ -999,6 +1160,29 @@ type GtmServiceHandler interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Its creator is
+	// the approver of record of everything it approves or sends.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1248,6 +1432,63 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetApprovalSettingsHandler := connect.NewUnaryHandler(
+		GtmServiceGetApprovalSettingsProcedure,
+		svc.GetApprovalSettings,
+		connect.WithSchema(gtmServiceMethods.ByName("GetApprovalSettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAutoRulesPausedHandler := connect.NewUnaryHandler(
+		GtmServiceSetAutoRulesPausedProcedure,
+		svc.SetAutoRulesPaused,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAutoRuleProcedure,
+		svc.CreateAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateAutoRuleProcedure,
+		svc.UpdateAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteAutoRuleProcedure,
+		svc.DeleteAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListSuppressionsHandler := connect.NewUnaryHandler(
+		GtmServiceListSuppressionsProcedure,
+		svc.ListSuppressions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSuppressions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddSuppressionHandler := connect.NewUnaryHandler(
+		GtmServiceAddSuppressionProcedure,
+		svc.AddSuppression,
+		connect.WithSchema(gtmServiceMethods.ByName("AddSuppression")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRemoveSuppressionHandler := connect.NewUnaryHandler(
+		GtmServiceRemoveSuppressionProcedure,
+		svc.RemoveSuppression,
+		connect.WithSchema(gtmServiceMethods.ByName("RemoveSuppression")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAutoActionsHandler := connect.NewUnaryHandler(
+		GtmServiceListAutoActionsProcedure,
+		svc.ListAutoActions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAutoActions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -1324,6 +1565,24 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertClaimHandler.ServeHTTP(w, r)
 		case GtmServiceCheckClaimsProcedure:
 			gtmServiceCheckClaimsHandler.ServeHTTP(w, r)
+		case GtmServiceGetApprovalSettingsProcedure:
+			gtmServiceGetApprovalSettingsHandler.ServeHTTP(w, r)
+		case GtmServiceSetAutoRulesPausedProcedure:
+			gtmServiceSetAutoRulesPausedHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAutoRuleProcedure:
+			gtmServiceCreateAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateAutoRuleProcedure:
+			gtmServiceUpdateAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteAutoRuleProcedure:
+			gtmServiceDeleteAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceListSuppressionsProcedure:
+			gtmServiceListSuppressionsHandler.ServeHTTP(w, r)
+		case GtmServiceAddSuppressionProcedure:
+			gtmServiceAddSuppressionHandler.ServeHTTP(w, r)
+		case GtmServiceRemoveSuppressionProcedure:
+			gtmServiceRemoveSuppressionHandler.ServeHTTP(w, r)
+		case GtmServiceListAutoActionsProcedure:
+			gtmServiceListAutoActionsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1479,4 +1738,40 @@ func (UnimplementedGtmServiceHandler) UpsertClaim(context.Context, *connect.Requ
 
 func (UnimplementedGtmServiceHandler) CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CheckClaims is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetApprovalSettings is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoRulesPaused is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSuppressions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddSuppression is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RemoveSuppression is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAutoActions is not implemented"))
 }

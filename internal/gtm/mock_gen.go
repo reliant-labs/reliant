@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=0e12c6b4eca9e7a7990ac4c137525b6558f162b483076ee51bacef8dfb216b31
+// forge:hash=f22ec658f85524f444d866845d2197cac2f3971b3ce31820eb0cd9904a3426d2
 
 // MockService is a test mock for the Service interface.
 //
@@ -46,6 +46,17 @@ type MockService struct {
 	UpdateItemFunc              func(context.Context, Actor, UpdateItemInput) (Item, error)
 	SendItemEmailFunc           func(context.Context, Actor, SendItemEmailInput) (Item, error)
 	ResolveInDoubtSendFunc      func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
+	EvaluateAutoSendFunc        func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
+	GetAutoSendGrantFunc        func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
+	GetApprovalSettingsFunc     func(context.Context, Actor) (ApprovalSettings, error)
+	SetAutoRulesPausedFunc      func(context.Context, Actor, bool) (ApprovalSettings, error)
+	CreateAutoRuleFunc          func(context.Context, Actor, CreateAutoRuleInput) (AutoRule, error)
+	UpdateAutoRuleFunc          func(context.Context, Actor, UpdateAutoRuleInput) (AutoRule, error)
+	DeleteAutoRuleFunc          func(context.Context, Actor, DeleteAutoRuleInput) error
+	ListSuppressionsFunc        func(context.Context, Actor) ([]Suppression, error)
+	AddSuppressionFunc          func(context.Context, Actor, string) (Suppression, error)
+	RemoveSuppressionFunc       func(context.Context, Actor, string) error
+	ListAutoActionsFunc         func(context.Context, Actor, ListAutoActionsInput) (ListAutoActionsResult, error)
 	GetPositioningFunc          func(context.Context, Actor) (Positioning, error)
 	UpdatePositioningFunc       func(context.Context, Actor, UpdatePositioningInput) (Positioning, error)
 	ListClaimsFunc              func(context.Context, Actor, ListClaimsInput) (ListClaimsResult, error)
@@ -214,6 +225,105 @@ func (m *MockService) ResolveInDoubtSend(ctx context.Context, actor Actor, in Re
 		return m.ResolveInDoubtSendFunc(ctx, actor, in)
 	}
 	return Item{}, contractkit.MockNotSet("MockService", "ResolveInDoubtSend")
+}
+
+// EvaluateAutoSend records the call and delegates to EvaluateAutoSendFunc when set.
+func (m *MockService) EvaluateAutoSend(ctx context.Context, actor Actor, in EvaluateAutoSendInput) (AutoSendDecision, error) {
+	m.Recorder.Record("EvaluateAutoSend", ctx, actor, in)
+	if m.EvaluateAutoSendFunc != nil {
+		return m.EvaluateAutoSendFunc(ctx, actor, in)
+	}
+	return AutoSendDecision{}, contractkit.MockNotSet("MockService", "EvaluateAutoSend")
+}
+
+// GetAutoSendGrant records the call and delegates to GetAutoSendGrantFunc when set.
+func (m *MockService) GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error) {
+	m.Recorder.Record("GetAutoSendGrant", ctx, actor, run)
+	if m.GetAutoSendGrantFunc != nil {
+		return m.GetAutoSendGrantFunc(ctx, actor, run)
+	}
+	return AutoSendGrant{}, contractkit.MockNotSet("MockService", "GetAutoSendGrant")
+}
+
+// GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
+func (m *MockService) GetApprovalSettings(ctx context.Context, actor Actor) (ApprovalSettings, error) {
+	m.Recorder.Record("GetApprovalSettings", ctx, actor)
+	if m.GetApprovalSettingsFunc != nil {
+		return m.GetApprovalSettingsFunc(ctx, actor)
+	}
+	return ApprovalSettings{}, contractkit.MockNotSet("MockService", "GetApprovalSettings")
+}
+
+// SetAutoRulesPaused records the call and delegates to SetAutoRulesPausedFunc when set.
+func (m *MockService) SetAutoRulesPaused(ctx context.Context, actor Actor, paused bool) (ApprovalSettings, error) {
+	m.Recorder.Record("SetAutoRulesPaused", ctx, actor, paused)
+	if m.SetAutoRulesPausedFunc != nil {
+		return m.SetAutoRulesPausedFunc(ctx, actor, paused)
+	}
+	return ApprovalSettings{}, contractkit.MockNotSet("MockService", "SetAutoRulesPaused")
+}
+
+// CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
+func (m *MockService) CreateAutoRule(ctx context.Context, actor Actor, in CreateAutoRuleInput) (AutoRule, error) {
+	m.Recorder.Record("CreateAutoRule", ctx, actor, in)
+	if m.CreateAutoRuleFunc != nil {
+		return m.CreateAutoRuleFunc(ctx, actor, in)
+	}
+	return AutoRule{}, contractkit.MockNotSet("MockService", "CreateAutoRule")
+}
+
+// UpdateAutoRule records the call and delegates to UpdateAutoRuleFunc when set.
+func (m *MockService) UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAutoRuleInput) (AutoRule, error) {
+	m.Recorder.Record("UpdateAutoRule", ctx, actor, in)
+	if m.UpdateAutoRuleFunc != nil {
+		return m.UpdateAutoRuleFunc(ctx, actor, in)
+	}
+	return AutoRule{}, contractkit.MockNotSet("MockService", "UpdateAutoRule")
+}
+
+// DeleteAutoRule records the call and delegates to DeleteAutoRuleFunc when set.
+func (m *MockService) DeleteAutoRule(ctx context.Context, actor Actor, in DeleteAutoRuleInput) error {
+	m.Recorder.Record("DeleteAutoRule", ctx, actor, in)
+	if m.DeleteAutoRuleFunc != nil {
+		return m.DeleteAutoRuleFunc(ctx, actor, in)
+	}
+	return contractkit.MockNotSet("MockService", "DeleteAutoRule")
+}
+
+// ListSuppressions records the call and delegates to ListSuppressionsFunc when set.
+func (m *MockService) ListSuppressions(ctx context.Context, actor Actor) ([]Suppression, error) {
+	m.Recorder.Record("ListSuppressions", ctx, actor)
+	if m.ListSuppressionsFunc != nil {
+		return m.ListSuppressionsFunc(ctx, actor)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListSuppressions")
+}
+
+// AddSuppression records the call and delegates to AddSuppressionFunc when set.
+func (m *MockService) AddSuppression(ctx context.Context, actor Actor, entry string) (Suppression, error) {
+	m.Recorder.Record("AddSuppression", ctx, actor, entry)
+	if m.AddSuppressionFunc != nil {
+		return m.AddSuppressionFunc(ctx, actor, entry)
+	}
+	return Suppression{}, contractkit.MockNotSet("MockService", "AddSuppression")
+}
+
+// RemoveSuppression records the call and delegates to RemoveSuppressionFunc when set.
+func (m *MockService) RemoveSuppression(ctx context.Context, actor Actor, entry string) error {
+	m.Recorder.Record("RemoveSuppression", ctx, actor, entry)
+	if m.RemoveSuppressionFunc != nil {
+		return m.RemoveSuppressionFunc(ctx, actor, entry)
+	}
+	return contractkit.MockNotSet("MockService", "RemoveSuppression")
+}
+
+// ListAutoActions records the call and delegates to ListAutoActionsFunc when set.
+func (m *MockService) ListAutoActions(ctx context.Context, actor Actor, in ListAutoActionsInput) (ListAutoActionsResult, error) {
+	m.Recorder.Record("ListAutoActions", ctx, actor, in)
+	if m.ListAutoActionsFunc != nil {
+		return m.ListAutoActionsFunc(ctx, actor, in)
+	}
+	return ListAutoActionsResult{}, contractkit.MockNotSet("MockService", "ListAutoActions")
 }
 
 // GetPositioning records the call and delegates to GetPositioningFunc when set.
@@ -777,6 +887,244 @@ func (m *MockService) ResolveInDoubtSendCalls() []MockServiceResolveInDoubtSendC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(ResolveInDoubtSendInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceEvaluateAutoSendCall is one recorded call of MockService.EvaluateAutoSend, one
+// field per parameter.
+type MockServiceEvaluateAutoSendCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    EvaluateAutoSendInput
+}
+
+// EvaluateAutoSendCalls returns every recorded EvaluateAutoSend call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EvaluateAutoSend").
+func (m *MockService) EvaluateAutoSendCalls() []MockServiceEvaluateAutoSendCall {
+	var out []MockServiceEvaluateAutoSendCall
+	for _, c := range m.Recorder.Calls("EvaluateAutoSend") {
+		var r MockServiceEvaluateAutoSendCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(EvaluateAutoSendInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetAutoSendGrantCall is one recorded call of MockService.GetAutoSendGrant, one
+// field per parameter.
+type MockServiceGetAutoSendGrantCall struct {
+	Ctx   context.Context
+	Actor Actor
+	Run   EmailRun
+}
+
+// GetAutoSendGrantCalls returns every recorded GetAutoSendGrant call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAutoSendGrant").
+func (m *MockService) GetAutoSendGrantCalls() []MockServiceGetAutoSendGrantCall {
+	var out []MockServiceGetAutoSendGrantCall
+	for _, c := range m.Recorder.Calls("GetAutoSendGrant") {
+		var r MockServiceGetAutoSendGrantCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Run, _ = c.Args[2].(EmailRun)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetApprovalSettingsCall is one recorded call of MockService.GetApprovalSettings, one
+// field per parameter.
+type MockServiceGetApprovalSettingsCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// GetApprovalSettingsCalls returns every recorded GetApprovalSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApprovalSettings").
+func (m *MockService) GetApprovalSettingsCalls() []MockServiceGetApprovalSettingsCall {
+	var out []MockServiceGetApprovalSettingsCall
+	for _, c := range m.Recorder.Calls("GetApprovalSettings") {
+		var r MockServiceGetApprovalSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSetAutoRulesPausedCall is one recorded call of MockService.SetAutoRulesPaused, one
+// field per parameter.
+type MockServiceSetAutoRulesPausedCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	Paused bool
+}
+
+// SetAutoRulesPausedCalls returns every recorded SetAutoRulesPaused call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAutoRulesPaused").
+func (m *MockService) SetAutoRulesPausedCalls() []MockServiceSetAutoRulesPausedCall {
+	var out []MockServiceSetAutoRulesPausedCall
+	for _, c := range m.Recorder.Calls("SetAutoRulesPaused") {
+		var r MockServiceSetAutoRulesPausedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Paused, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCreateAutoRuleCall is one recorded call of MockService.CreateAutoRule, one
+// field per parameter.
+type MockServiceCreateAutoRuleCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    CreateAutoRuleInput
+}
+
+// CreateAutoRuleCalls returns every recorded CreateAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAutoRule").
+func (m *MockService) CreateAutoRuleCalls() []MockServiceCreateAutoRuleCall {
+	var out []MockServiceCreateAutoRuleCall
+	for _, c := range m.Recorder.Calls("CreateAutoRule") {
+		var r MockServiceCreateAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(CreateAutoRuleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpdateAutoRuleCall is one recorded call of MockService.UpdateAutoRule, one
+// field per parameter.
+type MockServiceUpdateAutoRuleCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpdateAutoRuleInput
+}
+
+// UpdateAutoRuleCalls returns every recorded UpdateAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateAutoRule").
+func (m *MockService) UpdateAutoRuleCalls() []MockServiceUpdateAutoRuleCall {
+	var out []MockServiceUpdateAutoRuleCall
+	for _, c := range m.Recorder.Calls("UpdateAutoRule") {
+		var r MockServiceUpdateAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpdateAutoRuleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceDeleteAutoRuleCall is one recorded call of MockService.DeleteAutoRule, one
+// field per parameter.
+type MockServiceDeleteAutoRuleCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    DeleteAutoRuleInput
+}
+
+// DeleteAutoRuleCalls returns every recorded DeleteAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteAutoRule").
+func (m *MockService) DeleteAutoRuleCalls() []MockServiceDeleteAutoRuleCall {
+	var out []MockServiceDeleteAutoRuleCall
+	for _, c := range m.Recorder.Calls("DeleteAutoRule") {
+		var r MockServiceDeleteAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(DeleteAutoRuleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListSuppressionsCall is one recorded call of MockService.ListSuppressions, one
+// field per parameter.
+type MockServiceListSuppressionsCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// ListSuppressionsCalls returns every recorded ListSuppressions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSuppressions").
+func (m *MockService) ListSuppressionsCalls() []MockServiceListSuppressionsCall {
+	var out []MockServiceListSuppressionsCall
+	for _, c := range m.Recorder.Calls("ListSuppressions") {
+		var r MockServiceListSuppressionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAddSuppressionCall is one recorded call of MockService.AddSuppression, one
+// field per parameter.
+type MockServiceAddSuppressionCall struct {
+	Ctx   context.Context
+	Actor Actor
+	Entry string
+}
+
+// AddSuppressionCalls returns every recorded AddSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddSuppression").
+func (m *MockService) AddSuppressionCalls() []MockServiceAddSuppressionCall {
+	var out []MockServiceAddSuppressionCall
+	for _, c := range m.Recorder.Calls("AddSuppression") {
+		var r MockServiceAddSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Entry, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRemoveSuppressionCall is one recorded call of MockService.RemoveSuppression, one
+// field per parameter.
+type MockServiceRemoveSuppressionCall struct {
+	Ctx   context.Context
+	Actor Actor
+	Entry string
+}
+
+// RemoveSuppressionCalls returns every recorded RemoveSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveSuppression").
+func (m *MockService) RemoveSuppressionCalls() []MockServiceRemoveSuppressionCall {
+	var out []MockServiceRemoveSuppressionCall
+	for _, c := range m.Recorder.Calls("RemoveSuppression") {
+		var r MockServiceRemoveSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Entry, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListAutoActionsCall is one recorded call of MockService.ListAutoActions, one
+// field per parameter.
+type MockServiceListAutoActionsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListAutoActionsInput
+}
+
+// ListAutoActionsCalls returns every recorded ListAutoActions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAutoActions").
+func (m *MockService) ListAutoActionsCalls() []MockServiceListAutoActionsCall {
+	var out []MockServiceListAutoActionsCall
+	for _, c := range m.Recorder.Calls("ListAutoActions") {
+		var r MockServiceListAutoActionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListAutoActionsInput)
 		out = append(out, r)
 	}
 	return out
@@ -1811,7 +2159,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockStore
-// forge:hash=5b674c28234c3130585b9628bdcd8d5988a69c25e4a3e08ad89e2105e679594c
+// forge:hash=0ee356f962d9aaa3dddb4b650020729c41cb810bceed5d2048faa9ba9bf8253b
 
 // MockStore is a test mock for the Store interface.
 //
@@ -1835,6 +2183,24 @@ type MockStore struct {
 	GetItemFunc            func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc       func(context.Context, string, string, int32, string, time.Time) error
 	ReleaseItemSendFunc    func(context.Context, string, string, int32, string, time.Time, bool) error
+	AutoHoldItemSendFunc   func(context.Context, string, string, int32, string, time.Time) error
+	GetAutoSettingsFunc    func(context.Context, string) (*store.GtmAutoSetting, error)
+	LockAutoSettingsFunc   func(context.Context, string) (*store.GtmAutoSetting, error)
+	PutAutoSettingsFunc    func(context.Context, *store.GtmAutoSetting) error
+	ListAutoRulesFunc      func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
+	GetAutoRuleFunc        func(context.Context, string, string) (*store.GtmAutoRule, error)
+	CreateAutoRuleFunc     func(context.Context, *store.GtmAutoRule) error
+	UpdateAutoRuleFunc     func(context.Context, *store.GtmAutoRule, int32) error
+	DeleteAutoRuleFunc     func(context.Context, string, string) error
+	ListSuppressionsFunc   func(context.Context, string, int) ([]*store.GtmSuppression, error)
+	AddSuppressionFunc     func(context.Context, *store.GtmSuppression) error
+	RemoveSuppressionFunc  func(context.Context, string, string) error
+	CreateAutoActionFunc   func(context.Context, *store.GtmAutoAction) error
+	SettleAutoActionFunc   func(context.Context, string, string, AutoActionOutcome, string, time.Time) error
+	ListAutoActionsFunc    func(context.Context, string, time.Time, int) ([]*store.GtmAutoAction, error)
+	CountAutoSendsFunc     func(context.Context, string, time.Time) (int, error)
+	PutAutoSendGrantFunc   func(context.Context, *store.GtmAutoSendGrant) error
+	GetAutoSendGrantFunc   func(context.Context, string, string, string) (*store.GtmAutoSendGrant, error)
 	CreateItemFunc         func(context.Context, *store.GtmItem) error
 	UpdateItemFunc         func(context.Context, *store.GtmItem, int32) error
 	GetPositioningFunc     func(context.Context, string) (*store.GtmPositioning, error)
@@ -1980,6 +2346,168 @@ func (m *MockStore) ReleaseItemSend(ctx context.Context, orgID string, id string
 		return m.ReleaseItemSendFunc(ctx, orgID, id, revision, hash, at, invalidate)
 	}
 	return contractkit.MockNotSet("MockStore", "ReleaseItemSend")
+}
+
+// AutoHoldItemSend records the call and delegates to AutoHoldItemSendFunc when set.
+func (m *MockStore) AutoHoldItemSend(ctx context.Context, orgID string, id string, revision int32, hash string, at time.Time) error {
+	m.Recorder.Record("AutoHoldItemSend", ctx, orgID, id, revision, hash, at)
+	if m.AutoHoldItemSendFunc != nil {
+		return m.AutoHoldItemSendFunc(ctx, orgID, id, revision, hash, at)
+	}
+	return contractkit.MockNotSet("MockStore", "AutoHoldItemSend")
+}
+
+// GetAutoSettings records the call and delegates to GetAutoSettingsFunc when set.
+func (m *MockStore) GetAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error) {
+	m.Recorder.Record("GetAutoSettings", ctx, orgID)
+	if m.GetAutoSettingsFunc != nil {
+		return m.GetAutoSettingsFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAutoSettings")
+}
+
+// LockAutoSettings records the call and delegates to LockAutoSettingsFunc when set.
+func (m *MockStore) LockAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error) {
+	m.Recorder.Record("LockAutoSettings", ctx, orgID)
+	if m.LockAutoSettingsFunc != nil {
+		return m.LockAutoSettingsFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "LockAutoSettings")
+}
+
+// PutAutoSettings records the call and delegates to PutAutoSettingsFunc when set.
+func (m *MockStore) PutAutoSettings(ctx context.Context, row *store.GtmAutoSetting) error {
+	m.Recorder.Record("PutAutoSettings", ctx, row)
+	if m.PutAutoSettingsFunc != nil {
+		return m.PutAutoSettingsFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "PutAutoSettings")
+}
+
+// ListAutoRules records the call and delegates to ListAutoRulesFunc when set.
+func (m *MockStore) ListAutoRules(ctx context.Context, orgID string, kind AutoRuleKind) ([]*store.GtmAutoRule, error) {
+	m.Recorder.Record("ListAutoRules", ctx, orgID, kind)
+	if m.ListAutoRulesFunc != nil {
+		return m.ListAutoRulesFunc(ctx, orgID, kind)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListAutoRules")
+}
+
+// GetAutoRule records the call and delegates to GetAutoRuleFunc when set.
+func (m *MockStore) GetAutoRule(ctx context.Context, orgID string, id string) (*store.GtmAutoRule, error) {
+	m.Recorder.Record("GetAutoRule", ctx, orgID, id)
+	if m.GetAutoRuleFunc != nil {
+		return m.GetAutoRuleFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAutoRule")
+}
+
+// CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
+func (m *MockStore) CreateAutoRule(ctx context.Context, row *store.GtmAutoRule) error {
+	m.Recorder.Record("CreateAutoRule", ctx, row)
+	if m.CreateAutoRuleFunc != nil {
+		return m.CreateAutoRuleFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateAutoRule")
+}
+
+// UpdateAutoRule records the call and delegates to UpdateAutoRuleFunc when set.
+func (m *MockStore) UpdateAutoRule(ctx context.Context, row *store.GtmAutoRule, expected int32) error {
+	m.Recorder.Record("UpdateAutoRule", ctx, row, expected)
+	if m.UpdateAutoRuleFunc != nil {
+		return m.UpdateAutoRuleFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateAutoRule")
+}
+
+// DeleteAutoRule records the call and delegates to DeleteAutoRuleFunc when set.
+func (m *MockStore) DeleteAutoRule(ctx context.Context, orgID string, id string) error {
+	m.Recorder.Record("DeleteAutoRule", ctx, orgID, id)
+	if m.DeleteAutoRuleFunc != nil {
+		return m.DeleteAutoRuleFunc(ctx, orgID, id)
+	}
+	return contractkit.MockNotSet("MockStore", "DeleteAutoRule")
+}
+
+// ListSuppressions records the call and delegates to ListSuppressionsFunc when set.
+func (m *MockStore) ListSuppressions(ctx context.Context, orgID string, limit int) ([]*store.GtmSuppression, error) {
+	m.Recorder.Record("ListSuppressions", ctx, orgID, limit)
+	if m.ListSuppressionsFunc != nil {
+		return m.ListSuppressionsFunc(ctx, orgID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListSuppressions")
+}
+
+// AddSuppression records the call and delegates to AddSuppressionFunc when set.
+func (m *MockStore) AddSuppression(ctx context.Context, row *store.GtmSuppression) error {
+	m.Recorder.Record("AddSuppression", ctx, row)
+	if m.AddSuppressionFunc != nil {
+		return m.AddSuppressionFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "AddSuppression")
+}
+
+// RemoveSuppression records the call and delegates to RemoveSuppressionFunc when set.
+func (m *MockStore) RemoveSuppression(ctx context.Context, orgID string, entry string) error {
+	m.Recorder.Record("RemoveSuppression", ctx, orgID, entry)
+	if m.RemoveSuppressionFunc != nil {
+		return m.RemoveSuppressionFunc(ctx, orgID, entry)
+	}
+	return contractkit.MockNotSet("MockStore", "RemoveSuppression")
+}
+
+// CreateAutoAction records the call and delegates to CreateAutoActionFunc when set.
+func (m *MockStore) CreateAutoAction(ctx context.Context, row *store.GtmAutoAction) error {
+	m.Recorder.Record("CreateAutoAction", ctx, row)
+	if m.CreateAutoActionFunc != nil {
+		return m.CreateAutoActionFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateAutoAction")
+}
+
+// SettleAutoAction records the call and delegates to SettleAutoActionFunc when set.
+func (m *MockStore) SettleAutoAction(ctx context.Context, orgID string, id string, outcome AutoActionOutcome, gmailMessageID string, at time.Time) error {
+	m.Recorder.Record("SettleAutoAction", ctx, orgID, id, outcome, gmailMessageID, at)
+	if m.SettleAutoActionFunc != nil {
+		return m.SettleAutoActionFunc(ctx, orgID, id, outcome, gmailMessageID, at)
+	}
+	return contractkit.MockNotSet("MockStore", "SettleAutoAction")
+}
+
+// ListAutoActions records the call and delegates to ListAutoActionsFunc when set.
+func (m *MockStore) ListAutoActions(ctx context.Context, orgID string, since time.Time, limit int) ([]*store.GtmAutoAction, error) {
+	m.Recorder.Record("ListAutoActions", ctx, orgID, since, limit)
+	if m.ListAutoActionsFunc != nil {
+		return m.ListAutoActionsFunc(ctx, orgID, since, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListAutoActions")
+}
+
+// CountAutoSends records the call and delegates to CountAutoSendsFunc when set.
+func (m *MockStore) CountAutoSends(ctx context.Context, orgID string, since time.Time) (int, error) {
+	m.Recorder.Record("CountAutoSends", ctx, orgID, since)
+	if m.CountAutoSendsFunc != nil {
+		return m.CountAutoSendsFunc(ctx, orgID, since)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountAutoSends")
+}
+
+// PutAutoSendGrant records the call and delegates to PutAutoSendGrantFunc when set.
+func (m *MockStore) PutAutoSendGrant(ctx context.Context, row *store.GtmAutoSendGrant) error {
+	m.Recorder.Record("PutAutoSendGrant", ctx, row)
+	if m.PutAutoSendGrantFunc != nil {
+		return m.PutAutoSendGrantFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "PutAutoSendGrant")
+}
+
+// GetAutoSendGrant records the call and delegates to GetAutoSendGrantFunc when set.
+func (m *MockStore) GetAutoSendGrant(ctx context.Context, orgID string, runID string, toolCallID string) (*store.GtmAutoSendGrant, error) {
+	m.Recorder.Record("GetAutoSendGrant", ctx, orgID, runID, toolCallID)
+	if m.GetAutoSendGrantFunc != nil {
+		return m.GetAutoSendGrantFunc(ctx, orgID, runID, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAutoSendGrant")
 }
 
 // CreateItem records the call and delegates to CreateItemFunc when set.
@@ -2517,6 +3045,404 @@ func (m *MockStore) ReleaseItemSendCalls() []MockStoreReleaseItemSendCall {
 		r.Hash, _ = c.Args[4].(string)
 		r.At, _ = c.Args[5].(time.Time)
 		r.Invalidate, _ = c.Args[6].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreAutoHoldItemSendCall is one recorded call of MockStore.AutoHoldItemSend, one
+// field per parameter.
+type MockStoreAutoHoldItemSendCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ID       string
+	Revision int32
+	Hash     string
+	At       time.Time
+}
+
+// AutoHoldItemSendCalls returns every recorded AutoHoldItemSend call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AutoHoldItemSend").
+func (m *MockStore) AutoHoldItemSendCalls() []MockStoreAutoHoldItemSendCall {
+	var out []MockStoreAutoHoldItemSendCall
+	for _, c := range m.Recorder.Calls("AutoHoldItemSend") {
+		var r MockStoreAutoHoldItemSendCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Revision, _ = c.Args[3].(int32)
+		r.Hash, _ = c.Args[4].(string)
+		r.At, _ = c.Args[5].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetAutoSettingsCall is one recorded call of MockStore.GetAutoSettings, one
+// field per parameter.
+type MockStoreGetAutoSettingsCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// GetAutoSettingsCalls returns every recorded GetAutoSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAutoSettings").
+func (m *MockStore) GetAutoSettingsCalls() []MockStoreGetAutoSettingsCall {
+	var out []MockStoreGetAutoSettingsCall
+	for _, c := range m.Recorder.Calls("GetAutoSettings") {
+		var r MockStoreGetAutoSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreLockAutoSettingsCall is one recorded call of MockStore.LockAutoSettings, one
+// field per parameter.
+type MockStoreLockAutoSettingsCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// LockAutoSettingsCalls returns every recorded LockAutoSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockAutoSettings").
+func (m *MockStore) LockAutoSettingsCalls() []MockStoreLockAutoSettingsCall {
+	var out []MockStoreLockAutoSettingsCall
+	for _, c := range m.Recorder.Calls("LockAutoSettings") {
+		var r MockStoreLockAutoSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStorePutAutoSettingsCall is one recorded call of MockStore.PutAutoSettings, one
+// field per parameter.
+type MockStorePutAutoSettingsCall struct {
+	Ctx context.Context
+	Row *store.GtmAutoSetting
+}
+
+// PutAutoSettingsCalls returns every recorded PutAutoSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PutAutoSettings").
+func (m *MockStore) PutAutoSettingsCalls() []MockStorePutAutoSettingsCall {
+	var out []MockStorePutAutoSettingsCall
+	for _, c := range m.Recorder.Calls("PutAutoSettings") {
+		var r MockStorePutAutoSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAutoSetting)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListAutoRulesCall is one recorded call of MockStore.ListAutoRules, one
+// field per parameter.
+type MockStoreListAutoRulesCall struct {
+	Ctx   context.Context
+	OrgID string
+	Kind  AutoRuleKind
+}
+
+// ListAutoRulesCalls returns every recorded ListAutoRules call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAutoRules").
+func (m *MockStore) ListAutoRulesCalls() []MockStoreListAutoRulesCall {
+	var out []MockStoreListAutoRulesCall
+	for _, c := range m.Recorder.Calls("ListAutoRules") {
+		var r MockStoreListAutoRulesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Kind, _ = c.Args[2].(AutoRuleKind)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetAutoRuleCall is one recorded call of MockStore.GetAutoRule, one
+// field per parameter.
+type MockStoreGetAutoRuleCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetAutoRuleCalls returns every recorded GetAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAutoRule").
+func (m *MockStore) GetAutoRuleCalls() []MockStoreGetAutoRuleCall {
+	var out []MockStoreGetAutoRuleCall
+	for _, c := range m.Recorder.Calls("GetAutoRule") {
+		var r MockStoreGetAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateAutoRuleCall is one recorded call of MockStore.CreateAutoRule, one
+// field per parameter.
+type MockStoreCreateAutoRuleCall struct {
+	Ctx context.Context
+	Row *store.GtmAutoRule
+}
+
+// CreateAutoRuleCalls returns every recorded CreateAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAutoRule").
+func (m *MockStore) CreateAutoRuleCalls() []MockStoreCreateAutoRuleCall {
+	var out []MockStoreCreateAutoRuleCall
+	for _, c := range m.Recorder.Calls("CreateAutoRule") {
+		var r MockStoreCreateAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAutoRule)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateAutoRuleCall is one recorded call of MockStore.UpdateAutoRule, one
+// field per parameter.
+type MockStoreUpdateAutoRuleCall struct {
+	Ctx      context.Context
+	Row      *store.GtmAutoRule
+	Expected int32
+}
+
+// UpdateAutoRuleCalls returns every recorded UpdateAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateAutoRule").
+func (m *MockStore) UpdateAutoRuleCalls() []MockStoreUpdateAutoRuleCall {
+	var out []MockStoreUpdateAutoRuleCall
+	for _, c := range m.Recorder.Calls("UpdateAutoRule") {
+		var r MockStoreUpdateAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAutoRule)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteAutoRuleCall is one recorded call of MockStore.DeleteAutoRule, one
+// field per parameter.
+type MockStoreDeleteAutoRuleCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// DeleteAutoRuleCalls returns every recorded DeleteAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteAutoRule").
+func (m *MockStore) DeleteAutoRuleCalls() []MockStoreDeleteAutoRuleCall {
+	var out []MockStoreDeleteAutoRuleCall
+	for _, c := range m.Recorder.Calls("DeleteAutoRule") {
+		var r MockStoreDeleteAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListSuppressionsCall is one recorded call of MockStore.ListSuppressions, one
+// field per parameter.
+type MockStoreListSuppressionsCall struct {
+	Ctx   context.Context
+	OrgID string
+	Limit int
+}
+
+// ListSuppressionsCalls returns every recorded ListSuppressions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSuppressions").
+func (m *MockStore) ListSuppressionsCalls() []MockStoreListSuppressionsCall {
+	var out []MockStoreListSuppressionsCall
+	for _, c := range m.Recorder.Calls("ListSuppressions") {
+		var r MockStoreListSuppressionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreAddSuppressionCall is one recorded call of MockStore.AddSuppression, one
+// field per parameter.
+type MockStoreAddSuppressionCall struct {
+	Ctx context.Context
+	Row *store.GtmSuppression
+}
+
+// AddSuppressionCalls returns every recorded AddSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddSuppression").
+func (m *MockStore) AddSuppressionCalls() []MockStoreAddSuppressionCall {
+	var out []MockStoreAddSuppressionCall
+	for _, c := range m.Recorder.Calls("AddSuppression") {
+		var r MockStoreAddSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmSuppression)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRemoveSuppressionCall is one recorded call of MockStore.RemoveSuppression, one
+// field per parameter.
+type MockStoreRemoveSuppressionCall struct {
+	Ctx   context.Context
+	OrgID string
+	Entry string
+}
+
+// RemoveSuppressionCalls returns every recorded RemoveSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveSuppression").
+func (m *MockStore) RemoveSuppressionCalls() []MockStoreRemoveSuppressionCall {
+	var out []MockStoreRemoveSuppressionCall
+	for _, c := range m.Recorder.Calls("RemoveSuppression") {
+		var r MockStoreRemoveSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Entry, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateAutoActionCall is one recorded call of MockStore.CreateAutoAction, one
+// field per parameter.
+type MockStoreCreateAutoActionCall struct {
+	Ctx context.Context
+	Row *store.GtmAutoAction
+}
+
+// CreateAutoActionCalls returns every recorded CreateAutoAction call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAutoAction").
+func (m *MockStore) CreateAutoActionCalls() []MockStoreCreateAutoActionCall {
+	var out []MockStoreCreateAutoActionCall
+	for _, c := range m.Recorder.Calls("CreateAutoAction") {
+		var r MockStoreCreateAutoActionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAutoAction)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSettleAutoActionCall is one recorded call of MockStore.SettleAutoAction, one
+// field per parameter.
+type MockStoreSettleAutoActionCall struct {
+	Ctx            context.Context
+	OrgID          string
+	ID             string
+	Outcome        AutoActionOutcome
+	GmailMessageID string
+	At             time.Time
+}
+
+// SettleAutoActionCalls returns every recorded SettleAutoAction call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SettleAutoAction").
+func (m *MockStore) SettleAutoActionCalls() []MockStoreSettleAutoActionCall {
+	var out []MockStoreSettleAutoActionCall
+	for _, c := range m.Recorder.Calls("SettleAutoAction") {
+		var r MockStoreSettleAutoActionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Outcome, _ = c.Args[3].(AutoActionOutcome)
+		r.GmailMessageID, _ = c.Args[4].(string)
+		r.At, _ = c.Args[5].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListAutoActionsCall is one recorded call of MockStore.ListAutoActions, one
+// field per parameter.
+type MockStoreListAutoActionsCall struct {
+	Ctx   context.Context
+	OrgID string
+	Since time.Time
+	Limit int
+}
+
+// ListAutoActionsCalls returns every recorded ListAutoActions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAutoActions").
+func (m *MockStore) ListAutoActionsCalls() []MockStoreListAutoActionsCall {
+	var out []MockStoreListAutoActionsCall
+	for _, c := range m.Recorder.Calls("ListAutoActions") {
+		var r MockStoreListAutoActionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Since, _ = c.Args[2].(time.Time)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountAutoSendsCall is one recorded call of MockStore.CountAutoSends, one
+// field per parameter.
+type MockStoreCountAutoSendsCall struct {
+	Ctx   context.Context
+	OrgID string
+	Since time.Time
+}
+
+// CountAutoSendsCalls returns every recorded CountAutoSends call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountAutoSends").
+func (m *MockStore) CountAutoSendsCalls() []MockStoreCountAutoSendsCall {
+	var out []MockStoreCountAutoSendsCall
+	for _, c := range m.Recorder.Calls("CountAutoSends") {
+		var r MockStoreCountAutoSendsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Since, _ = c.Args[2].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStorePutAutoSendGrantCall is one recorded call of MockStore.PutAutoSendGrant, one
+// field per parameter.
+type MockStorePutAutoSendGrantCall struct {
+	Ctx context.Context
+	Row *store.GtmAutoSendGrant
+}
+
+// PutAutoSendGrantCalls returns every recorded PutAutoSendGrant call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PutAutoSendGrant").
+func (m *MockStore) PutAutoSendGrantCalls() []MockStorePutAutoSendGrantCall {
+	var out []MockStorePutAutoSendGrantCall
+	for _, c := range m.Recorder.Calls("PutAutoSendGrant") {
+		var r MockStorePutAutoSendGrantCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAutoSendGrant)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetAutoSendGrantCall is one recorded call of MockStore.GetAutoSendGrant, one
+// field per parameter.
+type MockStoreGetAutoSendGrantCall struct {
+	Ctx        context.Context
+	OrgID      string
+	RunID      string
+	ToolCallID string
+}
+
+// GetAutoSendGrantCalls returns every recorded GetAutoSendGrant call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAutoSendGrant").
+func (m *MockStore) GetAutoSendGrantCalls() []MockStoreGetAutoSendGrantCall {
+	var out []MockStoreGetAutoSendGrantCall
+	for _, c := range m.Recorder.Calls("GetAutoSendGrant") {
+		var r MockStoreGetAutoSendGrantCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.RunID, _ = c.Args[2].(string)
+		r.ToolCallID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

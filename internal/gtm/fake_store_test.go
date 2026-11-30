@@ -24,6 +24,8 @@ type fakeStore struct {
 	seq         int
 	// r2s holds the r2/r3 tables (fake_store_r2_test.go).
 	r2s *fakeR2
+	// auto holds the auto-approve tables (fake_store_auto_test.go).
+	auto *fakeAuto
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 }
@@ -35,6 +37,7 @@ func newFakeStore() *fakeStore {
 		items:       map[string]*store.GtmItem{},
 		positioning: map[string]*store.GtmPositioning{},
 		claims:      map[string]*store.GtmClaim{},
+		auto:        newFakeAuto(),
 	}
 }
 

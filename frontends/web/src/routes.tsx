@@ -239,6 +239,8 @@ const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmApprovalsPage = lazyRoute(
+  () => import('./components/Gtm/Approvals/ApprovalsPage'), 'ApprovalsPage')
 const UsageBillingPage = lazyRoute(
   () => import('./components/Usage/UsageBillingPage'), 'UsageBillingPage')
 const ConnectorsPage = lazyRoute(
@@ -1036,7 +1038,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   })
 
   // GTM: strategy (with its library, `?view=library`), ideas, campaigns, the
-  // calendar, channels, positioning and facts. Each page
+  // calendar, channels, positioning and facts, and settings (approvals). Each page
   // asks the org gate itself (components/Gtm/shared/GtmShell.tsx); `/gtm`
   // opens Ideas.
   const gtmIndexRoute = createRoute({
@@ -1051,7 +1053,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute] as const
+  const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;

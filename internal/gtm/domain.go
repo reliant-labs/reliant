@@ -537,6 +537,10 @@ type SendItemEmailInput struct {
 	ApprovalHash string
 	// Run is the credential context the email is sent with.
 	Run EmailRun
+	// Auto, when set, sends under the auto rule EvaluateAutoSend bound for
+	// Run's call instead of a person's approval card (ApprovalHash is then
+	// the item part of the bound card hash).
+	Auto *AutoSendInput
 }
 
 // EmailRun is the run an email is sent from: the Gmail credential is the

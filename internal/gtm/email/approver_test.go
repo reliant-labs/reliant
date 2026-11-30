@@ -31,6 +31,7 @@ type memItems struct {
 	mu       sync.Mutex
 	row      store.GtmItem
 	channels map[string]store.GtmChannel
+	auto     memAuto
 }
 
 func (m *memItems) get(orgID, id string) (*store.GtmItem, error) {
@@ -62,7 +63,7 @@ func (m *memItems) edit(fn func(*store.GtmItem)) {
 
 func (m *memItems) store() *gtm.MockStore {
 	tx := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-	return &gtm.MockStore{
+	st := &gtm.MockStore{
 		InTxFunc:    tx,
 		GetItemFunc: func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
 		UpdateItemFunc: func(_ context.Context, row *store.GtmItem, expected int32) error {
@@ -111,6 +112,8 @@ func (m *memItems) store() *gtm.MockStore {
 			return &ch, nil
 		},
 	}
+	m.installAuto(st)
+	return st
 }
 
 func rowOf(it gtm.Item) store.GtmItem {

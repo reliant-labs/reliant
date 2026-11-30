@@ -44,6 +44,11 @@ func (sendChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
 type sendRow struct {
 	mu  sync.Mutex
 	row store.GtmItem
+	// rules, grants and actions are the org's auto-send rules, the grants
+	// their evaluations recorded and the audit.
+	rules   []store.GtmAutoRule
+	grants  map[string]store.GtmAutoSendGrant
+	actions []store.GtmAutoAction
 }
 
 func (m *sendRow) edit(fn func(*store.GtmItem)) {
@@ -93,7 +98,73 @@ func (m *sendRow) store() *gtm.MockStore {
 			return nil
 		},
 		CountChannelsFunc: func(context.Context, string) (int64, error) { return 1, nil },
+
+		GetAutoSettingsFunc:  m.settings,
+		LockAutoSettingsFunc: m.settings,
+		ListAutoRulesFunc: func(context.Context, string, gtm.AutoRuleKind) ([]*store.GtmAutoRule, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			out := make([]*store.GtmAutoRule, 0, len(m.rules))
+			for i := range m.rules {
+				c := m.rules[i]
+				out = append(out, &c)
+			}
+			return out, nil
+		},
+		GetAutoRuleFunc: func(_ context.Context, _, id string) (*store.GtmAutoRule, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			for _, r := range m.rules {
+				if r.ID == id {
+					return &r, nil
+				}
+			}
+			return nil, gtm.ErrNotFound
+		},
+		ListSuppressionsFunc: func(context.Context, string, int) ([]*store.GtmSuppression, error) { return nil, nil },
+		ListClaimsFunc:       func(context.Context, gtm.ClaimFilter) ([]*store.GtmClaim, error) { return nil, nil },
+		CountAutoSendsFunc: func(context.Context, string, time.Time) (int, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return len(m.actions), nil
+		},
+		PutAutoSendGrantFunc: func(_ context.Context, g *store.GtmAutoSendGrant) error {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if m.grants == nil {
+				m.grants = map[string]store.GtmAutoSendGrant{}
+			}
+			m.grants[g.RunID+"/"+g.ToolCallID] = *g
+			return nil
+		},
+		GetAutoSendGrantFunc: func(_ context.Context, _, runID, callID string) (*store.GtmAutoSendGrant, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			g, ok := m.grants[runID+"/"+callID]
+			if !ok {
+				return nil, gtm.ErrNotFound
+			}
+			return &g, nil
+		},
+		CreateAutoActionFunc: func(_ context.Context, a *store.GtmAutoAction) error {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			a.ID = "action-1"
+			m.actions = append(m.actions, *a)
+			return nil
+		},
+		SettleAutoActionFunc: func(_ context.Context, _, _ string, outcome gtm.AutoActionOutcome, gmailID string, _ time.Time) error {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			m.actions[len(m.actions)-1].Outcome = string(outcome)
+			m.actions[len(m.actions)-1].GmailMessageID = gmailID
+			return nil
+		},
 	}
+}
+
+func (m *sendRow) settings(_ context.Context, org string) (*store.GtmAutoSetting, error) {
+	return &store.GtmAutoSetting{OrgID: org, Revision: 1}, nil
 }
 
 type sendMail struct {
@@ -228,6 +299,36 @@ func TestSendGtmEmail_RefusedUnattended(t *testing.T) {
 	resp := f.send(t, "call-1", exec)
 	assert.True(t, resp.IsError)
 	assert.Zero(t, f.mail.count())
+}
+
+// Under an auto-send rule (a person's, in GTM Settings > Approvals) a send
+// needs no card, even unattended: it goes out with the rule's approver of
+// record, and the audit row says so.
+func TestSendGtmEmail_UnattendedUnderARule(t *testing.T) {
+	f := newSendFixture(t, true)
+	f.row.rules = []store.GtmAutoRule{{
+		ID: "rule-1", OrgID: sendOrg, Name: "Launch list", Kind: string(gtm.AutoRuleEmailSend), Enabled: true,
+		AllCampaigns: true, Formats: []string{string(gtm.FormatEmail)}, AllowedAddresses: []string{"ann@example.com"},
+		HourlyCap: 1, DailyCap: 1, ConnectionID: "conn-default", SenderAddress: "founder@example.com",
+		CreatedBy: "user-9", UpdatedBy: "user-9", Revision: 1,
+	}}
+	preview, needs, err := f.card(t, true)
+	require.NoError(t, err)
+	assert.False(t, needs, "the rule covers it: no card")
+	assert.Contains(t, preview.Title, "Launch list")
+
+	resp := f.send(t, "call-1", automationpolicy.Execution{Unattended: true})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, `"status":"SENT"`)
+	assert.Contains(t, resp.Content, `"approved_by":"auto-approved under Launch list`)
+	assert.Equal(t, 1, f.mail.count())
+	require.Len(t, f.row.actions, 1)
+	assert.Equal(t, string(gtm.AutoOutcomeSent), f.row.actions[0].Outcome)
+	assert.Equal(t, "user-9", f.row.actions[0].ApproverUserID)
+
+	// Sent once: the next unattended call is refused.
+	_, _, err = f.tool.(tools.AutomationApprovalTool).PrepareAutomation(toolCtx(context.Background()), tools.ToolCall{ID: "call-2", Name: tools.ToolSendGtmEmail, Input: sendInput}, true)
+	require.Error(t, err)
 }
 
 // The approval binds the call and the content: another call's approval, a

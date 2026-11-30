@@ -100,14 +100,19 @@ type GTMService interface {
 // Gmail integration). Optional on the factory: nil makes send_gtm_email
 // refuse every call.
 type GTMEmailSender interface {
-	// PrepareSend is the approval card for sending itemID at
-	// expectedRevision: its title and the hash an approval binds, opaque
-	// here. Unattended, it refuses before reading anything.
-	PrepareSend(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, unattended bool) (title, hash string, err error)
+	// PrepareSend is what sending itemID at expectedRevision in run's call
+	// needs: the approval card (title and the hash an approval binds,
+	// opaque here) with needsApproval true, or, when one of the org's
+	// auto-send rules covers it, needsApproval false (the rule's evaluation
+	// is recorded for run's call). Unattended and not covered, it refuses.
+	PrepareSend(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, unattended bool, run gtm.EmailRun) (title, hash string, needsApproval bool, err error)
 	// SendApproved sends the item if the owner approved a card for exactly
 	// this call (the runtime's approvals, keyed by run.ToolCallID, on ctx)
-	// whose hash still matches the item as it is now.
-	SendApproved(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, run gtm.EmailRun) (gtm.Item, error)
+	// whose hash still matches the item as it is now, or under the auto-send
+	// rule evaluated for this call, re-checked at the moment of the send.
+	// approvedBy is the approver-of-record line of an auto-send ("" for a
+	// card).
+	SendApproved(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, run gtm.EmailRun) (sent gtm.Item, approvedBy string, err error)
 }
 
 // gtmAgentLimits ends every GTM tool's description: what an agent cannot do,
@@ -254,6 +259,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
+	gtm.ErrAutoNotApplied,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -1480,9 +1486,10 @@ type SendGtmEmailParams struct {
 	ExpectedRevision int32  `json:"expected_revision" jsonschema:"required,description=The item's revision as you read it: the one the owner approved."`
 }
 
-const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. Every send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail."
+const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail."
 
-// gtmUnattendedSend is send_gtm_email's refusal in an unattended run.
+// gtmUnattendedSend is send_gtm_email's refusal in an unattended run that
+// no auto-send rule covers.
 const gtmUnattendedSend = "sending a GTM email needs the owner's approval card, and an unattended run cannot show one; nothing was sent"
 
 // sendGtmEmailTool is send_gtm_email: an AutomationApprovalTool whose
@@ -1539,22 +1546,24 @@ func (t *sendGtmEmailTool) decode(call ToolCall) (SendGtmEmailParams, error) {
 	return p, nil
 }
 
-// PrepareAutomation implements AutomationApprovalTool. A send ALWAYS needs
-// the owner's card: an unattended call is refused before anything is read,
-// an attended one returns the card with needsApproval true, and anything the
-// sender refuses is the refusal, in sanitized words. It never answers "no
-// approval needed".
+// PrepareAutomation implements AutomationApprovalTool. A send needs the
+// owner's card unless one of the org's auto-send rules covers it (the
+// sender evaluates them, server-side, and records the grant for this call):
+// covered, it answers "no approval needed" (attended or not, and the
+// execution re-checks everything at the moment of the send); not covered,
+// an attended call returns the card with needsApproval true and an
+// unattended one is refused. Anything the sender refuses is the refusal, in
+// sanitized words.
 func (t *sendGtmEmailTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, unattended bool) (ActivationPreview, bool, error) {
 	actor, failure := gtmActor(ctx, t.repo)
 	if failure != nil {
 		return ActivationPreview{}, false, RefuseActivation("the calling chat could not be resolved", fmt.Errorf("%s", failure.Content))
 	}
-	if unattended {
-		// Refused here, whatever the sender would say: nobody can see a card.
-		err := errors.New(gtmUnattendedSend)
-		return ActivationPreview{}, false, RefuseActivation(gtmUnattendedSend, err)
-	}
 	if t.sender == nil {
+		if unattended {
+			err := errors.New(gtmUnattendedSend)
+			return ActivationPreview{}, false, RefuseActivation(gtmUnattendedSend, err)
+		}
 		return ActivationPreview{}, false, RefuseActivation("GTM email is unavailable on this server", errors.New("no GTM email sender"))
 	}
 	p, err := t.decode(call)
@@ -1562,7 +1571,21 @@ func (t *sendGtmEmailTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCal
 		return ActivationPreview{}, false, err
 	}
 	itemID := strings.TrimSpace(p.ItemID)
-	title, hash, err := t.sender.PrepareSend(ctx.Context, actor, itemID, p.ExpectedRevision, false)
+	// The call id is the runtime's (call.ID), never a model value: it keys
+	// an auto-send rule's evaluation, which the execution reads back.
+	run := gtm.EmailRun{RunID: integrationRunID(ctx.ChatID, ctx.Thread), ToolCallID: call.ID}
+	if unattended && strings.TrimSpace(call.ID) == "" {
+		// Nothing to bind a rule's evaluation to, and nobody to show a card.
+		err := errors.New(gtmUnattendedSend)
+		return ActivationPreview{}, false, RefuseActivation(gtmUnattendedSend, err)
+	}
+	title, hash, needsApproval, err := t.sender.PrepareSend(ctx.Context, actor, itemID, p.ExpectedRevision, unattended, run)
+	var refusal *gtm.AutoRefusalError
+	if unattended && errors.As(err, &refusal) {
+		// No rule covers it, and nobody can see a card: say which guardrail
+		// held it (fixed text, never the email's content).
+		return ActivationPreview{}, false, RefuseActivation(gtmUnattendedSend+". No auto-send rule covers it: "+refusal.CallerDetail(), err)
+	}
 	if err != nil {
 		// The reason is shown to the agent and the owner: the domain's own
 		// words, never raw store or driver text (gtmErrorText).
@@ -1571,6 +1594,15 @@ func (t *sendGtmEmailTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCal
 	if hash == "" {
 		err := errors.New("the send could not be bound to an approval")
 		return ActivationPreview{}, false, RefuseActivation(err.Error(), err)
+	}
+	if !needsApproval {
+		// An auto-send rule covers it; the execution re-checks everything
+		// at the moment of the send.
+		return ActivationPreview{Title: title, Hash: hash}, false, nil
+	}
+	if unattended {
+		err := errors.New(gtmUnattendedSend)
+		return ActivationPreview{}, false, RefuseActivation(gtmUnattendedSend, err)
 	}
 	return ActivationPreview{Title: title, Hash: hash}, true, nil
 }
@@ -1592,14 +1624,15 @@ func (t *sendGtmEmailTypedTool) Execute(ctx *rctx.ToolContext, p SendGtmEmailPar
 	}
 	run := gtm.EmailRun{RunID: integrationRunID(ctx.ChatID, ctx.Thread), ToolCallID: callID}
 	itemID := strings.TrimSpace(p.ItemID)
-	it, err := o.sender.SendApproved(ctx.Context, actor, itemID, p.ExpectedRevision, run)
+	it, approvedBy, err := o.sender.SendApproved(ctx.Context, actor, itemID, p.ExpectedRevision, run)
 	if err != nil {
 		return NewTextErrorResponse(strings.TrimSuffix(gtmErrorText(err, gtmNotFound("item", itemID, ToolListGtmCalendar)), ".") + "."), nil
 	}
 	return gtmJSON(struct {
-		Sent bool `json:"sent"`
+		Sent       bool   `json:"sent"`
+		ApprovedBy string `json:"approved_by,omitempty"`
 		gtmItemView
-	}{true, gtmItem(it, false)}), nil
+	}{true, approvedBy, gtmItem(it, false)}), nil
 }
 
 // =============================================================================
