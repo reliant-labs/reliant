@@ -3665,6 +3665,9 @@ func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedW
 		// A continue-as-new successor of a pinned run, or a restart from
 		// its checkpoint, loads its root from the pin too.
 		CatalogPin: rootCatalogPin(input),
+		// The root load records on the run where its definitions come from
+		// (db.RunWorkflowSource).
+		WorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID,
 	}
 	var result LoadedWorkflow
 	if err := executeBookkeeping(ctx, activityOpts, "ActivityLoadWorkflow", loadInput).Get(ctx, &result); err != nil {

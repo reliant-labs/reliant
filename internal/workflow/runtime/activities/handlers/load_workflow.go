@@ -18,6 +18,7 @@ import (
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
@@ -91,6 +92,11 @@ type loadedWorkflow struct {
 	Workflow          *reliantv1.Workflow
 	HasTemplates      bool
 	ProjectDefinition *types.ProjectDefinition
+	// Source is where the ref resolved, and ContentHash the hash of the
+	// definition's raw bytes (config.DefinitionHash): the root's, for the
+	// run's workflow source.
+	Source      workflowref.Source
+	ContentHash string
 }
 
 // Execute loads a workflow definition from DB (or embedded builtins) and returns both raw YAML and validated JSON.
@@ -133,6 +139,10 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		return nil, fmt.Errorf("workflow tree validation failed for %s:\n%s", input.WorkflowName, validationResult.Error())
 	}
 
+	if input.WorkflowID != "" {
+		a.recordWorkflowSource(ctx, input, wfCtx, loaded)
+	}
+
 	// Convert proto to JSON
 	jsonData, err := protojson.Marshal(loaded.Workflow)
 	if err != nil {
@@ -170,6 +180,59 @@ func (a *LoadWorkflowActivity) pinCatalog(ctx context.Context, wfCtx *workflowCo
 	}
 	wfCtx.catalogPin = pinned
 	return nil
+}
+
+// recordWorkflowSource records on the run where its definitions come from
+// (db.RunWorkflowSource): the catalog its root load pinned, whose machine and
+// git state, and the definition the root ref resolved to. A successor's root
+// load that carries the run's pin records the same source again; one that
+// pinned anew (a late wake) records its own. The record is provenance, not
+// resolution, which the pin already governs, so a failure to record is
+// logged and never fails the run.
+func (a *LoadWorkflowActivity) recordWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) {
+	recorder, ok := a.repo.(RunSourceRecorder)
+	if !ok {
+		return
+	}
+	src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
+	if err == nil {
+		_, err = recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src)
+	}
+	if err != nil {
+		logging.WarnContext(ctx, "could not record the run's workflow source; its loads still read the pinned catalog",
+			"workflow_id", input.WorkflowID, "workflow", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+	}
+}
+
+// describeWorkflowSource is a root load's db.RunWorkflowSource.
+func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (db.RunWorkflowSource, error) {
+	src := db.RunWorkflowSource{
+		Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash},
+	}
+	if loaded.ProjectDefinition != nil {
+		src.Root.Path = loaded.ProjectDefinition.Path
+	}
+	if wfCtx.catalogPin == "" {
+		return src, nil
+	}
+	src.CatalogPin = wfCtx.catalogPin
+	pinned, ok := a.repo.(workflowsource.PinnedStore)
+	if !ok {
+		return src, fmt.Errorf("this store cannot read catalog %s", wfCtx.catalogPin)
+	}
+	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
+	if err != nil {
+		return src, err
+	}
+	if !found {
+		return src, fmt.Errorf("catalog %s is no longer stored", wfCtx.catalogPin)
+	}
+	src.Kind = db.RunSourceUnion
+	if catalog.DaemonID != "" {
+		src.Kind, src.DaemonID, src.Repos = db.RunSourceMachine, catalog.DaemonID, catalog.RepoStates
+	}
+	return src, nil
 }
 
 // workflowContext holds the resolved context needed for workflow loading
@@ -313,8 +376,9 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	}
 
 	hasTemplates := bytes.Contains(resolved.YAML, []byte("{{"))
+	contentHash := cfg.DefinitionHash(resolved.YAML)
 	if resolved.Source == workflowref.SourceBuiltin {
-		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates}, nil
+		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}, nil
 	}
 
 	// Re-marshal to YAML for template resolution
@@ -322,10 +386,10 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal workflow to YAML: %w", err)
 	}
-	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates}
+	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}
 	if resolved.Source == workflowref.SourceProject {
 		loaded.ProjectDefinition = &types.ProjectDefinition{
-			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: cfg.DefinitionHash(resolved.YAML),
+			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: contentHash,
 		}
 	}
 	return yamlData, loaded, nil
