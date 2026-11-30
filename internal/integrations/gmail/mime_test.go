@@ -185,3 +185,89 @@ func TestEncodeRawIsUnpaddedBase64URL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, in, out)
 }
+
+// goldenNoFrom is what Build wrote for goldenMessage before From existed
+// (captured from main at dd693428). A message without From must stay
+// byte for byte the same.
+const goldenNoFrom = "To: \"Ann\" <ann@example.com>, <bo@example.com>\r\n" +
+	"Cc: =?utf-8?q?Zo=C3=AB?= <zoe@example.com>\r\n" +
+	"Bcc: <audit@example.com>\r\n" +
+	"Subject: =?UTF-8?q?Re:_Caf=C3=A9_plans?=\r\n" +
+	"Date: Mon, 05 Oct 2026 09:30:00 +0000\r\n" +
+	"In-Reply-To: <CAF1@mail.gmail.com>\r\n" +
+	"References: <CAF1@mail.gmail.com>\r\n" +
+	"MIME-Version: 1.0\r\n" +
+	"Content-Type: text/plain; charset=UTF-8\r\n" +
+	"Content-Transfer-Encoding: base64\r\n" +
+	"\r\n" +
+	"U2VlIHlvdSBhdCA5LgotLSAKQm8=\r\n"
+
+func goldenMessage() gmail.Message {
+	return gmail.Message{
+		To: []string{"Ann <ann@example.com>", "bo@example.com"}, Cc: []string{"Zoë <zoe@example.com>"}, Bcc: []string{"audit@example.com"},
+		Subject: "Re: Café plans", Text: "See you at 9.\n-- \nBo",
+		InReplyTo: "<CAF1@mail.gmail.com>", Date: time.Date(2026, 10, 5, 9, 30, 0, 0, time.UTC),
+	}
+}
+
+func TestBuildWithoutFromIsUnchanged(t *testing.T) {
+	raw, err := gmail.Build(goldenMessage())
+	require.NoError(t, err)
+	assert.Equal(t, goldenNoFrom, string(raw))
+}
+
+// From goes first, re-rendered from the parsed address; the rest of the
+// message is exactly the golden.
+func TestBuildFromHeader(t *testing.T) {
+	for from, want := range map[string]string{
+		"sales@outreach.example":                 "<sales@outreach.example>",
+		"Bo Chen <sales@outreach.example>":       `"Bo Chen" <sales@outreach.example>`,
+		"Zoë Sales <sales@outreach.example>":     "=?utf-8?q?Zo=C3=AB_Sales?= <sales@outreach.example>",
+		`"Chen, Bo" <sales@outreach.example>`:    `"Chen, Bo" <sales@outreach.example>`,
+		`"Sales; EU" <sales@outreach.example>`:   `"Sales; EU" <sales@outreach.example>`,
+		"=?utf-8?q?Zo=C3=AB?= <sales@x.example>": "=?utf-8?q?Zo=C3=AB?= <sales@x.example>",
+	} {
+		t.Run(from, func(t *testing.T) {
+			m := goldenMessage()
+			m.From = from
+			raw, err := gmail.Build(m)
+			require.NoError(t, err)
+			assert.Equal(t, "From: "+want+"\r\n"+goldenNoFrom, string(raw))
+			p := parse(t, raw)
+			addrs, err := p.header.AddressList("From")
+			require.NoError(t, err)
+			require.Len(t, addrs, 1)
+		})
+	}
+}
+
+func TestParseFromRefusesAnythingButOneAddress(t *testing.T) {
+	for name, from := range map[string]string{
+		"CRLF injection":       "a@x.example\r\nBcc: evil@attacker.example",
+		"LF in name":           "A\nBcc: evil@attacker.example <a@x.example>",
+		"CR":                   "a@x.example\r",
+		"NUL":                  "a@x.example\x00",
+		"encoded CRLF in name": "=?utf-8?q?A=0D=0ABcc:_evil@attacker.example?= <a@x.example>",
+		"two addresses":        "a@x.example, b@x.example",
+		"group":                "team: a@x.example;",
+		"open group":           "team: a@x.example",
+		"empty group":          "team:;",
+		"quoted local part":    `"a b"@x.example`,
+		"no domain dot":        "a@localhost",
+		"ip literal":           "a@[127.0.0.1]",
+		"not an address":       "hello",
+		"empty brackets":       "Name <>",
+		"invalid UTF-8":        "\xff <a@x.example>",
+		"too long":             strings.Repeat("a", 700) + "@x.example",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := gmail.ParseFrom(from)
+			require.Error(t, err)
+			m := goldenMessage()
+			m.From = from
+			raw, err := gmail.Build(m)
+			require.Error(t, err)
+			assert.Nil(t, raw)
+		})
+	}
+}

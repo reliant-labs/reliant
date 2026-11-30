@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -26,12 +27,14 @@ const (
 	SendExecutor        = "gmail.message_send"
 	GetExecutor         = "gmail.message_get"
 	DraftCreateExecutor = "gmail.draft_create"
+	ThreadGetExecutor   = "gmail.thread_get"
 )
 
 func init() {
 	httpaction.Executors().MustRegister(SendExecutor, send)
 	httpaction.Executors().MustRegister(GetExecutor, get)
 	httpaction.Executors().MustRegister(DraftCreateExecutor, draftCreate)
+	httpaction.Executors().MustRegister(ThreadGetExecutor, threadGet)
 }
 
 // messageResponse is the Message resource messages.send answers with, and
@@ -49,12 +52,18 @@ type draftResponse struct {
 	Message messageResponse `json:"message"`
 }
 
-// outgoing builds the request body both message.send and draft.create post: the
-// base64url RFC 2822 message under "raw", plus "threadId" for a reply. A draft
-// may name no recipient yet; a sent message may not.
-func outgoing(p map[string]any, draft bool) (map[string]any, error) {
+// outgoing is the message both message.send and draft.create post, read from
+// the params and built once, so a bad param is refused before any call to
+// Gmail. A draft may name no recipient yet; a sent message may not.
+type outgoing struct {
+	msg      Message
+	threadID string
+}
+
+func readOutgoing(p map[string]any, draft bool) (*outgoing, error) {
 	msg := Message{
-		To: strings2(p["to"]), Cc: strings2(p["cc"]), Bcc: strings2(p["bcc"]),
+		From: str(p["from"]),
+		To:   strings2(p["to"]), Cc: strings2(p["cc"]), Bcc: strings2(p["bcc"]),
 		Subject: str(p["subject"]), Text: str(p["text"]), HTML: str(p["html"]),
 		InReplyTo: str(p["in_reply_to"]), References: str(p["references"]),
 		Draft: draft,
@@ -68,24 +77,100 @@ func outgoing(p map[string]any, draft bool) (map[string]any, error) {
 	if threadID != "" && msg.InReplyTo != "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(msg.Subject)), "re:") {
 		msg.Subject = "Re: " + msg.Subject
 	}
-	raw, err := Build(msg)
+	if _, err := Build(msg); err != nil {
+		return nil, fmt.Errorf("invalid params: %w", err)
+	}
+	return &outgoing{msg: msg, threadID: threadID}, nil
+}
+
+// body is the request body: the base64url RFC 2822 message under "raw", plus
+// "threadId" for a reply.
+func (o *outgoing) body() (map[string]any, error) {
+	raw, err := Build(o.msg)
 	if err != nil {
 		return nil, fmt.Errorf("invalid params: %w", err)
 	}
 	body := map[string]any{"raw": EncodeRaw(raw)}
-	if threadID != "" {
-		body["threadId"] = threadID
+	if o.threadID != "" {
+		body["threadId"] = o.threadID
 	}
 	return body, nil
 }
 
+// sendAs is one users.settings.sendAs entry: an address the mailbox may send
+// as.
+type sendAs struct {
+	SendAsEmail        string `json:"sendAsEmail"`
+	DisplayName        string `json:"displayName"`
+	ReplyToAddress     string `json:"replyToAddress"`
+	IsPrimary          bool   `json:"isPrimary"`
+	IsDefault          bool   `json:"isDefault"`
+	VerificationStatus string `json:"verificationStatus"`
+}
+
+// usable reports whether Gmail sends as this address rather than rewriting
+// the From to the primary: the primary itself (which carries no
+// verificationStatus), or an alias whose verification was accepted.
+func (s sendAs) usable() bool { return s.IsPrimary || s.VerificationStatus == "accepted" }
+
+// resolveFrom checks the message's From against the mailbox's sendAs list,
+// read live for this call: never from the caller's say-so, and never from a
+// cache an alias could have been removed from since. Gmail would quietly send
+// a From it does not accept from the primary address instead, so a From that
+// is not the primary or an accepted alias is refused, and nothing is sent.
+//
+// On success the From is the alias as Gmail spells it, with the caller's
+// display name, or the alias's configured one when the caller gave none. A
+// non-nil Result is Gmail's failure answering the list call.
+func (o *outgoing) resolveFrom(ctx context.Context, c *api) (*httpaction.Result, error) {
+	if o.msg.From == "" {
+		return nil, nil
+	}
+	want, err := ParseFrom(o.msg.From)
+	if err != nil {
+		return nil, fmt.Errorf("invalid params: %w", err)
+	}
+	var list struct {
+		SendAs []sendAs `json:"sendAs"`
+	}
+	if err := c.do(ctx, "GET", "/settings/sendAs", nil, nil, &list); err != nil {
+		return asResult(err)
+	}
+	for _, s := range list.SendAs {
+		if !strings.EqualFold(s.SendAsEmail, want.Address) {
+			continue
+		}
+		if !s.usable() {
+			status := s.VerificationStatus
+			if status == "" {
+				status = "unverified"
+			}
+			return nil, fmt.Errorf("invalid params: from: %s is a send-as address of this Gmail account but its verification is %s, not accepted; finish verifying it in Gmail's settings (Accounts, Send mail as) or omit from", s.SendAsEmail, status)
+		}
+		name := want.Name
+		if name == "" {
+			name = s.DisplayName
+		}
+		o.msg.From = (&mail.Address{Name: name, Address: s.SendAsEmail}).String()
+		return nil, nil
+	}
+	return nil, fmt.Errorf("invalid params: from: %s is not a send-as address of this Gmail account; use the primary address or an accepted alias (List send-as addresses), or omit from", want.Address)
+}
+
 // send is message.send: build the RFC 2822 message, base64url it, POST it.
 func send(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
-	body, err := outgoing(call.Params, false)
+	o, err := readOutgoing(call.Params, false)
 	if err != nil {
 		return nil, err
 	}
 	c, err := newAPI(call.Manifest.GetConnection().GetBaseUrl(), call.Runner.Client(), call.Credential)
+	if err != nil {
+		return nil, err
+	}
+	if res, err := o.resolveFrom(ctx, c); res != nil || err != nil {
+		return res, err
+	}
+	body, err := o.body()
 	if err != nil {
 		return nil, err
 	}
@@ -101,11 +186,18 @@ func send(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result
 // draftCreate is draft.create: the same message as send, saved to Drafts
 // through drafts.create. Nothing is sent.
 func draftCreate(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
-	msg, err := outgoing(call.Params, true)
+	o, err := readOutgoing(call.Params, true)
 	if err != nil {
 		return nil, err
 	}
 	c, err := newAPI(call.Manifest.GetConnection().GetBaseUrl(), call.Runner.Client(), call.Credential)
+	if err != nil {
+		return nil, err
+	}
+	if res, err := o.resolveFrom(ctx, c); res != nil || err != nil {
+		return res, err
+	}
+	msg, err := o.body()
 	if err != nil {
 		return nil, err
 	}
@@ -188,9 +280,66 @@ func get(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 	return &httpaction.Result{StatusCode: 200, Data: data}, nil
 }
 
-// flatten is a message's identity, labels, snippet and headers — what both
-// message.get and the trigger payload carry.
-func flatten(m *apiMessage) map[string]any {
+// threadHeaders are the headers thread.get asks for with format=metadata:
+// message.get's, plus what a reply and an auto-reply check need.
+var threadHeaders = append(append([]string(nil), metadataHeaders...), "In-Reply-To", "Auto-Submitted", "Precedence")
+
+// apiThread is the slice of a Gmail Thread resource this package reads.
+type apiThread struct {
+	ID       string       `json:"id"`
+	Messages []apiMessage `json:"messages"`
+}
+
+// threadGet is thread.get: fetch a thread and flatten each of its messages
+// as message.get does, with the threading and auto-reply headers, and with
+// format full each message's decoded body.
+func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
+	id := str(call.Params["id"])
+	format := str(call.Params["format"])
+	if format == "" {
+		format = "full"
+	}
+	maxChars := 20000
+	if n, ok := call.Params["max_body_chars"].(float64); ok && n > 0 {
+		maxChars = int(n)
+	}
+	c, err := newAPI(call.Manifest.GetConnection().GetBaseUrl(), call.Runner.Client(), call.Credential)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{"format": {format}}
+	if format == "metadata" {
+		q["metadataHeaders"] = threadHeaders
+	}
+	var t apiThread
+	if err := c.do(ctx, "GET", "/threads/"+url.PathEscape(id), q, nil, &t); err != nil {
+		return asResult(err)
+	}
+	messages := make([]any, 0, len(t.Messages))
+	for i := range t.Messages {
+		m := &t.Messages[i]
+		data := flatten(m)
+		h := headerMap(m)
+		data["in_reply_to"], data["auto_submitted"], data["precedence"] = h["in-reply-to"], h["auto-submitted"], h["precedence"]
+		if format == "full" && m.Payload != nil {
+			var b bodies
+			b.walk(m.Payload)
+			text, cutText := cut(b.text, maxChars)
+			data["body_text"], data["truncated"] = text, cutText
+			if b.text == "" && b.html != "" {
+				// An HTML-only message: its HTML stands in for the text.
+				html, cutHTML := cut(b.html, maxChars)
+				data["body_html"], data["truncated"] = html, cutHTML
+			}
+		}
+		messages = append(messages, data)
+	}
+	return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": t.ID, "messages": messages}}, nil
+}
+
+// headerMap is a message's headers by lower-cased name, the first of each,
+// RFC 2047 decoded.
+func headerMap(m *apiMessage) map[string]string {
 	h := map[string]string{}
 	if m.Payload != nil {
 		for _, hdr := range m.Payload.Headers {
@@ -200,6 +349,13 @@ func flatten(m *apiMessage) map[string]any {
 			}
 		}
 	}
+	return h
+}
+
+// flatten is a message's identity, labels, snippet and headers — what both
+// message.get and the trigger payload carry.
+func flatten(m *apiMessage) map[string]any {
+	h := headerMap(m)
 	return map[string]any{
 		"id": m.ID, "thread_id": m.ThreadID, "label_ids": anyStrings(m.LabelIDs), "snippet": m.Snippet,
 		"internal_date": internalDate(m.InternalDate),

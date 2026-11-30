@@ -13,11 +13,19 @@ You sign in with Google and approve three permissions: sending email, creating d
 
 | Action | What it does |
 |--------|--------------|
-| `gmail/message.send@1` | Send an email, or a reply in a thread. Takes `to` (and optionally `cc`, `bcc`), `subject`, and a body as `text`, `html` or both. To reply, pass the original's `thread_id` and its Message-ID header as `in_reply_to` (and `references` for a long thread), and keep the subject. Returns the sent message's `id` and `thread_id` |
-| `gmail/draft.create@1` | Save an email, or a reply, to the mailbox's Drafts folder without sending it; you review and send it from Gmail. Takes `subject` and a body as `text`, `html` or both, and optionally `to`, `cc` and `bcc` (a draft may have no recipient yet). To draft a reply, pass the original's `thread_id` and its Message-ID header as `in_reply_to`, and keep the subject. Returns `draft_id`, `message_id` and `thread_id`. Needs the draft permission; connections made before it was added must reconnect once |
+| `gmail/message.send@1` | Send an email, or a reply in a thread. Takes `to` (and optionally `cc`, `bcc`), `subject`, and a body as `text`, `html` or both. To reply, pass the original's `thread_id` and its Message-ID header as `in_reply_to` (and `references` for a long thread), and keep the subject. To send from one of the account's "Send mail as" aliases, pass it as `from` (see [Sending from an alias](#sending-from-an-alias)). Returns the sent message's `id` and `thread_id` |
+| `gmail/draft.create@1` | Save an email, or a reply, to the mailbox's Drafts folder without sending it; you review and send it from Gmail. Takes `subject` and a body as `text`, `html` or both, and optionally `to`, `cc` and `bcc` (a draft may have no recipient yet). To draft a reply, pass the original's `thread_id` and its Message-ID header as `in_reply_to`, and keep the subject. Takes `from` exactly as `message.send` does. Returns `draft_id`, `message_id` and `thread_id`. Needs the draft permission; connections made before it was added must reconnect once |
 | `gmail/message.list@1` | Search with Gmail's own syntax (`q`, such as `from:ann is:unread newer_than:2d`) and/or `label_ids`. Returns message ids, newest first, up to five pages. Optionally includes Spam and Trash |
 | `gmail/message.get@1` | Read one message by `id`: headers, labels, snippet, attachments' names and sizes, and by default the decoded body. `format: metadata` skips the body; `max_body_chars` (default 20000) cuts it |
+| `gmail/thread.get@1` | Read a whole conversation by thread `id`, oldest message first. Each message has the same headers as `message.get` plus `in_reply_to`, and `auto_submitted` and `precedence`, which mark an auto-reply or out-of-office answer. With the default `format: full` each message also has its decoded `body_text` (`body_html` when it has no plain-text part), cut to `max_body_chars` (default 20000); `format: metadata` skips the bodies |
 | `gmail/label.list@1` | The mailbox's labels and their ids |
+| `gmail/sendas.list@1` | The addresses the mailbox can send as: its primary address and its "Send mail as" aliases, each with `send_as_email`, `display_name`, `is_primary`, `is_default`, `verification_status` and `reply_to` |
+
+## Sending from an alias
+
+If the Google account has "Send mail as" aliases (Gmail settings, **Accounts**, **Send mail as**), `message.send` and `draft.create` can send from one by passing `from`, either as `alias@example.com` or as `Name <alias@example.com>`. Without a name, the alias's own display name is used. `gmail/sendas.list@1` lists the addresses you can use.
+
+Each call reads the account's alias list again before it sends, and refuses a `from` that is neither the primary address nor an alias whose `verification_status` is `accepted`. A pending alias is refused until its owner confirms it in Gmail. Nothing is sent when `from` is refused. This check matters because Gmail does not fail on such an address: it quietly sends from the primary instead. Leave out `from` to send as the primary address. No extra permission is needed.
 
 ## New email trigger
 
