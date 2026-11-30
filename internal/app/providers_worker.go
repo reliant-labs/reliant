@@ -72,6 +72,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/prrecords"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
@@ -463,6 +464,7 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 		ChatRows:  store.NewChatExtStore(d.DB.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		Chats:     d.Chats.Service,
+		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(d.DB.ORM())}),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("run service: %w", err)

@@ -79,6 +79,15 @@ const (
 	// open it. Stopping the sub-agent, or letting it finish, clears it.
 	WorktreeSubAgentRunning = "worktree_subagent_running"
 
+	// IdempotencyKeyReused: a StartRun whose idempotency_key the caller
+	// already used, within its 24 hours, with a different request
+	// (internal/runstart). AlreadyExists; OriginalRunIDHeader carries the run
+	// the key is bound to, when it is bound to one.
+	IdempotencyKeyReused = "idempotency_key_reused"
+	// IdempotencyKeyInFlight: a StartRun whose idempotency_key names a start
+	// of the same request that is still in progress. Aborted; retry it.
+	IdempotencyKeyInFlight = "idempotency_key_in_flight"
+
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride
 	// accesstoken.ScopesHeader. PermissionDenied.
@@ -112,3 +121,7 @@ const NotDeliveredHeader = "X-Reliant-Not-Delivered-Reason"
 // carries: the id of the chat the running sub-agent belongs to, where it is
 // stopped.
 const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"
+
+// OriginalRunIDHeader is the error metadata an IdempotencyKeyReused refusal
+// carries: the id of the run the key is bound to.
+const OriginalRunIDHeader = "X-Reliant-Original-Run-Id"

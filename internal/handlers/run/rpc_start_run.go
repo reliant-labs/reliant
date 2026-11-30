@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
 // errRunNotReadBack is a run StartRun started but cannot read back: the start
@@ -42,10 +43,89 @@ func (s *Service) StartRun(
 		return nil, svcerr.InvalidArgument("workflow is required")
 	}
 
-	if req.Msg.SessionId != "" {
-		return s.startInSession(ctx, userID, req.Msg)
+	if req.Msg.IdempotencyKey != nil {
+		return s.startIdempotent(ctx, userID, req.Msg)
 	}
-	return s.startWithNewSession(ctx, userID, req.Msg)
+	return s.start(ctx, userID, req.Msg, "", func(string) {})
+}
+
+// start runs whichever path the request takes. clientMessageID, when set, is
+// the client_message_id the start is delegated with; started is called with
+// the run's id as soon as it is known, before the run is read back.
+func (s *Service) start(
+	ctx context.Context,
+	userID string,
+	msg *reliantv1.StartRunRequest,
+	clientMessageID string,
+	started func(runID string),
+	delegating ...func(),
+) (*connect.Response[reliantv1.StartRunResponse], error) {
+	if msg.SessionId != "" {
+		return s.startInSession(ctx, userID, msg, clientMessageID, started, delegating...)
+	}
+	return s.startWithNewSession(ctx, userID, msg, clientMessageID, started, delegating...)
+}
+
+// startIdempotent is a start the caller named with an idempotency_key
+// (internal/runstart). The key decides first: a key bound to a run by the same
+// request replays that run as it is now, one held by a different request or
+// by a start still in flight is refused, and otherwise this call starts the
+// run, delegating with the client_message_id the key's generation derives,
+// and binds the key to it.
+func (s *Service) startIdempotent(
+	ctx context.Context,
+	userID string,
+	msg *reliantv1.StartRunRequest,
+) (*connect.Response[reliantv1.StartRunResponse], error) {
+	key := msg.GetIdempotencyKey()
+	if key == "" {
+		return nil, svcerr.InvalidArgument("idempotency_key must not be empty")
+	}
+	if s.deps.StartKeys == nil {
+		// Never start it unkeyed: the caller asked for a promise.
+		return nil, svcerr.Unimplemented("idempotency_key is not supported by this server")
+	}
+	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, msg)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to claim the idempotency key"))
+	}
+	switch claim.Outcome {
+	case runstart.Replay:
+		run, _, err := s.runOwnedBy(ctx, userID, claim.RunID)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&reliantv1.StartRunResponse{Run: runToProto(run)}), nil
+	case runstart.Conflict:
+		return nil, runstart.ReusedError(claim.RunID)
+	case runstart.InFlight:
+		return nil, runstart.InFlightError()
+	case runstart.Proceed:
+	default:
+		return nil, svcerr.Internal("failed to claim the idempotency key")
+	}
+
+	// The key's writes outlive the caller: a start whose caller went away
+	// still started a run, or failed to, and its retry must see which.
+	keyCtx := context.WithoutCancel(ctx)
+	started := func(id string) {
+		// A failed write leaves the key leased: once the lease runs out, a
+		// retry re-takes it under the same generation and the start's own
+		// dedupe on the derived client_message_id answers with this run.
+		if err := s.deps.StartKeys.Complete(keyCtx, userID, key, claim.Generation, id); err != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to bind the idempotency key to its run", "run_id", id, "error", err)
+		}
+	}
+	delegated := false
+	resp, err := s.start(ctx, userID, msg, claim.ClientMessageID, started, func() { delegated = true })
+	// Only local pre-delegation failures prove no start was accepted. Any
+	// delegated error is uncertain and must retain the generation for recovery.
+	if err != nil && !delegated {
+		if relErr := s.deps.StartKeys.Release(keyCtx, userID, key, claim.Generation); relErr != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to release the idempotency key of a failed start", "error", relErr)
+		}
+	}
+	return resp, err
 }
 
 // startInSession runs a workflow inside an existing session.
@@ -53,6 +133,9 @@ func (s *Service) startInSession(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	clientMessageID string,
+	started func(runID string),
+	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
 	chat, err := s.deps.ChatViews.GetChat(ctx, msg.SessionId)
 	if err != nil {
@@ -75,10 +158,17 @@ func (s *Service) startInSession(
 		if msg.Mode != "" {
 			start.Mode = &msg.Mode
 		}
-		if _, err := s.deps.Chats.StartChat(ctx, connect.NewRequest(start)); err != nil {
+		if clientMessageID != "" && len(msg.Messages) > 0 {
+			start.ClientMessageId = &clientMessageID
+		}
+		for _, notify := range delegating {
+			notify()
+		}
+		resp, err := s.deps.Chats.StartChat(ctx, connect.NewRequest(start))
+		if err != nil {
 			return nil, err
 		}
-		return s.respondWithSessionRun(ctx, msg.SessionId)
+		return s.respondWithRun(ctx, resp.Msg.WorkflowId, started)
 	}
 
 	send := &reliantv1.SendMessageRequest{
@@ -90,15 +180,20 @@ func (s *Service) startInSession(
 	if msg.Mode != "" {
 		send.Mode = &msg.Mode
 	}
-
-	if _, err := s.deps.Chats.SendMessage(ctx, connect.NewRequest(send)); err != nil {
-		return nil, err
+	if clientMessageID != "" && len(msg.Messages) > 0 {
+		send.ClientMessageId = &clientMessageID
 	}
 
-	// Re-read rather than trusting the response's ids: SendMessage may have
-	// resumed an existing run instead of starting one, and the run that is now
-	// live is whatever the session points at.
-	return s.respondWithSessionRun(ctx, msg.SessionId)
+	for _, notify := range delegating {
+		notify()
+	}
+	resp, err := s.deps.Chats.SendMessage(ctx, connect.NewRequest(send))
+	if err != nil {
+		return nil, err
+	}
+	// The receipt identifies this send's run, even if a later send has
+	// already advanced the session by the time we read the workflow.
+	return s.respondWithRun(ctx, resp.Msg.WorkflowId, started)
 }
 
 // startWithNewSession creates a session to host a run.
@@ -111,6 +206,9 @@ func (s *Service) startWithNewSession(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	clientMessageID string,
+	started func(runID string),
+	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
 	projectID, err := s.defaultProjectID(ctx, userID)
 	if err != nil {
@@ -127,11 +225,21 @@ func (s *Service) startWithNewSession(
 	if msg.Mode != "" {
 		create.Mode = &msg.Mode
 	}
+	if clientMessageID != "" && len(msg.Messages) > 0 {
+		create.ClientMessageId = &clientMessageID
+	}
 
+	for _, notify := range delegating {
+		notify()
+	}
 	resp, err := s.deps.Chats.StartChat(ctx, connect.NewRequest(create))
 	if err != nil {
 		return nil, err
 	}
+	if resp.Msg.WorkflowId == "" {
+		return nil, errRunNotReadBack
+	}
+	started(resp.Msg.WorkflowId)
 
 	run, err := s.deps.Workflows.LoadWorkflow(ctx, resp.Msg.WorkflowId)
 	if err != nil || run == nil {
@@ -167,16 +275,17 @@ func (s *Service) defaultProjectID(ctx context.Context, userID string) (string, 
 // projects defaultProjectID reads to find one it may host a run in.
 const defaultProjectScan = 200
 
-// respondWithSessionRun reads the session's current run and returns it.
-func (s *Service) respondWithSessionRun(
+// respondWithRun binds the delegated receipt before reading the run.
+func (s *Service) respondWithRun(
 	ctx context.Context,
-	sessionID string,
+	runID string,
+	started func(runID string),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
-	chat, err := s.deps.ChatViews.GetChat(ctx, sessionID)
-	if err != nil || chat == nil || chat.WorkflowID == nil || *chat.WorkflowID == "" {
-		return nil, svcerr.WithCause(errRunNotReadBack, err)
+	if runID == "" {
+		return nil, errRunNotReadBack
 	}
-	run, err := s.deps.Workflows.LoadWorkflow(ctx, *chat.WorkflowID)
+	started(runID)
+	run, err := s.deps.Workflows.LoadWorkflow(ctx, runID)
 	if err != nil || run == nil {
 		return nil, svcerr.WithCause(errRunNotReadBack, err)
 	}
