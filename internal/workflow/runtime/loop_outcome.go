@@ -13,8 +13,9 @@ import (
 // body (owner decision 2026-11-27, "record + opt-in", extended to loops).
 //
 // A loop runs its body once per iteration, so a verdict is an iteration's:
-// the last verdict a node of that iteration's body declared, at entry (a
-// skipped node stamps nothing). It used to stamp nothing at all: only the
+// the verdict of the last entered node of that iteration's body (a skipped
+// node stamps nothing; an undeclared outcome clears any earlier verdict).
+// It used to stamp nothing at all: only the
 // run's own top-level nodes do, so an iteration that ended on `outcome:
 // failure` left every attempt successful, and the run read `succeeded`.
 //
@@ -46,18 +47,17 @@ const loopDeclaredFailureRecordChangeID = "loop-declared-failure-record"
 // carries.
 const loopDeclaredFailureText = "declared the loop iteration's outcome: failure"
 
-// bodyVerdict is the last verdict a node of one iteration's body declared,
-// and the node that declared it.
+// bodyVerdict is the verdict of the last entered node of one iteration's
+// body, and that node.
 type bodyVerdict struct {
 	outcome, node string
 }
 
-// note records the verdict node declares, if any. Called at node entry,
-// after its condition, as the root does.
+// note replaces the previous verdict even when node declares no outcome:
+// normal completion supersedes an earlier failure. Called at node entry,
+// after its condition, so skipped nodes do not affect the verdict.
 func (v *bodyVerdict) note(node *reliantv1.Node) {
-	if outcome := model.NodeOutcome(node); outcome != "" {
-		v.outcome, v.node = outcome, node.GetId()
-	}
+	v.outcome, v.node = model.NodeOutcome(node), node.GetId()
 }
 
 // settleIterationOutcome is what an iteration whose body ended on v does,

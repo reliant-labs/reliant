@@ -113,6 +113,30 @@ func TestLoopDeclaredFailure_NothingRecordedWhenNoIterationDeclaresOne(t *testin
 	}
 }
 
+// A later successful node supersedes an earlier declaration, whether its
+// success is explicit or normal completion without an outcome.
+func TestLoopDeclaredFailure_LaterSuccessSupersedesFailure(t *testing.T) {
+	for name, extra := range map[string]string{"sequential": "", "parallel": "    parallel: true\n    on_failure: fail_all\n"} {
+		for _, propagate := range []bool{false, true} {
+			for _, outcome := range []string{"", "          outcome: success\n"} {
+				t.Run(fmt.Sprintf("%s/propagate=%t/explicit=%t", name, propagate, outcome != ""), func(t *testing.T) {
+					src := loopOutcomeYAML("['fail']", extra+fmt.Sprintf("    propagate_outcome: %t\n", propagate))
+					src = strings.Replace(src, "entry: [blocked, done]", "entry: [blocked]", 1)
+					src = strings.Replace(src, "          condition: \"iter.item != 'fail'\"\n", outcome, 1)
+					src = strings.Replace(src, "  - id: after\n", "      edges:\n        - from: blocked\n          default: done\n  - id: after\n", 1)
+					run := runLoopOutcome(t, src, nil)
+					require.Equal(t, "completed", run.res.Execution.Outcome, "%+v", run.res.Execution.Error)
+					texts := savedTexts(run.res)
+					assert.Greater(t, indexContaining(texts, "iter fail"), indexContaining(texts, "blocked fail"), "the successful node ran after the failure declaration: %q", texts)
+					assert.GreaterOrEqual(t, indexContaining(texts, "after loop"), 0, "%q", texts)
+					assert.Equal(t, -1, indexContaining(texts, "parent handler:"), "%q", texts)
+					assert.Empty(t, run.recorded, "the iteration ended successfully")
+				})
+			}
+		}
+	}
+}
+
 // A run recorded before the change replays without the record's activity.
 func TestLoopDeclaredFailure_VersionGateKeepsOldRunsUnchanged(t *testing.T) {
 	for name, extra := range map[string]string{"sequential": "", "parallel": "    parallel: true\n"} {
