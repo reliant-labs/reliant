@@ -78,6 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/plan"
 	"github.com/reliant-labs/reliant/internal/handlers/preset"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
+	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
@@ -119,6 +120,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/privacy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
@@ -1131,6 +1133,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		ChatTrace:          g.ChatTrace(),
 		Pipeline:           g.Pipeline(),
 		SvcGtm:             g.SvcGtm(),
+		ProjectGroup:       g.ProjectGroup(),
 	})
 }
 
@@ -1276,6 +1279,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Orgs:              g.OrgResolver(),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
+		// A chat started on a project group (StartChatRequest.project_group_id).
+		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
+		GroupMembers:  g.projectGroupResolver(),
 	})
 }
 
@@ -1546,9 +1552,12 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Detachments:    store.NewProjectDaemonDetachmentExtStore(o),
 		Ledger:         store.NewProjectOrgMoveExtStore(o),
 		Shared:         store.NewShareEventExtStore(o),
-		Merges:         store.NewProjectMergeExtStore(o),
-		Router:         g.APIDaemonRouter().NATSDaemonRouter,
-		ControlPlane:   g.CallerControlPlane().Client(),
+		// Project tags (SetProjectTags, ListProjectTags).
+		Tags:         store.NewProjectExtStore(o),
+		TagCounts:    g.projectGroupResolver(),
+		Merges:       store.NewProjectMergeExtStore(o),
+		Router:       g.APIDaemonRouter().NATSDaemonRouter,
+		ControlPlane: g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
 		// self-hosted, where it lists them as unavailable.
 		Apps: g.CallerControlPlane().Client(),
@@ -2279,4 +2288,27 @@ func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 		Config:  g.Cfg,
 		Service: g.GtmDomain().Service,
 	})
+}
+
+// newProjectGroup constructs the project-group handler
+// (internal/handlers/project_group): named groups of projects, resolved per
+// caller.
+func (g *Graph) newProjectGroup() (*project_group.Service, error) {
+	o := g.Database().ORM()
+	return project_group.New(project_group.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Groups:  store.NewProjectGroupExtStore(o),
+		Members: g.projectGroupResolver(),
+		Tx:      o,
+		Orgs:    g.OrgResolver(),
+	})
+}
+
+// projectGroupResolver resolves a project group's members, and an org's
+// tags, for one caller (internal/projectgroups): over the projects they may
+// read, never more.
+func (g *Graph) projectGroupResolver() projectgroups.Resolver {
+	o := g.Database().ORM()
+	return projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
 }

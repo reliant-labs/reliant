@@ -325,6 +325,12 @@ var purgeSteps = []step{
 	{"worktrees", `
 		DELETE FROM worktrees WHERE project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
 	{"projects", `DELETE FROM projects WHERE user_id = $1`},
+	// A person's private project groups are theirs alone (their members
+	// went with the projects above, or are other people's projects, which
+	// a member row only names). An org group they created is the org's and
+	// stays.
+	{"project_groups", `
+		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org'`},
 
 	// --- Depth 5: standalone user-owned rows, no ordering constraints. ---
 

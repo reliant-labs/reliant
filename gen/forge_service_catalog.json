@@ -84,6 +84,7 @@
         "ProcessRuntime",
         "ProcessSettings",
         "Project",
+        "ProjectGroup",
         "Projectaccess",
         "Projectpurge",
         "ProviderAccount",
@@ -324,6 +325,13 @@
         {
           "component": "Preset",
           "service": "reliant.v1.PresetService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "ProjectGroup",
+          "service": "reliant.v1.ProjectGroupService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -7821,6 +7829,11 @@
               "Name": "attached_project_ids",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "StartChatResponse": [
@@ -8347,6 +8360,11 @@
             },
             {
               "name": "app_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "project_group_id",
               "kind": "string",
               "optional": true
             }
@@ -9775,6 +9793,11 @@
               "name": "attached_project_ids",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "project_group_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.StartChatResponse": [
@@ -33418,6 +33441,668 @@
       }
     },
     {
+      "name": "reliant.v1.ProjectGroupService",
+      "proto_file": "reliant/v1/project_group.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.ProjectGroupService/CreateProjectGroup",
+          "name": "CreateProjectGroup",
+          "input": "reliant.v1.CreateProjectGroupRequest",
+          "output": "reliant.v1.CreateProjectGroupResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectGroupService/DeleteProjectGroup",
+          "name": "DeleteProjectGroup",
+          "input": "reliant.v1.DeleteProjectGroupRequest",
+          "output": "reliant.v1.DeleteProjectGroupResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectGroupService/GetProjectGroup",
+          "name": "GetProjectGroup",
+          "input": "reliant.v1.GetProjectGroupRequest",
+          "output": "reliant.v1.GetProjectGroupResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectGroupService/ListProjectGroups",
+          "name": "ListProjectGroups",
+          "input": "reliant.v1.ListProjectGroupsRequest",
+          "output": "reliant.v1.ListProjectGroupsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectGroupService/UpdateProjectGroup",
+          "name": "UpdateProjectGroup",
+          "input": "reliant.v1.UpdateProjectGroupRequest",
+          "output": "reliant.v1.UpdateProjectGroupResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "ProjectGroupService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListProjectGroups",
+            "InputType": "ListProjectGroupsRequest",
+            "OutputType": "ListProjectGroupsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListProjectGroupsRequest",
+            "OutputTypeFQ": "reliant.v1.ListProjectGroupsResponse",
+            "InputProtoFile": "reliant/v1/project_group.proto",
+            "OutputProtoFile": "reliant/v1/project_group.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: lists groups and their members as the caller sees them"
+            }
+          },
+          {
+            "Name": "GetProjectGroup",
+            "InputType": "GetProjectGroupRequest",
+            "OutputType": "GetProjectGroupResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetProjectGroupRequest",
+            "OutputTypeFQ": "reliant.v1.GetProjectGroupResponse",
+            "InputProtoFile": "reliant/v1/project_group.proto",
+            "OutputProtoFile": "reliant/v1/project_group.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: one group and its members as the caller sees them"
+            }
+          },
+          {
+            "Name": "CreateProjectGroup",
+            "InputType": "CreateProjectGroupRequest",
+            "OutputType": "CreateProjectGroupResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateProjectGroupRequest",
+            "OutputTypeFQ": "reliant.v1.CreateProjectGroupResponse",
+            "InputProtoFile": "reliant/v1/project_group.proto",
+            "OutputProtoFile": "reliant/v1/project_group.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "project_group",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "UpdateProjectGroup",
+            "InputType": "UpdateProjectGroupRequest",
+            "OutputType": "UpdateProjectGroupResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateProjectGroupRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateProjectGroupResponse",
+            "InputProtoFile": "reliant/v1/project_group.proto",
+            "OutputProtoFile": "reliant/v1/project_group.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "project_group",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "DeleteProjectGroup",
+            "InputType": "DeleteProjectGroupRequest",
+            "OutputType": "DeleteProjectGroupResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteProjectGroupRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteProjectGroupResponse",
+            "InputProtoFile": "reliant/v1/project_group.proto",
+            "OutputProtoFile": "reliant/v1/project_group.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "project_group",
+              "Writer": "INTERCEPTOR"
+            }
+          }
+        ],
+        "ProtoFile": "reliant/v1/project_group.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CreateProjectGroupRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "visibility",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "membership",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "member_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tag_rule",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "CreateProjectGroupResponse": [
+            {
+              "Name": "group",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectGroup"
+            }
+          ],
+          "DeleteProjectGroupRequest": [
+            {
+              "Name": "group_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteProjectGroupResponse": null,
+          "GetProjectGroupRequest": [
+            {
+              "Name": "group_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetProjectGroupResponse": [
+            {
+              "Name": "group",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "members",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Project"
+            }
+          ],
+          "ListProjectGroupsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListProjectGroupsResponse": [
+            {
+              "Name": "groups",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectGroup"
+            }
+          ],
+          "UpdateProjectGroupRequest": [
+            {
+              "Name": "group_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "visibility",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "membership",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "members",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectGroupMembers"
+            },
+            {
+              "Name": "tag_rule",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectGroupTagRule"
+            }
+          ],
+          "UpdateProjectGroupResponse": [
+            {
+              "Name": "group",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectGroup"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.CreateProjectGroupRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 100
+              }
+            },
+            {
+              "name": "visibility",
+              "kind": "enum",
+              "type_name": "reliant.v1.ResourceVisibility"
+            },
+            {
+              "name": "membership",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectGroupMembership"
+            },
+            {
+              "name": "member_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "tag_rule",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.CreateProjectGroupResponse": [
+            {
+              "name": "group",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectGroup"
+            }
+          ],
+          "reliant.v1.DeleteProjectGroupRequest": [
+            {
+              "name": "group_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.DeleteProjectGroupResponse": [],
+          "reliant.v1.GetProjectGroupRequest": [
+            {
+              "name": "group_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetProjectGroupResponse": [
+            {
+              "name": "group",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "members",
+              "kind": "message",
+              "type_name": "reliant.v1.Project",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListProjectGroupsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListProjectGroupsResponse": [
+            {
+              "name": "groups",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectGroup",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.Project": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "is_git_repo",
+              "kind": "bool"
+            },
+            {
+              "name": "default_branch",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "created_at",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "string"
+            },
+            {
+              "name": "last_active",
+              "kind": "string"
+            },
+            {
+              "name": "remote_url",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "is_forge",
+              "kind": "bool"
+            },
+            {
+              "name": "forge_project_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "visibility",
+              "kind": "enum",
+              "type_name": "reliant.v1.ResourceVisibility"
+            },
+            {
+              "name": "viewer_access",
+              "kind": "bool"
+            },
+            {
+              "name": "shared_at",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "delete_after",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "deleted_by_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "purge_started_at",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "remote_key",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ProjectGroup": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "created_by_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "visibility",
+              "kind": "enum",
+              "type_name": "reliant.v1.ResourceVisibility"
+            },
+            {
+              "name": "membership",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectGroupMembership"
+            },
+            {
+              "name": "tag_rule",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "member_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "member_count",
+              "kind": "int32"
+            },
+            {
+              "name": "can_edit",
+              "kind": "bool"
+            },
+            {
+              "name": "created_at",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ProjectGroupMembers": [
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ProjectGroupTagRule": [
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.UpdateProjectGroupRequest": [
+            {
+              "name": "group_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 100
+              }
+            },
+            {
+              "name": "visibility",
+              "kind": "enum",
+              "type_name": "reliant.v1.ResourceVisibility",
+              "optional": true
+            },
+            {
+              "name": "membership",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectGroupMembership",
+              "optional": true
+            },
+            {
+              "name": "members",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectGroupMembers"
+            },
+            {
+              "name": "tag_rule",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectGroupTagRule"
+            }
+          ],
+          "reliant.v1.UpdateProjectGroupResponse": [
+            {
+              "name": "group",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectGroup"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.CreateProjectGroupRequest": "reliant/v1/project_group.proto",
+          "reliant.v1.CreateProjectGroupResponse": "reliant/v1/project_group.proto",
+          "reliant.v1.DeleteProjectGroupRequest": "reliant/v1/project_group.proto",
+          "reliant.v1.DeleteProjectGroupResponse": "reliant/v1/project_group.proto",
+          "reliant.v1.GetProjectGroupRequest": "reliant/v1/project_group.proto",
+          "reliant.v1.GetProjectGroupResponse": "reliant/v1/project_group.proto",
+          "reliant.v1.ListProjectGroupsRequest": "reliant/v1/project_group.proto",
+          "reliant.v1.ListProjectGroupsResponse": "reliant/v1/project_group.proto",
+          "reliant.v1.Project": "reliant/v1/project.proto",
+          "reliant.v1.ProjectGroup": "reliant/v1/project_group.proto",
+          "reliant.v1.ProjectGroupMembers": "reliant/v1/project_group.proto",
+          "reliant.v1.ProjectGroupTagRule": "reliant/v1/project_group.proto",
+          "reliant.v1.UpdateProjectGroupRequest": "reliant/v1/project_group.proto",
+          "reliant.v1.UpdateProjectGroupResponse": "reliant/v1/project_group.proto"
+        },
+        "Enums": {
+          "reliant.v1.ProjectGroupMembership": [
+            "PROJECT_GROUP_MEMBERSHIP_UNSPECIFIED",
+            "PROJECT_GROUP_MEMBERSHIP_EXPLICIT",
+            "PROJECT_GROUP_MEMBERSHIP_TAG_RULE"
+          ],
+          "reliant.v1.ResourceVisibility": [
+            "RESOURCE_VISIBILITY_UNSPECIFIED",
+            "RESOURCE_VISIBILITY_PRIVATE",
+            "RESOURCE_VISIBILITY_ORG"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.ProjectGroupMembership": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.ResourceVisibility": [
+            0,
+            1,
+            2
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.ProjectGroupMembership": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ProjectGroupMembership"
+          },
+          "reliant.v1.ResourceVisibility": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ResourceVisibility"
+          }
+        }
+      }
+    },
+    {
       "name": "reliant.v1.ProjectService",
       "proto_file": "reliant/v1/project.proto",
       "methods": [
@@ -33612,6 +34297,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ProjectService/ListProjectTags",
+          "name": "ListProjectTags",
+          "input": "reliant.v1.ListProjectTagsRequest",
+          "output": "reliant.v1.ListProjectTagsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ProjectService/ListProjects",
           "name": "ListProjects",
           "input": "reliant.v1.ListProjectsRequest",
@@ -33756,6 +34451,16 @@
           "name": "SaveProjectPrompts",
           "input": "reliant.v1.SaveProjectPromptsRequest",
           "output": "reliant.v1.SaveProjectPromptsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectService/SetProjectTags",
+          "name": "SetProjectTags",
+          "input": "reliant.v1.SetProjectTagsRequest",
+          "output": "reliant.v1.SetProjectTagsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -34523,6 +35228,47 @@
             "Activity": {
               "Mutating": false
             }
+          },
+          {
+            "Name": "SetProjectTags",
+            "InputType": "SetProjectTagsRequest",
+            "OutputType": "SetProjectTagsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetProjectTagsRequest",
+            "OutputTypeFQ": "reliant.v1.SetProjectTagsResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_tags",
+              "TargetKind": "project",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "ListProjectTags",
+            "InputType": "ListProjectTagsRequest",
+            "OutputType": "ListProjectTagsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListProjectTagsRequest",
+            "OutputTypeFQ": "reliant.v1.ListProjectTagsResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "Activity": {
+              "Mutating": false
+            }
           }
         ],
         "ProtoFile": "reliant/v1/project.proto",
@@ -35107,6 +35853,21 @@
               "MessageType": "reliant.v1.ProjectOrgMove"
             }
           ],
+          "ListProjectTagsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListProjectTagsResponse": [
+            {
+              "Name": "tags",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectTagCount"
+            }
+          ],
           "ListProjectsRequest": [
             {
               "Name": "limit",
@@ -35502,6 +36263,25 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Prompt"
+            }
+          ],
+          "SetProjectTagsRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tags",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "SetProjectTagsResponse": [
+            {
+              "Name": "tags",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "TouchProjectRequest": [
@@ -36240,6 +37020,21 @@
               "repeated": true
             }
           ],
+          "reliant.v1.ListProjectTagsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListProjectTagsResponse": [
+            {
+              "name": "tags",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectTagCount",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ListProjectsRequest": [
             {
               "name": "limit",
@@ -36617,6 +37412,11 @@
               "name": "remote_key",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectApp": [
@@ -37114,6 +37914,16 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ProjectTagCount": [
+            {
+              "name": "tag",
+              "kind": "string"
+            },
+            {
+              "name": "project_count",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.ProjectWithApps": [
             {
               "name": "project",
@@ -37271,6 +38081,27 @@
               "repeated": true
             }
           ],
+          "reliant.v1.SetProjectTagsRequest": [
+            {
+              "name": "project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.SetProjectTagsResponse": [
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
           "reliant.v1.TouchProjectRequest": [
             {
               "name": "project_id",
@@ -37378,6 +38209,8 @@
           "reliant.v1.ListProjectDaemonsResponse": "reliant/v1/project.proto",
           "reliant.v1.ListProjectOrgMovesRequest": "reliant/v1/project.proto",
           "reliant.v1.ListProjectOrgMovesResponse": "reliant/v1/project.proto",
+          "reliant.v1.ListProjectTagsRequest": "reliant/v1/project.proto",
+          "reliant.v1.ListProjectTagsResponse": "reliant/v1/project.proto",
           "reliant.v1.ListProjectsRequest": "reliant/v1/project.proto",
           "reliant.v1.ListProjectsResponse": "reliant/v1/project.proto",
           "reliant.v1.ListProjectsWithAppsRequest": "reliant/v1/project.proto",
@@ -37416,6 +38249,7 @@
           "reliant.v1.ProjectOrgMoveMachine": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveTriggerSetup": "reliant/v1/project.proto",
           "reliant.v1.ProjectRepoSummary": "reliant/v1/project.proto",
+          "reliant.v1.ProjectTagCount": "reliant/v1/project.proto",
           "reliant.v1.ProjectWithApps": "reliant/v1/project.proto",
           "reliant.v1.Prompt": "reliant/v1/project.proto",
           "reliant.v1.PullProjectOnDaemonRequest": "reliant/v1/project.proto",
@@ -37430,6 +38264,8 @@
           "reliant.v1.RestoreProjectResponse": "reliant/v1/project.proto",
           "reliant.v1.SaveProjectPromptsRequest": "reliant/v1/project.proto",
           "reliant.v1.SaveProjectPromptsResponse": "reliant/v1/project.proto",
+          "reliant.v1.SetProjectTagsRequest": "reliant/v1/project.proto",
+          "reliant.v1.SetProjectTagsResponse": "reliant/v1/project.proto",
           "reliant.v1.TouchProjectRequest": "reliant/v1/project.proto",
           "reliant.v1.TouchProjectResponse": "reliant/v1/project.proto",
           "reliant.v1.UpdateProjectMetadataRequest": "reliant/v1/project.proto",
@@ -46284,6 +47120,11 @@
               "name": "app_name",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "project_group_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ChatMember": [
@@ -46560,6 +47401,11 @@
               "name": "remote_key",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ProviderPolicy": [
@@ -65054,6 +65900,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ProjectGroup",
+      "name": "ProjectGroup",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/project_group.Service",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ProjectPurge",
       "name": "ProjectPurge",
       "kind": "provider",
@@ -66586,6 +67444,15 @@
     },
     {
       "consumer": "Chat",
+      "field": "GroupMembers",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.GroupMembers",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Chat",
       "field": "LocalModels",
       "interface": "github.com/reliant-labs/reliant/internal/llm/drivers/local.Directory",
       "methods": [],
@@ -66653,6 +67520,17 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "ProjectGroups",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ProjectGroupReader",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -68672,6 +69550,67 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.SharedProjects",
       "methods": [],
       "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
+      "field": "TagCounts",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.TagCounter",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
+      "field": "Tags",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectTagWriter",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Groups",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Groups",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Members",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Members",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.OrgResolver",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Tx",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.TxRunner",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -71209,6 +72148,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Chat.GroupMembers",
+      "source": {
+        "path": "internal/handlers/chat/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "ChatTrace.Spans",
       "source": {
         "path": "internal/handlers/chat_trace/service.go",
@@ -71492,6 +72439,46 @@
       "component": "Project.Shared",
       "source": {
         "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.TagCounts",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.Tags",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Groups",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Members",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Tx",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
         "symbol": "New"
       }
     },
