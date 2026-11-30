@@ -70246,8 +70246,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/runlog.Chats",
       "methods": [],
       "candidates": [],
-      "providers": [],
-      "resolution": "unresolved"
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Runlog",
@@ -70255,8 +70257,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/runlog.Events",
       "methods": [],
       "candidates": [],
-      "providers": [],
-      "resolution": "unresolved"
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Runlog",
@@ -70264,8 +70268,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/runlog.Runs",
       "methods": [],
       "candidates": [],
-      "providers": [],
-      "resolution": "unresolved"
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Scenario",
@@ -72674,30 +72680,6 @@
       "component": "Question.Refetch",
       "source": {
         "path": "internal/handlers/question/service.go",
-        "symbol": "New"
-      }
-    },
-    {
-      "code": "binding_unresolved",
-      "component": "Runlog.Chats",
-      "source": {
-        "path": "internal/runlog/service.go",
-        "symbol": "New"
-      }
-    },
-    {
-      "code": "binding_unresolved",
-      "component": "Runlog.Events",
-      "source": {
-        "path": "internal/runlog/service.go",
-        "symbol": "New"
-      }
-    },
-    {
-      "code": "binding_unresolved",
-      "component": "Runlog.Runs",
-      "source": {
-        "path": "internal/runlog/service.go",
         "symbol": "New"
       }
     },
