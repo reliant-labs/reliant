@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"testing"
 
 	"github.com/reliant-labs/forge/pkg/kcleval"
@@ -23,7 +22,7 @@ func TestChatLoadsCLIConfigThroughKCL(t *testing.T) {
 	project := kcleval.Options{ProjectDir: "../../..", Binary: pinnedForge(t)}
 
 	var env map[string]any
-	require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/cli_config_chat.k", "chat_list", &env, project))
+	require.NoError(t, kclSelect("deploy/kcl/testdata/cli_config_chat.k", "chat_list", &env, project))
 	require.Equal(t, "https://api.example.test", env["RELIANT_SERVER_URL"], "chat's env carries CLIConfig: %v", env)
 	require.Equal(t, "https://gateway.example.test", env["RELIANT_GATEWAY_URL"])
 
@@ -32,8 +31,8 @@ func TestChatLoadsCLIConfigThroughKCL(t *testing.T) {
 	// still carries the CLI connection.
 	const missing = "deploy/kcl/testdata/cli_config_chat_missing.k"
 	var unset, defaults map[string]any
-	require.NoError(t, kcleval.Select(context.Background(), missing, "missing_cli_config", &unset, project))
-	require.NoError(t, kcleval.Select(context.Background(), missing, "default_cli_config", &defaults, project))
+	require.NoError(t, kclSelect(missing, "missing_cli_config", &unset, project))
+	require.NoError(t, kclSelect(missing, "default_cli_config", &defaults, project))
 	require.Equal(t, defaults, unset, "a chat workload with no cli_config gets CLIConfig's defaults")
 	require.NotEmpty(t, unset["RELIANT_SERVER_URL"], "the default projection carries the CLI connection: %v", unset)
 }

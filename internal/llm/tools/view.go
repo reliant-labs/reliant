@@ -4,6 +4,7 @@ package tools
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/daemon"
@@ -88,7 +89,7 @@ FEATURES:
 - Suggests similar file names when the requested file isn't found
 
 LIMITATIONS:
-- Maximum output size is 64KB (~16K tokens) - larger files are truncated with head+tail
+- Maximum output size is 64KB (~16K tokens), line numbers included - a larger read stops at the last whole line that fits and names the offset to continue from
 - Default reading limit is 1500 lines, which reads most source files whole
 - Lines longer than 500 characters are truncated
 - Cannot display binary files (executables, archives, etc.)
@@ -100,11 +101,11 @@ TIPS:
 - Prefer ONE whole-file read over several paged reads: each call costs a model
   round-trip, while the read itself takes milliseconds. Omit offset/limit unless
   the file is genuinely too big to arrive in one piece.
-- A file OVER ~64KB cannot arrive whole whatever limit you pass — the response is
-  capped and you get head+tail with the middle removed. Two calls settle it, and
-  neither is a search: read the head (default) to get the shape, then ONE offset
-  read for the region you need. The truncation notice tells you the total line
-  count, so you can aim the second call directly.
+- A file OVER ~64KB cannot arrive whole whatever limit you pass — the read stops
+  at the last whole line that fits. Two calls settle it, and neither is a
+  search: read the head (default) to get the shape, then ONE offset read for
+  the region you need. The truncation notice tells you the total line count and
+  the offset to continue from, so you can aim the second call directly.
 - Do NOT fall back to repeated 'grep' on a large file to page through it by
   symbol. Measured: eleven agents greping one 52KB proto one message at a time
   was the single largest recoverable cost in a long run — each grep is a whole
@@ -291,18 +292,11 @@ func (v *viewTool) Execute(rctx *rctx.ToolContext, params ViewParams) (ToolRespo
 	// Truncate long lines in the returned content
 	content := truncateLongLines(fc.Content)
 
-	// Apply byte-level truncation if content exceeds MaxReadSize.
-	byteLimitReached := false
-	if len(content) > MaxReadSize {
-		// Trim to the last complete line before the limit.
-		truncContent := content[:MaxReadSize]
-		if idx := strings.LastIndex(truncContent, "\n"); idx > 0 {
-			content = truncContent[:idx]
-		} else {
-			content = truncContent
-		}
-		byteLimitReached = true
-	}
+	// The byte ceiling bounds what is DELIVERED, line numbers included. It
+	// used to bound the raw content alone, so a read of short lines rendered
+	// past MaxReadSize and the wrapper cut it head+tail (outputCeilingFor):
+	// the hole in the middle this ceiling exists to prevent (reliant#4021).
+	content, byteLimitReached := fitReadWindow(content, startLine, MaxReadSize-viewEnvelopeReserve)
 
 	output := "<file>\n"
 	// Format the output with line numbers
@@ -328,7 +322,9 @@ func (v *viewTool) Execute(rctx *rctx.ToolContext, params ViewParams) (ToolRespo
 			"\n\n--- Truncated: Showing lines %d-%d of %d total (%s, %s) ---\n"+
 				"Use offset=%d to continue reading\n"+
 				"Use grep to find specific lines, then view with offset",
-			startLine, nextOffset, fc.TotalLines, fileSize, reason,
+			// The range is inclusive: it ends on the last line shown, one
+			// before the offset to resume at.
+			startLine, nextOffset-1, fc.TotalLines, fileSize, reason,
 			nextOffset,
 		)
 	}
@@ -397,6 +393,33 @@ func (v *viewTool) viewPDF(rctx *rctx.ToolContext, filePath, displayPath, pages 
 			Data:     data,
 		}},
 	), nil
+}
+
+// viewEnvelopeReserve is what a read's output spends besides its numbered
+// lines: the <file> tags and the truncation notice.
+const viewEnvelopeReserve = 512
+
+// fitReadWindow returns the longest run of whole lines at the start of content
+// whose numbered rendering (addLineNumbers: "<n, padded to 6>|<line>\n") fits
+// in budget bytes, and whether it had to stop short. A first line that cannot
+// fit on its own is cut at the budget.
+func fitReadWindow(content string, startLine, budget int) (string, bool) {
+	size, start := 0, 0
+	for i := 0; start < len(content); i++ {
+		end := len(content)
+		if nl := strings.IndexByte(content[start:], '\n'); nl >= 0 {
+			end = start + nl
+		}
+		size += max(6, len(strconv.Itoa(startLine+i))) + 1 + (end - start) + 1
+		if size > budget {
+			if start == 0 {
+				return content[:min(len(content), budget)], true
+			}
+			return content[:start-1], true
+		}
+		start = end + 1
+	}
+	return content, false
 }
 
 func addLineNumbers(content string, startLine int) string {

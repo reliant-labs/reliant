@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
 )
@@ -132,7 +133,7 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 		if _, ok := shown[hash]; ok {
 			continue
 		}
-		id, err := a.storeToolMedia(ctx, userID, tec.toolName, i, normalized, attType)
+		id, err := a.storeToolMedia(ctx, userID, tools.AttachmentOrg(ctx, userID, tec.chat), tec.toolName, i, normalized, attType)
 		if err != nil {
 			logging.ErrorContext(ctx, "[ExecuteTools] Failed to persist tool result media; the model will not see it",
 				"chat_id", tec.getChatID(), "tool", tec.toolName, "tool_call_id", tec.toolCallID,
@@ -228,7 +229,7 @@ func bmpToPNG(data []byte) ([]byte, error) {
 // storeToolMedia writes one part as an attachment row, the substrate every
 // process can read: neither the api server nor the worker can see the
 // machine's disk the bytes came from.
-func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, userID, toolName string, index int, part message.BinaryContent, attType attachment.AttachmentType) (string, error) {
+func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, userID string, orgID *string, toolName string, index int, part message.BinaryContent, attType attachment.AttachmentType) (string, error) {
 	id := uuid.New().String()
 	fileHash := contentHash(part.Data)
 	filename := toolMediaFilename(part, toolName, index)
@@ -243,6 +244,7 @@ func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, userID, toolN
 		FilePath:       filepath.Join(userID, id, filename),
 		AttachmentType: string(attType),
 		Content:        part.Data,
+		OrgID:          orgID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
