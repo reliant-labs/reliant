@@ -4,12 +4,16 @@
  * A GTM page's "Ask the agent" button: one click opens a regular chat with
  * the page's prompt waiting in the composer, unsent; the person reads, edits
  * and sends it. No panel on the page, no workflow. Where the chat starts is
- * gtmChatRoute (askAgent.ts): a fresh workspace on the person's machine, else
- * the project's new-chat view (No machine for someone with none).
+ * gtmChatRoute (askAgent.ts): a fresh workspace on a machine that is online
+ * and has the project, else the project's new-chat view (No machine for
+ * someone with none).
  *
- * Where no chat can start (the forge shell or a demo, or no project yet), the
- * button opens the prompt to copy instead; when the clipboard refuses, the
- * prompt is selected in its box for a manual copy.
+ * Nothing ends at an error toast: a workspace that cannot be made falls back
+ * to the new-chat view, and a new chat that cannot open falls back to the
+ * prompt to copy. The copy dialog is also what the forge shell or a demo
+ * gets, and someone with no project yet (with Add a project); a projects
+ * read that failed says so rather than claiming there are none. When the
+ * clipboard refuses, the prompt is selected in its box for a manual copy.
  */
 
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -20,33 +24,45 @@ import { useRef, useState, type ReactNode } from "react";
 import Button from "@/components/forge-ui/button";
 import Modal from "@/components/forge-ui/modal";
 import Textarea from "@/components/forge-ui/textarea";
-import type { DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
-import { cachedDaemonList } from "@/hooks/daemon-registry-queries";
 import { daemonRegistryServiceQueries } from "@/hooks/daemon-registry-service-hooks_gen";
 import { fetchProjects } from "@/hooks/project-queries";
+import { projectServiceQueries } from "@/hooks/project-service-hooks_gen";
+import { logger } from "@/lib/logger";
 import { projectChatsPath } from "@/lib/paths";
 import { toast } from "@/lib/toast-manager";
 import { openAddProject } from "@/store/addProjectDialogStore";
 import { useComposerHandoffStore } from "@/store/composerHandoffStore";
 import { openNewChat } from "@/store/openChat";
-import { mostRecentProject, useProjectStore } from "@/store/projectStore";
+import { mostRecentProject, useProjectStore, type Project } from "@/store/projectStore";
 
 import { useAskAgentMode } from "../../Forge/Observability/AskReliant/askAgentMode";
 import { startAskReliantChat } from "../../Forge/Observability/AskReliant/startAskReliantChat";
-import { askWorkspaceName, gtmChatRoute, type GtmChatRoute } from "./askAgent";
+import { askWorkspaceName, gtmChatRoute, type GtmChatRoute, type GtmChatRouteInput } from "./askAgent";
 
 export const PROMPT_COPIED = "Prompt copied, paste it into a new chat";
 export const PROMPT_COPY_FAILED = "Couldn't copy the prompt. It is selected below: copy it, then paste it into a new chat.";
 
-/** The person's machines, from the cache when it has them; undefined when they cannot be read. */
-async function readDaemons(queryClient: QueryClient): Promise<DaemonInfo[] | undefined> {
-  const cached = cachedDaemonList(queryClient);
-  if (cached) return cached;
+/** Why the prompt is offered to copy rather than in a chat. */
+export type CopyReason = "handoff" | "no_project" | "projects_unreadable" | "start_failed";
+
+/** A read, or undefined when it fails: an unread list is not an empty one. */
+async function readOrUndefined<T>(read: () => Promise<T>): Promise<T | undefined> {
   try {
-    return (await queryClient.fetchQuery(daemonRegistryServiceQueries.listDaemons({}))).daemons;
+    return await read();
   } catch {
     return undefined;
   }
+}
+
+/** fetchQuery answers from the shared cache while it is this fresh (the readers' own staleTime), else reads once. */
+const FRESH_MS = 30_000;
+
+function readDaemons(queryClient: QueryClient): Promise<GtmChatRouteInput["daemons"]> {
+  return readOrUndefined(async () => (await queryClient.fetchQuery({ ...daemonRegistryServiceQueries.listDaemons({}), staleTime: FRESH_MS })).daemons);
+}
+
+function readInstalls(queryClient: QueryClient): Promise<GtmChatRouteInput["installs"]> {
+  return readOrUndefined(async () => (await queryClient.fetchQuery({ ...projectServiceQueries.listProjectDaemons({}), staleTime: FRESH_MS })).projectDaemons);
 }
 
 export interface AskAgentButtonProps {
@@ -64,38 +80,66 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
   const router = useRouter({ warn: false });
   const { mode } = useAskAgentMode();
   const [starting, setStarting] = useState(false);
-  // The copy dialog: why no chat started, and the prompt.
-  const [copying, setCopying] = useState<{ noProject: boolean; prompt: string } | null>(null);
+  const [copying, setCopying] = useState<{ reason: CopyReason; prompt: string } | null>(null);
   const build = (route: GtmChatRoute) => (typeof promptFor === "string" ? promptFor : promptFor(route));
+  const offerCopy = (reason: CopyReason) => setCopying({ reason, prompt: build("copy") });
+
+  /** The project's new chat with the prompt in its composer; false when it could not open. */
+  async function openInNewChat(project: Project, prompt: string): Promise<boolean> {
+    useComposerHandoffStore.getState().offer({ projectId: project.id, worktreeId: "", text: prompt });
+    try {
+      await openNewChat({ projectId: project.id });
+      return true;
+    } catch (error) {
+      logger.warn("[GTM] could not open a new chat for an ask", { projectId: project.id, error });
+      // Withdraw the offer: no later new chat should pick up a prompt the person never saw land.
+      useComposerHandoffStore.setState({ pending: null });
+      return false;
+    }
+  }
 
   async function ask() {
     if (mode === "handoff") {
-      setCopying({ noProject: false, prompt: build("copy") });
+      offerCopy("handoff");
       return;
     }
     setStarting(true);
     try {
-      const project = useProjectStore.getState().currentProject ?? mostRecentProject(await fetchProjects().catch(() => []));
-      const route = gtmChatRoute({ handoff: false, hasProject: !!project, daemons: project ? await readDaemons(queryClient) : [] });
-      const prompt = build(route);
-      if (!project || route === "copy") {
-        setCopying({ noProject: true, prompt });
-      } else if (route === "workspace") {
-        await startAskReliantChat({
-          project,
-          prompt,
-          workspaceName: askWorkspaceName(slug),
-          send: false,
-          openProject: (projectId) => void router?.navigate({ to: projectChatsPath(projectId), search: {} }),
-        });
-      } else {
-        // No workspace to make without a machine: the project's new chat, which
-        // takes the prompt from the handoff (MainNewChatView) and picks the machine.
-        useComposerHandoffStore.getState().offer({ projectId: project.id, worktreeId: "", text: prompt });
-        await openNewChat({ projectId: project.id });
+      let project = useProjectStore.getState().currentProject ?? undefined;
+      if (!project) {
+        let projects: Project[];
+        try {
+          projects = await fetchProjects();
+        } catch (error) {
+          logger.warn("[GTM] could not read projects for an ask", { error });
+          offerCopy("projects_unreadable");
+          return;
+        }
+        project = mostRecentProject(projects);
       }
-    } catch (error) {
-      void toast.error(error);
+      if (!project) {
+        offerCopy("no_project");
+        return;
+      }
+      const [daemons, installs] = await Promise.all([readDaemons(queryClient), readInstalls(queryClient)]);
+      const route = gtmChatRoute({ handoff: false, projectId: project.id, daemons, installs });
+      if (route === "workspace") {
+        try {
+          await startAskReliantChat({
+            project,
+            prompt: build("workspace"),
+            workspaceName: askWorkspaceName(slug),
+            send: false,
+            openProject: (projectId) => void router?.navigate({ to: projectChatsPath(projectId), search: {} }),
+          });
+          return;
+        } catch (error) {
+          // The workspace could not be made: the new-chat view can still start it, on whichever machine it picks.
+          logger.warn("[GTM] could not start an ask on a workspace; opening a new chat instead", { projectId: project.id, error });
+        }
+      }
+      const opened = await openInNewChat(project, build(route === "workspace" ? "new_chat" : route));
+      if (!opened) offerCopy("start_failed");
     } finally {
       setStarting(false);
     }
@@ -106,15 +150,29 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
       <Button variant={variant} size="sm" leftIcon={icon} onClick={() => void ask()} loading={starting}>
         {label}
       </Button>
-      {copying && <CopyPromptDialog slug={slug} title={label} noProject={copying.noProject} initialPrompt={copying.prompt} onClose={() => setCopying(null)} />}
+      {copying && <CopyPromptDialog slug={slug} title={label} reason={copying.reason} initialPrompt={copying.prompt} onClose={() => setCopying(null)} />}
     </>
   );
 }
 
-function CopyPromptDialog({ slug, title, noProject, initialPrompt, onClose }: { slug: string; title: string; noProject: boolean; initialPrompt: string; onClose: () => void }) {
+const COPY_DESCRIPTION: Record<CopyReason, string> = {
+  handoff: "Paste this prompt into your agent.",
+  no_project: "A chat here starts in one of your projects, and you have none yet. Copy this prompt into a chat of your own, or add a project first.",
+  projects_unreadable: "Copy this prompt into a chat of your own, or close this and try again.",
+  start_failed: "Copy this prompt into a new chat, or close this and try again.",
+};
+
+/** Said as an error, above the prompt, when something failed rather than was missing. */
+const COPY_ERROR: Partial<Record<CopyReason, string>> = {
+  projects_unreadable: "Couldn't read your projects, so no chat was started.",
+  start_failed: "Couldn't open the chat.",
+};
+
+function CopyPromptDialog({ slug, title, reason, initialPrompt, onClose }: { slug: string; title: string; reason: CopyReason; initialPrompt: string; onClose: () => void }) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const id = `gtm-ask-prompt-${slug}`;
+  const error = COPY_ERROR[reason];
 
   async function copy() {
     try {
@@ -135,17 +193,13 @@ function CopyPromptDialog({ slug, title, noProject, initialPrompt, onClose }: { 
       size="md"
       sheetOnMobile
       title={title}
-      description={
-        noProject
-          ? "A chat here starts in one of your projects, and you have none yet. Copy this prompt into a chat of your own, or add a project first."
-          : "Paste this prompt into your agent."
-      }
+      description={COPY_DESCRIPTION[reason]}
       footer={
         <div className="flex w-full flex-wrap justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          {noProject && (
+          {reason === "no_project" && (
             <Button
               variant="secondary"
               size="sm"
@@ -163,6 +217,11 @@ function CopyPromptDialog({ slug, title, noProject, initialPrompt, onClose }: { 
         </div>
       }
     >
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-danger-ink">
+          {error}
+        </p>
+      )}
       <label className="mb-1.5 block text-sm font-medium text-ink" htmlFor={id}>
         Prompt
       </label>

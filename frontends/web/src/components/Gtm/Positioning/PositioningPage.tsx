@@ -133,8 +133,8 @@ export function PositioningView() {
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <PageHeader title="Positioning & facts" meta={<span>What every draft starts from, and what copy may claim.</span>} className="" />
         <div className="flex flex-wrap gap-2">
-          <AskAgentButton slug="facts" prompt={POSITIONING_ASK_PROMPT} />
-          <AskAgentButton slug="positioning" label="Draft from our code and site" icon={<Code2 />} prompt={(route) => draftPositioningPrompt({ onMachine: route === "workspace" })} />
+          <AskAgentButton slug="facts" label="Research facts" prompt={POSITIONING_ASK_PROMPT} />
+          <AskAgentButton slug="positioning" label="Draft from our code and site" icon={<Code2 />} prompt={draftPositioningPrompt} />
         </div>
       </div>
       {positioningQ.isPending ? (
