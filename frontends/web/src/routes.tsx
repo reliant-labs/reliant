@@ -65,7 +65,7 @@ import { SwitchProjectDialog } from './components/Projects/SwitchProjectDialog'
 import { AppShellFrame } from './components/Layout/shell/AppShell'
 import { PageVisitTracker } from './components/PageVisitTracker'
 import { JourneyTour } from './components/Onboarding/JourneyTour'
-import { JourneyLiveWatch } from './components/Onboarding/JourneyLiveWatch'
+import { JourneyLiveWatch, tourKeepsShell } from './components/Onboarding/JourneyLiveWatch'
 import { ForgeLandingJourney } from './components/ForgeShell/ForgeLandingJourney'
 import { captureForgeEntry } from './components/ForgeShell/forgeEntry'
 import { bootForgeTour } from './components/ForgeShell/forgeTourBoot'
@@ -357,12 +357,15 @@ function RootShell() {
     // org is then the tab's, which the mobile tree reads until U15): never
     // from a "no access" page, and never before the org is known.
     if (!mobileHandoffAllowed({ pathname, committedPathname, routeOrgScope })) return;
+    // A journey drawn over the shell on a phone (Journey.phoneSheet) keeps it while it runs, and
+    // the public demo keeps the pages it has no phone twin for (its welcome, How it was built).
+    if (tourKeepsShell((search as Record<string, unknown>).tour) || demo?.holdsPhoneHandoff(pathname)) return;
     if (shouldRedirectToMobileNow({ pathname, search: searchString })) {
       // To the mobile twin of what was asked for (the Inbox, a run's chat,
       // settings), not always the chat list — see mobilePathFor.
       navigate({ href: mobilePathFor(pathname, searchString), replace: true });
     }
-  }, [pathname, search, navigate, committedPathname, routeOrgScope]);
+  }, [pathname, search, navigate, committedPathname, routeOrgScope, demo]);
 
   // Keyboard shortcuts are app-global too, for the same reason: the host here
   // owns the one dispatcher, the desktop menu bridge and the command palette

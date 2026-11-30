@@ -1,7 +1,9 @@
 # Onboarding journeys: writing content for the engine
 
-A **journey** is a named, versioned, ordered list of steps. There are two:
-`workflows` ("Use AI workflows") and `forge` ("Explore a forge app"). Content is
+A **journey** is a named, versioned, ordered list of steps. The app has two:
+`workflows` ("Use AI workflows") and `forge` ("Explore a forge app"). The public
+demo has one of its own, `demo` ("Take the tour", `src/demoLayer/tour.tsx`),
+which replaces both there (see "The public demo's tour"). Content is
 data: one file per journey, `journeys/<id>.tsx`, exporting a `Journey`. The
 engine draws and walks it. You should not need to touch the engine to write a
 journey. If a step needs something the engine can't express, extend the engine
@@ -477,11 +479,10 @@ as they are and no "shop (sample)" row. `FIXTURE_APP` is the one name the pack
 On the production build's public demo (the demo layer, `src/lib/demoLayer.ts`,
 `src/demoLayer/`), How it was built is a page of the shell at
 `/how-it-was-built` (`DEMO_BUILT_PATH`): the page is `[data-tour='page-built']`
-and its nav row `[data-tour='nav-built']`. The demo's welcome starts the tour
-with `?tour=` `WELCOME_TOUR` (`src/demoLayer/Welcome.tsx`), the one place it
-names the journey.
+and its nav row `[data-tour='nav-built']`. The forge journey does not run
+there: the demo's own tour replaces it (next section).
 
-fg-built is the demo's last step before the end card. It does not replace
+fg-built is the demo host's last step before the end card. It does not replace
 fg-instrumented, which runs in every cut; the short cut leaves out fg-agent
 instead (fg-built's card says what forge gives an agent, and fg-ask hands the
 issue to one), and gives fg-inside's place to fg-analytics, so it stays at ten.
@@ -546,3 +547,62 @@ restore, current-page legacy links, real navigation and plain-language copy.
 - Drive the engine in a unit test with a memory router at
   `/?tour=<journey>:<step>`, emit signals with `tourEvents.emit`, and assert the
   `tour` param (see `__tests__/journeyEngine.test.tsx`).
+
+## The public demo's tour (`demo`)
+
+The production build's public demo (the demo layer) has ONE tour, the whole
+product on the shop world's one story (`fixtures/shop/shopStory.ts`,
+`workspace.ts`): `src/demoLayer/tour.tsx`. The welcome's "Take the tour" and the
+Try Reliant card's "Take a tour" start it (`WELCOME_TOUR`, `Welcome.tsx`, the one
+place it is named).
+
+| Step | Page | Points at |
+|---|---|---|
+| dm-intro (Meet shop) | the chat fixing bundle discounts, `/c/shop-chat-cart-totals` | a centred card |
+| dm-chat (Agents work in chats) | the same | the chat's header, `chat-top-bar` |
+| dm-approval (You approve what matters) | the same | the pending `git push`, `permissions-panel` |
+| dm-workflows (Workflows run themselves) | `/workflows/library` | `on-summary` |
+| dm-inbox (One inbox for everything) | `/inbox` | `[data-tour='inbox-list']` |
+| dm-overview (The app, live) | shop's console, prod | `overview-env-strip` |
+| dm-incident (Then something broke) | the same | `overview-card-attention` |
+| dm-trace (Follow one failed order) | the failed CreateOrder trace | its `payments.Charge` span (`b3`) |
+| dm-logs (Exactly what it logged) | that trace's logs | `obs-logs-table` |
+| dm-ask (Hand it to an agent) | Alerts | `obs-alert-OrdersErrorRateHigh` |
+| dm-releases (Roll back, or ship the fix) | Releases | `releases-pipeline` |
+| dm-tests (The test that saw it coming) | Tests › Flaky | `tests-flake-row-TestCreateOrder_RetryOnTimeout` |
+| dm-guardrails (Security and data, built in) | Security › Vulnerabilities | `vuln-list` |
+| dm-built (Built by an agent, with forge) | How it was built | the recorded run, `scaffold-replay`; the sign-up |
+
+No step waits on an action: Next always moves on, on a laptop and a phone, and
+each step's route opens its page in the story's scope (prod, the failed
+request), so Back and a reload land where it expects.
+
+What the engine gives it, each a `Journey` field any journey may use:
+
+- **`supersedes: ["forge", "workflows"]`** with **`aliases`**: where it runs
+  (only with the demo layer installed, `isAvailable`), the app's two journeys
+  leave the picker and an old `?tour=forge:<step>` or `?tour=workflows:<step>`
+  link opens this tour at the stop covering the same ground
+  (`DEMO_TOUR_ALIASES`; a test requires every replaced step to have one).
+  Everywhere else they run as they always did.
+- **`phoneSheet`**: on a phone it draws the same bottom sheet as the forge
+  shell, instead of "Open this on a computer", and the phone stays on the
+  shell while it runs (`tourKeepsShell`, routes.tsx) rather than handing off
+  to the phone surface, where its anchors are not. The demo also keeps the
+  phone on its welcome and How it was built (`holdsPhoneHandoff`).
+- **`closeInPlace`**: Finish and Exit tour close the tour on the page the
+  visitor is on (How it was built, at the end): no landing, no API-key prompt.
+- There is no other journey to offer at the end (`otherJourney("demo")` is
+  null); the last card's sign-up is the call to action.
+
+The demo's tour storage is `memoryTourStorage()` (install.ts): nothing is
+remembered, and nothing writes settings the read-only fixture transport would
+refuse. Outside the demo layer, `demo` is the registry's `DEMO_ELSEWHERE`: no
+steps, never available, so the signed-in app has no such tour and never links
+How it was built. `journeyFromSearch` refuses `?journey=demo`.
+
+`src/demoLayer/__tests__/tour.test.ts` pins the story, the aliases and the
+availability; `tourAnchors.test.ts` checks its anchors; and
+`e2e/visual/demo-tour.visual.ts` walks it on the production build with the
+preview's config.js, on a laptop and a phone (`DEMO_TOUR_SHOTS=<dir>` saves a
+screenshot of every stop).

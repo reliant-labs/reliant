@@ -12,6 +12,7 @@
  *   - the welcome at the home (Welcome.tsx): "Take the tour", "Explore on your own";
  *   - How it was built, a page at DEMO_BUILT_PATH with a nav row (BuiltPage.tsx, nav.ts);
  *   - a persistent "Try Reliant" card in the corner (TryReliantCard.tsx);
+ *   - the whole-product tour (tour.tsx), which the welcome and the card start;
  *   - no way to sign up, sign in, onboard, pay or change an account's
  *     settings: every such route and dialog is a call to action that leaves
  *     for the real app instead (accountRoutes.ts, LeaveForApp.tsx), and so is
@@ -23,12 +24,16 @@
 
 import { createElement, lazy, Suspense, type ComponentType } from "react";
 
-import { installDemoLayer, type DemoLayer, type RouteComponentLike } from "@/lib/demoLayer";
+import { registerJourney } from "@/components/Onboarding/journeys/registry";
+import { memoryTourStorage, setTourStorage } from "@/components/Onboarding/tourShell";
+import { DEMO_BUILT_PATH, installDemoLayer, type DemoLayer, type RouteComponentLike } from "@/lib/demoLayer";
 
 import { demoRouteRole } from "./accountRoutes";
 import { DemoLayerOverlay, LeaveForAppDialog, leaveForAppRoute } from "./LeaveForApp";
 import { demoLayerNav } from "./nav";
 import { onWriteRefused } from "./state";
+import { useDemoLayerState } from "./state";
+import { demoJourney } from "./tour";
 import { TryReliantCard } from "./TryReliantCard";
 import { demoHomeRoute } from "./Welcome";
 
@@ -45,6 +50,19 @@ export function routeComponent(routeId: string, own: RouteComponentLike | undefi
   return role.kind === "home" ? demoHomeRoute(own) : leaveForAppRoute(role.entry);
 }
 
+/** The home, in either tree: `/`, or an org's `/o/<org>`. */
+const isHome = (pathname: string) => pathname === "/" || /^\/o\/[^/]+\/?$/.test(pathname);
+
+/**
+ * The demo's pages a phone keeps on the shell: they have no phone twin. The
+ * welcome until the visitor has chosen (it holds the way into the tour), and
+ * How it was built, where the tour ends.
+ */
+export function holdsPhoneHandoff(pathname: string): boolean {
+  if (pathname === DEMO_BUILT_PATH) return true;
+  return isHome(pathname) && !useDemoLayerState.getState().welcomed;
+}
+
 export const publicDemoLayer: DemoLayer = {
   routeComponent,
   nav: demoLayerNav,
@@ -52,10 +70,19 @@ export const publicDemoLayer: DemoLayer = {
   Overlay: DemoLayerOverlay,
   BuiltPage,
   AccountDialog: LeaveForAppDialog,
+  holdsPhoneHandoff,
 };
 
-/** Install the layer (lib/fixturesBoot.ts, before the pack). Returns what the pack's install needs from it. */
+/**
+ * Install the layer (lib/fixturesBoot.ts, before the pack) and its tour,
+ * which replaces the app's two journeys here (tour.tsx). The tour remembers
+ * nothing (memoryTourStorage, as the forge demo did): its progress would be
+ * settings writes the read-only fixture transport refuses, and every visit
+ * is a first one. Returns what the pack's install needs from it.
+ */
 export function installPublicDemoLayer(): { onWriteRefused: (rpc: string) => void } {
   installDemoLayer(publicDemoLayer);
+  registerJourney(demoJourney);
+  setTourStorage(memoryTourStorage());
   return { onWriteRefused };
 }

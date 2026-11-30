@@ -42,6 +42,10 @@ scenario does nothing. When it is on, `fixturesBoot.ts` also loads
 `src/demoLayer` before the first render. It adds:
 
 - a welcome page at `/`, with the tour and "explore on your own";
+- the tour: one walk through the whole product on the shop story, ending on
+  How it was built (`src/demoLayer/tour.tsx`, JOURNEYS.md "The public demo's
+  tour"). It replaces the app's two journeys there, and old `?tour=forge:…`
+  links open its matching stop;
 - the How it was built page, `/how-it-was-built`, in the nav;
 - a call to action in place of every sign-up, sign-in, onboarding, billing and
   settings entry. Each one links to the real app's sign-up, `DEMO_SIGNUP_URL`
