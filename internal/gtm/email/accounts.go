@@ -16,7 +16,7 @@ import (
 // Gmail connection, or one that does not say its address
 // (FailedPrecondition). No card is shown for an email whose sender the
 // person cannot see.
-var ErrNoGmailAccount = svcerr.FailedPrecondition("could not tell which Gmail account would send this email; connect or reconnect Gmail, then ask again. Nothing was sent")
+var ErrNoGmailAccount = gtm.ErrNoGmailAccount
 
 // Account is the Gmail account a send goes out from.
 type Account struct {

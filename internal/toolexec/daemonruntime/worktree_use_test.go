@@ -1,6 +1,7 @@
 package daemonruntime
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -51,7 +52,7 @@ func TestCommandsThatWorkOnPathsNoteThem(t *testing.T) {
 		"worktree.git_status": false, "project.git_changes": false, "worktree.reconcile": false, "exec.bg_list": false,
 	} {
 		ws := filepath.Join(root, "proj", "cmd-"+filepath.Base(name))
-		release, err := beginRecoveryCommand(name, []byte(`{"path":"`+ws+`/a.txt","working_dir":"`+ws+`"}`))
+		_, release, err := beginRecoveryCommand(context.Background(), name, []byte(`{"path":"`+ws+`/a.txt","working_dir":"`+ws+`"}`))
 		require.NoError(t, err, name)
 		release()
 		require.Equal(t, wantUse, !sharedWorktreeUse().LastUse(ws).IsZero(), name)

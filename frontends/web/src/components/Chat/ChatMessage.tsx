@@ -11,7 +11,7 @@ import {
 } from "react";
 import Tooltip from "../forge-ui/tooltip";
 import { ContentBlockType, MessageRole } from "../../gen/reliant/v1/chat_pb";
-import { GitBranch, FolderSync, Copy, Check, MoreHorizontal } from "lucide-react";
+import { GitBranch, FolderSync, Copy, Check, MoreHorizontal, ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { tabSwitchProfiler } from "../../lib/tabSwitchProfiler";
 import { ToolExecution, type ToolResultData } from "./ToolExecution";
@@ -32,6 +32,7 @@ import { MessageGeneratedVideos, isVideoMimeType } from "./MessageGeneratedVideo
 import { MessageTimestamp, useMessageBranching } from "./MessageChrome";
 import { viewerSafeMessage } from "../../lib/viewerResults";
 import { MessageActionsSheet, type MessageActionsSheetAction } from "./MessageActionsSheet";
+import { useMessageFeedback, type MessageFeedbackValue } from "./messageFeedback";
 import { CodeContextPill } from "./CodeContextPill";
 import { FailedSendStatus } from "./FailedSendStatus";
 import { clientIdOfFailedSend } from "../../lib/pendingSends";
@@ -316,6 +317,14 @@ function ChatMessageComponent({
   const surface = useSurface();
   const isMobile = surface === "mobile";
   const canBranch = useCapability("chatBranching") && branchAvailable;
+  // The reply's own chat, not the one on screen: a branch shows its parent's
+  // messages, whose spans carry the parent's id (messageFeedback.ts).
+  const feedbackConversationId = message.chatId || chatId || "";
+  const { value: feedback, rate } = useMessageFeedback({
+    messageId: message.id,
+    conversationId: feedbackConversationId,
+    threadId: message.thread,
+  });
   const [showActionsSheet, setShowActionsSheet] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -903,6 +912,19 @@ function ChatMessageComponent({
   const fullTimestampText = message.createdAt
     ? new Date(message.createdAt).toLocaleString()
     : "";
+  // Thumbs up/down: on an answer that has finished, once per turn (the row
+  // that ends it), and only on a stored message the score can name.
+  const canRate =
+    !isUser &&
+    turnEnd &&
+    !(isLatestMessage && isStreaming) &&
+    !isOptimistic &&
+    !failedClientMessageId &&
+    feedbackConversationId !== "";
+  const feedbackOptions: { value: MessageFeedbackValue; label: string; icon: typeof ThumbsUp }[] = [
+    { value: 1, label: "Good response", icon: ThumbsUp },
+    { value: 0, label: "Bad response", icon: ThumbsDown },
+  ];
   // Mobile-only: the bottom sheet substitute for the actions row. Built from
   // the same handlers the desktop buttons call, so branch/copy behavior never
   // diverges between surfaces — only the affordance to reach them does.
@@ -928,6 +950,15 @@ function ChatMessageComponent({
           disabled: isOptimistic,
           onSelect: handleBranchToExistingWorkspace,
         }] : []),
+        ...(canRate
+          ? feedbackOptions.map(({ value, label, icon: Icon }) => ({
+              key: value === 1 ? "feedback-up" : "feedback-down",
+              label,
+              icon: <Icon className={cn("h-4 w-4", feedback === value && "fill-current")} />,
+              pressed: feedback === value,
+              onSelect: () => rate(value),
+            }))
+          : []),
       ]
     : [];
 
@@ -976,6 +1007,27 @@ function ChatMessageComponent({
     </Tooltip>
   );
 
+  // A chosen thumb is filled and in the foreground, not a status colour: a
+  // rating is a selection, not a success or an error (web-styling).
+  const feedbackButtons =
+    canRate &&
+    feedbackOptions.map(({ value, label, icon: Icon }) => (
+      <Tooltip key={value} content={label} side="top" delay={300} triggerClassName="inline-flex">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            rate(value);
+          }}
+          aria-label={label}
+          aria-pressed={feedback === value}
+          className={cn(ACTION_ICON_BUTTON_CLASS, feedback === value && "text-foreground")}
+          type="button"
+        >
+          <Icon className={cn("h-3.5 w-3.5", feedback === value && "fill-current")} />
+        </button>
+      </Tooltip>
+    ));
+
   const timestamp = message.createdAt ? (
     <MessageTimestamp at={message.createdAt} className="px-1 text-meta leading-none" />
   ) : null;
@@ -996,7 +1048,7 @@ function ChatMessageComponent({
   // answer to it appears.
   const showAssistantActions = showActions && turnEnd && !(isLatestMessage && isStreaming);
 
-  // §2.5: under the answer, copy and branch, then the time.
+  // §2.5: under the answer, copy and branch, the thumbs, then the time.
   const assistantActions = (
     <div
       className={cn(
@@ -1006,6 +1058,7 @@ function ChatMessageComponent({
     >
       {copyButton}
       {branchButton}
+      {feedbackButtons}
       {timestamp}
     </div>
   );
