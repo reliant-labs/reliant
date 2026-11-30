@@ -17,7 +17,7 @@
  */
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryFilters, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
@@ -29,7 +29,7 @@ import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { GtmItemFormat, type GtmChannel, type GtmItem, type ListItemsResponse } from "@/gen/reliant/v1/gtm_pb";
 import { gtmServiceKeys, useListItems, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { keepPreviousInOrg } from "@/lib/orgScope";
+import { keepPreviousInOrg, keyNamesOrg } from "@/lib/orgScope";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog } from "../shared/ItemDialog";
@@ -77,15 +77,19 @@ export function CalendarPage() {
   );
 }
 
+function itemListsInOrg(orgId: string | undefined): QueryFilters {
+  return { queryKey: gtmServiceKeys.listItems.all, predicate: (query) => !!orgId && keyNamesOrg(query.queryKey, orgId) };
+}
+
 /**
- * Sets item id's scheduledAt in every cached ListItems answer that holds it,
+ * Sets item id's scheduledAt in this org's cached ListItems answers that hold it,
  * leaving every other row as it is now. A paged read under the same key holds
  * pages, not items: left alone.
  */
-function moveCachedItem(queryClient: QueryClient, id: string | undefined, scheduledAt: GtmItem["scheduledAt"]) {
-  if (!id) return;
-  queryClient.setQueriesData<ListItemsResponse>({ queryKey: gtmServiceKeys.listItems.all }, (old) =>
-    old && Array.isArray(old.items) ? { ...old, items: old.items.map((i) => (i.id === id ? { ...i, scheduledAt } : i)) } : old,
+function moveCachedItem(queryClient: QueryClient, orgId: string | undefined, id: string | undefined, scheduledAt: GtmItem["scheduledAt"]) {
+  if (!orgId || !id) return;
+  queryClient.setQueriesData<ListItemsResponse>(itemListsInOrg(orgId), (old) =>
+    old && Array.isArray(old.items) ? { ...old, items: old.items.map((i) => (i.orgId === orgId && i.id === id ? { ...i, scheduledAt } : i)) } : old,
   );
 }
 
@@ -118,22 +122,22 @@ export function GtmCalendarView() {
   // re-reads the lists, and the success invalidation reads the server's answer.
   const reschedule = useUpdateItem({
     onMutate: async (req) => {
-      const lists = { queryKey: gtmServiceKeys.listItems.all };
+      const lists = itemListsInOrg(req.orgId);
       await queryClient.cancelQueries(lists);
       let previous: GtmItem["scheduledAt"];
       for (const [, data] of queryClient.getQueriesData<ListItemsResponse>(lists)) {
-        const hit = data && Array.isArray(data.items) ? data.items.find((i) => i.id === req.id) : undefined;
+        const hit = data && Array.isArray(data.items) ? data.items.find((i) => i.orgId === req.orgId && i.id === req.id) : undefined;
         if (hit) {
           previous = hit.scheduledAt;
           break;
         }
       }
-      moveCachedItem(queryClient, req.id, req.scheduledAt as GtmItem["scheduledAt"]);
+      moveCachedItem(queryClient, req.orgId, req.id, req.scheduledAt as GtmItem["scheduledAt"]);
       return { previous };
     },
     onError: (error, req, context) => {
-      moveCachedItem(queryClient, req.id, context?.previous);
-      void queryClient.invalidateQueries({ queryKey: gtmServiceKeys.listItems.all });
+      moveCachedItem(queryClient, req.orgId, req.id, context?.previous);
+      void queryClient.invalidateQueries(itemListsInOrg(req.orgId));
       onError(error);
     },
   });

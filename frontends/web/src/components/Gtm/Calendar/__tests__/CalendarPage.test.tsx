@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GtmChannelMode, GtmChannelSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type ListItemsRequest, type ListItemsResponse, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
 import { gtmServiceKeys } from "@/hooks/gtm-service-hooks_gen";
+import { keyNamesOrg } from "@/lib/orgScope";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
 import { GtmCalendarView, visibleRange } from "../CalendarPage";
@@ -154,10 +155,28 @@ describe("GtmCalendarView", () => {
       throw new ConnectError("revision moved", Code.Aborted);
     });
     const { queryClient } = renderGtm(<GtmCalendarView />, { ...reads, "GtmService.ListItems": list, "GtmService.UpdateItem": update }, { path: "/gtm/calendar" });
+    await screen.findByRole("button", { name: "move Show HN post" });
+    queryClient.setQueryDefaults(gtmServiceKeys.listItems.all, { gcTime: Infinity });
+    const otherOrgItem = create(GtmItemSchema, { ...post, orgId: "other-org", scheduledAt: timestampFromDate(new Date(2026, 10, 10)) });
+    const otherOrgKey = [...gtmServiceKeys.listItems.all, { orgId: "other-org" }];
+    const mixedKey = [...gtmServiceKeys.listItems.all, { orgId: TEST_ORG, pageToken: "mixed" }];
+    // Check both boundaries: a different org's query is untouched even if it
+    // holds our row, and a mismatched row in our org's query is untouched too.
+    const otherOrgData = { items: [otherOrgItem, post] } as ListItemsResponse;
+    const mixedData = { items: [otherOrgItem] } as ListItemsResponse;
+    queryClient.setQueryData(otherOrgKey, otherOrgData);
+    queryClient.setQueryData(mixedKey, mixedData);
     fireEvent.click(await screen.findByRole("button", { name: "move Show HN post" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     const cached = (id: string) =>
-      queryClient.getQueriesData<ListItemsResponse>({ queryKey: gtmServiceKeys.listItems.all }).flatMap(([, d]) => d?.items ?? []).find((i) => i.id === id);
+      queryClient.getQueriesData<ListItemsResponse>({ queryKey: gtmServiceKeys.listItems.all })
+        .filter(([key]) => keyNamesOrg(key, TEST_ORG))
+        .flatMap(([, d]) => d?.items ?? []).find((i) => i.orgId === TEST_ORG && i.id === id);
+    const expectOtherOrgUnchanged = () => {
+      expect(queryClient.getQueryData(otherOrgKey)).toEqual(otherOrgData);
+      expect(queryClient.getQueryData(mixedKey)).toEqual(mixedData);
+    };
+    expectOtherOrgUnchanged();
     expect(timestampDate(cached("item-1")!.scheduledAt!).getTime()).toBe(NEW_DAY.getTime());
 
     // Meanwhile another write lands in the cached list: item-2 is renamed.
@@ -168,6 +187,7 @@ describe("GtmCalendarView", () => {
 
     await waitFor(() => expect(timestampDate(cached("item-1")!.scheduledAt!).getTime()).toBe(timestampDate(when).getTime()));
     expect(cached("item-2")!.title, "the rollback leaves the intervening change").toBe("Invite v2");
+    expectOtherOrgUnchanged();
     release();
   });
 
