@@ -326,7 +326,7 @@ func (a *Approver) readFor(ctx context.Context, actor gtm.Actor, req SendRequest
 		return gtm.Item{}, nil, Account{}, &gtm.RevisionConflictError{ID: it.ID, Expected: req.ExpectedRevision, Current: it.Revision}
 	case !it.Format.EmailType():
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
-	case it.Status != gtm.ItemApproved && !(review && it.Status == gtm.ItemReview):
+	case it.Status != gtm.ItemApproved && (!review || it.Status != gtm.ItemReview):
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
 	}
 	var ch *gtm.Channel

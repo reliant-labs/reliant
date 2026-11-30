@@ -20369,7 +20369,10 @@
             "OutputProtoFile": "reliant/v1/gtm.proto",
             "Activity": {
               "Mutating": true,
-              "Error": "reliant.v1.GtmService.CreateAutoRule: invalid activity declaration: detail[1]: path \"enabled\": reliant.v1.CreateAutoRuleRequest has no field \"enabled\""
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_auto_rule",
+              "Writer": "INTERCEPTOR"
             }
           },
           {
@@ -20387,7 +20390,10 @@
             "OutputProtoFile": "reliant/v1/gtm.proto",
             "Activity": {
               "Mutating": true,
-              "Error": "reliant.v1.GtmService.UpdateAutoRule: invalid activity declaration: detail[0]: path \"enabled\": reliant.v1.UpdateAutoRuleRequest has no field \"enabled\""
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_auto_rule",
+              "Writer": "INTERCEPTOR"
             }
           },
           {

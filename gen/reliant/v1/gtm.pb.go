@@ -11145,7 +11145,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x1fGTM_AUTO_ACTION_OUTCOME_PENDING\x10\x02\x12 \n" +
 	"\x1cGTM_AUTO_ACTION_OUTCOME_SENT\x10\x03\x12$\n" +
 	" GTM_AUTO_ACTION_OUTCOME_NOT_SENT\x10\x04\x12$\n" +
-	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xc53\n" +
+	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xd73\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
 	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12o\n" +
@@ -11233,13 +11233,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x12SetAutoRulesPaused\x12%.reliant.v1.SetAutoRulesPausedRequest\x1a&.reliant.v1.SetAutoRulesPausedResponse\"A\xa2\xbb\x18=\b\x01:9\n" +
 	"\n" +
 	"set_paused\x12\x1b\n" +
-	"\x11gtm_auto_settings\x12\x06org_id\"\x06org_id*\x06paused\x12\xb7\x01\n" +
-	"\x0eCreateAutoRule\x12!.reliant.v1.CreateAutoRuleRequest\x1a\".reliant.v1.CreateAutoRuleResponse\"^\xa2\xbb\x18Z\b\x01:V\n" +
+	"\x11gtm_auto_settings\x12\x06org_id\"\x06org_id*\x06paused\x12\xc0\x01\n" +
+	"\x0eCreateAutoRule\x12!.reliant.v1.CreateAutoRuleRequest\x1a\".reliant.v1.CreateAutoRuleResponse\"g\xa2\xbb\x18c\b\x01:_\n" +
 	"\x06create\x125\n" +
-	"\rgtm_auto_rule\x12\x10response.rule.id\x1a\x12response.rule.name\"\x06org_id*\x04kind*\aenabled\x12\xa3\x01\n" +
-	"\x0eUpdateAutoRule\x12!.reliant.v1.UpdateAutoRuleRequest\x1a\".reliant.v1.UpdateAutoRuleResponse\"J\xa2\xbb\x18F\b\x01:B\n" +
+	"\rgtm_auto_rule\x12\x10response.rule.id\x1a\x12response.rule.name\"\x06org_id*\x04kind*\x10settings.enabled\x12\xac\x01\n" +
+	"\x0eUpdateAutoRule\x12!.reliant.v1.UpdateAutoRuleRequest\x1a\".reliant.v1.UpdateAutoRuleResponse\"S\xa2\xbb\x18O\b\x01:K\n" +
 	"\x06update\x12'\n" +
-	"\rgtm_auto_rule\x12\x02id\x1a\x12response.rule.name\"\x06org_id*\aenabled\x12\x86\x01\n" +
+	"\rgtm_auto_rule\x12\x02id\x1a\x12response.rule.name\"\x06org_id*\x10settings.enabled\x12\x86\x01\n" +
 	"\x0eDeleteAutoRule\x12!.reliant.v1.DeleteAutoRuleRequest\x1a\".reliant.v1.DeleteAutoRuleResponse\"-\xa2\xbb\x18)\b\x01:%\n" +
 	"\x06delete\x12\x13\n" +
 	"\rgtm_auto_rule\x12\x02id\"\x06org_id\x12u\n" +

@@ -283,7 +283,7 @@ func checkDomain(d string) error {
 		return errors.New("not a domain")
 	}
 	for _, r := range d {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.') {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '.' {
 			return errors.New("not a domain")
 		}
 	}

@@ -673,7 +673,7 @@ service GtmService {
           label: "response.rule.name"
         }
         scope: "org_id"
-        detail: ["kind", "enabled"]
+        detail: ["kind", "settings.enabled"]
       }
     };
   }
@@ -691,7 +691,7 @@ service GtmService {
           label: "response.rule.name"
         }
         scope: "org_id"
-        detail: ["enabled"]
+        detail: ["settings.enabled"]
       }
     };
   }
