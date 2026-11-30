@@ -66325,6 +66325,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Runlog",
+      "name": "Runlog",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/runlog.Service",
+      "source": {
+        "path": "internal/runlog/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.MockService",
+          "source": {
+            "path": "internal/runlog/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.forgeMiddlewareService",
+          "source": {
+            "path": "internal/runlog/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.service",
+          "source": {
+            "path": "internal/runlog/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Scenario",
       "name": "Scenario",
       "kind": "component",
@@ -70204,6 +70241,33 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Runlog",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Chats",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Events",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Events",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Runs",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "Scenario",
       "field": "Drafts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Drafts",
@@ -72610,6 +72674,30 @@
       "component": "Question.Refetch",
       "source": {
         "path": "internal/handlers/question/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Runlog.Chats",
+      "source": {
+        "path": "internal/runlog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Runlog.Events",
+      "source": {
+        "path": "internal/runlog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Runlog.Runs",
+      "source": {
+        "path": "internal/runlog/service.go",
         "symbol": "New"
       }
     },

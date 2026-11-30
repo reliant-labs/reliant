@@ -403,7 +403,9 @@ types are a closed, versioned set:
 
 The log projects what the run already writes to `run_events` and the chat update
 ledger (`db/migrations/20261014050404_baseline.up.sql:1048`), so it is not a
-second source of truth.
+second source of truth. Slice 0 built the log (`run_event_log`, appended in the
+ledger write's transaction) and its internal read; the design, the mapping and
+its gaps are in [run-event-log.md](run-event-log.md).
 
 - **Stream:** `StreamRunEvents(run_id, after_seq)` as a Connect server stream,
   and as SSE on REST. A reconnect resumes from the last `seq`. The SDK's
