@@ -98,7 +98,7 @@ func (w *Watcher) ClearCaches(kinds []string) (started []string, skipped []Clear
 		ctx, cancel := context.WithTimeout(context.Background(), clearBudget)
 		defer cancel()
 		if w.acquireReaper(ctx) {
-			w.reaperPass(ctx, w.reaperPolicyPath(w.reaperConfig()), "clear_caches")
+			w.reaperPass(ctx, w.reaperPolicyPath(w.reaperConfig()), "clear_caches", false)
 			w.releaseReaper()
 		} else {
 			logging.Warn("[diskwatch] Cache clean-up gave up waiting for a running storage pass", "error", ctx.Err())
