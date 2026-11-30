@@ -59,6 +59,8 @@ func (g *recoveryAdmission) clock() time.Time {
 
 // admissionScope is what one admitted piece of daemon work may touch.
 type admissionScope struct {
+	// owner is an unforgeable capability for this live admission.
+	owner *admissionOwner
 	// started is when the work was admitted.
 	started time.Time
 	// paths are canonical. Empty means unknown, which conflicts with every
@@ -147,7 +149,7 @@ func AcquireIdleRecovery(ctx context.Context, paths []string, staleAfter time.Du
 }
 
 func acquireChecked(ctx context.Context, paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
-	own, _ := ctx.Value(ownAdmissionKey{}).(uint64)
+	own, _ := ctx.Value(ownAdmissionKey{}).(*admissionOwner)
 	lease, err := recoveryAdmissions.acquireFor(paths, staleBefore, own)
 	if err != nil {
 		return nil, err
@@ -226,14 +228,14 @@ func (g *recoveryAdmission) begin(paths []string) (func(), error) {
 	return release, err
 }
 
-// beginID is begin that also returns the admission's id, which a lease the
-// admitted work takes itself does not count against it (acquireFor).
-func (g *recoveryAdmission) beginID(paths []string) (uint64, func(), error) {
+// beginID is begin that also returns the admission's capability, which a
+// lease taken by that live admitted work can exempt (acquireFor).
+func (g *recoveryAdmission) beginID(paths []string) (*admissionOwner, func(), error) {
 	canonical := make([]string, 0, len(paths))
 	for _, path := range paths {
 		p, err := canonicalAdmissionPath(path)
 		if err != nil {
-			return 0, nil, err
+			return nil, nil, err
 		}
 		canonical = append(canonical, p)
 	}
@@ -252,20 +254,26 @@ func (g *recoveryAdmission) beginIn(dir string) (func(), error) {
 	return release, err
 }
 
-func (g *recoveryAdmission) admit(scope admissionScope) (uint64, func(), error) {
+type admissionOwner struct {
+	gate *recoveryAdmission
+	id   uint64
+}
+
+func (g *recoveryAdmission) admit(scope admissionScope) (*admissionOwner, func(), error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, lease := range g.leases {
 		if scope.conflicts(lease.paths) {
-			return 0, nil, errRecoveryAdmission
+			return nil, nil, errRecoveryAdmission
 		}
 	}
 	g.next++
 	id := g.next
+	scope.owner = &admissionOwner{gate: g, id: id}
 	scope.started = g.clock()
 	g.work[id] = scope
 	var once sync.Once
-	return id, func() {
+	return scope.owner, func() {
 		once.Do(func() { g.mu.Lock(); delete(g.work, id); delete(g.staleLogged, id); g.mu.Unlock() })
 	}, nil
 }
@@ -292,13 +300,14 @@ func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, err
 // acquireSince is acquire where work admitted, or managed work last active,
 // before staleBefore (non-zero) does not hold the paths.
 func (g *recoveryAdmission) acquireSince(paths []string, staleBefore time.Time) (*WorktreeRecoveryLease, error) {
-	return g.acquireFor(paths, staleBefore, 0)
+	return g.acquireFor(paths, staleBefore, nil)
 }
 
 // acquireFor is acquireSince for a lease taken by admitted work itself: its
-// own admission, own (0: none), does not hold the paths against it. Every
-// other admitted work still does.
-func (g *recoveryAdmission) acquireFor(paths []string, staleBefore time.Time, own uint64) (*WorktreeRecoveryLease, error) {
+// own live admission, own (nil: none), does not hold the paths against it.
+// Every other admitted work still does. An ended or foreign capability fails
+// closed, even when no other work currently holds the paths.
+func (g *recoveryAdmission) acquireFor(paths []string, staleBefore time.Time, own *admissionOwner) (*WorktreeRecoveryLease, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("recovery paths required")
 	}
@@ -312,8 +321,11 @@ func (g *recoveryAdmission) acquireFor(paths []string, staleBefore time.Time, ow
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if own != nil && (own.gate != g || g.work[own.id].owner != own) {
+		return nil, errors.New("recovery admission owner expired or invalid")
+	}
 	for id, work := range g.work {
-		if id == own || !work.conflicts(canonical) {
+		if (own != nil && work.owner == own) || !work.conflicts(canonical) {
 			continue
 		}
 		if !staleBefore.IsZero() && work.started.Before(staleBefore) {
@@ -520,7 +532,7 @@ func settlesOwnWorkspaceCommand(name string) bool {
 }
 
 // ownAdmissionKey is the context key of the admission a
-// settlesOwnWorkspaceCommand runs under (a uint64 id of recoveryAdmissions).
+// settlesOwnWorkspaceCommand runs under (a capability for a live admission).
 type ownAdmissionKey struct{}
 
 // Only schemas whose complete path scope is known are inferred; the rest are
