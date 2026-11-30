@@ -34,9 +34,8 @@ import (
 //
 // Only ref'd sub-workflows settle an independent verdict here. Inline-embedded
 // bodies share their parent's run and do not record or propagate one. Loop
-// bodies run through the loop executor, not this one, which applies the same
-// rule to each iteration (loop_outcome.go); an on_failure or finally handler
-// cannot change a verdict and is never judged here.
+// bodies run through the loop executor and are not covered; an on_failure or
+// finally handler cannot change a verdict and is never judged here.
 
 // childDeclaredFailureRecordChangeID gates recording a body's declared
 // failure as its node's failed attempt: it adds an activity command, and is
@@ -45,22 +44,14 @@ import (
 const childDeclaredFailureRecordChangeID = "child-declared-failure-record"
 
 // ChildDeclaredFailureError is a `workflow:` node's error when its body
-// declared outcome: failure and the node sets propagate_outcome, and a loop
-// iteration's when its body did and the loop sets it (loop_outcome.go).
+// declared outcome: failure and the node sets propagate_outcome.
 type ChildDeclaredFailureError struct {
 	// NodePath is the declaring node's run-wide path ("release.blocked").
 	NodePath string
-	// Via is the type of the node that propagated it: "workflow" (the
-	// default, when empty) or "loop".
-	Via string
 }
 
 func (e *ChildDeclaredFailureError) Error() string {
-	via := e.Via
-	if via == "" {
-		via = model.NodeTypeWorkflow
-	}
-	return fmt.Sprintf("node %s declared outcome: failure, and the %s node propagates its outcome", e.NodePath, via)
+	return fmt.Sprintf("node %s declared outcome: failure, and the workflow node propagates its outcome", e.NodePath)
 }
 
 // IsChildDeclaredFailure reports whether err is a propagated declared failure.
