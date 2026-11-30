@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe("SuggestedWorkflow", () => {
   it("copies the description and opens New workflow, calling no GTM write", async () => {
-    const { router } = renderGtm(<SuggestedWorkflow text={"Every Monday, draft a recap of last week's posts."} />, {}, { path: "/gtm/ideas/i-1", routePath: "/gtm/ideas/$ideaId" });
+    const { router } = renderGtm(<SuggestedWorkflow text={"Every Monday, draft a recap of last week's posts."} />, {}, { path: "/gtm/strategy", routePath: "/gtm/strategy" });
     fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("Every Monday, draft a recap of last week's posts."));
     expect(toasts.success).toHaveBeenCalledWith(WORKFLOW_COPIED);
@@ -34,11 +34,11 @@ describe("SuggestedWorkflow", () => {
 
   it("stays when the copy fails: the text is selected, with a link to New workflow", async () => {
     writeText.mockRejectedValueOnce(new Error("denied"));
-    const { router } = renderGtm(<SuggestedWorkflow text="Draft a weekly recap." />, {}, { path: "/gtm/ideas/i-1", routePath: "/gtm/ideas/$ideaId" });
+    const { router } = renderGtm(<SuggestedWorkflow text="Draft a weekly recap." />, {}, { path: "/gtm/strategy", routePath: "/gtm/strategy" });
     fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
     await waitFor(() => expect(toasts.warning).toHaveBeenCalledWith(WORKFLOW_COPY_FAILED));
     expect(toasts.success).not.toHaveBeenCalled();
-    expect(router.state.location.pathname).toBe("/gtm/ideas/i-1");
+    expect(router.state.location.pathname).toBe("/gtm/strategy");
     // The text is selected (its whole node) and focused, ready to copy by hand.
     expect(window.getSelection()?.getRangeAt(0).toString()).toBe("Draft a weekly recap.");
     expect(screen.getByTestId("gtm-suggested-workflow-text")).toHaveFocus();

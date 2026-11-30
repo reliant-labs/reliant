@@ -27,7 +27,6 @@ import { useGtmAccess } from "./access";
 
 export const GTM_PAGE_LABELS: Record<GtmPage, string> = {
   strategy: "Strategy",
-  ideas: "Ideas",
   campaigns: "Campaigns",
   calendar: "Calendar",
   channels: "Channels",

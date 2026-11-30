@@ -229,10 +229,6 @@ const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
 const GtmChannelsPage = lazyRoute(
   () => import('./components/Gtm/Channels/ChannelsPage'), 'ChannelsPage')
-const GtmIdeasPage = lazyRoute(
-  () => import('./components/Gtm/Ideas/IdeasPage'), 'IdeasPage')
-const GtmIdeaDetailPage = lazyRoute(
-  () => import('./components/Gtm/Ideas/IdeaDetailPage'), 'IdeaDetailPage')
 const GtmCampaignsPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignsPage'), 'CampaignsPage')
 const GtmCalendarPage = lazyRoute(
@@ -1035,19 +1031,20 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: strategy (with its library, `?view=library`), ideas, campaigns, the
+  // GTM: strategy (with its library, `?view=library`), campaigns, the
   // calendar, channels, positioning and facts. Each page
   // asks the org gate itself (components/Gtm/shared/GtmShell.tsx); `/gtm`
-  // opens Ideas.
+  // opens Strategy. Ideas are folded into strategies: the old Ideas URLs
+  // open Strategy too.
   const gtmIndexRoute = createRoute({
     getParentRoute: authParent,
     path: '/gtm',
-    component: () => <Navigate to={gtmPath('ideas')} replace />,
+    component: () => <Navigate to={gtmPath('strategy')} replace />,
   })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
-  const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: GtmIdeasPage })
-  const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: GtmIdeaDetailPage })
+  const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: () => <Navigate to={gtmPath('strategy')} replace /> })
+  const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })

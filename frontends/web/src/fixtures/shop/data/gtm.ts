@@ -18,8 +18,9 @@
  * The strategy library is a subset of Reliant's REAL embedded idea bank
  * (internal/gtm/library/ideas/*.yaml), which is generic and the same for
  * every org: ./gtmLibrary.gen.ts, written by scripts/gtm/gen-library-fixture.mjs
- * from the YAML, never by hand. Some sample ideas cite its entries by key and
- * answer their tailor questions, as an agent proposing from the bank would.
+ * from the YAML, never by hand. Some sample strategies cite its entries by
+ * key and answer their tailor questions, as an agent proposing from the
+ * library would.
  */
 
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
@@ -43,10 +44,6 @@ import {
   GtmClaimStatus,
   GtmConnectionState,
   GtmEvidenceSchema,
-  GtmIdeaKind,
-  GtmIdeaSchema,
-  GtmIdeaSource,
-  GtmIdeaStatus,
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
@@ -54,6 +51,7 @@ import {
   GtmStrategyCategory,
   GtmStrategyLibraryEntrySchema,
   GtmStrategySchema,
+  GtmStrategySource,
   GtmStrategyStatus,
   GtmTailorAnswerSchema,
   type GtmAsset,
@@ -61,7 +59,6 @@ import {
   type GtmChannel,
   type GtmClaim,
   type GtmEvidence,
-  type GtmIdea,
   type GtmItem,
   type GtmPositioning,
   type GtmStrategy,
@@ -155,7 +152,7 @@ function bankEntry(key: string): GtmBankEntry {
 }
 
 /**
- * An idea's citation of a bank entry: its key, an answer to EACH of its
+ * A strategy's citation of a library entry: its key, an answer to EACH of its
  * tailor questions (in the entry's order, for this coffee business), and
  * optionally the entry's suggested workflow tailored to the business.
  */
@@ -174,7 +171,6 @@ function cites(key: string, answers: readonly string[], suggestedWorkflowMd = ""
 export interface GtmSampleData {
   strategies: GtmStrategy[];
   channels: GtmChannel[];
-  ideas: GtmIdea[];
   campaigns: GtmCampaign[];
   items: GtmItem[];
   assets: GtmAsset[];
@@ -222,14 +218,14 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       goalMd: "Win home brewers who care how their coffee tastes: a box that arrives roasted to order, and word of mouth in the places they already talk coffee. The Weekly Box leads; the Tasting Club follows once the box has a base to grow from.",
       targetMetric: "2,000 active subscribers by the end of the half (sample target)",
       periodStart: dateOnly(-30), periodEnd: dateOnly(150), status: GtmStrategyStatus.ACTIVE, category: GtmStrategyCategory.LAUNCHES_PR,
-      revision: 2, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: ts(at(-32)), updatedAt: ts(at(-30)),
+      source: GtmStrategySource.HUMAN, revision: 2, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: ts(at(-32)), updatedAt: ts(at(-30)),
     }),
     create(GtmStrategySchema, {
       id: GTM_STRATEGY_IDS.retention, orgId: DEMO_ORG, name: "Keep new subscribers past their third box",
-      goalMd: "Subscribers who get a third box tend to stay. A draft from the agent: a brewing guide after the first box, and a monthly note on what is roasting.",
+      goalMd: "Subscribers who get a third box tend to stay. A proposal from the agent: a brewing guide after the first box, and a monthly note on what is roasting.",
       targetMetric: "60% of new subscribers reach a third box (sample target)",
-      periodStart: dateOnly(7), periodEnd: dateOnly(97), status: GtmStrategyStatus.DRAFT, category: GtmStrategyCategory.RETENTION_EXPANSION,
-      libraryKey: "annual-prepay-discount", revision: 1, createdBy: "Chat: retention review (sample)", updatedBy: "Chat: retention review (sample)", createdAt: ts(at(-3, 14)), updatedAt: ts(at(-3, 14)),
+      periodStart: dateOnly(7), periodEnd: dateOnly(97), status: GtmStrategyStatus.PROPOSED, category: GtmStrategyCategory.RETENTION_EXPANSION,
+      libraryKey: "annual-prepay-discount", source: GtmStrategySource.AGENT, sourceChatId: "sample-chat-retention-review", revision: 1, createdBy: "Chat: retention review (sample)", updatedBy: "Chat: retention review (sample)", createdAt: ts(at(-3, 14)), updatedAt: ts(at(-3, 14)),
     }),
   ];
 
@@ -281,22 +277,22 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     }),
   ];
 
-  // ── Ideas ──────────────────────────────────────────────────────────────────
-  const agent = { source: GtmIdeaSource.AGENT, createdBy: GTM_SAMPLE_PERSON };
-  const human = { source: GtmIdeaSource.HUMAN, createdBy: GTM_SAMPLE_PERSON };
-  const idea = (fields: MessageInitShape<typeof GtmIdeaSchema> & Pick<GtmIdea, "id" | "kind" | "title" | "bodyMd" | "status">, created: Date, updated: Date = created): GtmIdea =>
-    create(GtmIdeaSchema, { orgId: DEMO_ORG, revision: 1, createdAt: ts(created), updatedAt: ts(updated), ...fields });
+  // ── Proposals: strategies the agent or a person put forward, many from the library ────────────────────────────────────────────────────
+  const agent = { source: GtmStrategySource.AGENT, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON };
+  const human = { source: GtmStrategySource.HUMAN, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON };
+  const proposal = (fields: MessageInitShape<typeof GtmStrategySchema> & Pick<GtmStrategy, "id" | "name" | "bodyMd" | "status">, created: Date, updated: Date = created): GtmStrategy =>
+    create(GtmStrategySchema, { orgId: DEMO_ORG, revision: 1, createdAt: ts(created), updatedAt: ts(updated), ...fields });
 
-  const ideas: GtmIdea[] = [
-    idea({
-      id: "gtm-idea-roast-date-post", kind: GtmIdeaKind.CONTENT, status: GtmIdeaStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-weekly-ideas",
+  const proposals: GtmStrategy[] = [
+    proposal({
+      id: "gtm-str-roast-date-post", status: GtmStrategyStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-weekly-ideas",
       ...cites("founder-long-form-blog", [
         "That a best-before date tells you nothing about how coffee tastes: the roast date does, and most bags hide it.",
         "How to read a roast date, why beans taste best a week or two after roasting, and how grind size changes a cup.",
         "One post every two weeks; the roaster writes it on the quiet morning after the Monday roast.",
         "The roast note email, the help page, and a short post on the home-brewing forums.",
       ], "Keep a running list of post ideas from subscriber emails and support questions about brewing. Every two weeks, propose the three strongest with an outline each; once the roaster writes a draft, check it for one clear next step (start a Weekly Box) and broken links."),
-      campaignId: GTM_CAMPAIGN_IDS.tastingClub, title: "Explain roast dates in one post",
+      name: "Explain roast dates in one post",
       bodyMd: [
         "The roast-date help page gets a lot of visits but few visitors go on to start a subscription. One plain post that reads a roast date off a bag could close that gap.",
         "",
@@ -318,9 +314,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
         evidence("Median time on page (sample)", "3m 10s", at(-2, 7)),
       ],
     }, at(-2, 7, 2)),
-    idea({
-      id: "gtm-idea-weekly-box-launch", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.ACCEPTED, ...human, campaignId: GTM_CAMPAIGN_IDS.weeklyBox, revision: 2,
-      title: "Launch post: the Weekly Box is here",
+    proposal({
+      id: "gtm-str-weekly-box-launch", status: GtmStrategyStatus.ACTIVE, ...human, revision: 2,
+      name: "Launch post: the Weekly Box is here",
       bodyMd: [
         "The Weekly Box is open to everyone, and the first bag is on us (sample offer). That is the clearest reason yet to try Brightwell, so it should lead the launch.",
         "",
@@ -335,14 +331,14 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
         evidence("List members who picked a delivery day (sample)", "**41%**", at(-18, 11)),
       ],
     }, at(-18, 11), at(-15, 16)),
-    idea({
-      id: "gtm-idea-pause-email", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-analytics-review",
+    proposal({
+      id: "gtm-str-pause-email", status: GtmStrategyStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-analytics-review",
       ...cites("win-back-campaign", [
         "Most left the week they went away (sample: 38% name travel); pausing a box from the app shipped since, so that reason is fixed.",
         "Yes: a returning subscriber keeps their size, grind and delivery day, and the next box ships on that day.",
         "No offer needed: the news that a box can now be paused is the reason to come back.",
       ], "Monthly, list subscribers who cancelled three to twelve months ago and have not unsubscribed, pick out those whose cancellation named travel, and draft a short note about pausing a box, with an unsubscribe link, for a person to review before it is sent."),
-      campaignId: GTM_CAMPAIGN_IDS.tastingClub, title: "Email subscribers about pausing a box",
+      name: "Email subscribers about pausing a box",
       bodyMd: [
         "Many cancellations happen the week someone goes on holiday. Subscribers may not know a box can be paused from the app.",
         "",
@@ -357,21 +353,21 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
         evidence("Subscribers who have ever paused (sample)", "**22%**", at(-1, 15)),
       ],
     }, at(-1, 15, 40)),
-    idea({
-      id: "gtm-idea-first-box-card", kind: GtmIdeaKind.PRODUCT, status: GtmIdeaStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-weekly-ideas",
-      title: "Put a brewing card in the first box",
+    proposal({
+      id: "gtm-str-first-box-card", status: GtmStrategyStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-weekly-ideas",
+      name: "Put a brewing card in the first box",
       bodyMd: "New subscribers often brew the first bag the way they brewed the last one, and the cup disappoints. A card with a starting grind, dose and time per brew method would set them up.",
       evidence: [evidence("First-box reviews that mention a weak or bitter cup (sample)", "**17%**", at(-2, 7))],
     }, at(-2, 7, 2)),
-    idea({
-      id: "gtm-idea-vs-grocery", kind: GtmIdeaKind.CONTENT, status: GtmIdeaStatus.REJECTED, ...human, revision: 2,
-      title: "Comparison page: Weekly Box vs. supermarket beans",
+    proposal({
+      id: "gtm-str-vs-grocery", status: GtmStrategyStatus.REJECTED, ...human, revision: 2,
+      name: "Comparison page: Weekly Box vs. supermarket beans",
       bodyMd: "Outline: what a supermarket bag gives you, what roasting to order adds, and when each fits.\n\nRejected: the claims about other sellers had no sources we could verify.",
       evidence: [],
     }, at(-20, 10), at(-12, 9)),
-    idea({
-      id: "gtm-idea-roastery-visit", kind: GtmIdeaKind.CONTENT, status: GtmIdeaStatus.DONE, ...agent, sourceChatId: "sample-chat-launch-planning", campaignId: GTM_CAMPAIGN_IDS.weeklyBox, revision: 3,
-      title: "Behind the scenes: a day at the roastery",
+    proposal({
+      id: "gtm-str-roastery-visit", status: GtmStrategyStatus.DONE, ...agent, sourceChatId: "sample-chat-launch-planning", revision: 3,
+      name: "Behind the scenes: a day at the roastery",
       bodyMd: [
         "Readers like seeing where their coffee comes from. A first-party visit is easy to source and hard to argue with.",
         "",
@@ -383,9 +379,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       ].join("\n"),
       evidence: [evidence("Roastery tour page views last month (sample)", "**640**", at(-16, 14))],
     }, at(-16, 14), at(-4, 12)),
-    idea({
-      id: "gtm-idea-grind-calculator", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.ACCEPTED, ...human, campaignId: GTM_CAMPAIGN_IDS.weeklyBox, revision: 2,
-      title: "Show HN: the grind-size calculator we built for subscribers",
+    proposal({
+      id: "gtm-str-grind-calculator", status: GtmStrategyStatus.ACTIVE, ...human, revision: 2,
+      name: "Show HN: the grind-size calculator we built for subscribers",
       bodyMd: [
         "A short, technical Show HN fits the audience that already tinkers with their brew setup.",
         "",
@@ -395,53 +391,53 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       ].join("\n"),
       evidence: [evidence("Visits from the last HN thread (sample)", "**1 in 5**", at(-10, 9), "note")],
     }, at(-10, 9), at(-6, 17)),
-    idea({
-      id: "gtm-idea-pricing-faq", kind: GtmIdeaKind.CONTENT, status: GtmIdeaStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-analytics-review",
-      title: "A plain-language pricing FAQ",
+    proposal({
+      id: "gtm-str-pricing-faq", status: GtmStrategyStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-analytics-review",
+      name: "A plain-language pricing FAQ",
       bodyMd: "Pricing-page visitors ask the same four questions in support. A short FAQ (what the Sipper plan costs, what ships free, what changes if you pause) would answer them before they write in.",
       evidence: [
         evidence("Support threads about pricing, last 30 days (sample)", "**46**", at(-3, 8)),
         evidence("Pricing page exits without a click (sample)", "**61%**", at(-3, 8)),
       ],
     }, at(-3, 8, 15)),
-    idea({
-      id: "gtm-idea-live-tasting", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.PROPOSED, ...human, campaignId: GTM_CAMPAIGN_IDS.tastingClub,
-      title: "Live tasting: three origins in thirty minutes",
+    proposal({
+      id: "gtm-str-live-tasting", status: GtmStrategyStatus.PROPOSED, ...human,
+      name: "Live tasting: three origins in thirty minutes",
       bodyMd: "A 30-minute live session where we brew three origins side by side, take questions, and share tasting notes afterwards.",
       evidence: [],
     }, at(-4, 13)),
-    idea({
-      id: "gtm-idea-taste-quiz", kind: GtmIdeaKind.PRODUCT, status: GtmIdeaStatus.ACCEPTED, ...human, revision: 2,
-      title: "Taste quiz on the sign-up page",
+    proposal({
+      id: "gtm-str-taste-quiz", status: GtmStrategyStatus.ACTIVE, ...human, revision: 2,
+      name: "Taste quiz on the sign-up page",
       bodyMd: "Three questions (how you brew, what you usually drink, how adventurous you feel) and a suggested first box at the end.",
       evidence: [evidence("Visitors who leave the sign-up page before choosing a box (sample)", "**34%**", at(-9, 10))],
     }, at(-12, 10), at(-9, 10)),
-    idea({
-      id: "gtm-idea-referral", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.REJECTED, ...agent, sourceChatId: "sample-chat-weekly-ideas", revision: 2,
+    proposal({
+      id: "gtm-str-referral", status: GtmStrategyStatus.REJECTED, ...agent, sourceChatId: "sample-chat-weekly-ideas", revision: 2,
       ...cites("double-sided-referral-rewards", [
         "A free bag of the month's origin for both sides: it costs a little roasting time and the shipping.",
         "The friend's first paid box, not just a sign-up.",
         "The week after the third box, when subscribers write in most about how much they like it.",
         "One reward per new delivery address, and none for the subscriber's own second account.",
       ]),
-      title: "Offer referral credits",
+      name: "Offer referral credits",
       bodyMd: "Give both sides a bag of beans when a referral subscribes.\n\nRejected: credits need a finance review first.",
       evidence: [],
     }, at(-26, 9), at(-24, 11)),
-    idea({
-      id: "gtm-idea-monthly-roast-note", kind: GtmIdeaKind.CONTENT, status: GtmIdeaStatus.DONE, ...agent, sourceChatId: "sample-chat-launch-planning", revision: 3,
+    proposal({
+      id: "gtm-str-monthly-roast-note", status: GtmStrategyStatus.DONE, ...agent, sourceChatId: "sample-chat-launch-planning", revision: 3,
       ...cites("own-newsletter", [
         "What is roasting this month, how each origin tastes, and one brewing tip, even for readers who never subscribe.",
         "The head roaster writes it; one short issue a month is a pace they can keep.",
         "On the order confirmation page, in every box's card, and at the foot of the help pages.",
       ], "Through the month, collect the roaster's tasting notes and subscriber questions into a draft file. Two days before the send, assemble a draft issue in the usual structure for the roaster to edit, and after sending record opens, clicks and replies."),
-      title: "Monthly roast note",
+      name: "Monthly roast note",
       bodyMd: "Roll the month's new origins into one email with a line on how each one tastes.",
       evidence: [evidence("Roast note opens per month (sample)", "**2,900**", at(-30, 9))],
     }, at(-60, 9), at(-32, 9)),
-    idea({
-      id: "gtm-idea-cupping-night", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-weekly-ideas", campaignId: GTM_CAMPAIGN_IDS.tastingClub,
-      title: "A monthly cupping night at the roastery",
+    proposal({
+      id: "gtm-str-cupping-night", status: GtmStrategyStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-weekly-ideas",
+      name: "A monthly cupping night at the roastery",
       bodyMd: "An evening a month at the roastery: taste the month's Tasting Club origin side by side with two others, a short talk from the roaster, and a sign-up card on every table.",
       evidence: [evidence("Subscribers within 20 minutes of the roastery (sample)", "**410**", at(-3, 10))],
       ...cites("host-local-meetup-series", [
@@ -451,9 +447,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
         "The head roaster, a local barista trainer, and a green-bean importer.",
       ], "Three weeks before each cupping night, draft the event page and a call for a guest taster; remind past attendees a week and a day before; afterwards send a thank-you with the tasting notes and a short survey, and add new attendees to the subscriber list with their consent."),
     }, at(-3, 10, 30)),
-    idea({
-      id: "gtm-idea-founder-office-calls", kind: GtmIdeaKind.GTM, status: GtmIdeaStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-analytics-review", campaignId: GTM_CAMPAIGN_IDS.weeklyBox,
-      title: "The founder calls twenty office managers",
+    proposal({
+      id: "gtm-str-founder-office-calls", status: GtmStrategyStatus.PROPOSED, ...agent, sourceChatId: "sample-chat-analytics-review",
+      name: "The founder calls twenty office managers",
       bodyMd: "Before building an office plan, the founder calls twenty office managers who already order coffee for their teams, to learn what they buy, how often, and what goes wrong.",
       evidence: [evidence("Office orders placed through the consumer site last quarter (sample)", "**27**", at(-6, 9))],
       ...cites("founder-led-sales-first-customers", [
@@ -477,7 +473,6 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     title: string;
     bodyMd: string;
     campaignId?: string;
-    ideaId?: string;
     /** The status once its day has gone by, and before. */
     past: GtmItemStatus;
     future: GtmItemStatus;
@@ -489,17 +484,17 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     {
       id: "gtm-item-launch-blog", day: -10, hours: 10, format: F.LONG_POST, channelId: CH.blog, title: "The Weekly Box is here: beans roasted to order",
       bodyMd: "# The Weekly Box is here\n\nPick a size and a day. Each bag is roasted to order and sent to your door.\n\nShipping on every Weekly Box is free.",
-      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, ideaId: "gtm-idea-weekly-box-launch", past: S.PUBLISHED, future: S.APPROVED,
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.PUBLISHED, future: S.APPROVED,
     },
     {
       id: "gtm-item-launch-thread", day: -8, hours: 16, format: F.SHORT_POST, channelId: CH.x, title: "Thread: what a box looks like when it lands",
       bodyMd: "1/ The Weekly Box is open. Here is what is inside.\n2/ A bag roasted to order, a brewing card, and a note from the roaster.",
-      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, ideaId: "gtm-idea-weekly-box-launch", past: S.PUBLISHED, future: S.SCHEDULED,
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.PUBLISHED, future: S.SCHEDULED,
     },
     {
       id: "gtm-item-launch-email", day: -7, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Your first box can ship this week",
       bodyMd: "Hi {first_name},\n\nThe Weekly Box is open. Pick a size and a day, and your first bag is roasted to order.",
-      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, ideaId: "gtm-idea-weekly-box-launch", past: S.SENT, future: S.APPROVED,
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.SENT, future: S.APPROVED,
       email: { to: ["pre-launch-list@lists.example.com"], subject: "Your first box can ship this week" },
     },
     {
@@ -511,12 +506,12 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       // A manual channel: approved, posted by hand, and waiting for the person to paste the URL and mark it published.
       id: "gtm-item-show-hn", day: 0, hours: 16, format: F.SHORT_POST, channelId: CH.hackerNews, title: "Show HN: the grind-size calculator we built for subscribers",
       bodyMd: "Show HN: A grind-size calculator for home espresso and pour-over\n\nWe built a small tool that suggests a starting grind from your grinder, method and beans. Here is how it works and what we got wrong at first.",
-      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, ideaId: "gtm-idea-grind-calculator", past: S.APPROVED, future: S.APPROVED,
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.APPROVED, future: S.APPROVED,
     },
     {
       id: "gtm-item-roastery-post", day: 1, hours: 9, format: F.LONG_POST, channelId: CH.blog, title: "Behind the scenes: a day at the roastery",
       bodyMd: "# A day at the Brightwell roastery\n\nGreen beans arrive in sacks, get weighed, and go into the drum in small batches.\n\nEvery batch is cupped before it ships.\n\nEvery batch is roasted in under 12 minutes.",
-      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, ideaId: "gtm-idea-roastery-visit", past: S.PAUSED, future: S.REVIEW,
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.PAUSED, future: S.REVIEW,
     },
     {
       // Held: the send started and its outcome is unknown. Frozen until a person resolves it.
@@ -528,12 +523,12 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     {
       id: "gtm-item-tasting-club-post", day: 3, hours: 9, format: F.LONG_POST, channelId: CH.blog, title: "The Tasting Club: a new origin every month",
       bodyMd: "# A new origin on your doorstep every month\n\nEach month we pick one small lot, roast a little of it, and send it with tasting notes. You brew it, tell us what you think, and we pick the next one.",
-      campaignId: GTM_CAMPAIGN_IDS.tastingClub, ideaId: "gtm-idea-roast-date-post", past: S.PUBLISHED, future: S.DRAFT,
+      campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.PUBLISHED, future: S.DRAFT,
     },
     {
       id: "gtm-item-club-email", day: 5, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Meet the Tasting Club",
       bodyMd: "Hi {first_name},\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
-      campaignId: GTM_CAMPAIGN_IDS.tastingClub, ideaId: "gtm-idea-pause-email", past: S.SENT, future: S.DRAFT,
+      campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.SENT, future: S.DRAFT,
       email: { to: ["weekly-box-subscribers@lists.example.com"], subject: "Meet the Tasting Club" },
     },
     {
@@ -556,7 +551,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     {
       id: "gtm-item-live-tasting", day: 12, hours: 17, format: F.VIDEO, channelId: CH.youtube, title: "Live tasting: three origins in thirty minutes",
       bodyMd: "A 30-minute live session: brew three origins side by side, then questions.",
-      campaignId: GTM_CAMPAIGN_IDS.tastingClub, ideaId: "gtm-idea-live-tasting", past: S.PAUSED, future: S.DRAFT,
+      campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.PAUSED, future: S.DRAFT,
     },
     {
       id: "gtm-item-customer-quote", day: 15, hours: 11, format: F.SHORT_POST, channelId: CH.linkedin, title: "Customer quote: from supermarket beans to the Weekly Box",
@@ -566,7 +561,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     {
       id: "gtm-item-pricing-explained", day: 20, hours: 9, format: F.LONG_POST, channelId: CH.blog, title: "Pricing explained: what the Sipper plan costs",
       bodyMd: "# Pricing explained\n\nThe Sipper plan is $19 per month, billed monthly. It used to be $15 per month, but that price is retired.\n\nShipping on every Weekly Box is free.",
-      ideaId: "gtm-idea-pricing-faq", past: S.PAUSED, future: S.REVIEW,
+      past: S.PAUSED, future: S.REVIEW,
     },
     {
       id: "gtm-item-backlog-page", day: null, hours: 9, format: F.LONG_POST, channelId: CH.blog, title: "Backlog: a page on storing beans at home",
@@ -582,7 +577,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     const created = scheduled ? new Date(scheduled.getTime() - 6 * 24 * 3600 * 1000) : at(-5, 11);
     const sent = status === S.SENT;
     return create(GtmItemSchema, {
-      id: spec.id, orgId: DEMO_ORG, campaignId: spec.campaignId ?? "", ideaId: spec.ideaId ?? "", format: spec.format, channelId: spec.channelId ?? "",
+      id: spec.id, orgId: DEMO_ORG, campaignId: spec.campaignId ?? "", format: spec.format, channelId: spec.channelId ?? "",
       title: spec.title, bodyMd: spec.bodyMd, status, scheduledAt: scheduled ? ts(scheduled) : undefined,
       emailTo: spec.email?.to ?? [], emailSubject: spec.email?.subject ?? "",
       publishedUrl: status === S.PUBLISHED ? `https://${channelKey(spec.channelId)}.example/brightwell/${spec.id.replace("gtm-item-", "")}` : "",
@@ -669,5 +664,5 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     }, at(-90)),
   ];
 
-  return { strategies, channels, ideas, campaigns, items, assets, library, positioning, claims };
+  return { strategies: [...strategies, ...proposals], channels, campaigns, items, assets, library, positioning, claims };
 }

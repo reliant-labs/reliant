@@ -5,6 +5,7 @@ package gtm_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -181,13 +182,13 @@ func (s *gtmStack) call(user string, caps *tools.Capabilities, name, input strin
 func TestGTMIntegration_OnlyTheAllowlistedOrgSeesGTM(t *testing.T) {
 	s := newGTMStack(t)
 
-	// alice drafts an idea in the web app, so there is something to see.
-	created, err := s.handler.CreateIdea(session(alice), connect.NewRequest(&pb.CreateIdeaRequest{
-		OrgId: allowedOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Launch week recap",
+	// alice proposes a strategy in the web app, so there is something to see.
+	created, err := s.handler.CreateStrategy(session(alice), connect.NewRequest(&pb.CreateStrategyRequest{
+		OrgId: allowedOrg, Name: "Launch week recap",
 	}))
 	require.NoError(t, err)
-	ideaID := created.Msg.GetIdea().GetId()
-	require.NotEmpty(t, ideaID)
+	strategyID := created.Msg.GetStrategy().GetId()
+	require.NotEmpty(t, strategyID)
 
 	t.Run("nav access", func(t *testing.T) {
 		got, err := s.handler.GetGtmAccess(session(alice), connect.NewRequest(&pb.GetGtmAccessRequest{OrgId: allowedOrg}))
@@ -202,25 +203,29 @@ func TestGTMIntegration_OnlyTheAllowlistedOrgSeesGTM(t *testing.T) {
 	})
 
 	t.Run("an rpc", func(t *testing.T) {
-		list, err := s.handler.ListIdeas(session(alice), connect.NewRequest(&pb.ListIdeasRequest{OrgId: allowedOrg}))
+		list, err := s.handler.ListStrategies(session(alice), connect.NewRequest(&pb.ListStrategiesRequest{OrgId: allowedOrg}))
 		require.NoError(t, err)
-		require.Len(t, list.Msg.GetIdeas(), 1)
-		assert.Equal(t, ideaID, list.Msg.GetIdeas()[0].GetId())
+		require.Len(t, list.Msg.GetStrategies(), 1)
+		assert.Equal(t, strategyID, list.Msg.GetStrategies()[0].GetId())
 
 		// carol in her own org, and carol naming alice's: the same bare
 		// NotFound, for a read and a write alike.
 		var texts []string
 		for _, org := range []string{otherOrg, allowedOrg} {
-			_, err := s.handler.ListIdeas(session(carol), connect.NewRequest(&pb.ListIdeasRequest{OrgId: org}))
+			_, err := s.handler.ListStrategies(session(carol), connect.NewRequest(&pb.ListStrategiesRequest{OrgId: org}))
 			require.Error(t, err)
-			assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "ListIdeas in %s", org)
+			assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "ListStrategies in %s", org)
 			texts = append(texts, err.Error())
 
-			_, err = s.handler.CreateIdea(session(carol), connect.NewRequest(&pb.CreateIdeaRequest{
-				OrgId: org, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "x",
-			}))
+			_, err = s.handler.CreateStrategy(session(carol), connect.NewRequest(&pb.CreateStrategyRequest{OrgId: org, Name: "x"}))
 			require.Error(t, err)
-			assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "CreateIdea in %s", org)
+			assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "CreateStrategy in %s", org)
+			texts = append(texts, err.Error())
+
+			// A deprecated idea rpc refuses carol exactly the same way.
+			_, err = s.handler.ListIdeas(session(carol), connect.NewRequest(&pb.ListIdeasRequest{OrgId: org}))
+			require.Error(t, err)
+			assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "ListIdeas in %s", org)
 			texts = append(texts, err.Error())
 		}
 		for _, text := range texts[1:] {
@@ -252,24 +257,44 @@ func TestGTMIntegration_OnlyTheAllowlistedOrgSeesGTM(t *testing.T) {
 	})
 
 	t.Run("a direct tool call", func(t *testing.T) {
-		got := s.call(alice, s.caps(t, alice, allowedOrg, tools.ToolListGtmIdeas), tools.ToolListGtmIdeas, `{}`)
+		got := s.call(alice, s.caps(t, alice, allowedOrg, tools.ToolListGtmStrategies), tools.ToolListGtmStrategies, `{}`)
 		require.True(t, got.Success, got.Content)
-		assert.Contains(t, got.Content, ideaID)
+		assert.Contains(t, got.Content, strategyID)
 		assert.Contains(t, got.Content, "Launch week recap")
 
 		// To carol the tool does not exist: byte for byte the answer to a
 		// name no registry has, even when her node preloads it.
 		const unknown = "zz_no_such_tool"
-		carolCaps := s.caps(t, carol, otherOrg, tools.ToolListGtmIdeas)
-		assert.False(t, carolCaps.Offers(tools.ToolListGtmIdeas))
-		got = s.call(carol, carolCaps, tools.ToolListGtmIdeas, `{}`)
+		carolCaps := s.caps(t, carol, otherOrg, tools.ToolListGtmStrategies)
+		assert.False(t, carolCaps.Offers(tools.ToolListGtmStrategies))
+		got = s.call(carol, carolCaps, tools.ToolListGtmStrategies, `{}`)
 		want := s.call(carol, carolCaps, unknown, `{}`)
-		swap := func(text string) string { return strings.ReplaceAll(text, unknown, tools.ToolListGtmIdeas) }
+		swap := func(text string) string { return strings.ReplaceAll(text, unknown, tools.ToolListGtmStrategies) }
 		assert.Equal(t, "TOOL_NOT_FOUND", got.ErrorCode)
-		assert.Equal(t, "Tool 'list_gtm_ideas' not found", got.Content)
+		assert.Equal(t, "Tool 'list_gtm_strategies' not found", got.Content)
 		assert.Equal(t, swap(want.Content), got.Content)
 		assert.Equal(t, swap(want.ErrorMessage), got.ErrorMessage)
-		assert.Equal(t, swap(carolCaps.Explain(unknown)), carolCaps.Explain(tools.ToolListGtmIdeas))
+		assert.Equal(t, swap(carolCaps.Explain(unknown)), carolCaps.Explain(tools.ToolListGtmStrategies))
+	})
+
+	t.Run("the removed idea tools are unknown to everyone, alice included", func(t *testing.T) {
+		const unknown = "zz_no_such_tool"
+		for _, removed := range []string{"list_gtm_ideas", "save_gtm_idea"} {
+			for user, org := range map[string]string{alice: allowedOrg, carol: otherOrg} {
+				caps := s.caps(t, user, org, removed)
+				assert.False(t, caps.Offers(removed), "%s for %s", removed, user)
+				got := s.call(user, caps, removed, `{}`)
+				want := s.call(user, caps, unknown, `{}`)
+				swap := func(text string) string { return strings.ReplaceAll(text, unknown, removed) }
+				assert.Equal(t, "TOOL_NOT_FOUND", got.ErrorCode, removed)
+				assert.Equal(t, "Tool '"+removed+"' not found", got.Content)
+				assert.Equal(t, swap(want.Content), got.Content)
+				assert.Equal(t, swap(caps.Explain(unknown)), caps.Explain(removed))
+			}
+			search := s.call(alice, s.caps(t, alice, allowedOrg), tools.ToolLoadTool, `{"query":"`+removed+`"}`)
+			assert.Equal(t, "No tools found matching '"+removed+"'.", search.Content, "search never offers a removed tool")
+			assert.Empty(t, tools.SearchTools(removed, s.caps(t, alice, allowedOrg)))
+		}
 	})
 
 	t.Run("a stale entitlement still reaches nothing", func(t *testing.T) {
@@ -277,16 +302,16 @@ func TestGTMIntegration_OnlyTheAllowlistedOrgSeesGTM(t *testing.T) {
 		// offers the tool, and the domain's own gate check refuses the call
 		// exactly as a missing row.
 		forged := tools.ResolveCapabilities(tools.CapabilityInputs{
-			Access:           tools.ResolveToolAccess([]string{tools.ToolListGtmIdeas}, nil, nil),
+			Access:           tools.ResolveToolAccess([]string{tools.ToolListGtmStrategies}, nil, nil),
 			Permission:       tools.PermissionMutating,
 			EntitledFeatures: map[string]bool{string(featuregate.GTM): true},
 		})
-		got := s.call(carol, forged, tools.ToolListGtmIdeas, `{"id":"`+ideaID+`"}`)
+		got := s.call(carol, forged, tools.ToolListGtmStrategies, `{"id":"`+strategyID+`"}`)
 		assert.True(t, got.IsError)
 		assert.NotContains(t, got.Content, "Launch week recap")
-		missing := s.call(alice, s.caps(t, alice, allowedOrg, tools.ToolListGtmIdeas), tools.ToolListGtmIdeas, `{"id":"no-such-idea"}`)
+		missing := s.call(alice, s.caps(t, alice, allowedOrg, tools.ToolListGtmStrategies), tools.ToolListGtmStrategies, `{"id":"no-such-strategy"}`)
 		require.True(t, missing.IsError)
-		assert.Equal(t, strings.ReplaceAll(missing.Content, "no-such-idea", ideaID), got.Content, "carol's refusal reads as alice's missing idea")
+		assert.Equal(t, strings.ReplaceAll(missing.Content, "no-such-strategy", strategyID), got.Content, "carol's refusal reads as alice's missing strategy")
 	})
 }
 
@@ -295,27 +320,46 @@ func TestGTMIntegration_OnlyTheAllowlistedOrgSeesGTM(t *testing.T) {
 // person signed in to the app is allowed.
 func TestGTMIntegration_AccessTokenActsAsAgent(t *testing.T) {
 	s := newGTMStack(t)
-	created, err := s.handler.CreateIdea(accessToken(alice, allowedOrg), connect.NewRequest(&pb.CreateIdeaRequest{
-		OrgId: allowedOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_CONTENT, Title: "Docs tour video",
+	created, err := s.handler.CreateStrategy(accessToken(alice, allowedOrg), connect.NewRequest(&pb.CreateStrategyRequest{
+		OrgId: allowedOrg, Name: "Docs tour video",
 	}))
-	require.NoError(t, err, "an agent may propose an idea")
-	idea := created.Msg.GetIdea()
-	assert.Equal(t, pb.GtmIdeaStatus_GTM_IDEA_STATUS_PROPOSED, idea.GetStatus())
+	require.NoError(t, err, "an agent may propose a strategy")
+	strategy := created.Msg.GetStrategy()
+	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, strategy.GetStatus())
+	assert.Equal(t, pb.GtmStrategySource_GTM_STRATEGY_SOURCE_AGENT, strategy.GetSource())
 
-	accept := &pb.SetIdeaStatusRequest{OrgId: allowedOrg, Id: idea.GetId(), ExpectedRevision: idea.GetRevision(), Status: pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED}
-	_, err = s.handler.SetIdeaStatus(accessToken(alice, allowedOrg), connect.NewRequest(accept))
-	require.Error(t, err)
-	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "accepting an idea is a person's: %v", err)
+	_, err = s.handler.CreateStrategy(accessToken(alice, allowedOrg), connect.NewRequest(&pb.CreateStrategyRequest{
+		OrgId: allowedOrg, Name: "Straight to active", Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum(),
+	}))
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "an agent creates PROPOSED only")
 
-	got, err := s.handler.SetIdeaStatus(session(alice), connect.NewRequest(accept))
+	for _, st := range []pb.GtmStrategyStatus{
+		pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_REJECTED, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_DONE,
+	} {
+		_, err = s.handler.UpdateStrategy(accessToken(alice, allowedOrg), connect.NewRequest(&pb.UpdateStrategyRequest{
+			OrgId: allowedOrg, Id: strategy.GetId(), ExpectedRevision: strategy.GetRevision(), Status: st.Enum(),
+		}))
+		require.Error(t, err, st)
+		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "%s is a person's: %v", st, err)
+	}
+
+	activate := &pb.UpdateStrategyRequest{OrgId: allowedOrg, Id: strategy.GetId(), ExpectedRevision: strategy.GetRevision(), Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum()}
+	got, err := s.handler.UpdateStrategy(session(alice), connect.NewRequest(activate))
 	require.NoError(t, err)
-	assert.Equal(t, pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED, got.Msg.GetIdea().GetStatus())
+	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE, got.Msg.GetStrategy().GetStatus())
 
 	// carol's token is refused before anything else, as NotFound.
-	_, err = s.handler.SetIdeaStatus(accessToken(carol, otherOrg), connect.NewRequest(&pb.SetIdeaStatusRequest{
-		OrgId: otherOrg, Id: idea.GetId(), ExpectedRevision: 1, Status: pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED,
+	_, err = s.handler.UpdateStrategy(accessToken(carol, otherOrg), connect.NewRequest(&pb.UpdateStrategyRequest{
+		OrgId: otherOrg, Id: strategy.GetId(), ExpectedRevision: 1, Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum(),
 	}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+	// The agent's tool proposes, and is refused the same way on a strategy a
+	// person made ACTIVE: it edits PROPOSED strategies only.
+	caps := s.caps(t, alice, allowedOrg, tools.ToolSaveGtmStrategy)
+	edit := s.call(alice, caps, tools.ToolSaveGtmStrategy, `{"id":"`+strategy.GetId()+`","expected_revision":`+fmt.Sprint(got.Msg.GetStrategy().GetRevision())+`,"body_md":"more"}`)
+	assert.True(t, edit.IsError, edit.Content)
+	assert.Contains(t, edit.Content, "person")
 }
 
 // send_gtm_email is refused in an unattended run before it reads anything:
@@ -373,9 +417,10 @@ func (f *fakeControlPlane) snapshot() (queries []*obsv1.QueryPanelRequest, looku
 	return append([]*obsv1.QueryPanelRequest(nil), f.queries...), append([]*deployv1.ListDeployEnvironmentsRequest(nil), f.lookups...), append([]string(nil), f.auth...)
 }
 
-// r4: the org says what kind of business it is; the embedded idea bank is
-// read diverse and filtered to fit it; an idea cites a bank entry and
-// answers that entry's tailor questions. carol's org reaches none of it.
+// r4: the org says what kind of business it is; the embedded strategy
+// library is read diverse and filtered to fit it; a strategy cites a library
+// entry and answers that entry's tailor questions, from the web app and from
+// the agent's tool. carol's org reaches none of it.
 func TestGTMIntegration_BankFlow(t *testing.T) {
 	s := newGTMStack(t)
 	ctx := session(alice)
@@ -412,22 +457,34 @@ func TestGTMIntegration_BankFlow(t *testing.T) {
 	for _, q := range pick.GetTailorQuestions() {
 		answers = append(answers, &pb.GtmTailorAnswer{Question: q, Answer: "For clinics: front-desk managers who book by phone today."})
 	}
-	created, err := s.handler.CreateIdea(ctx, connect.NewRequest(&pb.CreateIdeaRequest{
-		OrgId: allowedOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Tailored: " + pick.GetName(),
+	created, err := s.handler.CreateStrategy(ctx, connect.NewRequest(&pb.CreateStrategyRequest{
+		OrgId: allowedOrg, Name: "Tailored: " + pick.GetName(),
 		LibraryKey: pick.GetKey(), TailorAnswers: answers, SuggestedWorkflowMd: pick.GetSuggestedWorkflowMd(),
 	}))
 	require.NoError(t, err)
-	got, err := s.handler.GetIdea(ctx, connect.NewRequest(&pb.GetIdeaRequest{OrgId: allowedOrg, Id: created.Msg.GetIdea().GetId()}))
+	got, err := s.handler.GetStrategy(ctx, connect.NewRequest(&pb.GetStrategyRequest{OrgId: allowedOrg, Id: created.Msg.GetStrategy().GetId()}))
 	require.NoError(t, err)
-	assert.Equal(t, pick.GetKey(), got.Msg.GetIdea().GetLibraryKey())
-	require.Len(t, got.Msg.GetIdea().GetTailorAnswers(), len(answers))
-	assert.Equal(t, pick.GetTailorQuestions()[0], got.Msg.GetIdea().GetTailorAnswers()[0].GetQuestion())
+	assert.Equal(t, pick.GetKey(), got.Msg.GetStrategy().GetLibraryKey())
+	require.Len(t, got.Msg.GetStrategy().GetTailorAnswers(), len(answers))
+	assert.Equal(t, pick.GetTailorQuestions()[0], got.Msg.GetStrategy().GetTailorAnswers()[0].GetQuestion())
 
-	// A key the bank does not have is refused, not stored.
-	_, err = s.handler.CreateIdea(ctx, connect.NewRequest(&pb.CreateIdeaRequest{
-		OrgId: allowedOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "x", LibraryKey: "no-such-bank-key",
-	}))
+	// A key the library does not have is refused, not stored.
+	_, err = s.handler.CreateStrategy(ctx, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: allowedOrg, Name: "x", LibraryKey: "no-such-bank-key"}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+
+	// The agent proposes from the same entry in one call: PROPOSED, AGENT,
+	// citing the entry and answering its questions.
+	in, err := json.Marshal(map[string]any{
+		"name": "Agent: " + pick.GetName(), "library_key": pick.GetKey(), "body_md": "Why now.",
+		"tailor_answers": []map[string]string{{"question": pick.GetTailorQuestions()[0], "answer": "Clinics."}},
+	})
+	require.NoError(t, err)
+	proposed := s.call(alice, s.caps(t, alice, allowedOrg, tools.ToolSaveGtmStrategy), tools.ToolSaveGtmStrategy, string(in))
+	require.True(t, proposed.Success, proposed.Content)
+	assert.Contains(t, proposed.Content, `"status":"PROPOSED"`)
+	assert.Contains(t, proposed.Content, `"source":"AGENT"`)
+	assert.Contains(t, proposed.Content, `"library_key":"`+pick.GetKey()+`"`)
+	assert.Contains(t, proposed.Content, "Clinics.")
 
 	// The agent reads the same bank: diverse, fitted to the business.
 	tool := s.call(alice, s.caps(t, alice, allowedOrg, tools.ToolListGtmStrategyLibrary), tools.ToolListGtmStrategyLibrary, `{"diverse":true,"limit":8}`)

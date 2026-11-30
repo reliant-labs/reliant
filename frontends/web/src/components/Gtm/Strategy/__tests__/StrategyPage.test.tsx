@@ -53,7 +53,7 @@ const active = create(GtmStrategySchema, {
   category: GtmStrategyCategory.LAUNCHES_PR,
   revision: 4,
 });
-const draft = create(GtmStrategySchema, { id: "str-2", orgId: TEST_ORG, name: "Office hours", status: GtmStrategyStatus.DRAFT, revision: 1 });
+const draft = create(GtmStrategySchema, { id: "str-2", orgId: TEST_ORG, name: "Office hours", status: GtmStrategyStatus.PROPOSED, revision: 1 });
 const campaign = create(GtmCampaignSchema, { id: "cmp-1", orgId: TEST_ORG, strategyId: "str-1", name: "Sites launch" });
 
 const shipDaily = create(GtmStrategyLibraryEntrySchema, {

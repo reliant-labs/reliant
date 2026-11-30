@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-strategy', 'gtm-strategy-library', 'gtm-channels', 'gtm-ideas', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-strategy', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -747,12 +747,6 @@ const SURFACES: Surface[] = [
     path: '/gtm/channels',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('Podcast guest spots').first(),
-  },
-  {
-    name: 'gtm-ideas',
-    path: '/gtm/ideas',
-    on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('Explain roast dates in one post').first(),
   },
   {
     name: 'gtm-campaigns',

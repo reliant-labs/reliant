@@ -5008,13 +5008,14 @@ export const GtmClaimFindingKindSchema: GenEnum<GtmClaimFindingKind> = /*@__PURE
  *
  * Only a person may activate, reject or finish a strategy, approve an item, or
  * verify a claim; an agent proposes strategies, drafts items (and dates them
- * while they are DRAFT or REVIEW) and proposes claims.
+ * while they are DRAFT or REVIEW) and proposes claims. The item lifecycle is on
+ * GtmItemStatus, the claim rules on UpsertClaim. Nothing here publishes or
+ * sends: there is no publish rpc, and an item becomes SENT only through the
+ * approved email path.
  *
  * Ideas are folded into strategies. The idea rpcs, messages and enums are
  * deprecated: every idea rpc answers Unimplemented (NotFound for an org GTM
- * refuses), and they are removed in the gtm_ideas cleanup PR. The item lifecycle is on GtmItemStatus,
- * the claim rules on UpsertClaim. Nothing here publishes or sends: there is no
- * publish rpc, and an item becomes SENT only through the approved email path.
+ * refuses), and they are removed in the gtm_ideas cleanup PR.
  *
  * @generated from service reliant.v1.GtmService
  */

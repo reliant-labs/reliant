@@ -23,7 +23,6 @@ import {
   BarChart3,
   CalendarDays,
   Compass,
-  Lightbulb,
   Megaphone,
   Radio,
   SquareKanban,
@@ -545,7 +544,7 @@ function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
 }
 
 /**
- * GTM › — a drill-in like Agents: Strategy, Ideas, Campaigns, Calendar,
+ * GTM › — a drill-in like Agents: Strategy, Campaigns, Calendar,
  * Channels, Positioning & facts. Org-gated: shown only when the server says the org may see it
  * (`ctx.features.gtm`, components/Gtm/shared/access.ts); hidden while that
  * answer is missing.
@@ -556,11 +555,10 @@ export const gtmArea: NavArea = {
   label: "GTM",
   icon: icon(Megaphone),
   match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath()),
-  href: () => gtmPath("ideas"),
+  href: () => gtmPath("strategy"),
   available: (ctx) => ctx.features?.gtm === true,
   children: [
     gtmRow("strategy", "Strategy", Compass),
-    gtmRow("ideas", "Ideas", Lightbulb),
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("channels", "Channels", Radio),

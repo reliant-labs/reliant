@@ -15,7 +15,7 @@
  * business type or models yet, a hint links to Positioning.
  *
  * An entry opens in a dialog (`?entry=<key>`, gtmLibraryPath). "Use this
- * strategy" (UseLibraryStrategy) makes a DRAFT strategy from it, and
+ * strategy" (UseLibraryStrategy) makes a PROPOSED strategy from it, and
  * optionally a first DRAFT campaign planned on the org's channels that fit.
  */
 
@@ -426,7 +426,7 @@ function EntryDialog({ entryKey, onClose, onUse }: { entryKey: string; onClose: 
   );
 }
 
-/** "Use this strategy": a DRAFT strategy from the entry, and optionally a first DRAFT campaign. */
+/** "Use this strategy": a PROPOSED strategy from the entry, and optionally a first DRAFT campaign. */
 function UseStrategyDialog({ entry, onClose, onStarted }: { entry: GtmStrategyLibraryEntry; onClose: () => void; onStarted: (strategyId: string) => void }) {
   const orgId = useGtmOrgId();
   const [withCampaign, setWithCampaign] = useState(true);
@@ -483,7 +483,7 @@ function UseStrategyDialog({ entry, onClose, onStarted }: { entry: GtmStrategyLi
             </div>
           )}
         </div>
-        <p className="text-xs text-ink-muted">Both start as drafts. Nothing is published or sent.</p>
+        <p className="text-xs text-ink-muted">The strategy starts as a proposal and the campaign as a draft. Nothing is published or sent.</p>
       </div>
     </Modal>
   );

@@ -21,12 +21,10 @@ import {
   GtmChannelSource,
   GtmClaimStatus,
   GtmConnectionState,
-  GtmIdeaKind,
-  GtmIdeaSource,
-  GtmIdeaStatus,
   GtmItemFormat,
   GtmItemStatus,
   GtmStrategyCategory,
+  GtmStrategySource,
   GtmStrategyStatus,
   type GtmChannel,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -41,19 +39,6 @@ interface Label {
 }
 
 const UNKNOWN: Label = { label: "Unknown", variant: "neutral" };
-
-export const IDEA_STATUS: Partial<Record<GtmIdeaStatus, Label>> = {
-  [GtmIdeaStatus.PROPOSED]: { label: "Proposed", variant: "warning" },
-  [GtmIdeaStatus.ACCEPTED]: { label: "Accepted", variant: "success" },
-  [GtmIdeaStatus.DONE]: { label: "Done", variant: "neutral" },
-  [GtmIdeaStatus.REJECTED]: { label: "Rejected", variant: "error" },
-};
-
-export const IDEA_KIND: Partial<Record<GtmIdeaKind, string>> = {
-  [GtmIdeaKind.PRODUCT]: "Product",
-  [GtmIdeaKind.GTM]: "GTM",
-  [GtmIdeaKind.CONTENT]: "Content",
-};
 
 export const ITEM_STATUS: Partial<Record<GtmItemStatus, Label>> = {
   [GtmItemStatus.DRAFT]: { label: "Draft", variant: "neutral" },
@@ -94,9 +79,10 @@ export const formatLabel = (format: GtmItemFormat) => ITEM_FORMAT[format] ?? "An
 export const isEmailFormat = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 
 export const STRATEGY_STATUS: Partial<Record<GtmStrategyStatus, Label>> = {
-  [GtmStrategyStatus.DRAFT]: { label: "Draft", variant: "neutral" },
+  [GtmStrategyStatus.PROPOSED]: { label: "Proposed", variant: "warning" },
   [GtmStrategyStatus.ACTIVE]: { label: "Active", variant: "success" },
   [GtmStrategyStatus.DONE]: { label: "Done", variant: "neutral" },
+  [GtmStrategyStatus.REJECTED]: { label: "Rejected", variant: "error" },
   [GtmStrategyStatus.ARCHIVED]: { label: "Archived", variant: "neutral" },
 };
 
@@ -263,11 +249,6 @@ export function formatAndChannel(format: GtmItemFormat, channel: GtmChannel | un
   return format === GtmItemFormat.EMAIL && channel.key === "email" ? formatLabel(format) : `${formatLabel(format)} · ${channel.name}`;
 }
 
-export function IdeaStatusBadge({ status }: { status: GtmIdeaStatus }) {
-  const s = IDEA_STATUS[status] ?? UNKNOWN;
-  return <Badge label={s.label} variant={s.variant} size="sm" />;
-}
-
 export function ItemStatusBadge({ status }: { status: GtmItemStatus }) {
   const s = ITEM_STATUS[status] ?? UNKNOWN;
   return <Badge label={s.label} variant={s.variant} size="sm" />;
@@ -302,8 +283,8 @@ export function ChannelSourceTag({ source }: { source: GtmChannelSource }) {
 }
 
 /** Agent or Human, with the icon carrying the difference as well as the word. */
-export function SourceTag({ source }: { source: GtmIdeaSource }) {
-  return source === GtmIdeaSource.AGENT ? (
+export function SourceTag({ source }: { source: GtmStrategySource }) {
+  return source === GtmStrategySource.AGENT ? (
     <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Agent</Tag>
   ) : (
     <Tag icon={<UserRound className="size-3" aria-hidden="true" />}>Human</Tag>

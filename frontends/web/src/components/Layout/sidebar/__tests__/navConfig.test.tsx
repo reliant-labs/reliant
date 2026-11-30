@@ -442,8 +442,8 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
-    expect(hrefOf(gtm, ctx)).toBe(gtmPath("ideas"));
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
+    expect(hrefOf(gtm, ctx)).toBe(gtmPath("strategy"));
   });
 
   it("is the area on its pages", () => {

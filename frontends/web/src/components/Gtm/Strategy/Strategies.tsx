@@ -4,8 +4,8 @@
  * The org's strategies: the list (ListStrategies), one strategy with its
  * campaigns (GetStrategy), and a person's edits.
  *
- * Only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or edits one
- * that is not DRAFT (an agent drafts strategies and edits drafts only).
+ * Only a person moves a strategy to ACTIVE, REJECTED or DONE, or edits one
+ * that is not PROPOSED (an agent proposes strategies and edits proposals only).
  * Every web user is a person, so the status moves are buttons here, each on
  * the revision on screen (expected_revision). Several strategies may be
  * ACTIVE at once.
@@ -37,9 +37,10 @@ import { useStrategyNav } from "./nav";
 
 const STATUS_ORDER: Record<number, number> = {
   [GtmStrategyStatus.ACTIVE]: 0,
-  [GtmStrategyStatus.DRAFT]: 1,
+  [GtmStrategyStatus.PROPOSED]: 1,
   [GtmStrategyStatus.DONE]: 2,
-  [GtmStrategyStatus.ARCHIVED]: 3,
+  [GtmStrategyStatus.REJECTED]: 3,
+  [GtmStrategyStatus.ARCHIVED]: 4,
 };
 
 /** A strategy's period: "Oct 27 – Apr 25", "From Oct 27", or "Open". Its dates are YYYY-MM-DD. */
@@ -113,9 +114,10 @@ function StrategySummary({ strategy, onOpen }: { strategy: GtmStrategy; onOpen: 
 
 /** The status moves a person may make from each status. */
 const MOVES: { to: GtmStrategyStatus; label: string; from: GtmStrategyStatus[] }[] = [
-  { to: GtmStrategyStatus.ACTIVE, label: "Make active", from: [GtmStrategyStatus.DRAFT, GtmStrategyStatus.DONE, GtmStrategyStatus.ARCHIVED] },
+  { to: GtmStrategyStatus.ACTIVE, label: "Make active", from: [GtmStrategyStatus.PROPOSED, GtmStrategyStatus.DONE, GtmStrategyStatus.REJECTED, GtmStrategyStatus.ARCHIVED] },
+  { to: GtmStrategyStatus.REJECTED, label: "Reject", from: [GtmStrategyStatus.PROPOSED] },
   { to: GtmStrategyStatus.DONE, label: "Mark done", from: [GtmStrategyStatus.ACTIVE] },
-  { to: GtmStrategyStatus.ARCHIVED, label: "Archive", from: [GtmStrategyStatus.DRAFT, GtmStrategyStatus.ACTIVE, GtmStrategyStatus.DONE] },
+  { to: GtmStrategyStatus.ARCHIVED, label: "Archive", from: [GtmStrategyStatus.PROPOSED, GtmStrategyStatus.ACTIVE, GtmStrategyStatus.DONE, GtmStrategyStatus.REJECTED] },
 ];
 
 export function StrategyDetail({ id }: { id: string }) {
@@ -244,7 +246,7 @@ function CampaignList({ campaigns }: { campaigns: GtmCampaign[] }) {
 const SELECT =
   "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-/** Write or edit a strategy. A new one starts as a DRAFT; an edit names the revision it read. */
+/** Write or edit a strategy. A new one starts PROPOSED; an edit names the revision it read. */
 function StrategyForm({ strategy, onClose, onSaved }: { strategy?: GtmStrategy; onClose: () => void; onSaved?: (id: string) => void }) {
   const orgId = useGtmOrgId();
   const [name, setName] = useState(strategy?.name ?? "");
@@ -345,7 +347,7 @@ function StrategyForm({ strategy, onClose, onSaved }: { strategy?: GtmStrategy; 
           </label>
         </div>
         {badPeriod && <p className="text-danger-ink">The end is before the start.</p>}
-        {!strategy && <p className="text-xs text-ink-muted">It starts as a draft. Make it active from its page.</p>}
+        {!strategy && <p className="text-xs text-ink-muted">It starts as a proposal. Make it active from its page.</p>}
       </div>
     </Modal>
   );

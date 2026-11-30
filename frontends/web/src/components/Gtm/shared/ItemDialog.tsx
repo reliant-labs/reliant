@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * One post, email or video, opened from the calendar, a campaign's board or
- * an idea: its format and channel, its body, where and when it goes out, its
+ * One post, email or video, opened from the calendar or a campaign's board:
+ * its format and channel, its body, where and when it goes out, its
  * files, its claim-check findings, and what a person may do with it
  * (lifecycle.ts): approve, schedule, pause or resume, and edit. A sheet on a
  * phone.
@@ -29,14 +29,12 @@ import { useEffect, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Input from "@/components/forge-ui/input";
-import Link from "@/components/forge-ui/link";
 import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
 import { GtmChannelMode, GtmChannelStatus, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
-import { useCheckClaims, useGetIdea, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
-import { gtmIdeaPath } from "@/lib/paths";
+import { useCheckClaims, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
 import { useGtmOrgId } from "./GtmShell";
@@ -63,7 +61,6 @@ const SELECT =
 function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void }) {
   const orgId = useGtmOrgId();
   const campaigns = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
-  const idea = useGetIdea({ orgId, id: item.ideaId }, { enabled: !!orgId && item.ideaId !== "" });
   const channels = useGtmChannels();
   const channel = channels.find((c) => c.id === item.channelId);
   const campaign = campaigns.data?.campaigns.find((c) => c.id === item.campaignId);
@@ -117,9 +114,6 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
                     ),
                   },
                 ]
-              : []),
-            ...(idea.data?.idea
-              ? [{ label: "From idea", value: <Link href={gtmIdeaPath(idea.data.idea.id)} className="underline underline-offset-2">{idea.data.idea.title}</Link> }]
               : []),
           ]}
         />

@@ -20,8 +20,6 @@ import {
   GtmChannelMode,
   GtmChannelSchema,
   GtmCoverageRowSchema,
-  GtmIdeaSchema,
-  GtmIdeaStatus,
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
@@ -83,15 +81,12 @@ const coverage = [
   create(GtmCoverageRowSchema, { channelId: "", format: GtmItemFormat.EMAIL, planned: false, counts: [{ status: GtmItemStatus.REVIEW, count: 1 }, { status: GtmItemStatus.SENT, count: 1 }], total: 2 }),
 ];
 const other = create(GtmCampaignSchema, { id: "cmp-2", orgId: TEST_ORG, name: "Newsletter", status: GtmCampaignStatus.DONE, revision: 1 });
-const idea = create(GtmIdeaSchema, { id: "idea-1", orgId: TEST_ORG, campaignId: "cmp-1", title: "Launch idea", status: GtmIdeaStatus.ACCEPTED });
-const rejected = create(GtmIdeaSchema, { id: "idea-2", orgId: TEST_ORG, campaignId: "cmp-1", title: "Dropped idea", status: GtmIdeaStatus.REJECTED });
 const draft = create(GtmItemSchema, { id: "item-1", orgId: TEST_ORG, campaignId: "cmp-1", format: GtmItemFormat.LONG_POST, channelId: "ch-blog", title: "Launch post", status: GtmItemStatus.DRAFT, revision: 5 });
 const email = create(GtmItemSchema, { id: "item-2", orgId: TEST_ORG, campaignId: "cmp-1", format: GtmItemFormat.EMAIL, title: "Invite email", status: GtmItemStatus.REVIEW, revision: 2 });
 const sent = create(GtmItemSchema, { id: "item-3", orgId: TEST_ORG, campaignId: "cmp-1", format: GtmItemFormat.EMAIL, title: "Sent email", status: GtmItemStatus.SENT, revision: 4 });
 
 const reads = (update: unknown = { response: {} }) => ({
   "GtmService.ListCampaigns": { response: { campaigns: [campaign, other] } },
-  "GtmService.ListIdeas": { response: { ideas: [idea, rejected] } },
   "GtmService.ListItems": { response: { items: [draft, email, sent] } },
   "GtmService.UpdateItem": update as never,
   "GtmService.ListStrategies": { response: { strategies: [strategy] } },
@@ -101,13 +96,13 @@ const reads = (update: unknown = { response: {} }) => ({
 });
 
 describe("the board's model", () => {
-  it("counts a campaign's live ideas, posts and emails", () => {
-    expect(countsOf([idea, rejected], [draft, email, sent], "cmp-1")).toEqual({ ideas: 1, posts: 1, emails: 2 });
+  it("counts a campaign's posts and emails", () => {
+    expect(countsOf([draft, email, sent], "cmp-1")).toEqual({ posts: 1, emails: 2 });
   });
 
   it("puts each record in its stage", () => {
-    const cols = Object.fromEntries(columnsOf([idea, rejected], [draft, email, sent], "cmp-1").map((c) => [c.id, c.cards.map((card) => card.title)]));
-    expect(cols).toEqual({ ideas: ["Launch idea"], drafting: ["Launch post"], review: ["Invite email"], approved: [], out: ["Sent email"] });
+    const cols = Object.fromEntries(columnsOf([draft, email, sent], "cmp-1").map((c) => [c.id, c.cards.map((card) => card.title)]));
+    expect(cols).toEqual({ drafting: ["Launch post"], review: ["Invite email"], approved: [], out: ["Sent email"] });
   });
 });
 
@@ -118,8 +113,7 @@ describe("CampaignsView", () => {
     // Toggle buttons, one pressed: each is a tab stop, with no radio semantics to half-implement.
     expect(screen.getByRole("button", { name: /Sites launch/, pressed: true })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Newsletter/, pressed: false })).toBeInTheDocument();
-    expect(await screen.findByText("1 idea")).toBeInTheDocument();
-    expect(screen.getByText("2 emails")).toBeInTheDocument();
+    expect(await screen.findByText("2 emails")).toBeInTheDocument();
   });
 
   it("moves a draft into review on the revision on screen", async () => {

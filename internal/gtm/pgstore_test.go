@@ -23,9 +23,9 @@ func TestPGStore(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
-	sb := &store.GtmStrategy{OrgID: orgB, Name: "B", Status: string(StrategyDraft), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}
+	sb := &store.GtmStrategy{OrgID: orgB, Name: "B", Status: string(StrategyProposed), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}
 	require.NoError(t, st.CreateStrategy(ctx, sb))
-	cb := &store.GtmCampaign{OrgID: orgB, Name: "B", Status: string(CampaignDraft), StrategyID: sb.ID, Revision: 1, CreatedAt: now, UpdatedAt: now}
+	cb := &store.GtmCampaign{OrgID: orgB, Name: "B", Status: string(CampaignDraft), StrategyID: &sb.ID, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	require.NoError(t, st.CreateCampaign(ctx, cb))
 	require.NotEmpty(t, cb.ID)
 
@@ -68,22 +68,23 @@ func TestPGStore(t *testing.T) {
 	})
 
 	t.Run("an update is checked against the revision read", func(t *testing.T) {
-		i := &store.GtmIdea{
-			OrgID: orgA, Kind: string(IdeaKindGTM), Title: "v1", Evidence: []byte("[]"),
-			Status: string(IdeaProposed), Source: string(IdeaSourceHuman), CreatedBy: "u", Revision: 1,
+		i := &store.GtmStrategy{
+			OrgID: orgA, Name: "v1", Evidence: []byte("[]"), TailorAnswers: []byte("[]"),
+			Status: string(StrategyProposed), Source: string(StrategySourceHuman), CreatedBy: "u", UpdatedBy: "u", Revision: 1,
 			CreatedAt: now, UpdatedAt: now,
 		}
-		require.NoError(t, st.CreateIdea(ctx, i))
-		i.Title = "v2"
-		require.NoError(t, st.UpdateIdea(ctx, i, 1))
-		got, err := st.GetIdea(ctx, orgA, i.ID)
+		require.NoError(t, st.CreateStrategy(ctx, i))
+		i.Name, i.BodyMd = "v2", "body"
+		require.NoError(t, st.UpdateStrategy(ctx, i, 1))
+		got, err := st.GetStrategy(ctx, orgA, i.ID)
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), got.Revision)
-		assert.Equal(t, "v2", got.Title)
-		require.ErrorIs(t, st.UpdateIdea(ctx, i, 1), ErrRevisionConflict)
+		assert.Equal(t, "v2", got.Name)
+		assert.Equal(t, "body", got.BodyMd)
+		require.ErrorIs(t, st.UpdateStrategy(ctx, i, 1), ErrRevisionConflict)
 		other := *i
 		other.OrgID = orgB
-		require.ErrorIs(t, st.UpdateIdea(ctx, &other, 2), ErrRevisionConflict, "another org's write matches no row")
+		require.ErrorIs(t, st.UpdateStrategy(ctx, &other, 2), ErrRevisionConflict, "another org's write matches no row")
 	})
 
 	t.Run("a send hold is taken only when empty and released only by its hash, on an approved row, at its revision", func(t *testing.T) {
@@ -145,13 +146,14 @@ func TestPGStore(t *testing.T) {
 		assert.Equal(t, "2027-01-31", strat.PeriodEnd, "a DATE round-trips")
 		c, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "Launch", StrategyID: strat.ID})
 		require.NoError(t, err)
-		idea, err := svc.CreateIdea(ctx, agent, CreateIdeaInput{
-			Kind: IdeaKindContent, Title: "Post", CampaignID: c.ID,
+		proposal, err := svc.CreateStrategy(ctx, agent, CreateStrategyInput{
+			Name:     "Post",
 			Evidence: []Evidence{{Kind: "analytics", Title: "signups up", ObservedAt: &now}},
 		})
 		require.NoError(t, err)
-		require.Len(t, idea.Evidence, 1)
-		assert.True(t, idea.Evidence[0].ObservedAt.Equal(now))
+		require.Len(t, proposal.Evidence, 1)
+		assert.True(t, proposal.Evidence[0].ObservedAt.Equal(now))
+		assert.Equal(t, StrategySourceAgent, proposal.Source)
 
 		when := now.Add(48 * time.Hour)
 		_, err = svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatLongPost, Title: "later", CampaignID: c.ID})
@@ -159,7 +161,7 @@ func TestPGStore(t *testing.T) {
 		_, err = svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatLongPost, Title: "dated", CampaignID: c.ID, ScheduledAt: &when})
 		require.NoError(t, err)
 		mail, err := svc.CreateItem(ctx, agent, CreateItemInput{
-			Format: FormatEmail, Title: "Mail", BodyMD: "Hi", IdeaID: idea.ID,
+			Format: FormatEmail, Title: "Mail", BodyMD: "Hi",
 			EmailTo: []string{"a@example.com"}, EmailSubject: "News",
 		})
 		require.NoError(t, err)
@@ -168,7 +170,6 @@ func TestPGStore(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, d.Items, 2)
 		assert.Equal(t, "dated", d.Items[0].Title, "scheduled first")
-		require.Len(t, d.Ideas, 1)
 
 		mail, err = svc.UpdateItem(ctx, person, UpdateItemInput{ID: mail.ID, ExpectedRevision: mail.Revision, Status: ptr(ItemApproved)})
 		require.NoError(t, err)
