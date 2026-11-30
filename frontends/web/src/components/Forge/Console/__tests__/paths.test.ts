@@ -260,6 +260,17 @@ describe("org paths", () => {
     expect(orgPageOf("/forge/ml/runs/extra")).toEqual({ kind: "ml", view: "runs", sub: ["extra"] });
   });
 
+  it.each([
+    ["machines", "fleet"],
+    ["stack", "setup"],
+    ["training", "runs"],
+  ])("resolve the retired ML segment %s to %s in both forms", (alias, view) => {
+    for (const root of ["/o/acme/ml", "/forge/ml"]) {
+      expect(orgPageOf(`${root}/${alias}`)).toEqual({ kind: "ml", view });
+      expect(orgPageOf(`${root}/${alias}/some%20item`)).toEqual({ kind: "ml", view, sub: ["some item"] });
+    }
+  });
+
   it("are null outside the org pages", () => {
     expect(orgPageOf("/")).toBeNull();
     // The Apps list is /apps, not an org console page; bare /forge redirects there.

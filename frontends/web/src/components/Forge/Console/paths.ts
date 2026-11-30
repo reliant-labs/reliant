@@ -207,9 +207,10 @@ export function orgPageOf(pathname: string): OrgPage | null {
   const parts = orgFreePath(pathname).split("/").filter(Boolean);
   if (parts[0] !== "forge") return null;
   if (parts[1] === "ml") {
-    if (parts.length < 3 || !isMlView(parts[2])) return null;
+    const view = mlViewOf(parts[2]);
+    if (!view) return null;
     const sub = parts.slice(3).map(safeDecode);
-    return sub.length ? { kind: "ml", view: parts[2], sub } : { kind: "ml", view: parts[2] };
+    return sub.length ? { kind: "ml", view, sub } : { kind: "ml", view };
   }
   if (parts[1] !== "observability") return null;
   if (parts.length === 2) return { kind: "observability" };
