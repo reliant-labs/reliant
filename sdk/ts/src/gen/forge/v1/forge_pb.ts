@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file forge/v1/forge.proto.
  */
 export const file_forge_v1_forge: GenFile = /*@__PURE__*/
-  fileDesc("ChRmb3JnZS92MS9mb3JnZS5wcm90bxIIZm9yZ2UudjEi0wEKDU1ldGhvZE9wdGlvbnMSGgoNYXV0aF9yZXF1aXJlZBgBIAEoCEgAiAEBEhIKCmlkZW1wb3RlbnQYAyABKAgSKgoHdGltZW91dBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAgSDgoGZXJyb3JzGAYgAygJEisKCGFjdGl2aXR5GAcgASgLMhkuZm9yZ2UudjEuQWN0aXZpdHlPcHRpb25zQhAKDl9hdXRoX3JlcXVpcmVkIq0BCg9BY3Rpdml0eU9wdGlvbnMSDAoEdmVyYhgBIAEoCRIoCgZ0YXJnZXQYAiABKAsyGC5mb3JnZS52MS5BY3Rpdml0eVRhcmdldBILCgNlbnYYAyABKAkSDQoFc2NvcGUYBCABKAkSDgoGZGV0YWlsGAUgAygJEigKBndyaXRlchgGIAEoDjIYLmZvcmdlLnYxLkFjdGl2aXR5V3JpdGVyEgwKBG5vbmUYByABKAkiOQoOQWN0aXZpdHlUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSpvCg5BY3Rpdml0eVdyaXRlchIfChtBQ1RJVklUWV9XUklURVJfVU5TUEVDSUZJRUQQABIfChtBQ1RJVklUWV9XUklURVJfSU5URVJDRVBUT1IQARIbChdBQ1RJVklUWV9XUklURVJfSEFORExFUhACOlEKBm1ldGhvZBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGLSHAyABKAsyFy5mb3JnZS52MS5NZXRob2RPcHRpb25zUgZtZXRob2RCM1oxZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvZm9yZ2UvcGtnL2ZvcmdlcGI7Zm9yZ2VwYmIGcHJvdG8z", [file_google_protobuf_descriptor, file_google_protobuf_duration]);
+  fileDesc("ChRmb3JnZS92MS9mb3JnZS5wcm90bxIIZm9yZ2UudjEigwIKDU1ldGhvZE9wdGlvbnMSGgoNYXV0aF9yZXF1aXJlZBgBIAEoCEgAiAEBEhIKCmlkZW1wb3RlbnQYAyABKAgSKgoHdGltZW91dBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAgSDgoGZXJyb3JzGAYgAygJEisKCGFjdGl2aXR5GAcgASgLMhkuZm9yZ2UudjEuQWN0aXZpdHlPcHRpb25zEhAKA21jcBgIIAEoCEgBiAEBEhQKDG1jcF9tdXRhdGluZxgJIAEoCEIQCg5fYXV0aF9yZXF1aXJlZEIGCgRfbWNwIq0BCg9BY3Rpdml0eU9wdGlvbnMSDAoEdmVyYhgBIAEoCRIoCgZ0YXJnZXQYAiABKAsyGC5mb3JnZS52MS5BY3Rpdml0eVRhcmdldBILCgNlbnYYAyABKAkSDQoFc2NvcGUYBCABKAkSDgoGZGV0YWlsGAUgAygJEigKBndyaXRlchgGIAEoDjIYLmZvcmdlLnYxLkFjdGl2aXR5V3JpdGVyEgwKBG5vbmUYByABKAkiOQoOQWN0aXZpdHlUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSpvCg5BY3Rpdml0eVdyaXRlchIfChtBQ1RJVklUWV9XUklURVJfVU5TUEVDSUZJRUQQABIfChtBQ1RJVklUWV9XUklURVJfSU5URVJDRVBUT1IQARIbChdBQ1RJVklUWV9XUklURVJfSEFORExFUhACOlEKBm1ldGhvZBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGLSHAyABKAsyFy5mb3JnZS52MS5NZXRob2RPcHRpb25zUgZtZXRob2RCM1oxZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvZm9yZ2UvcGtnL2ZvcmdlcGI7Zm9yZ2VwYmIGcHJvdG8z", [file_google_protobuf_descriptor, file_google_protobuf_duration]);
 
 /**
  * MethodOptions defines per-method behavior annotations for Connect RPC methods.
@@ -88,6 +88,26 @@ export type MethodOptions = Message<"forge.v1.MethodOptions"> & {
    * @generated from field: forge.v1.ActivityOptions activity = 7;
    */
   activity?: ActivityOptions | undefined;
+
+  /**
+   * Serve this rpc as an MCP tool on the app's /mcp endpoint. Unset inherits
+   * (forge.v1.service).mcp; false opts one rpc out of a service that opts in.
+   * `forge generate` refuses an explicit mcp: true on a streaming rpc. See
+   * docs/proposals/mcp-from-rpcs.md.
+   *
+   * @generated from field: optional bool mcp = 8;
+   */
+  mcp?: boolean | undefined;
+
+  /**
+   * Required, beside mcp, for an rpc that changes state (activity.IsMutating:
+   * anything not declaring idempotency_level = NO_SIDE_EFFECTS and not
+   * read-named). Without it a mutating rpc is never served, whatever mcp
+   * says; with it the tool is announced with destructiveHint.
+   *
+   * @generated from field: bool mcp_mutating = 9;
+   */
+  mcpMutating: boolean;
 };
 
 /**

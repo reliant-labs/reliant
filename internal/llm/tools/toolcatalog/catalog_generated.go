@@ -687,6 +687,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -727,6 +728,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -734,6 +736,22 @@ var generatedToolParams = map[string]ToolParams{
 			"text":        {},
 			"thread_id":   {},
 			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__sendas_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__thread_get": {
+		Bindable: map[string]struct{}{
+			"connection":      {},
+			"format":          {},
+			"id":              {},
+			"max_body_chars":  {},
+			"max_total_chars": {},
 		},
 		Unbindable: map[string]string{},
 	},

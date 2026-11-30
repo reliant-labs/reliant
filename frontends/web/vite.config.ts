@@ -536,8 +536,8 @@ const appConfig: ViteUserConfig = {
 // Selected by `--mode demo` or by WEB_BUILD_TARGET=demo. The variable is how
 // forge builds it: a forge frontend's build is always `npm run build` in its
 // directory, with its `env_vars` as the build's environment, so the
-// `forge-demo` frontend (deploy/kcl/demo/main.k) is this package with
-// WEB_BUILD_TARGET=demo set.
+// `forge-demo` frontend (control-plane deploy/kcl/lib/reliant_web.k) is this
+// package with WEB_BUILD_TARGET=demo set.
 const DEMO_HTML = "demo.html";
 
 export function isDemoBuild(mode: string, env: NodeJS.ProcessEnv = process.env): boolean {
