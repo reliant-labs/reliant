@@ -11,18 +11,25 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;confi
 // ServerProcessConfig, which every server role loads, because the API server
 // (nav, GtmService) and the worker (the agent's GTM tools) must give one
 // answer from one setting; nothing else reads it, so no other role's env
-// carries it (pkg/config's gateway reach test). internal/featuregate turns allowed_org_ids into the Gate every
-// GTM surface asks. The rules every config here follows are in config.proto's
-// header.
+// carries it (pkg/config's gateway reach test). internal/featuregate builds
+// the Gate every GTM surface asks: GTM is on in an org that holds
+// control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
+// rules every config here follows are in config.proto's header.
 message GtmConfig {
-  // The organizations GTM is on for, comma-separated; none turns GTM off
-  // everywhere (the kill switch). A person sees GTM only in a listed org they
-  // are a live member of. The loader trims each element and drops blank
-  // ones, so " a, ,b" means a and b.
-  repeated string allowed_org_ids = 1 [(forge.v1.config) = {
-    env_var: "GTM_ALLOWED_ORG_IDS"
-    description: "Comma-separated organization ids GTM is enabled for (none: GTM is off everywhere)"
-  }];
+  // Deprecated: grant the org control-plane's "gtm" org entitlement instead
+  // (DeployAdminService.GrantOrgEntitlement there, feature "gtm"; owner,
+  // 2026-11-29). It keeps working until a future major removes it: GTM is on
+  // in an org listed here OR entitled there, for its live members only. An
+  // empty list no longer turns GTM off everywhere; revoking the entitlement
+  // (RevokeOrgEntitlement) is how GTM is withdrawn from an entitled org. The
+  // loader trims each element and drops blank ones, so " a, ,b" means a and b.
+  repeated string allowed_org_ids = 1 [
+    deprecated = true,
+    (forge.v1.config) = {
+      env_var: "GTM_ALLOWED_ORG_IDS"
+      description: "Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for"
+    }
+  ];
 
   // The control-plane access token GTM's product-analytics read sends: an
   // org-bound token with obs:read only, minted by the owner. Unset, the

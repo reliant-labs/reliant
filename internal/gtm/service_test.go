@@ -232,6 +232,27 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 		assert.Nil(t, svcerr.Cause(err))
 		assert.Contains(t, logged.String(), "membership outage")
 	})
+	// The real gate over an org entitlement: a control-plane outage on the
+	// entitlement read costs the console its GTM tab (enabled = false), never
+	// the GetAccess request.
+	t.Run("entitlement outage costs the feature, not the request", func(t *testing.T) {
+		g := featuregate.New(nil,
+			&featuregate.MockMembership{IsMemberFunc: func(context.Context, string, string) (bool, bool, error) { return true, true, nil }},
+			&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) {
+				return nil, errors.New("control plane unreachable")
+			}})
+		got, err := New(Deps{Store: &MockStore{}, Gate: g}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.False(t, got.Enabled)
+	})
+	t.Run("entitled by org entitlement", func(t *testing.T) {
+		g := featuregate.New(nil,
+			&featuregate.MockMembership{IsMemberFunc: func(context.Context, string, string) (bool, bool, error) { return true, true, nil }},
+			&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) { return []string{orgA}, nil }})
+		got, err := New(Deps{Store: &MockStore{}, Gate: g}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.True(t, got.Enabled)
+	})
 	t.Run("entitled", func(t *testing.T) {
 		got, err := newFixture(t).svc.GetAccess(ctx(), person)
 		require.NoError(t, err)

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/config/v1/gtm_config.proto.
  */
 export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
-  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSLjAwoJR3RtQ29uZmlnEoUBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCbILOGGgKE0dUTV9BTExPV0VEX09SR19JRFMqUUNvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBlbmFibGVkIGZvciAobm9uZTogR1RNIGlzIG9mZiBldmVyeXdoZXJlKRKgAQoPYW5hbHl0aWNzX3Rva2VuGAIgASgJQoYBgs4YgQEKE0dUTV9BTkFMWVRJQ1NfVE9LRU4qZkNvbnRyb2wtcGxhbmUgYWNjZXNzIHRva2VuIChvYnM6cmVhZCwgb3JnLWJvdW5kKSBmb3IgR1RNJ3MgcHJvZHVjdC1hbmFseXRpY3MgcmVhZCAodW5zZXQ6IHVuYXZhaWxhYmxlKTABUAESqgEKGGF0dGFjaF9mcm9tX2NoYXRfZW5hYmxlZBgDIAEoCEKHAYLOGIIBChxHVE1fQVRUQUNIX0ZST01fQ0hBVF9FTkFCTEVEKmJMZXQgR1RNJ3MgYWdlbnQgY29weSBhbiBhdHRhY2htZW50IHN0YW1wZWQgd2l0aCB0aGUgR1RNIG9yZyBpbnRvIHRoZSBhc3NldCBsaWJyYXJ5IChkZWZhdWx0IGZhbHNlKUJAWj5naXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L2NvbmZpZy92MTtjb25maWd2MWIGcHJvdG8z", [file_forge_v1_forge]);
+  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSKSBAoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEqABCg9hbmFseXRpY3NfdG9rZW4YAiABKAlChgGCzhiBAQoTR1RNX0FOQUxZVElDU19UT0tFTipmQ29udHJvbC1wbGFuZSBhY2Nlc3MgdG9rZW4gKG9iczpyZWFkLCBvcmctYm91bmQpIGZvciBHVE0ncyBwcm9kdWN0LWFuYWx5dGljcyByZWFkICh1bnNldDogdW5hdmFpbGFibGUpMAFQARKqAQoYYXR0YWNoX2Zyb21fY2hhdF9lbmFibGVkGAMgASgIQocBgs4YggEKHEdUTV9BVFRBQ0hfRlJPTV9DSEFUX0VOQUJMRUQqYkxldCBHVE0ncyBhZ2VudCBjb3B5IGFuIGF0dGFjaG1lbnQgc3RhbXBlZCB3aXRoIHRoZSBHVE0gb3JnIGludG8gdGhlIGFzc2V0IGxpYnJhcnkgKGRlZmF1bHQgZmFsc2UpQkBaPmdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvY29uZmlnL3YxO2NvbmZpZ3YxYgZwcm90bzM", [file_forge_v1_forge]);
 
 /**
  * GtmConfig is who gets GTM (the go-to-market workspace) and how its
@@ -20,20 +20,25 @@ export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
  * ServerProcessConfig, which every server role loads, because the API server
  * (nav, GtmService) and the worker (the agent's GTM tools) must give one
  * answer from one setting; nothing else reads it, so no other role's env
- * carries it (pkg/config's gateway reach test). internal/featuregate turns allowed_org_ids into the Gate every
- * GTM surface asks. The rules every config here follows are in config.proto's
- * header.
+ * carries it (pkg/config's gateway reach test). internal/featuregate builds
+ * the Gate every GTM surface asks: GTM is on in an org that holds
+ * control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
+ * rules every config here follows are in config.proto's header.
  *
  * @generated from message reliant.config.v1.GtmConfig
  */
 export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
   /**
-   * The organizations GTM is on for, comma-separated; none turns GTM off
-   * everywhere (the kill switch). A person sees GTM only in a listed org they
-   * are a live member of. The loader trims each element and drops blank
-   * ones, so " a, ,b" means a and b.
+   * Deprecated: grant the org control-plane's "gtm" org entitlement instead
+   * (DeployAdminService.GrantOrgEntitlement there, feature "gtm"; owner,
+   * 2026-11-29). It keeps working until a future major removes it: GTM is on
+   * in an org listed here OR entitled there, for its live members only. An
+   * empty list no longer turns GTM off everywhere; revoking the entitlement
+   * (RevokeOrgEntitlement) is how GTM is withdrawn from an entitled org. The
+   * loader trims each element and drops blank ones, so " a, ,b" means a and b.
    *
-   * @generated from field: repeated string allowed_org_ids = 1;
+   * @generated from field: repeated string allowed_org_ids = 1 [deprecated = true];
+   * @deprecated
    */
   allowedOrgIds: string[];
 

@@ -4764,7 +4764,9 @@ export const GtmClaimFindingKindSchema: GenEnum<GtmClaimFindingKind> = /*@__PURE
  * facts an item may state, each with its source).
  *
  * INTERNAL. It is never public (proto/public-api.txt withholds it) and it
- * answers only orgs the deployment allowlists (GtmConfig). For any other org
+ * answers only orgs that hold control-plane's "gtm" org entitlement, or that
+ * the deployment lists in the deprecated GtmConfig.allowed_org_ids
+ * (internal/featuregate), to their live members. For any other org
  * every rpc but GetGtmAccess is NotFound, never PermissionDenied, so the
  * surface cannot be probed; GetGtmAccess answers enabled = false.
  *
