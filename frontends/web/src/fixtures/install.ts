@@ -124,11 +124,17 @@ export function countingInterceptor(probe: Pick<ForgeFixturesProbe, "started" | 
  * the app's interceptors rewrites them. A server stream's error arrives while
  * its body is read, so the body is watched too.
  */
-export function recordingInterceptor(probe: Pick<ForgeFixturesProbe, "refused" | "unknown">, readOnlyMessage: string): Interceptor {
+export function recordingInterceptor(
+  probe: Pick<ForgeFixturesProbe, "refused" | "unknown">,
+  readOnlyMessage: string,
+  onRefused?: (rpc: string) => void,
+): Interceptor {
   const record = (key: string, err: unknown) => {
     if (!(err instanceof ConnectError)) return;
-    if (err.code === Code.PermissionDenied && err.rawMessage === readOnlyMessage) probe.refused.push(key);
-    else if (err.code === Code.Unimplemented && err.rawMessage.startsWith("fixture-transport: no route")) probe.unknown.push(key);
+    if (err.code === Code.PermissionDenied && err.rawMessage === readOnlyMessage) {
+      probe.refused.push(key);
+      onRefused?.(key);
+    } else if (err.code === Code.Unimplemented && err.rawMessage.startsWith("fixture-transport: no route")) probe.unknown.push(key);
   };
   return (next) => async (req) => {
     const key = keyOf(req);
@@ -153,8 +159,19 @@ export function recordingInterceptor(probe: Pick<ForgeFixturesProbe, "refused" |
   };
 }
 
+/** What the public demo's layer (lib/demoLayer.ts) changes about fixture mode; nothing else sets it. */
+export interface InstallFixturesOptions {
+  /**
+   * Send the page's own OTLP ingest (a same-origin POST beneath OTEL_ENDPOINT)
+   * through the real fetch instead of dropping it (outside.ts `ingest`).
+   */
+  passTelemetryIngest?: boolean;
+  /** Told of every write the read-only guard refuses, by "pkg.Service/Method". */
+  onRefused?: (rpc: string) => void;
+}
+
 /** Install fixture mode for `config` (lib/fixturesBoot.ts calls this). */
-export async function installFixtures(config: RuntimeFixtures): Promise<void> {
+export async function installFixtures(config: RuntimeFixtures, options: InstallFixturesOptions = {}): Promise<void> {
   // Sample data is never a search result, nor is a failed install's page (noindex.ts).
   markNoIndex();
   if (!(FIXTURE_SCENARIOS as readonly string[]).includes(config.scenario)) {
@@ -181,10 +198,11 @@ export async function installFixtures(config: RuntimeFixtures): Promise<void> {
     user: APP_USER,
     now: demoNow(),
     onBlocked: (kind, request) => (kind === "rpc" ? live.escaped : live.outside).push(request),
+    passTelemetryIngest: options.passTelemetryIngest === true,
   });
 
   const counting = countingInterceptor(live);
-  const recording = recordingInterceptor(live, SHOP_READ_ONLY_MESSAGE);
+  const recording = recordingInterceptor(live, SHOP_READ_ONLY_MESSAGE, options.onRefused);
   installFixtureTransport((_route, interceptors) =>
     createFixtureTransport({
       pack,

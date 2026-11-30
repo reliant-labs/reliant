@@ -24,7 +24,7 @@
  * forge shell (local tour storage, no settings service) never shows it.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ArrowUpRight, Calendar, CheckCircle2, ChevronDown, ChevronRight, Circle, X } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -38,6 +38,7 @@ import { useApiKeySetupStore } from "../../store/apiKeySetupStore";
 import { openAddProject } from "../../store/addProjectDialogStore";
 import { useOnboardingChecklistStore } from "../../store/onboardingChecklistStore";
 import { activeChecklistItems } from "./checklistItems";
+import { TOP_CLEAR_PX, useGuideClearance } from "./guideClearance";
 import type { ChecklistItem, ChecklistItemId } from "./types";
 import { getTourStorage } from "./tourShell";
 import { requestChatInputFocus } from "./checklistRequests";
@@ -119,84 +120,8 @@ export function useSetupGuideRevivable(): boolean {
 }
 
 // ─── Placement ────────────────────────────────────────────────────────────────
-
-/** What the guide stays above: the composer, and any bar a page marks. */
-export const GUIDE_CLEAR_SELECTOR = "[data-onboarding='chat-input'], [data-guide-clear]";
-/** Its distance from the window's edges, and from what it clears. */
-const EDGE_PX = 16;
-const GAP_PX = 12;
-/** The panel's width: the room the corner reserves, open or closed, so opening it never moves it. */
-const PANEL_WIDTH_PX = 360;
-/** Room kept above the panel: the page's 48px header bar, where its actions are. */
-const TOP_CLEAR_PX = 64;
-
-type Box = Pick<DOMRect, "top" | "bottom" | "left" | "right" | "width" | "height">;
-
-/**
- * The guide's bottom offset: 16px, or above the highest element it must clear
- * that reaches its column and sits on the window's bottom edge. Pure, for tests.
- */
-export function guideBottom(rects: ReadonlyArray<Box>, viewport: { width: number; height: number }): number {
-  const columnLeft = viewport.width - EDGE_PX - Math.min(PANEL_WIDTH_PX, viewport.width - 2 * EDGE_PX);
-  let bottom = EDGE_PX;
-  for (const r of rects) {
-    if (r.width === 0 || r.height === 0) continue;
-    if (r.right <= columnLeft) continue;
-    // Only what is pinned to the bottom of the window: a bar mid-page scrolls away.
-    if (r.bottom < viewport.height - 160) continue;
-    bottom = Math.max(bottom, Math.ceil(viewport.height - r.top + GAP_PX));
-  }
-  return bottom;
-}
-
-/**
- * Keeps `guideBottom` current: on resize, when a composer grows (ResizeObserver),
- * and when one mounts or unmounts (a MutationObserver, at most every 200ms).
- */
-function useGuideClearance(active: boolean): number {
-  const [bottom, setBottom] = useState(EDGE_PX);
-  useLayoutEffect(() => {
-    if (!active) return;
-    let resize: ResizeObserver | null = null;
-    let watched: Element[] = [];
-    const measure = () => {
-      const elements = Array.from(document.querySelectorAll(GUIDE_CLEAR_SELECTOR));
-      if (elements.length !== watched.length || elements.some((el, i) => el !== watched[i])) {
-        resize?.disconnect();
-        watched = elements;
-        if (typeof ResizeObserver !== "undefined") {
-          resize = new ResizeObserver(() => measure());
-          for (const el of elements) resize.observe(el);
-        }
-      }
-      setBottom(
-        guideBottom(
-          elements.map((el) => el.getBoundingClientRect()),
-          { width: window.innerWidth, height: window.innerHeight },
-        ),
-      );
-    };
-    measure();
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    const soon = () => {
-      if (pending) return;
-      pending = setTimeout(() => {
-        pending = null;
-        measure();
-      }, 200);
-    };
-    const mutations = new MutationObserver(soon);
-    mutations.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("resize", measure);
-    return () => {
-      if (pending) clearTimeout(pending);
-      mutations.disconnect();
-      resize?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [active]);
-  return bottom;
-}
+// The corner, shared with the public demo's card (guideClearance.ts).
+export { GUIDE_CLEAR_SELECTOR, guideBottom } from "./guideClearance";
 
 // ─── Progress Ring (SVG) ──────────────────────────────────────────────────────
 
