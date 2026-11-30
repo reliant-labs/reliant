@@ -127,7 +127,7 @@ func newStallHarnessRecordingTo(t *testing.T, mode StallWatchdogMode, rec StallR
 		rec = h.records
 	}
 	h.r = New(Deps{
-		Store: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo,
+		Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo,
 		Questions: h.questions, Temporal: tc, Config: cfg, Mailbox: repo, Orphans: repo,
 		Runs: h.runs, Observations: rec,
 	})
@@ -213,7 +213,7 @@ func TestStallWatchdog_DefaultsOff(t *testing.T) {
 	withConfig := func(cfg *ReconcilerConfig) *Reconciler {
 		repo := newMockRepo()
 		return New(Deps{
-			Store: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo,
+			Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo,
 			Questions: repo, Mailbox: repo, Orphans: repo, Config: cfg,
 			Temporal: &mockReconcilerTemporalClient{describeResponses: map[string]mockDescribeResponse{}},
 		})
