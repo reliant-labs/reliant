@@ -20,12 +20,16 @@
 
 import { create } from "@bufbuild/protobuf";
 
+import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
+import { WorktreeStatus, WorktreeSummarySchema } from "@/gen/reliant/v1/worktree_pb";
+
 import {
   ListProjectsWithAppsResponseSchema,
   ProjectSchema,
   ProjectService,
   ListProjectsResponseSchema,
+  ProjectInstallState,
   ProjectTagCountSchema,
 } from "@/gen/reliant/v1/project_pb";
 import { ProjectGroupMembership, ProjectGroupSchema, ProjectGroupService, type ProjectGroup } from "@/gen/reliant/v1/project_group_pb";
@@ -247,5 +251,86 @@ export function projectGroupsDefaultScopeOverlay(): FixturePack {
     name: "project-groups-default-scope",
     extends: [projectGroupsOverlay()],
     scenario: serve(SettingsService, { listSettings: () => ({ settings: saved.map(([key, value]) => setting(key, value)), total: saved.length }) }),
+  });
+}
+
+/**
+ * `project-groups-new-chat`: the same org as a new chat on it sees it
+ * (Chat/NewChatScopeChip, mockups-nav/new-chat-scope.png): every project
+ * checked out on the cloud machine, as the catalog says, and the group
+ * editor's CreateProjectGroup answered, the new group listed from then on, so
+ * the chat picker's "+ New group" creates a group and starts on it. The one
+ * write it answers is the group's, held in this page's pack alone. Each
+ * project's main workspace rides the chat list, as the server sends it, so
+ * the sidebar heads each project of the scope.
+ */
+function mainWorktree(p: GroupedProject) {
+  return create(WorktreeSummarySchema, {
+    id: `grp-wt-${p.name}`,
+    name: p.name,
+    branch: "main",
+    path: `/home/alex/code/${p.name}`,
+    isMain: true,
+    status: WorktreeStatus.ACTIVE,
+    projectId: id(p.name),
+  });
+}
+
+export function projectGroupsNewChatOverlay(): FixturePack {
+  const created: ProjectGroup[] = [];
+  return defineFixturePack({
+    name: "project-groups-new-chat",
+    extends: [projectGroupsOverlay()],
+    answers: [ProjectGroupService.method.createProjectGroup],
+    scenario: {
+      ...serve(ChatService, {
+        listChats: async (req, defaults) => {
+          const res = await defaults.listChats(req);
+          const wanted = new Set([req.projectId, ...req.projectIds].filter(Boolean));
+          const mains = PROJECTS.map((p) => mainWorktree(p)).filter((w) => !wanted.size || wanted.has(w.projectId));
+          return { ...res, mainWorktrees: [...res.mainWorktrees, ...mains] };
+        },
+      }),
+      ...serve(ProjectService, {
+        listProjectDaemons: () => ({
+          projectDaemons: PROJECTS.map((p) => ({
+            projectId: id(p.name),
+            daemonId: DAEMON_IDS.cloud,
+            path: `/home/alex/code/${p.name}`,
+            defaultBranch: "main",
+            clonedAt: at(30 * DAY),
+            installState: ProjectInstallState.INSTALLED,
+            installError: "",
+            verifiedAt: at(3 * HOUR),
+            daemonName: DAEMON_NAMES.cloud,
+            nestedRepos: [],
+          })),
+        }),
+      }),
+      ...serve(ProjectGroupService, {
+        listProjectGroups: () => ({ groups: [...groups(), ...created] }),
+        getProjectGroup: (req) => ({ group: [...groups(), ...created].find((g) => g.id === req.groupId) }),
+        createProjectGroup: (req) => {
+          const tagRule = req.membership === ProjectGroupMembership.TAG_RULE ? [...req.tagRule] : [];
+          const memberProjectIds = tagRule.length > 0 ? tagged(tagRule).map((p) => id(p.name)) : [...req.memberProjectIds];
+          const group = create(ProjectGroupSchema, {
+            id: `grp-new-${created.length + 1}`,
+            orgId: DEMO_ORG,
+            createdByUserId: APP_USER.id,
+            name: req.name,
+            visibility: req.visibility,
+            membership: tagRule.length > 0 ? ProjectGroupMembership.TAG_RULE : ProjectGroupMembership.EXPLICIT,
+            tagRule,
+            memberProjectIds,
+            memberCount: memberProjectIds.length,
+            canEdit: true,
+            createdAt: at(0),
+            updatedAt: at(0),
+          });
+          created.push(group);
+          return { group };
+        },
+      }),
+    },
   });
 }

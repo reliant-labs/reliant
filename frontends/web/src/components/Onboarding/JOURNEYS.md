@@ -440,6 +440,14 @@ cache is cleared. A signed-in `/forge/demo` or `/demo` link opens the page it
 names there (`Forge/Sample/ForgeDemoEntry.ts`). Signed out, those links leave
 for the demo host (`Forge/Demo/demoHandoff.ts`), where the demo's cut runs.
 
+**In fixture mode** (the hosted preview and the visual harness:
+`lib/fixturesConfig.ts`) the whole world is the shop pack, so there is no
+person's data to keep the sample apart from: the tour walks the world's own
+app, `shop` (`sampleApp.ts` `FIXTURE_APP`, via `tourSampleApp()`), with its ids
+as they are and no "shop (sample)" row. `FIXTURE_APP` is the one name the pack
+(`fixtures/shop/handlers/scope.ts` `DEMO_PROJECT`), the demo host's tour hooks
+(`FIXTURE_PROJECT`) and the tour share.
+
 | Step | shell, signed in | an app host, signed out | demo, `short` (default) | demo, `full` |
 |---|---|---|---|---|
 | fg-intro (what forge is, Install forge) | ✓ | ✓ | ✓ | ✓ |

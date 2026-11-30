@@ -935,12 +935,13 @@ interface ChatStoreState {
     // Where it runs: a machine (daemonId), no machine by design (noMachine),
     // or neither for default resolution. See lib/chatMachine.ts.
     machine?: { daemonId?: string; noMachine?: boolean },
-    // The app the chat is about (Chat.app_name), when it starts from one, and
-    // the projects attached beside its own (StartChat.attached_project_ids).
+    // The app the chat is about (Chat.app_name), when it starts from one.
     // Its own project is the context project unless `projectId` names it: a
     // page whose URL names the project passes it, so a send never races the
-    // store following the URL.
-    about?: { appName?: string; attachedProjectIds?: readonly string[]; projectId?: string },
+    // store following the URL. `projectGroupId` starts it on a project group
+    // (StartChat.project_group_id, lib/chatScope.ts): the server picks the
+    // primary unless `projectId` names one, so the context project is not sent.
+    about?: { appName?: string; projectId?: string; projectGroupId?: string },
   ) => Promise<Chat>;
   // First send of an existing PENDING chat (e.g. a branch): StartChat with chatId.
   startExistingChat: (
@@ -1363,10 +1364,12 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     workflow?: string | null,
     selectedPresets?: Record<string, string>,
     machine?: { daemonId?: string; noMachine?: boolean },
-    about?: { appName?: string; attachedProjectIds?: readonly string[]; projectId?: string },
+    about?: { appName?: string; projectId?: string; projectGroupId?: string },
   ) => {
-    const projectId = about?.projectId ?? useProjectStore.getState().currentProject?.id;
-    if (!projectId) {
+    const projectGroupId = about?.projectGroupId || undefined;
+    // On a group, the primary is the server's pick unless the caller names one.
+    const projectId = about?.projectId ?? (projectGroupId ? undefined : useProjectStore.getState().currentProject?.id);
+    if (!projectId && !projectGroupId) {
       throw new Error("No project selected");
     }
     // The org this start is in: the request names it (orgInterceptor, at the
@@ -1384,18 +1387,17 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     // under a new id makes a second one. The composer puts the text back when
     // a start fails, so the user's next send is the same message and must find
     // the same id: that is what the server recognizes it by. The app the chat
-    // is about and its attached projects are part of the request: a retry
+    // is about and the group it starts on are part of the request: a retry
     // after either changed is a different start, under a new id, so it never
     // gets the old chat back.
-    const attachedProjectIds = [...(about?.attachedProjectIds ?? [])];
     const attemptKey = JSON.stringify([
       "start",
-      projectId,
+      projectId ?? "",
       worktreeId ?? "",
       firstMessage,
       attachmentIds ?? [],
       about?.appName || "",
-      ...(attachedProjectIds.length > 0 ? [attachedProjectIds] : []),
+      ...(projectGroupId ? [{ group: projectGroupId }] : []),
     ]);
     const chat = await chatActions.startChat({
       project_id: projectId,
@@ -1414,11 +1416,11 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
       selectedPresets: selectedPresets,
       client_message_id: attemptIdFor(attemptKey),
       app_name: about?.appName || undefined,
-      ...(attachedProjectIds.length > 0 ? { attached_project_ids: attachedProjectIds } : {}),
+      ...(projectGroupId ? { project_group_id: projectGroupId } : {}),
     });
     endAttempt(attemptKey);
 
-    applyFirstSend(chat, projectId, orgId);
+    applyFirstSend(chat, projectId ?? chat.projectId, orgId);
     // Safe to seed after the request: a brand-new chat has no id until
     // StartChat returns, so nothing is subscribed to it yet and no echo can
     // beat this write. It replaces the empty list initChatState seeded.

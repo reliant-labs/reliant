@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new defaulted/nullable columns, a CHECK every existing row passes (reserved_slots defaults to 0), and a new table; the previous release never reads or writes any of them, and places without the queue as it does today.
 
 -- Migration: machine_pool_priority
--- Created: 2026-11-30T15:52:00Z
+-- Created: 2026-11-30T21:53:01Z
 --
 -- Priority placement for machine pools (reliant#4091,
 -- dev-docs/design/machine-pools.md). A pool with max_runs_per_member > 0 is a

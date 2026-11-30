@@ -446,6 +446,13 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
+// RunSourceRecorder records where a run's definitions came from (db.Repo).
+// LoadWorkflowActivity records through it when its store has it; a store
+// without it (a scenario's, a test's) records nothing.
+type RunSourceRecorder interface {
+	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).

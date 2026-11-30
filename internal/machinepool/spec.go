@@ -3,7 +3,6 @@ package machinepool
 
 import (
 	"fmt"
-	"math"
 	"regexp"
 	"time"
 
@@ -64,6 +63,11 @@ func NormalizeSpec(p *core.MachinePool) error {
 	if d, err := time.ParseDuration(p.MemberIdleTimeout); err != nil || d < time.Minute || d > 4*time.Hour {
 		return svcerr.InvalidArgument("member_idle_timeout: a duration between 1m and 4h, e.g. \"10m\"")
 	}
+	// A partial reservation must be validated after merging under the store's
+	// write lock, not against zero values for omitted fields.
+	if p.KeepReservedSlots || p.KeepReservedMinPriority {
+		return nil
+	}
 	return ValidateReservation(p)
 }
 
@@ -72,23 +76,8 @@ func NormalizeSpec(p *core.MachinePool) error {
 // run limit, so they need one, must leave at least one slot for every run,
 // and need a placement priority above the default 0 to be usable.
 func ValidateReservation(p *core.MachinePool) error {
-	if p.ReservedSlots < 0 {
-		return svcerr.InvalidArgument("reserved_slots cannot be negative")
-	}
-	if p.ReservedMinPriority < math.MinInt32 || p.ReservedMinPriority > math.MaxInt32 {
-		return svcerr.InvalidArgument(fmt.Sprintf("reserved_min_priority must be between %d and %d", math.MinInt32, math.MaxInt32))
-	}
-	if p.ReservedSlots == 0 {
-		return nil
-	}
-	if p.MaxRunsPerMember == 0 {
-		return svcerr.InvalidArgument(fmt.Sprintf("reserved_slots (%d) needs max_runs_per_member: slots are reserved out of a member's run limit, and the pool has none (set max_runs_per_member, or reserved_slots 0)", p.ReservedSlots))
-	}
-	if p.ReservedSlots >= p.MaxRunsPerMember {
-		return svcerr.InvalidArgument(fmt.Sprintf("reserved_slots (%d) must be below max_runs_per_member (%d), leaving at least one slot on each member for every run", p.ReservedSlots, p.MaxRunsPerMember))
-	}
-	if p.ReservedMinPriority < 1 {
-		return svcerr.InvalidArgument(fmt.Sprintf("reserved_slots (%d) needs reserved_min_priority of at least 1: the placement priority a run needs to use them (a run's priority defaults to 0)", p.ReservedSlots))
+	if err := p.ValidateReservation(); err != nil {
+		return svcerr.InvalidArgument(err.Error())
 	}
 	return nil
 }
