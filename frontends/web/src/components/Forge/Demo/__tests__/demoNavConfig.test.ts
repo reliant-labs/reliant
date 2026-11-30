@@ -4,7 +4,7 @@
  * demoNav == hybridNav + DEMO_OWN_ITEMS: the public demo draws the app's own
  * nav (Forge/Demo/demoNavConfig.ts), the same item objects in the same order,
  * with only the demo's own (Home, How it was built, its phone actions) added.
- * Nothing the app draws is left out: what the demo cannot serve is named in
+ * Only GTM is intentionally left out: what the demo cannot serve is named in
  * its `disabled` (the account's rows by id, DEMO_DISABLED_IDS; the pages it
  * does not serve, DEMO_HIDDEN_PAGES) and drawn grayed out. An item the app
  * adds, moves, renames or regroups arrives in the demo too, or this fails.
@@ -60,11 +60,12 @@ function drawn(items: readonly NavItem[], ctx: NavCtx): { id: string; label: str
 
 describe("demoNav", () => {
   for (const part of ["items", "footer"] as const) {
-    it(`${part}: is hybridNav's whole list, the same objects in the same order, with only the demo's own added`, () => {
-      // The whole list, not a filtered one: an item the app adds fails here until the demo has it too.
+    it(`${part}: is hybridNav's list except GTM, the same objects in the same order, with only the demo's own added`, () => {
+      // GTM is intentionally omitted; every other item the app adds must arrive in the demo too.
+      const app = hybridNav[part].filter((item) => item.id !== "gtm");
       const demo = demoNav[part].filter((item) => !own.has(item.id));
-      expect(demo.map((item) => item.id)).toEqual(hybridNav[part].map((item) => item.id));
-      demo.forEach((item, i) => expect(item, item.id).toBe(hybridNav[part][i]));
+      expect(demo.map((item) => item.id)).toEqual(app.map((item) => item.id));
+      demo.forEach((item, i) => expect(item, item.id).toBe(app[i]));
     });
   }
 

@@ -104,7 +104,7 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  * demo's app-pack transport (createShopAppTransport). The demo's gateway
  * passthrough is not one, and never sees an rpc this layer answers.
  */
-export const APP_LAYER_ANSWERS = [
+const APP_LAYER_READ_ANSWERS = [
   "reliant.v1.ProjectService/GetProject",
   "reliant.v1.WorktreeService/ListWorktrees",
   "reliant.v1.SettingsService/GetConfigHealth",
@@ -118,8 +118,10 @@ export const APP_LAYER_ANSWERS = [
   "controlplane.v1.BillingService/GetCurrentUserReliantOverview",
   "controlplane.v1.BillingService/ListCurrentUserInvoices",
   "controlplane.v1.BillingService/GetCurrentUserComputeSubscription",
-  ...GTM_ANSWERS,
 ] as const;
+
+/** Fixture mode also permits GTM's in-memory writes; the public demo permits only the reads above. */
+export const APP_LAYER_ANSWERS = [...APP_LAYER_READ_ANSWERS, ...GTM_ANSWERS] as const;
 
 /** The services APP_LAYER_ANSWERS names, so the transport checks each name against the proto. */
 const ANSWERED_SERVICES = [ProjectService, WorktreeService, SettingsService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, GtmService];
@@ -157,8 +159,9 @@ export function appLayerMethods(): ReadonlySet<string> {
 
 /**
  * A transport serving the app pack, read-only (SHOP_SERVE): only an rpc whose
- * proto declares NO_SIDE_EFFECTS answers, plus the packs' named `answers`
- * (APP_LAYER_ANSWERS, DEMO_PACK_ANSWERS). The public demo's (demoTransport.ts).
+ * proto declares NO_SIDE_EFFECTS answers, plus the packs' named read exceptions
+ * (APP_LAYER_READ_ANSWERS, DEMO_PACK_ANSWERS), never fixture mode's GTM writes.
+ * The public demo's (demoTransport.ts).
  *
  * With `passthrough` (the demo's DEMO_DATA_SOURCE=remote gateway) the calls
  * split by method, and the gateway's rule is unchanged: an rpc the app layer
@@ -169,7 +172,8 @@ export function appLayerMethods(): ReadonlySet<string> {
  * sees a reliant app read, nor any read the proto does not declare side-effect free.
  */
 export function createShopAppTransport({ passthrough, ...options }: ShopTransportOptions = {}): Transport {
-  const app = createFixtureTransport({ ...SHOP_SERVE, pack: shopAppPack(options) });
+  const pack = { ...shopAppPack(options), answers: APP_LAYER_READ_ANSWERS };
+  const app = createFixtureTransport({ ...SHOP_SERVE, pack });
   if (!passthrough) return app;
   const consoleReads = createShopTransport({ ...options, passthrough });
   const own = appLayerMethods();

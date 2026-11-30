@@ -198,16 +198,16 @@ describe("the app layer", () => {
     await expect(createClient(ChatService, strict).deleteChat({ chatId: CHAT_IDS.cartTotals })).rejects.toThrow(SHOP_READ_ONLY_MESSAGE);
   });
 
-  it("refuses app-layer mutations without forwarding them to real services", async () => {
+  it.each([false, true])("refuses app-layer mutations without forwarding them to real services (passthrough: %s)", async (passthrough) => {
     const unary = vi.fn<Transport["unary"]>();
     const stream = vi.fn<Transport["stream"]>();
-    const transport = createShopAppTransport({ now: FIXED_NOW, passthrough: { fallback: { unary, stream } as unknown as Transport } });
+    const transport = createShopAppTransport({ now: FIXED_NOW, passthrough: passthrough ? { fallback: { unary, stream } as unknown as Transport } : undefined });
     // Prove the public demo's app layer is selected, not just an unavailable service.
     const chats = createClient(ChatService, transport);
     expect((await chats.listMessages({ chatId: CHAT_IDS.cartTotals })).messages.length).toBeGreaterThan(0);
     // Exercise writes across the app services, not just a hand-picked delete.
     const mutations = SERVICES.flatMap((service) => service.methods).filter((method) =>
-      method.methodKind === "unary" && /^(Create|Update|Delete)/.test(method.name) &&
+      method.methodKind === "unary" && (/^(Create|Update|Delete)/.test(method.name) || GTM_KEYS.includes(`${method.parent.typeName}/${method.name}`)) &&
       method.proto.options?.idempotencyLevel !== MethodOptions_IdempotencyLevel.NO_SIDE_EFFECTS,
     );
     expect(mutations.length).toBeGreaterThan(0);
