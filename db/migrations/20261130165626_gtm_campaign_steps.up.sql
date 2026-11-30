@@ -1,4 +1,4 @@
--- forge:backward-compatible — two new tables, and on gtm_campaigns three NOT NULL columns whose constant default ('') is a catalog-only change plus one nullable column; the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
+-- forge:backward-compatible — two new tables, and on gtm_campaigns three NOT NULL columns whose constant default ('') is a catalog-only change plus one nullable column, with two CHECKs every existing row meets at those defaults; the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
 
 -- Migration: gtm_campaign_steps
 -- Created: 2026-11-30T16:56:26Z
@@ -32,9 +32,13 @@
 --
 -- The tables are new and empty, so their indexes and constraints are built
 -- here, in the transaction that creates them. The gtm_campaigns columns have
--- constant defaults (or none) and no CHECK (their bounds are the service's), so the
--- ACCESS EXCLUSIVE lock covers the catalog update only; lock_timeout bounds
--- the wait behind a long transaction, and the next deploy retries.
+-- constant defaults (or none), so adding them is a catalog update; their two
+-- CHECKs read only the new columns, which every existing row holds at their
+-- defaults ('' and NULL), so validating them cannot fail, and gtm_campaigns
+-- is small (GTM is allowlisted orgs only), so the scan under the ACCESS
+-- EXCLUSIVE lock is short. direction_md's length bound is the service's.
+-- lock_timeout bounds the wait behind a long transaction, and the next
+-- deploy retries.
 --
 -- Post-deploy verification (prod): the tables exist and are empty, and the
 -- columns are there:
@@ -55,7 +59,13 @@ ALTER TABLE gtm_campaigns
     ADD COLUMN direction_md TEXT NOT NULL DEFAULT '',
     ADD COLUMN direction_updated_by TEXT NOT NULL DEFAULT '',
     ADD COLUMN direction_updated_by_kind TEXT NOT NULL DEFAULT '',
-    ADD COLUMN direction_updated_at TIMESTAMPTZ;
+    ADD COLUMN direction_updated_at TIMESTAMPTZ,
+    -- The kind is a GtmActorKind value name, or '' before the first change;
+    -- a change is stamped whole (kind and time together).
+    ADD CONSTRAINT gtm_campaigns_direction_updated_by_kind_known
+        CHECK (direction_updated_by_kind IN ('', 'GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')),
+    ADD CONSTRAINT gtm_campaigns_direction_updated_stamped
+        CHECK ((direction_updated_at IS NULL) = (direction_updated_by_kind = ''));
 COMMENT ON COLUMN gtm_campaigns.direction_md IS
     'The agent direction (markdown) every workflow linked to the campaign reads before it acts; empty for none.';
 COMMENT ON COLUMN gtm_campaigns.direction_updated_by IS

@@ -130,6 +130,20 @@ func TestPGStoreSteps(t *testing.T) {
 		assert.Equal(t, "Fintech next.", stored.Campaign.DirectionMD)
 		assert.Equal(t, person.UserID, stored.Campaign.DirectionUpdatedBy, "the audit columns are written")
 		assert.Equal(t, ActorKindNamePerson, stored.Campaign.DirectionUpdatedByKind)
+
+		// The table holds the stamp's shape too.
+		for name, mutate := range map[string]func(*store.GtmCampaign){
+			"an unknown kind":     func(r *store.GtmCampaign) { r.DirectionUpdatedByKind = "GTM_ACTOR_KIND_ROBOT" },
+			"a kind with no time": func(r *store.GtmCampaign) { r.DirectionUpdatedAt = nil },
+			"a time with no kind": func(r *store.GtmCampaign) { r.DirectionUpdatedByKind = "" },
+		} {
+			row, err := st.GetCampaign(ctx, orgA, c.ID)
+			require.NoError(t, err)
+			mutate(row)
+			err = st.UpdateCampaign(ctx, row, row.Revision)
+			var ve *ValidationError
+			require.ErrorAs(t, err, &ve, name)
+		}
 		assert.Equal(t, []ItemFormat{FormatColdOutreach}, got.Campaign.PlannedFormats)
 
 		steps, err = svc.ListCampaignSteps(ctx, agent, ListCampaignStepsInput{CampaignID: c.ID})

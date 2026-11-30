@@ -74,11 +74,13 @@ type Service interface {
 	// when either was cut).
 	GetCampaign(ctx context.Context, actor Actor, in GetCampaignInput) (CampaignDetail, error)
 	// CreateCampaign creates a campaign (DRAFT unless a status is given). An
-	// agent sets DirectionMD only on a DRAFT one (checkDirectionWriter).
+	// agent creates DRAFT campaigns only (any other status is a person's),
+	// and so sets DirectionMD only on a DRAFT one (checkDirectionWriter).
 	CreateCampaign(ctx context.Context, actor Actor, in CreateCampaignInput) (Campaign, error)
-	// UpdateCampaign changes a campaign's fields. An agent changes
-	// DirectionMD only while the campaign is DRAFT, before and after the
-	// write; a person always may. Who changed it, and when, is recorded.
+	// UpdateCampaign changes a campaign's fields. An agent never changes its
+	// status (resending the stored one is fine), and changes DirectionMD
+	// only while the campaign is DRAFT; a person always may. Who changed
+	// the direction, and when, is recorded.
 	UpdateCampaign(ctx context.Context, actor Actor, in UpdateCampaignInput) (Campaign, error)
 
 	// ListItems lists the org's items: scheduled ones soonest first, then the

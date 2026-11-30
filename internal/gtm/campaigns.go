@@ -173,7 +173,8 @@ func (s *service) checkPlan(ctx context.Context, orgID string, channels []string
 	return nil
 }
 
-// CreateCampaign creates a campaign, DRAFT unless a status is given.
+// CreateCampaign creates a campaign, DRAFT unless a status is given. An
+// agent creates DRAFT campaigns only: a person activates.
 func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCampaignInput) (Campaign, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return Campaign{}, err
@@ -184,6 +185,9 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 	}
 	if !slices.Contains(campaignStatuses, status) {
 		return Campaign{}, invalid("status", "unknown status")
+	}
+	if !actor.Person() && status != CampaignDraft {
+		return Campaign{}, personOnly("create a campaign that is not DRAFT")
 	}
 	start, end := utcPtr(in.PeriodStart), utcPtr(in.PeriodEnd)
 	if err := firstErr(
@@ -295,6 +299,12 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 		}
 		if row.Revision != in.ExpectedRevision {
 			return conflict(in.ID, in.ExpectedRevision, row.Revision)
+		}
+		// A campaign's status is a person's: an agent may resend the status
+		// it read, never change it (else it could take a live campaign back
+		// to DRAFT, rewrite its direction and re-activate it).
+		if !actor.Person() && in.Status != nil && string(*in.Status) != row.Status {
+			return personOnly("change a campaign's status")
 		}
 		if in.DirectionMD != nil && *in.DirectionMD != row.DirectionMd {
 			after := CampaignStatus(row.Status)

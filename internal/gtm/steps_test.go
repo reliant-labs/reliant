@@ -442,6 +442,61 @@ func TestCampaignDirection(t *testing.T) {
 		assert.Equal(t, t0.Add(time.Minute), *p.DirectionUpdatedAt)
 	})
 
+	t.Run("an agent never changes a campaign's status, so it cannot launder a live direction", func(t *testing.T) {
+		f := newFixture(t)
+		c, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: CampaignActive, DirectionMD: "v1"})
+		require.NoError(t, err)
+
+		// The bypass: ACTIVE -> DRAFT, set the direction, DRAFT -> ACTIVE.
+		// Refused at the first call, and nothing is written.
+		_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, Status: ptr(CampaignDraft)})
+		require.ErrorAs(t, err, &po)
+		assert.Equal(t, "only a person can change a campaign's status", po.Error())
+		got, err := f.svc.GetCampaign(ctx(), person, GetCampaignInput{ID: c.ID})
+		require.NoError(t, err)
+		assert.Equal(t, CampaignActive, got.Campaign.Status)
+		assert.Equal(t, c.Revision, got.Campaign.Revision)
+
+		same, err := f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, Status: ptr(CampaignActive), Goal: ptr("g")})
+		require.NoError(t, err, "resending the stored status is not a change")
+		assert.Equal(t, CampaignActive, same.Status)
+		for _, st := range []CampaignStatus{CampaignDone, CampaignArchived} {
+			_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: same.Revision, Status: ptr(st)})
+			require.ErrorAs(t, err, &po, st)
+		}
+
+		// A DRAFT campaign of the agent's own is no different.
+		d, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "y", StrategyID: f.strategy(t, person)})
+		require.NoError(t, err)
+		_, err = f.svc.UpdateCampaign(ctx(), agent, UpdateCampaignInput{ID: d.ID, ExpectedRevision: d.Revision, Status: ptr(CampaignActive)})
+		require.ErrorAs(t, err, &po, "a person activates")
+
+		// A person does every step of it.
+		p1, err := f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: same.Revision, Status: ptr(CampaignDraft)})
+		require.NoError(t, err)
+		p2, err := f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: p1.Revision, DirectionMD: ptr("v2")})
+		require.NoError(t, err)
+		p3, err := f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: p2.Revision, Status: ptr(CampaignActive)})
+		require.NoError(t, err)
+		assert.Equal(t, CampaignActive, p3.Status)
+		assert.Equal(t, "v2", p3.DirectionMD)
+	})
+
+	t.Run("an agent creates DRAFT campaigns only; a person creates any", func(t *testing.T) {
+		f := newFixture(t)
+		for _, st := range []CampaignStatus{CampaignActive, CampaignDone, CampaignArchived} {
+			_, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: st})
+			require.ErrorAs(t, err, &po, st)
+			assert.Equal(t, "only a person can create a campaign that is not DRAFT", po.Error())
+			c, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: st})
+			require.NoError(t, err)
+			assert.Equal(t, st, c.Status)
+		}
+		c, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: CampaignDraft})
+		require.NoError(t, err)
+		assert.Equal(t, CampaignDraft, c.Status)
+	})
+
 	t.Run("an agent may not create a live campaign with a direction, or leave DRAFT while setting one", func(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "x", StrategyID: f.strategy(t, person), Status: CampaignActive, DirectionMD: "d"})

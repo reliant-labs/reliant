@@ -598,8 +598,24 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.Equal(t, "alice", c.Msg.GetCampaign().GetDirectionUpdatedBy())
 		assert.NotNil(t, c.Msg.GetCampaign().GetDirectionUpdatedAt())
 
-		// Once a person makes it ACTIVE, the direction is a person's.
+		// A campaign's status is a person's: a token neither creates a live
+		// campaign nor moves one, so it cannot launder a direction through
+		// DRAFT.
 		campaignID := c.Msg.GetCampaign().GetId()
+		_, err = svc.CreateCampaign(token, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "Live", StrategyId: strategy.Msg.GetStrategy().GetId(),
+			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not create an ACTIVE campaign")
+		assert.Equal(t, "only a person can create a campaign that is not DRAFT", svcerr.ToConnect(err).Message())
+		_, err = svc.UpdateCampaign(token, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(),
+			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not activate a campaign")
+		assert.Equal(t, "only a person can change a campaign's status", svcerr.ToConnect(err).Message())
+
+		// Once a person makes it ACTIVE, the direction is a person's.
 		live, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
 			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(),
 			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
