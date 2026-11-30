@@ -76,6 +76,36 @@ describe("classifyOutside", () => {
     expect(kind(url, "POST", { ...CTX, telemetryOrigin: "https://otel.example.test" })).toBe("refused");
   });
 
+  describe("the public demo's ingest (passIngest)", () => {
+    const demo: OutsideContext = { ...CTX, telemetryOrigin: CTX.origin, telemetryPath: "/_otel", passIngest: true };
+
+    it("sends exactly the page's own POSTs to an OTLP signal path beneath OTEL_ENDPOINT", () => {
+      for (const signal of ["traces", "logs", "metrics"]) {
+        expect(kind(`${CTX.origin}/_otel/v1/${signal}`, "POST", demo)).toBe("ingest");
+        // Off without the layer: the same request is dropped, as on every fixture page.
+        expect(kind(`${CTX.origin}/_otel/v1/${signal}`, "POST", { ...demo, passIngest: false })).toBe("telemetry");
+      }
+    });
+
+    it("still drops every other telemetry-shaped request, and refuses the rest", () => {
+      expect(kind(`${CTX.origin}/__forge/log`, "POST", demo)).toBe("telemetry");
+      expect(kind(`${CTX.origin}/v1/traces`, "POST", demo)).toBe("telemetry");
+      expect(kind(`${CTX.origin}/_otel/v1/traces`, "GET", demo)).toBe("page");
+      expect(kind(`${CTX.origin}/_otel/v1/traces`, "PUT", demo)).toBe("refused");
+      expect(kind(`${CTX.origin}/_otel/v1/logs/extra`, "POST", demo)).toBe("refused");
+      expect(kind(`${CTX.origin}/_otel/arbitrary`, "POST", demo)).toBe("refused");
+      expect(kind(`${CTX.origin}/reliant.v1.ChatService/ListChats`, "POST", demo)).toBe("rpc");
+      expect(kind("https://api.github.com/user", "GET", demo)).toBe("refused");
+    });
+
+    it("never sends to another origin, even a configured one, or beneath an empty path", () => {
+      const elsewhere = { ...demo, telemetryOrigin: "https://otel.example.test" };
+      expect(kind("https://otel.example.test/_otel/v1/traces", "POST", elsewhere)).toBe("telemetry");
+      expect(kind(`${CTX.origin}/v1/traces`, "POST", { ...demo, telemetryPath: "" })).toBe("telemetry");
+      expect(kind("https://outside.example.test/_otel/v1/traces", "POST", demo)).toBe("refused");
+    });
+  });
+
   it("passes the page's own GETs, and refuses everything else", () => {
     expect(kind("https://app.preview.test/assets/index-abc.js")).toBe("page");
     expect(kind("https://app.preview.test/config.js")).toBe("page");
@@ -157,6 +187,27 @@ describe("installOutside", () => {
     await expect(fetch("https://otel.example.test/anything", { method: "POST" })).rejects.toThrow(/network outside the page is off/);
     expect(blocked).toHaveBeenLastCalledWith("refused", "POST https://otel.example.test/anything");
     expect(real).not.toHaveBeenCalled();
+  });
+
+  it("sends the demo's same-origin ingest through the real fetch, and only with passTelemetryIngest", async () => {
+    setRuntimeConfig({ OTEL_ENDPOINT: "/_otel" });
+    const real = vi.fn(async () => new Response(null, { status: 200 }));
+    window.fetch = real as unknown as typeof window.fetch;
+    const blocked = vi.fn();
+    const user = { id: "u", email: "e@x.test", name: "N" };
+    const ingest = `${window.location.origin}/_otel/v1/traces`;
+
+    restore = installOutside({ user, now: Date.UTC(2026, 10, 18), onBlocked: blocked });
+    expect((await fetch(ingest, { method: "POST" })).status).toBe(204);
+    expect(real).not.toHaveBeenCalled();
+    restore();
+
+    restore = installOutside({ user, now: Date.UTC(2026, 10, 18), onBlocked: blocked, passTelemetryIngest: true });
+    expect((await fetch(ingest, { method: "POST", body: "{}" })).status).toBe(200);
+    expect(real).toHaveBeenCalledTimes(1);
+    expect((await fetch(`${window.location.origin}/__forge/log`, { method: "POST" })).status).toBe(204);
+    await expect(fetch("https://otel.example.test/_otel/v1/traces", { method: "POST" })).rejects.toThrow(/network outside the page is off/);
+    expect(real).toHaveBeenCalledTimes(1);
   });
 
   it("issues the session at the pack clock, valid for a month", () => {
