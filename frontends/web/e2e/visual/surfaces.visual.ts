@@ -262,15 +262,15 @@ const SURFACES: Surface[] = [
     act: openFixtureChat,
   },
   {
-    // The fixture chat with a second project attached: the composer lists
-    // both as chips (the attached one removable) and offers Add project.
+    // The fixture chat with a second project attached before groups: the
+    // composer's scope line names both, read-only, as its projects.
     name: 'chat-projects',
     path: '/',
     on: ['desktop'],
     ready: (page) => page.getByText(FIXTURE_BOTTOM).first(),
     act: async (page) => {
       await openFixtureChat(page)
-      await expect(page.getByTestId('chat-project-chips')).toBeVisible()
+      await expect(page.getByTestId('chat-scope-strip')).toBeVisible()
     },
     harness: { overlays: ['chat-attached-projects'] },
   },

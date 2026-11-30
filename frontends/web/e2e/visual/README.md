@@ -33,7 +33,8 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `setup-guide-expanded`, `setup-guide-collapsed` | the Setup Guide shown, six of eight done (saved settings) |
 | `project-pickers` | both projects on the cloud machine, and the ListChats/StartChat requests noted for `mobile-project-pickers.visual.ts` (StartChat still refused) |
 | `empty-reads` | every page: a read no fixture answers gets the empty response, as a quiet backend would |
-| `chat-attached-projects` | the fixture chat with docs attached beside shop (the composer's project chips) |
+| `chat-attached-projects` | the fixture chat with docs attached beside shop before groups (the composer's read-only scope line) |
+| `chat-scope` | project groups Platform, Web and Mobile, four more projects, and the fixture chat started on Platform (the new chat's scope picker, a group chat's composer) |
 | `new-chat-installs` | where Alex's projects are checked out, for the phone's new chat |
 | `chat-agents` | a chat opened by URL, never listed: one turn that starts twelve sub-agents (8 done, 3 running, 1 failed) |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |

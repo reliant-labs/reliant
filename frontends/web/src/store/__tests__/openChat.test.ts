@@ -68,7 +68,6 @@ vi.mock("../../hooks/chat-queries", () => ({
 
 import { useWorkspaceStateStore } from "../workspaceStateStore";
 import { useChatProjectFilterStore } from "../../hooks/useChatProjectFilter";
-import { getNewChatAttachedProjects, prepareNewChatProjects, setNewChatAttachedProjects } from "../newChatProjectsStore";
 import { ChatProjectUnavailableError, newChatTargetProjectId, openChat, openNewChat } from "../openChat";
 import { openChatInWorkspace } from "../../lib/openChatInWorkspace";
 
@@ -228,7 +227,6 @@ describe("a new chat from a choice of several projects", () => {
     mocks.state.currentProject = { id: "p1" };
     mocks.state.activeChatId = "open-chat";
     useWorkspaceStateStore.setState({ projectFilterId: null, lastProjectId: null });
-    setNewChatAttachedProjects(null, []);
   });
   afterEach(() => {
     useChatProjectFilterStore.setState({ many: [] });
@@ -241,33 +239,10 @@ describe("a new chat from a choice of several projects", () => {
     expect(newChatTargetProjectId()).toBe("p3");
   });
 
-  it("attaches the rest of them to the new chat", async () => {
+  it("names one project: a chat across several is started on a group", async () => {
     useChatProjectFilterStore.setState({ many: ["p2", "p1", "p3"] });
     await openNewChat();
-    expect(getNewChatAttachedProjects("p1")).toEqual(["p2", "p3"]);
-  });
-
-  it("attaches nothing with every project (or one) shown", async () => {
-    await openNewChat();
-    expect(getNewChatAttachedProjects("p1")).toEqual([]);
-    useWorkspaceStateStore.setState({ projectFilterId: "p1" });
-    await openNewChat();
-    expect(getNewChatAttachedProjects("p1")).toEqual([]);
-  });
-
-  it("keeps what the draft attached when the draft changes its project", async () => {
-    useChatProjectFilterStore.setState({ many: ["p1", "p2", "p3"] });
-    await openNewChat();
-    expect(mocks.state.activeChatId).toBeNull();
-    // The project chip: the new chat moves to p2, which leaves the attached set.
-    await openNewChat({ projectId: "p2" });
-    expect(getNewChatAttachedProjects("p2")).toEqual(["p3"]);
-  });
-
-  it("caps the attached projects at ten", () => {
-    const ids = Array.from({ length: 13 }, (_, i) => `p${i + 1}`);
-    prepareNewChatProjects("p1", ids, false);
-    expect(getNewChatAttachedProjects("p1")).toEqual(ids.slice(1, 11));
+    expect(mocks.selectProject).not.toHaveBeenCalled();
   });
 });
 

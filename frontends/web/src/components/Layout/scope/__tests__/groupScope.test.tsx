@@ -18,6 +18,7 @@ import { act, cleanup, fireEvent, render as rtlRender, renderHook, screen } from
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
+import { requestGroupEditor } from "@/lib/groupEditorRequest";
 import type { ScopeGroup } from "@/lib/projectGroups";
 import type { ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
 import type { Project } from "@/store/projectStore";
@@ -188,11 +189,11 @@ describe("another surface's + New group", () => {
   it("opens the mounted editor, which answers the request", () => {
     render(<GroupEditor />);
     const onCreated = vi.fn();
-    const event = new CustomEvent("reliant:open-group-editor", { detail: { onCreated }, cancelable: true });
+    let opened = false;
     act(() => {
-      window.dispatchEvent(event);
+      opened = requestGroupEditor({ onCreated });
     });
-    expect(event.defaultPrevented).toBe(true);
+    expect(opened).toBe(true);
     expect(useGroupEditorStore.getState().target).toEqual({ mode: "new", onCreated });
     expect(screen.getByTestId("group-editor")).toBeInTheDocument();
   });
