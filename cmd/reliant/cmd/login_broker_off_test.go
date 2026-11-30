@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"os"
@@ -105,7 +104,7 @@ func TestLoginBrokerStaysOffWithoutAnIdentity(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			projected := map[string]string{}
 			for _, name := range identityEnv {
 				if v, ok := env[name].(string); ok && v != "" {

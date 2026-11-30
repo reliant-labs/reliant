@@ -51,6 +51,77 @@ func TestStartRun_CarriesNoMachineIntoTheLaunch(t *testing.T) {
 	assert.True(t, launcher.spec.NoMachine, "a run started from a no-machine chat has no machine")
 }
 
+// machineRows is a daemonchoice.Reader over fixed rows.
+type machineRows struct {
+	daemons  map[string]*db.Daemon
+	installs []*core.ProjectDaemon
+}
+
+func (m machineRows) GetDaemon(_ context.Context, id string) (*db.Daemon, error) {
+	if d, ok := m.daemons[id]; ok {
+		return d, nil
+	}
+	return nil, errors.New("not found")
+}
+
+func (m machineRows) ListProjectDaemonsForProject(context.Context, string) ([]*core.ProjectDaemon, error) {
+	return m.installs, nil
+}
+
+// start_run's machine_id places the run on the named machine once it passes
+// the check StartChat applies to a chosen daemon; anything else is refused
+// before the launcher is called.
+func TestStartRun_PlacesTheRunOnANamedMachine(t *testing.T) {
+	rows := machineRows{
+		daemons: map[string]*db.Daemon{
+			"ovh-build-1": {ID: "ovh-build-1", UserID: "owner"},
+			"no-project":  {ID: "no-project", UserID: "owner"},
+			"theirs":      {ID: "theirs", UserID: "someone-else"},
+		},
+		installs: []*core.ProjectDaemon{
+			{ProjectID: "proj", DaemonID: "ovh-build-1", InstallState: core.ProjectInstallInstalled},
+			{ProjectID: "proj", DaemonID: "cicd", InstallState: core.ProjectInstallInstalled},
+		},
+	}
+	req := func(machine string) tools.StartRunRequest {
+		return tools.StartRunRequest{OwnerUserID: "owner", ProjectID: "proj", Workflow: "builtin://agent",
+			Message: "do it", DedupeKey: "parent:toolu_m", DaemonID: "cicd", MachineID: machine}
+	}
+
+	launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
+	_, err := New(launcher, nil).WithMachines(rows).StartRun(context.Background(), req("ovh-build-1"))
+	require.NoError(t, err)
+	assert.Equal(t, "ovh-build-1", launcher.spec.DaemonID, "the named machine replaces the caller's")
+
+	launcher = &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
+	_, err = New(launcher, nil).WithMachines(rows).StartRun(context.Background(), req(""))
+	require.NoError(t, err)
+	assert.Equal(t, "cicd", launcher.spec.DaemonID, "no machine_id keeps the caller's machine")
+
+	for name, tc := range map[string]struct {
+		runs    *Runs
+		machine string
+		want    string
+	}{
+		"another user's machine":        {New(&fakeLauncher{}, nil).WithMachines(rows), "theirs", "not_found"},
+		"a machine without the project": {New(&fakeLauncher{}, nil).WithMachines(rows), "no-project", "not installed"},
+		"no machine reader wired":       {New(&fakeLauncher{}, nil), "ovh-build-1", "omit machine_id"},
+		"an unknown machine":            {New(&fakeLauncher{}, nil).WithMachines(rows), "nope", "not_found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := tc.runs.StartRun(context.Background(), req(tc.machine))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, tc.runs.launcher.(*fakeLauncher).spec.OwnerUserID, "the launcher is never called")
+		})
+	}
+
+	noMachine := req("ovh-build-1")
+	noMachine.DaemonID, noMachine.NoMachine = "", true
+	_, err = New(&fakeLauncher{}, nil).WithMachines(rows).StartRun(context.Background(), noMachine)
+	require.Error(t, err, "a run from a chat with no machine cannot name one")
+}
+
 func TestStartRun_LaunchesNotUnattendedWithAgentStartRunEvent(t *testing.T) {
 	launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
 	runs := New(launcher, nil)
@@ -342,7 +413,7 @@ func TestStartRunThroughTheRealLauncherRecordsLineageAndIsIdempotent(t *testing.
 	assert.False(t, first.AlreadyStarted)
 
 	// The run is the OWNER's, not unattended, and Temporal was started once.
-	chat, err := repo.GetChat(ctx, first.ChatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), first.ChatID)
 	require.NoError(t, err)
 	assert.Equal(t, owner, chat.UserID)
 	assert.Equal(t, core.ChatOriginAgent, chat.Origin, "an agent's run lists in Runs, not the chat list")
@@ -352,7 +423,7 @@ func TestStartRunThroughTheRealLauncherRecordsLineageAndIsIdempotent(t *testing.
 	assert.False(t, unattended, "an agent-started run must not be marked unattended")
 
 	// The launch left an agent.start_run event naming the parent.
-	event, err := repo.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, first.ChatID)
+	event, err := store.GetTriggerEventByChat(ctx, repo.ORM(), core.TriggerEventKindAgentStartRun, first.ChatID)
 	require.NoError(t, err)
 	assert.Equal(t, parentID, event.Payload["parent_chat_id"])
 	assert.Equal(t, parentID+":toolu_abc", event.DedupeKey)

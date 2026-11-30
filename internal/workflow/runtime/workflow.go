@@ -510,6 +510,9 @@ type ChildWorkflowTracker struct {
 	// own attempts (run_outcome.go). A continue-as-new successor keeps it
 	// through its execution context's telemetry.
 	runID string
+	// reviewExecutions counts this execution's runs of each review node, by
+	// where it ran (reviewSession): the ordinal in its session's thread id.
+	reviewExecutions map[string]int
 }
 
 // detachedSpawnRecord is one live background spawn, tracked from the moment
@@ -1014,7 +1017,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// the workflow loads so load-time templates see it too; it is a
 	// RuntimeInjectedInput so schema validation and defaults leave it alone.
 	if input.Trigger != nil {
-		input.Inputs[wfcel.TriggerInputKey] = input.Trigger.CELValue()
+		trigger := *input.Trigger
+		trigger.LaunchDefinition = nil
+		input.Inputs[wfcel.TriggerInputKey] = trigger.CELValue()
 	}
 
 	// Get execution context (required)
@@ -1109,6 +1114,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// handlerDone stops the input-update handler (STEP 5.55) when the run
 	// exits; nil until that handler starts.
 	var handlerDone workflow.Channel
+	// The run's timeout (workflow_timeout.go), armed once the definition
+	// loads; nil when it declares none.
+	var timeout *runTimeout
 	var caught capturedPanic
 	defer func() {
 		// A panic anywhere on this coroutine was stopped by caught.capture,
@@ -1118,8 +1126,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 			result, retErr = nil, recoveredPanic(ctx, caught)
 		}
 		// From here the run ends by itself; a cancel waiting on it must not
-		// terminate it (runs.Service.Terminate).
+		// terminate it (runs.Service.Terminate), and neither may its timeout.
 		runStop.Ending = true
+		timeout.disarm()
 		// From here a message to a stopped sub-agent is its successor's to
 		// act on, not this run's (subagent_resume.go).
 		childTracker.runEnding = true
@@ -1127,6 +1136,16 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		// exits on its own via ctx.Err() check to avoid blocking on Send
 		if handlerDone != nil && ctx.Err() == nil {
 			handlerDone.Send(ctx, true)
+		}
+		// A run its timeout cancelled ends FAILED, not cancelled: the rest of
+		// this defer reads it as a run that failed with the timeout's error,
+		// on a context the timeout no longer cancels. A panic keeps its own
+		// failure.
+		var panicked *WorkflowPanicError
+		timedOut := timeout.expired() && !errors.As(retErr, &panicked)
+		if timedOut {
+			ctx, _ = workflow.NewDisconnectedContext(ctx)
+			result, retErr = nil, timeout.err()
 		}
 		// A run that gave up on its self-pause is ending, not paused, but its
 		// rows still read paused: the ladder released the pause in memory
@@ -1171,6 +1190,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		lateWake := func() error { return continueAsNewForLateWake(ctx, input, thread, childTracker) }
 		if handoff := handleWorkflowCompletion(ctx, workflowID, input.ChatID, input.WorkflowName, parentWorkflowID, thread, forkedFromThread, retErr, runOutcome, runOutcomeNode, launchRun, childTracker, lateWake); handoff != nil {
 			result, retErr = nil, handoff
+		} else if timedOut {
+			// The execution fails, non-retryably, with the same message:
+			// FAILED in Temporal is what frees the run's trigger-capacity slot.
+			retErr = timeout.temporalErr()
 		}
 	}()
 	// Deferred after the completion handler above, so it runs FIRST when this
@@ -1182,6 +1205,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	defer caught.capture()
 
 	// STEP 5: Load workflow definition (YAML and JSON)
+	rootPin := rootCatalogPin(input)
 	loadedWf, err := loadWorkflowDefinition(ctx, input)
 	if err != nil {
 		// Notify user of the workflow parsing/loading error
@@ -1198,6 +1222,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Publish recorded provenance only after the actual root load confirms
+	// the same pin, origin and raw bytes. Neither an old activity result
+	// nor a later unpinned chat turn can supply launch evidence.
+	if input.Trigger != nil && input.Trigger.LaunchDefinition != nil {
+		input.Trigger = confirmLaunchDefinition(input.Trigger, rootPin, loadedWf)
+		input.Inputs[wfcel.TriggerInputKey] = input.Trigger.CELValue()
+	}
 
 	// Parse the placeholder-resolved workflow to get input schemas
 	wfWithPlaceholders, err := LoadWorkflow(loadedWf.WorkflowJSON)
@@ -1221,6 +1252,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	if reportsCheck(wfWithPlaceholders, input, parentWorkflowID) {
 		checkDecl = wfWithPlaceholders.GetCheck()
 	}
+	// The run's timeout starts counting from here (workflow_timeout.go);
+	// everything the run does from now on derives from the context it
+	// cancels.
+	ctx, timeout = armRunTimeout(ctx, wfWithPlaceholders, input.Resume, parentWorkflowID == "")
 
 	// STEP 5.5: Validate and apply defaults from workflow input schemas
 	// This ensures all inputs with defaults are available for CEL evaluation
@@ -2510,7 +2545,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				// Derive child context for the inline workflow (before launching so it's available for tracking)
 				var childExecCtx *ExecutionContext
 				inlineExecutor = inlineExecutor.WithInvocationContract(contract)
-				childExecCtx = execCtx.ForChild(step.Node.GetId(), model.NodeThreadMode(evalResult), contract.WorkflowIdentity, true)
+				childExecCtx = workflowNodeContext(ctx, childTracker, execCtx, step.Node, step.Node.GetId(), model.NodeThreadMode(evalResult), contract.WorkflowIdentity, true)
 
 				// Create child thread and optionally save inject message
 				// For non-inherit modes, this creates the thread with proper fork metadata
@@ -3600,6 +3635,8 @@ type LoadedWorkflow struct {
 	// CatalogPin is the project catalog the load resolved against
 	// (catalog_pin.go); empty from a worker that predates pins.
 	CatalogPin string `json:"catalog_pin,omitempty"`
+	// ProjectDefinition is the origin and raw-byte hash returned by the loader.
+	ProjectDefinition *types.ProjectDefinition `json:"project_definition,omitempty"`
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
@@ -4312,6 +4349,9 @@ func runSpawnInlineChild(
 	const maxBackoff = 30 * time.Second
 
 	var execErr error
+	// result is the agent's answer, fetched as soon as its loop exits when the
+	// terminal status is deferred (see subAgentOwesLateMessageTurn).
+	var result *spawnInlineResult
 	for attempt := 0; ; attempt++ {
 		// Create a fresh inline executor for each attempt.
 		// The executor is stateful, so we must re-create it after a transient error.
@@ -4358,6 +4398,23 @@ func runSpawnInlineChild(
 
 		_, execErr = inlineExecutor.Execute()
 		if execErr == nil {
+			if !deferTerminalStatus {
+				break // Success: terminal status first, then the result (below)
+			}
+			// The same activity, in the same place, as before: the loop
+			// exited, and nothing else runs before the result is fetched.
+			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+			// A message that reached the agent after its loop-exit gate is
+			// owed a turn before the agent completes.
+			if subAgentOwesLateMessageTurn(ctx, childTracker, config.childThread, pauseCtrl) {
+				logger.Info("[SpawnInline] Message reached the sub-agent after its last turn; taking one more turn before completing",
+					"toolCallID", config.toolCallID,
+					"childThread", config.childThread,
+				)
+				result = nil
+				backoff = time.Second
+				continue
+			}
 			break // Success
 		}
 
@@ -4452,11 +4509,9 @@ func runSpawnInlineChild(
 
 	if !deferTerminalStatus {
 		notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "completed")
-	}
-
-	// Fetch the last message from the child's thread as the spawn result
-	result := fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
-	if deferTerminalStatus {
+		// Fetch the last message from the child's thread as the spawn result
+		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+	} else {
 		result.terminalStatus = "completed"
 	}
 
@@ -5203,11 +5258,15 @@ func executeAskUserInline(
 	toolCallID := tc.GetId()
 	rawInput := tc.GetInput()
 
-	// Unwrap __reliant_tool_meta__ envelope if present
+	// Unwrap __reliant_tool_meta__ envelope if present. An explicit outer
+	// task value takes precedence over the inner value, even when false.
 	var envelope map[string]interface{}
+	var outerTask, hasOuterTask bool
 	if err := json.Unmarshal([]byte(rawInput), &envelope); err == nil {
 		if _, hasMeta := envelope["__reliant_tool_meta__"]; hasMeta {
 			if inner, ok := envelope["input"].(string); ok {
+				_, hasOuterTask = envelope["task"]
+				outerTask = askUserInputFlag(envelope, "task")
 				rawInput = inner
 			}
 		}
@@ -5247,6 +5306,16 @@ func executeAskUserInline(
 				)
 			}
 		}
+	}
+	// A task is a to-do for the user, not a question (ask_user_task.go). It
+	// is orthogonal to blocking: only the wording the model and the user see
+	// changes, never the path.
+	task := askUserInputFlag(toolInput, "task")
+	if hasOuterTask {
+		task = outerTask
+	}
+	if task {
+		metaObj["task"] = true
 	}
 	metaBytes, _ := json.Marshal(metaObj)
 	metadata := string(metaBytes)
@@ -5295,6 +5364,7 @@ func executeAskUserInline(
 		return askUserAsync(ctx, toolCallID, askUserQuestionInput{
 			chatID: chatID, workflowID: workflowID, temporalWorkflowID: temporalWorkflowID, threadID: threadID,
 			stepID: stepID, loopNodeID: loopNodeID, loopIteration: loopIteration, metadata: string(asyncMeta),
+			task: task,
 		}, logger)
 	}
 
@@ -5335,7 +5405,7 @@ func executeAskUserInline(
 		logger.Debug("[AskUser] Already resolved (replay)", "questionID", createOutput.QuestionID)
 		return map[string]interface{}{
 			"tool_call_id": toolCallID,
-			"content":      formatAskUserResponse("reply", createOutput.ResponseData),
+			"content":      formatAskUserResult("reply", createOutput.ResponseData, task),
 		}
 	}
 
@@ -5400,7 +5470,7 @@ func executeAskUserInline(
 	// question, so it stops reading as pending, and hand the model a result
 	// that says what happened; its next call_llm reads the input.
 	if yield != askUserYieldNone {
-		return resolveYieldedAskUser(ctx, toolCallID, createOutput.QuestionID, yield, logger)
+		return resolveYieldedAskUser(ctx, toolCallID, createOutput.QuestionID, yield, task, logger)
 	}
 
 	// STEP 4: On timeout, resolve in DB
@@ -5417,9 +5487,13 @@ func executeAskUserInline(
 			logger.Warn("[AskUser] Failed to resolve question as timeout",
 				"questionID", createOutput.QuestionID, "error", err)
 		}
+		content := "The user did not respond in time."
+		if task {
+			content = askUserTaskTimedOut
+		}
 		return map[string]interface{}{
 			"tool_call_id": toolCallID,
-			"content":      "The user did not respond in time.",
+			"content":      content,
 		}
 	}
 
@@ -5429,7 +5503,7 @@ func executeAskUserInline(
 	}
 	return map[string]interface{}{
 		"tool_call_id": toolCallID,
-		"content":      formatAskUserResponse(action, responseData),
+		"content":      formatAskUserResult(action, responseData, task),
 	}
 }
 
@@ -6469,7 +6543,7 @@ func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) 
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: preflightWaitSlice + preflightSliceMargin,
 		HeartbeatTimeout:    preflightHeartbeatTimeout,
-		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
+		RetryPolicy:         preflightRetryPolicy(),
 	})
 	waitStart := workflow.Now(ctx)
 	in := preflightSliceInput(preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
@@ -6481,6 +6555,27 @@ func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) 
 		return nil
 	}
 	return waitForMachine(ctx, actCtx, preflightInput, waitStart, result["failed_since"])
+}
+
+// preflightRetryPolicy is PreflightDaemonCheck's retry ladder: a few quick
+// attempts, so one lost heartbeat (a worker restarting mid-slice) or a
+// database blip does not fail the user's run (obs 5a36f26f). Every failure
+// the check decides itself is non-retryable
+// (handlers.PreflightDaemonCheckFailedErrType), so a missing machine, a
+// refused wake or an exhausted wait still fails at once.
+//
+// No version gate: a retry policy is an attribute of the ScheduleActivityTask
+// command, and replay matches an activity by its id and type, not its
+// options. Every replay fixture that waits for a daemon was recorded with
+// MaximumAttempts 1 and replays through this (TestReplayFixtures). An
+// in-flight run picks the ladder up at its next check.
+func preflightRetryPolicy() *temporal.RetryPolicy {
+	return &temporal.RetryPolicy{
+		InitialInterval:    2 * time.Second,
+		BackoffCoefficient: 2.0,
+		MaximumInterval:    10 * time.Second,
+		MaximumAttempts:    preflightActivityMaxAttempts,
+	}
 }
 
 // waitForMachine is the rest of a run's wait for a machine that is still

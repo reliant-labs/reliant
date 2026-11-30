@@ -4,6 +4,7 @@ package daemonruntime
 
 import (
 	"runtime"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -64,6 +65,17 @@ type Host struct {
 	// (DaemonConfig egress_*); a zero field takes the default. Ignored on a
 	// managed daemon.
 	Egress egresslimit.Limits
+	// GateImage, GateVulnDBDir and GateTrustedGoCache configure the merge
+	// queue's gates on this machine (DaemonConfig gate_*; cmd_gate.go).
+	// GateTrustedGoCache is the raw setting: "" (the default directory),
+	// "off" or a directory (gaterun.TrustedGoCacheDir).
+	GateImage          string
+	GateVulnDBDir      string
+	GateTrustedGoCache string
+	// AutoUpdateSoak is the window over which an auto-updating daemon spreads
+	// its installs of one release (DaemonConfig auto_update_soak); 0 installs
+	// at the first quiet moment.
+	AutoUpdateSoak time.Duration
 }
 
 // Managed reports whether the PLATFORM has declared this process a managed

@@ -10,11 +10,9 @@ package file_system
 // resolveScope places it, scope.resolve confines its destination, and the
 // daemon checks the destination again on its own disk, symlinks resolved.
 //
-// A daemon older than the staged-upload commands answers fs.upload_begin with
-// daemonerr.IsOutdated. A file small enough to cross in one command (up to
-// legacyUploadMaxSize) is then written whole by the commands that daemon does
-// have: a "legacy." upload id carries the destination, and its one chunk
-// writes the file. Anything larger asks the user to update that machine.
+// A daemon older than the staged-upload commands must be updated before
+// uploading: its whole-file writes cannot enforce workspace confinement.
+// Previously issued legacy IDs are decoded but never dispatched to a write.
 
 import (
 	"context"
@@ -23,7 +21,6 @@ import (
 	"fmt"
 	"strings"
 
-	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -37,8 +34,8 @@ import (
 const (
 	// uploadChunkSize is the piece size BeginFileUpload tells the client to
 	// send. 1 MiB is ~1.4 MB of base64 on the server→daemon leg, which a slow
-	// machine link still carries well inside the 15s the direct API host's
-	// gateway allows a unary request.
+	// machine link still carries well inside the 110s the direct API host's
+	// gateway allows a FileSystemService request (control-plane#3731).
 	uploadChunkSize = 1 << 20
 	// uploadMaxChunkBytes is the largest piece UploadFileChunk accepts, so a
 	// later client may send bigger pieces without a server change.
@@ -48,9 +45,6 @@ const (
 	legacyUploadMaxSize = 20 << 20
 	// uploadMaxNameBytes is the longest file name most filesystems allow.
 	uploadMaxNameBytes = 255
-	// uploadRenameAttempts bounds the "name (n).ext" candidates the rename
-	// policy tries, as the daemon's own commit does.
-	uploadRenameAttempts = 1000
 	// legacyUploadIDPrefix marks an upload id this server minted for a legacy
 	// daemon. A daemon's ids are hex, so the two never collide.
 	legacyUploadIDPrefix = "legacy."
@@ -63,10 +57,19 @@ const (
 // timeout) arrives before the rpc is cancelled. A chunk carries up to 4 MiB
 // to a possibly slow machine, and a commit may copy a 2 GiB part file across
 // filesystems before it links it into place.
+//
+// Every deadline must also fit the production gateway's route for
+// /reliant.v1.FileSystemService on the direct API host: 110s
+// (FILE_SYSTEM_ROUTE_TIMEOUT, control-plane#3731), or the gateway drops the
+// response of a request the server is still serving. The commit's 100s
+// budget makes its deadline 105s, as GetFilePreview's and DownloadFile's are
+// (TestFileSystemRPCDeadlinesFitTheGatewayRoute). A same-filesystem commit is
+// a hard link and takes milliseconds; only a cross-filesystem copy slower
+// than that times out, and the daemon's budget ends it first, classified.
 const (
 	uploadBeginTimeoutMs  int32 = 25_000
 	uploadChunkTimeoutMs  int32 = 55_000
-	uploadCommitTimeoutMs int32 = 115_000
+	uploadCommitTimeoutMs int32 = 100_000
 	uploadAbortTimeoutMs  int32 = 25_000
 	uploadStatusTimeoutMs int32 = 25_000
 	legacyStatTimeoutMs   int32 = 10_000
@@ -366,114 +369,46 @@ func (s *Service) machineName(ctx context.Context, target machinewake.Target) st
 	return "this machine"
 }
 
-// legacyStat is the part of fs.stat's reply a legacy upload reads.
-type legacyStat struct {
-	Exists bool `json:"exists"`
-	IsDir  bool `json:"is_dir"`
-}
-
-func (s *Service) statUploadDest(ctx context.Context, userID string, scope workspaceScope, abs string) (legacyStat, error) {
-	var st legacyStat
-	err := s.sendCommand(ctx, userID, scope.target, "fs.stat", map[string]any{"path": abs}, &st, legacyStatTimeoutMs)
-	return st, err
-}
-
-// beginLegacyUpload is BeginFileUpload on a daemon without fs.upload_begin:
-// nothing is staged, and the id carries the destination for the one chunk
-// that writes the file. A destination that exists is refused here, as the
-// staged begin refuses it, so the client asks the user before sending bytes.
+// beginLegacyUpload refuses daemons without root-aware upload commands.
+// Their create operation does not check resolved parent directories.
 func (s *Service) beginLegacyUpload(ctx context.Context, userID string, scope workspaceScope, directory string, dest uploadDest, filename string, size int64, policy string, maxSize int64) (*pb.BeginFileUploadResponse, error) {
 	if size > legacyUploadMaxSize {
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("Update Reliant on %s to upload files larger than %s",
 			s.machineName(ctx, scope.target), formatUploadBytes(legacyUploadMaxSize)))
 	}
-	st, err := s.statUploadDest(ctx, userID, scope, dest.abs)
-	if err != nil {
-		return nil, err
-	}
-	if st.IsDir && policy != daemon.UploadConflictRename {
-		return nil, svcerr.PermissionDenied(daemon.UploadRefusedPathMarker + ": a folder named " + filename + " is already there")
-	}
-	if st.Exists && policy == daemon.UploadConflictFail {
-		return nil, svcerr.AlreadyExists(daemon.UploadExistsMarker + ": " + dest.rel)
-	}
-	return &pb.BeginFileUploadResponse{
-		UploadId:  encodeLegacyUploadID(legacyUpload{Dir: directory, Name: filename, Size: size, Policy: policy}),
-		ChunkSize: int32(max(size, 1)),
-		Path:      dest.rel,
-		MaxSize:   maxSize,
-	}, nil
+	return nil, s.legacyUploadRefused(ctx, scope)
 }
 
-// legacyWriteResponse is the part of fs.write_binary_file's (and
-// fs.create_binary_file's) reply a legacy upload reads.
-type legacyWriteResponse struct {
-	Created bool `json:"created"`
+// legacyUploadRefused refuses all legacy writes: both exclusive creates
+// and overwrites follow parent symlinks without checking the workspace root.
+func (s *Service) legacyUploadRefused(ctx context.Context, scope workspaceScope) error {
+	return svcerr.FailedPrecondition(fmt.Sprintf("Update Reliant on %s to upload files with workspace confinement",
+		s.machineName(ctx, scope.target)))
 }
 
-// uploadLegacyChunk is UploadFileChunk for a legacy id: the one chunk is the
-// whole file, written by the commands an older daemon has. fail creates it
-// only where nothing is (fs.create_binary_file), overwrite replaces it
-// (fs.write_binary_file), and rename creates it under the first free
-// "name (n).ext".
-func (s *Service) uploadLegacyChunk(ctx context.Context, userID string, scope workspaceScope, u legacyUpload, offset int64, data []byte) (*pb.UploadFileChunkResponse, error) {
+// uploadLegacyChunk validates old IDs but refuses their unchecked writes,
+// even when the client constructs an ID without calling BeginFileUpload.
+func (s *Service) uploadLegacyChunk(ctx context.Context, userID string, scope workspaceScope, u legacyUpload, offset int64, data []byte, maxSize int64) (*pb.UploadFileChunkResponse, error) {
+	if u.Size > maxSize {
+		return nil, svcerr.InvalidArgument(fmt.Sprintf("%s is %s; files up to %s can be uploaded",
+			u.Name, formatUploadBytes(u.Size), formatUploadBytes(maxSize)))
+	}
+	if u.Policy == daemon.UploadConflictOverwrite {
+		return nil, s.legacyUploadRefused(ctx, scope)
+	}
 	if offset != 0 {
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("%s: this machine takes the file in one piece, from offset 0: 0 bytes received", daemon.UploadOffsetMarker))
 	}
 	if int64(len(data)) != u.Size {
 		return nil, svcerr.InvalidArgument(fmt.Sprintf("this machine takes the whole file (%d bytes) in one chunk; got %d bytes", u.Size, len(data)))
 	}
-	encoded := base64.StdEncoding.EncodeToString(data)
-	write := func(command string, dest uploadDest) error {
-		var resp legacyWriteResponse
-		return s.sendUploadCommand(ctx, userID, scope.target, command, map[string]any{"path": dest.abs, "data": encoded}, &resp, uploadChunkTimeoutMs)
+	if _, err := scope.resolveUploadDest(u.Dir, u.Name); err != nil {
+		return nil, err
 	}
-
-	var placed uploadDest
-	switch u.Policy {
-	case daemon.UploadConflictOverwrite, daemon.UploadConflictFail:
-		dest, err := scope.resolveUploadDest(u.Dir, u.Name)
-		if err != nil {
-			return nil, err
-		}
-		command := daemon.CreateBinaryFileCommand
-		if u.Policy == daemon.UploadConflictOverwrite {
-			command = "fs.write_binary_file"
-		}
-		if err := write(command, dest); err != nil {
-			return nil, err
-		}
-		placed = dest
-	case daemon.UploadConflictRename:
-		for n := 0; ; n++ {
-			if n > uploadRenameAttempts {
-				return nil, svcerr.AlreadyExists(fmt.Sprintf("%s: no free name for %s after %d tries", daemon.UploadExistsMarker, u.Name, uploadRenameAttempts))
-			}
-			dest, err := scope.resolveUploadDest(u.Dir, uploadRenameCandidate(u.Name, n))
-			if err != nil {
-				return nil, err
-			}
-			// A stat first, so a taken name costs a round trip rather than
-			// another copy of the file.
-			st, err := s.statUploadDest(ctx, userID, scope, dest.abs)
-			if err != nil {
-				return nil, err
-			}
-			if st.Exists {
-				continue
-			}
-			err = write(daemon.CreateBinaryFileCommand, dest)
-			if svcerr.Code(err) == connect.CodeAlreadyExists {
-				continue // taken since the stat
-			}
-			if err != nil {
-				return nil, err
-			}
-			placed = dest
-			break
-		}
-	}
-	return &pb.UploadFileChunkResponse{BytesReceived: u.Size, CommittedPath: &placed.rel}, nil
+	// Legacy IDs are client-constructible, including on upload-capable
+	// machines. Never dispatch one to a write without daemon-enforced root
+	// confinement: exclusive creation still follows parent symlinks.
+	return nil, s.legacyUploadRefused(ctx, scope)
 }
 
 // legacyUploadCommitted is CommitFileUpload's refusal for a legacy id: its

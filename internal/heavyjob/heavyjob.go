@@ -56,18 +56,25 @@
 // out ~31 packages, each compile, link and test binary 16–57 threads — 600+
 // threads per heavy job, several thousand for eight of them, against a thread
 // limit (RLIMIT_NPROC counts threads) every agent's processes share. So a
-// slotted command gets its share of the CPUs, DefaultShare:
-// max(2, 3*CPUs/(2*slots)) — 6 on 32 CPUs / 8 slots, so all slots together
-// hold at most 1.5x the machine — with CPUs and slots from
-// the pool's own capacity (forge/pkg/hostslot: the cgroup quota or affinity,
-// and FORGE_HEAVY_SLOTS or the machine default). The wrapper exports it to the
-// command as GOMAXPROCS and UV_THREADPOOL_SIZE, each only when the command's
+// slotted command gets its share of the CPUs, forge's hostslot.DefaultShare
+// with every slot held: min(CPUs, max(2, min(3*CPUs/(2*slots),
+// GiB/(2.5*slots)))) — 3 on 48 CPUs and 126 GiB / 16 slots, so all slots
+// together hold at most 1.5x the machine and 2.5 GiB of memory per CPU of
+// share — with CPUs, memory and slots from the pool's own capacity
+// (forge/pkg/hostslot: the cgroup quota or affinity, and FORGE_HEAVY_SLOTS or
+// the machine default). The full pool's share, not the one for the holders
+// busy at the time: the share is also a hard cap that cannot shrink later
+// (pinShare says why). The wrapper exports it to the command with forge's
+// Slot.CPUEnv, as GOMAXPROCS (when narrower than the machine) and, below
+// libuv's default of 4, UV_THREADPOOL_SIZE, each only when the command's
 // environment does not set it already: a command that asks for its own
 // (`GOMAXPROCS=16 go test ./...`) gets it, and GOFLAGS is never touched — the
 // go command's -p defaults to its own GOMAXPROCS, which the share already
 // bounds. The knob is the daemon's RELIANT_HEAVY_SHARE (Config.Share, passed
-// to the wrapper as --share): a fixed share for every slotted command, 0 for
-// the derived one. The wrapper itself runs on one P — Prepare starts it with
+// to the wrapper as --share, which it hands forge as FORGE_HEAVY_SHARE): a
+// fixed share for every slotted command, 0 for the derived one. Without it,
+// forge's own FORGE_HEAVY_SHARE in the daemon's environment applies (a
+// number, or off to export no share and set no cap). The wrapper itself runs on one P — Prepare starts it with
 // GOMAXPROCS=1 and hands it the command's own GOMAXPROCS to restore for the
 // command — so a command waiting for a slot costs a handful of threads, not
 // the 15–19 a waiter at the machine's width holds.
@@ -81,6 +88,18 @@
 // go command's -p; cpu.max bounds the rest (cgo's cc1 and ld, a command that
 // set its own GOMAXPROCS), so past the slots' total the machine queues work
 // instead of running it all slower until it times out.
+//
+// The cap bounds a build; it does not make it yield. While the command runs
+// the wrapper also lowers its daemon command cgroup's cpu.weight (to
+// DefaultCPUWeight, 25 against every other command's 100), so the agents'
+// shells and dev servers beside it win the CPU they contend for, and its
+// memory.high (to DefaultMemoryHigh, 1.5x one slot's part of the memory), so
+// one build linking a dozen multi-GiB test binaries reclaims and slows
+// instead of taking the machine's memory — memory.high, never memory.max:
+// nothing is OOM-killed half way through (cgroup_bounds_linux.go). The knobs
+// are the daemon's RELIANT_HEAVY_CPU_WEIGHT (100 switches the weight off) and
+// RELIANT_HEAVY_MEMORY_HIGH (off, or a size), passed to the wrapper in its
+// environment.
 //
 //forge:exclude-contract: one concrete policy over exec.Cmd values (classify, rewrite) plus the slot wrapper this binary runs as; the slots themselves are forge/pkg/hostslot, and there is no second implementation to substitute
 package heavyjob
@@ -153,8 +172,17 @@ type Config struct {
 	// test binary.
 	Self []string
 	// Share is the CPUs each slotted command runs on (see the package
-	// doc); zero derives it, DefaultShare, from the pool's capacity.
+	// doc); zero derives it, hostslot.DefaultShare, from the pool's
+	// capacity.
 	Share int
+	// CPUWeight is the cpu.weight each slotted command's cgroup is lowered
+	// to while it runs (cgroup_bounds_linux.go); zero is DefaultCPUWeight,
+	// and 100 (the kernel's default) or more lowers nothing.
+	CPUWeight int
+	// MemoryHigh is the memory.high, in bytes, each slotted command's cgroup
+	// is lowered to while it runs; zero derives it, DefaultMemoryHigh of the
+	// pool's capacity, and MemoryHighOff (any negative) bounds nothing.
+	MemoryHigh int64
 	// Admission, when set, may refuse a heavy command before it starts
 	// (internal/diskguard refuses them on a nearly full disk). It is asked
 	// whether or not the slots are on.
@@ -209,6 +237,9 @@ type Gate struct {
 	// share is Config.Share passed to the wrapper ("" when it derives the
 	// share itself).
 	share string
+	// boundsEnv is Config.CPUWeight and Config.MemoryHigh as the wrapper's
+	// environment (nothing for what it derives itself).
+	boundsEnv []string
 }
 
 // New builds a Gate. When heavy commands cannot be queued here — the limit is
@@ -231,6 +262,7 @@ func New(cfg Config) (*Gate, error) {
 		bgAdmission: cfg.BackgroundAdmission,
 		dir:         hostslot.Options{Env: cfg.Env}.BaseDir(),
 		capacity:    capy,
+		boundsEnv:   boundsEnv(cfg.CPUWeight, cfg.MemoryHigh),
 	}
 	if _, ok := lookup(cfg.Env, hostslot.SlotsEnv(hostslot.Heavy)); ok {
 		g.slots = strconv.Itoa(capy.Slots)
@@ -382,6 +414,9 @@ func (g *Gate) Prepare(cmd *exec.Cmd, job Job) (heavy bool, err error) {
 	if _, set := lookup(env, laneEnv); !set && g.Express(job) {
 		cmd.Env = append(cmd.Env, laneEnv+"="+laneExpress)
 	}
+	// The weight and memory bound ride in it too, for the same reason; the
+	// wrapper does not pass them on to the command.
+	cmd.Env = append(cmd.Env, g.boundsEnv...)
 	return true, nil
 }
 

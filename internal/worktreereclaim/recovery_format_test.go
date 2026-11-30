@@ -13,6 +13,8 @@ import (
 
 func recoveryTestRepo(t *testing.T) string {
 	t.Helper()
+	// Recovery capture and restore read the tree through openat2.
+	requireOpenat2(t)
 	dir := t.TempDir()
 	recoveryTestGit(t, dir, "init", "-q", "-b", "main", ".")
 	recoveryTestWrite(t, dir, "file.txt", []byte("HEAD C\n"), 0644)
@@ -94,6 +96,7 @@ func TestRecoveryCredentialFilenameSourceAndHistory(t *testing.T) {
 }
 
 func TestRecoveryCaptureStagedDeletionRecreation(t *testing.T) {
+	requireOpenat2(t)
 	heavyUnderShort(t, "recovery capture uses real local Git plumbing")
 	dir := recoveryTestRepo(t)
 	recoveryTestGit(t, dir, "rm", "file.txt")

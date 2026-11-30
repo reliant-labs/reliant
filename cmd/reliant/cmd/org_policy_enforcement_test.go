@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -95,7 +94,7 @@ func TestOrgPolicyEnforcementSwitchReachesTheProcess(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			isolateServerAPIConfigEnv(t)
 			for point, name := range orgPolicySwitchEnvs {
 				got, ok := env[name]

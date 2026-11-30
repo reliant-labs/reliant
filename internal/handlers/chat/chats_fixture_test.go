@@ -12,7 +12,9 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -42,6 +44,15 @@ func TestValidateDepsRequiresChats(t *testing.T) {
 // that programs them). A test that needs another answer names the role itself,
 // which always wins.
 func init() {
+	fixtureStores = func(repo Repository) (ChatLists, StepExecutions) {
+		if client := ormOf(repo); client != nil {
+			return store.NewChatsWithActivityExtStore(client), store.NewStepExecutionExtStore(client)
+		}
+		return &MockChatLists{}, &MockStepExecutions{}
+	}
+}
+
+func init() {
 	fixtureChatReads = func(repo Repository) (ChatRows, ChatViews) {
 		if client := ormOf(repo); client != nil {
 			return store.NewChatExtStore(client), store.NewChatsWithActivityExtStore(client)
@@ -55,6 +66,83 @@ func init() {
 	}
 }
 
+// A fixture that builds a Service without naming Deps.TriggerReads reads a
+// chat's launch event through its own repository: the generated trigger event
+// store over a *db.Repo's ORM, or the repository itself when it answers the
+// read (a hand fixture). A test that needs another answer names the role.
+func init() {
+	fixtureTriggerReads = func(repo Repository, reads TriggerReads) TriggerReads {
+		if mock, ok := reads.(*MockTriggerReads); reads != nil && (!ok || mock.GetTriggerEventByChatIDFunc != nil) {
+			return reads
+		}
+		if client := ormOf(repo); client != nil {
+			return store.NewTriggerEventExtStore(client)
+		}
+		if r, ok := any(repo).(TriggerReads); ok {
+			return r
+		}
+		return &MockTriggerReads{}
+	}
+}
+
+// Body reads use the fixture's ORM unless an explicit role was programmed.
+func init() {
+	fixtureBodyReads = func(repo Repository, messages MessageReads, blocks ContentBlockReads) (MessageReads, ContentBlockReads) {
+		messageMock, mockMessages := messages.(*MockMessageReads)
+		blockMock, mockBlocks := blocks.(*MockContentBlockReads)
+		if messages == nil || (mockMessages && messageMock.ListMessagesByIDsFunc == nil) {
+			if client := ormOf(repo); client != nil {
+				messages = store.NewMessageExtStore(client)
+			} else {
+				messages = &MockMessageReads{}
+			}
+		}
+		if blocks == nil || (mockBlocks && blockMock.ListContentBlocksByIDsFunc == nil) {
+			if client := ormOf(repo); client != nil {
+				blocks = store.NewMessageContentBlockExtStore(client)
+			} else {
+				blocks = &MockContentBlockReads{}
+			}
+		}
+		return messages, blocks
+	}
+}
+
+func TestBodyReadFixtureDefaults(t *testing.T) {
+	t.Parallel()
+	deps := newTestChatDeps(defaultTestConfig(t))
+	deps.MessageReads = nil
+	deps.ContentBlockReads = nil
+	svc, err := New(deps)
+	require.NoError(t, err)
+	require.IsType(t, &MockMessageReads{}, svc.deps.MessageReads)
+	require.IsType(t, &MockContentBlockReads{}, svc.deps.ContentBlockReads)
+
+	// Struct-literal fixtures use the same defaults without calling New.
+	svc = &Service{deps: deps}
+	require.IsType(t, &MockMessageReads{}, svc.messageReads())
+	require.IsType(t, &MockContentBlockReads{}, svc.contentBlockReads())
+
+	messages := &MockMessageReads{ListMessagesByIDsFunc: func(context.Context, []string) ([]*core.Message, error) {
+		return nil, nil
+	}}
+	blocks := &MockContentBlockReads{ListContentBlocksByIDsFunc: func(context.Context, []string) ([]*core.MessageContentBlock, error) {
+		return nil, nil
+	}}
+	deps.MessageReads, deps.ContentBlockReads = messages, blocks
+	svc, err = New(deps)
+	require.NoError(t, err)
+	require.Same(t, messages, svc.messageReads())
+	require.Same(t, blocks, svc.contentBlockReads())
+
+	// The test fallback must not relax production dependency validation.
+	deps.MessageReads = nil
+	require.ErrorContains(t, deps.validateDeps(), "Deps.MessageReads is required")
+	deps.MessageReads = messages
+	deps.ContentBlockReads = nil
+	require.ErrorContains(t, deps.validateDeps(), "Deps.ContentBlockReads is required")
+}
+
 // boundChatReads maps a mock repository to the chat reads its fixture
 // programmed (the role of the old GetChatFunc / GetChatRowFunc on the mock).
 var boundChatReads sync.Map
@@ -62,6 +150,14 @@ var boundChatReads sync.Map
 type boundReads struct {
 	row  func(context.Context, string) (*db.ChatRow, error)
 	view func(context.Context, string) (*db.Chat, error)
+}
+
+func (b *boundReads) SetChatPausedForMachine(context.Context, string, bool) (bool, error) {
+	return false, fmt.Errorf("chat fixture: SetChatPausedForMachine not programmed")
+}
+
+func (b *boundReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
+	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
 }
 
 func (b *boundReads) GetChatRow(ctx context.Context, id string) (*db.ChatRow, error) {
@@ -88,6 +184,14 @@ func BindChatReads[R any](repo R, view func(context.Context, string) (*db.Chat, 
 // MockChatReads answers every read as not programmed, so an unprogrammed fixture
 // is loud.
 type MockChatReads struct{}
+
+func (*MockChatReads) SetChatPausedForMachine(context.Context, string, bool) (bool, error) {
+	return false, fmt.Errorf("chat fixture: SetChatPausedForMachine not programmed")
+}
+
+func (*MockChatReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
+	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
+}
 
 func (*MockChatReads) GetChatRow(context.Context, string) (*db.ChatRow, error) {
 	return nil, fmt.Errorf("chat fixture: GetChatRow not programmed")
@@ -131,7 +235,7 @@ func ormOf(repo any) *orm.Client {
 func init() {
 	fixtureQuestionResolver = func(repo Repository) QuestionResolver {
 		if client := ormOf(repo); client != nil {
-			return questions.New(store.NewQuestionExtStore(client), activityOf(repo))
+			return questions.New(store.NewQuestionExtStore(client), activityOf(repo), updatesOf(repo))
 		}
 		return &MockQuestionResolver{}
 	}
@@ -147,4 +251,16 @@ func activityOf(repo any) questions.ChatActivity {
 		return a
 	}
 	return noActivity{}
+}
+
+type noUpdates struct{}
+
+func (noUpdates) EmitQuestionUpdate(context.Context, string, core.QuestionUpdate) error { return nil }
+
+// updatesOf is the repository's chat-update writer, or none.
+func updatesOf(repo any) questions.Updates {
+	if r, ok := repo.(interface{ UpdateWriter() chatupdates.Service }); ok {
+		return r.UpdateWriter()
+	}
+	return noUpdates{}
 }

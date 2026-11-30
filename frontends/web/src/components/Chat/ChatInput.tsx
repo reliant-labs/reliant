@@ -22,6 +22,7 @@ import { detectPlatform } from "../../lib/keyboard/platform";
 import { useComposerUploads } from "./useComposerUploads";
 import { legacyPasteDraftKeys, migrateLegacyPasteDrafts, pastedTextFilename, useLongPaste } from "./useLongPaste";
 import { isDraftAttachmentPersisted, useAttachmentStore } from "../../store/attachmentStore";
+import { getOrgScope } from "../../lib/orgScope";
 import { useAuthUserId } from "@/lib/auth/use-auth";
 import { useChatParamsStore } from "../../store/chatParamsStore";
 import { useActiveChatId } from "../../store/chatStoreHooks";
@@ -87,8 +88,9 @@ import {
   unsyncedParams,
   withThinkingLevel,
 } from "../../lib/paramUtils";
-import { askUserQuestionItems } from "./askUserUtils";
+import { askUserQuestionItems, isTaskAskUserMetadata } from "./askUserUtils";
 import { QuestionPrompt } from "./QuestionPrompt";
+import { TaskPrompt } from "./TaskPrompt";
 import { COMPOSER_CONTROL, COMPOSER_ROUND_BUTTON } from "./composerControl";
 import { useQueuedAgentMessages } from "../../hooks/queued-agent-messages";
 import { fetchThreadWorkflowInputs } from "../../hooks/chat-pull-queries";
@@ -364,6 +366,11 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const hasPendingQuestion = !!pendingQuestion;
     const askUserQuestion = useMemo(
       () => askUserQuestionItems(pendingQuestion?.metadata),
+      [pendingQuestion?.metadata]
+    );
+    // A blocking to-do (ask_user task: true): marked done or not, not answered.
+    const pendingIsTask = useMemo(
+      () => isTaskAskUserMetadata(pendingQuestion?.metadata),
       [pendingQuestion?.metadata]
     );
     // A blocking question takes the composer's place, but never locks the
@@ -1098,8 +1105,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       handleSyncThreadParams,
     ]);
 
-    // Attachment management
-    const attachFile = useAttachmentStore((state) => state.attachFile);
+    // Attachment management. An upload is stamped with the chat's org (none
+    // for a chat in no org); only before a chat exists does it take the org
+    // the app is scoped to.
+    const storeAttachFile = useAttachmentStore((state) => state.attachFile);
+    const chatOrgId = chatForProjects?.orgId;
+    const uploadOrgId = useCallback(() => (chatId ? (chatOrgId ?? null) : getOrgScope().orgId), [chatId, chatOrgId]);
+    const attachFile = useCallback(
+      (sessionId: string, file: File) => storeAttachFile(sessionId, file, uploadOrgId()),
+      [storeAttachFile, uploadOrgId],
+    );
     const removeAttachment = useAttachmentStore(
       (state) => state.removeAttachment
     );
@@ -1729,7 +1744,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const handleSaveTextAttachment = async (attachmentId: string, filename: string, text: string) => {
       if (sendingRef.current || queueingRef.current) throw new Error("A message is being sent");
       const type = attachments.find((attachment) => attachment.id === attachmentId)?.mime_type || "text/plain";
-      await replaceAttachment(attachmentSessionId, attachmentId, new File([text], filename, { type }));
+      await replaceAttachment(attachmentSessionId, attachmentId, new File([text], filename, { type }), uploadOrgId());
     };
 
     const handleInsertTextAttachment = (attachmentId: string, text: string) => {
@@ -1964,10 +1979,17 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                   {/* Question prompt - replaces normal input when ask_user question is pending */}
                   {showAskOnly && askUserQuestion && (
                     <>
-                      <QuestionPrompt
-                        questions={askUserQuestion}
-                        onSubmit={handleQuestionSubmit}
-                      />
+                      {pendingIsTask ? (
+                        <TaskPrompt
+                          tasks={askUserQuestion.map((item) => item.question)}
+                          onSubmit={handleQuestionSubmit}
+                        />
+                      ) : (
+                        <QuestionPrompt
+                          questions={askUserQuestion}
+                          onSubmit={handleQuestionSubmit}
+                        />
+                      )}
                       <div className="flex justify-end px-2 pb-1">
                         <button
                           type="button"
@@ -1989,7 +2011,11 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                       offer the way back to the answer form. */}
                   {composingDespiteQuestion && askUserQuestion && (
                     <div className="flex items-center justify-between gap-2 px-2 pt-2 text-xs text-warning-ink">
-                      <span>The agent is waiting on your answer to a question.</span>
+                      <span>
+                        {pendingIsTask
+                          ? "The agent is waiting for you to mark a to-do done."
+                          : "The agent is waiting on your answer to a question."}
+                      </span>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1998,7 +2024,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         }}
                         className="inline-flex min-h-8 shrink-0 items-center rounded-md px-2 font-medium hover:bg-warning/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        Answer it
+                        {pendingIsTask ? "Mark it" : "Answer it"}
                       </button>
                     </div>
                   )}
@@ -2125,12 +2151,13 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                                   <button
                                     {...triggerProps}
                                     type="button"
+                                    // The toolbar params' pill (InlineParamInput): same shape, fill and open state.
                                     className={cn(
-                                      "flex items-center gap-1.5 rounded-lg px-2.5 text-ui transition-colors",
+                                      "flex items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors",
                                       COMPOSER_CONTROL,
                                       settingsPage === 'model'
-                                        ? "bg-foreground/5 text-foreground"
-                                        : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                                        ? "bg-primary/20 text-primary-ink"
+                                        : "bg-[var(--chat-button-bg)] text-[var(--chat-button-text)] hover:bg-[var(--chat-button-hover)]"
                                     )}
                                     disabled={disabled || !isMessagingAllowed}
                                     aria-label="Model settings"
@@ -2172,6 +2199,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                             orgId={chatForProjects?.orgId}
                             showPrimary={false}
                             addLabel="Project"
+                            addSize="toolbar"
                             disabled={disabled}
                           />
                         </div>

@@ -22,6 +22,7 @@ type StartRunParams struct {
 	Inputs    map[string]any    `json:"inputs,omitempty" jsonschema:"description=Workflow input parameters, keyed by input name."`
 	Presets   map[string]string `json:"presets,omitempty" jsonschema:"description=Preset selections, keyed by preset slot."`
 	Title     string            `json:"title,omitempty" jsonschema:"description=Title for the new run: a few words naming its subject. When omitted it is '<workflow> · <first line of message>'."`
+	MachineID string            `json:"machine_id,omitempty" jsonschema:"description=Id of one of the user's machines to run on\\, from list_machines. Never guess one. The project must be on that machine. Defaults to the machine the run you are executing in is on."`
 }
 
 const (
@@ -35,6 +36,8 @@ The run belongs to the user, who can see it in the sidebar and stop it. It is NO
 RETURNS the new chat id (also its run id for list_runs, get_run, control_run and send_to_run). The run is started, not finished — check on it with get_run.
 
 Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one.
+
+MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
 
 LIMITS: an agent-started run may start further runs, but only 3 levels deep, and the user may have at most 10 agent-started runs live at once. Past either limit this fails; finish or cancel something first.`
 )
@@ -78,6 +81,12 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 	if strings.TrimSpace(params.Message) == "" {
 		return NewTextErrorResponse("message is required"), nil
 	}
+	machineID := strings.TrimSpace(params.MachineID)
+	if machineID != "" && caller.chat.NoMachine {
+		// start_run must not be the door through which a run with no
+		// machine reaches one (research/DAEMONLESS_RUNS.md).
+		return NewTextErrorResponse("This run has no machine, so a run it starts cannot have one either: omit machine_id."), nil
+	}
 
 	projectID := params.ProjectID
 	if projectID == "" {
@@ -106,7 +115,7 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		return NewTextErrorResponse("Could not check for an earlier start: " + err.Error()), nil
 	}
 
-	depth, err := agentStartRunDepth(rctx, s.repo, rctx.ChatID)
+	depth, err := agentStartRunDepth(rctx, s.launched, rctx.ChatID)
 	if err != nil {
 		return NewTextErrorResponse("Could not determine how deeply this run was started: " + err.Error()), nil
 	}
@@ -143,6 +152,7 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		Presets:      params.Presets,
 		Title:        params.Title,
 		DaemonID:     callerDaemonID(caller.chat),
+		MachineID:    machineID,
 		NoMachine:    caller.chat.NoMachine,
 		ParentChatID: rctx.ChatID,
 		OrgID:        ptr.From(caller.chat.OrgID),
@@ -187,7 +197,7 @@ func currentToolCallID(rctx *rctx.ToolContext) string {
 // The walk is bounded by MaxAgentStartRunDepth+1 steps rather than trusting the
 // data to be acyclic, so a corrupt lineage reports "too deep" instead of
 // looping.
-func agentStartRunDepth(rctx *rctx.ToolContext, repo startRunLineageReader, chatID string) (int, error) {
+func agentStartRunDepth(rctx *rctx.ToolContext, repo LaunchedRunCounter, chatID string) (int, error) {
 	depth := 0
 	current := chatID
 	for depth <= MaxAgentStartRunDepth {

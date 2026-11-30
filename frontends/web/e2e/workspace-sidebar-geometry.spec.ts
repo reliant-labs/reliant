@@ -50,9 +50,17 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     await page.goto(`/project/${PROJECT.id}`, { waitUntil: 'domcontentloaded' });
     // The right panel is closed by default (#3010): open it the way a person does.
     await page.getByRole('button', { name: 'Toggle File Browser' }).click();
+    // The pointer still rests on the toggle, so its tooltip stays open, and at
+    // 200px it sits over the strip (it intercepted the Terminal click below
+    // and the hit-target probe). Move the pointer away, as a person does, and
+    // wait for it to close before measuring.
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip', { name: /Toggle File Browser/ })).toHaveCount(0);
     const sidebar = page.locator('[data-onboarding="right-sidebar"]');
     const tabs = sidebar.getByRole('tab');
-    await expect(tabs).toHaveCount(electron ? 5 : 4);
+    // Trace joins the shared tabs; Browser remains Electron-only.
+    await expect(tabs).toHaveCount(electron ? 6 : 5);
+    await expect(sidebar.getByRole('tab', { name: 'Trace', exact: true })).toBeVisible();
     await expect(sidebar.getByRole('tab', { name: 'Browser' })).toHaveCount(electron ? 1 : 0);
     const terminal = sidebar.getByRole('button', { name: /^(Show|Hide) Terminal$/ });
     await expect(terminal).toBeVisible();
@@ -77,7 +85,7 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     });
     expect(geometry.width).toBeGreaterThanOrEqual(width - 2);
     expect(geometry.width).toBeLessThanOrEqual(width);
-    expect(geometry.controls).toHaveLength(electron ? 6 : 5);
+    expect(geometry.controls).toHaveLength(electron ? 7 : 6);
     for (const control of geometry.controls) {
       expect(control.left, `${control.label}: left edge`).toBeGreaterThanOrEqual(0);
       expect(control.right, `${control.label}: right edge`).toBeLessThanOrEqual(geometry.width);

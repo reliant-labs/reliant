@@ -42,8 +42,12 @@ type fakeTriggerBackend struct {
 	// returned as the sync's.
 	syncHook  func(ctx context.Context) error
 	deleteErr error
-	fireErr   error
-	nextFire  *time.Time
+	// deleteHook, when set, runs first on every Delete, outside the
+	// backend's lock, as the real Temporal call runs inside the caller's
+	// transaction.
+	deleteHook func(ctx context.Context, id string)
+	fireErr    error
+	nextFire   *time.Time
 	// nextFireHook, when set, answers NextFireAt instead of nextFire.
 	nextFireHook func(ctx context.Context, triggerID string) (*time.Time, error)
 
@@ -73,7 +77,10 @@ func (b *fakeTriggerBackend) Sync(ctx context.Context, triggerID string) error {
 	return nil
 }
 
-func (b *fakeTriggerBackend) Delete(_ context.Context, id string) error {
+func (b *fakeTriggerBackend) Delete(ctx context.Context, id string) error {
+	if b.deleteHook != nil {
+		b.deleteHook(ctx, id)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.deleteErr != nil {
@@ -126,7 +133,7 @@ type triggerTestEnv struct {
 func setupTriggerTest(t *testing.T) *triggerTestEnv {
 	t.Helper()
 	repo := db.NewTestRepo(t)
-	backend := &fakeTriggerBackend{repo: repo}
+	backend := &fakeTriggerBackend{repo: store.NewTriggerExtStore(repo.ORM())}
 
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
@@ -147,7 +154,7 @@ func setupTriggerTest(t *testing.T) *triggerTestEnv {
 
 	tokens, err := automationtokens.New(automationtokens.Deps{DB: repo.ORM(), Sealer: db.NewTestVault(t, repo)})
 	require.NoError(t, err)
-	deps := Deps{Repo: repo, Chats: store.NewChatExtStore(repo.ORM()), Owners: realOwners(t, repo), Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend, AutomationKeys: tokens}
+	deps := Deps{Repo: repo, Chats: store.NewChatExtStore(repo.ORM()), Owners: realOwners(t, repo), Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend, AutomationKeys: tokens}
 	return &triggerTestEnv{
 		tokens:    tokens,
 		svc:       NewTestTrigger(t, WithTriggerDeps(deps)),
@@ -221,7 +228,7 @@ func TestCreateTriggerStoresAndSyncs(t *testing.T) {
 	assert.Equal(t, reliantv1.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_SKIP, sched.GetOverlap())
 	assert.Equal(t, "10m0s", sched.GetCatchupWindow())
 
-	stored, err := env.repo.GetTrigger(context.Background(), got.GetId())
+	stored, err := store.GetTrigger(context.Background(), env.repo.ORM(), got.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, env.userID, stored.UserID, "the trigger must be owned by the caller")
 	assert.Equal(t, core.TriggerKindSchedule, stored.Kind)
@@ -251,7 +258,7 @@ func TestCreateTriggerRollsBackWhenSyncFails(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err))
 
-	stored, err := env.repo.ListTriggers(context.Background(), core.TriggerFilters{UserID: env.userID})
+	stored, err := store.ListTriggersForUser(context.Background(), env.repo.ORM(), core.TriggerFilters{UserID: env.userID})
 	require.NoError(t, err)
 	assert.Empty(t, stored, "a trigger whose schedule could not be created must not survive")
 }
@@ -356,7 +363,7 @@ func TestCreateTriggerWithoutABackendIsUnavailable(t *testing.T) {
 	t.Parallel()
 
 	env := setupTriggerTest(t)
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(env.repo, Deps{Repo: env.repo, Projects: projectaccesstest.For(env.repo)})))
+	svc := NewTestTrigger(t, WithTriggerDeps(realStores(env.repo, Deps{Repo: env.repo, Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo)})))
 
 	_, err := svc.CreateTrigger(env.ctx,
 		connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: env.definition(nil)}))
@@ -380,8 +387,8 @@ func TestServiceWithoutTemporal(t *testing.T) {
 	require.Nil(t, fires, "TemporalBackend without a client must return a nil interface")
 
 	for name, deps := range map[string]Deps{
-		"nil Syncer and Fires":             {Repo: env.repo, Projects: projectaccesstest.For(env.repo)},
-		"TemporalBackend without a client": {Repo: env.repo, Projects: projectaccesstest.For(env.repo), Syncer: syncer, Fires: fires},
+		"nil Syncer and Fires":             realStores(env.repo, Deps{Repo: env.repo, Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo)}),
+		"TemporalBackend without a client": realStores(env.repo, Deps{Repo: env.repo, Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo), Syncer: syncer, Fires: fires}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Stored while Temporal was available; served without it.
@@ -521,7 +528,7 @@ func TestSetTriggerEnabledPersistsAndReconverges(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, resp.Msg.GetTrigger().GetEnabled())
 
-	stored, err := env.repo.GetTrigger(context.Background(), created.GetId())
+	stored, err := store.GetTrigger(context.Background(), env.repo.ORM(), created.GetId())
 	require.NoError(t, err)
 	assert.False(t, stored.Enabled)
 
@@ -549,7 +556,7 @@ func TestDeleteTriggerRemovesTheScheduleFirst(t *testing.T) {
 	assert.Equal(t, []string{created.GetId()}, env.backend.deleted)
 	env.backend.mu.Unlock()
 
-	_, err = env.repo.GetTrigger(context.Background(), created.GetId())
+	_, err = store.GetTrigger(context.Background(), env.repo.ORM(), created.GetId())
 	assert.ErrorIs(t, err, core.ErrTriggerNotFound)
 }
 
@@ -567,7 +574,7 @@ func TestDeleteTriggerKeepsTheRowWhenTheScheduleCannotBeRemoved(t *testing.T) {
 
 	// The row must survive: deleting it while the schedule lives on would
 	// create exactly the orphan this ordering exists to prevent.
-	_, err = env.repo.GetTrigger(context.Background(), created.GetId())
+	_, err = store.GetTrigger(context.Background(), env.repo.ORM(), created.GetId())
 	require.NoError(t, err)
 }
 
@@ -751,7 +758,7 @@ func TestCreateTriggerPersistsAndRoundTripsTheDaemon(t *testing.T) {
 	created := env.create(t, env.definition(nil))
 	assert.Equal(t, env.daemonID, created.GetDaemonId())
 
-	stored, err := env.repo.GetTrigger(context.Background(), created.GetId())
+	stored, err := store.GetTrigger(context.Background(), env.repo.ORM(), created.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, env.daemonID, stored.DaemonID)
 

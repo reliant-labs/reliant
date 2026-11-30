@@ -127,6 +127,11 @@ type PauseService struct {
 	// reset request must name it explicitly (resetNamespace); empty means
 	// TemporalNamespace.
 	namespace string
+
+	// updates announces a run's change to its chat's clients; nil announces
+	// nothing.
+	updates      ChatRefetcher
+	machinePause MachinePause
 }
 
 // PauseServiceDeps is what a PauseService is built from.
@@ -137,6 +142,26 @@ type PauseServiceDeps struct {
 	Store PauseStore
 	// Workflows reads a run's workflow row.
 	Workflows WorkflowLoader
+	// Updates tells the chat's clients to re-read its workflow executions
+	// (chatupdates.Service). Nil announces nothing.
+	Updates ChatRefetcher
+	// MachinePause records whether a chat was paused for its machine. When
+	// absent the best-effort mark is not changed.
+	//
+	// forge:optional-dep
+	MachinePause MachinePause
+}
+
+// MachinePause records or clears the daemon-offline breaker mark.
+// store.ChatExtStore satisfies it.
+type MachinePause interface {
+	SetChatPausedForMachine(context.Context, string, bool) (bool, error)
+}
+
+// ChatRefetcher tells the clients watching a chat to re-read data of a given
+// type. chatupdates.Service satisfies it.
+type ChatRefetcher interface {
+	EmitChatRefetch(ctx context.Context, chatID string, refetchType db.RefetchType) error
 }
 
 // NewPauseService creates a PauseService with a Temporal client for signaling
@@ -146,6 +171,8 @@ func NewPauseService(deps PauseServiceDeps) *PauseService {
 		temporalClient: deps.Temporal,
 		database:       deps.Store,
 		workflows:      deps.Workflows,
+		updates:        deps.Updates,
+		machinePause:   deps.MachinePause,
 	}
 }
 
@@ -237,10 +264,10 @@ func (ps *PauseService) PauseWorkflow(ctx context.Context, workflowID, chatID, r
 // also requires the root run to read paused, and the run's own status
 // notifications clear it too.
 func (ps *PauseService) clearPausedForMachine(ctx context.Context, chatID string) {
-	if chatID == "" {
+	if chatID == "" || ps.machinePause == nil {
 		return
 	}
-	if _, err := ps.database.SetChatPausedForMachine(ctx, chatID, false); err != nil {
+	if _, err := ps.machinePause.SetChatPausedForMachine(ctx, chatID, false); err != nil {
 		logging.WarnContext(ctx, "[PauseService] Failed to clear the paused-for-machine mark",
 			"chatID", chatID, "error", err)
 	}
@@ -458,7 +485,10 @@ func (ps *PauseService) reviveResumedSubtree(ctx context.Context, workflowID, ch
 	if chatID == "" {
 		return
 	}
-	if err := ps.database.EmitChatRefetch(ctx, chatID, db.RefetchWorkflowExecutions); err != nil {
+	if ps.updates == nil {
+		return
+	}
+	if err := ps.updates.EmitChatRefetch(ctx, chatID, db.RefetchWorkflowExecutions); err != nil {
 		logging.WarnContext(ctx, "[PauseService] Failed to emit refetch after subtree revival",
 			"workflowID", workflowID, "chatID", chatID, "error", err)
 	}

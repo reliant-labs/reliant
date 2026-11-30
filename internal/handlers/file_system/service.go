@@ -32,7 +32,7 @@ type Deps struct {
 	// API is the API server's config: max_workspace_upload_size
 	// (MAX_WORKSPACE_UPLOAD_SIZE) caps a file BeginFileUpload accepts, in
 	// bytes. Nil, or a zero size, takes the default, 2 GiB.
-	//forge:optional-dep
+	// forge:optional-dep
 	API *config.ApiServerConfig
 }
 

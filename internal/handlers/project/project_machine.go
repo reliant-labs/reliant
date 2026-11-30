@@ -99,8 +99,10 @@ func (s *Service) discoverOn(ctx context.Context, userID, daemonID, path string)
 // differs from a checkout of project: not a git repository, or one of another
 // remote. Neither stops an attach — a plain folder of a git project is the
 // user's call — and a project with no remote has nothing to compare. A
-// discovery that fails is logged and warns nothing: the folder exists
-// (requireFolder), and git is not why it is being attached.
+// discovery that fails, or takes longer than checkoutWarningBudget, is logged
+// and warns nothing: the folder exists (requireFolder), and git is not why it
+// is being attached. The budget keeps a slow machine from spending the
+// request's deadline here, before the attach is recorded.
 func (s *Service) checkoutWarnings(ctx context.Context, userID, daemonID string, project *db.Project, path string) []string {
 	want := ""
 	if project.RemoteURL != nil {
@@ -109,7 +111,9 @@ func (s *Service) checkoutWarnings(ctx context.Context, userID, daemonID string,
 	if want == "" {
 		return nil
 	}
-	discovered, err := s.discoverOn(ctx, userID, daemonID, path)
+	discoverCtx, cancel := context.WithTimeout(ctx, checkoutWarningBudget)
+	defer cancel()
+	discovered, err := s.discoverOn(discoverCtx, userID, daemonID, path)
 	if err != nil {
 		logging.WarnContext(ctx, "Could not read the attached folder's git remote; attaching without the check",
 			"error", err, "projectID", project.ID, "daemonID", daemonID, "path", path)

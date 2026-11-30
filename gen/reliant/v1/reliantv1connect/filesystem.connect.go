@@ -92,33 +92,29 @@ const (
 	// FileSystemServiceGetFileUploadStatusProcedure is the fully-qualified name of the
 	// FileSystemService's GetFileUploadStatus RPC.
 	FileSystemServiceGetFileUploadStatusProcedure = "/reliant.v1.FileSystemService/GetFileUploadStatus"
-	// FileSystemServiceReadFileRangeProcedure is the fully-qualified name of the FileSystemService's
-	// ReadFileRange RPC.
-	FileSystemServiceReadFileRangeProcedure = "/reliant.v1.FileSystemService/ReadFileRange"
-	// FileSystemServicePrepareFolderArchiveProcedure is the fully-qualified name of the
-	// FileSystemService's PrepareFolderArchive RPC.
-	FileSystemServicePrepareFolderArchiveProcedure = "/reliant.v1.FileSystemService/PrepareFolderArchive"
-	// FileSystemServiceGetFolderArchiveStatusProcedure is the fully-qualified name of the
-	// FileSystemService's GetFolderArchiveStatus RPC.
-	FileSystemServiceGetFolderArchiveStatusProcedure = "/reliant.v1.FileSystemService/GetFolderArchiveStatus"
-	// FileSystemServiceReleaseFolderArchiveProcedure is the fully-qualified name of the
-	// FileSystemService's ReleaseFolderArchive RPC.
-	FileSystemServiceReleaseFolderArchiveProcedure = "/reliant.v1.FileSystemService/ReleaseFolderArchive"
+	// FileSystemServiceListMachineDirectoryProcedure is the fully-qualified name of the
+	// FileSystemService's ListMachineDirectory RPC.
+	FileSystemServiceListMachineDirectoryProcedure = "/reliant.v1.FileSystemService/ListMachineDirectory"
 )
 
 // FileSystemServiceClient is a client for the reliant.v1.FileSystemService service.
 type FileSystemServiceClient interface {
 	// GetFileTree returns the file tree structure for a project
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFileTree(context.Context, *connect.Request[v1.GetFileTreeRequest]) (*connect.Response[v1.GetFileTreeResponse], error)
 	// GetFileContent returns the content of a specific file
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFileContent(context.Context, *connect.Request[v1.GetFileContentRequest]) (*connect.Response[v1.GetFileContentResponse], error)
 	// SaveFileContent saves content to a specific file
 	SaveFileContent(context.Context, *connect.Request[v1.SaveFileContentRequest]) (*connect.Response[v1.SaveFileContentResponse], error)
 	// GetFileMetadata returns metadata for a file or directory
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFileMetadata(context.Context, *connect.Request[v1.GetFileMetadataRequest]) (*connect.Response[v1.GetFileMetadataResponse], error)
 	// GetFilePreviewInfo returns preview metadata for a file
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFilePreviewInfo(context.Context, *connect.Request[v1.GetFilePreviewInfoRequest]) (*connect.Response[v1.GetFilePreviewInfoResponse], error)
 	// GetFilePreview returns the raw binary content of a previewable file (image, PDF, audio, video).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFilePreview(context.Context, *connect.Request[v1.GetFilePreviewRequest]) (*connect.Response[v1.GetFilePreviewResponse], error)
 	// CreateFileOrFolder creates a new file or folder
 	CreateFileOrFolder(context.Context, *connect.Request[v1.CreateFileOrFolderRequest]) (*connect.Response[v1.CreateFileOrFolderResponse], error)
@@ -127,12 +123,14 @@ type FileSystemServiceClient interface {
 	// CopyFile copies a file to a new location
 	CopyFile(context.Context, *connect.Request[v1.CopyFileRequest]) (*connect.Response[v1.CopyFileResponse], error)
 	// SearchFiles searches for text within files in the workspace
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	SearchFiles(context.Context, *connect.Request[v1.SearchFilesRequest]) (*connect.Response[v1.SearchFilesResponse], error)
 	// ReplaceInFiles replaces text in files across the workspace
 	ReplaceInFiles(context.Context, *connect.Request[v1.ReplaceInFilesRequest]) (*connect.Response[v1.ReplaceInFilesResponse], error)
 	// ListDirectory lists entries in an arbitrary filesystem directory.
 	// Used by the project picker in browser mode (no Electron). daemon_id
 	// names the machine to browse; unset browses the default machine.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	ListDirectory(context.Context, *connect.Request[v1.ListDirectoryRequest]) (*connect.Response[v1.ListDirectoryResponse], error)
 	// CreateDirectory creates a new directory at an arbitrary absolute path.
 	// Used by the project picker in browser mode to make a "New folder" while
@@ -160,28 +158,21 @@ type FileSystemServiceClient interface {
 	AbortFileUpload(context.Context, *connect.Request[v1.AbortFileUploadRequest]) (*connect.Response[v1.AbortFileUploadResponse], error)
 	// GetFileUploadStatus reports how many bytes of an upload have arrived.
 	GetFileUploadStatus(context.Context, *connect.Request[v1.GetFileUploadStatusRequest]) (*connect.Response[v1.GetFileUploadStatusResponse], error)
-	// ReadFileRange returns up to `length` bytes of a file from `offset`,
-	// scoped and guarded exactly like DownloadFile, or of a prepared folder
-	// archive. Every piece carries the file's version; a request naming
-	// if_version is refused with FailedPrecondition and the error reason
-	// "file_changed_during_download" when the file has changed since, so a
-	// download never stitches two versions together. A machine whose Reliant
-	// predates ranged reads is refused with FailedPrecondition and the reason
-	// "ranged_download_unsupported" (DownloadFile still serves files up to
-	// 25 MB there).
-	ReadFileRange(context.Context, *connect.Request[v1.ReadFileRangeRequest]) (*connect.Response[v1.ReadFileRangeResponse], error)
-	// PrepareFolderArchive starts zipping a folder of the workspace on the
-	// machine that holds it, skipping .git, credential stores and symlinks
-	// that lead outside the workspace. It refuses a folder holding more than
-	// the server's limit (max_size; 2 GiB by default) with FailedPrecondition
-	// and the reason "folder_too_large_to_download".
-	PrepareFolderArchive(context.Context, *connect.Request[v1.PrepareFolderArchiveRequest]) (*connect.Response[v1.PrepareFolderArchiveResponse], error)
-	// GetFolderArchiveStatus reports how far zipping has got, and the
-	// archive's size once it is ready.
-	GetFolderArchiveStatus(context.Context, *connect.Request[v1.GetFolderArchiveStatusRequest]) (*connect.Response[v1.GetFolderArchiveStatusResponse], error)
-	// ReleaseFolderArchive stops zipping, if it still runs, and deletes the
-	// archive. Releasing an unknown archive succeeds.
-	ReleaseFolderArchive(context.Context, *connect.Request[v1.ReleaseFolderArchiveRequest]) (*connect.Response[v1.ReleaseFolderArchiveResponse], error)
+	// ListMachineDirectory lists a directory ANYWHERE on the machine that holds
+	// the workspace a request names, for the Files tab's machine view: the home
+	// directory, the chat's scratch directory, /tmp, "/". The machine is the
+	// one every other rpc of the request reaches (the project, worktree or
+	// chat's), and the caller must own it: a viewer of a shared chat, or any
+	// user who is not the machine's owner, is refused like an outsider.
+	//
+	// It is read-only. Files it lists open through the viewer rpcs
+	// (GetFileContent, GetFilePreview, DownloadFile, ...) by their absolute
+	// path; nothing outside the workspace is written. Listing a credential
+	// store (~/.ssh, ~/.aws, browser profiles, ...) is PermissionDenied, as the
+	// viewer refuses to open one. A machine whose daemon predates this rpc is
+	// FailedPrecondition with the error reason "machine_browse_unsupported";
+	// a path that is a file is FailedPrecondition with "not_a_directory".
+	ListMachineDirectory(context.Context, *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error)
 }
 
 // NewFileSystemServiceClient constructs a client for the reliant.v1.FileSystemService service. By
@@ -311,30 +302,11 @@ func NewFileSystemServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		readFileRange: connect.NewClient[v1.ReadFileRangeRequest, v1.ReadFileRangeResponse](
+		listMachineDirectory: connect.NewClient[v1.ListMachineDirectoryRequest, v1.ListMachineDirectoryResponse](
 			httpClient,
-			baseURL+FileSystemServiceReadFileRangeProcedure,
-			connect.WithSchema(fileSystemServiceMethods.ByName("ReadFileRange")),
+			baseURL+FileSystemServiceListMachineDirectoryProcedure,
+			connect.WithSchema(fileSystemServiceMethods.ByName("ListMachineDirectory")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		prepareFolderArchive: connect.NewClient[v1.PrepareFolderArchiveRequest, v1.PrepareFolderArchiveResponse](
-			httpClient,
-			baseURL+FileSystemServicePrepareFolderArchiveProcedure,
-			connect.WithSchema(fileSystemServiceMethods.ByName("PrepareFolderArchive")),
-			connect.WithClientOptions(opts...),
-		),
-		getFolderArchiveStatus: connect.NewClient[v1.GetFolderArchiveStatusRequest, v1.GetFolderArchiveStatusResponse](
-			httpClient,
-			baseURL+FileSystemServiceGetFolderArchiveStatusProcedure,
-			connect.WithSchema(fileSystemServiceMethods.ByName("GetFolderArchiveStatus")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		releaseFolderArchive: connect.NewClient[v1.ReleaseFolderArchiveRequest, v1.ReleaseFolderArchiveResponse](
-			httpClient,
-			baseURL+FileSystemServiceReleaseFolderArchiveProcedure,
-			connect.WithSchema(fileSystemServiceMethods.ByName("ReleaseFolderArchive")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -342,29 +314,26 @@ func NewFileSystemServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // fileSystemServiceClient implements FileSystemServiceClient.
 type fileSystemServiceClient struct {
-	getFileTree            *connect.Client[v1.GetFileTreeRequest, v1.GetFileTreeResponse]
-	getFileContent         *connect.Client[v1.GetFileContentRequest, v1.GetFileContentResponse]
-	saveFileContent        *connect.Client[v1.SaveFileContentRequest, v1.SaveFileContentResponse]
-	getFileMetadata        *connect.Client[v1.GetFileMetadataRequest, v1.GetFileMetadataResponse]
-	getFilePreviewInfo     *connect.Client[v1.GetFilePreviewInfoRequest, v1.GetFilePreviewInfoResponse]
-	getFilePreview         *connect.Client[v1.GetFilePreviewRequest, v1.GetFilePreviewResponse]
-	createFileOrFolder     *connect.Client[v1.CreateFileOrFolderRequest, v1.CreateFileOrFolderResponse]
-	deleteFileOrFolder     *connect.Client[v1.DeleteFileOrFolderRequest, v1.DeleteFileOrFolderResponse]
-	copyFile               *connect.Client[v1.CopyFileRequest, v1.CopyFileResponse]
-	searchFiles            *connect.Client[v1.SearchFilesRequest, v1.SearchFilesResponse]
-	replaceInFiles         *connect.Client[v1.ReplaceInFilesRequest, v1.ReplaceInFilesResponse]
-	listDirectory          *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
-	createDirectory        *connect.Client[v1.CreateDirectoryRequest, v1.CreateDirectoryResponse]
-	downloadFile           *connect.Client[v1.DownloadFileRequest, v1.DownloadFileResponse]
-	beginFileUpload        *connect.Client[v1.BeginFileUploadRequest, v1.BeginFileUploadResponse]
-	uploadFileChunk        *connect.Client[v1.UploadFileChunkRequest, v1.UploadFileChunkResponse]
-	commitFileUpload       *connect.Client[v1.CommitFileUploadRequest, v1.CommitFileUploadResponse]
-	abortFileUpload        *connect.Client[v1.AbortFileUploadRequest, v1.AbortFileUploadResponse]
-	getFileUploadStatus    *connect.Client[v1.GetFileUploadStatusRequest, v1.GetFileUploadStatusResponse]
-	readFileRange          *connect.Client[v1.ReadFileRangeRequest, v1.ReadFileRangeResponse]
-	prepareFolderArchive   *connect.Client[v1.PrepareFolderArchiveRequest, v1.PrepareFolderArchiveResponse]
-	getFolderArchiveStatus *connect.Client[v1.GetFolderArchiveStatusRequest, v1.GetFolderArchiveStatusResponse]
-	releaseFolderArchive   *connect.Client[v1.ReleaseFolderArchiveRequest, v1.ReleaseFolderArchiveResponse]
+	getFileTree          *connect.Client[v1.GetFileTreeRequest, v1.GetFileTreeResponse]
+	getFileContent       *connect.Client[v1.GetFileContentRequest, v1.GetFileContentResponse]
+	saveFileContent      *connect.Client[v1.SaveFileContentRequest, v1.SaveFileContentResponse]
+	getFileMetadata      *connect.Client[v1.GetFileMetadataRequest, v1.GetFileMetadataResponse]
+	getFilePreviewInfo   *connect.Client[v1.GetFilePreviewInfoRequest, v1.GetFilePreviewInfoResponse]
+	getFilePreview       *connect.Client[v1.GetFilePreviewRequest, v1.GetFilePreviewResponse]
+	createFileOrFolder   *connect.Client[v1.CreateFileOrFolderRequest, v1.CreateFileOrFolderResponse]
+	deleteFileOrFolder   *connect.Client[v1.DeleteFileOrFolderRequest, v1.DeleteFileOrFolderResponse]
+	copyFile             *connect.Client[v1.CopyFileRequest, v1.CopyFileResponse]
+	searchFiles          *connect.Client[v1.SearchFilesRequest, v1.SearchFilesResponse]
+	replaceInFiles       *connect.Client[v1.ReplaceInFilesRequest, v1.ReplaceInFilesResponse]
+	listDirectory        *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
+	createDirectory      *connect.Client[v1.CreateDirectoryRequest, v1.CreateDirectoryResponse]
+	downloadFile         *connect.Client[v1.DownloadFileRequest, v1.DownloadFileResponse]
+	beginFileUpload      *connect.Client[v1.BeginFileUploadRequest, v1.BeginFileUploadResponse]
+	uploadFileChunk      *connect.Client[v1.UploadFileChunkRequest, v1.UploadFileChunkResponse]
+	commitFileUpload     *connect.Client[v1.CommitFileUploadRequest, v1.CommitFileUploadResponse]
+	abortFileUpload      *connect.Client[v1.AbortFileUploadRequest, v1.AbortFileUploadResponse]
+	getFileUploadStatus  *connect.Client[v1.GetFileUploadStatusRequest, v1.GetFileUploadStatusResponse]
+	listMachineDirectory *connect.Client[v1.ListMachineDirectoryRequest, v1.ListMachineDirectoryResponse]
 }
 
 // GetFileTree calls reliant.v1.FileSystemService.GetFileTree.
@@ -462,39 +431,29 @@ func (c *fileSystemServiceClient) GetFileUploadStatus(ctx context.Context, req *
 	return c.getFileUploadStatus.CallUnary(ctx, req)
 }
 
-// ReadFileRange calls reliant.v1.FileSystemService.ReadFileRange.
-func (c *fileSystemServiceClient) ReadFileRange(ctx context.Context, req *connect.Request[v1.ReadFileRangeRequest]) (*connect.Response[v1.ReadFileRangeResponse], error) {
-	return c.readFileRange.CallUnary(ctx, req)
-}
-
-// PrepareFolderArchive calls reliant.v1.FileSystemService.PrepareFolderArchive.
-func (c *fileSystemServiceClient) PrepareFolderArchive(ctx context.Context, req *connect.Request[v1.PrepareFolderArchiveRequest]) (*connect.Response[v1.PrepareFolderArchiveResponse], error) {
-	return c.prepareFolderArchive.CallUnary(ctx, req)
-}
-
-// GetFolderArchiveStatus calls reliant.v1.FileSystemService.GetFolderArchiveStatus.
-func (c *fileSystemServiceClient) GetFolderArchiveStatus(ctx context.Context, req *connect.Request[v1.GetFolderArchiveStatusRequest]) (*connect.Response[v1.GetFolderArchiveStatusResponse], error) {
-	return c.getFolderArchiveStatus.CallUnary(ctx, req)
-}
-
-// ReleaseFolderArchive calls reliant.v1.FileSystemService.ReleaseFolderArchive.
-func (c *fileSystemServiceClient) ReleaseFolderArchive(ctx context.Context, req *connect.Request[v1.ReleaseFolderArchiveRequest]) (*connect.Response[v1.ReleaseFolderArchiveResponse], error) {
-	return c.releaseFolderArchive.CallUnary(ctx, req)
+// ListMachineDirectory calls reliant.v1.FileSystemService.ListMachineDirectory.
+func (c *fileSystemServiceClient) ListMachineDirectory(ctx context.Context, req *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error) {
+	return c.listMachineDirectory.CallUnary(ctx, req)
 }
 
 // FileSystemServiceHandler is an implementation of the reliant.v1.FileSystemService service.
 type FileSystemServiceHandler interface {
 	// GetFileTree returns the file tree structure for a project
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFileTree(context.Context, *connect.Request[v1.GetFileTreeRequest]) (*connect.Response[v1.GetFileTreeResponse], error)
 	// GetFileContent returns the content of a specific file
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFileContent(context.Context, *connect.Request[v1.GetFileContentRequest]) (*connect.Response[v1.GetFileContentResponse], error)
 	// SaveFileContent saves content to a specific file
 	SaveFileContent(context.Context, *connect.Request[v1.SaveFileContentRequest]) (*connect.Response[v1.SaveFileContentResponse], error)
 	// GetFileMetadata returns metadata for a file or directory
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFileMetadata(context.Context, *connect.Request[v1.GetFileMetadataRequest]) (*connect.Response[v1.GetFileMetadataResponse], error)
 	// GetFilePreviewInfo returns preview metadata for a file
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFilePreviewInfo(context.Context, *connect.Request[v1.GetFilePreviewInfoRequest]) (*connect.Response[v1.GetFilePreviewInfoResponse], error)
 	// GetFilePreview returns the raw binary content of a previewable file (image, PDF, audio, video).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	GetFilePreview(context.Context, *connect.Request[v1.GetFilePreviewRequest]) (*connect.Response[v1.GetFilePreviewResponse], error)
 	// CreateFileOrFolder creates a new file or folder
 	CreateFileOrFolder(context.Context, *connect.Request[v1.CreateFileOrFolderRequest]) (*connect.Response[v1.CreateFileOrFolderResponse], error)
@@ -503,12 +462,14 @@ type FileSystemServiceHandler interface {
 	// CopyFile copies a file to a new location
 	CopyFile(context.Context, *connect.Request[v1.CopyFileRequest]) (*connect.Response[v1.CopyFileResponse], error)
 	// SearchFiles searches for text within files in the workspace
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	SearchFiles(context.Context, *connect.Request[v1.SearchFilesRequest]) (*connect.Response[v1.SearchFilesResponse], error)
 	// ReplaceInFiles replaces text in files across the workspace
 	ReplaceInFiles(context.Context, *connect.Request[v1.ReplaceInFilesRequest]) (*connect.Response[v1.ReplaceInFilesResponse], error)
 	// ListDirectory lists entries in an arbitrary filesystem directory.
 	// Used by the project picker in browser mode (no Electron). daemon_id
 	// names the machine to browse; unset browses the default machine.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
 	ListDirectory(context.Context, *connect.Request[v1.ListDirectoryRequest]) (*connect.Response[v1.ListDirectoryResponse], error)
 	// CreateDirectory creates a new directory at an arbitrary absolute path.
 	// Used by the project picker in browser mode to make a "New folder" while
@@ -536,28 +497,21 @@ type FileSystemServiceHandler interface {
 	AbortFileUpload(context.Context, *connect.Request[v1.AbortFileUploadRequest]) (*connect.Response[v1.AbortFileUploadResponse], error)
 	// GetFileUploadStatus reports how many bytes of an upload have arrived.
 	GetFileUploadStatus(context.Context, *connect.Request[v1.GetFileUploadStatusRequest]) (*connect.Response[v1.GetFileUploadStatusResponse], error)
-	// ReadFileRange returns up to `length` bytes of a file from `offset`,
-	// scoped and guarded exactly like DownloadFile, or of a prepared folder
-	// archive. Every piece carries the file's version; a request naming
-	// if_version is refused with FailedPrecondition and the error reason
-	// "file_changed_during_download" when the file has changed since, so a
-	// download never stitches two versions together. A machine whose Reliant
-	// predates ranged reads is refused with FailedPrecondition and the reason
-	// "ranged_download_unsupported" (DownloadFile still serves files up to
-	// 25 MB there).
-	ReadFileRange(context.Context, *connect.Request[v1.ReadFileRangeRequest]) (*connect.Response[v1.ReadFileRangeResponse], error)
-	// PrepareFolderArchive starts zipping a folder of the workspace on the
-	// machine that holds it, skipping .git, credential stores and symlinks
-	// that lead outside the workspace. It refuses a folder holding more than
-	// the server's limit (max_size; 2 GiB by default) with FailedPrecondition
-	// and the reason "folder_too_large_to_download".
-	PrepareFolderArchive(context.Context, *connect.Request[v1.PrepareFolderArchiveRequest]) (*connect.Response[v1.PrepareFolderArchiveResponse], error)
-	// GetFolderArchiveStatus reports how far zipping has got, and the
-	// archive's size once it is ready.
-	GetFolderArchiveStatus(context.Context, *connect.Request[v1.GetFolderArchiveStatusRequest]) (*connect.Response[v1.GetFolderArchiveStatusResponse], error)
-	// ReleaseFolderArchive stops zipping, if it still runs, and deletes the
-	// archive. Releasing an unknown archive succeeds.
-	ReleaseFolderArchive(context.Context, *connect.Request[v1.ReleaseFolderArchiveRequest]) (*connect.Response[v1.ReleaseFolderArchiveResponse], error)
+	// ListMachineDirectory lists a directory ANYWHERE on the machine that holds
+	// the workspace a request names, for the Files tab's machine view: the home
+	// directory, the chat's scratch directory, /tmp, "/". The machine is the
+	// one every other rpc of the request reaches (the project, worktree or
+	// chat's), and the caller must own it: a viewer of a shared chat, or any
+	// user who is not the machine's owner, is refused like an outsider.
+	//
+	// It is read-only. Files it lists open through the viewer rpcs
+	// (GetFileContent, GetFilePreview, DownloadFile, ...) by their absolute
+	// path; nothing outside the workspace is written. Listing a credential
+	// store (~/.ssh, ~/.aws, browser profiles, ...) is PermissionDenied, as the
+	// viewer refuses to open one. A machine whose daemon predates this rpc is
+	// FailedPrecondition with the error reason "machine_browse_unsupported";
+	// a path that is a file is FailedPrecondition with "not_a_directory".
+	ListMachineDirectory(context.Context, *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error)
 }
 
 // NewFileSystemServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -683,30 +637,11 @@ func NewFileSystemServiceHandler(svc FileSystemServiceHandler, opts ...connect.H
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	fileSystemServiceReadFileRangeHandler := connect.NewUnaryHandler(
-		FileSystemServiceReadFileRangeProcedure,
-		svc.ReadFileRange,
-		connect.WithSchema(fileSystemServiceMethods.ByName("ReadFileRange")),
+	fileSystemServiceListMachineDirectoryHandler := connect.NewUnaryHandler(
+		FileSystemServiceListMachineDirectoryProcedure,
+		svc.ListMachineDirectory,
+		connect.WithSchema(fileSystemServiceMethods.ByName("ListMachineDirectory")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	fileSystemServicePrepareFolderArchiveHandler := connect.NewUnaryHandler(
-		FileSystemServicePrepareFolderArchiveProcedure,
-		svc.PrepareFolderArchive,
-		connect.WithSchema(fileSystemServiceMethods.ByName("PrepareFolderArchive")),
-		connect.WithHandlerOptions(opts...),
-	)
-	fileSystemServiceGetFolderArchiveStatusHandler := connect.NewUnaryHandler(
-		FileSystemServiceGetFolderArchiveStatusProcedure,
-		svc.GetFolderArchiveStatus,
-		connect.WithSchema(fileSystemServiceMethods.ByName("GetFolderArchiveStatus")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	fileSystemServiceReleaseFolderArchiveHandler := connect.NewUnaryHandler(
-		FileSystemServiceReleaseFolderArchiveProcedure,
-		svc.ReleaseFolderArchive,
-		connect.WithSchema(fileSystemServiceMethods.ByName("ReleaseFolderArchive")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/reliant.v1.FileSystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -749,14 +684,8 @@ func NewFileSystemServiceHandler(svc FileSystemServiceHandler, opts ...connect.H
 			fileSystemServiceAbortFileUploadHandler.ServeHTTP(w, r)
 		case FileSystemServiceGetFileUploadStatusProcedure:
 			fileSystemServiceGetFileUploadStatusHandler.ServeHTTP(w, r)
-		case FileSystemServiceReadFileRangeProcedure:
-			fileSystemServiceReadFileRangeHandler.ServeHTTP(w, r)
-		case FileSystemServicePrepareFolderArchiveProcedure:
-			fileSystemServicePrepareFolderArchiveHandler.ServeHTTP(w, r)
-		case FileSystemServiceGetFolderArchiveStatusProcedure:
-			fileSystemServiceGetFolderArchiveStatusHandler.ServeHTTP(w, r)
-		case FileSystemServiceReleaseFolderArchiveProcedure:
-			fileSystemServiceReleaseFolderArchiveHandler.ServeHTTP(w, r)
+		case FileSystemServiceListMachineDirectoryProcedure:
+			fileSystemServiceListMachineDirectoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -842,18 +771,6 @@ func (UnimplementedFileSystemServiceHandler) GetFileUploadStatus(context.Context
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.GetFileUploadStatus is not implemented"))
 }
 
-func (UnimplementedFileSystemServiceHandler) ReadFileRange(context.Context, *connect.Request[v1.ReadFileRangeRequest]) (*connect.Response[v1.ReadFileRangeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.ReadFileRange is not implemented"))
-}
-
-func (UnimplementedFileSystemServiceHandler) PrepareFolderArchive(context.Context, *connect.Request[v1.PrepareFolderArchiveRequest]) (*connect.Response[v1.PrepareFolderArchiveResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.PrepareFolderArchive is not implemented"))
-}
-
-func (UnimplementedFileSystemServiceHandler) GetFolderArchiveStatus(context.Context, *connect.Request[v1.GetFolderArchiveStatusRequest]) (*connect.Response[v1.GetFolderArchiveStatusResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.GetFolderArchiveStatus is not implemented"))
-}
-
-func (UnimplementedFileSystemServiceHandler) ReleaseFolderArchive(context.Context, *connect.Request[v1.ReleaseFolderArchiveRequest]) (*connect.Response[v1.ReleaseFolderArchiveResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.ReleaseFolderArchive is not implemented"))
+func (UnimplementedFileSystemServiceHandler) ListMachineDirectory(context.Context, *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.ListMachineDirectory is not implemented"))
 }

@@ -12,9 +12,9 @@ import { panelFromJson } from "../dashboardsApi";
 import { queryPanel } from "../api";
 
 const client = vi.hoisted(() => ({ queryPanel: vi.fn() }));
-// Stop at the hosted client boundary; scheduler concurrency is covered in its
-// own tests and is not an authorization seam.
-vi.mock("../obsClient", () => ({ obsClient: () => client }));
+// Stop at the hosted client boundary; the transport's read stage is covered in
+// its own tests (obsInterceptors.test.ts) and is not an authorization seam.
+vi.mock("../../client", () => ({ getControlPlaneClient: () => client }));
 const raw = readFileSync("../../deploy/observability/spec/project_gen.json");
 const spec = JSON.parse(raw.toString()) as { dashboards: { id: string; panels: unknown[] }[] };
 // forge #2075's built-in analytics dashboards replaced the generated "usage"
@@ -31,7 +31,7 @@ const window = { startMs: Date.UTC(2026, 2, 16, 0), endMs: Date.UTC(2026, 2, 16,
 beforeEach(() => client.queryPanel.mockReset());
 
 it("loads the actual generated analytics dashboards and sends every unchanged panel through the hosted adapter", async () => {
-  expect(createHash("sha256").update(raw).digest("hex")).toBe("0eb8da037798bffb903911003f8f1894fe53a8982bbf96900d078a61a96810c3");
+  expect(createHash("sha256").update(raw).digest("hex")).toBe("f80ba512384fe1e4cd4d2d86cc4f067e9e6da57bc3d8c95adf49030e0ed3e125");
   expect(spec.dashboards.some(d => d.id === "usage")).toBe(false);
   client.queryPanel.mockResolvedValue(create(QueryPanelResponseSchema, { kind: "sql", columns: ["events"], rows: [{ group: { event: "synthetic" }, values: [2] }] }));
   const panels = Object.entries(ANALYTICS).flatMap(([id, count]) => {

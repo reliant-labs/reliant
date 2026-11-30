@@ -22,6 +22,7 @@ import (
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -148,6 +149,10 @@ type SpawnTree interface {
 type CallLLMDeps struct {
 	// Store is what the activity reads and writes.
 	Store CallLLMStore
+	// Triggers reads the trigger side of the attendance rule (chatAttendance):
+	// NewTriggerReads. Nil decides nothing, so the run is unattended and
+	// spends the org's sources only.
+	Triggers AttendanceTriggers
 	// Spawns reads the thread's spawn tree for the turn's grants.
 	Spawns SpawnTree
 	// Threads saves the turn's messages and the notices it posts.
@@ -174,6 +179,7 @@ type CallLLMDeps struct {
 // This activity streams LLM response by content blocks and is separate from message saving
 type CallLLMActivity struct {
 	repo           CallLLMStore
+	triggers       AttendanceTriggers
 	spawns         SpawnTree
 	threads        MessageSaver
 	mailbox        MailboxQueue
@@ -214,6 +220,20 @@ type CallLLMActivity struct {
 	// one project the turn's tools are offered `project` and the prompt
 	// lists them. nil makes every chat its primary project alone.
 	chatProjects ChatProjectLister
+	// gate decides which gated features (featuregate) the run's owner is
+	// entitled to in the run's org, and so which feature-gated tools exist
+	// for the turn; nil entitles nothing.
+	gate featuregate.Gate
+	// entitlements keeps the gate's answers briefly (entitledFeatures).
+	entitlements *entitlementCache
+}
+
+// WithFeatureGate wires the gate that decides which feature-gated tools the
+// run's owner may be offered (entitledFeatures), with a fresh answer cache.
+func (a *CallLLMActivity) WithFeatureGate(g featuregate.Gate) *CallLLMActivity {
+	a.gate = g
+	a.entitlements = newEntitlementCache(nil)
+	return a
 }
 
 // WithChatProjects wires the reader of a chat's attached projects.
@@ -294,6 +314,7 @@ func (a *CallLLMActivity) localModelSpec(preferDaemonID string, noMachine bool) 
 func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 	return &CallLLMActivity{
 		repo:           deps.Store,
+		triggers:       deps.Triggers,
 		spawns:         deps.Spawns,
 		threads:        deps.Threads,
 		mailbox:        deps.Mailbox,
@@ -514,7 +535,7 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	// driver can be resolved on workers that didn't see the originating gRPC
 	// request. The JWT travels through workflow inputs; see RuntimeContext.
 	if rtx.UserJWT != "" {
-		auth.SetUserJWT(chat.UserID, rtx.UserJWT)
+		auth.OfferUserJWT(chat.UserID, rtx.UserJWT)
 	}
 
 	// Deliver anything queued in this thread's mailbox BEFORE reading history,
@@ -1518,7 +1539,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// Resolve model and driver through the shared request-construction path.
 	// When a custom driver resolver is injected (e.g., in tests), it skips
 	// registry resolution and probes the resolver for its model.
-	who := chatAttendance(ctx, a.repo, chat)
+	who := chatAttendance(ctx, a.repo, a.triggers, chat)
 	resolved, err := resolveLLMCall(ctx, a.driverResolver, llmCallSpec{
 		UserID:              chat.UserID,
 		OrgID:               chatOrgID(chat),
@@ -2862,6 +2883,10 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	if chat != nil {
 		usable = usableIntegrations(ctx, projectScopedToolsFactory, chat, req.Thread, access)
 	}
+	// A feature-gated tool exists only for an owner entitled to its feature
+	// in the run's org: ask which of the features this declaration reaches.
+	// The resolver excludes the rest as if they did not exist.
+	entitled := entitledFeatures(ctx, a.gate, a.entitlements, chat, access)
 
 	// Whether this thread has sub-agents — its own, or inherited by branching
 	// — decides which spawn management tools it is offered. Read from the
@@ -2883,6 +2908,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		ResponseTool:        req.ResponseTool,
 		UsableIntegrations:  usable,
 		Unattended:          req.Unattended,
+		EntitledFeatures:    entitled,
 	})
 
 	logDebug("[CallLLM] Tool capabilities resolved",
@@ -4355,8 +4381,9 @@ func celStringValuePtr(c *reliantv1.CelString) *string {
 // than a branch workspace's owner: that checkout exists on its owner alone,
 // so the pinned machine has no directory to run in (or to repair). The pin
 // is stale — a run launched before its chat moved to the workspace's machine
-// carries the old one as session_daemon_id for its whole life — and the
-// owner wins. A selector the workflow or node configures is deliberate
+// carries the old one as session_daemon_id for its whole life, and a chat
+// row that still names it (chatDaemonSelector reads the row) is an old one —
+// and the owner wins. A selector the workflow or node configures is deliberate
 // routing and keeps its precedence, whatever it names.
 func toolDaemonSelector(worktreeDaemonID string, explicit *activitytypes.DaemonSelector) *toolexec.DaemonSelector {
 	selector := (*toolexec.DaemonSelector)(nil)

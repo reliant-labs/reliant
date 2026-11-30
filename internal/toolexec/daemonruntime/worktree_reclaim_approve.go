@@ -120,7 +120,7 @@ func handleWorktreeReclaimApprove(ctx context.Context, payload []byte) ([]byte, 
 		if err != nil {
 			return nil, err
 		}
-		opts := worktreereclaim.SweepOptions{Mode: cfg.Mode, Roots: cfg.Roots, CleanIdle: cfg.CleanIdle, ApprovalIdle: cfg.ApprovalIdle,
+		opts := worktreereclaim.SweepOptions{Mode: cfg.Mode, Roots: cfg.Roots, CleanIdle: cfg.CleanIdle, ApprovalIdle: cfg.ApprovalIdle, CaptureIdle: cfg.CaptureIdle,
 			StateDir: dir, Version: version.Get().Version}
 		startApprovalRun(func() {
 			approvalRuns.Lock()

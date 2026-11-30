@@ -19,11 +19,17 @@ import (
 // shards balance on the go package seconds an earlier record carries. assemble
 // must accept either partition, refuse one that leaves a step out, and refuse
 // shards that split the packages on different timings, since some package
-// would then have run in no shard.
+// would then have run in no shard. Its coverage step unions the go parts'
+// cover profiles against the commit's coverage-floor.txt: a go part with no
+// profile, or a union below the floor, is a red record.
 func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 	testkit.Slow(t, "runs release-gate.sh assemble in bash against a scratch git repository",
-		testkit.Inputs("scripts/release-gate.sh"))
+		testkit.Inputs("scripts/release-gate.sh", "scripts/coverage-floor.sh"))
 	script, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "release-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	coverageFloor, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "coverage-floor.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,23 +41,36 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 			t.Fatalf("release-gate.sh's PART_STEPS has no part %q", p)
 		}
 	}
-	type part struct{ name, shard, split, result string }
-	ci := func(split2 string) []part {
-		return []part{{"generate", "", "", "PASS"}, {"webbuild", "", "", "PASS"}, {"compile", "", "", "PASS"}, {"lint", "", "", "PASS"},
-			{"go", "1/2", "aaaa", "PASS"}, {"go", "2/2", split2, "PASS"}, {"web", "", "", "PASS"}}
+	type part struct {
+		name, shard, split, result string
+		timedOut                   bool // a go part whose package timed out (go_timeouts)
 	}
+	ci := func(split2 string) []part {
+		return []part{{"generate", "", "", "PASS", false}, {"webbuild", "", "", "PASS", false}, {"compile", "", "", "PASS", false}, {"lint", "", "", "PASS", false},
+			{"go", "1/2", "aaaa", "PASS", false}, {"go", "2/2", split2, "PASS", false}, {"web", "", "", "PASS", false}}
+	}
+	// v1.39.0-rc.1: cmd/reliant/cmd timed out in go 2/4, its profile was
+	// never written, and the union fell below the floor: the record named a
+	// coverage drop beside the timeout. A timed-out part leaves the floor
+	// unjudged; the red is test-go's alone.
+	timedOut := ci("aaaa")
+	timedOut[5] = part{"go", "2/2", "aaaa", "FAIL", true}
 	for _, tc := range []struct {
 		name   string
 		parts  []part
+		cover  string // "": every go part leaves a 75% profile; "missing": the last go part none; "low": 0%
 		wantOK bool
 		want   string
 	}{
-		{"the RC train's four parts", []part{{"static", "", "", "PASS"}, {"lint", "", "", "PASS"}, {"go", "", "", "PASS"}, {"web", "", "", "PASS"}}, true, "PASSED"},
-		{"CI's parts, the go suite in shards", ci("aaaa"), true, "PASSED"},
-		{"a red part is a red record", append(ci("aaaa")[:2], part{"compile", "", "", "FAIL"}, part{"lint", "", "", "PASS"}, part{"go", "1/2", "aaaa", "PASS"}, part{"go", "2/2", "aaaa", "PASS"}, part{"web", "", "", "PASS"}), false, "FAILED"},
-		{"a step no part ran", append(ci("aaaa")[:2], ci("aaaa")[3:]...), false, "steps no part ran: build, typecheck, vet"},
-		{"a missing shard", append(ci("aaaa")[:5], ci("aaaa")[6]), false, "part go: ran [1/2]"},
-		{"shards that split on different timings", ci("bbbb"), false, "different timings"},
+		{"the RC train's four parts", []part{{"static", "", "", "PASS", false}, {"lint", "", "", "PASS", false}, {"go", "", "", "PASS", false}, {"web", "", "", "PASS", false}}, "", true, "PASSED"},
+		{"CI's parts, the go suite in shards", ci("aaaa"), "", true, "PASSED"},
+		{"a red part is a red record", append(ci("aaaa")[:2], part{"compile", "", "", "FAIL", false}, part{"lint", "", "", "PASS", false}, part{"go", "1/2", "aaaa", "PASS", false}, part{"go", "2/2", "aaaa", "PASS", false}, part{"web", "", "", "PASS", false}), "", false, "FAILED"},
+		{"a step no part ran", append(ci("aaaa")[:2], ci("aaaa")[3:]...), "", false, "steps no part ran: build, typecheck, vet"},
+		{"a missing shard", append(ci("aaaa")[:5], ci("aaaa")[6]), "", false, "part go: ran [1/2]"},
+		{"shards that split on different timings", ci("bbbb"), "", false, "different timings"},
+		{"a go shard with no cover profile", ci("aaaa"), "missing", false, "no Go cover profile beside the part record of: go 2/2"},
+		{"coverage below the floor", ci("aaaa"), "low", false, "points below the floor"},
+		{"a timed-out package leaves the floor unjudged", timedOut, "low", false, "coverage: UNJUDGED: example.com/slow timed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -73,10 +92,22 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "scripts", "release-gate.sh"), script, 0o755); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.WriteFile(filepath.Join(dir, "scripts", "coverage-floor.sh"), coverageFloor, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "coverage-floor.txt"), []byte("# floor\n50\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 			git("add", ".")
 			git("commit", "-qm", "c")
 			sha := git("rev-parse", "HEAD")
 			var files []string
+			lastGo := -1
+			for i, p := range tc.parts {
+				if p.name == "go" {
+					lastGo = i
+				}
+			}
 			for i, p := range tc.parts {
 				var ss []map[string]any
 				for _, s := range steps[p.name] {
@@ -89,11 +120,27 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 					if p.split != "" {
 						rec["go_split"] = p.split
 					}
+					if p.timedOut {
+						rec["go_timeouts"] = []string{"example.com/slow"}
+						rec["go_reruns"] = map[string]string{"example.com/slow": "TIMEOUT"}
+					}
 				}
 				b, _ := json.Marshal(rec)
 				f := filepath.Join(dir, fmt.Sprintf("part-%d.json", i))
 				if err := os.WriteFile(f, b, 0o644); err != nil {
 					t.Fatal(err)
+				}
+				// The part's cover profile, beside its record: 3 of each go
+				// part's 4 statements covered, or none of them.
+				if p.name == "go" && (tc.cover != "missing" || i != lastGo) {
+					hit := 1
+					if tc.cover == "low" {
+						hit = 0
+					}
+					prof := fmt.Sprintf("mode: atomic\nexample.com/m/p%d.go:1.1,2.2 3 %d\nexample.com/m/p%d.go:3.1,4.2 1 0\n", i, hit, i)
+					if err := os.WriteFile(strings.TrimSuffix(f, ".json")+".cover.out", []byte(prof), 0o644); err != nil {
+						t.Fatal(err)
+					}
 				}
 				files = append(files, f)
 			}
@@ -108,7 +155,39 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 			if (err == nil) != tc.wantOK || !strings.Contains(out, tc.want) {
 				t.Fatalf("assemble: err=%v, want ok=%v and %q in:\n%s", err, tc.wantOK, tc.want, out)
 			}
-			if !strings.Contains(tc.want, "PASSED") && !strings.Contains(tc.want, "FAILED") {
+			if tc.wantOK && !strings.Contains(out, "coverage: 75.00% of Go statements (floor 50%)") {
+				t.Fatalf("assemble: a green record names its coverage and floor:\n%s", out)
+			}
+			if tc.name == "a timed-out package leaves the floor unjudged" {
+				show, err := run("show", sha)
+				if err != nil {
+					t.Fatalf("show: %v\n%s", err, show)
+				}
+				var rec struct {
+					Result     string            `json:"result"`
+					GoTimeouts []string          `json:"go_timeouts"`
+					GoReruns   map[string]string `json:"go_reruns"`
+					Steps      []struct{ Name, Result string }
+				}
+				if err := json.Unmarshal([]byte(show), &rec); err != nil {
+					t.Fatalf("show is not a record: %v\n%s", err, show)
+				}
+				got := map[string]string{}
+				for _, s := range rec.Steps {
+					got[s.Name] = s.Result
+				}
+				if rec.Result != "FAIL" || got["test-go"] != "FAIL" || got["coverage"] != "UNJUDGED" {
+					t.Fatalf("a timed-out package: record %s, test-go %s, coverage %s; want FAIL, FAIL (the cause), UNJUDGED (never a drop):\n%s",
+						rec.Result, got["test-go"], got["coverage"], show)
+				}
+				if len(rec.GoTimeouts) != 1 || rec.GoReruns["example.com/slow"] != "TIMEOUT" {
+					t.Fatalf("the record carries the parts' go_timeouts and go_reruns:\n%s", show)
+				}
+				if strings.Contains(out, "points below the floor") {
+					t.Fatalf("a timed-out run is never judged against the floor:\n%s", out)
+				}
+			}
+			if !strings.Contains(tc.want, "PASSED") && !strings.Contains(tc.want, "FAILED") && !strings.Contains(tc.want, "UNJUDGED") {
 				return // refused: nothing recorded
 			}
 			// A record (red or green) carries every shard's go seconds, and

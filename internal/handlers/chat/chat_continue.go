@@ -60,7 +60,7 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		s.dropQueuedMessage(ctx, chatID, "the chat is archived")
 		return false, nil
 	}
-	root, err := s.deps.Repo.GetWorkflow(ctx, workflowID)
+	root, err := s.deps.Workflows.LoadWorkflow(ctx, workflowID)
 	if err != nil || root == nil {
 		return false, fmt.Errorf("load root run %s: %w", workflowID, err)
 	}
@@ -174,20 +174,20 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	if workflowID == "" {
 		return false, nil
 	}
-	root, err := s.deps.Repo.GetWorkflow(ctx, workflowID)
+	root, err := s.deps.Workflows.LoadWorkflow(ctx, workflowID)
 	if err != nil || root == nil {
 		return false, fmt.Errorf("load root run %s: %w", workflowID, err)
 	}
 	if chat.State == db.ChatStateArchived || root.Status != db.Paused() {
 		// Archived, or the run is no longer paused: a send or the user already
 		// resumed or ended it. Nothing is owed; drop the mark.
-		if _, err := s.deps.Repo.SetChatPausedForMachine(ctx, chatID, false); err != nil {
+		if _, err := s.chatRows().SetChatPausedForMachine(ctx, chatID, false); err != nil {
 			logging.WarnContext(ctx, "[ResumePausedForMachine] Could not clear the paused-for-machine mark", "chatID", chatID, "error", err)
 		}
 		return false, nil
 	}
 
-	claimed, err := s.deps.Repo.SetChatPausedForMachine(ctx, chatID, false)
+	claimed, err := s.chatRows().SetChatPausedForMachine(ctx, chatID, false)
 	if err != nil {
 		return false, err
 	}
@@ -197,7 +197,7 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	restore := func(why error) {
 		logging.WarnContext(ctx, "[ResumePausedForMachine] Could not resume the chat; it stays paused for its machine",
 			"chatID", chatID, "workflowID", workflowID, "error", why)
-		if _, err := s.deps.Repo.SetChatPausedForMachine(ctx, chatID, true); err != nil {
+		if _, err := s.chatRows().SetChatPausedForMachine(ctx, chatID, true); err != nil {
 			logging.ErrorContext(ctx, "[ResumePausedForMachine] Could not put the paused-for-machine mark back; the user's next message resumes the chat",
 				"chatID", chatID, "error", err)
 		}
@@ -304,7 +304,7 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.deps.Repo, chat.ID),
+		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
 		Resume:       resumeWholeChatInput(v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)),
 	})
 	if err != nil {

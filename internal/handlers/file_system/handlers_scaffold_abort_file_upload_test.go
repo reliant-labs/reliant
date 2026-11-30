@@ -21,7 +21,7 @@ import (
 func TestAbortFileUpload_Generated(t *testing.T) {
 	t.Parallel()
 
-	svc := file_system.NewTestFileSystem(t, file_system.WithFileSystemDeps(file_system.Deps{Placement: previewNoProjectRepo{}}))
+	svc := file_system.NewTestFileSystem(t, file_system.WithFileSystemDeps(uploadScaffoldDeps()))
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.AbortFileUploadRequest, pb.AbortFileUploadResponse]{
 		{

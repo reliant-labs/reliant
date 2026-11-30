@@ -183,8 +183,14 @@ type reaperRun struct {
 
 // reaperRunner runs one reaper pass and returns once it has exited. A non-zero
 // exit is a result (reaperRun.ExitCode), not an error; err is for a command
-// that could not run at all or was stopped by ctx.
-type reaperRunner func(ctx context.Context, policyPath string) (reaperRun, error)
+// that could not run at all or was stopped by ctx. pressure is set for a pass
+// the disk's shortage started (the pressure schedule, the disk guard, an
+// urgent trim): forge prunes harder (`auto-gc --pressure`).
+type reaperRunner func(ctx context.Context, policyPath string, pressure bool) (reaperRun, error)
+
+// goCacheRunner runs one Go-cache pass and returns once it has exited, with
+// reaperRunner's contract.
+type goCacheRunner func(ctx context.Context, policyPath string) (reaperRun, error)
 
 // reaperState is the routine's state on a Watcher.
 type reaperState struct {
@@ -193,7 +199,10 @@ type reaperState struct {
 	sem chan struct{}
 	run reaperRunner
 	// goCache runs the Go-cache pass (`forge machine storage gocache --apply`).
-	goCache reaperRunner
+	goCache goCacheRunner
+	// scanGoCaches lists the Go build caches running builds use
+	// (gocaches.go); nil sees none (tests, a watcher not on the system env).
+	scanGoCaches func() []string
 	// budget overrides reaperPassBudget (tests).
 	budget time.Duration
 
@@ -250,6 +259,8 @@ func (w *Watcher) RunReaper(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		w.reaperTick(ctx)
+		// The caches the daemon alone creates, in both modes (owncaches.go).
+		w.ownCachesTick(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -271,6 +282,9 @@ func (w *Watcher) reaperTick(ctx context.Context) (ran bool) {
 		trigger, interval = "pressure", cfg.PressureInterval
 	}
 	policy := w.reaperPolicyPath(cfg)
+	// Every poll, so a build's own GOCACHE is seen while it runs and is
+	// trimmed from then on (gocaches.go).
+	w.observeGoCaches(ctx, policy)
 	last := w.lastReaperRun(policy)
 	fullDue := last.IsZero() || now.Sub(last) >= interval
 	// Between full passes, the Go-cache pass on its own, shorter cadence: the
@@ -301,15 +315,16 @@ func (w *Watcher) reaperTick(ctx context.Context) (ran bool) {
 	// builds' work dirs) on the same cadence; under pressure, to the urgent
 	// budgets.
 	w.trimNativeCaches(ctx, trigger == "pressure", false, trigger)
-	w.reaperPass(ctx, policy, trigger)
+	w.reaperPass(ctx, policy, trigger, trigger == "pressure")
 	return true
 }
 
 // runReaperOff is RunReaper with the storage reaper off: on the reaper's
 // poll, the in-process worktree sweep when it runs alone (worktreereap.go)
 // and the pass over the daemon's own per-command GOTMPDIR roots
-// (ownGoTmpTick), in the same single-flight, until ctx is done. Nothing else:
-// no cache pass, no forge subprocess.
+// (ownGoTmpTick) and the caches the daemon alone creates (ownCachesTick), in
+// the same single-flight, until ctx is done. Nothing else: no pass over a
+// cache of the person's, no forge subprocess.
 func (w *Watcher) runReaperOff(ctx context.Context) {
 	ticker := time.NewTicker(reaperPollInterval)
 	defer ticker.Stop()
@@ -332,6 +347,9 @@ func (w *Watcher) reaperOffTick(ctx context.Context) (ran bool) {
 		ran = w.worktreeTick(ctx, false)
 	}
 	if ctx.Err() == nil && w.ownGoTmpTick(ctx) {
+		ran = true
+	}
+	if w.ownCachesTick(ctx) {
 		ran = true
 	}
 	return ran
@@ -544,10 +562,13 @@ type ReaperResult struct {
 	OverBudget []string
 }
 
-// reaperPass runs the reaper once and logs the outcome. The caller holds the
-// single-flight. It never panics and never returns an error: a failure is a
-// WARN line, because a failed clean-up must not take the daemon down.
-func (w *Watcher) reaperPass(ctx context.Context, policyPath, trigger string) (res ReaperResult) {
+// reaperPass runs the reaper once and logs the outcome. pressure asks forge
+// for its pressure pass (reaperRunner): set by the passes the disk's shortage
+// starts, never by the schedule's routine pass or a user's clean-up. The
+// caller holds the single-flight. It never panics and never returns an error:
+// a failure is a WARN line, because a failed clean-up must not take the
+// daemon down.
+func (w *Watcher) reaperPass(ctx context.Context, policyPath, trigger string, pressure bool) (res ReaperResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			logging.WarnContext(ctx, "[diskwatch] Storage reaper pass panicked", "trigger", trigger, "panic", fmt.Sprint(r))
@@ -562,7 +583,7 @@ func (w *Watcher) reaperPass(ctx context.Context, policyPath, trigger string) (r
 
 	start := w.now()
 	freeBefore := w.reclaimableFree()
-	run, err := w.reaper.run(ctx, policyPath)
+	run, err := w.reaper.run(ctx, policyPath, pressure)
 	freeAfter := w.reclaimableFree()
 	// Stamp the attempt whatever happened, so a failing reaper is retried at
 	// the interval and not on every poll.
@@ -649,13 +670,19 @@ func logGoCacheTrims(ctx context.Context, trigger string, start time.Time, forge
 			"size", FormatBytes(t.EstimatedBytes), "budget", FormatBytes(t.BudgetBytes),
 			"inside_floor", FormatBytes(t.YoungBytes), "removed", t.Removed, "freed", FormatBytes(t.FreedBytes),
 			"shards", fmt.Sprintf("%d/%d", t.ShardsCovered, t.ShardsTotal),
-			"floor", liveBuildFloor, "forge", forge,
+			"floor", liveBuildFloor, "min_floor", minLiveBuildFloor, "forge", forge,
 		}
 		if !t.Cutoff.IsZero() {
 			fields = append(fields, "cutoff", t.Cutoff.UTC().Format(time.RFC3339), "cutoff_age", start.Sub(t.Cutoff).Round(time.Second))
 		}
 		if floorViolated(start, t.Cutoff) {
 			logging.ErrorContext(ctx, "[diskwatch] Go cache trim reached inside the live-build floor; running builds may fail with \"could not import … no such file\"", append(fields, "floor_violated", true)...)
+			continue
+		}
+		if insideRestFloor(start, t.Cutoff) {
+			// forge's size rule, past the 2h floor toward its minimum: the
+			// disk was filling faster than the at-rest floor could free.
+			logging.WarnContext(ctx, "[diskwatch] Go cache trim reached past the 2h floor toward the minimum floor to keep the cache within budget; slow the fill or raise go_cache_gib", append(fields, "inside_rest_floor", true)...)
 			continue
 		}
 		if t.Finished {

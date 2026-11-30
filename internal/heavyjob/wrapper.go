@@ -44,9 +44,10 @@ func Dispatch() {
 // [--child-gomaxprocs V] [--label L] -- argv...`: take a heavy slot, waiting
 // while every slot is held, run argv as a child holding it, and return the
 // child's exit status. The child runs on its share of the CPUs (see the
-// package doc): GOMAXPROCS and UV_THREADPOOL_SIZE, each unless its
-// environment already sets it, from --share or else DefaultShare of the
-// pool. --child-gomaxprocs is the GOMAXPROCS the command was given before
+// package doc): forge's Slot.CPUEnv, GOMAXPROCS and (below libuv's default
+// of 4) UV_THREADPOOL_SIZE, each unless its environment already sets it,
+// from --share (FORGE_HEAVY_SHARE to forge) or else the pool's share,
+// hostslot.DefaultShare with every slot held (pinShare). --child-gomaxprocs is the GOMAXPROCS the command was given before
 // the gate started this wrapper on one P ("" for none); the child gets it
 // back instead of the wrapper's 1.
 //
@@ -66,6 +67,7 @@ func RunWrapper(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	opt.Env = os.Environ() //nolint:forbidigo // forge hostslot reads its own FORGE_* slot variables from the environment it is given; not reliant configuration
 	opt.Subtree = true
+	opt = pinShare(opt, w.share, inheritedCPUCap)
 	lane, _ := lookup(opt.Env, laneEnv)
 	notice := &waitNotice{w: stderr, label: opt.Label, lane: lane}
 	opt.Out = notice
@@ -88,16 +90,22 @@ func RunWrapper(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "▶ reliant: running `%s` in %s after %s waiting\n", opt.Label, slot, slot.Waited().Round(time.Second))
 	}
 
+	// The command line's cgroup yields CPU to the daemon's other commands
+	// and is bounded in memory while the command runs (cgroup_bounds_linux.go).
+	// Before the cap below, which moves this wrapper out of that cgroup.
+	lowered := lowerBounds(boundsOf(slot, opt.Env))
+	defer lowered.release()
 	// A hard cap, not only GOMAXPROCS: it binds what GOMAXPROCS does not
 	// reach, in a cgroup of the wrapper's own that the command starts in, so
 	// nothing of it runs uncapped (cpumax_linux.go). Never above the cap this
-	// wrapper inherited, and neither is the share exported to the command.
-	cpu := limitCPU(shareOf(slot, w.share))
+	// wrapper inherited, and neither is the share exported to the command
+	// (pinShare fixed both to the pool's share, clamped to that cap).
+	cpu := limitCPU(slot.Share())
 	defer cpu.release()
 	command := func() *exec.Cmd {
 		c := exec.Command(argv[0], argv[1:]...)
 		c.Env = append(childEnv(os.Environ(), w.childGOMAXPROCS), slot.Env()...) //nolint:forbidigo // passes this process environment to a child process; not configuration
-		c.Env = append(c.Env, shareEnv(c.Env, cpu.share)...)
+		c.Env = append(c.Env, slot.CPUEnv(c.Env)...)
 		c.Stdin, c.Stdout, c.Stderr = stdin, stdout, stderr
 		return c
 	}

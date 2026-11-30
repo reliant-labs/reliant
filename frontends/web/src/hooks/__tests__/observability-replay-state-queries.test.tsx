@@ -5,7 +5,8 @@
  * useFrontendReplay asks ListFrontendReplay for the scope and is not retried
  * on a control plane without it; useReplayEvidence looks for replays over the
  * last 7 days in only the environments it is given, following the page token
- * up to 10 pages, and asks nothing when it is given none. Both keys sit under sessionKeys.root(), so Refresh re-reads them.
+ * up to 10 pages, and asks nothing when it is given none. The evidence sits under RumService's listSessions
+ * key and the frontends' read is a generated one (listFrontendReplay), so Refresh re-reads both.
  */
 
 import { renderHook, waitFor } from "@testing-library/react";
@@ -14,11 +15,15 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { createFixtureApi } from "@/components/Forge/Observability/__fixtures__/fixtureApi";
-import { ObservabilityApiProvider, type ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
+import { type ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
+import { ObservabilityFixtures } from "@/test/observabilityFixtures";
 import type { RumScope } from "@/services/controlPlane/observability/rumTypes";
 import { createTestQueryClient } from "@/test/renderWithQuery";
 
-import { REPLAY_EVIDENCE_MAX_PAGES, REPLAY_EVIDENCE_PAGE_SIZE, sessionKeys, useFrontendReplay, useReplayEvidence } from "../observability-session-queries";
+import { rumServiceKeys } from "@/hooks/controlplane/rum-service-hooks_gen";
+import { keyNamesOrg } from "@/lib/orgScope";
+
+import { REPLAY_EVIDENCE_MAX_PAGES, REPLAY_EVIDENCE_PAGE_SIZE, useFrontendReplay, useReplayEvidence } from "../observability-session-queries";
 
 const scope: RumScope = { orgId: "org-1", projectId: "shop", envIds: ["env-prod", "env-staging"], services: [] };
 
@@ -26,20 +31,21 @@ function setup(api: ObservabilityApi) {
   const client = createTestQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <ObservabilityApiProvider api={api}>{children}</ObservabilityApiProvider>
+      <ObservabilityFixtures api={api}>{children}</ObservabilityFixtures>
     </QueryClientProvider>
   );
   return { client, wrapper };
 }
 
-describe("sessionKeys", () => {
-  it("put the replay-state reads under the sessions root, keyed by the scope", () => {
-    const root = sessionKeys.root();
-    for (const key of [sessionKeys.frontendReplay(scope), sessionKeys.replayEvidence(scope, ["env-prod"])]) {
-      expect(key.slice(0, root.length)).toEqual([...root]);
-    }
-    expect(sessionKeys.frontendReplay(scope)).not.toEqual(sessionKeys.frontendReplay({ ...scope, envIds: ["env-prod"] }));
-    expect(sessionKeys.replayEvidence(scope, ["env-prod"])).not.toEqual(sessionKeys.replayEvidence(scope, ["env-staging"]));
+describe("the replay evidence's key", () => {
+  it("sits under RumService's listSessions, names the org, and is one per environment set", async () => {
+    const { client, wrapper } = setup(createFixtureApi());
+    const prod = renderHook(() => useReplayEvidence(scope, ["env-prod"]), { wrapper });
+    const staging = renderHook(() => useReplayEvidence(scope, ["env-staging"]), { wrapper });
+    await waitFor(() => expect(prod.result.current.isSuccess && staging.result.current.isSuccess).toBe(true));
+    const keys = client.getQueryCache().findAll({ queryKey: rumServiceKeys.listSessions.all }).map((q) => q.queryKey);
+    expect(keys).toHaveLength(2);
+    expect(keys.every((key) => keyNamesOrg(key, "org-1"))).toBe(true);
   });
 });
 

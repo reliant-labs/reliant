@@ -17,6 +17,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -44,6 +45,12 @@ type Deps struct {
 	// TriggerExtStore).
 	Firings        Firings
 	WebhookSecrets WebhookSecrets
+	// Triggers, FiringReads and Registrations read the stored triggers, their
+	// firings and their integration registrations (the generated
+	// TriggerExtStore, TriggerEventExtStore and TriggerRegistrationExtStore).
+	Triggers      Triggers
+	FiringReads   FiringReads
+	Registrations RegistrationReads
 	// TriggerWrites inserts and replaces a trigger's definition (the
 	// generated TriggerWritesExtStore).
 	TriggerWrites TriggerWrites
@@ -146,6 +153,13 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	OrgRollout *configv1.OrgsConfig
+
+	// Gate decides whether an activation's approval card names a
+	// feature-gated tool (featuregate; tools.FeatureGate): only to an owner
+	// entitled to its feature in the activation's org. Without it no gated
+	// tool is named, exactly as if it did not exist.
+	// forge:optional-dep
+	Gate featuregate.Gate
 }
 
 // OrgGitHubApps names an org's linked GitHub App installations.
@@ -217,8 +231,8 @@ func (d Deps) validateDeps() error {
 	if d.ControlPlane != nil && d.AutomationKeys == nil {
 		return fmt.Errorf("trigger: Deps.AutomationKeys is required with Deps.ControlPlane")
 	}
-	if d.Firings == nil || d.WebhookSecrets == nil || d.TriggerWrites == nil {
-		return fmt.Errorf("trigger: Deps.Firings, Deps.WebhookSecrets and Deps.TriggerWrites are required")
+	if d.Firings == nil || d.WebhookSecrets == nil || d.TriggerWrites == nil || d.Triggers == nil || d.FiringReads == nil || d.Registrations == nil {
+		return fmt.Errorf("trigger: Deps.Firings, WebhookSecrets, TriggerWrites, Triggers, FiringReads and Registrations are required")
 	}
 	if d.Projects == nil {
 		return fmt.Errorf("trigger: Deps.Projects is required")
@@ -260,7 +274,7 @@ func New(deps Deps) (*Service, error) {
 		s.publicURL = strings.TrimSpace(deps.Integrations.GetPublicUrl())
 	}
 	if deps.ControlPlane != nil {
-		s.grants = &automationGrants{client: deps.ControlPlane, keys: deps.AutomationKeys, triggers: deps.Repo}
+		s.grants = &automationGrants{client: deps.ControlPlane, keys: deps.AutomationKeys, triggers: deps.Triggers}
 	}
 	return s, nil
 }

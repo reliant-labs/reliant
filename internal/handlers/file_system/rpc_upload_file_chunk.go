@@ -33,7 +33,7 @@ func (s *Service) UploadFileChunk(
 		return nil, err
 	}
 	if isLegacy {
-		resp, err := s.uploadLegacyChunk(ctx, userID, scope, legacy, req.Msg.Offset, req.Msg.Data)
+		resp, err := s.uploadLegacyChunk(ctx, userID, scope, legacy, req.Msg.Offset, req.Msg.Data, s.uploadMaxSize())
 		if err != nil {
 			return nil, err
 		}

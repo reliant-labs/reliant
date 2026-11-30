@@ -22,7 +22,48 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/claimable/v1/claimable.proto.
  */
 export const file_services_claimable_v1_claimable: GenFile = /*@__PURE__*/
-  fileDesc("CiVzZXJ2aWNlcy9jbGFpbWFibGUvdjEvY2xhaW1hYmxlLnByb3RvEg9jb250cm9scGxhbmUudjEilQEKG1N0YXJ0Q2xhaW1hYmxlRGVwbG95UmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEgsKA2VudhgCIAEoCRIRCglkZXZpY2VfaWQYAyABKAkSFQoNcG93X2NoYWxsZW5nZRgEIAEoCRIRCglwb3dfbm9uY2UYBSABKAkSGwoTcHJvamVjdF9pbnN0YW5jZV9pZBgGIAEoCSLIAQocU3RhcnRDbGFpbWFibGVEZXBsb3lSZXNwb25zZRIUCgxhY2Nlc3NfdG9rZW4YASABKAkSDgoGb3JnX2lkGAIgASgJEhEKCWNsYWltX3VybBgDIAEoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtwdXJnZV9hZnRlchgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcmV1c2VkGAYgASgIIj8KEUNsYWltYWJsZVRocm90dGxlEhsKE3JldHJ5X2FmdGVyX3NlY29uZHMYASABKAMSDQoFc2NvcGUYAiABKAkiHgocR2V0Q2xhaW1hYmxlQ2hhbGxlbmdlUmVxdWVzdCIhCh9HZXRDbGFpbWFibGVBdmFpbGFiaWxpdHlSZXF1ZXN0IqACCiBHZXRDbGFpbWFibGVBdmFpbGFiaWxpdHlSZXNwb25zZRIRCglhdmFpbGFibGUYASABKAgSOgoGY2F1c2VzGAIgAygLMiouY29udHJvbHBsYW5lLnYxLkNsYWltYWJsZVVuYXZhaWxhYmxlQ2F1c2USGQoRY29tcHV0ZV9hdmFpbGFibGUYAyABKAgSQgoOY29tcHV0ZV9jYXVzZXMYBCADKAsyKi5jb250cm9scGxhbmUudjEuQ2xhaW1hYmxlVW5hdmFpbGFibGVDYXVzZRIwCgZsaW1pdHMYBSABKAsyIC5jb250cm9scGxhbmUudjEuQ2xhaW1hYmxlTGltaXRzEhwKFHByb2plY3RfaW5zdGFuY2VfaWRzGAYgASgIItADCg9DbGFpbWFibGVMaW1pdHMSGAoQbWF4X3N0YXRpY19zaXRlcxgBIAEoBRIdChVtYXhfc3RhdGljX3N0b3JlZF9taWIYAiABKAUSFAoMbWF4X3NlcnZpY2VzGAMgASgFEhQKDG1heF9yZXBsaWNhcxgEIAEoBRIaChJtYXhfbWlncmF0aW9uX2pvYnMYBSABKAUSHwoXd29ya2xvYWRfY3B1X21pbGxpY29yZXMYBiABKAUSGwoTd29ya2xvYWRfbWVtb3J5X21pYhgHIAEoBRImCh53b3JrbG9hZF9lcGhlbWVyYWxfc3RvcmFnZV9taWIYCCABKAUSFQoNbWF4X2RhdGFiYXNlcxgJIAEoBRIaChJkYXRhYmFzZV9pbnN0YW5jZXMYCiABKAUSHwoXZGF0YWJhc2VfY3B1X21pbGxpY29yZXMYCyABKAUSGwoTZGF0YWJhc2VfbWVtb3J5X21pYhgMIAEoBRIcChRkYXRhYmFzZV9zdG9yYWdlX21pYhgNIAEoBRIgChhkYXRhYmFzZV9tYXhfY29ubmVjdGlvbnMYDiABKAUSJQodZGF0YWJhc2VfZGVjbGFyZWRfc3RvcmFnZV9naWIYDyABKAUiTQoZQ2xhaW1hYmxlVW5hdmFpbGFibGVDYXVzZRIMCgRjb2RlGAEgASgJEhEKCWNvbXBvbmVudBgCIAEoCRIPCgdtZXNzYWdlGAMgASgJInsKHUdldENsYWltYWJsZUNoYWxsZW5nZVJlc3BvbnNlEhEKCWNoYWxsZW5nZRgBIAEoCRIXCg9kaWZmaWN1bHR5X2JpdHMYAiABKA0SLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiJgoPR2V0Q2xhaW1SZXF1ZXN0EhMKC2NsYWltX3Rva2VuGAEgASgJIpcCChBHZXRDbGFpbVJlc3BvbnNlEi4KBXN0YXRlGAEgASgOMh8uY29udHJvbHBsYW5lLnYxLkNsYWltYWJsZVN0YXRlEhEKCWNsYWltYWJsZRgCIAEoCBIPCgdwcm9qZWN0GAMgASgJEgsKA2VudhgEIAEoCRIRCglob3N0bmFtZXMYBSADKAkSLgoKZXhwaXJlc19hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcHVyZ2VfYWZ0ZXIYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNsYWltZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkEKF09wZW5DbGFpbVNlc3Npb25SZXF1ZXN0EhMKC2NsYWltX3Rva2VuGAEgASgJEhEKCXJldHJ5X2tleRgCIAEoCSJbChhPcGVuQ2xhaW1TZXNzaW9uUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJEhUKDXJlZnJlc2hfdG9rZW4YAiABKAkSEgoKZXhwaXJlc19pbhgDIAEoAyJqCghGcmVlU2l0ZRIVCg1kZXBsb3ltZW50X2lkGAEgASgJEg4KBm9yZ19pZBgCIAEoCRIPCgdwcm9qZWN0GAMgASgJEgsKA2VudhgEIAEoCRIMCgRuYW1lGAUgASgJEgsKA3VybBgGIAEoCSJ7ChZGcmVlU2l0ZUNob2ljZVJlcXVpcmVkEjAKDWV4aXN0aW5nX3NpdGUYASABKAsyGS5jb250cm9scGxhbmUudjEuRnJlZVNpdGUSLwoMY2xhaW1lZF9zaXRlGAIgASgLMhkuY29udHJvbHBsYW5lLnYxLkZyZWVTaXRlIl8KFENvbXBsZXRlQ2xhaW1SZXF1ZXN0EhMKC2NsYWltX3Rva2VuGAEgASgJEjIKCWZyZWVfc2l0ZRgCIAEoDjIfLmNvbnRyb2xwbGFuZS52MS5GcmVlU2l0ZUNob2ljZSIuChdHZXRDbGFpbUZyZWVTaXRlUmVxdWVzdBITCgtjbGFpbV90b2tlbhgBIAEoCSKWAQoYR2V0Q2xhaW1GcmVlU2l0ZVJlc3BvbnNlEhcKD2Nob2ljZV9yZXF1aXJlZBgBIAEoCBIwCg1leGlzdGluZ19zaXRlGAIgASgLMhkuY29udHJvbHBsYW5lLnYxLkZyZWVTaXRlEi8KDGNsYWltZWRfc2l0ZRgDIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5GcmVlU2l0ZSLnAQoVQ29tcGxldGVDbGFpbVJlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRISCgpjbGFpbV9wYXRoGAIgASgJEhEKCWhvc3RuYW1lcxgDIAMoCRIqCgVob2xkcxgEIAMoCzIbLmNvbnRyb2xwbGFuZS52MS5EZXBsb3lIb2xkEjsKEWZyZWVfc2l0ZV9vdXRjb21lGAUgASgOMiAuY29udHJvbHBsYW5lLnYxLkZyZWVTaXRlT3V0Y29tZRIuCgtwYXVzZWRfc2l0ZRgGIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5GcmVlU2l0ZSrEAQoOQ2xhaW1hYmxlU3RhdGUSHwobQ0xBSU1BQkxFX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ0xBSU1BQkxFX1NUQVRFX0xJVkUQARIdChlDTEFJTUFCTEVfU1RBVEVfU1VTUEVOREVEEAISGwoXQ0xBSU1BQkxFX1NUQVRFX0NMQUlNRUQQAxIeChpDTEFJTUFCTEVfU1RBVEVfVEFLRU5fRE9XThAEEhsKF0NMQUlNQUJMRV9TVEFURV9FWFBJUkVEEAUqbwoORnJlZVNpdGVDaG9pY2USIAocRlJFRV9TSVRFX0NIT0lDRV9VTlNQRUNJRklFRBAAEhwKGEZSRUVfU0lURV9DSE9JQ0VfQ0xBSU1FRBABEh0KGUZSRUVfU0lURV9DSE9JQ0VfRVhJU1RJTkcQAiqqAQoPRnJlZVNpdGVPdXRjb21lEiEKHUZSRUVfU0lURV9PVVRDT01FX1VOU1BFQ0lGSUVEEAASIQodRlJFRV9TSVRFX09VVENPTUVfTk9fQ09ORkxJQ1QQARInCiNGUkVFX1NJVEVfT1VUQ09NRV9DTEFJTUVEX1NJVEVfTElWRRACEigKJEZSRUVfU0lURV9PVVRDT01FX0VYSVNUSU5HX1NJVEVfTElWRRADMv0JChBDbGFpbWFibGVTZXJ2aWNlEt4BChRTdGFydENsYWltYWJsZURlcGxveRIsLmNvbnRyb2xwbGFuZS52MS5TdGFydENsYWltYWJsZURlcGxveVJlcXVlc3QaLS5jb250cm9scGxhbmUudjEuU3RhcnRDbGFpbWFibGVEZXBsb3lSZXNwb25zZSJporsYZQgAOmE6X3RoZSBjYWxsZXIgaXMgYW4gYW5vbnltb3VzIG1hY2hpbmUgd2l0aCBubyBhY2NvdW50IHlldDsgdGhlIGNsYWltYWJsZV9kZXBsb3lzIHJvdyBpcyB0aGUgcmVjb3JkEn4KFUdldENsYWltYWJsZUNoYWxsZW5nZRItLmNvbnRyb2xwbGFuZS52MS5HZXRDbGFpbWFibGVDaGFsbGVuZ2VSZXF1ZXN0Gi4uY29udHJvbHBsYW5lLnYxLkdldENsYWltYWJsZUNoYWxsZW5nZVJlc3BvbnNlIgaiuxgCCAASigEKGEdldENsYWltYWJsZUF2YWlsYWJpbGl0eRIwLmNvbnRyb2xwbGFuZS52MS5HZXRDbGFpbWFibGVBdmFpbGFiaWxpdHlSZXF1ZXN0GjEuY29udHJvbHBsYW5lLnYxLkdldENsYWltYWJsZUF2YWlsYWJpbGl0eVJlc3BvbnNlIgmQAgGiuxgCCAASVwoIR2V0Q2xhaW0SIC5jb250cm9scGxhbmUudjEuR2V0Q2xhaW1SZXF1ZXN0GiEuY29udHJvbHBsYW5lLnYxLkdldENsYWltUmVzcG9uc2UiBqK7GAIIABLXAQoQT3BlbkNsYWltU2Vzc2lvbhIoLmNvbnRyb2xwbGFuZS52MS5PcGVuQ2xhaW1TZXNzaW9uUmVxdWVzdBopLmNvbnRyb2xwbGFuZS52MS5PcGVuQ2xhaW1TZXNzaW9uUmVzcG9uc2UibqK7GGoIADpmOmR0aGUgY2FsbGVyIGhvbGRzIG9ubHkgdGhlIGNsYWltIHRva2VuIGFuZCBpcyBub3QgeWV0IGEgdXNlcjsgdGhlIGNsYWltYWJsZV9kZXBsb3lzIHJvdyBpcyB0aGUgcmVjb3JkEpgBCg1Db21wbGV0ZUNsYWltEiUuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlQ2xhaW1SZXF1ZXN0GiYuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlQ2xhaW1SZXNwb25zZSI4orsYNAgBOjAKBWNsYWltEhYKA29yZxIPcmVzcG9uc2Uub3JnX2lkIg9yZXNwb25zZS5vcmdfaWQS0AEKEEdldENsYWltRnJlZVNpdGUSKC5jb250cm9scGxhbmUudjEuR2V0Q2xhaW1GcmVlU2l0ZVJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuR2V0Q2xhaW1GcmVlU2l0ZVJlc3BvbnNlImeiuxhjCAE6XzpdYSByZWFkIG9mIHRoZSBjbGFpbSBwcmV2aWV3IGZvciB0aGUgc2lnbmVkLWluIGNhbGxlcjsgdGhlIGNsYWltYWJsZV9kZXBsb3lzIHJvdyBpcyB0aGUgcmVjb3JkGlqCtRhWChBDbGFpbWFibGVTZXJ2aWNlEgUxLjAuMBo7Tm8tc2lnbnVwIGRlcGxveXMgdGhhdCBhIGh1bWFuIGNhbiBjbGFpbSBiZWZvcmUgdGhleSBleHBpcmVC2QEKE2NvbS5jb250cm9scGxhbmUudjFCDkNsYWltYWJsZVByb3RvUAFaVWdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9jbGFpbWFibGUvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_controlplane_v1_deploy, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("CiVzZXJ2aWNlcy9jbGFpbWFibGUvdjEvY2xhaW1hYmxlLnByb3RvEg9jb250cm9scGxhbmUudjEiIQofSXNzdWVDbGFpbWFibGVDYW5hcnlQYXNzUmVxdWVzdCJgCiBJc3N1ZUNsYWltYWJsZUNhbmFyeVBhc3NSZXNwb25zZRIMCgRwYXNzGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpUBChtTdGFydENsYWltYWJsZURlcGxveVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRILCgNlbnYYAiABKAkSEQoJZGV2aWNlX2lkGAMgASgJEhUKDXBvd19jaGFsbGVuZ2UYBCABKAkSEQoJcG93X25vbmNlGAUgASgJEhsKE3Byb2plY3RfaW5zdGFuY2VfaWQYBiABKAkiyAEKHFN0YXJ0Q2xhaW1hYmxlRGVwbG95UmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJEg4KBm9yZ19pZBgCIAEoCRIRCgljbGFpbV91cmwYAyABKAkSLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcHVyZ2VfYWZ0ZXIYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnJldXNlZBgGIAEoCCI/ChFDbGFpbWFibGVUaHJvdHRsZRIbChNyZXRyeV9hZnRlcl9zZWNvbmRzGAEgASgDEg0KBXNjb3BlGAIgASgJIh4KHEdldENsYWltYWJsZUNoYWxsZW5nZVJlcXVlc3QiIQofR2V0Q2xhaW1hYmxlQXZhaWxhYmlsaXR5UmVxdWVzdCKgAgogR2V0Q2xhaW1hYmxlQXZhaWxhYmlsaXR5UmVzcG9uc2USEQoJYXZhaWxhYmxlGAEgASgIEjoKBmNhdXNlcxgCIAMoCzIqLmNvbnRyb2xwbGFuZS52MS5DbGFpbWFibGVVbmF2YWlsYWJsZUNhdXNlEhkKEWNvbXB1dGVfYXZhaWxhYmxlGAMgASgIEkIKDmNvbXB1dGVfY2F1c2VzGAQgAygLMiouY29udHJvbHBsYW5lLnYxLkNsYWltYWJsZVVuYXZhaWxhYmxlQ2F1c2USMAoGbGltaXRzGAUgASgLMiAuY29udHJvbHBsYW5lLnYxLkNsYWltYWJsZUxpbWl0cxIcChRwcm9qZWN0X2luc3RhbmNlX2lkcxgGIAEoCCLQAwoPQ2xhaW1hYmxlTGltaXRzEhgKEG1heF9zdGF0aWNfc2l0ZXMYASABKAUSHQoVbWF4X3N0YXRpY19zdG9yZWRfbWliGAIgASgFEhQKDG1heF9zZXJ2aWNlcxgDIAEoBRIUCgxtYXhfcmVwbGljYXMYBCABKAUSGgoSbWF4X21pZ3JhdGlvbl9qb2JzGAUgASgFEh8KF3dvcmtsb2FkX2NwdV9taWxsaWNvcmVzGAYgASgFEhsKE3dvcmtsb2FkX21lbW9yeV9taWIYByABKAUSJgoed29ya2xvYWRfZXBoZW1lcmFsX3N0b3JhZ2VfbWliGAggASgFEhUKDW1heF9kYXRhYmFzZXMYCSABKAUSGgoSZGF0YWJhc2VfaW5zdGFuY2VzGAogASgFEh8KF2RhdGFiYXNlX2NwdV9taWxsaWNvcmVzGAsgASgFEhsKE2RhdGFiYXNlX21lbW9yeV9taWIYDCABKAUSHAoUZGF0YWJhc2Vfc3RvcmFnZV9taWIYDSABKAUSIAoYZGF0YWJhc2VfbWF4X2Nvbm5lY3Rpb25zGA4gASgFEiUKHWRhdGFiYXNlX2RlY2xhcmVkX3N0b3JhZ2VfZ2liGA8gASgFIk0KGUNsYWltYWJsZVVuYXZhaWxhYmxlQ2F1c2USDAoEY29kZRgBIAEoCRIRCgljb21wb25lbnQYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSJ7Ch1HZXRDbGFpbWFibGVDaGFsbGVuZ2VSZXNwb25zZRIRCgljaGFsbGVuZ2UYASABKAkSFwoPZGlmZmljdWx0eV9iaXRzGAIgASgNEi4KCmV4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiYKD0dldENsYWltUmVxdWVzdBITCgtjbGFpbV90b2tlbhgBIAEoCSKXAgoQR2V0Q2xhaW1SZXNwb25zZRIuCgVzdGF0ZRgBIAEoDjIfLmNvbnRyb2xwbGFuZS52MS5DbGFpbWFibGVTdGF0ZRIRCgljbGFpbWFibGUYAiABKAgSDwoHcHJvamVjdBgDIAEoCRILCgNlbnYYBCABKAkSEQoJaG9zdG5hbWVzGAUgAygJEi4KCmV4cGlyZXNfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3B1cmdlX2FmdGVyGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpjbGFpbWVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJBChdPcGVuQ2xhaW1TZXNzaW9uUmVxdWVzdBITCgtjbGFpbV90b2tlbhgBIAEoCRIRCglyZXRyeV9rZXkYAiABKAkiWwoYT3BlbkNsYWltU2Vzc2lvblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCRIVCg1yZWZyZXNoX3Rva2VuGAIgASgJEhIKCmV4cGlyZXNfaW4YAyABKAMiagoIRnJlZVNpdGUSFQoNZGVwbG95bWVudF9pZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSDwoHcHJvamVjdBgDIAEoCRILCgNlbnYYBCABKAkSDAoEbmFtZRgFIAEoCRILCgN1cmwYBiABKAkiewoWRnJlZVNpdGVDaG9pY2VSZXF1aXJlZBIwCg1leGlzdGluZ19zaXRlGAEgASgLMhkuY29udHJvbHBsYW5lLnYxLkZyZWVTaXRlEi8KDGNsYWltZWRfc2l0ZRgCIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5GcmVlU2l0ZSJfChRDb21wbGV0ZUNsYWltUmVxdWVzdBITCgtjbGFpbV90b2tlbhgBIAEoCRIyCglmcmVlX3NpdGUYAiABKA4yHy5jb250cm9scGxhbmUudjEuRnJlZVNpdGVDaG9pY2UiLgoXR2V0Q2xhaW1GcmVlU2l0ZVJlcXVlc3QSEwoLY2xhaW1fdG9rZW4YASABKAkilgEKGEdldENsYWltRnJlZVNpdGVSZXNwb25zZRIXCg9jaG9pY2VfcmVxdWlyZWQYASABKAgSMAoNZXhpc3Rpbmdfc2l0ZRgCIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5GcmVlU2l0ZRIvCgxjbGFpbWVkX3NpdGUYAyABKAsyGS5jb250cm9scGxhbmUudjEuRnJlZVNpdGUi5wEKFUNvbXBsZXRlQ2xhaW1SZXNwb25zZRIOCgZvcmdfaWQYASABKAkSEgoKY2xhaW1fcGF0aBgCIAEoCRIRCglob3N0bmFtZXMYAyADKAkSKgoFaG9sZHMYBCADKAsyGy5jb250cm9scGxhbmUudjEuRGVwbG95SG9sZBI7ChFmcmVlX3NpdGVfb3V0Y29tZRgFIAEoDjIgLmNvbnRyb2xwbGFuZS52MS5GcmVlU2l0ZU91dGNvbWUSLgoLcGF1c2VkX3NpdGUYBiABKAsyGS5jb250cm9scGxhbmUudjEuRnJlZVNpdGUqxAEKDkNsYWltYWJsZVN0YXRlEh8KG0NMQUlNQUJMRV9TVEFURV9VTlNQRUNJRklFRBAAEhgKFENMQUlNQUJMRV9TVEFURV9MSVZFEAESHQoZQ0xBSU1BQkxFX1NUQVRFX1NVU1BFTkRFRBACEhsKF0NMQUlNQUJMRV9TVEFURV9DTEFJTUVEEAMSHgoaQ0xBSU1BQkxFX1NUQVRFX1RBS0VOX0RPV04QBBIbChdDTEFJTUFCTEVfU1RBVEVfRVhQSVJFRBAFKm8KDkZyZWVTaXRlQ2hvaWNlEiAKHEZSRUVfU0lURV9DSE9JQ0VfVU5TUEVDSUZJRUQQABIcChhGUkVFX1NJVEVfQ0hPSUNFX0NMQUlNRUQQARIdChlGUkVFX1NJVEVfQ0hPSUNFX0VYSVNUSU5HEAIqqgEKD0ZyZWVTaXRlT3V0Y29tZRIhCh1GUkVFX1NJVEVfT1VUQ09NRV9VTlNQRUNJRklFRBAAEiEKHUZSRUVfU0lURV9PVVRDT01FX05PX0NPTkZMSUNUEAESJwojRlJFRV9TSVRFX09VVENPTUVfQ0xBSU1FRF9TSVRFX0xJVkUQAhIoCiRGUkVFX1NJVEVfT1VUQ09NRV9FWElTVElOR19TSVRFX0xJVkUQAzLzCwoQQ2xhaW1hYmxlU2VydmljZRLeAQoUU3RhcnRDbGFpbWFibGVEZXBsb3kSLC5jb250cm9scGxhbmUudjEuU3RhcnRDbGFpbWFibGVEZXBsb3lSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLlN0YXJ0Q2xhaW1hYmxlRGVwbG95UmVzcG9uc2UiaaK7GGUIADphOl90aGUgY2FsbGVyIGlzIGFuIGFub255bW91cyBtYWNoaW5lIHdpdGggbm8gYWNjb3VudCB5ZXQ7IHRoZSBjbGFpbWFibGVfZGVwbG95cyByb3cgaXMgdGhlIHJlY29yZBJ+ChVHZXRDbGFpbWFibGVDaGFsbGVuZ2USLS5jb250cm9scGxhbmUudjEuR2V0Q2xhaW1hYmxlQ2hhbGxlbmdlUmVxdWVzdBouLmNvbnRyb2xwbGFuZS52MS5HZXRDbGFpbWFibGVDaGFsbGVuZ2VSZXNwb25zZSIGorsYAggAEooBChhHZXRDbGFpbWFibGVBdmFpbGFiaWxpdHkSMC5jb250cm9scGxhbmUudjEuR2V0Q2xhaW1hYmxlQXZhaWxhYmlsaXR5UmVxdWVzdBoxLmNvbnRyb2xwbGFuZS52MS5HZXRDbGFpbWFibGVBdmFpbGFiaWxpdHlSZXNwb25zZSIJkAIBorsYAggAElcKCEdldENsYWltEiAuY29udHJvbHBsYW5lLnYxLkdldENsYWltUmVxdWVzdBohLmNvbnRyb2xwbGFuZS52MS5HZXRDbGFpbVJlc3BvbnNlIgaiuxgCCAAS1wEKEE9wZW5DbGFpbVNlc3Npb24SKC5jb250cm9scGxhbmUudjEuT3BlbkNsYWltU2Vzc2lvblJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuT3BlbkNsYWltU2Vzc2lvblJlc3BvbnNlIm6iuxhqCAA6ZjpkdGhlIGNhbGxlciBob2xkcyBvbmx5IHRoZSBjbGFpbSB0b2tlbiBhbmQgaXMgbm90IHlldCBhIHVzZXI7IHRoZSBjbGFpbWFibGVfZGVwbG95cyByb3cgaXMgdGhlIHJlY29yZBKYAQoNQ29tcGxldGVDbGFpbRIlLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZUNsYWltUmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZUNsYWltUmVzcG9uc2UiOKK7GDQIATowCgVjbGFpbRIWCgNvcmcSD3Jlc3BvbnNlLm9yZ19pZCIPcmVzcG9uc2Uub3JnX2lkEtABChBHZXRDbGFpbUZyZWVTaXRlEiguY29udHJvbHBsYW5lLnYxLkdldENsYWltRnJlZVNpdGVSZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldENsYWltRnJlZVNpdGVSZXNwb25zZSJnorsYYwgBOl86XWEgcmVhZCBvZiB0aGUgY2xhaW0gcHJldmlldyBmb3IgdGhlIHNpZ25lZC1pbiBjYWxsZXI7IHRoZSBjbGFpbWFibGVfZGVwbG95cyByb3cgaXMgdGhlIHJlY29yZBLzAQoYSXNzdWVDbGFpbWFibGVDYW5hcnlQYXNzEjAuY29udHJvbHBsYW5lLnYxLklzc3VlQ2xhaW1hYmxlQ2FuYXJ5UGFzc1JlcXVlc3QaMS5jb250cm9scGxhbmUudjEuSXNzdWVDbGFpbWFibGVDYW5hcnlQYXNzUmVzcG9uc2UicqK7GG4IATpqOmhpc3N1ZXMgYSBzdGF0ZWxlc3MsIHNob3J0LWxpdmVkIHBhc3MgYW5kIGNoYW5nZXMgbm90aGluZzsgZWFjaCBpc3N1ZSBpcyBsb2dnZWQgd2l0aCB0aGUgY2FsbGVyJ3MgdXNlciBpZBpagrUYVgoQQ2xhaW1hYmxlU2VydmljZRIFMS4wLjAaO05vLXNpZ251cCBkZXBsb3lzIHRoYXQgYSBodW1hbiBjYW4gY2xhaW0gYmVmb3JlIHRoZXkgZXhwaXJlQtkBChNjb20uY29udHJvbHBsYW5lLnYxQg5DbGFpbWFibGVQcm90b1ABWlVnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvY2xhaW1hYmxlL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_controlplane_v1_deploy, file_forge_v1_forge, file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message controlplane.v1.IssueClaimableCanaryPassRequest
+ */
+export type IssueClaimableCanaryPassRequest = Message<"controlplane.v1.IssueClaimableCanaryPassRequest"> & {
+};
+
+/**
+ * Describes the message controlplane.v1.IssueClaimableCanaryPassRequest.
+ * Use `create(IssueClaimableCanaryPassRequestSchema)` to create a new message.
+ */
+export const IssueClaimableCanaryPassRequestSchema: GenMessage<IssueClaimableCanaryPassRequest> = /*@__PURE__*/
+  messageDesc(file_services_claimable_v1_claimable, 0);
+
+/**
+ * @generated from message controlplane.v1.IssueClaimableCanaryPassResponse
+ */
+export type IssueClaimableCanaryPassResponse = Message<"controlplane.v1.IssueClaimableCanaryPassResponse"> & {
+  /**
+   * The pass, for the X-Forge-Claimable-Canary header of StartClaimableDeploy.
+   * Opaque to the client.
+   *
+   * @generated from field: string pass = 1;
+   */
+  pass: string;
+
+  /**
+   * When the pass stops being honoured. A start after it is admitted, or
+   * throttled, under the ordinary limits.
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.IssueClaimableCanaryPassResponse.
+ * Use `create(IssueClaimableCanaryPassResponseSchema)` to create a new message.
+ */
+export const IssueClaimableCanaryPassResponseSchema: GenMessage<IssueClaimableCanaryPassResponse> = /*@__PURE__*/
+  messageDesc(file_services_claimable_v1_claimable, 1);
 
 /**
  * @generated from message controlplane.v1.StartClaimableDeployRequest
@@ -79,7 +120,7 @@ export type StartClaimableDeployRequest = Message<"controlplane.v1.StartClaimabl
  * Use `create(StartClaimableDeployRequestSchema)` to create a new message.
  */
 export const StartClaimableDeployRequestSchema: GenMessage<StartClaimableDeployRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 0);
+  messageDesc(file_services_claimable_v1_claimable, 2);
 
 /**
  * @generated from message controlplane.v1.StartClaimableDeployResponse
@@ -139,7 +180,7 @@ export type StartClaimableDeployResponse = Message<"controlplane.v1.StartClaimab
  * Use `create(StartClaimableDeployResponseSchema)` to create a new message.
  */
 export const StartClaimableDeployResponseSchema: GenMessage<StartClaimableDeployResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 1);
+  messageDesc(file_services_claimable_v1_claimable, 3);
 
 /**
  * ClaimableThrottle is the error detail (svcerr.WithDetail) on a
@@ -173,7 +214,7 @@ export type ClaimableThrottle = Message<"controlplane.v1.ClaimableThrottle"> & {
  * Use `create(ClaimableThrottleSchema)` to create a new message.
  */
 export const ClaimableThrottleSchema: GenMessage<ClaimableThrottle> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 2);
+  messageDesc(file_services_claimable_v1_claimable, 4);
 
 /**
  * @generated from message controlplane.v1.GetClaimableChallengeRequest
@@ -186,7 +227,7 @@ export type GetClaimableChallengeRequest = Message<"controlplane.v1.GetClaimable
  * Use `create(GetClaimableChallengeRequestSchema)` to create a new message.
  */
 export const GetClaimableChallengeRequestSchema: GenMessage<GetClaimableChallengeRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 3);
+  messageDesc(file_services_claimable_v1_claimable, 5);
 
 /**
  * @generated from message controlplane.v1.GetClaimableAvailabilityRequest
@@ -199,7 +240,7 @@ export type GetClaimableAvailabilityRequest = Message<"controlplane.v1.GetClaima
  * Use `create(GetClaimableAvailabilityRequestSchema)` to create a new message.
  */
 export const GetClaimableAvailabilityRequestSchema: GenMessage<GetClaimableAvailabilityRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 4);
+  messageDesc(file_services_claimable_v1_claimable, 6);
 
 /**
  * @generated from message controlplane.v1.GetClaimableAvailabilityResponse
@@ -258,7 +299,7 @@ export type GetClaimableAvailabilityResponse = Message<"controlplane.v1.GetClaim
  * Use `create(GetClaimableAvailabilityResponseSchema)` to create a new message.
  */
 export const GetClaimableAvailabilityResponseSchema: GenMessage<GetClaimableAvailabilityResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 5);
+  messageDesc(file_services_claimable_v1_claimable, 7);
 
 /**
  * ClaimableLimits is what one unclaimed deploy may run. Every value is a hard
@@ -364,7 +405,7 @@ export type ClaimableLimits = Message<"controlplane.v1.ClaimableLimits"> & {
  * Use `create(ClaimableLimitsSchema)` to create a new message.
  */
 export const ClaimableLimitsSchema: GenMessage<ClaimableLimits> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 6);
+  messageDesc(file_services_claimable_v1_claimable, 8);
 
 /**
  * ClaimableUnavailableCause is one reason claimable deploys, or their compute,
@@ -404,7 +445,7 @@ export type ClaimableUnavailableCause = Message<"controlplane.v1.ClaimableUnavai
  * Use `create(ClaimableUnavailableCauseSchema)` to create a new message.
  */
 export const ClaimableUnavailableCauseSchema: GenMessage<ClaimableUnavailableCause> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 7);
+  messageDesc(file_services_claimable_v1_claimable, 9);
 
 /**
  * GetClaimableChallengeResponse is the proof-of-work puzzle. The rule, which
@@ -449,7 +490,7 @@ export type GetClaimableChallengeResponse = Message<"controlplane.v1.GetClaimabl
  * Use `create(GetClaimableChallengeResponseSchema)` to create a new message.
  */
 export const GetClaimableChallengeResponseSchema: GenMessage<GetClaimableChallengeResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 8);
+  messageDesc(file_services_claimable_v1_claimable, 10);
 
 /**
  * @generated from message controlplane.v1.GetClaimRequest
@@ -466,7 +507,7 @@ export type GetClaimRequest = Message<"controlplane.v1.GetClaimRequest"> & {
  * Use `create(GetClaimRequestSchema)` to create a new message.
  */
 export const GetClaimRequestSchema: GenMessage<GetClaimRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 9);
+  messageDesc(file_services_claimable_v1_claimable, 11);
 
 /**
  * GetClaimResponse is preview metadata for the claim page. It carries no
@@ -528,7 +569,7 @@ export type GetClaimResponse = Message<"controlplane.v1.GetClaimResponse"> & {
  * Use `create(GetClaimResponseSchema)` to create a new message.
  */
 export const GetClaimResponseSchema: GenMessage<GetClaimResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 10);
+  messageDesc(file_services_claimable_v1_claimable, 12);
 
 /**
  * @generated from message controlplane.v1.OpenClaimSessionRequest
@@ -558,7 +599,7 @@ export type OpenClaimSessionRequest = Message<"controlplane.v1.OpenClaimSessionR
  * Use `create(OpenClaimSessionRequestSchema)` to create a new message.
  */
 export const OpenClaimSessionRequestSchema: GenMessage<OpenClaimSessionRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 11);
+  messageDesc(file_services_claimable_v1_claimable, 13);
 
 /**
  * OpenClaimSessionResponse is a Supabase GoTrue session for the anonymous
@@ -590,7 +631,7 @@ export type OpenClaimSessionResponse = Message<"controlplane.v1.OpenClaimSession
  * Use `create(OpenClaimSessionResponseSchema)` to create a new message.
  */
 export const OpenClaimSessionResponseSchema: GenMessage<OpenClaimSessionResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 12);
+  messageDesc(file_services_claimable_v1_claimable, 14);
 
 /**
  * A representative static site identifying an organization in the claim choice.
@@ -638,7 +679,7 @@ export type FreeSite = Message<"controlplane.v1.FreeSite"> & {
  * Use `create(FreeSiteSchema)` to create a new message.
  */
 export const FreeSiteSchema: GenMessage<FreeSite> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 13);
+  messageDesc(file_services_claimable_v1_claimable, 15);
 
 /**
  * FreeSiteChoiceRequired is the error detail (svcerr.WithDetail) on a
@@ -667,7 +708,7 @@ export type FreeSiteChoiceRequired = Message<"controlplane.v1.FreeSiteChoiceRequ
  * Use `create(FreeSiteChoiceRequiredSchema)` to create a new message.
  */
 export const FreeSiteChoiceRequiredSchema: GenMessage<FreeSiteChoiceRequired> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 14);
+  messageDesc(file_services_claimable_v1_claimable, 16);
 
 /**
  * @generated from message controlplane.v1.CompleteClaimRequest
@@ -692,7 +733,7 @@ export type CompleteClaimRequest = Message<"controlplane.v1.CompleteClaimRequest
  * Use `create(CompleteClaimRequestSchema)` to create a new message.
  */
 export const CompleteClaimRequestSchema: GenMessage<CompleteClaimRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 15);
+  messageDesc(file_services_claimable_v1_claimable, 17);
 
 /**
  * @generated from message controlplane.v1.GetClaimFreeSiteRequest
@@ -709,7 +750,7 @@ export type GetClaimFreeSiteRequest = Message<"controlplane.v1.GetClaimFreeSiteR
  * Use `create(GetClaimFreeSiteRequestSchema)` to create a new message.
  */
 export const GetClaimFreeSiteRequestSchema: GenMessage<GetClaimFreeSiteRequest> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 16);
+  messageDesc(file_services_claimable_v1_claimable, 18);
 
 /**
  * @generated from message controlplane.v1.GetClaimFreeSiteResponse
@@ -740,7 +781,7 @@ export type GetClaimFreeSiteResponse = Message<"controlplane.v1.GetClaimFreeSite
  * Use `create(GetClaimFreeSiteResponseSchema)` to create a new message.
  */
 export const GetClaimFreeSiteResponseSchema: GenMessage<GetClaimFreeSiteResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 17);
+  messageDesc(file_services_claimable_v1_claimable, 19);
 
 /**
  * @generated from message controlplane.v1.CompleteClaimResponse
@@ -798,7 +839,7 @@ export type CompleteClaimResponse = Message<"controlplane.v1.CompleteClaimRespon
  * Use `create(CompleteClaimResponseSchema)` to create a new message.
  */
 export const CompleteClaimResponseSchema: GenMessage<CompleteClaimResponse> = /*@__PURE__*/
-  messageDesc(file_services_claimable_v1_claimable, 18);
+  messageDesc(file_services_claimable_v1_claimable, 20);
 
 /**
  * ClaimableState is the lifecycle of one claimable deploy
@@ -1118,6 +1159,27 @@ export const ClaimableService: GenService<{
     methodKind: "unary";
     input: typeof GetClaimFreeSiteRequestSchema;
     output: typeof GetClaimFreeSiteResponseSchema;
+  },
+  /**
+   * IssueClaimableCanaryPass mints a short-lived pass that exempts control-plane's
+   * own daily forge canary from the per-network and per-device claimable rate
+   * limits (docs/design/claimable-deploys.md §5). The canary sends it as the
+   * X-Forge-Claimable-Canary header on StartClaimableDeploy; everything else
+   * about the start (the proof of work, the content scan, the global breaker,
+   * expiry) is unchanged, and its deploys are marked canary and left out of the
+   * funnel metrics.
+   *
+   * Only a member (any role) of Reliant's own organization
+   * (observability.tenant_zero_org_id) may mint: PermissionDenied otherwise,
+   * FailedPrecondition when that org is not configured. The pass is stateless
+   * and expires 5 hours after it is issued.
+   *
+   * @generated from rpc controlplane.v1.ClaimableService.IssueClaimableCanaryPass
+   */
+  issueClaimableCanaryPass: {
+    methodKind: "unary";
+    input: typeof IssueClaimableCanaryPassRequestSchema;
+    output: typeof IssueClaimableCanaryPassResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_claimable_v1_claimable, 0);

@@ -33,6 +33,8 @@ type fakeRunMachine struct {
 	home      string
 	// failRepo, when set, is a project_path suffix whose create fails.
 	failRepo string
+	// copyStale is the daemon's `stale` answer to worktree.copy_paths.
+	copyStale map[string]string
 
 	mu   sync.Mutex
 	sent []sentWorktreeCommand
@@ -78,6 +80,8 @@ func (m *fakeRunMachine) Send(_ context.Context, _, daemonID, commandType string
 			base = "main"
 		}
 		return json.Marshal(map[string]any{"success": true, "worktree_path": path, "base_branch": base})
+	case "worktree.copy_paths":
+		return json.Marshal(map[string]any{"copied": req["paths"], "stale": m.copyStale})
 	}
 	return json.Marshal(map[string]any{})
 }
@@ -121,7 +125,7 @@ func newWorktreeToolFixture(t *testing.T, repos ...*core.Repo) *worktreeToolFixt
 	repo, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
 	chatID := newCaller(t, repo)
-	chat, err := repo.GetChat(context.Background(), chatID)
+	chat, err := store.GetChat(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 	project, err := repo.GetProject(context.Background(), chat.ProjectID)
 	require.NoError(t, err)
@@ -186,6 +190,24 @@ func (f *worktreeToolFixture) insert(t *testing.T, name string, status int32, is
 	}
 	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
 	return wt
+}
+
+// A copied node_modules the daemon could not trust is named in the result,
+// with the install to run: the agent learns it before its tests fail at
+// import on another revision's packages.
+func TestWorktreeTool_Create_NamesACopiedInstallThatMayBeStale(t *testing.T) {
+	f := newWorktreeToolFixture(t)
+	note := "web/node_modules may not match this checkout's web/pnpm-lock.yaml: it differs. Run `pnpm install --frozen-lockfile` in web before building or testing."
+	f.machine.copyStale = map[string]string{"web/node_modules": note}
+
+	resp := f.call(t, WorktreeParams{Action: "create", Name: "stale-install", CopyFiles: []string{".env", "web/node_modules"}})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "Before you build or test in it:\n- "+note)
+
+	f.machine.copyStale = nil
+	resp = f.call(t, WorktreeParams{Action: "create", Name: "fresh-install", CopyFiles: []string{"web/node_modules"}})
+	require.False(t, resp.IsError, resp.Content)
+	assert.NotContains(t, resp.Content, "Before you build or test in it")
 }
 
 // A create makes the UI's workspace: one checkout per repository under a
@@ -592,6 +614,81 @@ func TestWorktreeTool_Delete_Refusals(t *testing.T) {
 	})
 }
 
+// bindSubAgent spawns a sub-agent thread into wt, its runs created in order
+// and the thread bound to each new run, as spawn(worktree=...) binds it.
+func (f *worktreeToolFixture) bindSubAgent(t *testing.T, wt *db.Worktree, runs ...db.WorkflowStatus) (threadID string, runIDs []string) {
+	t.Helper()
+	ctx := context.Background()
+	threadID = uuid.NewString()
+	parent := f.chatID
+	at := time.Now().Add(-time.Hour)
+	_, err := f.repo.CreateThread(ctx, &db.Thread{
+		ID: threadID, ChatID: f.chatID, ParentThreadID: &parent, WorktreeID: &wt.ID,
+		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: at,
+	})
+	require.NoError(t, err)
+	for i, status := range runs {
+		id := uuid.NewString()
+		require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{
+			ID: id, ChatID: f.chatID, WorkflowName: "builtin://agent",
+			Thread: threadID, Status: status, CreatedAt: at.Add(time.Duration(i) * time.Minute),
+		}))
+		_, err := store.UpdateThreadWorkflow(ctx, f.repo.ORM(), threadID, id)
+		require.NoError(t, err)
+		runIDs = append(runIDs, id)
+	}
+	return threadID, runIDs
+}
+
+// Owner decision, 2026-11-27 (obs 0cea454a): delete refuses a worktree a
+// sub-agent thread is bound to while that thread's run is live (pending,
+// active or paused), naming the thread and run and how to proceed. A
+// sub-agent whose run finished does not block, and only its newest run
+// counts: an agent resumed as a new run leaves its old row behind as history.
+func TestWorktreeTool_Delete_RefusesWhileABoundSubAgentRuns(t *testing.T) {
+	f := newWorktreeToolFixture(t)
+	ctx := context.Background()
+
+	for name, status := range map[string]db.WorkflowStatus{
+		"active": db.Active(), "paused": db.Paused(), "pending": db.Pending(),
+	} {
+		t.Run("refused while "+name, func(t *testing.T) {
+			wt := f.register(t, "busy-"+name, 1)
+			thread, runs := f.bindSubAgent(t, wt, status)
+			resp := f.call(t, WorktreeParams{Action: "delete", Name: "busy-" + name})
+			require.True(t, resp.IsError, resp.Content)
+			assert.Contains(t, resp.Content, "sub-agent "+thread+" is "+status.Label())
+			assert.Contains(t, resp.Content, "run "+runs[0])
+			assert.Contains(t, resp.Content, fmt.Sprintf("spawn_stop(agent_id=%q)", thread))
+			got, err := f.repo.GetWorktree(ctx, wt.ID)
+			require.NoError(t, err)
+			assert.Nil(t, got.DeletedAt, "nothing is archived")
+			select {
+			case cand := <-f.settler.settled:
+				t.Fatalf("a refused delete must not settle anything: %s", cand.Worktree.ID)
+			default:
+			}
+		})
+	}
+
+	for name, runs := range map[string][]db.WorkflowStatus{
+		"completed":                  {db.Completed()},
+		"failed":                     {db.Failed()},
+		"cancelled":                  {db.Cancelled()},
+		"resumed run since finished": {db.Active(), db.Completed()},
+	} {
+		t.Run("allowed once "+name, func(t *testing.T) {
+			wt := f.register(t, "done-"+strings.ReplaceAll(name, " ", "-"), 1)
+			f.bindSubAgent(t, wt, runs...)
+			resp := f.call(t, WorktreeParams{Action: "delete", Name: wt.Name})
+			require.False(t, resp.IsError, resp.Content)
+			got, err := f.repo.GetWorktree(ctx, wt.ID)
+			require.NoError(t, err)
+			assert.NotNil(t, got.DeletedAt, "archived")
+		})
+	}
+}
+
 // The name becomes a directory prefix on the user's machine, so it may not
 // climb out of ~/.reliant/worktrees.
 func TestWorktreeTool_RefusesANameThatIsAPath(t *testing.T) {
@@ -751,7 +848,7 @@ func TestWorktreeTool_Get_ShowsBoundChats(t *testing.T) {
 	wt := f.register(t, "branchy", 1)
 	idle := f.register(t, "idle", 1)
 	ctx := context.Background()
-	chat, err := f.repo.GetChat(ctx, f.chatID)
+	chat, err := store.GetChat(ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
 	require.NoError(t, f.repo.UpdateChat(ctx, chat))

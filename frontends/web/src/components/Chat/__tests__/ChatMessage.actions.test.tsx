@@ -1,10 +1,14 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatMessage } from "../ChatMessage";
 import { ContentBlockType, MessageRole, StreamingState } from "../../../types/chat";
 import type { Message } from "../../../types/chat";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import { failedSendId } from "../../../lib/pendingSends";
+import { trackEvent } from "@/lib/analytics";
+import { resetMessageFeedbackForTests } from "../messageFeedback";
+
+vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
 
 vi.mock("../MarkdownRenderer", () => ({
   MarkdownRenderer: ({ content }: { content: string }) => <div>{content}</div>,
@@ -169,5 +173,102 @@ describe("ChatMessage actions row", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Copy message" })).not.toBeInTheDocument();
+  });
+});
+
+// Slice 5 of LLM observability: a rating is the `ai_feedback` product event
+// (forge pkg/observe/genai/scores.go), which control-plane turns into a
+// `user_feedback` score on the conversation.
+describe("ChatMessage feedback (thumbs up/down)", () => {
+  const track = vi.mocked(trackEvent);
+
+  beforeEach(() => {
+    track.mockReset();
+    resetMessageFeedbackForTests();
+  });
+
+  const up = () => screen.getByRole("button", { name: "Good response" });
+  const down = () => screen.getByRole("button", { name: "Bad response" });
+
+  it("puts the thumbs in the answer's actions row, after branch and before the time", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" isLatestMessage />);
+
+    const row = actionsRow();
+    expect(up().closest(".message-actions")).toBe(row);
+    expect(down().closest(".message-actions")).toBe(row);
+    const order = Array.from(row.querySelectorAll("button, time")).map(
+      (el) => el.getAttribute("aria-label") ?? el.tagName,
+    );
+    expect(order).toEqual(["Copy message", "Branch from message", "Good response", "Bad response", "TIME"]);
+    expect(up()).toHaveAttribute("aria-pressed", "false");
+    expect(down()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("sends ai_feedback for the reply's own chat, with the message as the score id", () => {
+    const message = { ...buildMessage(MessageRole.ASSISTANT, "msg-7"), chatId: "chat-parent", thread: "thread-a" };
+    render(<ChatMessage message={message} chatId="chat-branch" isLatestMessage />);
+
+    fireEvent.click(up());
+
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("ai_feedback", {
+      conversation_id: "chat-parent",
+      value: 1,
+      score_id: "msg-7",
+      message_id: "msg-7",
+      thread_id: "thread-a",
+    });
+    expect(up()).toHaveAttribute("aria-pressed", "true");
+    expect(up()).toHaveClass("text-foreground");
+  });
+
+  it("re-sends under the same score id when the other thumb is chosen, and not for the same one", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" isLatestMessage />);
+
+    fireEvent.click(up());
+    fireEvent.click(up());
+    fireEvent.click(down());
+
+    expect(track.mock.calls.map(([name, props]) => [name, props?.value, props?.score_id])).toEqual([
+      ["ai_feedback", 1, "msg-1"],
+      ["ai_feedback", 0, "msg-1"],
+    ]);
+    expect(up()).toHaveAttribute("aria-pressed", "false");
+    expect(down()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps the choice when the row is rendered again", () => {
+    const { unmount } = render(
+      <ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" isLatestMessage />,
+    );
+    fireEvent.click(down());
+    unmount();
+
+    render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" isLatestMessage />);
+    expect(down()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers no thumbs under a prompt", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.USER)} chatId="chat-1" isLatestMessage />);
+    expect(screen.queryByRole("button", { name: "Good response" })).not.toBeInTheDocument();
+  });
+
+  it("offers no thumbs under a streaming answer", () => {
+    render(
+      <ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" isLatestMessage isStreaming />,
+    );
+    expect(screen.queryByRole("button", { name: "Good response" })).not.toBeInTheDocument();
+  });
+
+  it("offers no thumbs on a row that a later row of the turn follows", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" turnEnd={false} />);
+    expect(screen.queryByRole("button", { name: "Good response" })).not.toBeInTheDocument();
+  });
+
+  it("offers no thumbs on a message that is not stored yet", () => {
+    render(
+      <ChatMessage message={buildMessage(MessageRole.ASSISTANT, "optimistic-1")} chatId="chat-1" isLatestMessage />,
+    );
+    expect(screen.queryByRole("button", { name: "Good response" })).not.toBeInTheDocument();
   });
 });

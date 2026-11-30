@@ -7,9 +7,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -78,4 +80,16 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 	spy.mu.Lock()
 	defer spy.mu.Unlock()
 	require.Empty(t, spy.callers, "worker preset paths read the whole project config row")
+}
+
+func (s *fullConfigRowReads) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	return store.ChatPersonTurnAt(ctx, s.ORM(), chatID)
+}
+
+func (s *fullConfigRowReads) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return store.NewThreadExtStore(s.ORM()).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+}
+
+func (s *fullConfigRowReads) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	return chatviews.Of(s.Repo).GetChat(ctx, id)
 }

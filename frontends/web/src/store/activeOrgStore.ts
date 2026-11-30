@@ -215,15 +215,23 @@ export function forgetChosenOrg(): void {
  */
 export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   "observability",
-  "observability-billing",
+  // Every ObservabilityBillingService read on its generated keys: usage,
+  // limits, storage and daily rows (hooks/observability-billing-queries.ts).
+  "observability_billing.v1.ObservabilityBillingService",
   "forge",
   "forgeService",
+  // hooks/identity-queries.ts: the caller's org outside the org tree, then
+  // every IdentityService read on its generated keys (an environment's
+  // sign-in service, its users).
   "identity",
-  "dashboards",
+  "controlplane.v1.IdentityService",
   "deploy-usage",
   // Generated DeployService reads (hooks/controlplane): usage rows, the collection policy's environments.
   "controlplane.v1.DeployService",
   "onboarding",
+  // RumService's reads on generated keys: the session list, a session, its
+  // timeline and the replay evidence, each scoped by its request's org.
+  "controlplane.v1.RumService",
   // Every BillingService read on its generated keys: the billing dashboard,
   // the wallet and Reliant overviews, compute eligibility, the hosting
   // agreement and budget, machine pricing.
@@ -231,12 +239,30 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // Every LLMGatewayService read: the org's managed keys, spend and the
   // models its plan permits.
   "controlplane.v1.LLMGatewayService",
+  // Every AlertingService read on its generated keys: alerts, their history,
+  // silences, receivers and notifications, each scoped by its request's org.
+  "controlplane.v1.AlertingService",
   "cp",
+  // AppDatabaseService's generated reads: the databases a postgres panel may
+  // read. (The data browser's reads are keyed by reader, "data-browser", and
+  // evicted when the reader changes, not by org.)
+  "controlplane.v1.AppDatabaseService",
   // Every DaemonService read on its generated keys: a machine's detail,
-  // preview template and port-access rules.
+  // preview template, port-access rules and the machine → org map
+  // (hooks/useMachineOrgs.ts).
   "controlplane.v1.DaemonService",
-  // The machine → org map (services/controlPlane/machineOrgs.ts).
-  "controlPlane",
+  // ObservabilityService's reads on generated hooks: the overview, traces,
+  // profiles, signals, filter values, metrics, workloads, release health and
+  // each frontend's replay switch, every one scoped by its request's org.
+  "controlplane.v1.ObservabilityService",
+  // Every DashboardService read on its generated keys: the index, templates,
+  // one dashboard and its versions, each scoped by its request's org.
+  "controlplane.v1.DashboardService",
+  // Legacy dashboard keys may still be restored from a persisted cache.
+  "dashboards",
+  // IssuesService's reads on generated keys: the inbox (scoped by its
+  // request's org), an issue, its events and its timeline.
+  "controlplane.v1.IssuesService",
   "orgs-members",
   // The org's policy document, the caller's usage against it, its denials.
   "controlplane.v1.OrgPolicyService",
@@ -244,4 +270,9 @@ export const ORG_SCOPED_QUERY_ROOTS: readonly string[] = [
   // hooks/changes-queries.ts: the page's org, then ChangesService's reads.
   "changes",
   "controlplane.v1.ChangesService",
+  // hooks/test-queries.ts: every TestsService read on its generated keys, each naming its org.
+  "controlplane.v1.TestsService",
+  // The managed secret store's reads (hooks/forge-queries.ts): an
+  // environment's secrets and their version histories.
+  "controlplane.v1.SecretStoreService",
 ];

@@ -7,8 +7,9 @@
  *
  * All projects (several, or every one, in the switcher): Overview is the
  * projects' summary; Observability's views and Dashboards are the org-wide
- * pages (an in-page app filter); every other app page opens the focused
- * project's, with its in-page picker (PAGES); the chat list groups by project.
+ * pages (an in-page app filter); every other app page shows every project
+ * in scope too (Forge/Console/severalProjects.tsx), at the focused project's
+ * URL; the chat list groups by project.
  *
  * Settings' sections are not here but in settings.tsx, which only hybrid.ts
  * imports: they are Settings' own list (Settings/SettingsNavigation), and a
@@ -18,7 +19,14 @@
 import {
   Activity,
   ArrowUpRight,
+  BadgeCheck,
   BarChart3,
+  CalendarDays,
+  Compass,
+  Lightbulb,
+  Megaphone,
+  Radio,
+  SquareKanban,
   Bell,
   BookOpen,
   Boxes,
@@ -63,7 +71,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { connectorsPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath } from "@/lib/paths";
+import { connectorsPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
 
@@ -117,7 +125,7 @@ export const overview: NavRow = {
 export const services = consoleRow("services", "Services", { kind: "services" }, icon(Boxes), ["services", "service", "workload"]);
 /** Buckets and managed Postgres (PAGES makes the page top-level). */
 export const storage = consoleRow("storage", "Storage", { kind: "storage" }, icon(HardDrive), ["storage"]);
-export const data = consoleRow("data", "Data", { kind: "data" }, icon(Database), ["data"]);
+export const data: NavRow = { ...consoleRow("data", "Data", { kind: "data" }, icon(Database), ["data"]), tour: "nav-data" };
 export const releases = consoleRow("releases", "Releases", { kind: "releases" }, icon(Tag), ["releases", "release"]);
 
 /** The Environments page's previews view (`?show=previews`), a URL of its own. */
@@ -303,14 +311,15 @@ function obsRow(view: ObsNavView, extra: Partial<NavRow> = {}): NavRow {
   };
 }
 
-const speedInsights: NavRow = {
+/** Site insights (was Speed insights): a site's speed, SEO and accessibility, one page with a tab each. */
+const siteInsights: NavRow = {
   kind: "row",
-  id: "speed-insights",
-  label: "Speed insights",
+  id: "site-insights",
+  label: "Site insights",
   flatIcon: icon(Zap),
-  href: consoleHref({ kind: "speed-insights" }),
-  match: pageIs("speed-insights"),
-  page: "speed-insights",
+  href: consoleHref({ kind: "site-insights" }),
+  match: pageIs("site-insights"),
+  page: "site-insights",
   available: hasApp,
 };
 
@@ -337,7 +346,7 @@ export const performanceRows: readonly NavItem[] = [
   obsRow("errors"),
   alertsRow,
   obsRow("traces"),
-  speedInsights,
+  siteInsights,
   sessionsRow,
 ];
 
@@ -355,10 +364,12 @@ export const obsOverview: NavRow = {
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
 };
 
-/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Speed insights, and the org-wide pages. */
+/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Site insights, and the org-wide pages. */
 export const isObservabilityRoute = (ctx: NavCtx): boolean =>
   isObsOverview(ctx) ||
   (ctx.page?.kind === "obs-view" && ctx.page.view !== "dashboards") ||
+  ctx.page?.kind === "site-insights" ||
+  // Its old name, which redirects to it.
   ctx.page?.kind === "speed-insights" ||
   ctx.orgPage?.kind === "observability" ||
   (ctx.orgPage?.kind === "obs-view" && ctx.orgPage.view !== "dashboards");
@@ -459,6 +470,7 @@ export const isAnalyticsRoute = (ctx: NavCtx): boolean =>
 export const analyticsGroup: NavGroup = {
   kind: "group",
   id: "analytics",
+  tour: "nav-analytics",
   label: "Analytics",
   icon: icon(BarChart3),
   available: hasApp,
@@ -521,6 +533,37 @@ export const agentsArea: NavArea = {
   href: (ctx) => (ctx.mode === "one" && ctx.projectId ? projectChatsPath(ctx.projectId) : homePath()),
   trail: "chats-need-you",
   children: agentsChildren,
+};
+
+// ── GTM ─────────────────────────────────────────────────────────────────────
+
+/** GTM's rows: each a page under /gtm (components/Gtm). */
+function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
+  return { kind: "row", id: `gtm-${page}`, label, flatIcon: icon(Icon), href: () => gtmPath(page), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath(page)) };
+}
+
+/**
+ * GTM › — a drill-in like Agents: Strategy, Ideas, Campaigns, Calendar,
+ * Channels, Positioning & facts. Org-gated: shown only when the server says the org may see it
+ * (`ctx.features.gtm`, components/Gtm/shared/access.ts); hidden while that
+ * answer is missing.
+ */
+export const gtmArea: NavArea = {
+  kind: "area",
+  id: "gtm",
+  label: "GTM",
+  icon: icon(Megaphone),
+  match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath()),
+  href: () => gtmPath("ideas"),
+  available: (ctx) => ctx.features?.gtm === true,
+  children: [
+    gtmRow("strategy", "Strategy", Compass),
+    gtmRow("ideas", "Ideas", Lightbulb),
+    gtmRow("campaigns", "Campaigns", SquareKanban),
+    gtmRow("calendar", "Calendar", CalendarDays),
+    gtmRow("channels", "Channels", Radio),
+    gtmRow("positioning", "Positioning & facts", BadgeCheck),
+  ],
 };
 
 // ── The footer ──────────────────────────────────────────────────────────────
