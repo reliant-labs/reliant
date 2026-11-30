@@ -68287,6 +68287,17 @@
     },
     {
       "consumer": "DaemonRegistry",
+      "field": "Queues",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.PoolQueues",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "DaemonRegistry",
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.Repository",
       "methods": [],

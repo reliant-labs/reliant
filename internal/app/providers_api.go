@@ -1337,7 +1337,10 @@ type TriggerRedriverDeps struct {
 //
 //forge:root-only api
 func NewTriggerRedriver(d TriggerRedriverDeps) (*TriggerRedriver, error) {
-	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue)}, nil
+	// The pool wake fires the firings a freed machine-pool slot is owed to,
+	// in the pool's queue order (internal/machinepool queue.go).
+	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB.ORM())).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB.ORM()))
+	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
 }
 
 // Run redrives until ctx ends.

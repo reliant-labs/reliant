@@ -1371,6 +1371,7 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Config:       g.Cfg,
 		Repo:         g.Database(),
 		Pools:        store.NewMachinePoolExtStore(g.Database().ORM()),
+		Queues:       store.NewMachinePoolWaiterExtStore(g.Database().ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),

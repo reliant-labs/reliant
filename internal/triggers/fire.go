@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
@@ -191,7 +192,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		return nil, err
 	}
 	if wait != "" {
-		return f.recordPoolWait(ctx, trigger, f.buildEvent(trigger, req), wait)
+		return f.recordPoolWait(ctx, trigger, f.buildEvent(trigger, req), wait, nil)
 	}
 	trigger = bound
 
@@ -303,10 +304,52 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 	}
 	ev := f.buildEvent(trigger, req)
 	ev.Definition = def
+	// The firing's place in its pool's queue, at its placement priority,
+	// resolved once and recorded on its event (also for a run its workflow
+	// places on a pool itself, which reads it from the chat's firing). A
+	// firing with no event row yet asks from behind every waiter and is
+	// enrolled once its wait writes the row.
+	turn := &poolTurn{}
+	var priority int32
+	var declared bool
+	if !resuming {
+		// A manual fire's own priority (FireRequest.PlacementPriority) is
+		// on ev until a row records it.
+		recordedOn := existing
+		if recordedOn == nil && ev.PlacementPriority != nil {
+			recordedOn = &core.TriggerEvent{PlacementPriority: ev.PlacementPriority}
+		}
+		priority, declared = placementPriority(ctx, workflows, recordedOn, trigger, func() triggerspec.Scope {
+			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
+				Kind: string(core.TriggerEventKindSchedule), TriggerID: trigger.ID,
+				OccurredAt: req.ScheduledAt, Payload: ev.Payload, Sender: ev.Sender,
+			}.Root())
+		})
+		turn.ask = machinepool.Ask{Priority: int(priority)}
+		if existing != nil {
+			if declared && existing.PlacementPriority == nil {
+				recordPlacementPriority(ctx, f.pools, existing.ID, priority)
+			}
+			turn.ask = machinepool.EventAsk(existing.ID, int(priority))
+		}
+	}
+	var recorded *int32
+	if declared {
+		recorded = &priority
+		// The launched event row records it (launch.Event.PlacementPriority).
+		ev.PlacementPriority = recorded
+	}
+	eventID := ""
+	if existing != nil {
+		eventID = existing.ID
+	}
 	if capped {
-		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: ev.PlacementPriority}
+		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: recorded}
 		if existing != nil {
 			row = existing
+		} else if !resuming {
+			eventID = row.ID
+			turn.ask = machinepool.EventAsk(row.ID, int(priority))
 		}
 		capacityAdmission(ctx, policy, row, func() triggerspec.Scope {
 			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
@@ -329,7 +372,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		spec.RecordExecution = f.repo.BindTriggerCapacityExecution
 		spec.PrepareExecution = f.repo.PrepareTriggerCapacityExecution
 	}
-	res, launchErr := launchOnPool(ctx, f.pools, f.launcher, trigger, ev, spec, resuming, catalog)
+	res, launchErr := launchOnPoolAs(ctx, f.pools, f.launcher, trigger, ev, spec, resuming, catalog, turn)
 	switch {
 	case errors.Is(launchErr, launch.ErrDeclined):
 		var declined *launch.DeclinedError
@@ -341,17 +384,27 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 			if capped {
 				f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
 			}
+			leavePoolTurn(ctx, f.pools, f.wake, f.repo, trigger, eventID, turn)
 			return &FireOutput{Outcome: string(core.TriggerEventPending), Reason: reason}, nil
 		}
 		if isPoolWaiting(reason) {
-			return f.recordPoolWait(ctx, trigger, ev, reason)
+			out, err := f.recordPoolWait(ctx, trigger, ev, reason, recorded)
+			if err == nil {
+				keepPoolTurn(ctx, f.pools, f.wake, f.repo, trigger, out.EventID, turn, capped, limits)
+			}
+			return out, err
 		}
 		return f.recordSkip(ctx, rec, reason)
 
 	case launchErr == nil:
 		// Launch recorded the launched event itself, inside the same
 		// transaction as the chat. Writing one here too would either conflict
-		// on (kind, dedupe_key) or, worse, succeed and double-count.
+		// on (kind, dedupe_key) or, worse, succeed and double-count. The
+		// placement priority is recorded on it after (once; a no-op when
+		// the waiting row already carries it).
+		if declared {
+			recordPlacementPriority(ctx, f.pools, res.EventID, priority)
+		}
 		if capped {
 			f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
 		}
