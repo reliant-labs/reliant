@@ -703,7 +703,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=9b73446417fc25262acfce517c5d46b4d8e21aeb93225281cc345d97eb22ea9e
+# forge:hash=bc080a71c4bc3e1dfea75c8205af459cc121689b067c65b3350bb6a0c6006f37
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -773,6 +773,8 @@ schema DaemonConfig:
     heavy_memory_high: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
+    # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
+    auto_update_soak: str = "4h"
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -780,6 +782,7 @@ schema DaemonConfig:
         child_priority != "", "child_priority = \"\" cannot reach the process: an empty RELIANT_CHILD_PRIORITY counts as unset, so it would load the default \"low\" — set a value, or change its default in the proto"
         heavy_commands != "", "heavy_commands = \"\" cannot reach the process: an empty RELIANT_HEAVY_COMMANDS counts as unset, so it would load the default \"go build,go test,go vet,go install,golangci-lint run,vitest,npx vitest,npm test,npm run test*,npm run build*,npm ci,forge generate,forge lint,reliant forge generate,reliant forge lint,make test*,task test*,docker build\" — set a value, or change its default in the proto"
         background_idle_reap != "", "background_idle_reap = \"\" cannot reach the process: an empty RELIANT_BACKGROUND_IDLE_REAP counts as unset, so it would load the default \"4h\" — set a value"
+        auto_update_soak != "", "auto_update_soak = \"\" cannot reach the process: an empty RELIANT_DAEMON_AUTO_UPDATE_SOAK counts as unset, so it would load the default \"4h\" — set a value"
 
 # forge:section env-map daemonConfigEnvMap
 # forge:hash=676e66c5731f3b4e320263f77a2afc832c3c0ef1200249925c9c8336d20f6ef5
@@ -832,7 +835,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=f8901b5835fbf5e433625d5fec3d14bea80382df9bc5b9c6a80c81e97d73a1d1
+        # forge:hash=d592b34d3b15d41311c4e7d9fa753258efe25679bc50ddc8a55c7c61a1aea268
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -867,6 +870,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_CPU_WEIGHT" = str(c.heavy_cpu_weight)
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
+        "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421
@@ -1638,13 +1642,15 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=4585d795f25eced4fd9eb5d27b53a4dd2ced17b0f051787666615f9940e1ea21
+# forge:hash=c4d06545b26596c0eccdff0696114272e85a4a91a399e1c57f4f63fdcaadf17b
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Comma-separated organization ids GTM is enabled for (none: GTM is off everywhere)
     allowed_org_ids: str = ""
     # Control-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
+    # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
+    attach_from_chat_enabled: bool = False
 
 # forge:section schema ServerProcessConfigGtmAssets
 # forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
@@ -1960,8 +1966,9 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_RECONCILER_STALL_WATCHDOG" = c.reconciler.stall_watchdog
 
         # forge:section serverProcessConfigEnvMap values gtm
-        # forge:hash=adc348f52f0ec0451dec20dc908607e4f4acb2cc4deb7a60f177d70f1b130c80
+        # forge:hash=20abc1abc19ae85359e4f6af1b62a5c931233114149868f56567d3ce209be6b7
         "GTM_ALLOWED_ORG_IDS" = c.gtm.allowed_org_ids
+        "GTM_ATTACH_FROM_CHAT_ENABLED" = "true" if c.gtm.attach_from_chat_enabled else "false"
 
         # forge:section serverProcessConfigEnvMap values gtm_assets
         # forge:hash=e0a1fd9b5cf3ed33f5da0fa3f5f95c8911c82e7b9d696ccec2a6317575d840fb

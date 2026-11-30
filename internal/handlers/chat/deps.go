@@ -228,6 +228,7 @@ type AgentMessages interface {
 // and plain columns. store.ChatExtStore satisfies it.
 type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
+	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 }
 
 // ChatViews reads a chat with its computed state (activity, main thread, run).

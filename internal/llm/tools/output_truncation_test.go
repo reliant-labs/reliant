@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -99,6 +101,53 @@ func TestViewToolOutputTruncation(t *testing.T) {
 			"Should suggest using offset to continue reading")
 		assert.Contains(t, response.Content, "byte limit reached",
 			"Should indicate byte limit was the cause")
+	})
+}
+
+// The byte ceiling bounds what view DELIVERS, line numbers included
+// (reliant#4021). A read of short lines whose raw bytes fit MaxReadSize used to
+// render past it, so the wrapper cut a hole in its middle; and every layer
+// after the wrapper read it as one result too large. view now stops at the last
+// whole line that fits, names the offset to resume at, and the wrapper passes
+// it unchanged.
+func TestViewToolBoundsTheNumberedOutputNotTheRawBytes(t *testing.T) {
+	t.Parallel()
+	tempDir := t.TempDir()
+	tool := &viewTool{}
+	worktree := &rctx.WorktreeInfo{ID: "test", Path: tempDir}
+	ctx := rctx.NewToolContext(context.Background(), "test-chat", "0", nil, worktree).WithDaemon(daemon.NewLocalClient()).WithMessageID("test-msg")
+
+	// 9,000 lines of 4 bytes: 36KB raw, ~99KB numbered.
+	lines := make([]string, 9000)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("%04d", i%10000)
+	}
+	file := filepath.Join(tempDir, "short-lines.txt")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Join(lines, "\n")+"\n"), 0o644))
+
+	response, err := tool.Execute(ctx, ViewParams{FilePath: file, Limit: 9000})
+	require.NoError(t, err)
+	out := response.Content
+	assert.LessOrEqual(t, len(out), MaxReadSize, "view delivered past its own ceiling")
+	assert.Equal(t, out, TruncateOutput(ViewToolName, out, true), "the wrapper must have nothing to cut")
+	assert.Contains(t, out, "byte limit reached")
+	m := regexp.MustCompile(`Showing lines 1-(\d+) of 9000 total`).FindStringSubmatch(out)
+	require.NotNil(t, m, "the notice must say which lines arrived")
+	last, _ := strconv.Atoi(m[1])
+	assert.Contains(t, out, fmt.Sprintf("Use offset=%d to continue reading", last+1))
+	// Every line up to the stop arrived, numbered, with nothing missing.
+	for _, n := range []int{1, last / 2, last} {
+		assert.True(t, strings.Contains(out, fmt.Sprintf("%6d|%s\n", n, lines[n-1])), "line %d missing; the output ends %q", n, out[max(0, len(out)-200):])
+	}
+	assert.False(t, strings.Contains(out, fmt.Sprintf("%6d|", last+1)), "line %d arrived past the notice", last+1)
+
+	t.Run("a read that fits is whole", func(t *testing.T) {
+		got, cut := fitReadWindow("a\nb\n", 1, 100)
+		assert.Equal(t, "a\nb\n", got)
+		assert.False(t, cut)
+		got, cut = fitReadWindow("aaaa\nbbbb\ncccc", 1, 2*(6+1+4+1))
+		assert.Equal(t, "aaaa\nbbbb", got)
+		assert.True(t, cut)
 	})
 }
 

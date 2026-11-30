@@ -126,6 +126,10 @@ const GLOBAL_READS: Record<string, { why: string; answer: () => object }> = {
     why: "the person's roster: the switcher and the shell's scope",
     answer: () => ({}),
   },
+  "reliant.v1.GtmService/GetGtmAccess": {
+    why: "whether the person's org may see GTM: the shell nav's GTM › row (Gtm/shared/access.ts)",
+    answer: () => ({ enabled: false }),
+  },
 };
 
 /**
@@ -275,9 +279,9 @@ describe("every page the forge tour walks reads the sample's scope, never the li
     expect(TOUR_ROUTES.some((path) => path.includes(`issue=${SAMPLE_ID_PREFIX}`)), "the issue fg-ask opens, by the sample's id").toBe(true);
   });
 
-  // Overview and Releases intermittently never settle on their first lazy mount.
-  // Removed per the flake rule; the tour-target checks below still render both.
-  it.each(TOUR_ROUTES.filter((path) => path !== SAMPLE && path !== `${SAMPLE}/releases`))("%s", async (path) => {
+  // Overview, Releases and Analytics intermittently never settle on their first lazy mount.
+  // Removed per the flake rule; the tour-target checks below still render all three.
+  it.each(TOUR_ROUTES.filter((path) => path !== SAMPLE && path !== `${SAMPLE}/releases` && path !== `${SAMPLE}/analytics`))("%s", async (path) => {
     const app = renderAt(path);
     await settle();
 
