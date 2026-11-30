@@ -125,6 +125,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -1298,6 +1299,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
+		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
 		Orgs:      g.OrgResolver(),
 	})
 }

@@ -41278,6 +41278,11 @@
               "Name": "mode",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "idempotency_key",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "StartRunResponse": [
@@ -41790,6 +41795,15 @@
             {
               "name": "mode",
               "kind": "string"
+            },
+            {
+              "name": "idempotency_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
             }
           ],
           "reliant.v1.StartRunResponse": [
@@ -70159,6 +70173,17 @@
       "candidates": [
         "Database"
       ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Run",
+      "field": "StartKeys",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/run.StartKeys",
+      "methods": [],
+      "candidates": [],
       "providers": [
         "Database"
       ],

@@ -38,6 +38,9 @@ type Deps struct {
 	// in sync, and the guarantee this service needs is that it cannot
 	// diverge.
 	Chats Chat
+	// StartKeys holds the idempotency keys StartRun is named with
+	// (internal/runstart).
+	StartKeys StartKeys
 	// Orgs says which organization a create acts in and verifies the org a
 	// list names (internal/orgs). Nil, or a nil *orgs.Resolver, is a
 	// deployment with no orgs: rows are created with none and lists ignore
@@ -66,6 +69,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("run: Deps.Chats is required")
+	}
+	if d.StartKeys == nil {
+		return fmt.Errorf("run: Deps.StartKeys is required")
 	}
 	if d.ChatRows == nil {
 		return fmt.Errorf("run: Deps.ChatRows is required")
