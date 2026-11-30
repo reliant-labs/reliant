@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
@@ -63,9 +64,18 @@ func TestGetGtmAccess_Generated(t *testing.T) {
 			},
 		},
 		{
-			Name:    "an unauthenticated caller is refused",
-			Req:     connect.NewRequest(&pb.GetGtmAccessRequest{OrgId: testOrg}),
-			WantErr: connect.CodeUnauthenticated,
+			Name: "a missing user ID is enabled=false without consulting the gate",
+			Req:  connect.NewRequest(&pb.GetGtmAccessRequest{OrgId: testOrg}),
+			Ctx:  gtm.AuthedContext(t, testkit.WithUserID("")),
+			Setup: func(t *testing.T) {
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) {
+					t.Error("gate must not be called without a user ID")
+					return gtmsvc.Access{Enabled: true}, nil
+				}
+			},
+			Check: func(t *testing.T, resp *connect.Response[pb.GetGtmAccessResponse]) {
+				assert.False(t, resp.Msg.GetEnabled())
+			},
 		},
 	}, svc.GetGtmAccess)
 

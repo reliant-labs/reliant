@@ -17,7 +17,9 @@ func (s *Service) GetGtmAccess(
 ) (*connect.Response[pb.GetGtmAccessResponse], error) {
 	a, err := actor(ctx, req.Msg.GetOrgId())
 	if err != nil {
-		return nil, err
+		// Authentication is enforced by the transport; a missing user ID
+		// here is a refusal, without consulting the gate.
+		return connect.NewResponse(&pb.GetGtmAccessResponse{Enabled: false}), nil
 	}
 	return connect.NewResponse(&pb.GetGtmAccessResponse{Enabled: s.enabled(ctx, a)}), nil
 }
