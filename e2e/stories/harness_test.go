@@ -462,11 +462,12 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	})
 	require.NoError(t, err, "question service")
 	approvalSvc, err := approval.New(approval.Deps{
-		Logger:  slog.Default(),
-		Config:  &typedconfig.Config{},
-		Repo:    s.Repo,
-		Chats:   store.NewChatExtStore(s.Repo.ORM()),
-		Signals: pause,
+		Logger:    slog.Default(),
+		Config:    &typedconfig.Config{},
+		Repo:      s.Repo,
+		Approvals: store.NewApprovalExtStore(s.Repo.ORM()),
+		Chats:     store.NewChatExtStore(s.Repo.ORM()),
+		Signals:   pause,
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil)
@@ -872,7 +873,7 @@ func (h *Harness) WaitPendingApproval(chatID string) *db.Approval {
 	h.T.Helper()
 	var found *db.Approval
 	h.eventually("pending approval on chat "+chatID, func() (bool, string) {
-		pending, err := h.Stack.Repo.ListPendingApprovalsByChat(h.Ctx, chatID)
+		pending, err := store.ListPendingApprovalsByChat(h.Ctx, h.Stack.Repo.ORM(), chatID)
 		if err != nil {
 			return false, fmt.Sprintf("list pending approvals: %v", err)
 		}

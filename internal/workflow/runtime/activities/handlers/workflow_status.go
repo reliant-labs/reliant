@@ -117,11 +117,12 @@ type WorkflowStatusOutput struct {
 // WorkflowStatusActivity implements TypedActivity[WorkflowStatusInput, WorkflowStatusOutput]
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
-	repo      WorkflowStatusStore
-	triggers  StatusTriggers
-	runs      RunRecords
-	workflows WorkflowRuns
-	attention AttentionRecorder
+	repo         WorkflowStatusStore
+	machinePause MachinePause
+	triggers     StatusTriggers
+	runs         RunRecords
+	workflows    WorkflowRuns
+	attention    AttentionRecorder
 	// runEvents records the terminal run event (deps.RunEvents).
 	runEvents runevents.Store
 	// updates announces the run's change to the chat's clients (deps.Updates).
@@ -140,15 +141,16 @@ type WorkflowStatusActivity struct {
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
-		repo:       deps.Repo,
-		triggers:   deps.Triggers,
-		runs:       deps.Runs,
-		workflows:  deps.Workflows,
-		attention:  deps.Attention,
-		runEvents:  deps.RunEvents,
-		updates:    deps.Updates,
-		pauser:     deps.Pauser,
-		trackerFor: analytics.ForUser,
+		repo:         deps.Repo,
+		machinePause: deps.MachinePause,
+		triggers:     deps.Triggers,
+		runs:         deps.Runs,
+		workflows:    deps.Workflows,
+		attention:    deps.Attention,
+		runEvents:    deps.RunEvents,
+		updates:      deps.Updates,
+		pauser:       deps.Pauser,
+		trackerFor:   analytics.ForUser,
 	}
 }
 
@@ -725,10 +727,10 @@ func (a *WorkflowStatusActivity) trackPausedForMachine(ctx context.Context, inpu
 	paused := input.Status == "paused" && input.PausedForMachine
 	// Only a root run's report may clear the mark; a nested workflow's status
 	// says nothing about whether the chat's root run is still parked.
-	if input.ChatID == "" || (!paused && input.ParentWorkflowID != "") {
+	if input.ChatID == "" || (!paused && input.ParentWorkflowID != "") || a.machinePause == nil {
 		return
 	}
-	if _, err := a.repo.SetChatPausedForMachine(ctx, input.ChatID, paused); err != nil {
+	if _, err := a.machinePause.SetChatPausedForMachine(ctx, input.ChatID, paused); err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to record whether the chat is paused for its machine",
 			"chatID", input.ChatID, "workflowID", input.WorkflowID, "paused", paused, "error", err)
 	}

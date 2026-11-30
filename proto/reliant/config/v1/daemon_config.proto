@@ -407,6 +407,21 @@ message DaemonConfig {
     env_var: "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE"
     description: "Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)"
   }];
+
+  // How long an auto-updating daemon spreads its installs of one release
+  // over: each machine waits a delay derived from its id and the release's
+  // version, inside this window, after it first saw the release, so a pool
+  // of self-hosted daemons does not all restart in the same minute. A
+  // security or emergency RestartRequested is not held. 0 installs at the
+  // first quiet moment.
+  google.protobuf.Duration auto_update_soak = 38 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_DAEMON_AUTO_UPDATE_SOAK"
+      default_value: "4h"
+      description: "Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)"
+    },
+    (buf.validate.field).duration.gte = {}
+  ];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

@@ -703,7 +703,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=9b73446417fc25262acfce517c5d46b4d8e21aeb93225281cc345d97eb22ea9e
+# forge:hash=bc080a71c4bc3e1dfea75c8205af459cc121689b067c65b3350bb6a0c6006f37
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -773,6 +773,8 @@ schema DaemonConfig:
     heavy_memory_high: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
+    # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
+    auto_update_soak: str = "4h"
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -780,6 +782,7 @@ schema DaemonConfig:
         child_priority != "", "child_priority = \"\" cannot reach the process: an empty RELIANT_CHILD_PRIORITY counts as unset, so it would load the default \"low\" — set a value, or change its default in the proto"
         heavy_commands != "", "heavy_commands = \"\" cannot reach the process: an empty RELIANT_HEAVY_COMMANDS counts as unset, so it would load the default \"go build,go test,go vet,go install,golangci-lint run,vitest,npx vitest,npm test,npm run test*,npm run build*,npm ci,forge generate,forge lint,reliant forge generate,reliant forge lint,make test*,task test*,docker build\" — set a value, or change its default in the proto"
         background_idle_reap != "", "background_idle_reap = \"\" cannot reach the process: an empty RELIANT_BACKGROUND_IDLE_REAP counts as unset, so it would load the default \"4h\" — set a value"
+        auto_update_soak != "", "auto_update_soak = \"\" cannot reach the process: an empty RELIANT_DAEMON_AUTO_UPDATE_SOAK counts as unset, so it would load the default \"4h\" — set a value"
 
 # forge:section env-map daemonConfigEnvMap
 # forge:hash=676e66c5731f3b4e320263f77a2afc832c3c0ef1200249925c9c8336d20f6ef5
@@ -832,7 +835,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=f8901b5835fbf5e433625d5fec3d14bea80382df9bc5b9c6a80c81e97d73a1d1
+        # forge:hash=d592b34d3b15d41311c4e7d9fa753258efe25679bc50ddc8a55c7c61a1aea268
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -867,6 +870,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_CPU_WEIGHT" = str(c.heavy_cpu_weight)
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
+        "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421
@@ -1638,16 +1642,37 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=4585d795f25eced4fd9eb5d27b53a4dd2ced17b0f051787666615f9940e1ea21
+# forge:hash=c4d06545b26596c0eccdff0696114272e85a4a91a399e1c57f4f63fdcaadf17b
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Comma-separated organization ids GTM is enabled for (none: GTM is off everywhere)
     allowed_org_ids: str = ""
     # Control-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
+    # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
+    attach_from_chat_enabled: bool = False
+
+# forge:section schema ServerProcessConfigGtmAssets
+# forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
+# ServerProcessConfigGtmAssets is the gtm_assets block (GtmAssetsConfig) — author its values in config.k as `gtm_assets.<field> = ...`.
+schema ServerProcessConfigGtmAssets:
+    # GTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)
+    endpoint: str = ""
+    # GTM assets bucket: the S3 API base URL a browser reaches, when it differs from the endpoint (forge.bucket_env)
+    public_endpoint: str = ""
+    # GTM assets bucket: region (forge.bucket_env; unset: us-east-1)
+    region: str = ""
+    # GTM assets bucket: its name (forge.bucket_env; unset: GTM assets are off)
+    bucket: str = ""
+    # GTM assets bucket: S3 access key id (forge.bucket_env)
+    access_key_id: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_assets_access_key_id" }
+    # GTM assets bucket: S3 secret access key (forge.bucket_env)
+    secret_access_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_assets_secret_access_key" }
+    # GTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)
+    path_style: bool = False
 
 # forge:section schema ServerProcessConfig
-# forge:hash=be49f651828024aefa4be09677c15efee1cbdf818823c9871b1db4ac95f1f8aa
+# forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
 schema ServerProcessConfig:
     # Data directory for logs and certs
     data_dir: str = "./data"
@@ -1683,6 +1708,8 @@ schema ServerProcessConfig:
     reconciler: ServerProcessConfigReconciler = ServerProcessConfigReconciler {}
     # gtm config block (GtmConfig). Set its fields as `gtm.<field> = ...`.
     gtm: ServerProcessConfigGtm = ServerProcessConfigGtm {}
+    # gtm_assets config block (GtmAssetsConfig). Set its fields as `gtm_assets.<field> = ...`.
+    gtm_assets: ServerProcessConfigGtmAssets = ServerProcessConfigGtmAssets {}
 
     check:
         data_dir != "", "data_dir = \"\" cannot reach the process: an empty DATA_DIR counts as unset, so it would load the default \"./data\" — set a value, or pass --data-dir= in the workload's args to make it empty"
@@ -1720,6 +1747,11 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     # forge:hash=0da69df5e99ffed3adee8573a56e53345423e99a3c92d1138eca3e18d1e414bb
     "GTM_ANALYTICS_TOKEN"
 
+    # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV gtm_assets
+    # forge:hash=b76e797a4ae665eca1b9153c5a896ecb939bf286da7d9e94975d61ed9a7e90af
+    "GTM_ASSETS_ACCESS_KEY_ID"
+    "GTM_ASSETS_SECRET_ACCESS_KEY"
+
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV (root)
     # forge:hash=fa807b1957f7aadf24512d851ee31f0a3cce8a592088aa1c8c31993baf88d46c
     "RELIANT_OAUTH_<KEY>_CLIENT_SECRET"
@@ -1756,6 +1788,11 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV gtm
     # forge:hash=78ae2df0a749882a2534f831996250c33a208c6ca670084124edaa53287c5ead
     "GTM_ANALYTICS_TOKEN"
+
+    # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV gtm_assets
+    # forge:hash=abb328fde80908a32fd07c053b7f092c8cc66fa7299339a1567e228bc455ba45
+    "GTM_ASSETS_ACCESS_KEY_ID"
+    "GTM_ASSETS_SECRET_ACCESS_KEY"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV (root)
     # forge:hash=ba93ebc6a133877e7d793fafefbd1983453237ac12c4626f0f9d7b18d2613c3f
@@ -1804,6 +1841,11 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:section serverProcessConfigEnvMap secrets gtm
         # forge:hash=7a64aeba41707745435902ba6d2623a9bd193f816eb7933035b5ebd0e83d7511
         "GTM_ANALYTICS_TOKEN" = forge.SecretRef {name = c.gtm.analytics_token.name, key = c.gtm.analytics_token.key, store_key = "GTM_ANALYTICS_TOKEN", optional = True}
+
+        # forge:section serverProcessConfigEnvMap secrets gtm_assets
+        # forge:hash=ffd7fb8597bd133f210554cdc98cdf46703f6f69076b5697006534d9a29275e1
+        "GTM_ASSETS_ACCESS_KEY_ID" = forge.SecretRef {name = c.gtm_assets.access_key_id.name, key = c.gtm_assets.access_key_id.key, store_key = "GTM_ASSETS_ACCESS_KEY_ID", optional = True}
+        "GTM_ASSETS_SECRET_ACCESS_KEY" = forge.SecretRef {name = c.gtm_assets.secret_access_key.name, key = c.gtm_assets.secret_access_key.key, store_key = "GTM_ASSETS_SECRET_ACCESS_KEY", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets (end)
         # forge:hash=efede3d8161a204eb8a0d16899c8d3af3adbc86ab32cabf0dd06f8ee1f72642c
@@ -1924,8 +1966,17 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_RECONCILER_STALL_WATCHDOG" = c.reconciler.stall_watchdog
 
         # forge:section serverProcessConfigEnvMap values gtm
-        # forge:hash=adc348f52f0ec0451dec20dc908607e4f4acb2cc4deb7a60f177d70f1b130c80
+        # forge:hash=20abc1abc19ae85359e4f6af1b62a5c931233114149868f56567d3ce209be6b7
         "GTM_ALLOWED_ORG_IDS" = c.gtm.allowed_org_ids
+        "GTM_ATTACH_FROM_CHAT_ENABLED" = "true" if c.gtm.attach_from_chat_enabled else "false"
+
+        # forge:section serverProcessConfigEnvMap values gtm_assets
+        # forge:hash=e0a1fd9b5cf3ed33f5da0fa3f5f95c8911c82e7b9d696ccec2a6317575d840fb
+        "GTM_ASSETS_ENDPOINT" = c.gtm_assets.endpoint
+        "GTM_ASSETS_PUBLIC_ENDPOINT" = c.gtm_assets.public_endpoint
+        "GTM_ASSETS_REGION" = c.gtm_assets.region
+        "GTM_ASSETS_BUCKET" = c.gtm_assets.bucket
+        "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
 
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d

@@ -64,7 +64,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
-	"github.com/reliant-labs/reliant/internal/handlers/gtm"
+	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -374,6 +374,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
 		Orgs:               g.OrgResolver(),
+		Gate:               nil, // optional — no provider
 	})
 }
 
@@ -595,6 +596,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		AutomationKeys:  g.CredentialsAutomationtokens(),
 		Owners:          g.Triggerowner(),
+		Gate:            nil, // optional — no provider
 	})
 }
 
@@ -1122,8 +1124,8 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		CoverageSource:     g.CoverageSource(),
 		PullRequestRecord:  g.PullRequestRecord(),
 		ChatTrace:          g.ChatTrace(),
-		Gtm:                g.Gtm(),
 		Pipeline:           g.Pipeline(),
+		SvcGtm:             g.SvcGtm(),
 	})
 }
 
@@ -1160,6 +1162,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        g.Database(),
+		Approvals:   store.NewApprovalExtStore(g.Database().ORM()),
 		Chats:       store.NewChatExtStore(g.Database().ORM()),
 		Signals:     g.PauseService(),
 		Connections: g.APIConnections().Service,
@@ -1175,6 +1178,7 @@ func (g *Graph) newAttachment() (*attachment.Service, error) {
 		Attachments: store.NewAttachmentExtStore(g.Database().ORM()),
 		API:         g.ApiServerConfig,
 		DB:          g.ORM(),
+		Orgs:        g.OrgResolver(),
 	})
 }
 
@@ -1330,6 +1334,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		OrgGitHubApps: apps,
 		// Binding is off until every replica and the rollback target honour it.
 		OrgRollout: TriggerOrgRollout(g.ApiServerConfig),
+		Gate:       nil, // optional — no provider
 	})
 }
 
@@ -1537,6 +1542,7 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Detachments:    store.NewProjectDaemonDetachmentExtStore(o),
 		Ledger:         store.NewProjectOrgMoveExtStore(o),
 		Shared:         store.NewShareEventExtStore(o),
+		Merges:         store.NewProjectMergeExtStore(o),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		ControlPlane:   g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
@@ -2206,10 +2212,11 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 	})
 }
 
-// newGtm constructs the gtm handler (internal/handlers/gtm).
-func (g *Graph) newGtm() (*gtm.Service, error) {
-	return gtm.New(gtm.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+// newSvcGtm constructs the gtm handler (internal/handlers/gtm).
+func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
+	return svcGtm.New(svcGtm.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Service: nil, // optional — no provider
 	})
 }

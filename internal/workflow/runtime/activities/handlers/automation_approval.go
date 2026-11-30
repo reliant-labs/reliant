@@ -61,6 +61,11 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 			subject = "Machine pool change"
 		case tools.ToolManageChange:
 			subject = "Forge Change"
+		case tools.ToolSendGtmEmail:
+			// The card itself leads with "Send email “<subject>” to <n>
+			// recipients?" (internal/gtm/email); a refusal has no card, and
+			// never quotes the email.
+			subject = "GTM email send"
 		case tools.ToolProposeConnection:
 			// Its refusals are written for the model whole: a status and
 			// what to do instead (connection_proposal_tool.go).

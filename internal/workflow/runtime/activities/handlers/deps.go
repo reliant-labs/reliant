@@ -487,6 +487,21 @@ type QuestionCreateStore interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 }
 
+// AsyncQuestionWriter creates and withdraws questions and announces them on
+// their chat. *questions.Service satisfies it.
+type AsyncQuestionWriter interface {
+	CreateQuestion(ctx context.Context, question *db.Question) error
+	WithdrawQuestion(ctx context.Context, id, reason string) (bool, error)
+}
+
+// AsyncQuestionReader finds a question by its owner's key, by the step that
+// asked it, or by id. store.QuestionExtStore satisfies it.
+type AsyncQuestionReader interface {
+	GetQuestionByOwnerKey(ctx context.Context, ownerID string, key string) (*db.Question, error)
+	ListQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error)
+	GetQuestion(ctx context.Context, id string) (*db.Question, error)
+}
+
 // QuestionResolveStore is what QuestionResolveActivity reads and writes.
 type QuestionResolveStore interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
@@ -579,9 +594,20 @@ type TriggerPauser interface {
 	SystemPauseTrigger(ctx context.Context, id, reason string) (paused bool, err error)
 }
 
+// MachinePause records or clears a chat's daemon-offline breaker mark.
+// store.ChatExtStore satisfies it.
+type MachinePause interface {
+	SetChatPausedForMachine(context.Context, string, bool) (bool, error)
+}
+
 // WorkflowStatusDeps is what NewWorkflowStatusActivity takes.
 type WorkflowStatusDeps struct {
 	Repo WorkflowStatusStore
+	// MachinePause records the daemon-offline breaker mark; nil skips the
+	// best-effort mark (for callers that do not manage machines).
+	//
+	// forge:optional-dep
+	MachinePause MachinePause
 	// Triggers reads the trigger a run was launched by (NewTriggerReads).
 	Triggers StatusTriggers
 	// Updates tells the chat's clients to re-read its workflow executions
@@ -631,7 +657,6 @@ type WorkflowStatusStore interface {
 	ReviveThread(ctx context.Context, threadID string) (int64, error)
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
-	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	// PriorTriggerFailures is each trigger's newest failed firing in the
 	// window before a bound: whether a new failure streak follows a quiet

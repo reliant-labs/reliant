@@ -1103,21 +1103,33 @@ const (
 	ReleaseFindingCode_RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS ReleaseFindingCode = 8
 	// A frontend's p95 page load grew by more than max_p95_ratio.
 	ReleaseFindingCode_RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD ReleaseFindingCode = 9
+	// A static frontend's site audit of the release is worse for search than
+	// the same env's audit of the previous release: an SEO score (site-wide or
+	// a route's) dropped by more than seo_max_score_drop, or a new
+	// error-severity SEO finding appeared. Warns unless fail_on lists
+	// seo_regressed.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_SEO_REGRESSED ReleaseFindingCode = 10
+	// Likewise for accessibility: the score dropped by more than
+	// a11y_max_score_drop, or a new critical axe violation appeared. Warns
+	// unless fail_on lists a11y_regressed.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_A11Y_REGRESSED ReleaseFindingCode = 11
 )
 
 // Enum value maps for ReleaseFindingCode.
 var (
 	ReleaseFindingCode_name = map[int32]string{
-		0: "RELEASE_FINDING_CODE_UNSPECIFIED",
-		1: "RELEASE_FINDING_CODE_ERROR_RATE",
-		2: "RELEASE_FINDING_CODE_LATENCY",
-		3: "RELEASE_FINDING_CODE_NEW_ISSUE",
-		4: "RELEASE_FINDING_CODE_REGRESSED_ISSUE",
-		5: "RELEASE_FINDING_CODE_ALERT_FIRING",
-		6: "RELEASE_FINDING_CODE_WORKLOAD_RESTARTS",
-		7: "RELEASE_FINDING_CODE_BROWSER_ERRORS",
-		8: "RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS",
-		9: "RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD",
+		0:  "RELEASE_FINDING_CODE_UNSPECIFIED",
+		1:  "RELEASE_FINDING_CODE_ERROR_RATE",
+		2:  "RELEASE_FINDING_CODE_LATENCY",
+		3:  "RELEASE_FINDING_CODE_NEW_ISSUE",
+		4:  "RELEASE_FINDING_CODE_REGRESSED_ISSUE",
+		5:  "RELEASE_FINDING_CODE_ALERT_FIRING",
+		6:  "RELEASE_FINDING_CODE_WORKLOAD_RESTARTS",
+		7:  "RELEASE_FINDING_CODE_BROWSER_ERRORS",
+		8:  "RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS",
+		9:  "RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD",
+		10: "RELEASE_FINDING_CODE_SEO_REGRESSED",
+		11: "RELEASE_FINDING_CODE_A11Y_REGRESSED",
 	}
 	ReleaseFindingCode_value = map[string]int32{
 		"RELEASE_FINDING_CODE_UNSPECIFIED":             0,
@@ -1130,6 +1142,8 @@ var (
 		"RELEASE_FINDING_CODE_BROWSER_ERRORS":          7,
 		"RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS": 8,
 		"RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD":       9,
+		"RELEASE_FINDING_CODE_SEO_REGRESSED":           10,
+		"RELEASE_FINDING_CODE_A11Y_REGRESSED":          11,
 	}
 )
 
@@ -13243,7 +13257,7 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x1bRELEASE_VERDICT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14RELEASE_VERDICT_PASS\x10\x01\x12\x18\n" +
 	"\x14RELEASE_VERDICT_FAIL\x10\x02\x12 \n" +
-	"\x1cRELEASE_VERDICT_INCONCLUSIVE\x10\x03*\xa9\x03\n" +
+	"\x1cRELEASE_VERDICT_INCONCLUSIVE\x10\x03*\xfa\x03\n" +
 	"\x12ReleaseFindingCode\x12$\n" +
 	" RELEASE_FINDING_CODE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fRELEASE_FINDING_CODE_ERROR_RATE\x10\x01\x12 \n" +
@@ -13254,7 +13268,10 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"&RELEASE_FINDING_CODE_WORKLOAD_RESTARTS\x10\x06\x12'\n" +
 	"#RELEASE_FINDING_CODE_BROWSER_ERRORS\x10\a\x120\n" +
 	",RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS\x10\b\x12*\n" +
-	"&RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD\x10\t*\xbf\x01\n" +
+	"&RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD\x10\t\x12&\n" +
+	"\"RELEASE_FINDING_CODE_SEO_REGRESSED\x10\n" +
+	"\x12'\n" +
+	"#RELEASE_FINDING_CODE_A11Y_REGRESSED\x10\v*\xbf\x01\n" +
 	"\x13FrontendReplayState\x12%\n" +
 	"!FRONTEND_REPLAY_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18FRONTEND_REPLAY_STATE_ON\x10\x01\x12\x1d\n" +

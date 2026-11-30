@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,9 +44,10 @@ type reaperHarness struct {
 	now    time.Time
 	logs   *bytes.Buffer
 
-	mu    sync.Mutex
-	calls []string // policy path of each run
-	run   func(ctx context.Context, policy string) (reaperRun, error)
+	mu        sync.Mutex
+	calls     []string // policy path of each run
+	pressured []bool   // whether each run asked forge for its pressure pass
+	run       func(ctx context.Context, policy string) (reaperRun, error)
 }
 
 func newReaperHarness(t *testing.T, bavail uint64) *reaperHarness {
@@ -56,9 +58,10 @@ func newReaperHarness(t *testing.T, bavail uint64) *reaperHarness {
 	h.fs, h.cache = fs, cache
 	h.policy = filepath.Join(t.TempDir(), "forge", "storage.json")
 	h.w = watcherOn(t, fs, env, &h.now)
-	h.w.reaper.run = func(ctx context.Context, policy string) (reaperRun, error) {
+	h.w.reaper.run = func(ctx context.Context, policy string, pressure bool) (reaperRun, error) {
 		h.mu.Lock()
 		h.calls = append(h.calls, policy)
+		h.pressured = append(h.pressured, pressure)
 		run := h.run
 		h.mu.Unlock()
 		if run == nil {
@@ -80,6 +83,13 @@ func (h *reaperHarness) runs() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.calls)
+}
+
+// pressures is whether each run so far asked forge for its pressure pass.
+func (h *reaperHarness) pressures() []bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.pressured)
 }
 
 func (h *reaperHarness) advance(d time.Duration) { h.now = h.now.Add(d) }
@@ -135,6 +145,9 @@ func TestReaper_RunsUnderPressureAtThePressureInterval(t *testing.T) {
 	if !h.logged("trigger=pressure") {
 		t.Errorf("the pass should be logged as pressure-triggered:\n%s", h.logs)
 	}
+	if got := h.pressures(); !slices.Equal(got, []bool{true, true}) {
+		t.Errorf("pressure passes asked forge for --pressure %v, want [true true]", got)
+	}
 }
 
 func TestReaper_RunsOnTheSlowIntervalWithoutPressure(t *testing.T) {
@@ -153,6 +166,9 @@ func TestReaper_RunsOnTheSlowIntervalWithoutPressure(t *testing.T) {
 	}
 	if !h.logged("trigger=scheduled") {
 		t.Errorf("the pass should be logged as scheduled:\n%s", h.logs)
+	}
+	if got := h.pressures(); !slices.Equal(got, []bool{false, false}) {
+		t.Errorf("scheduled passes asked forge for --pressure %v, want [false false]", got)
 	}
 }
 
@@ -297,6 +313,9 @@ func TestReaper_DisabledDoesNothing(t *testing.T) {
 	if h.runs() != 1 {
 		t.Fatalf("ClearCaches must run the reaper even when the schedule is off: runs=%d", h.runs())
 	}
+	if got := h.pressures(); !slices.Equal(got, []bool{false}) {
+		t.Fatalf("a user's clean-up asked forge for --pressure %v, want [false]", got)
+	}
 }
 
 func TestReaper_RunReaperTicksUntilCancelled(t *testing.T) {
@@ -332,7 +351,7 @@ func TestReaper_MalformedSummaryIsWarnedNotTrusted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newReaperHarness(t, plentyOfSpace)
 			setup(h)
-			res := h.w.reaperPass(context.Background(), h.policy, "scheduled")
+			res := h.w.reaperPass(context.Background(), h.policy, "scheduled", false)
 			if !res.Ran {
 				t.Fatalf("exit 0 means the pass ran: %+v", res)
 			}
@@ -356,7 +375,7 @@ func TestReaper_LogsWhatForgeSkippedAndWhatItFreed(t *testing.T) {
 		h.writeForgeRecord(autoGCRecord{At: h.now, OK: true, CutOffLayers: []string{"go caches: shared build cache"}, BackedOffLayers: []string{"temp sweep"}})
 		return reaperRun{}, nil
 	}
-	res := h.w.reaperPass(context.Background(), h.policy, "scheduled")
+	res := h.w.reaperPass(context.Background(), h.policy, "scheduled", false)
 	if want := uint64(25000 * 4096); res.Freed != want {
 		t.Errorf("Freed = %d, want %d (the growth of free space on the volumes the reaper relieves)", res.Freed, want)
 	}
@@ -381,7 +400,7 @@ func TestReaper_WarnsOnABudgetNoTrimCanReach(t *testing.T) {
 		h.writeForgeRecord(autoGCRecord{At: h.now, OK: true, OverBudget: []string{finding}})
 		return reaperRun{}, nil
 	}
-	res := h.w.reaperPass(context.Background(), h.policy, "scheduled")
+	res := h.w.reaperPass(context.Background(), h.policy, "scheduled", false)
 	if !reflect.DeepEqual(res.OverBudget, []string{finding}) {
 		t.Errorf("OverBudget = %v", res.OverBudget)
 	}
@@ -399,7 +418,7 @@ func TestReaper_FailureIsAWarnNotACrash(t *testing.T) {
 			h.writeForgeRecord(autoGCRecord{At: h.now, OK: false, FailedLayers: []string{"docker"}, Error: "docker: cannot connect"})
 			return reaperRun{ExitCode: 1, Stderr: "boom"}, nil
 		}
-		res := h.w.reaperPass(context.Background(), h.policy, "scheduled")
+		res := h.w.reaperPass(context.Background(), h.policy, "scheduled", false)
 		if !reflect.DeepEqual(res.Failed, []string{"docker"}) {
 			t.Errorf("Failed = %v", res.Failed)
 		}
@@ -414,7 +433,7 @@ func TestReaper_FailureIsAWarnNotACrash(t *testing.T) {
 		h.run = func(context.Context, string) (reaperRun, error) {
 			return reaperRun{ExitCode: 1, Stderr: "storage maintenance is already running: resource temporarily unavailable"}, nil
 		}
-		h.w.reaperPass(context.Background(), h.policy, "scheduled")
+		h.w.reaperPass(context.Background(), h.policy, "scheduled", false)
 		if !h.logged("level=INFO") || !h.logged("holds forge's lock") || h.logged("level=WARN") {
 			t.Errorf("a busy lock is someone else doing the work: INFO, not a failure:\n%s", h.logs)
 		}
@@ -422,7 +441,7 @@ func TestReaper_FailureIsAWarnNotACrash(t *testing.T) {
 	t.Run("the runner panics", func(t *testing.T) {
 		h := newReaperHarness(t, plentyOfSpace)
 		h.run = func(context.Context, string) (reaperRun, error) { panic("kaboom") }
-		h.w.reaperPass(context.Background(), h.policy, "scheduled")
+		h.w.reaperPass(context.Background(), h.policy, "scheduled", false)
 		if !h.logged("panicked") || !h.logged("kaboom") {
 			t.Errorf("a panic in the pass must be logged and contained:\n%s", h.logs)
 		}
@@ -450,17 +469,22 @@ func TestReaper_ForgeMissingIsAWarnAndRetriedAtTheInterval(t *testing.T) {
 }
 
 func TestExecReaperRefusesToRunTheTestBinary(t *testing.T) {
-	_, err := execReaper(context.Background(), filepath.Join(t.TempDir(), "storage.json"))
+	_, err := execReaper(context.Background(), filepath.Join(t.TempDir(), "storage.json"), false)
 	if !errors.Is(err, errReaperUnderTest) {
 		t.Fatalf("execReaper under go test = %v, want errReaperUnderTest (os.Executable is the test binary)", err)
 	}
 }
 
 func TestReaperCommandArgs(t *testing.T) {
-	got := reaperCommandArgs("/var/cache/workspace/forge-storage.json")
+	got := reaperCommandArgs("/var/cache/workspace/forge-storage.json", false)
 	want := []string{"forge", "machine", "storage", "auto-gc", "--policy", "/var/cache/workspace/forge-storage.json"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("argv = %v, want %v", got, want)
+	}
+	got = reaperCommandArgs("/p.json", true, "--go-cache", "/c")
+	want = []string{"forge", "machine", "storage", "auto-gc", "--policy", "/p.json", "--pressure", "--go-cache", "/c"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("pressure argv = %v, want %v", got, want)
 	}
 }
 
@@ -709,6 +733,9 @@ func TestReclaim_RunsOneReaperPassAndSaysWhatItFreed(t *testing.T) {
 	freed, summary, err := h.w.Reclaim(context.Background())
 	if err != nil || h.runs() != 1 {
 		t.Fatalf("Reclaim: err %v, runs %d; want one pass", err, h.runs())
+	}
+	if got := h.pressures(); !slices.Equal(got, []bool{true}) {
+		t.Fatalf("the disk guard's pass asked forge for --pressure %v, want [true]", got)
 	}
 	if freed == 0 || !strings.HasPrefix(summary, "build caches and docker ") {
 		t.Fatalf("Reclaim = %d, %q; want the freed space measured and named", freed, summary)

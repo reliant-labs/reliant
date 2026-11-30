@@ -192,8 +192,10 @@ The phases:
      hook always executes: pins alone cannot identify installed plugin/runtime
      bytes, so its former generated-output result cache is not reused.
    - **typecheck** is `scripts/web-typecheck.sh`: frontends/web's
-     `npm run typecheck -- --force` (`tsc -b --force`, which
-     includes `tsconfig.test.json`, so test files are type-checked). It runs
+     `npm run typecheck -- --force` (`tsgo -b --force`, TypeScript 7's native
+     compiler, at GOMAXPROCS a quarter of the gate's CPUs; it includes
+     `tsconfig.test.json`, so test files are type-checked; `npm run
+     typecheck:tsc` is the same check on tsc 5.8). It runs
      when the plan selects the web lane or the diff touches anything under
      `frontends/web/`, or when a regenerate rewrote a web file. The web test lane cannot stand in for it: vitest strips types
      without checking them, and a changed module no test imports selects no
@@ -457,6 +459,29 @@ floor, run `scripts/coverage-floor.sh raise --to <percent> --lower --reason
 "<why>"`, which records the reason in the file. Give the same reason in the
 commit.
 
+### Package timeouts and per-package budgets (2026-11-29)
+
+`task test` gives each package's test binary 300s (`-timeout 300s`). A
+package that hits it wrote no cover profile, so on v1.39.0-rc.1 the release
+gate reported a coverage drop beside the real cause, `cmd/reliant/cmd`
+timing out on a loaded runner. Now `test-go` (`test_go` in
+`scripts/release-gate.sh`) reads each lane's `go test -json` stream and:
+
+- names a timed-out package as a **host/budget failure**, not a test failure
+  (the step's `reason`, the record's `go_timeouts`);
+- reruns it **once**, alone, under its budget. When every failure of the step
+  was a timeout and every rerun passed, the step passes, and the record keeps
+  what was rerun (`go_reruns`). A real failure is never rerun;
+- leaves the `coverage` step **UNJUDGED** while any package is still timed
+  out: the profiles are partial, so there is no whole run to hold to the
+  floor. The record is red on `test-go`, never on a coverage drop.
+
+A package that really needs more than 300s declares its own budget in
+`scripts/go-test-budgets.txt` (import path, seconds, why), and `test-go` runs
+it alone under that `-timeout` (`task test TEST_LANE=<lane> -- -timeout <s>s
+<pkg>`). The global budget never moves for one package. A budget is not a
+fix: its entry names the measurement and the work making the package fast.
+
 ### The demo bundle's size budget (owner, 2026-11-24)
 
 The release gate's `demo-size` step (`task demo:bundle-size`,
@@ -597,7 +622,8 @@ one table.
   A release cut on another machine finds this one.
 
 A record names its steps, their seconds, the forge pin and the host. A run of
-only some steps (`RG_ONLY=lint,test`) is never recorded.
+only some steps (`RG_ONLY=lint,test-go`; `npm` always joins it, and a name
+that is no step is refused) is never recorded.
 
 **The release cut.** A release has three steps:
 

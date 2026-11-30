@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	forgeskills "github.com/reliant-labs/forge/pkg/skills"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
 )
@@ -86,7 +86,7 @@ func parseForgeSyntheticPath(p string) (projectRoot, forgePath string, ok bool) 
 // Source=<source> — the same identity rule discoverAll applies —
 // so same-named local skills in different repos don't shadow each other.
 func forgeSkillsForInput(input DiscoverInput) []Definition {
-	// forgecli.ListSkills(baseDir) = forge-shipped (embedded in this binary,
+	// forgeskills.ListSkills(baseDir) = forge-shipped (embedded in this binary,
 	// identical for every baseDir) + user-global (~/.forge/skills, also
 	// baseDir-independent) + project-local (<baseDir>/.forge/skills). Only the
 	// last varies per directory; RenderSkill's output differs per baseDir solely
@@ -116,7 +116,7 @@ func forgeSkillsForInput(input DiscoverInput) []Definition {
 	// The shipped skills are the pinned forge's in a project that pins
 	// another one (shippedSkillsFor, forge_pinned.go).
 	out = append(out, discoverForgeSkillsFiltered(sharedDir, "", input.LoadFullDefinitions, sharedForge, false,
-		func(s forgecli.Skill) bool { return s.Scope != projectSkillScope })...)
+		func(s forgeskills.Skill) bool { return s.Scope != projectSkillScope })...)
 
 	seen := map[string]struct{}{}
 	for _, src := range candidates {
@@ -136,7 +136,7 @@ func forgeSkillsForInput(input DiscoverInput) []Definition {
 		}
 		_, yamlErr := os.Stat(filepath.Join(baseDir, "forge.yaml"))
 		defs := discoverForgeSkillsFiltered(baseDir, canonical, input.LoadFullDefinitions, yamlErr == nil, true,
-			func(s forgecli.Skill) bool { return s.Scope == string(projectSkillScope) })
+			func(s forgeskills.Skill) bool { return s.Scope == string(projectSkillScope) })
 		out = append(out, defs...)
 	}
 	return out
@@ -179,17 +179,17 @@ func discoverForgeSkills(baseDir, source string, loadFullDefinitions bool) []Def
 }
 
 // discoverForgeSkillsFiltered is discoverForgeSkills with the forge-project
-// decision made by the caller and an optional filter over forgecli's listing.
+// decision made by the caller and an optional filter over forgeskills' listing.
 // keep == nil keeps everything.
 //
 // Outside projectOnly the shipped skills come from the forge baseDir pins
 // (shippedSkillsFor); when it cannot be obtained, the forge namespace is a
 // single entry naming why (pinnedForgeUnavailable).
-func discoverForgeSkillsFiltered(baseDir, source string, loadFullDefinitions, hasForgeYAML, projectOnly bool, keep func(forgecli.Skill) bool) []Definition {
-	var skills []forgecli.Skill
+func discoverForgeSkillsFiltered(baseDir, source string, loadFullDefinitions, hasForgeYAML, projectOnly bool, keep func(forgeskills.Skill) bool) []Definition {
+	var skills []forgeskills.Skill
 	var unavailable error
 	if projectOnly {
-		listed, err := forgecli.ListSkills(baseDir)
+		listed, err := forgeskills.ListSkills(baseDir)
 		if err != nil {
 			return nil
 		}
@@ -289,7 +289,7 @@ func discoverForgeSkillsFiltered(baseDir, source string, loadFullDefinitions, ha
 // resolves in either kind of project.
 //
 // ok is false when forge's listing has no start-here skill.
-func forgePreAdoption(baseDir, source string, skills []forgecli.Skill) (Definition, bool) {
+func forgePreAdoption(baseDir, source string, skills []forgeskills.Skill) (Definition, bool) {
 	for _, s := range skills {
 		if s.Path != forgeStartHerePath {
 			continue
@@ -324,7 +324,7 @@ func forgePreAdoption(baseDir, source string, skills []forgecli.Skill) (Definiti
 // validation) go through here. A second implementation of this rule would be
 // free to disagree with the first, and a validator that disagrees with the
 // resolver is the bug it is meant to prevent.
-func forgeAddressablePath(s forgecli.Skill, hasForgeYAML bool) (string, bool) {
+func forgeAddressablePath(s forgeskills.Skill, hasForgeYAML bool) (string, bool) {
 	emit := s.Emit
 	if emit == "" {
 		emit = "forge"
@@ -353,7 +353,7 @@ func forgeAddressablePath(s forgecli.Skill, hasForgeYAML bool) (string, bool) {
 // references resolve there and nowhere else. Validating such a charter against
 // a non-forge working directory would report every one of them as broken.
 func ForgeFrameworkSkillPaths() []string {
-	skills, err := forgecli.ListSkills("")
+	skills, err := forgeskills.ListSkills("")
 	if err != nil {
 		return nil
 	}
@@ -372,8 +372,8 @@ func ForgeFrameworkSkillPaths() []string {
 // default (treated as forge). Used to render the synthetic forge
 // parent's body so it doesn't list general-only skills that surface at
 // their bare path instead.
-func filterForgeAudience(skills []forgecli.Skill) []forgecli.Skill {
-	out := make([]forgecli.Skill, 0, len(skills))
+func filterForgeAudience(skills []forgeskills.Skill) []forgeskills.Skill {
+	out := make([]forgeskills.Skill, 0, len(skills))
 	for _, s := range skills {
 		emit := s.Emit
 		if emit == "" {
@@ -397,7 +397,7 @@ func filterForgeAudience(skills []forgecli.Skill) []forgecli.Skill {
 // map is the thing an agent reads to learn what to load, so a wrong path here
 // does not merely mislead: it is copied into charters and into skill loads
 // that then silently resolve to nothing.
-func forgeParentBody(skills []forgecli.Skill) string {
+func forgeParentBody(skills []forgeskills.Skill) string {
 	var b strings.Builder
 	b.WriteString("# Forge skills\n\n")
 	b.WriteString("These skills are surfaced from this project's sibling forge module. ")
@@ -449,9 +449,9 @@ func spellForgeCommands(s, cliName string) string {
 // a raw one hands an agent a bare `forge` to run from PATH: a different build
 // than the one linked into this binary, or nothing at all. Copies: the pinned
 // forge's list is cached and shared.
-func spellForgeDescriptions(skills []forgecli.Skill) []forgecli.Skill {
+func spellForgeDescriptions(skills []forgeskills.Skill) []forgeskills.Skill {
 	cliName := forgepin.CLIName()
-	out := make([]forgecli.Skill, len(skills))
+	out := make([]forgeskills.Skill, len(skills))
 	for i, s := range skills {
 		s.Description = spellForgeCommands(s.Description, cliName)
 		out[i] = s
@@ -521,7 +521,7 @@ func loadForgeDefinition(def Definition) (Definition, error) {
 	if forgePath == forgeStartHerePath && audience == "general" {
 		audience, preamble = "forge", forgePreAdoptionPreamble
 	}
-	body, err := forgecli.RenderSkill(baseDir, forgePath, forgecli.RenderSkillOptions{Audience: audience})
+	body, err := forgeskills.RenderSkill(baseDir, forgePath, forgeskills.RenderSkillOptions{Audience: audience})
 	if err != nil {
 		return def, fmt.Errorf("load forge skill %q from %s: %w", forgePath, baseDir, err)
 	}

@@ -2,10 +2,11 @@
 package cmd
 
 import (
-	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,7 +41,7 @@ func TestTranscriptKillSwitchReachesTheAPIServer(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			got, ok := env["RELIANT_TRANSCRIPT_TOOL_BODY_STUBS"]
 			require.True(t, ok, "the api server's projected env has no RELIANT_TRANSCRIPT_TOOL_BODY_STUBS: %v", env)
 			require.Equal(t, tc.wantEnv, got)
@@ -61,15 +62,34 @@ func TestTranscriptKillSwitchReachesTheAPIServer(t *testing.T) {
 
 // pinnedForge returns the forge this module pins: $FORGE_BIN when set (the
 // Taskfile's own override), else github.com/reliant-labs/forge/cmd/forge built
-// at go.mod's require into the test's temp dir. Never the forge on PATH: CI
+// at go.mod's require, ONCE per test process (pinnedForgeBuild), so every KCL
+// test shares one binary and kclSelect's cache. Never the forge on PATH: CI
 // runners have none, and a developer's is routinely another version.
 func pinnedForge(t *testing.T) string {
 	t.Helper()
 	if bin := os.Getenv("FORGE_BIN"); bin != "" {
 		return bin
 	}
-	bin := filepath.Join(t.TempDir(), "forge")
-	out, err := exec.Command("go", "build", "-trimpath", "-o", bin, "github.com/reliant-labs/forge/cmd/forge").CombinedOutput()
-	require.NoError(t, err, "building the pinned forge: %s", out)
-	return bin
+	pinnedForgeBuild.once.Do(func() {
+		dir, err := os.MkdirTemp("", "reliant-cmd-forge-")
+		if err != nil {
+			pinnedForgeBuild.err = err
+			return
+		}
+		pinnedForgeBuild.dir = dir
+		pinnedForgeBuild.bin = filepath.Join(dir, "forge")
+		out, err := exec.Command("go", "build", "-trimpath", "-o", pinnedForgeBuild.bin, "github.com/reliant-labs/forge/cmd/forge").CombinedOutput()
+		if err != nil {
+			pinnedForgeBuild.err = fmt.Errorf("%w: %s", err, out)
+		}
+	})
+	require.NoError(t, pinnedForgeBuild.err, "building the pinned forge")
+	return pinnedForgeBuild.bin
+}
+
+// pinnedForgeBuild is pinnedForge's one build; TestMain removes its dir.
+var pinnedForgeBuild struct {
+	once     sync.Once
+	dir, bin string
+	err      error
 }

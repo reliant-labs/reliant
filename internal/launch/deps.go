@@ -29,6 +29,11 @@ type Deps struct {
 	Store Store
 	// Chats reads the chat a launch starts, re-reads and reports on.
 	Chats ChatReader
+	// MachineBinding pins a pending chat to the selected machine in its launch transaction.
+	// If omitted, a launch requiring a binding fails closed.
+	//
+	// forge:optional-dep
+	MachineBinding MachineBinding
 	// TriggerEvents is the trigger_events ledger a launch dedupes against and
 	// attaches its chat to (store.TriggerEventExtStore).
 	TriggerEvents TriggerEventStore
@@ -87,15 +92,23 @@ type ChatReader interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
+// MachineBinding updates the active daemon in the caller's transaction.
+// store.ChatExtStore satisfies it.
+type MachineBinding interface {
+	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
+}
+
 // ChatWriter creates and updates the chat a launch materializes.
 type ChatWriter interface {
-	// LockUserOrgs takes the owner's org lock for the launch's transaction,
-	// before any row lock, and re-checks the orgs a new chat's org was
-	// decided from (db.ErrOrgChanged when a backfill changed one).
-	LockUserOrgs(ctx context.Context, userID string, reads ...db.OrgRead) error
+	// LockUserOrgsShared takes the owner's org lock, shared, for the
+	// launch's transaction, before any row lock, and re-checks the orgs a new
+	// chat's org was decided from (db.ErrOrgChanged when a backfill changed
+	// one). Shared: the owner's other launches hold it beside this one, while
+	// the backfill, a move and every exclusive holder are still kept out
+	// (store.LockUserOrgsShared).
+	LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error
 	CreateChat(ctx context.Context, chat *db.Chat) error
 	UpdateChat(ctx context.Context, chat *db.Chat) error
-	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 	CountMessagesInChat(ctx context.Context, chatID string) (int, error)
 	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
 	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (msg *db.Message, created bool, err error)

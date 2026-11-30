@@ -333,7 +333,10 @@ func (a activationApprovalAsk) oneByOne(gctx workflow.Context, calls []*pb.ToolC
 func isActivationCall(name string) bool {
 	switch name {
 	case names.ToolCreateTriggerActivation, names.ToolUpdateTriggerActivation, names.ToolEnableTrigger, names.ToolPauseTrigger, names.ToolDeleteTrigger,
-		names.ToolManageMachine, names.ToolManageMachinePool, names.ToolProposeConnection, names.ToolManageChange:
+		names.ToolManageMachine, names.ToolManageMachinePool, names.ToolProposeConnection, names.ToolManageChange,
+		// Sends an approved GTM email item (internal/gtm/email); every call
+		// needs the owner's card.
+		names.ToolSendGtmEmail:
 		return true
 	}
 	return false
