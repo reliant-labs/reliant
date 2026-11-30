@@ -37,7 +37,7 @@ import {
   useMlSeries,
   type MlColumn,
 } from "../kit";
-import { allocShare, eventCountSeries, heatmapOf } from "./fleetModel";
+import { allocShare, eventCountSeries, heatmapOf, poolOfSeries } from "./fleetModel";
 import { dataOf } from "./parts";
 
 const ORG = { kind: MlSubjectKind.ORG, id: "" };
@@ -149,7 +149,7 @@ function UtilisationPanel({ nowMs, pools }: { nowMs: number; pools: readonly MlP
         <MlRead query={heat} what="pool utilisation">
           {(d) => {
             const { rows, columns } = heatmapOf(d.series, (s) => {
-              const pool = pools.find((p) => p.name === s.group);
+              const pool = poolOfSeries(s, pools);
               return pool ? mlHref("fleet", ["pools", pool.clusterId, pool.name]) : null;
             });
             return rows.length ? <Heatmap rows={rows} columns={columns} format={(v) => fmtPct(v)} labelWidth={96} testId="ml-fleet-heatmap" /> : <EmptyNote>No utilisation reported.</EmptyNote>;

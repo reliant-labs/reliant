@@ -18,6 +18,7 @@ import {
   type MlFieldValue,
   type MlNodeWorkload,
   type MlNvlinkPair,
+  type MlPool,
   type MlSeries,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
@@ -101,6 +102,11 @@ export const fieldOf = (fields: readonly MlFieldValue[], key: string) => fields.
 
 // ── Utilisation ───────────────────────────────────────────────────────────────
 
+/** Pool names are cluster-local; resolve series by their full subject identity. */
+export function poolOfSeries(series: MlSeries, pools: readonly MlPool[]): MlPool | undefined {
+  return series.subject?.kind === MlSubjectKind.POOL ? pools.find((p) => p.id === series.subject?.id) : undefined;
+}
+
 /** A cell's fill for a 0–1 utilisation (one hue, by alpha); null is "no sample". */
 export function utilFill(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "repeating-linear-gradient(135deg, transparent 0 2px, hsl(var(--border)) 2px 3px)";
@@ -113,7 +119,7 @@ export function heatmapOf(series: readonly MlSeries[], hrefOf?: (s: MlSeries) =>
   if (!first) return { rows: [], columns: [] };
   const columns = first.x.map((x) => new Date(x * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }));
   const rows = series.map((s) => ({
-    id: s.group || s.label,
+    id: (s.subject?.kind === MlSubjectKind.POOL ? s.subject.id : "") || s.group || s.label,
     label: s.group || s.label,
     cells: first.x.map((x) => {
       const i = s.x.indexOf(x);

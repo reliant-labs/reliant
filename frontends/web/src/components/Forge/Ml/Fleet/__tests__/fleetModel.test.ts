@@ -4,10 +4,10 @@ import "@/components/Forge/Ml/__tests__/jsdomShims";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
-import { MlCollection, MlEventKind, MlEventSchema, MlFieldGroup, MlFieldValueSchema, MlNvlinkPairSchema } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlCollection, MlEventKind, MlEventSchema, MlFieldGroup, MlFieldValueSchema, MlNvlinkPairSchema, MlPoolSchema, MlSeriesSchema, MlSubjectKind } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 
-import { eventCountSeries, fmtField, groupFields, nvlinkMatrix, parseFleetRoute } from "../fleetModel";
+import { eventCountSeries, fmtField, groupFields, heatmapOf, nvlinkMatrix, parseFleetRoute, poolOfSeries } from "../fleetModel";
 
 describe("fleetModel", () => {
   it("parses the fleet routes", () => {
@@ -34,6 +34,15 @@ describe("fleetModel", () => {
     expect(m[3][1].state).toBe("degraded");
     expect(m[2][2].state).toBe("self");
     expect(m[0][1].state).toBe("none");
+  });
+
+  it("resolves same-named heatmap pools by cluster-qualified subject identity", () => {
+    const pools = ["cluster-a", "cluster-b"].map((clusterId) => create(MlPoolSchema, { id: `${clusterId}/train`, clusterId, name: "train" }));
+    const series = pools.map((pool) => create(MlSeriesSchema, { group: "train", subject: { kind: MlSubjectKind.POOL, id: pool.id }, x: [1], y: [0.5] }));
+    expect(series.map((s) => poolOfSeries(s, pools)?.clusterId)).toEqual(["cluster-a", "cluster-b"]);
+    expect(heatmapOf(series).rows.map((r) => r.id)).toEqual(pools.map((p) => p.id));
+    expect(poolOfSeries(create(MlSeriesSchema, { group: "train" }), pools)).toBeUndefined();
+    expect(poolOfSeries(create(MlSeriesSchema, { group: "train", subject: { kind: MlSubjectKind.POOL, id: "missing/train" } }), pools)).toBeUndefined();
   });
 
   it("counts hardware events into buckets", () => {
