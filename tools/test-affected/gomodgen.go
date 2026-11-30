@@ -177,6 +177,7 @@ type depPkg struct {
 	Module     *struct{ Path string }
 	Deps       []string
 	Error      *struct{ Err string }
+	DepsErrors []struct{ Err string }
 }
 
 // generatorModules maps each root's key to the modules its build compiles,
@@ -188,6 +189,9 @@ func generatorModules(roots []genRoot, list []depPkg) (map[string]map[string]boo
 	for _, p := range list {
 		if p.Error != nil {
 			return nil, fmt.Errorf("%s: %s", p.ImportPath, firstLine(p.Error.Err))
+		}
+		if len(p.DepsErrors) > 0 {
+			return nil, fmt.Errorf("%s: dependency error: %s", p.ImportPath, firstLine(p.DepsErrors[0].Err))
 		}
 		byPath[p.ImportPath] = p
 		if p.Module != nil {
@@ -248,7 +252,7 @@ func goProbe(root string) goModProbe {
 			return err
 		},
 		deps: func(ctx context.Context, pkgs []string) ([]depPkg, error) {
-			out, err := run(ctx, append([]string{"list", "-deps", "-e", "-json=ImportPath,Module,Deps,Error"}, pkgs...)...)
+			out, err := run(ctx, append([]string{"list", "-deps", "-json=ImportPath,Module,Deps,Error,DepsErrors"}, pkgs...)...)
 			if err != nil {
 				return nil, err
 			}

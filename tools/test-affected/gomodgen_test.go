@@ -194,6 +194,39 @@ func TestGoModSelectsTheCodegenLanesOnlyWhenAGeneratorCompilesWhatMoved(t *testi
 	}
 }
 
+func TestGoModIncompleteClosureRunsBothCodegenLanes(t *testing.T) {
+	for _, root := range []bool{false, true} {
+		for _, depsError := range []bool{false, true} {
+			probe := fakeProbe(nil, gomodCompiles)
+			deps := probe.deps
+			probe.deps = func(ctx context.Context, pkgs []string) ([]depPkg, error) {
+				list, err := deps(ctx, pkgs)
+				i := 0 // a transitive dependency, not a generator root
+				if root {
+					i = len(list) - 1
+				}
+				if depsError {
+					list[i].DepsErrors = []struct{ Err string }{{"unresolved dependency"}}
+				} else {
+					list[i].Error = &struct{ Err string }{"package failed to load"}
+				}
+				return list, err
+			}
+			pl := goModPlan(t, []byte(gomodBase), bumped("cron/v3 v3.0.1", "cron/v3 v3.0.2"), probe)
+			if !pl.ForgeGen.Full || pl.ForgeGen.HooksOnly || !pl.DocGen.Full {
+				t.Fatalf("root=%v depsError=%v: incomplete closure must run both full codegen lanes", root, depsError)
+			}
+			for _, reasons := range [][]string{pl.ForgeGen.Reasons, pl.DocGen.Reasons} {
+				if !slices.ContainsFunc(reasons, func(r string) bool {
+					return strings.Contains(r, "cannot list what the generators compile")
+				}) {
+					t.Fatalf("incomplete closure reason missing: %q", reasons)
+				}
+			}
+		}
+	}
+}
+
 // A hook-only move still runs the whole forge generate when something forge
 // itself reads changed beside it.
 func TestGoModHookMoveBesideAForgeInputRunsAllOfForgeGenerate(t *testing.T) {
