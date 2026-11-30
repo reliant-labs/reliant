@@ -42,6 +42,13 @@ const (
 	// An automation's newest firing failed to launch and no later firing has.
 	// Informational.
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED InboxItemKind = 5
+	// Deprecated: retained for compatibility with older clients. A run that
+	// completed successfully never puts anything in the Inbox, whatever its
+	// automation's notify setting: the Inbox lists what needs the person
+	// (waiting for input or approval, failed, broken).
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/inbox.proto.
+	InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED InboxItemKind = 6
 	// A machine is low on disk, or holds archived worktrees it will not remove
 	// on its own. One item per machine. Informational.
 	InboxItemKind_INBOX_ITEM_KIND_STORAGE InboxItemKind = 7
@@ -124,6 +131,7 @@ var (
 		3:  "INBOX_ITEM_KIND_WAITING_FOR_MACHINE",
 		4:  "INBOX_ITEM_KIND_AUTOMATION_FAILING",
 		5:  "INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED",
+		6:  "INBOX_ITEM_KIND_RUN_FINISHED",
 		7:  "INBOX_ITEM_KIND_STORAGE",
 		8:  "INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP",
 		9:  "INBOX_ITEM_KIND_RECOVERY",
@@ -143,6 +151,7 @@ var (
 		"INBOX_ITEM_KIND_WAITING_FOR_MACHINE":              3,
 		"INBOX_ITEM_KIND_AUTOMATION_FAILING":               4,
 		"INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED":         5,
+		"INBOX_ITEM_KIND_RUN_FINISHED":                     6,
 		"INBOX_ITEM_KIND_STORAGE":                          7,
 		"INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP":           8,
 		"INBOX_ITEM_KIND_RECOVERY":                         9,
@@ -3148,14 +3157,15 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12;\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2!.reliant.v1.CleanupStorageOutcomeR\aoutcome\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage*\xd8\x05\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage*\xda\x05\n" +
 	"\rInboxItemKind\x12\x1f\n" +
 	"\x1bINBOX_ITEM_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INBOX_ITEM_KIND_APPROVAL\x10\x01\x12\x1c\n" +
 	"\x18INBOX_ITEM_KIND_QUESTION\x10\x02\x12'\n" +
 	"#INBOX_ITEM_KIND_WAITING_FOR_MACHINE\x10\x03\x12&\n" +
 	"\"INBOX_ITEM_KIND_AUTOMATION_FAILING\x10\x04\x12,\n" +
-	"(INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED\x10\x05\x12\x1b\n" +
+	"(INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED\x10\x05\x12$\n" +
+	"\x1cINBOX_ITEM_KIND_RUN_FINISHED\x10\x06\x1a\x02\b\x01\x12\x1b\n" +
 	"\x17INBOX_ITEM_KIND_STORAGE\x10\a\x12*\n" +
 	"&INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP\x10\b\x12\x1c\n" +
 	"\x18INBOX_ITEM_KIND_RECOVERY\x10\t\x12)\n" +
@@ -3167,7 +3177,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	" INBOX_ITEM_KIND_PERSONAL_FUNDING\x10\x0e\x12-\n" +
 	")INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED\x10\x0f\x12-\n" +
 	")INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT\x10\x10\x124\n" +
-	"0INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS\x10\x11\"\x04\b\x06\x10\x06*\x1cINBOX_ITEM_KIND_RUN_FINISHED*\xa7\x01\n" +
+	"0INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS\x10\x11*\xa7\x01\n" +
 	"\rInboxCategory\x12\x1e\n" +
 	"\x1aINBOX_CATEGORY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INBOX_CATEGORY_NEEDS_YOU\x10\x01\x12\x18\n" +

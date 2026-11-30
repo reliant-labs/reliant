@@ -137,12 +137,11 @@ enum InboxItemKind {
   // An automation's newest firing failed to launch and no later firing has.
   // Informational.
   INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED = 5;
-  // 6 was RUN_FINISHED: a successful run of an automation with
-  // notify_on_complete. A run that completed successfully never puts anything
-  // in the Inbox, whatever its automation's notify setting: the Inbox lists
-  // what needs the person (waiting for input or approval, failed, broken).
-  reserved 6;
-  reserved "INBOX_ITEM_KIND_RUN_FINISHED";
+  // Deprecated: retained for compatibility with older clients. A run that
+  // completed successfully never puts anything in the Inbox, whatever its
+  // automation's notify setting: the Inbox lists what needs the person
+  // (waiting for input or approval, failed, broken).
+  INBOX_ITEM_KIND_RUN_FINISHED = 6 [deprecated = true];
   // A machine is low on disk, or holds archived worktrees it will not remove
   // on its own. One item per machine. Informational.
   INBOX_ITEM_KIND_STORAGE = 7;

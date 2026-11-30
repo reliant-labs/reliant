@@ -597,6 +597,7 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING                             = sdk.InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING
 	InboxItemKind_INBOX_ITEM_KIND_QUESTION                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_QUESTION
 	InboxItemKind_INBOX_ITEM_KIND_RECOVERY                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_RECOVERY
+	InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED                                 = sdk.InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED
 	InboxItemKind_INBOX_ITEM_KIND_STORAGE                                      = sdk.InboxItemKind_INBOX_ITEM_KIND_STORAGE
 	InboxItemKind_INBOX_ITEM_KIND_UNSPECIFIED                                  = sdk.InboxItemKind_INBOX_ITEM_KIND_UNSPECIFIED
 	InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE                          = sdk.InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE
