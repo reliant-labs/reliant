@@ -14,7 +14,9 @@
  *             aggregate/registry.ts): figures the backend computes over
  *             every project in scope, and a row per project that opens its
  *             own page. ConsoleLayout renders it in place of the route's
- *             page. Today: the Overview (ProjectsOverview).
+ *             page. Today: the Overview (ProjectsOverview); Tests'
+ *             Overview, Coverage, Runs and Flaky tests; Releases,
+ *             Experiments and Environments.
  *   self      the page aggregates itself: Services and Storage (a Project
  *             column), Dashboards (the
  *             org-wide list narrowed to the shell's apps), and Observability's
@@ -74,6 +76,8 @@ export interface SeveralApp {
   app: string;
   /** Whether that app is deployed (a live app of the project's own); unknown when absent. */
   deployed?: boolean;
+  /** Where the project is checked out, when it is: what tells two projects of one name apart. */
+  path?: string;
 }
 
 /** The projects the shell shows, when it shows several, each with its app; null in one-project mode. */
@@ -83,7 +87,7 @@ export function useSeveralApps(): { mode: "many" | "all"; apps: SeveralApp[] } |
     () =>
       rows.flatMap((row) => {
         const app = sectionsAppOf(row);
-        return app ? [{ key: row.key, name: row.name, app, deployed: deployedAppOf(row) !== null }] : [];
+        return app ? [{ key: row.key, name: row.name, app, deployed: deployedAppOf(row) !== null, ...(row.project.path ? { path: row.project.path } : {}) }] : [];
       }),
     [rows]
   );

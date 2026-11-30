@@ -208,6 +208,8 @@ export interface TestFlake {
   quarantinedMs: number | null;
   quarantine: TestQuarantine | null;
   issueUrl: string;
+  /** The test's forge project: with test.id, its address. "" from servers before control-plane#4013. */
+  project: string;
 }
 
 export interface TestFlakeEvent {
@@ -492,7 +494,16 @@ export interface TestRunFilters {
   outcome?: TestRunOutcome;
 }
 
-export interface RunsRequest extends TestsRequestBase {
+/**
+ * Several projects' lists merged into one (control-plane#4013): set with
+ * `project` empty. At most 50, each once; sent sorted. A server from before
+ * it refuses the empty `project` with InvalidArgument.
+ */
+export interface SeveralProjects {
+  projects?: readonly string[];
+}
+
+export interface RunsRequest extends TestsRequestBase, SeveralProjects {
   filters: TestRunFilters;
   pageSize?: number;
   pageToken?: string;
@@ -530,7 +541,7 @@ export interface FlakyFilters {
   package?: string;
 }
 
-export interface FlakyRequest extends TestsRequestBase {
+export interface FlakyRequest extends TestsRequestBase, SeveralProjects {
   filters: FlakyFilters;
   pageSize?: number;
   pageToken?: string;

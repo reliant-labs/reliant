@@ -34,6 +34,7 @@ import {
 import { changesServiceKeys, changesServiceMutations, changesServiceQueries, useGetChange, useListChangeEvents } from "@/hooks/controlplane/changes-service-hooks_gen";
 import { connectClient } from "@/lib/connect";
 import { useRouteOrgIdOverride } from "@/lib/orgScope";
+import { useClient } from "@/lib/transportScope";
 import { currentOrgId } from "@/services/controlPlane/orgs";
 import { listChangeEventsRequest, listChangesRequest, type ListChangesInit } from "@/services/controlPlane/changes/changesRequests";
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
@@ -191,4 +192,55 @@ export function rememberChange(queryClient: QueryClient, change: ChangeMessage |
 export function useRememberChange() {
   const queryClient = useQueryClient();
   return (change: ChangeMessage | undefined) => rememberChange(queryClient, change);
+}
+
+/** ListChanges names at most this many projects in one list. */
+export const CHANGES_MAX_PROJECTS = 50;
+
+/**
+ * Several projects' changes as one list (the aggregate Experiments page), in
+ * the server's (environment, key) order, every page of it as useChanges reads
+ * one project's: `projects` named for at most 50 (ListChanges.projects,
+ * control-plane#4015), `"all"` for the org's. Change.project labels each row.
+ *
+ * Read over the generated query options, page by page, so a TransportScope's
+ * transport answers it (a fixture pack, a test). A server from before #4015
+ * ignores `projects` and lists the org's changes, with no project on any: a
+ * named set is held to its projects here. Missing project labels or rows
+ * outside that set mark the answer `incomplete`: a legacy org-wide listing
+ * may be bounded even without a continuation token. More than one read
+ * names is `tooMany`, and nothing
+ * is fetched. `orgId` null: nothing is fetched.
+ */
+export function useChangesAcross(orgId: string | null, projects: readonly string[] | "all") {
+  const named = projects === "all" ? [] : [...new Set(projects)].sort();
+  const tooMany = named.length > CHANGES_MAX_PROJECTS;
+  const req = listChangesRequest({ orgId: orgId ?? "", ...(named.length > 0 ? { projects: named } : {}) });
+  const keep = projects === "all" ? null : new Set(named);
+  // The nearest TransportScope's client (a fixture pack, a test), else the app's: what the generated hooks read too.
+  const client = useClient(ChangesService, connectClient(ChangesService));
+  const query = useQuery({
+    queryKey: changesServiceKeys.listChanges(req),
+    queryFn: async ({ signal }) => {
+      const changes: ChangeMessage[] = [];
+      let pageToken = "";
+      for (let page = 0; page < MAX_CHANGE_PAGES; page++) {
+        const resp = await client.listChanges(pageToken ? { ...req, pageToken } : req, { signal });
+        changes.push(...resp.changes);
+        pageToken = resp.nextPageToken;
+        if (!pageToken) break;
+      }
+      return create(ListChangesResponseSchema, { changes, nextPageToken: pageToken });
+    },
+    enabled: !!orgId && !tooMany && (projects === "all" || named.length > 0),
+    staleTime: 15_000,
+    select: (resp: ListChangesResponse) => {
+      const every = everyChange(resp);
+      // Older servers ignore the project filter and can silently cap the org
+      // listing. Exhausting their tokens does not prove this list complete.
+      const incomplete = every.changes.some((change) => !change.project || (keep !== null && !keep.has(change.project)));
+      return { ...every, incomplete, changes: keep === null ? every.changes : every.changes.filter((change) => keep.has(change.project)) };
+    },
+  });
+  return { ...query, tooMany };
 }

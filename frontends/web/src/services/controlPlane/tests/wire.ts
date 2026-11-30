@@ -218,6 +218,8 @@ export interface WireFlake {
   quarantinedAt?: Timestamp;
   quarantine?: WireQuarantine;
   issueUrl: string;
+  /** The test's forge project; absent from servers before control-plane#4013. */
+  project?: string;
 }
 
 export interface WireFlakeEvent {
@@ -550,6 +552,7 @@ export function flakeOf(f: WireFlake): TestFlake {
     quarantinedMs: ms(f.quarantinedAt),
     quarantine: quarantineOf(f.quarantine),
     issueUrl: f.issueUrl,
+    project: f.project ?? "",
   };
 }
 
@@ -790,10 +793,20 @@ export function summaryRequest(req: SummaryRequest) {
   };
 }
 
+/**
+ * The scope of a list read: one project, or several (`projects`, each once,
+ * sorted, because a page token is valid only for the same list in the same
+ * order) with `project` left empty, as the server requires exactly one.
+ */
+function listScope(req: { project: string; projects?: readonly string[] }) {
+  const projects = [...new Set(req.projects ?? [])].sort();
+  return projects.length > 0 ? { project: "", projects } : { project: req.project };
+}
+
 export function runsRequest(req: RunsRequest) {
   const f = req.filters;
   return {
-    project: req.project,
+    ...listScope(req),
     pageSize: req.pageSize ?? 0,
     pageToken: req.pageToken ?? "",
     ...defined({
@@ -835,7 +848,7 @@ export function releaseTestsRequest(req: ReleaseTestsRequest) {
 export function flakyRequest(req: FlakyRequest) {
   const f = req.filters;
   return {
-    project: req.project,
+    ...listScope(req),
     pageSize: req.pageSize ?? 0,
     pageToken: req.pageToken ?? "",
     ...defined({ state: f.state ? FLAKE_STATE_WIRE[f.state] : undefined, minScore: f.minScore, package: f.package, orgId: req.orgId ?? undefined }),

@@ -14,16 +14,14 @@ import Status from "@/components/forge-ui/status";
 import { useApps } from "@/hooks/apps-queries";
 import { useProjectCost } from "@/hooks/organization-usage-queries";
 import { useObservabilityOrg, usePanelQuery } from "@/hooks/observability-queries";
-import { useTestPortfolio } from "@/hooks/test-queries";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
 import type { HostedVerdict } from "@/services/forge/topology";
 
 import { verdictBusy, verdictTone } from "../../Apps/appParts";
 import { formatAgo, formatCount, formatDuration } from "../Observability/format";
 import { redPanel } from "../Observability/Home/homeModel";
-import { coverageTotal, passRateTotal, portfolioProjects } from "../Tests/portfolioModel";
-import { AggregatePage, ProjectBreakdown, type AggregateTotal, type BreakdownColumn } from "./aggregate/AggregatePage";
-import { DrillDownHint } from "./aggregate/DrillDownHint";
+import { AggregatePage, NotCombined, ProjectBreakdown, type BreakdownColumn } from "./aggregate/AggregatePage";
+import { Cell, DASH, projectsWord } from "./aggregate/AggregateTable";
 import type { AggregatePageProps } from "./aggregate/registry";
 import { useSeveralApps, type SeveralApp } from "./severalProjects";
 
@@ -73,10 +71,14 @@ export function healthEnvOf<E extends { name: string }>(summary: { envs: readonl
  * larger than one read may name.
  */
 export function useOverviewRedScope(apps: readonly SeveralApp[], mode: "many" | "all"): ObsScope | null {
-  const { apps: summaries } = useApps();
+  return useOverviewRedScopeState(apps, mode).scope;
+}
+
+export function useOverviewRedScopeState(apps: readonly SeveralApp[], mode: "many" | "all"): { scope: ObsScope | null; status: "loading" | "empty" | "limit" | "ready" } {
+  const { apps: summaries, loading } = useApps();
   const org = useObservabilityOrg();
-  return useMemo(() => {
-    if (!org.orgId) return null;
+  return useMemo<{ scope: ObsScope | null; status: "loading" | "empty" | "limit" | "ready" }>(() => {
+    if (!org.orgId || loading) return { scope: null, status: "loading" };
     const projects = new Set<string>();
     const envIds = new Set<string>();
     for (const project of apps) {
@@ -86,66 +88,65 @@ export function useOverviewRedScope(apps: readonly SeveralApp[], mode: "many" | 
       projects.add(project.app);
       envIds.add(env.id);
     }
-    if (envIds.size === 0 || envIds.size > SCOPE_MAX || projects.size > SCOPE_MAX) return null;
+    if (envIds.size > SCOPE_MAX || projects.size > SCOPE_MAX) return { scope: null, status: "limit" };
+    if (envIds.size === 0) return { scope: null, status: "empty" };
     return {
-      orgId: org.orgId,
-      ...(mode === "many" ? { projectIds: [...projects].sort() } : {}),
-      envIds: [...envIds].sort(),
-      filters: [],
+      status: "ready",
+      scope: {
+        orgId: org.orgId,
+        ...(mode === "many" ? { projectIds: [...projects].sort() } : {}),
+        envIds: [...envIds].sort(),
+        filters: [],
+      },
     };
-  }, [org.orgId, apps, summaries, mode]);
+  }, [org.orgId, loading, apps, summaries, mode]);
 }
 
 /**
- * The totals strip's figures over every project in scope, each the
- * backend's: requests' errors and p95 from one observability read across
- * them (useOverviewRedScope), the tests' pass rate and coverage from
- * GetTestPortfolio. Never summed from the rows here. A figure whose read has
- * not answered, or cannot be made, is left out; none at all shows no strip.
- * Cost is not totalled: the rows read each project's own cost, and the org's
- * by-project usage is not read on this page.
+ * The pinned "All projects" row: errors from ONE observability read across
+ * the projects (useOverviewRedScope), the backend's, never the rows summed.
+ * A percentile is never combined across projects, so p95 is "not combined";
+ * cost is not totalled (the rows read each project's own cost).
  */
-function useOverviewTotals(apps: readonly SeveralApp[], mode: "many" | "all"): readonly AggregateTotal[] | undefined {
+function OverviewTotals({ apps, mode }: { apps: readonly SeveralApp[]; mode: "many" | "all" }) {
   const scope = useOverviewRedScope(apps, mode);
   const panel = useMemo(() => redPanel("number"), []);
   const red = usePanelQuery(scope, "24h", panel, []);
-  const portfolio = useTestPortfolio(portfolioProjects(apps, mode));
-  return useMemo(() => {
-    const totals: AggregateTotal[] = [];
-    const value = (label: string) => red.data?.series.find((series) => series.label === label)?.value ?? null;
-    if (scope && red.data) {
-      const errors = value("errors");
-      const p95 = value("p95");
-      totals.push({ label: "Errors", value: errors === null ? "—" : formatCount(errors) });
-      totals.push({ label: "p95", value: p95 === null ? "—" : formatDuration(p95) });
-    }
-    const tests = portfolio.data?.totals;
-    // The strip describes the whole selection, so leave out partial test aggregates.
-    if (tests && tests.projectsWithRuns > 0 && !portfolio.capped && !portfolio.data?.truncated) {
-      totals.push(passRateTotal(tests, "Test pass rate"));
-      for (const coverage of tests.coverage) {
-        const total = coverageTotal(coverage);
-        totals.push({ ...total, label: `Coverage · ${total.label}` });
-      }
-    }
-    return totals.length > 0 ? totals : undefined;
-  }, [scope, red.data, portfolio.data, portfolio.capped]);
+  const errors = scope ? (red.data?.series.find((series) => series.label === "errors")?.value ?? null) : null;
+  return (
+    <>
+      <Cell value={DASH} />
+      <Cell align="end" className="font-semibold" value={errors === null ? DASH : formatCount(errors)} testId="projects-overview-total-errors" />
+      <NotCombined why="A percentile cannot be combined across projects: open one for its p95" />
+      <Cell value={DASH} />
+      <Cell align="end" value={DASH} />
+    </>
+  );
 }
 
 /** The Overview's aggregate page: a row per project in scope. */
 export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
-  const totals = useOverviewTotals(apps, mode);
+  const deployed = apps.filter((project) => project.deployed).length;
   return (
     <AggregatePage
       title="Overview"
       mode={mode}
       count={apps.length}
-      coverage="in prod over the last 24 hours; tests on each default branch; cost is this month to date"
-      totals={totals}
-      hint={<DrillDownHint purpose="see its workloads, what needs attention and its recent releases" projects={apps} page={page} />}
+      coverage="in prod over the last 24 hours; cost is this month to date"
+      more="One project's page shows its workloads, what needs attention and its recent releases."
       testId="projects-overview"
     >
-      <ProjectBreakdown projects={apps} page={page} columns={COLUMNS} Cells={OverviewCells} rowTestId={(project) => `projects-overview-row-${project.key}`} />
+      <ProjectBreakdown
+        projects={apps}
+        page={page}
+        columns={COLUMNS}
+        Cells={OverviewCells}
+        accessOf={(project) => (project.deployed ? "ok" : "no-data")}
+        rowTestId={(project) => `projects-overview-row-${project.key}`}
+        total={<OverviewTotals apps={apps} mode={mode} />}
+        totalSub={`${projectsWord(deployed)} deployed`}
+        foldLabel={(n) => `${projectsWord(n)} not deployed`}
+      />
     </AggregatePage>
   );
 }
@@ -184,32 +185,29 @@ function OverviewCells({ project }: { project: SeveralApp }) {
   const org = useObservabilityOrg();
   const cost = useProjectCost(deployed ? org.orgId : null, deployed ? app : null);
   const mtd = cost.data?.monthToDate?.usdNanos;
-  const costText = mtd === undefined ? "—" : `$${(Number(mtd) / 1e9).toFixed(2)}`;
+  const costText = mtd === undefined ? DASH : `$${(Number(mtd) / 1e9).toFixed(2)}`;
 
   return (
     <>
-      <span className="min-w-0">
-        {!deployed ? (
-          <span className="text-ink-muted">Not deployed</span>
-        ) : prod ? (
-          <Status tone={verdictTone(prod.verdict)} busy={verdictBusy(prod.verdict)} label={VERDICT_LABEL[prod.verdict] ?? "Unknown"} />
-        ) : (
-          <span className="text-ink-muted">No data</span>
-        )}
-      </span>
-      <span className="text-right tabular-nums">{errors === null ? "—" : formatCount(errors)}</span>
-      <span className="text-right tabular-nums">{p95 === null ? "—" : formatDuration(p95)}</span>
-      <span className="min-w-0 truncate">
-        {prod?.release ? (
-          <>
-            <span className="font-mono text-code">{prod.release}</span>
-            {Number.isFinite(deployedAt) && <span className="text-meta text-ink-muted"> · {formatAgo(deployedAt)}</span>}
-          </>
-        ) : (
-          <span className="text-ink-muted">None yet</span>
-        )}
-      </span>
-      <span className="text-right tabular-nums">{costText}</span>
+      <Cell
+        value={
+          !deployed ? (
+            <span className="text-ink-muted">Not deployed</span>
+          ) : prod ? (
+            <Status tone={verdictTone(prod.verdict)} busy={verdictBusy(prod.verdict)} label={VERDICT_LABEL[prod.verdict] ?? "Unknown"} />
+          ) : (
+            <span className="text-ink-muted">No data</span>
+          )
+        }
+      />
+      <Cell align="end" value={errors === null ? DASH : formatCount(errors)} />
+      <Cell align="end" value={p95 === null ? DASH : formatDuration(p95)} />
+      <Cell
+        value={prod?.release ? <span className="font-mono text-code">{prod.release}</span> : <span className="text-ink-muted">None yet</span>}
+        sub={prod?.release && Number.isFinite(deployedAt) ? formatAgo(deployedAt) : undefined}
+        title={prod?.release || undefined}
+      />
+      <Cell align="end" value={costText} />
     </>
   );
 }

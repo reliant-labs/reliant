@@ -51,6 +51,7 @@ import {
   type GetChangesDeliveryStatusResponse,
 } from "@/gen/controlplane/services/changes/v1/changes_pb";
 
+import { DEMO_PROJECT } from "../handlers/scope";
 import { DAY, DEMO_ORG, demoNow, demoPerson, HOUR, MINUTE, type DemoPerson } from "../shopStory";
 
 type ChangeInit = MessageInitShape<typeof ChangeSchema>;
@@ -432,9 +433,10 @@ export interface ShopChangesAnswers {
 /** ENV_ORDER: dev, staging, prod, as the console lists environments. */
 const ENV_ORDER = ["env-dev", "env-staging", "env-prod"];
 
-export function shopChangesAnswers(now: number = demoNow(), orgId: string = DEMO_ORG): ShopChangesAnswers {
+export function shopChangesAnswers(now: number = demoNow(), orgId: string = DEMO_ORG, app: string = DEMO_PROJECT): ShopChangesAnswers {
   const story = storyChanges(now).map((entry) => {
-    const change = create(ChangeSchema, { ...entry.change, orgId });
+    // Change.project names the project of the change's environment: every one of the story's is the app's.
+    const change = create(ChangeSchema, { ...entry.change, orgId, project: app });
     const events = entry.events
       .map((e, i) => create(ChangeEventSchema, { ...e, id: `${change.id}-ev${i + 1}`, changeId: change.id }))
       .reverse();
