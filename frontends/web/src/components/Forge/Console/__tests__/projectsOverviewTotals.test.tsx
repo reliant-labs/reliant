@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The Overview of several projects' totals strip: errors and p95 from ONE
- * observability read over the projects in scope (QueryScope.project_ids,
- * the environments the rows read), and the tests' pass rate and coverage
- * from GetTestPortfolio, as the server computed them.
+ * The Overview of several projects' pinned "All projects" row: errors from
+ * ONE observability read over the projects in scope (QueryScope.project_ids,
+ * the environments the rows read), as the server computed them. A percentile
+ * is never combined across projects, so p95 says "not combined".
  */
 
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -87,16 +87,14 @@ describe("the Overview's totals across several projects", () => {
     render(<ProjectsOverviewPage page={{ kind: "overview" }} apps={APPS} mode="many" />);
     // The deployed projects' apps, and the environment each row reads: prod, else the first.
     expect(totalsScope()).toEqual({ orgId: "org-1", projectIds: ["blog", "shop"], envIds: ["blog-dev", "shop-prod"], filters: [] });
-    const totals = screen.getByTestId("aggregate-totals");
-    expect(within(totals).getByText("12")).toBeInTheDocument();
-    expect(within(totals).getByText("250ms")).toBeInTheDocument();
-    expect(within(totals).getByText("Test pass rate over 40 runs")).toBeInTheDocument();
-    expect(within(totals).getByText("95.0%")).toBeInTheDocument();
-    expect(within(totals).getByText("Coverage · Go · statements (12,345 / 17,300)")).toBeInTheDocument();
-    expect(within(totals).getByText("71.4%")).toBeInTheDocument();
+    const total = screen.getByTestId("aggregate-total");
+    expect(within(total).getByTestId("projects-overview-total-errors")).toHaveTextContent("12");
+    // The union's p95 is never shown as the projects' p95.
+    expect(within(total).queryByText("250ms")).toBeNull();
+    expect(within(total).getByText("not combined")).toBeInTheDocument();
+    expect(within(total).getByText("2 projects deployed")).toBeInTheDocument();
     // Cost is the rows' alone: never summed here.
-    expect(within(totals).queryByText(/Cost/)).toBeNull();
-    expect(reads.portfolio).toContainEqual(["shop", "blog", "docs"]);
+    expect(within(total).queryByText(/\$/)).toBeNull();
   });
 
   it("names no project for every project: the org, narrowed by the rows' environments", () => {

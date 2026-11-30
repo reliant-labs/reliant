@@ -19,12 +19,11 @@ describe("aggregate usage with unpriced projects", () => {
     const rows = projectUsage(usage, apps);
     expect(rows.get("blog")?.total).toBeUndefined();
     expect(rows.get("blog")?.points[0].unpricedDimensions).toEqual(["build_cpu_milli"]);
-    expect(usageTotals(rows)).toEqual([
-      { label: "Hosting, these projects", value: "≥ $4.00" },
-      { label: "Hosted apps", value: "$4.00" },
-      { label: "Builds and registry", value: "measured, not priced" },
-    ]);
-    expect(usageTotals(projectUsage(usage, [apps[1]]))?.[0].value).toBe("measured, not priced");
+    expect(usageTotals(rows)).toEqual({
+      total: "≥ $4.00",
+      byCategory: { hosted_apps: "$4.00", databases: null, static_hosting: null, hosted_other: "measured, not priced" },
+    });
+    expect(usageTotals(projectUsage(usage, [apps[1]]))?.total).toBe("measured, not priced");
     expect(usageTotals(new Map())).toBeUndefined();
   });
 });

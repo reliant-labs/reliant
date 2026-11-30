@@ -21,7 +21,6 @@
 
 import type { OrganizationUsage, OrganizationUsagePoint, OrganizationUsageRequest } from "@/services/controlPlane/observability/organizationUsageApi";
 
-import type { AggregateTotal } from "../Console/aggregate/AggregatePage";
 import type { SeveralApp } from "../Console/severalProjects";
 import {
   categoryAmount,
@@ -126,25 +125,27 @@ export function amountText(amount: Amount | undefined): string {
 }
 
 /**
- * The totals strip: the selected projects' hosting, at list price before
- * allowances, and its split by category. Each project's figure is the
- * server's; the strip adds the selected ones (the same partition the server
- * sums). Undefined when no selected project has a measured figure.
+ * The pinned "All projects" row: the selected projects' hosting, at list
+ * price before allowances, in total and by category. Each project's figure
+ * is the server's; the row adds the selected ones (the same partition the
+ * server sums). A category no selected project was measured in is null;
+ * one measured with no price is "measured, not priced". Undefined when no
+ * selected project has a measured figure.
  */
-export function usageTotals(rows: ReadonlyMap<string, ProjectUsage>): AggregateTotal[] | undefined {
+export function usageTotals(rows: ReadonlyMap<string, ProjectUsage>): { total: string; byCategory: Record<HostedCategory, string | null> } | undefined {
   const points = [...rows.values()].flatMap((row) => row.points);
   if (points.length === 0) return undefined;
   const text = (selected: readonly OrganizationUsagePoint[]) => {
     const amount = sumAmounts(selected);
     return amount ? amountText(amount) : "measured, not priced";
   };
-  return [
-    { label: "Hosting, these projects", value: text(points) },
-    ...HOSTED_CATEGORIES.flatMap((category) => {
+  const byCategory = Object.fromEntries(
+    HOSTED_CATEGORIES.map((category) => {
       const selected = points.filter((point) => point.category === category);
-      return selected.length > 0 ? [{ label: categoryLabel(category), value: text(selected) }] : [];
+      return [category, selected.length > 0 ? text(selected) : null];
     }),
-  ];
+  ) as Record<HostedCategory, string | null>;
+  return { total: text(points), byCategory };
 }
 
 // ── The organization ────────────────────────────────────────────────────────

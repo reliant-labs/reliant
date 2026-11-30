@@ -37,6 +37,7 @@ import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
+import { overviewPortfolioOverlay } from "./overlays/portfolio";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, MINUTE } from "./shopStory";
 import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
@@ -332,6 +333,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-pickers": projectPickers,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
+  /** The Overview of several projects with more than shop live (overlays/portfolio.ts). */
+  "overview-portfolio": overviewPortfolioOverlay,
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */
   [PENDING_LIST_CHATS]: () =>
     defineFixturePack({ name: PENDING_LIST_CHATS, routes: (router) => router.service(ChatService, { listChats: (_req, ctx) => pending(ctx.signal) }) }),

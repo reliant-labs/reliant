@@ -41,7 +41,8 @@ const APPS = [
   { key: "p2", name: "Blog", app: "blog", deployed: true },
 ];
 
-const NOW = Date.now();
+// A fixed moment: the rows are ordered by the server, and no assertion reads a relative time.
+const NOW = Date.UTC(2026, 10, 18, 15, 30);
 
 function release(id: string, project: string, version: string, hoursAgo: number, subject: string) {
   return {
@@ -88,7 +89,8 @@ describe("the aggregate Releases", () => {
     // A release opens in its project alone; a pre-project one belongs to no project's page.
     expect(rows[0]).toHaveAttribute("href", "/forge/p/shop/releases/v1.3.0");
     expect(rows[1]!.tagName).toBe("DIV");
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to see where each of its releases is live across its environments, and promote one.");
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page shows where each release is live across its environments, and promotes one.");
   });
 
   it("pages on with the server's cursor until it gives none", async () => {

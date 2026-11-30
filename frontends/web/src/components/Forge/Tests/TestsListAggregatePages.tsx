@@ -11,8 +11,8 @@
  *
  * Neither page offers the one-project page's filters (branch, commit,
  * release, environment, lane, source and status for runs; the state tabs and
- * each test's recent runs for flaky tests), so a hint says that selecting one
- * project does.
+ * each test's recent runs for flaky tests): the subtitle says that one
+ * project's page does.
  *
  * The states:
  *   - more projects than one read names (50): nothing is read, and the page
@@ -38,7 +38,7 @@ import { testsErrorKind } from "@/services/controlPlane/tests/errors";
 import type { TestFlake, TestRun } from "@/services/controlPlane/tests/types";
 
 import { AggregatePage, type AggregateTotal } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
+import { InlineTotals } from "../Console/aggregate/AggregateTable";
 import { ListNote, LoadMore, MergedList, type MergedColumn } from "../Console/aggregate/MergedList";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import type { SeveralApp } from "../Console/severalProjects";
@@ -60,16 +60,16 @@ const count = (value: number) => value.toLocaleString("en-US");
 // ── Tests › Runs ────────────────────────────────────────────────────────────
 
 /**
- * The totals strip: the server's count of every run in scope (total_count),
+ * The totals line: the server's count of every run in scope (total_count),
  * and how many of the runs on screen failed, named as such. Without the
- * server's count there is no strip: the rows on screen are not the total.
+ * server's count there is no line: the rows on screen are not the total.
  */
 export function runsTotals(totalCount: number | null, rows: readonly TestRun[]): AggregateTotal[] | undefined {
   if (totalCount === null) return undefined;
   const failed = rows.filter((run) => run.outcome === "failed").length;
   return [
-    { label: "Runs recorded", value: count(totalCount) },
-    { label: rows.length === 1 ? "Failed, of the newest run" : `Failed, of the newest ${count(rows.length)}`, value: count(failed) },
+    { label: totalCount === 1 ? "run recorded" : "runs recorded", value: count(totalCount) },
+    { label: rows.length === 1 ? "failed, of the newest run" : `failed, of the newest ${count(rows.length)}`, value: count(failed) },
   ];
 }
 
@@ -120,7 +120,7 @@ const RUN_COLUMNS = (now: number): MergedColumn<TestRun>[] => [
 ];
 
 /** The aggregate Tests › Runs: every project's recorded runs in one list, newest first, paged by the server. */
-export function RunsAggregatePage({ page, apps, mode }: AggregatePageProps) {
+export function RunsAggregatePage({ apps, mode }: AggregatePageProps) {
   const list = useTestRunsAcross(listProjects(apps));
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.runs) ?? [], [list.data]);
   const totalCount = list.data?.pages[0]?.totalCount ?? null;
@@ -133,8 +133,8 @@ export function RunsAggregatePage({ page, apps, mode }: AggregatePageProps) {
       mode={mode}
       count={apps.length}
       coverage="newest first across them"
-      totals={list.data ? runsTotals(totalCount, rows) : undefined}
-      hint={<DrillDownHint purpose="filter its runs by branch, commit, release, environment, lane, source or status" projects={apps} page={page} />}
+      more="One project's page filters its runs by branch, commit, release, environment, lane, source and status."
+      summary={list.data ? <InlineTotals items={runsTotals(totalCount, rows) ?? []} testId="runs-aggregate-totals" /> : undefined}
       testId="runs-aggregate"
     >
       <ListState list={list} subject="these projects' test runs" noun="runs" deniedWords={RUNS_DENIED}>
@@ -208,7 +208,7 @@ const FLAKY_COLUMNS = (now: number): MergedColumn<TestFlake>[] => [
 ];
 
 /** The aggregate Tests › Flaky tests: every project's flaky tests in one list, by flake rate, paged by the server. */
-export function FlakyAggregatePage({ page, apps, mode }: AggregatePageProps) {
+export function FlakyAggregatePage({ apps, mode }: AggregatePageProps) {
   const list = useFlakyTestsAcross(listProjects(apps));
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.tests) ?? [], [list.data]);
   const now = list.dataUpdatedAt;
@@ -219,7 +219,7 @@ export function FlakyAggregatePage({ page, apps, mode }: AggregatePageProps) {
       mode={mode}
       count={apps.length}
       coverage="by flake rate across them"
-      hint={<DrillDownHint purpose="filter by state and see each test's recent runs" projects={apps} page={page} />}
+      more="One project's page filters by state and shows each test's recent runs."
       testId="flaky-aggregate"
     >
       <ListState list={list} subject="these projects' flaky tests" noun="flaky tests" deniedWords={FLAKY_DENIED}>

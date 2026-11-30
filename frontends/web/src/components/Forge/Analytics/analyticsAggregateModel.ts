@@ -84,6 +84,16 @@ function unitOfFigure(panel: Panel, result: PanelResult): Unit {
   return (UNITS.includes(result.unit) ? result.unit : "") as Unit;
 }
 
+/**
+ * A figure that is a time (a duration, a latency): a median or a percentile
+ * of each project's own, which the pinned "All projects" row never shows
+ * combined across projects.
+ */
+export function isTimeFigure(panel: Panel, result: PanelResult): boolean {
+  const unit = unitOfFigure(panel, result);
+  return unit === "ms" || unit === "s";
+}
+
 /** A figure in a table cell, formatted as the panel draws it; "—" with no value. */
 export function figureText(panel: Panel, result: PanelResult | undefined): string {
   if (!result) return "—";

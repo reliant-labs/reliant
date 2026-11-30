@@ -52,7 +52,7 @@ const ENVS = {
     { id: "e2", name: "staging", project: "shop", currentPromotionId: "pr-2" },
     { id: "e3", name: "dev", project: "blog" },
     { id: "e4", name: "prod", project: "blog", currentPromotionId: "pr-3", holds: [{ kind: DeployHoldKind.UNSPECIFIED, reason: "awaiting approval" }] },
-    { id: "e5", name: "preview-pr-12", project: "blog", lifetime: DeployEnvironmentLifetime.PREVIEW, expiresAt: timestampFromMs(Date.now() + 3_600_000) },
+    { id: "e5", name: "preview-pr-12", project: "blog", lifetime: DeployEnvironmentLifetime.PREVIEW, expiresAt: timestampFromMs(Date.UTC(2026, 10, 18, 16, 30)) },
     // Another project of the org, outside the shell's selection.
     { id: "e6", name: "qa", project: "other", currentPromotionId: "pr-9" },
   ],
@@ -89,20 +89,31 @@ describe("the aggregate Environments", () => {
     expect(list.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
     // Columns in lifecycle order; the other project's qa is not in scope; previews share a column.
     const heads = within(grid).getAllByRole("columnheader").map((head) => head.textContent);
-    expect(heads).toEqual(["Project", "dev", "staging", "prod", "Previews"]);
+    expect(heads).toEqual(["Project", "dev", "staging", "prod", "Previews", ""]);
 
+    // The pinned row counts, per column, the projects a release was promoted to there.
+    const total = within(grid).getByTestId("aggregate-total");
+    expect(within(total).getByTestId("environments-grid-total-prod")).toHaveTextContent("1 of 2 deployed");
+    expect(within(total).getByTestId("environments-grid-total-prod")).toHaveTextContent("1 on hold");
+    expect(within(total).getByTestId("environments-grid-total-dev")).toHaveTextContent("0 of 1 deployed");
+
+    // The whole row opens the project's Environments page.
     const shop = screen.getByTestId("environments-grid-row-p1");
-    expect(within(shop).getByTestId("environments-grid-cell-p1-prod")).toHaveAttribute("href", "/forge/p/shop/environments/prod");
+    expect(shop).toHaveAttribute("href", "/forge/p/shop/environments");
     expect(within(shop).getByTestId("environments-grid-cell-p1-prod")).toHaveTextContent("Deployed");
     expect(within(shop).getByTestId("environments-grid-cell-p1-prod")).toHaveAccessibleName("Shop prod: Deployed, protected");
-    expect(within(shop).getByTestId("environments-grid-project-p1")).toHaveAttribute("href", "/forge/p/shop/environments");
 
     const blog = screen.getByTestId("environments-grid-row-p2");
     expect(within(blog).getByTestId("environments-grid-cell-p2-dev")).toHaveTextContent("Not deployed");
     expect(within(blog).getByTestId("environments-grid-cell-p2-prod")).toHaveTextContent("On hold");
     expect(within(blog).getByTestId("environments-grid-previews-p2")).toHaveTextContent("1 preview");
-    expect(within(screen.getByTestId("environments-grid-row-p3")).getByTestId("environments-grid-none-p3")).toHaveTextContent("No environments yet");
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to see each environment's health, its last deploy and whether its release proved good.");
+    // Docs has none: folded into one row that names it.
+    expect(screen.queryByTestId("environments-grid-row-p3")).toBeNull();
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("1 project with no environments yet");
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("Docs");
+    // What one project's page adds is a line of the subtitle, not a banner.
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page shows each environment's health, its last deploy and whether its release proved good.");
   });
 
   it("reads the org's environments for every project, still held to the projects in scope", async () => {
@@ -113,12 +124,12 @@ describe("the aggregate Environments", () => {
     expect(within(grid).queryByText("qa")).toBeNull();
   });
 
-  it("opens an environment in its project alone", async () => {
+  it("opens a project's Environments page in that project alone", async () => {
     const user = userEvent.setup();
     renderPage(() => ENVS);
     await user.click(await screen.findByTestId("environments-grid-cell-p2-dev"));
     expect(nav.setLastPick).toHaveBeenCalledWith("p2");
-    expect(nav.navigateWithShellScope).toHaveBeenCalledWith(undefined, { to: "/forge/p/blog/environments/dev" });
+    expect(nav.navigateWithShellScope).toHaveBeenCalledWith(undefined, { to: "/forge/p/blog/environments" });
   });
 
   it("says when the reader may not read these environments", async () => {

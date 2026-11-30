@@ -3,7 +3,7 @@
 /**
  * The aggregate Tests › Runs and Tests › Flaky tests (TestsListAggregatePages):
  * one merged list for the projects in scope, in the server's order, a
- * Project column, paging by the server's token, the drill-down hint, and the
+ * Project column, paging by the server's token, what one project's page adds, and the
  * states: a selection too large for one read, no access, an older server.
  */
 
@@ -48,7 +48,8 @@ const APPS = [
   { key: "p2", name: "Blog", app: "blog", deployed: true },
 ];
 
-const NOW = Date.now();
+// A fixed moment: no assertion reads a relative time, and the rows are ordered by the server.
+const NOW = Date.UTC(2026, 10, 18, 15, 30);
 
 function run(id: string, project: string, outcome: number, hoursAgo: number): WireRunSummary {
   return {
@@ -136,12 +137,11 @@ describe("the aggregate Tests › Runs", () => {
     expect(within(rows[1]!).getByTestId("merged-row-project")).toHaveTextContent("Blog");
     // A row opens its run in its project alone.
     expect(rows[0]).toHaveAttribute("href", "/forge/p/shop/tests/runs/r3");
-    // The server's count, and the failures among the runs on screen, named as such.
-    const totals = screen.getByTestId("aggregate-totals");
-    expect(within(totals).getByText("Runs recorded")).toBeInTheDocument();
-    expect(within(totals).getByText("3")).toBeInTheDocument();
-    expect(within(totals).getByText("Failed, of the newest 2")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to filter its runs by branch, commit, release, environment, lane, source or status.");
+    // The server's count, and the failures among the runs on screen, named as such: one slim line, no strip.
+    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.getByTestId("runs-aggregate-totals")).toHaveTextContent("3 runs recorded · 1 failed, of the newest 2");
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page filters its runs by branch, commit, release, environment, lane, source and status.");
   });
 
   it("loads the next page with the server's token, and stops when it gives none", async () => {
@@ -162,20 +162,20 @@ describe("the aggregate Tests › Runs", () => {
     expect(nav.navigateWithShellScope).toHaveBeenCalledWith(undefined, { to: "/forge/p/blog/tests/runs/r2" });
   });
 
-  it("shows no strip without the server's count", () => {
+  it("shows no totals line without the server's count", () => {
     expect(runsTotals(null, [])).toBeUndefined();
   });
 
   it("reads an older control plane's refusal of the empty project as not available", async () => {
     renderWithTests(fixture({ listTestRuns: refusing(Code.InvalidArgument, "project: value is required") }), <RunsAggregatePage page={{ kind: "tests-runs" }} apps={APPS} mode="many" />);
     expect(await screen.findByTestId("aggregate-list-unavailable")).toHaveTextContent("Lists of runs across projects aren't available here yet");
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.queryByTestId("runs-aggregate-totals")).toBeNull();
   });
 
   it("says when the reader may read no run of these projects", async () => {
     renderWithTests(fixture({ listTestRuns: refusing(Code.PermissionDenied, "denied") }), <RunsAggregatePage page={{ kind: "tests-runs" }} apps={APPS} mode="many" />);
     expect(await screen.findByTestId("aggregate-list-denied")).toHaveTextContent("You can't read test runs in these projects");
-    expect(screen.getByTestId("drill-down-hint")).toBeInTheDocument();
+    expect(screen.getByTestId("aggregate-more")).toBeInTheDocument();
   });
 
   it("asks the reader to narrow a selection larger than one read, and reads nothing", () => {
@@ -204,7 +204,7 @@ describe("the aggregate Tests › Flaky tests", () => {
     expect(within(rows[0]!).getByText("12%")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("Suspected")).toBeInTheDocument();
     expect(rows[0]).toHaveAttribute("href", flakyTestPath("shop", "go:example.com/shop/internal/x:TestCheckout"));
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to filter by state and see each test's recent runs.");
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page filters by state and shows each test's recent runs.");
     await user.click(screen.getByTestId("flaky-aggregate-more"));
     expect(await within(list1).findByText("TestSlug")).toBeInTheDocument();
     expect(list.mock.calls[1]![0]).toMatchObject({ pageToken: "f-2" });

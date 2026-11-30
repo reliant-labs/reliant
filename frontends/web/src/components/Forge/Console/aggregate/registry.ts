@@ -4,9 +4,10 @@
  * The console's AGGREGATE PAGES (owner, 2026-11-27): while the shell shows
  * several projects (`?projects=a,b`, `?projects=all`), a page registered here
  * stands in for the route's own page. It shows true aggregates the backend
- * computes over every project in scope, and a row per project that opens that
- * project's own page (AggregatePage.tsx). Where it differs from the
- * one-project page, a DrillDownHint says what selecting one project shows.
+ * computes over every project in scope (a pinned "All projects" row), and a
+ * row per project that opens that project's own page (AggregatePage.tsx,
+ * AggregateTable.tsx). Where it differs from the one-project page, its
+ * subtitle says what one project's page shows.
  *
  * A page registers itself with one entry below, keyed by its ConsolePage kind.
  * severalModeOf (../severalProjects.tsx) then answers "aggregate" for that

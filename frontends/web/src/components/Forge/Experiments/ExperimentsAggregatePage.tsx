@@ -12,7 +12,7 @@
  *
  * A change is made in one project's environment, and the one-project page is
  * where "New change" lives and where the top bar narrows the list to one
- * environment: a hint says so.
+ * environment: the subtitle says so.
  */
 
 import { useMemo } from "react";
@@ -25,7 +25,6 @@ import type { Change } from "@/services/controlPlane/changes/changesTypes";
 import { changeErrorKind } from "@/services/controlPlane/changes/errors";
 
 import { AggregatePage } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
 import { ListNote, MergedList, MergedLoading, MergedReadFailed, type MergedColumn } from "../Console/aggregate/MergedList";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import { StateFrame } from "../Observability/ObsStates";
@@ -39,7 +38,7 @@ function columns(envNameById: ReadonlyMap<string, string>): MergedColumn<Change>
       cell: (change) => (
         <span className="block min-w-0">
           <span className="block truncate font-mono text-code">{change.key}</span>
-          {change.description && <span className="block truncate text-meta text-ink-muted">{change.description}</span>}
+          {change.description && <span className="block truncate text-meta leading-[18px] text-ink-muted" title={change.description}>{change.description}</span>}
         </span>
       ),
     },
@@ -51,7 +50,7 @@ function columns(envNameById: ReadonlyMap<string, string>): MergedColumn<Change>
 }
 
 /** The aggregate Experiments: every project's changes in one list. */
-export function ExperimentsAggregatePage({ page, apps, mode }: AggregatePageProps) {
+export function ExperimentsAggregatePage({ apps, mode }: AggregatePageProps) {
   const org = useChangesOrg();
   const names = useMemo(() => apps.map((app) => app.app), [apps]);
   const list = useChangesAcross(org.orgId, mode === "all" ? "all" : names);
@@ -66,7 +65,7 @@ export function ExperimentsAggregatePage({ page, apps, mode }: AggregatePageProp
       mode={mode}
       count={apps.length}
       coverage="in every environment"
-      hint={<DrillDownHint purpose="start a new change, or narrow its changes to one environment" projects={apps} page={page} />}
+      more="One project's page starts a new change and narrows the list to one environment."
       testId="experiments-aggregate"
     >
       {list.tooMany ? (

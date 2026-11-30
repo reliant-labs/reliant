@@ -5,12 +5,13 @@
  * console's aggregate pages for `tests` and `tests-coverage`
  * (Console/aggregate/registry.ts). Both read ONE GetTestPortfolio answer
  * (hooks/test-queries.ts useTestPortfolio): a row per project on its default
- * branch, and the server's totals across them, which the strip shows as they
- * are (portfolioModel.ts). Nothing is summed or averaged here.
+ * branch, and the server's totals across them, which the pinned "All
+ * projects" row shows as they are (portfolioModel.ts). Nothing is summed or
+ * averaged here.
  *
- * Where they differ from one project's page, a hint says what selecting one
- * project shows: a branch picker and the coverage trend (Overview), the
- * package and file tree (Coverage).
+ * Where they differ from one project's page, the subtitle says what one
+ * project's page shows: a branch picker and the coverage trend (Overview),
+ * the package and file tree (Coverage).
  *
  * The reader's access decides the page. Figures across projects merge runs
  * from every environment, so a person or token bound to some environments is
@@ -27,10 +28,10 @@ import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Status from "@/components/forge-ui/status";
 import { useTestPortfolio } from "@/hooks/test-queries";
 import { testsErrorKind } from "@/services/controlPlane/tests/errors";
-import type { PortfolioCoverage, PortfolioProject, TestPortfolio } from "@/services/controlPlane/tests/types";
+import type { PortfolioCoverage, PortfolioProject, PortfolioTotals, TestPortfolio } from "@/services/controlPlane/tests/types";
 
-import { AggregatePage, ProjectBreakdown, type AggregateTotal, type BreakdownColumn, type ProjectAccess } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
+import { AggregatePage, ProjectBreakdown, type BreakdownColumn, type ProjectAccess } from "../Console/aggregate/AggregatePage";
+import { Cell, DASH, projectsWord } from "../Console/aggregate/AggregateTable";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import type { SeveralApp } from "../Console/severalProjects";
 import { formatAgo, formatWhen } from "../Observability/format";
@@ -40,12 +41,10 @@ import {
   coverageCounts,
   coverageKey,
   coverageName,
-  coverageTotal,
   languageName,
   portfolioProjects,
   rankByCoverage,
   rowsByProject,
-  testsTotals,
 } from "./portfolioModel";
 import { formatPassRate, formatPercent, runVerdict, shortSha } from "./testsModel";
 import { TestsError } from "./TestsStates";
@@ -69,35 +68,41 @@ function accessOfRow(rows: ReadonlyMap<string, PortfolioProject>) {
 
 const NO_COLUMNS: readonly PortfolioCoverage[] = [];
 
-const dash = <span className="text-ink-muted">—</span>;
+const dash = DASH;
+const count = (n: number) => n.toLocaleString("en-US");
 
 /** When a run happened: finished, else started, else recorded. */
 const ranAt = (row: PortfolioProject): number | null => row.lastRun?.finishedMs ?? row.lastRun?.startedMs ?? row.lastRun?.createdMs ?? null;
 
 // ── Tests › Overview ────────────────────────────────────────────────────────
 
-const TESTS_COLUMNS: readonly BreakdownColumn[] = [
-  { header: "Branch" },
-  { header: "Pass rate", align: "end" },
-  { header: "Latest result", track: "minmax(0,1.2fr)" },
-  { header: "Flaky", align: "end", track: "minmax(0,0.6fr)" },
-  { header: "Coverage", track: "minmax(0,1.4fr)" },
-  { header: "Last run", align: "end" },
-];
+function testsColumns(rows: ReadonlyMap<string, PortfolioProject>): BreakdownColumn[] {
+  return [
+    { header: "Branch" },
+    { header: "Pass rate", align: "end", sortValue: (project) => rows.get(project.app)?.passRate ?? null },
+    { header: "Latest result", track: "minmax(0,1.2fr)" },
+    { header: "Flaky", align: "end", track: "minmax(0,0.7fr)", sortValue: (project) => rows.get(project.app)?.flaky ?? null },
+    { header: "Coverage", track: "minmax(0,1.5fr)" },
+    { header: "Last run", align: "end", sortValue: (project) => { const row = rows.get(project.app); return row ? ranAt(row) : null; } },
+  ];
+}
+
+/** Which rows fold: a project with no runs, or one the read left out. */
+const foldLabelTests = (n: number) => `${projectsWord(n)} with no test runs`;
 
 /** The aggregate Tests › Overview: health of every project in scope on its default branch. */
 export function TestsAggregatePage({ page, apps, mode }: AggregatePageProps) {
   const portfolio = useTestPortfolio(portfolioProjects(apps, mode));
   const data = portfolio.data;
   const view = usePortfolioView(data, NO_COLUMNS);
+  const columns = useMemo(() => testsColumns(view.rows), [view.rows]);
   return (
     <AggregatePage
       title="Tests"
       mode={mode}
       count={apps.length}
       coverage="each on its default branch"
-      totals={data ? testsTotals(data.totals) : undefined}
-      hint={<DrillDownHint purpose="pick a branch and see its coverage trend over recent commits" projects={apps} page={page} />}
+      more="One project's page picks a branch and shows its coverage trend over recent commits."
       testId="tests-aggregate"
     >
       <PortfolioState portfolio={portfolio} subject="these projects' tests">
@@ -105,10 +110,13 @@ export function TestsAggregatePage({ page, apps, mode }: AggregatePageProps) {
           <ProjectBreakdown
             projects={apps}
             page={page}
-            columns={TESTS_COLUMNS}
+            columns={columns}
             Cells={TestsCells}
             accessOf={accessOfRow(view.rows)}
             rowTestId={(project) => `tests-aggregate-row-${project.key}`}
+            total={data && <TestsTotals totals={data.totals} />}
+            totalSub={data && `${count(data.totals.projectsWithRuns)} of ${projectsWord(data.totals.projects)} with test runs`}
+            foldLabel={foldLabelTests}
           />
         </PortfolioContext.Provider>
       </PortfolioState>
@@ -124,11 +132,47 @@ function latestResult(row: PortfolioProject): { words: string; tone: "success" |
   return row.lastRun ? runVerdict(row.lastRun) : null;
 }
 
-/** A project's coverage, one figure per language: "Go 71.2% · TypeScript 64.0%" ("71.2%" with one language). */
-function coverageWords(row: PortfolioProject): string | null {
-  if (row.coverage.length === 0) return null;
-  if (row.coverage.length === 1) return formatPercent(row.coverage[0]!.combined.percent);
-  return row.coverage.map((c) => `${languageName(c.lang)} ${formatPercent(c.combined.percent)}`).join(" · ");
+/** A language as a coverage cell names it beside its figure: "Go", "TS". */
+const LANG_SHORT: Record<string, string> = { go: "Go", ts: "TS", typescript: "TS", js: "JS", javascript: "JS", py: "Py", python: "Py", rb: "Ruby", rs: "Rust" };
+const langShort = (lang: string) => LANG_SHORT[lang.toLowerCase()] ?? languageName(lang);
+
+/** Coverage, one figure per language: "Go 71.2% · TS 64.0%" ("71.2%" with one language); the long names in its title. */
+function coverageWords(coverage: readonly PortfolioCoverage[]): { words: string; title: string } | null {
+  if (coverage.length === 0) return null;
+  if (coverage.length === 1) return { words: formatPercent(coverage[0]!.combined.percent), title: coverageName(coverage[0]!) };
+  return {
+    words: coverage.map((c) => `${langShort(c.lang)} ${formatPercent(c.combined.percent)}`).join(" · "),
+    title: coverage.map((c) => `${coverageName(c)} ${formatPercent(c.combined.percent)}`).join(", "),
+  };
+}
+
+/** The pinned row: the server's totals across the projects, as they are. */
+function TestsTotals({ totals }: { totals: PortfolioTotals }) {
+  const failing = totals.latestTotals.failed;
+  const coverage = coverageWords(totals.coverage);
+  const flakyTitle = [`${count(totals.flaky)} flaky`, `${count(totals.suspected)} suspected`, `${count(totals.quarantined)} quarantined`].join(", ");
+  return (
+    <>
+      <Cell value={dash} />
+      <Cell
+        align="end"
+        className="font-semibold"
+        value={totals.passRate === null ? dash : formatPassRate(totals.passRate)}
+        sub={totals.passRate === null ? "no runs judged" : `${count(totals.passRateRuns)} ${totals.passRateRuns === 1 ? "run" : "runs"}`}
+        title="Every project's passed runs over its judged runs, summed by the server"
+        testId="tests-aggregate-total-pass-rate"
+      />
+      <Cell
+        className="font-semibold"
+        value={failing > 0 ? <Status tone="danger" label={`${count(failing)} failing`} size="sm" /> : totals.latestTotals.passed > 0 ? <Status tone="success" label="Passing" size="sm" /> : dash}
+        sub={totals.latestTotals.passed > 0 ? `${count(totals.latestTotals.passed)} passed` : undefined}
+        title={totals.latestTotals.passed > 0 ? "Passed and failing tests in each project's latest report, summed" : undefined}
+      />
+      <Cell align="end" className="font-semibold" value={count(totals.flaky)} sub={totals.suspected > 0 ? `+${count(totals.suspected)} suspected` : undefined} title={flakyTitle} />
+      <Cell className="font-semibold" value={coverage ? coverage.words : <span className="font-normal text-ink-muted">No coverage</span>} title={coverage?.title} />
+      <Cell align="end" value={dash} />
+    </>
+  );
 }
 
 function TestsCells({ project }: { project: SeveralApp }) {
@@ -136,24 +180,20 @@ function TestsCells({ project }: { project: SeveralApp }) {
   const row = rows.get(project.app);
   if (!row) return null;
   const result = latestResult(row);
-  const coverage = coverageWords(row);
+  const coverage = coverageWords(row.coverage);
   const ran = ranAt(row);
   return (
     <>
-      <span className="min-w-0 truncate">{row.branch ? <code className="font-mono text-code">{row.branch}</code> : <span className="text-ink-muted">Every branch</span>}</span>
-      <span className="text-right tabular-nums">
-        {row.passRate === null ? (
-          dash
-        ) : (
-          <span title={`Over the last ${row.passRateRuns} ${row.passRateRuns === 1 ? "run" : "runs"}`}>{formatPassRate(row.passRate)}</span>
-        )}
-      </span>
-      <span className="min-w-0 truncate">{result ? <Status tone={result.tone} label={result.words} size="sm" /> : dash}</span>
-      <span className="text-right tabular-nums">{row.flaky}</span>
-      <span className="min-w-0 truncate tabular-nums" title={coverage ?? undefined}>
-        {coverage ?? <span className="text-ink-muted">No coverage</span>}
-      </span>
-      <span className="text-right text-meta text-ink-muted">{ran === null ? "—" : <span title={formatWhen(ran, now)}>{formatAgo(ran, now)}</span>}</span>
+      <Cell value={row.branch ? <code className="font-mono text-code">{row.branch}</code> : <span className="text-ink-muted">Every branch</span>} title={row.branch || undefined} />
+      <Cell
+        align="end"
+        value={row.passRate === null ? dash : formatPassRate(row.passRate)}
+        sub={row.passRate === null ? undefined : `${count(row.passRateRuns)} ${row.passRateRuns === 1 ? "run" : "runs"}`}
+      />
+      <Cell value={result ? <Status tone={result.tone} label={result.words} size="sm" /> : dash} />
+      <Cell align="end" value={row.flaky === 0 ? <span className="text-ink-muted">0</span> : count(row.flaky)} />
+      <Cell value={coverage ? coverage.words : <span className="text-ink-muted">No coverage</span>} title={coverage?.title} />
+      <Cell align="end" value={ran === null ? dash : <span title={formatWhen(ran, now)}>{formatAgo(ran, now)}</span>} className="text-ink-muted" />
     </>
   );
 }
@@ -168,18 +208,25 @@ export function CoverageAggregatePage({ page, apps, mode }: AggregatePageProps) 
   const view = usePortfolioView(data, columns);
   const ranked = useMemo(() => rankByCoverage(apps, view.rows), [apps, view.rows]);
   const breakdown = useMemo((): readonly BreakdownColumn[] => {
-    const languages = columns.length > 0 ? columns.map((c): BreakdownColumn => ({ header: coverageName(c), align: "end" })) : [{ header: "Coverage", align: "end" as const }];
+    const languages =
+      columns.length > 0
+        ? columns.map(
+            (c): BreakdownColumn => ({
+              header: coverageName(c),
+              align: "end",
+              sortValue: (project) => view.rows.get(project.app)?.coverage.find((figure) => coverageKey(figure) === coverageKey(c))?.combined.percent ?? null,
+            }),
+          )
+        : [{ header: "Coverage", align: "end" as const }];
     return [...languages, { header: "Report", align: "end" }];
-  }, [columns]);
-  const totals = data ? coverageTotals(data) : undefined;
+  }, [columns, view.rows]);
   return (
     <AggregatePage
       title="Coverage"
       mode={mode}
       count={apps.length}
       coverage="the newest report on each project's default branch, generated code left out; lowest coverage first"
-      totals={totals}
-      hint={<DrillDownHint purpose="browse its package and file tree" projects={apps} page={page} />}
+      more="One project's page browses its package and file tree."
       testId="tests-coverage-aggregate"
     >
       <PortfolioState portfolio={portfolio} subject="these projects' coverage">
@@ -191,6 +238,9 @@ export function CoverageAggregatePage({ page, apps, mode }: AggregatePageProps) 
             Cells={CoverageCells}
             accessOf={accessOfRow(view.rows)}
             rowTestId={(project) => `coverage-aggregate-row-${project.key}`}
+            total={data && <CoverageTotals data={data} />}
+            totalSub={data && `${count(data.totals.projectsWithReport)} of ${projectsWord(data.totals.projects)} with a report`}
+            foldLabel={foldLabelTests}
           />
         </PortfolioContext.Provider>
       </PortfolioState>
@@ -198,13 +248,21 @@ export function CoverageAggregatePage({ page, apps, mode }: AggregatePageProps) 
   );
 }
 
-/** The Coverage strip: each (language, granularity) as the server summed it, then how many projects have a report. */
-function coverageTotals(data: TestPortfolio): AggregateTotal[] {
+/** The pinned row: each (language, granularity) as the server summed it, covered over counted. */
+function CoverageTotals({ data }: { data: TestPortfolio }) {
   const { totals } = data;
-  return [
-    ...totals.coverage.map((c) => coverageTotal(c)),
-    { label: "Projects with a report", value: `${totals.projectsWithReport.toLocaleString("en-US")} of ${totals.projects.toLocaleString("en-US")}` },
-  ];
+  return (
+    <>
+      {totals.coverage.length === 0 ? (
+        <Cell align="end" value={<span className="text-ink-muted">No coverage</span>} />
+      ) : (
+        totals.coverage.map((c) => (
+          <Cell key={coverageKey(c)} align="end" className="font-semibold" value={formatPercent(c.combined.percent)} sub={coverageCounts(c)} testId={`coverage-total-${c.lang}-${c.granularity}`} />
+        ))
+      )}
+      <Cell align="end" value={dash} />
+    </>
+  );
 }
 
 function CoverageCells({ project }: { project: SeveralApp }) {
@@ -216,34 +274,26 @@ function CoverageCells({ project }: { project: SeveralApp }) {
   return (
     <>
       {columns.length === 0 ? (
-        <span className="text-right text-ink-muted">No coverage</span>
+        <Cell align="end" value={<span className="text-ink-muted">No coverage</span>} />
       ) : (
         columns.map((column) => {
           const figure = byKey.get(coverageKey(column));
           return (
-            <span key={coverageKey(column)} className="text-right tabular-nums" data-testid={`coverage-cell-${column.lang}-${column.granularity}`}>
-              {figure ? (
-                <>
-                  {formatPercent(figure.combined.percent)}
-                  <span className="block text-meta text-ink-muted">{coverageCounts(figure)}</span>
-                </>
-              ) : (
-                dash
-              )}
-            </span>
+            <Cell
+              key={coverageKey(column)}
+              align="end"
+              value={figure ? formatPercent(figure.combined.percent) : dash}
+              sub={figure ? coverageCounts(figure) : undefined}
+              testId={`coverage-cell-${column.lang}-${column.granularity}`}
+            />
           );
         })
       )}
-      <span className="min-w-0 truncate text-right text-meta text-ink-muted">
-        {row.latest ? (
-          <>
-            <code className="font-mono">{shortSha(row.latest.gitCommit)}</code>
-            {updated !== null && <span title={formatWhen(updated, now)}> · {formatAgo(updated, now)}</span>}
-          </>
-        ) : (
-          "None yet"
-        )}
-      </span>
+      <Cell
+        align="end"
+        value={row.latest ? <code className="font-mono text-code">{shortSha(row.latest.gitCommit)}</code> : <span className="text-ink-muted">None yet</span>}
+        sub={row.latest && updated !== null ? <span title={formatWhen(updated, now)}>{formatAgo(updated, now)}</span> : undefined}
+      />
     </>
   );
 }

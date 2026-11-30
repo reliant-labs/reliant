@@ -15,7 +15,7 @@
  * before allowances; an absent figure is "n/a", never $0.
  *
  * One project's page also forecasts the month and lists its days and its
- * costliest workloads, which are not summed here: a hint says so. Billing
+ * costliest workloads, which are not summed here: the subtitle says so. Billing
  * refuses a credential bound to environments (PermissionDenied), and the
  * page says so rather than show part of a bill.
  */
@@ -34,10 +34,9 @@ import { settingsPath } from "@/lib/paths";
 import type { OrganizationUsage } from "@/services/controlPlane/observability/organizationUsageApi";
 
 import { AggregatePage, ProjectBreakdown, type BreakdownColumn, type ProjectAccess } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
+import { Cell, DASH, projectsWord, SegmentedControl } from "../Console/aggregate/AggregateTable";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import type { SeveralApp } from "../Console/severalProjects";
-import { Segmented } from "../Observability/Dashboards/parts";
 import { categoryLabel } from "../Observability/Dashboards/organizationUsageModel";
 import { StateFrame } from "../Observability/ObsStates";
 import {
@@ -61,10 +60,17 @@ import {
 
 const RowsContext = createContext<ReadonlyMap<string, ProjectUsage>>(new Map());
 
-const COLUMNS: readonly BreakdownColumn[] = [
-  { header: "Total", align: "end" },
-  ...HOSTED_CATEGORIES.map((category): BreakdownColumn => ({ header: categoryLabel(category), align: "end" })),
-];
+/** A project's cost in nanodollars, for sorting: null with no priced figure. */
+const nanosOf = (amount: { nanos: bigint } | undefined): number | null => (amount ? Number(amount.nanos) : null);
+
+function columnsOf(rows: ReadonlyMap<string, ProjectUsage>): BreakdownColumn[] {
+  return [
+    { header: "Total", align: "end", sortValue: (project) => nanosOf(rows.get(project.app)?.total) },
+    ...HOSTED_CATEGORIES.map(
+      (category): BreakdownColumn => ({ header: categoryLabel(category), align: "end", sortValue: (project) => nanosOf(rows.get(project.app)?.byCategory[category]) }),
+    ),
+  ];
+}
 
 function accessOfRow(rows: ReadonlyMap<string, ProjectUsage>) {
   return (project: SeveralApp): ProjectAccess => (rows.has(project.app) ? "ok" : "no-data");
@@ -89,6 +95,8 @@ export function UsageAggregatePage({ page, apps, mode }: AggregatePageProps) {
   const usage = useOrganizationUsage(request);
   const rows = useMemo(() => projectUsage(usage.data, apps), [usage.data, apps]);
   const ranked = useMemo(() => rankByCost(apps, rows), [apps, rows]);
+  const columns = useMemo(() => columnsOf(rows), [rows]);
+  const totals = useMemo(() => usageTotals(rows), [rows]);
 
   return (
     <AggregatePage
@@ -96,13 +104,10 @@ export function UsageAggregatePage({ page, apps, mode }: AggregatePageProps) {
       mode={mode}
       count={apps.length}
       coverage={`hosting at list price before allowances, ${periodWords(period)}`}
-      totals={usage.data ? usageTotals(rows) : undefined}
-      hint={<DrillDownHint purpose="see its daily cost, its forecast for the month and what costs the most" projects={apps} page={page} />}
+      more="One project's page shows its daily cost, its forecast for the month and what costs the most."
+      actions={<SegmentedControl<UsagePeriod> label="Period" testId="usage-aggregate-period" value={period} options={USAGE_PERIODS} onChange={setPeriod} />}
       testId="usage-aggregate"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented<UsagePeriod> label="Period" testId="usage-aggregate-period" value={period} options={USAGE_PERIODS} onChange={setPeriod} />
-      </div>
       <UsageState usage={usage}>
         {(data) => (
           <>
@@ -113,10 +118,22 @@ export function UsageAggregatePage({ page, apps, mode }: AggregatePageProps) {
               <ProjectBreakdown
                 projects={ranked}
                 page={page}
-                columns={COLUMNS}
+                columns={columns}
                 Cells={UsageCells}
                 accessOf={accessOfRow(rows)}
                 rowTestId={(project) => `usage-aggregate-row-${project.key}`}
+                total={
+                  totals && (
+                    <>
+                      <Cell align="end" className="font-semibold" value={totals.total} testId="usage-aggregate-total" />
+                      {HOSTED_CATEGORIES.map((category) => (
+                        <Cell key={category} align="end" className="font-semibold" value={totals.byCategory[category] ?? DASH} />
+                      ))}
+                    </>
+                  )
+                }
+                totalSub={`${projectsWord(rows.size)} measured`}
+                foldLabel={(n) => `${projectsWord(n)} with no hosted usage ${periodWords(period)}`}
               />
             </RowsContext.Provider>
             <OrgLevel usage={data} showUnattributed={mode === "all"} />
@@ -131,41 +148,42 @@ function UsageCells({ project }: { project: SeveralApp }) {
   const rows = useContext(RowsContext);
   const row = rows.get(project.app);
   if (!row) return null;
+  const measured = (category: (typeof HOSTED_CATEGORIES)[number]) => row.points.some((point) => point.category === category);
   return (
     <>
-      <span className="text-right font-medium tabular-nums" data-testid={`usage-aggregate-total-${project.app}`}>
-        {row.total ? amountText(row.total) : "measured, not priced"}
-      </span>
+      <Cell align="end" className="font-medium" value={row.total ? amountText(row.total) : "measured, not priced"} testId={`usage-aggregate-total-${project.app}`} />
       {HOSTED_CATEGORIES.map((category) => (
-        <span key={category} className="text-right tabular-nums text-ink-muted">
-          {row.byCategory[category] ? amountText(row.byCategory[category]) : row.points.some((point) => point.category === category) ? "measured, not priced" : "—"}
-        </span>
+        <Cell
+          key={category}
+          align="end"
+          value={row.byCategory[category] ? amountText(row.byCategory[category]) : measured(category) ? <span className="text-ink-muted">measured, not priced</span> : DASH}
+        />
       ))}
     </>
   );
 }
 
-/** Managed LLM, sandboxes and observability: the org's alone, one line, each on its own basis. */
+/** Managed LLM, sandboxes and observability: the org's alone, one quiet line under the table, each on its own basis. */
 function OrgLevel({ usage, showUnattributed }: { usage: OrganizationUsage; showUnattributed: boolean }) {
   const lines = orgLevelLines(usage);
   const unattributed = showUnattributed ? unattributedHosting(usage) : undefined;
   return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-xl border border-border px-4 py-3 text-ui" data-testid="usage-aggregate-org-level">
+    <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 text-ui text-ink-muted" data-testid="usage-aggregate-org-level">
       <span className="font-medium text-ink">Org-level (not per project)</span>
       {lines.map((line) => (
-        <span key={line.category} className="text-ink-muted" data-testid={`usage-aggregate-org-${line.category}`}>
+        <span key={line.category} data-testid={`usage-aggregate-org-${line.category}`}>
           {line.label} <span className="tabular-nums text-ink">{orgLevelText(line.amount)}</span>
         </span>
       ))}
       {unattributed && (
-        <span className="text-ink-muted" data-testid="usage-aggregate-org-unattributed">
+        <span data-testid="usage-aggregate-org-unattributed">
           Hosting in no project <span className="tabular-nums text-ink">{amountText(unattributed)}</span>
         </span>
       )}
-      <Link href={settingsPath("billing")} className="no-color ml-auto text-meta text-primary-ink hover:underline">
+      <Link href={settingsPath("billing")} className="no-color ml-auto text-ui text-primary-ink hover:underline">
         Settings › Billing
       </Link>
-    </div>
+    </p>
   );
 }
 

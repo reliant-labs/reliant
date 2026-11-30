@@ -8,27 +8,27 @@
  * the org's for every project), held to the projects in scope
  * (environmentsGridModel.ts).
  *
- * A row is a project, opening its Environments page; a column is an
- * environment name (dev, staging, prod… in lifecycle order); a cell is what
- * that project's environment of that name records — deployed, not deployed
- * yet, or on hold — and opens that environment's page in that project alone.
- * Previews share one column, a count per project.
+ * A row is a project, the whole row opening its Environments page; a column
+ * is an environment name (dev, staging, prod… in lifecycle order); a cell is
+ * what that project's environment of that name records — deployed, not
+ * deployed yet, or on hold. Previews share one column, a count per project.
+ * The pinned "All projects" row counts, per column, the projects deployed
+ * there; a project with no environment folds into one row.
  *
  * The grid shows what the control plane RECORDS, not what it observes: each
  * environment's health, its last deploy and its release check are read per
- * environment on the one-project page, which a hint names.
+ * environment on the one-project page, which the subtitle names.
  */
 
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { Layers, Lock } from "lucide-react";
 
 import Status, { type StatusTone } from "@/components/forge-ui/status";
 import { useEnvironmentsAcross } from "@/hooks/release-queries";
 
-import { ProjectMark } from "../../Layout/ProjectMark";
-import { AggregatePage } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
-import { DrillDownLink, ListNote, MergedLoading, MergedReadFailed } from "../Console/aggregate/MergedList";
+import { AggregatePage, ProjectBreakdown, type BreakdownColumn, type ProjectAccess } from "../Console/aggregate/AggregatePage";
+import { Cell, DASH, projectsWord } from "../Console/aggregate/AggregateTable";
+import { ListNote, MergedLoading, MergedReadFailed } from "../Console/aggregate/MergedList";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import type { SeveralApp } from "../Console/severalProjects";
 import { StateFrame } from "../Observability/ObsStates";
@@ -39,6 +39,8 @@ const TONE: Record<EnvCellState, StatusTone> = {
   "not-deployed": "neutral",
   "on-hold": "warning",
 };
+
+const GridContext = createContext<EnvironmentsGrid | null>(null);
 
 /** The aggregate Environments: every project in scope against every environment name any of them has. */
 export function EnvironmentsAggregatePage({ page, apps, mode }: AggregatePageProps) {
@@ -51,7 +53,7 @@ export function EnvironmentsAggregatePage({ page, apps, mode }: AggregatePagePro
       mode={mode}
       count={apps.length}
       coverage="as the control plane records them"
-      hint={<DrillDownHint purpose="see each environment's health, its last deploy and whether its release proved good" projects={apps} page={page} />}
+      more="One project's page shows each environment's health, its last deploy and whether its release proved good."
       testId="environments-aggregate"
     >
       {envs.tooMany ? (
@@ -65,98 +67,99 @@ export function EnvironmentsAggregatePage({ page, apps, mode }: AggregatePagePro
           <p>None of these projects has an environment the control plane records. Select one project to see how to deploy its first.</p>
         </StateFrame>
       ) : (
-        <EnvironmentsTable grid={grid} apps={apps} />
+        <EnvironmentsTable grid={grid} apps={apps} page={page} />
       )}
     </AggregatePage>
   );
 }
 
-const HEAD = "px-4 py-2 text-left text-meta font-medium text-ink-muted";
-const CELL = "px-4 py-2.5 align-middle";
+/** A project with no environment of its own: its row folds. */
+function hasNone(grid: EnvironmentsGrid, project: SeveralApp): boolean {
+  return !grid.cells.get(project.app) && (grid.previewsOf.get(project.app) ?? []).length === 0;
+}
 
-function EnvironmentsTable({ grid, apps }: { grid: EnvironmentsGrid; apps: readonly SeveralApp[] }) {
+function EnvironmentsTable({ grid, apps, page }: { grid: EnvironmentsGrid; apps: readonly SeveralApp[]; page: AggregatePageProps["page"] }) {
+  const columns = useMemo<BreakdownColumn[]>(
+    () => [
+      ...grid.columns.map((name): BreakdownColumn => ({ header: <span data-testid={`environments-grid-column-${name}`}>{name}</span> })),
+      ...(grid.previews ? [{ header: "Previews", align: "end" as const }] : []),
+    ],
+    [grid],
+  );
+  const accessOf = (project: SeveralApp): ProjectAccess => (hasNone(grid, project) ? "no-data" : "ok");
+  const listed = apps.filter((project) => !hasNone(grid, project));
   return (
-    <div className="overflow-x-auto rounded-xl border border-border" data-testid="environments-grid">
-      <table className="w-full text-ui text-ink" aria-label="Environments by project">
-        <thead>
-          <tr className="border-b border-border">
-            <th scope="col" className={HEAD}>
-              Project
-            </th>
-            {grid.columns.map((name) => (
-              <th key={name} scope="col" className={HEAD} data-testid={`environments-grid-column-${name}`}>
-                {name}
-              </th>
-            ))}
-            {grid.previews && (
-              <th scope="col" className={HEAD}>
-                Previews
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {apps.map((project) => {
-            const row = grid.cells.get(project.app);
-            const previews = grid.previewsOf.get(project.app) ?? [];
-            const none = !row && previews.length === 0;
-            return (
-              <tr key={project.key} className="border-b border-border-subtle last:border-b-0" data-testid={`environments-grid-row-${project.key}`}>
-                <th scope="row" className={`${CELL} text-left font-normal`}>
-                  <DrillDownLink project={project} page={{ kind: "environments" }} className="flex min-w-0 items-center gap-2 hover:underline" testId={`environments-grid-project-${project.key}`}>
-                    <ProjectMark name={project.name} />
-                    <span className="min-w-0 truncate font-medium">{project.name}</span>
-                    {project.app !== project.name && <span className="min-w-0 truncate text-meta text-ink-muted">{project.app}</span>}
-                  </DrillDownLink>
-                </th>
-                {none ? (
-                  <td className={`${CELL} text-ink-muted`} colSpan={grid.columns.length + (grid.previews ? 1 : 0)} data-testid={`environments-grid-none-${project.key}`}>
-                    No environments yet
-                  </td>
-                ) : (
-                  <>
-                    {grid.columns.map((name) => (
-                      <td key={name} className={CELL}>
-                        <EnvCellView project={project} cell={row?.get(name)} />
-                      </td>
-                    ))}
-                    {grid.previews && (
-                      <td className={CELL}>
-                        {previews.length === 0 ? (
-                          <span className="text-ink-muted">—</span>
-                        ) : (
-                          <DrillDownLink project={project} page={{ kind: "environments" }} className="hover:underline" testId={`environments-grid-previews-${project.key}`}>
-                            {previews.length === 1 ? "1 preview" : `${previews.length} previews`}
-                          </DrillDownLink>
-                        )}
-                      </td>
-                    )}
-                  </>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <GridContext.Provider value={grid}>
+      <ProjectBreakdown
+        projects={apps}
+        page={page}
+        columns={columns}
+        Cells={EnvCells}
+        accessOf={accessOf}
+        rowTestId={(project) => `environments-grid-row-${project.key}`}
+        total={<EnvTotals grid={grid} listed={listed} />}
+        totalSub={`${projectsWord(listed.length)} with an environment`}
+        foldLabel={(n) => `${projectsWord(n)} with no environments yet`}
+        label="Environments by project"
+        testId="environments-grid"
+      />
+    </GridContext.Provider>
+  );
+}
+
+/** Per column, how many projects in scope a release was promoted to there: records counted, nothing judged. */
+function EnvTotals({ grid, listed }: { grid: EnvironmentsGrid; listed: readonly SeveralApp[] }) {
+  const previews = listed.reduce((sum, project) => sum + (grid.previewsOf.get(project.app) ?? []).length, 0);
+  return (
+    <>
+      {grid.columns.map((name) => {
+        const cells = listed.flatMap((project) => grid.cells.get(project.app)?.get(name) ?? []);
+        const deployed = cells.filter((cell) => cell.state === "deployed").length;
+        const held = cells.filter((cell) => cell.state === "on-hold").length;
+        return (
+          <Cell
+            key={name}
+            className="font-semibold tabular-nums"
+            value={cells.length === 0 ? DASH : `${deployed} of ${cells.length} deployed`}
+            sub={held > 0 ? `${held} on hold` : undefined}
+            testId={`environments-grid-total-${name}`}
+          />
+        );
+      })}
+      {grid.previews && <Cell align="end" className="font-semibold" value={previews.toLocaleString("en-US")} sub={previews === 1 ? "preview" : "previews"} />}
+    </>
+  );
+}
+
+function EnvCells({ project }: { project: SeveralApp }) {
+  const grid = useContext(GridContext)!;
+  const row = grid.cells.get(project.app);
+  const previews = grid.previewsOf.get(project.app) ?? [];
+  return (
+    <>
+      {grid.columns.map((name) => (
+        <EnvCellView key={name} project={project} cell={row?.get(name)} />
+      ))}
+      {grid.previews && (
+        <Cell align="end" value={previews.length === 0 ? DASH : previews.length === 1 ? "1 preview" : `${previews.length} previews`} testId={`environments-grid-previews-${project.key}`} />
+      )}
+    </>
   );
 }
 
 function EnvCellView({ project, cell }: { project: SeveralApp; cell: EnvCell | undefined }) {
-  // This project has no environment of this name: nothing to open.
-  if (!cell) return <span className="text-ink-muted">—</span>;
+  // This project has no environment of this name.
+  if (!cell) return <Cell value={DASH} />;
   return (
-    <DrillDownLink
-      project={project}
-      page={{ kind: "environment", env: cell.name }}
-      className="inline-flex items-center gap-1.5 hover:underline"
-      label={`${project.name} ${cell.name}: ${ENV_CELL_WORDS[cell.state]}${cell.protected ? ", protected" : ""}`}
-      testId={`environments-grid-cell-${project.key}-${cell.name}`}
+    <span
+      role="cell"
+      className="inline-flex min-w-0 items-center gap-1.5 leading-5"
+      title={`${ENV_CELL_MEANS[cell.state]}${cell.protected ? " Promotions need an approval." : ""}`}
+      aria-label={`${project.name} ${cell.name}: ${ENV_CELL_WORDS[cell.state]}${cell.protected ? ", protected" : ""}`}
+      data-testid={`environments-grid-cell-${project.key}-${cell.name}`}
     >
-      <span title={ENV_CELL_MEANS[cell.state]}>
-        <Status tone={TONE[cell.state]} label={ENV_CELL_WORDS[cell.state]} size="sm" />
-      </span>
-      {cell.protected && <Lock className="size-3.5 text-ink-muted" aria-hidden="true" />}
-    </DrillDownLink>
+      <Status tone={TONE[cell.state]} label={<span className={cell.state === "not-deployed" ? "text-ink-muted" : undefined}>{ENV_CELL_WORDS[cell.state]}</span>} />
+      {cell.protected && <Lock className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />}
+    </span>
   );
 }

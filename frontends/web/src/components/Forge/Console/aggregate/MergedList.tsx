@@ -13,7 +13,7 @@
  */
 
 import type { ReactNode } from "react";
-import { ChevronRight, Info, Lock } from "lucide-react";
+import { Info, Lock } from "lucide-react";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import Button from "@/components/forge-ui/button";
@@ -25,7 +25,9 @@ import { ProjectMark } from "../../../Layout/ProjectMark";
 import { StateFrame } from "../../Observability/ObsStates";
 import { consolePath, type ConsolePage } from "../paths";
 import type { SeveralApp } from "../severalProjects";
+import { TableHead, tableTemplate, TableRow } from "./AggregateTable";
 import { drillDownHref, isPlainClick, useDrillDown } from "./drillDown";
+import { displayNames } from "./projectNames";
 
 export interface MergedColumn<T> {
   header: ReactNode;
@@ -59,40 +61,35 @@ export interface MergedListProps<T> {
 /** What a row of no project is called: a record made before records carried one. */
 export const NO_PROJECT = "(no project)";
 
-const PROJECT_TRACK = "minmax(0,1.4fr)";
-const CHEVRON_TRACK = "2rem";
-const ROW = "grid items-center gap-4 border-b border-border-subtle px-4 py-2.5 text-ui text-ink last:border-b-0";
+const PROJECT_TRACK = "minmax(0,1.2fr)";
 
-/** One table of every project's rows, as the backend merged them. */
+/** One table of every project's rows, as the backend merged them: never re-sorted here. */
 export function MergedList<T>({ rows, rowKey, projectOf, pageOf, apps, columns, label, rowLabel, rowTestId, footer, testId = "merged-list" }: MergedListProps<T>) {
-  const template = [PROJECT_TRACK, ...columns.map((column) => column.track ?? "minmax(0,1fr)"), CHEVRON_TRACK].join(" ");
+  const template = tableTemplate(columns.map((column) => column.track), PROJECT_TRACK);
   const byApp = new Map(apps.map((app) => [app.app, app]));
+  const names = displayNames(apps);
   return (
-    <div className="overflow-hidden rounded-xl border border-border" data-testid={testId}>
+    <div className="min-w-0 text-ui text-ink" data-testid={testId}>
       <div role="list" aria-label={label}>
-        <div className="grid items-center gap-4 border-b border-border px-4 py-2 text-meta text-ink-muted" style={{ gridTemplateColumns: template }} aria-hidden="true">
-          <span>Project</span>
-          {columns.map((column, index) => (
-            <span key={index} className={column.align === "end" ? "text-right" : undefined}>
-              {column.header}
-            </span>
-          ))}
-          <span />
+        <div aria-hidden="true">
+          <TableHead columns={columns.map((column) => ({ header: column.header, align: column.align }))} template={template} />
         </div>
         {rows.map((row) => {
           const project = projectOf(row);
+          const app = byApp.get(project) ?? null;
           return (
             <MergedRow
               key={rowKey(row)}
               template={template}
               project={project}
-              app={byApp.get(project) ?? null}
+              name={app ? (names.get(app.key) ?? app.name) : project}
+              app={app}
               page={project ? pageOf(row) : null}
               label={rowLabel?.(row)}
               testId={rowTestId?.(row)}
             >
               {columns.map((column, index) => (
-                <span key={index} className={cn("min-w-0", column.align === "end" && "text-right tabular-nums")}>
+                <span key={index} className={cn("min-w-0 leading-5", column.align === "end" && "text-right tabular-nums")}>
                   {column.cell(row)}
                 </span>
               ))}
@@ -108,6 +105,7 @@ export function MergedList<T>({ rows, rowKey, projectOf, pageOf, apps, columns, 
 function MergedRow({
   template,
   project,
+  name,
   app,
   page,
   label,
@@ -116,6 +114,7 @@ function MergedRow({
 }: {
   template: string;
   project: string;
+  name: string;
   app: SeveralApp | null;
   page: ConsolePage | null;
   label?: string;
@@ -123,46 +122,29 @@ function MergedRow({
   children: ReactNode;
 }) {
   const drillDown = useDrillDown();
-  const name = app?.name ?? project;
   const mark = (
-    <span className="flex min-w-0 items-center gap-2">
-      {project ? <ProjectMark name={name} /> : null}
-      <span className={cn("min-w-0 truncate", project ? "font-medium" : "text-ink-muted")} data-testid="merged-row-project">
+    <span className="flex min-w-0 items-start gap-2.5">
+      {project ? <ProjectMark name={app?.name ?? project} className="mt-0.5 size-5 text-meta" /> : null}
+      <span className={cn("min-w-0 truncate leading-5", project ? "font-medium" : "text-ink-muted")} title={project ? name : undefined} data-testid="merged-row-project">
         {project ? name : NO_PROJECT}
       </span>
     </span>
   );
-  if (!page) {
-    return (
-      <div role="listitem" className={ROW} style={{ gridTemplateColumns: template }} data-testid={testId} data-project={project}>
-        {mark}
-        {children}
-        <span />
-      </div>
-    );
-  }
-  const href = consolePath(project, page);
+  const href = page ? consolePath(project, page) : undefined;
   return (
-    <a
+    <TableRow
       role="listitem"
+      template={template}
       href={href}
-      aria-label={label}
-      onClick={(event) => {
-        if (!isPlainClick(event)) return;
-        event.preventDefault();
-        // Into the row's project alone: the shell's one project (its last pick when the shell lists it), on that object's page.
-        if (app) drillDown(app, page);
-        else navigateWithShellScope(undefined, { to: href });
-      }}
-      data-testid={testId}
-      data-project={project}
-      style={{ gridTemplateColumns: template }}
-      className={cn("no-color", ROW, "transition-colors hover:bg-ink/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
+      // Into the row's project alone: the shell's one project (its last pick when the shell lists it), on that object's page.
+      onOpen={() => (app && page ? drillDown(app, page) : href && navigateWithShellScope(undefined, { to: href }))}
+      label={label}
+      testId={testId}
+      attrs={{ "data-project": project }}
     >
       {mark}
       {children}
-      <ChevronRight className="size-4 justify-self-end text-ink-muted" aria-hidden="true" />
-    </a>
+    </TableRow>
   );
 }
 
@@ -247,7 +229,7 @@ export function ListNote({ children, testId }: { children: ReactNode; testId: st
 export function LoadMore({ hasMore, loading, failed, onLoad, noun, testId = "merged-list-more" }: { hasMore: boolean; loading: boolean; failed: boolean; onLoad: () => void; noun: string; testId?: string }) {
   if (!hasMore && !failed) return null;
   return (
-    <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle px-4 py-2">
+    <div className="flex flex-wrap items-center gap-3 px-1 py-2">
       <Button variant="ghost" size="sm" onClick={onLoad} loading={loading} data-testid={testId}>
         {failed ? `Retry loading more ${noun}` : `Load more ${noun}`}
       </Button>

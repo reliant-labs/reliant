@@ -5,11 +5,14 @@
  * (AnalyticsAggregatePages): each combined figure is ONE panel read over the
  * projects in scope (project_ids and the union of their prod environments),
  * with the single-project page's own panel; each project's row is a read of
- * its own; funnels are left to each project's page, which a hint says.
+ * its own; the pinned "All projects" row is the combined read, a percentile
+ * never combined; funnels are left to each project's page, which the
+ * subtitle says.
  */
 
 import type { ReactNode } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ObsScope, Panel, PanelResult } from "@/services/controlPlane/observability/types";
@@ -171,11 +174,14 @@ describe("Analytics across several projects", () => {
     expect(readsOf("visitors").find((read) => !read.scope!.projectId)!.scope!.envIds).toEqual(["blog-staging", "shop-prod"]);
   });
 
-  it.each(["missing", "empty"])("does not classify a %s summary as readable and recovers when it arrives", (kind) => {
+  it.each(["missing", "empty"])("does not classify a %s summary as readable and recovers when it arrives", async (kind) => {
     const blog = state.summaries.pop()!;
     if (kind === "empty") state.summaries.push({ ...blog, envs: [] });
     const page = <AnalyticsAggregatePage page={{ kind: "analytics" }} apps={APPS} mode="many" />;
     const view = render(page);
+    // Folded with the projects that have nothing to read, until its environment is known.
+    expect(screen.queryByTestId("analytics-aggregate-row-p2")).toBeNull();
+    await userEvent.click(screen.getByTestId("aggregate-idle-toggle"));
     expect(within(screen.getByTestId("analytics-aggregate-row-p2")).getByText("No data yet")).toBeInTheDocument();
     expect(readsOf("visitors").some((read) => read.scope!.projectId === "blog")).toBe(false);
     state.summaries = [...state.summaries.filter((summary) => summary.name !== "blog"), blog];
@@ -194,7 +200,8 @@ describe("Analytics across several projects", () => {
     expect(combined[0]!.scope).toEqual({ orgId: "org-1", projectIds: ["blog", "shop"], envIds: ["blog-prod", "shop-prod"], filters: [] });
     expect(combined[0]!.range).toBe("30d");
     expect(combined[0]!.options.dashboardId).toBe("product-overview");
-    expect(screen.getByTestId("panel-body-visitors")).toHaveTextContent("12340");
+    // The combined read is the pinned All projects row, in the figure's own column.
+    expect(within(screen.getByTestId("aggregate-total")).getByTestId("analytics-aggregate-total-visitors")).toHaveTextContent("12,340");
     // A chart is combined too.
     expect(within(screen.getByTestId("analytics-aggregate-panels")).getByTestId("panel-body-top-channels")).toBeInTheDocument();
   });
@@ -206,10 +213,11 @@ describe("Analytics across several projects", () => {
     // Formatted as the panel draws it: exact counts in full.
     expect(screen.getByTestId("analytics-aggregate-figure-shop-visitors")).toHaveTextContent("7,404");
     expect(screen.getByTestId("analytics-aggregate-figure-blog-signups")).toHaveTextContent("4.9k");
-    const breakdown = screen.getByTestId("project-breakdown");
-    expect(within(breakdown).getByText("Visitors")).toBeInTheDocument();
-    // The undeployed project reads nothing.
-    expect(screen.getByTestId("analytics-aggregate-row-p3")).toHaveAttribute("data-access", "no-data");
+    const breakdown = screen.getByTestId("analytics-aggregate-headline");
+    expect(within(breakdown).getByRole("columnheader", { name: "Visitors" })).toBeInTheDocument();
+    // The undeployed project reads nothing: it is folded.
+    expect(screen.queryByTestId("analytics-aggregate-row-p3")).toBeNull();
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("1 project not deployed");
     expect(readsOf("visitors").some((read) => read.scope!.projectId === "docs")).toBe(false);
   });
 
@@ -219,7 +227,8 @@ describe("Analytics across several projects", () => {
     expect(screen.queryByTestId("panel-body-attention")).toBeNull();
     expect(readsOf("funnel")).toEqual([]);
     expect(screen.getByTestId("analytics-aggregate-not-combined")).toHaveTextContent("Not combined across projects: Needs attention, Visit → sign-up → activation.");
-    expect(screen.getByTestId("drill-down-hint")).toHaveTextContent("Select one project to see its funnels.");
+    expect(screen.queryByTestId("drill-down-hint")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page also shows its funnels.");
     // Every project: no project_ids, the environments alone narrow it.
     expect(readsOf("visitors").find((read) => !read.scope!.projectId)!.scope).toEqual({ orgId: "org-1", envIds: ["blog-prod", "shop-prod"], filters: [] });
   });
@@ -238,14 +247,14 @@ describe("Events across several projects", () => {
     const list = screen.getByTestId("events-aggregate-list");
     expect(within(list).getByTestId("events-aggregate-event-product.purchase")).toHaveTextContent("120");
     expect(within(list).getByTestId("events-aggregate-event-product.post_read")).toHaveTextContent("40");
-    // The strip: the combined read's events (a sum of its disjoint per-event counts) and kinds.
-    const totals = within(screen.getByTestId("aggregate-totals"));
-    expect(totals.getByText("Product events").parentElement).toHaveTextContent("160");
-    expect(totals.getByText("Event kinds").parentElement).toHaveTextContent("2");
+    // The pinned row: the combined read's events (a sum of its disjoint per-event counts) and kinds.
+    const total = screen.getByTestId("aggregate-total");
+    expect(within(total).getByTestId("events-aggregate-total-events")).toHaveTextContent("160");
+    expect(within(total).getAllByRole("cell")[1]).toHaveTextContent("2");
     // Per project, the same panel: only `product.` events count.
     expect(screen.getByTestId("events-aggregate-count-shop")).toHaveTextContent("120");
     expect(screen.getByTestId("events-aggregate-count-blog")).toHaveTextContent("40");
-    expect(screen.getByTestId("drill-down-hint")).toHaveTextContent("Select one project to see its custom metrics.");
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page also shows its custom metrics.");
   });
 
   it("is the Events & metrics page too", () => {
@@ -261,9 +270,11 @@ describe("Site insights across several projects", () => {
     const combined = readsOf("speed-insights-summary").find((read) => !read.scope!.projectId)!;
     expect(combined.panel.sql).toContain("ResourceAttributes['service.namespace'] IN ('blog', 'shop')");
     expect(combined.panel.sql).toContain("has({env_ids:Array(String)}, ResourceAttributes['reliant.env.id'])");
-    const totals = within(screen.getByTestId("aggregate-totals"));
-    expect(totals.getByText("LCP").parentElement).toHaveTextContent("1.80 s");
-    expect(totals.getByText("Page loads").parentElement).toHaveTextContent("5k");
+    // The pinned row: page loads from that one read; a web vital is each site's P75, never combined.
+    const total = screen.getByTestId("aggregate-total");
+    expect(within(total).getByTestId("speed-aggregate-total-views")).toHaveTextContent("5k");
+    expect(within(total).queryByText("1.80 s")).toBeNull();
+    expect(within(total).getAllByText("not combined")).toHaveLength(4);
     // Each project reads the Speed view's own summary: its namespace alone.
     const blog = readsOf("speed-insights-summary").find((read) => read.scope!.projectId === "blog")!;
     expect(blog.panel.sql).toContain("ResourceAttributes['service.namespace'] = 'blog'");

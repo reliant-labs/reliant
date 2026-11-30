@@ -4,11 +4,12 @@
  * The aggregate Vulnerabilities page (VulnerabilitiesAggregatePage): one
  * GetVulnerabilityPortfolio read for the projects in scope, the server's
  * totals as they are, a row per project ranked by critical then high, the
- * drill-down hint, and the states: no data, narrowed, truncated, no access,
+ * pinned All projects row, and the states: no data (folded), narrowed, truncated, no access,
  * an older server.
  */
 
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../Layout/shellScopeNav", () => ({ navigateWithShellScope: vi.fn() }));
@@ -58,24 +59,30 @@ describe("Vulnerabilities across several projects", () => {
     expect(reads).toHaveLength(1);
     expect((reads[0]!.req as PortfolioRequest).projects).toEqual(["blog", "docs", "shop"]);
 
-    // Shop has findings and leads; the projects with nothing promoted follow in their order.
+    // Shop has findings and leads; the projects with nothing promoted fold into one row, in their order.
     const rows = within(screen.getByTestId("project-breakdown")).getAllByTestId(/^vulnerabilities-aggregate-row-/);
-    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["vulnerabilities-aggregate-row-p2", "vulnerabilities-aggregate-row-p1", "vulnerabilities-aggregate-row-p3"]);
-    expect(rows[1]).toHaveAttribute("data-access", "no-data");
-    expect(rows[1]).toHaveTextContent("No data yet");
+    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["vulnerabilities-aggregate-row-p2"]);
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("2 projects with nothing scanned");
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("Blog, Docs");
+    await userEvent.setup().click(screen.getByTestId("aggregate-idle-toggle"));
+    expect(screen.getByTestId("vulnerabilities-aggregate-row-p1")).toHaveAttribute("data-access", "no-data");
+    expect(screen.getByTestId("vulnerabilities-aggregate-row-p1")).toHaveTextContent("No data yet");
 
     // The row opens the project's own Vulnerabilities page.
     expect(shop).toHaveAttribute("href", "/forge/p/shop/security/vulnerabilities");
     expect(screen.getByTestId("vulnerabilities-coverage-shop")).toHaveTextContent(/^scanned \d+ of \d+ artifacts/);
 
-    // The strip is the totals the server sent: shop's row is the only one with data, so they agree.
+    // The pinned row is the totals the server sent, in the table's columns: shop's row is the only one with data, so they agree.
     const portfolio = await api.getVulnerabilityPortfolio({ orgId: null, projects: ["blog", "docs", "shop"] });
-    const totals = within(screen.getByTestId("aggregate-totals"));
-    expect(totals.getByText("Critical").parentElement).toHaveTextContent(String(portfolio.totals.counts.critical));
-    expect(totals.getByText("Known exploited").parentElement).toHaveTextContent(String(portfolio.totals.kev));
+    const total = screen.getByTestId("aggregate-total");
+    const cells = within(total).getAllByRole("cell");
+    expect(cells[0]).toHaveTextContent(String(portfolio.totals.counts.critical));
+    expect(cells[5]).toHaveTextContent(String(portfolio.totals.kev));
     expect(portfolio.totals.counts.critical).toBeGreaterThan(0);
+    expect(within(total).getByText("1 of 3 projects scanned")).toBeInTheDocument();
 
-    expect(screen.getByTestId("drill-down-hint")).toHaveTextContent("Select one project to see findings per environment and their advisories.");
+    expect(screen.queryByTestId("drill-down-hint")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page lists its findings per environment and opens each advisory.");
     expect(screen.getByTestId("aggregate-scope")).toHaveTextContent("3 projects, each finding counted once per project across the environments you can read.");
   });
 
@@ -84,6 +91,7 @@ describe("Vulnerabilities across several projects", () => {
     renderPage(apiAnswering(() => portfolioOfRows([row("blog", 1, 9), row("docs", 2, 0), row("shop", 1, 10)], null)));
     await screen.findByTestId("vulnerabilities-aggregate-row-p1");
     const rows = within(screen.getByTestId("project-breakdown")).getAllByTestId(/^vulnerabilities-aggregate-row-/);
+    expect(within(rows[0]!).getAllByRole("cell")[0]).toHaveTextContent("2");
     expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual(["vulnerabilities-aggregate-row-p3", "vulnerabilities-aggregate-row-p2", "vulnerabilities-aggregate-row-p1"]);
   });
 
@@ -110,7 +118,7 @@ describe("Vulnerabilities across several projects", () => {
     renderPage(fixtureVulnerabilityApi("denied"));
     expect(await screen.findByTestId("vuln-portfolio-denied")).toHaveTextContent("You can't read these projects' vulnerabilities");
     expect(screen.queryByTestId("project-breakdown")).toBeNull();
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.queryByTestId("aggregate-total")).toBeNull();
   });
 
   it("says an older control plane has no figures across projects, never that they are clean", async () => {

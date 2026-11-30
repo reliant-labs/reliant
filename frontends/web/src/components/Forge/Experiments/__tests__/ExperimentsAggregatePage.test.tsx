@@ -4,7 +4,7 @@
  * The aggregate Experiments (ExperimentsAggregatePage): one ListChanges
  * listing over ListChanges.projects, in the server's order, each row naming
  * its project (Change.project) and its environment (from the one
- * ListEnvironments read), the drill-down hint, and the not-available and
+ * ListEnvironments read), what one project's page adds, and the not-available and
  * no-access states.
  */
 
@@ -84,7 +84,8 @@ describe("the aggregate Experiments", () => {
     expect(await within(rows[0]!).findByText("staging")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("prod")).toBeInTheDocument();
     expect(rows[1]).toHaveAttribute("href", "/forge/p/shop/experiments/chg-1");
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to start a new change, or narrow its changes to one environment.");
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page starts a new change and narrows the list to one environment.");
   });
 
   it("reads every page, and asks the org's changes for every project", async () => {

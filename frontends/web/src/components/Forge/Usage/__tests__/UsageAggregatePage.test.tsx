@@ -117,19 +117,22 @@ describe("Usage across several projects", () => {
     expect(screen.getByTestId("aggregate-scope")).toHaveTextContent("3 projects, hosting at list price before allowances, this month so far.");
   });
 
-  it("keeps the selected projects, highest cost first, and opens each project's Usage page", () => {
+  it("keeps the selected projects, highest cost first, and opens each project's Usage page", async () => {
     render(<UsageAggregatePage page={page} apps={APPS} mode="many" />);
     const rows = within(screen.getByTestId("project-breakdown")).getAllByTestId(/^usage-aggregate-row-/);
-    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["usage-aggregate-row-p2", "usage-aggregate-row-p1", "usage-aggregate-row-p3"]);
-    // A lower bound says so; a project with no usage has no figure, never $0.
+    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["usage-aggregate-row-p2", "usage-aggregate-row-p1"]);
+    // A lower bound says so; a project with no usage has no figure, never $0: it folds into one row.
     expect(screen.getByTestId("usage-aggregate-total-blog")).toHaveTextContent("≥ $5.00");
     expect(screen.getByTestId("usage-aggregate-total-shop")).toHaveTextContent("$4.00");
-    expect(rows[2]).toHaveAttribute("data-access", "no-data");
     expect(rows[1]).toHaveAttribute("href", "/forge/p/shop/usage");
-    // The project not selected is not in the strip: shop and blog alone.
-    const totals = within(screen.getByTestId("aggregate-totals"));
-    expect(totals.getByText("Hosting, these projects").parentElement).toHaveTextContent("≥ $9.00");
-    expect(totals.getByText("Databases").parentElement).toHaveTextContent("$1.00");
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("1 project with no hosted usage this month so far");
+    await userEvent.click(screen.getByTestId("aggregate-idle-toggle"));
+    expect(screen.getByTestId("usage-aggregate-row-p3")).toHaveAttribute("data-access", "no-data");
+    // The project not selected is not in the pinned row: shop and blog alone.
+    const total = screen.getByTestId("aggregate-total");
+    expect(within(total).getByTestId("usage-aggregate-total")).toHaveTextContent("≥ $9.00");
+    expect(within(total).getByText("2 projects measured")).toBeInTheDocument();
+    expect(within(total).getAllByRole("cell")[2]).toHaveTextContent("$1.00");
   });
 
   it("shows the org-level categories on their own line, never split across projects", () => {
@@ -156,9 +159,10 @@ describe("Usage across several projects", () => {
     expect(call.search({ period: "30d", env: "prod" })).toEqual({ period: undefined, env: "prod" });
   });
 
-  it("hints at what one project's page has that is not summed here", () => {
+  it("says in the subtitle what one project's page has that is not summed here", () => {
     render(<UsageAggregatePage page={page} apps={APPS} mode="many" />);
-    expect(screen.getByTestId("drill-down-hint")).toHaveTextContent("Select one project to see its daily cost, its forecast for the month and what costs the most.");
+    expect(screen.queryByTestId("drill-down-hint")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page shows its daily cost, its forecast for the month and what costs the most.");
   });
 
   it("says when billing refuses the reader, as it refuses a credential bound to environments", () => {
@@ -166,7 +170,7 @@ describe("Usage across several projects", () => {
     render(<UsageAggregatePage page={page} apps={APPS} mode="many" />);
     expect(screen.getByTestId("usage-aggregate-denied")).toHaveTextContent("You can't read this organization's usage");
     expect(screen.queryByTestId("project-breakdown")).toBeNull();
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.queryByTestId("aggregate-total")).toBeNull();
   });
 
   it("offers a retry when the control plane did not answer", async () => {

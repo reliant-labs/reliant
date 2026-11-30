@@ -13,8 +13,8 @@
  * The one-project page lays each release against that project's
  * environments (the pipeline of what is live where, a column per long-lived
  * environment, checks, previews) and promotes from there. Environments are a
- * project's own, so a timeline across projects has no such columns: a hint
- * says that selecting one project shows them.
+ * project's own, so a timeline across projects has no such columns: the
+ * subtitle says one project's page shows them.
  */
 
 import { useMemo } from "react";
@@ -24,7 +24,6 @@ import { useReleasesAcross } from "@/hooks/release-queries";
 import type { ReleaseRecord } from "@/services/forge/releases";
 
 import { AggregatePage } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
 import { ListNote, LoadMore, MergedList, MergedLoading, MergedReadFailed, type MergedColumn } from "../Console/aggregate/MergedList";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import { StateFrame } from "../Observability/ObsStates";
@@ -35,15 +34,15 @@ import { Ago } from "./releaseParts";
 const COLUMNS: readonly MergedColumn<ReleaseRecord>[] = [
   {
     header: "Release",
-    track: "minmax(0,2.2fr)",
+    track: "minmax(0,2.4fr)",
     cell: (release) => (
       <span className="block min-w-0">
-        <span className="block truncate" title={release.subject || undefined}>
-          {release.subject || <span className="text-ink-muted">No commit subject recorded</span>}
-        </span>
-        <span className="block truncate font-mono text-meta text-ink-muted" title={release.version}>
+        <span className="block truncate font-mono text-code" title={release.gitTag && release.gitTag !== release.version ? `${release.version} · ${release.gitTag}` : release.version}>
           {shortVersion(release.version)}
-          {release.gitTag ? ` · ${release.gitTag}` : ""}
+          {release.gitTag && release.gitTag !== release.version ? ` · ${release.gitTag}` : ""}
+        </span>
+        <span className="block truncate text-meta leading-[18px] text-ink-muted" title={release.subject || undefined}>
+          {release.subject || "No commit subject recorded"}
         </span>
       </span>
     ),
@@ -52,21 +51,21 @@ const COLUMNS: readonly MergedColumn<ReleaseRecord>[] = [
     header: "Commit",
     cell: (release) => (
       <span className="block min-w-0">
-        <code className="block font-mono text-code" title={release.gitCommit}>
-          {shortSha(release.gitCommit) || "—"}
+        <code className="block font-mono text-code" title={release.gitCommit || undefined}>
+          {shortSha(release.gitCommit) || <span className="text-ink-muted">—</span>}
         </code>
-        <span className="block truncate text-meta text-ink-muted" title={release.branch}>
+        <span className="block truncate text-meta leading-[18px] text-ink-muted" title={release.branch}>
           {release.branch || "no branch"}
         </span>
       </span>
     ),
   },
   { header: "Author", cell: (release) => <span className="block truncate">{release.author || <span className="text-ink-muted">—</span>}</span> },
-  { header: "Cut", align: "end", track: "minmax(0,0.8fr)", cell: (release) => <Ago at={release.createdAt} className="text-meta text-ink-muted" /> },
+  { header: "Cut", align: "end", track: "minmax(0,0.8fr)", cell: (release) => <Ago at={release.createdAt} className="text-ink-muted" /> },
 ];
 
 /** The aggregate Releases: every project's releases as one newest-first timeline, paged by the server's cursor. */
-export function ReleasesAggregatePage({ page, apps, mode }: AggregatePageProps) {
+export function ReleasesAggregatePage({ apps, mode }: AggregatePageProps) {
   const timeline = useReleasesAcross(mode === "all" ? "all" : apps.map((app) => app.app));
   const rows = useMemo(() => timeline.data?.pages.flatMap((p) => p.releases) ?? [], [timeline.data]);
   return (
@@ -75,7 +74,7 @@ export function ReleasesAggregatePage({ page, apps, mode }: AggregatePageProps) 
       mode={mode}
       count={apps.length}
       coverage="newest first across them"
-      hint={<DrillDownHint purpose="see where each of its releases is live across its environments, and promote one" projects={apps} page={page} />}
+      more="One project's page shows where each release is live across its environments, and promotes one."
       testId="releases-aggregate"
     >
       {timeline.tooMany ? (

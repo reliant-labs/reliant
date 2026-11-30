@@ -11,8 +11,9 @@
  * finding counts once, deduped across its environments by (advisory,
  * package); "in prod" is a finding present, not exempt, in an environment
  * named prod or production; totals sum the projects, so one advisory in two
- * projects is two exposures. A project's own page lists the findings per
- * environment and opens each advisory, which a hint says.
+ * projects is two exposures. The pinned "All projects" row is the server's
+ * totals. A project's own page lists the findings per environment and opens
+ * each advisory, which the subtitle says.
  *
  * The reader's access decides the page. A person or token bound to some
  * environments reads those only, and the rows (and a note) say so; one who
@@ -28,30 +29,46 @@ import { Info, Lock, ShieldQuestion } from "lucide-react";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { useVulnerabilityPortfolio, VULN_PORTFOLIO_MAX_PROJECTS } from "@/hooks/vulnerability-queries";
 import { vulnErrorKind } from "@/services/controlPlane/vulnerabilities/errors";
-import type { VulnPortfolio, VulnPortfolioProject } from "@/services/controlPlane/vulnerabilities/types";
+import type { VulnPortfolio, VulnPortfolioProject, VulnPortfolioTotals } from "@/services/controlPlane/vulnerabilities/types";
 import { cn } from "@/lib/utils";
 
 import { AggregatePage, ProjectBreakdown, type BreakdownColumn, type ProjectAccess } from "../Console/aggregate/AggregatePage";
-import { DrillDownHint } from "../Console/aggregate/DrillDownHint";
+import { Cell, projectsWord } from "../Console/aggregate/AggregateTable";
 import type { AggregatePageProps } from "../Console/aggregate/registry";
 import type { SeveralApp } from "../Console/severalProjects";
 import { StateFrame } from "../Observability/ObsStates";
 import { portfolioProjects } from "../Tests/portfolioModel";
 import { VulnError } from "./VulnStates";
-import { coverageWords, inProdTotal, portfolioRowsByProject, rankByExposure, vulnTotals } from "./vulnPortfolioModel";
+import { coverageWords, inProdTotal, portfolioRowsByProject, rankByExposure } from "./vulnPortfolioModel";
 
 const RowsContext = createContext<ReadonlyMap<string, VulnPortfolioProject>>(new Map());
 
-const COLUMNS: readonly BreakdownColumn[] = [
-  { header: "Critical", align: "end", track: "minmax(0,0.7fr)" },
-  { header: "High", align: "end", track: "minmax(0,0.7fr)" },
-  { header: "Medium", align: "end", track: "minmax(0,0.7fr)" },
-  { header: "Low", align: "end", track: "minmax(0,0.7fr)" },
-  { header: "In prod", align: "end", track: "minmax(0,0.7fr)" },
-  { header: "Known exploited", align: "end", track: "minmax(0,0.9fr)" },
-  { header: "Fixable", align: "end", track: "minmax(0,0.7fr)" },
-  { header: "Coverage", track: "minmax(0,1.6fr)" },
-];
+/** A column's figure for a project with data; null without. */
+function figureOf(rows: ReadonlyMap<string, VulnPortfolioProject>, pick: (row: VulnPortfolioProject) => number) {
+  return (project: SeveralApp): number | null => {
+    const row = rows.get(project.app);
+    return row?.hasData ? pick(row) : null;
+  };
+}
+
+function columnsOf(rows: ReadonlyMap<string, VulnPortfolioProject>): BreakdownColumn[] {
+  const figure = (header: string, pick: (row: VulnPortfolioProject) => number, track = "minmax(0,0.7fr)"): BreakdownColumn => ({
+    header,
+    align: "end",
+    track,
+    sortValue: figureOf(rows, pick),
+  });
+  return [
+    figure("Critical", (row) => row.counts.critical),
+    figure("High", (row) => row.counts.high),
+    figure("Medium", (row) => row.counts.medium),
+    figure("Low", (row) => row.counts.low),
+    figure("In prod", (row) => inProdTotal(row.inProdCounts)),
+    figure("Known exploited", (row) => row.kev, "minmax(0,0.95fr)"),
+    figure("Fixable", (row) => row.fixable),
+    { header: "Coverage", track: "minmax(0,1.7fr)" },
+  ];
+}
 
 /** A row with data is `ok`; a named project with nothing the reader may read is `no-data`; one the answer left out, `not-included`. */
 function accessOfRow(rows: ReadonlyMap<string, VulnPortfolioProject>) {
@@ -67,14 +84,14 @@ export function VulnerabilitiesAggregatePage({ page, apps, mode }: AggregatePage
   const data = portfolio.data;
   const rows = useMemo(() => portfolioRowsByProject(data?.projects), [data]);
   const ranked = useMemo(() => rankByExposure(apps, rows), [apps, rows]);
+  const columns = useMemo(() => columnsOf(rows), [rows]);
   return (
     <AggregatePage
       title="Vulnerabilities"
       mode={mode}
       count={apps.length}
       coverage="each finding counted once per project across the environments you can read"
-      totals={data ? vulnTotals(data.totals) : undefined}
-      hint={<DrillDownHint purpose="see findings per environment and their advisories" projects={apps} page={page} />}
+      more="One project's page lists its findings per environment and opens each advisory."
       testId="vulnerabilities-aggregate"
     >
       <PortfolioState portfolio={portfolio}>
@@ -82,10 +99,13 @@ export function VulnerabilitiesAggregatePage({ page, apps, mode }: AggregatePage
           <ProjectBreakdown
             projects={ranked}
             page={page}
-            columns={COLUMNS}
+            columns={columns}
             Cells={VulnCells}
             accessOf={accessOfRow(rows)}
             rowTestId={(project) => `vulnerabilities-aggregate-row-${project.key}`}
+            total={data ? <VulnTotals totals={data.totals} /> : undefined}
+            totalSub={data ? `${data.totals.projectsWithData} of ${projectsWord(data.totals.projects)} scanned` : undefined}
+            foldLabel={(n) => `${projectsWord(n)} with nothing scanned`}
           />
         </RowsContext.Provider>
       </PortfolioState>
@@ -93,11 +113,36 @@ export function VulnerabilitiesAggregatePage({ page, apps, mode }: AggregatePage
   );
 }
 
-function Figure({ value, tone }: { value: number; tone?: "danger" | "warning" }) {
+function Figure({ value, tone, strong }: { value: number; tone?: "danger" | "warning"; strong?: boolean }) {
   return (
-    <span className={cn("text-right tabular-nums", value === 0 ? "text-ink-muted" : tone === "danger" ? "font-medium text-danger-ink" : tone === "warning" ? "font-medium text-warning-ink" : undefined)}>
-      {value.toLocaleString("en-US")}
-    </span>
+    <Cell
+      align="end"
+      className={cn(value === 0 ? "text-ink-muted" : tone === "danger" ? "font-medium text-danger-ink" : tone === "warning" ? "font-medium text-warning-ink" : undefined, strong && value !== 0 && "font-semibold")}
+      value={value.toLocaleString("en-US")}
+    />
+  );
+}
+
+/** The pinned row: the server's totals, each finding counted once per project and summed across them. */
+function VulnTotals({ totals }: { totals: VulnPortfolioTotals }) {
+  const coverage = coverageWords(totals.coverage, totals.scanState);
+  return (
+    <>
+      <Figure value={totals.counts.critical} tone="danger" strong />
+      <Figure value={totals.counts.high} tone="warning" strong />
+      <Figure value={totals.counts.medium} strong />
+      <Figure value={totals.counts.low} strong />
+      <Figure value={inProdTotal(totals.inProdCounts)} strong />
+      <Figure value={totals.kev} tone="danger" strong />
+      <Figure value={totals.fixable} strong />
+      <Cell
+        className="font-semibold"
+        value={coverage.words}
+        title={coverage.caveat ? `${coverage.words} · ${coverage.caveat}` : coverage.words}
+        sub={[totals.blocking > 0 ? `${totals.blocking.toLocaleString("en-US")} blocking` : null, coverage.caveat].filter(Boolean).join(" · ") || undefined}
+        testId="vulnerabilities-coverage-total"
+      />
+    </>
   );
 }
 
@@ -116,10 +161,7 @@ function VulnCells({ project }: { project: SeveralApp }) {
       <Figure value={inProdTotal(row.inProdCounts)} />
       <Figure value={row.kev} tone="danger" />
       <Figure value={row.fixable} />
-      <span className="min-w-0 truncate tabular-nums" title={detail ? `${coverage.words} · ${detail}` : coverage.words} data-testid={`vulnerabilities-coverage-${project.app}`}>
-        {coverage.words}
-        {detail && <span className="block truncate text-meta text-ink-muted">{detail}</span>}
-      </span>
+      <Cell value={coverage.words} sub={detail || undefined} title={detail ? `${coverage.words} · ${detail}` : coverage.words} testId={`vulnerabilities-coverage-${project.app}`} />
     </>
   );
 }
