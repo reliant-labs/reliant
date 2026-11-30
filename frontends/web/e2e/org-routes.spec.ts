@@ -93,7 +93,9 @@ test.describe('org routes, flag off', () => {
   test('an old /project/<id> opens where it is', async ({ page }) => {
     await mockAppsBackend(page, twoOrgs(false));
     await page.goto(`/project/${PROJECT.id}`);
-    await expect(page.getByRole('button', { name: /^Organization: Acme/ })).toBeVisible(LOADED);
+    // The scope chip replaces the old full-width organization header.
+    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme', LOADED);
+    await expect(page.getByRole('button', { name: `Scope: ${PROJECT.name}. Switch scope`, exact: true })).toBeVisible(LOADED);
     expect(new URL(page.url()).pathname).toBe(`/project/${PROJECT.id}`);
   });
 });

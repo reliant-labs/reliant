@@ -174,7 +174,14 @@ const projectsParam = z
 const focusSearchParam = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined);
 
 /** The search keys every chat shell and app console navigation keeps (a navigation that sets one to undefined drops it). */
-export const PROJECTS_CARRIED = ["projects", "focus"] as const;
+export const PROJECTS_CARRIED = ["projects", "focus", "group", "tag"] as const;
+
+/**
+ * `?group=<id>` and `?tag=<key:value>[,…]`: the shell's lens, a project group
+ * or the projects carrying a tag (lib/urlState/shellScope.ts groupParam,
+ * tagParam), parsed there; anything unreadable is no lens.
+ */
+const lensSearchParam = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined);
 
 export const indexSearchSchema = z.object({
   plan: launchPlanSchema.optional(),
@@ -204,6 +211,8 @@ export const indexSearchSchema = z.object({
   start: z.enum(START_VALUES).optional(),
   projects: projectsParam,
   focus: focusSearchParam,
+  group: lensSearchParam,
+  tag: lensSearchParam,
 });
 
 /**
@@ -211,7 +220,7 @@ export const indexSearchSchema = z.object({
  * (PROJECTS_CARRIED): the chat list's project filter. Validated on their
  * layout routes, so each tab's selection is its own URL.
  */
-export const projectsCarrySearchSchema = z.object({ projects: projectsParam, focus: focusSearchParam });
+export const projectsCarrySearchSchema = z.object({ projects: projectsParam, focus: focusSearchParam, group: lensSearchParam, tag: lensSearchParam });
 
 export const authSearchSchema = z.object({
   redirect: z.string().optional(),
@@ -351,6 +360,10 @@ export const SETTINGS_SECTION_IDS = [
   "automations",
   "browser",
   "appearance",
+  // Where a fresh tab opens (where I left off, or always in a project, group
+  // or tag) and whether the scope switcher folds ungrouped projects
+  // (Settings/NavigationScopeSettings.tsx, project groups).
+  "navigation",
   // Chat, transcript and editor display: response streaming, spawn and
   // tool-call display, the workflow viewer, the file browser and the code
   // editor. Split out of Appearance, which keeps theme, scheme and fonts.
@@ -575,7 +588,7 @@ export const settingsSearchSchema = z.object({
 // a route error), so a link from a newer build opens on an older one.
 
 /** The right panel's tabs (store/workspaceStateStore.ts RightSidebarTab; held equal by hooks/useChatRoute.ts). */
-export const CHAT_PANELS = ["files", "changes", "processes", "tasks", "browser"] as const;
+export const CHAT_PANELS = ["files", "changes", "processes", "tasks", "trace", "browser"] as const;
 export type ChatPanel = (typeof CHAT_PANELS)[number];
 
 /** How the transcript shows a turn (Chat/thread-views/useChatThreadMode.ts). */
@@ -612,10 +625,10 @@ export const newChatSearchSchema = z.object({
   // set by a screen that starts a chat from an app, so a refresh keeps the
   // tag. Anything but a string is dropped rather than failing the route.
   app: z.string().optional().catch(undefined),
-  // `?with=<id>,<id>`: the projects the draft has attached beside its project
-  // (store/newChatProjectsStore), in the order the person added them, so a
-  // refresh or a shared `/new` link keeps them. Comma-separated ids (a lone
-  // numeric id arrives JSON-parsed); anything unreadable is none.
+  // `?with=<id>,<id>`: RETIRED. It named projects attached to the draft one
+  // by one, before a chat was started on one project or one group
+  // (lib/chatScope.ts). Still parsed, so an old link opens; never applied,
+  // and the route drops it from the URL (hooks/useChatRoute.ts).
   with: z
     .union([z.string(), z.number()])
     .transform(String)

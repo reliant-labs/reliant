@@ -88,19 +88,27 @@ func ErrBadResponse() error { return errBadResponse }
 // analytics token (PermissionDenied): it lacks deploy:read.
 func ErrTokenNeedsDeployRead() error { return errTokenNeedsDeployRead }
 
-// envNotQueryable is QueryPanel refusing a read over the ids an
+// ErrEnvNotQueryable is QueryPanel refusing a read over the ids an
 // Environment resolved to (PermissionDenied or InvalidArgument), whose
-// cached resolution was dropped. name is a validated environment name, so
-// the text stays fixed but for it.
-func envNotQueryable(name string) error {
-	return failedError{detail: "environment " + name + " could not be queried; it may have been recreated, retry"}
+// cached resolution was dropped. The text stays fixed but for name, which it
+// carries only when name passes gtm.ValidAnalyticsName (the check
+// gtm.AnalyticsQuery.Validate makes of an Environment); any other name is
+// left out.
+func ErrEnvNotQueryable(name string) error {
+	if !gtm.ValidAnalyticsName(name) {
+		return failedError{detail: "the named environment" + envNotQueryableSuffix}
+	}
+	return failedError{detail: "environment " + name + envNotQueryableSuffix}
 }
+
+const envNotQueryableSuffix = " could not be queried; it may have been recreated, retry"
 
 // IsEnvNotQueryable reports whether err is the error a read returns when the
 // control plane refused the environment it named.
 func IsEnvNotQueryable(err error) bool {
 	var f failedError
-	return errors.As(err, &f) && strings.HasPrefix(f.detail, "environment ") && strings.HasSuffix(f.detail, "; it may have been recreated, retry")
+	return errors.As(err, &f) && (strings.HasPrefix(f.detail, "environment ") || strings.HasPrefix(f.detail, "the named environment ")) &&
+		strings.HasSuffix(f.detail, envNotQueryableSuffix)
 }
 
 // ErrEnvLookupFailed is any other ListEnvironments failure.
@@ -135,6 +143,11 @@ func (e invalidError) As(target any) bool {
 	return false
 }
 
+var (
+	_ gtm.CallerDetailError = failedError{}
+	_ gtm.CallerDetailError = unavailableError{}
+)
+
 // failedError is a control-plane failure: gtm.ErrAnalyticsFailed with a
 // fixed detail.
 type failedError struct{ detail string }
@@ -142,6 +155,10 @@ type failedError struct{ detail string }
 func (e failedError) Error() string { return gtm.ErrAnalyticsFailed.Error() + ": " + e.detail }
 
 func (e failedError) Unwrap() error { return gtm.ErrAnalyticsFailed }
+
+// CallerDetail implements gtm.CallerDetailError: the detail is fixed text
+// (or a validated environment name).
+func (e failedError) CallerDetail() string { return e.detail }
 
 // unavailableError is a part of the read that is not configured:
 // gtm.ErrAnalyticsUnavailable with a fixed detail.
@@ -152,6 +169,9 @@ func (e unavailableError) Error() string {
 }
 
 func (e unavailableError) Unwrap() error { return gtm.ErrAnalyticsUnavailable }
+
+// CallerDetail implements gtm.CallerDetailError: the detail is fixed text.
+func (e unavailableError) CallerDetail() string { return e.detail }
 
 // clientError is a refusal to build or follow a client connection.
 type clientError string

@@ -265,6 +265,8 @@ var shareGuard = struct {
 		"internal/viewertest/viewertest.go":      "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
 		// control-plane docs/design/org-project-move.md §1.2, D7.
 		"internal/store/project_org_move_repo_ext.go": "MoveProjectOrg clears every share of a project moving to another org, with a share_events row (moved) each; it never shares",
+		// ProjectGroupService: project_groups.visibility is who sees the GROUP.
+		"internal/store/project_group_repo_ext.go": "a project group's own visibility (who sees the group); it shares no row, and a group's members are resolved per viewer, never widening access (internal/projectgroups)",
 	},
 	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/"},
 	viewerReadSites: map[string]string{
@@ -282,6 +284,7 @@ var shareGuard = struct {
 		"internal/handlers/question/rpc_list_async_questions.go":       "ListAsyncQuestions: read-only cards",
 		"internal/handlers/project/rpc_get_project.go":                 "GetProject (projectproto.ForViewer, no git check)",
 		"internal/handlers/project/rpc_list_projects_with_apps.go":     "ListProjectsWithApps: shared projects in the viewer's shape (projectproto.ForViewer), repos without remotes, no checkouts",
+		"internal/projectgroups/projectgroups.go":                      "a project group's members and an org's tag counts: each project decided once (ReadProjectAccess); its callers answer a viewer's member with projectproto.ForViewer and never work in it",
 		"internal/handlers/sharing/rpc_set_chat_visibility.go":         "decides who may change a shared chat",
 		"internal/handlers/sharing/rpc_set_project_visibility.go":      "decides who may change a shared project",
 		"internal/handlers/sharing/rpc_list_shared_chats.go":           "the shared list, in the viewer's shape",

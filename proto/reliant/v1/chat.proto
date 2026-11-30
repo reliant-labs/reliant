@@ -609,6 +609,10 @@ service ChatService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // Deprecated: start the chat on a project group instead
+  // (StartChatRequest.project_group_id); clients no longer attach projects
+  // one by one. It keeps working, unchanged, for older clients.
+  //
   // AttachProjectToChat attaches another of the caller's projects to a chat,
   // beside its primary project. The chat's tools can then work in that
   // project's main checkout (each file, search and shell tool takes a
@@ -798,6 +802,12 @@ message Chat {
   // a branch of the chat carries it. Unset: a chat about no particular app,
   // which is every chat started from the sidebar.
   optional string app_name = 48;
+  // The project group the chat was started on
+  // (StartChatRequest.project_group_id), for display. The chat's projects
+  // were snapshotted from the group when it started; this never changes them,
+  // and it may name a group that has since been deleted or that the caller
+  // cannot see. Unset: started on one project.
+  optional string project_group_id = 49;
 }
 
 // ChatOrigin is who started a chat. It is the chat list's policy key: a USER
@@ -1108,7 +1118,26 @@ message StartChatRequest {
   // AttachProjectToChat's error, and nothing is created. project_id itself
   // and repeats are ignored. Ignored when chat_id names an existing chat
   // (attach to it instead).
+  //
+  // Deprecated: use project_group_id. It keeps working, unchanged, for older
+  // clients. Setting both is INVALID_ARGUMENT.
   repeated string attached_project_ids = 25;
+
+  // Start the new chat on a project group (ProjectGroupService). The server
+  // resolves the group's members for the caller and keeps those the caller
+  // may work in (their own projects; a project shared with them is left
+  // out). The primary project (the chat's project_id) is project_id when it
+  // is one of them, else the group's first, in group order; the others are
+  // attached to the chat exactly as attached_project_ids attaches them, with
+  // the same checks and errors (each must be installed on the chat's
+  // machine). The members are SNAPSHOTTED: changing the group later never
+  // changes the chat. The chat records the group (Chat.project_group_id).
+  //
+  // NOT_FOUND when the caller cannot see the group; FAILED_PRECONDITION when
+  // none of its members is the caller's. INVALID_ARGUMENT with
+  // attached_project_ids, with chat_id, or with a worktree_id whose project
+  // is not the chosen primary.
+  optional string project_group_id = 26;
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.

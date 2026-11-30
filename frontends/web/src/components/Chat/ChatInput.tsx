@@ -9,12 +9,14 @@ import {
   forwardRef,
   useImperativeHandle,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { ChevronDown, Plus, GitBranch, Layers } from "lucide-react";
 import { useCapability, useSurface } from "../../lib/surfaceContext";
 import { ComposerOptions, type AttachKind, type ComposerOptionsPage } from "./ComposerOptions";
-import { ChatProjectAddPanel, ChatProjectChips } from "./ChatProjectChips";
+import { ChatScopeStrip } from "./ChatScopeStrip";
 import { useChatProjects } from "../../hooks/useChatProjects";
+import { useProjectGroups } from "../../hooks/project-group-queries";
 import { usePriorityFold } from "./composerPriority";
 import { useCoarsePointer } from "./useCoarsePointer";
 import { CodeContextChip } from "./CodeContextChip";
@@ -207,6 +209,12 @@ interface ChatInputProps {
   attachmentDraftId?: string;
   /** Change the thread messages go to; the thread chip's × returns to main (null). */
   onSelectThread?: (threadId: string | null) => void;
+  /**
+   * The line at the top of the box saying what the chat works in, from a
+   * host that knows (the new chat's scope, Chat/ChatScopeStrip). An existing
+   * chat shows its own: its group, or its projects when it has several.
+   */
+  header?: ReactNode;
 }
 
 const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
@@ -225,6 +233,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       prefill,
       attachmentDraftId,
       onSelectThread,
+      header,
     },
     ref
   ) {
@@ -353,12 +362,24 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const pendingQuestionsQuery = usePendingQuestions(chatId || undefined);
     const chatForProjects = useChat(chatId || undefined).data;
     const questionMainThreadId = chatForProjects?.workflowId;
-    // The projects this chat works in (hooks/useChatProjects). Nothing for a
-    // new chat (its view shows the draft's), a viewer of a shared chat, a
-    // chat with no machine, or a server that cannot keep them.
+    // What this chat works in, read-only (hooks/useChatProjects): the group
+    // it was started on with the projects snapshotted from it, or, for a chat
+    // from before groups, the projects attached to it. Nothing for a new chat
+    // (its host passes `header`), a viewer of a shared chat, a chat with no
+    // machine, or a chat in one project.
     const chatProjects = useChatProjects(chatId ? chatForProjects : undefined);
-    const showProjectChips =
-      chatProjects.supported && (chatProjects.projects.length > 1 || chatProjects.setUp !== null);
+    const chatGroupId = chatProjects.groupId;
+    const { groups: chatGroups } = useProjectGroups();
+    const chatScopeStrip = chatGroupId ? (
+      <ChatScopeStrip
+        variant="group-chat"
+        groupName={chatGroups?.find((g) => g.id === chatGroupId)?.name}
+        names={chatProjects.projects.map((p) => p.name)}
+      />
+    ) : chatProjects.projects.length > 1 ? (
+      <ChatScopeStrip variant="projects-chat" names={chatProjects.projects.map((p) => p.name)} />
+    ) : null;
+    const scopeLine = header ?? chatScopeStrip;
     const pendingQuestion = useMemo(
       () =>
         questionForThread(
@@ -1629,8 +1650,6 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       ...(isPendingChat ? ["workflow"] : []),
       ...(modelInlineAllowed ? ["model"] : []),
       ...(canConfigure ? toolbarParams.map(([name]) => `param:${name}`) : []),
-      // A chat in one project: "+ Project" (more than one: the chip row).
-      ...(chatProjects.supported && !showProjectChips ? ["projects"] : []),
       // Situational, not a control: renders only when someone other than
       // you pays, or the account is near a limit.
       "account",
@@ -2039,6 +2058,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                   isValid={isValidDrag}
                 />
                 <div className="flex flex-col gap-1 relative z-[1001]">
+                  {/* What the chat works in (Chat/ChatScopeStrip), read-only. */}
+                  {!showAskOnly && scopeLine}
                   {/* Question prompt - replaces normal input when ask_user question is pending */}
                   {showAskOnly && askUserQuestion && (
                     <>
@@ -2097,7 +2118,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                   <div className="composer-grid">
                     {/* Armed state, only when there is some: what this send
                         carries beyond its text. No chips, no row. */}
-                    {(hasChips || showProjectChips) && (
+                    {hasChips && (
                     <div className="composer-chips mb-1 flex min-w-0 flex-col gap-1 px-1 pt-1">
                     {hasChips && (
                       <div className="flex gap-1.5 overflow-x-auto" data-testid="composer-chips">
@@ -2151,13 +2172,6 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           />
                         ))}
                       </div>
-                    )}
-                    {/* The chat's projects, once it has more than its own (or
-                        one is being set up): the chips, each removable, and
-                        Add project. With one project the tools row's "+
-                        Project" is all there is. */}
-                    {showProjectChips && (
-                      <ChatProjectChips control={chatProjects} orgId={chatForProjects?.orgId} disabled={disabled} />
                     )}
                     </div>
                     )}
@@ -2261,20 +2275,6 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           />
                         </div>
                       ))}
-
-                      {/* One project: a small "+ Project" to add another. */}
-                      {chatProjects.supported && !showProjectChips && (
-                        <div {...toolProps("projects")}>
-                          <ChatProjectChips
-                            control={chatProjects}
-                            orgId={chatForProjects?.orgId}
-                            showPrimary={false}
-                            addLabel="Project"
-                            addSize="toolbar"
-                            disabled={disabled}
-                          />
-                        </div>
-                      )}
 
                       <div {...toolProps("account")} className="flex items-center gap-1.5">
                         <FundingBadge chatId={chatId} />
@@ -2404,24 +2404,6 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
               setOptionsPage(null);
               command.action();
             }}
-            projects={
-              chatProjects.supported
-                ? {
-                    summary:
-                      chatProjects.projects.length > 1
-                        ? `${chatProjects.projects.length} projects`
-                        : chatProjects.projects[0]?.name ?? "",
-                    renderPage: (onBack) => (
-                      <div className="space-y-3">
-                        <ChatProjectChips control={chatProjects} showAdd={false} disabled={disabled} />
-                        <div className="overflow-hidden rounded-xl border border-border/60">
-                          <ChatProjectAddPanel control={chatProjects} orgId={chatForProjects?.orgId} onClose={onBack} />
-                        </div>
-                      </div>
-                    ),
-                  }
-                : null
-            }
           />
         )}
       </div>

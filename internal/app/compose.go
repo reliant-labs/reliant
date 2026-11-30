@@ -48,6 +48,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonstate"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/account"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
@@ -77,6 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/plan"
 	"github.com/reliant-labs/reliant/internal/handlers/preset"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
+	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
@@ -118,6 +120,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/privacy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
@@ -374,7 +377,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
 		Orgs:               g.OrgResolver(),
-		Gate:               nil, // optional — no provider
+		Gate:               g.FeatureGate(),
 	})
 }
 
@@ -596,7 +599,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		AutomationKeys:  g.CredentialsAutomationtokens(),
 		Owners:          g.Triggerowner(),
-		Gate:            nil, // optional — no provider
+		Gate:            g.FeatureGate(),
 	})
 }
 
@@ -620,6 +623,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		ChangeController:  g.ChangeController(),
 		MachineController: g.MachineController(),
 		WorkflowDrafts:    g.Workflowdrafts(),
+		GTM:               g.WorkerGtmDomain(),
 	})
 }
 
@@ -700,6 +704,8 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Membership: g.OrgResolver(),
 		// ... and the org policy resolver beside it (orgpolicy).
 		Policies: g.OrgPolicyResolver(),
+		// ... and the feature gate call_llm decides gated tools with.
+		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
 	})
 }
@@ -1127,6 +1133,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		ChatTrace:          g.ChatTrace(),
 		Pipeline:           g.Pipeline(),
 		SvcGtm:             g.SvcGtm(),
+		ProjectGroup:       g.ProjectGroup(),
 	})
 }
 
@@ -1272,6 +1279,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Orgs:              g.OrgResolver(),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
+		// A chat started on a project group (StartChatRequest.project_group_id).
+		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
+		GroupMembers:  g.projectGroupResolver(),
 	})
 }
 
@@ -1335,7 +1345,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		OrgGitHubApps: apps,
 		// Binding is off until every replica and the rollback target honour it.
 		OrgRollout: TriggerOrgRollout(g.ApiServerConfig),
-		Gate:       nil, // optional — no provider
+		Gate:       g.FeatureGate(),
 	})
 }
 
@@ -1421,6 +1431,8 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		// Which of the caller's orgs are teams, for the notice of their
 		// automations still on their own accounts; nil without orgs.
 		Members: inboxMembers(g.OrgResolver()),
+		// The person's Inbox filters (inbox.show_*).
+		Preferences: store.NewSettingExtStore(g.Database().ORM()),
 	})
 }
 
@@ -1542,9 +1554,12 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Detachments:    store.NewProjectDaemonDetachmentExtStore(o),
 		Ledger:         store.NewProjectOrgMoveExtStore(o),
 		Shared:         store.NewShareEventExtStore(o),
-		Merges:         store.NewProjectMergeExtStore(o),
-		Router:         g.APIDaemonRouter().NATSDaemonRouter,
-		ControlPlane:   g.CallerControlPlane().Client(),
+		// Project tags (SetProjectTags, ListProjectTags).
+		Tags:         store.NewProjectExtStore(o),
+		TagCounts:    g.projectGroupResolver(),
+		Merges:       store.NewProjectMergeExtStore(o),
+		Router:       g.APIDaemonRouter().NATSDaemonRouter,
+		ControlPlane: g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
 		// self-hosted, where it lists them as unavailable.
 		Apps: g.CallerControlPlane().Client(),
@@ -2191,6 +2206,62 @@ func (g *Graph) newInternalControlPlane() (*InternalControlPlane, error) {
 	})
 }
 
+// newFeatureGate constructs the FeatureGate provider (NewFeatureGate,
+// internal/app/providers_gtm.go): one Gate for every GTM surface of the
+// process, over the org resolver authz decides with.
+func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
+	return NewFeatureGate(FeatureGateDeps{
+		Gtm:        g.ServerProcessConfig.GetGtm(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
+	})
+}
+
+// newGtmDomain constructs the GtmDomain provider (NewGtmDomain,
+// internal/app/providers_gtm.go).
+func (g *Graph) newGtmDomain() (*GtmDomain, error) {
+	return NewGtmDomain(GtmDomainDeps{
+		DB:              g.Database(),
+		Gate:            g.FeatureGate(),
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Assets:          g.GtmAssets(),
+	})
+}
+
+// newGtmAssets constructs the GtmAssets provider (NewGtmAssets,
+// internal/app/providers_gtm.go): the GTM assets bucket, or none.
+func (g *Graph) newGtmAssets() (*GtmAssets, error) {
+	return NewGtmAssets(GtmAssetsDeps{
+		Assets: g.ServerProcessConfig.GetGtmAssets(),
+		Logger: g.Log,
+	})
+}
+
+// newGtmAssetSweep constructs the GtmAssetSweep provider (NewGtmAssetSweep,
+// internal/app/providers_gtm.go).
+func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
+	return NewGtmAssetSweep(GtmAssetSweepDeps{
+		DB:     g.Database(),
+		Assets: g.GtmAssets(),
+	})
+}
+
+// newWorkerGtmDomain constructs the WorkerGtmDomain provider
+// (NewWorkerGtmDomain, internal/app/providers_gtm.go).
+func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
+	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
+		DB:              g.Database(),
+		Gate:            g.FeatureGate(),
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Credentials:     g.WorkerIntegrationCredentials(),
+		WriteLedger:     g.IntegrationsWriteledger(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Gtm:             g.ServerProcessConfig.GetGtm(),
+		Logger:          g.Log,
+		Assets:          g.GtmAssets(),
+	})
+}
+
 // newPipeline constructs the pipeline handler (internal/handlers/pipeline).
 // pipeline.enabled reaches the API server here (G4): off, every rpc refuses.
 func (g *Graph) newPipeline() (*pipeline.Service, error) {
@@ -2217,6 +2288,29 @@ func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Service: nil, // optional — no provider
+		Service: g.GtmDomain().Service,
 	})
+}
+
+// newProjectGroup constructs the project-group handler
+// (internal/handlers/project_group): named groups of projects, resolved per
+// caller.
+func (g *Graph) newProjectGroup() (*project_group.Service, error) {
+	o := g.Database().ORM()
+	return project_group.New(project_group.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Groups:  store.NewProjectGroupExtStore(o),
+		Members: g.projectGroupResolver(),
+		Tx:      o,
+		Orgs:    g.OrgResolver(),
+	})
+}
+
+// projectGroupResolver resolves a project group's members, and an org's
+// tags, for one caller (internal/projectgroups): over the projects they may
+// read, never more.
+func (g *Graph) projectGroupResolver() projectgroups.Resolver {
+	o := g.Database().ORM()
+	return projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
 }

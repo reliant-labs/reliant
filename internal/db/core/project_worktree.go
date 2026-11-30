@@ -77,6 +77,9 @@ type Project struct {
 	DeleteAfter    *time.Time `json:"delete_after,omitempty"`
 	DeletedBy      *string    `json:"deleted_by,omitempty"`
 	PurgeStartedAt *time.Time `json:"purge_started_at,omitempty"`
+	// Tags are the project's key:value labels (projects.tags), normalized
+	// (NormalizeProjectTags). A project group's tag rule selects by them.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // ProjectDeleteWindow is how long a deleted project can be restored before
