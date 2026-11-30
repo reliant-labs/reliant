@@ -22,12 +22,26 @@ import { create } from "zustand";
 import { chatListScope } from "@/lib/chatProjectFilter";
 import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 
-import { defaultsOwner, focusDefault, idsOfScope, sameScope, scopeDefault, type ShellScope } from "./shellScope";
+import {
+  defaultsOwner,
+  focusDefault,
+  idsOfScope,
+  lensDefault,
+  lensOfKey,
+  sameLens,
+  sameScope,
+  scopeDefault,
+  scopeOfIds,
+  type ScopeLens,
+  type ShellScope,
+} from "./shellScope";
 
 interface PublishedScope {
   scope: ShellScope;
   /** Several or all: the catalog key the nav's app sections open. */
   focus: string | null;
+  /** The lens the scope came from (a group or a tag), if any: `scope` is its projects, or one zoomed into. */
+  lens?: ScopeLens | null;
 }
 
 export const useShellScopeStore = create<{ published: PublishedScope | null }>(() => ({ published: null }));
@@ -47,7 +61,7 @@ export function shellScopeNow(): ShellScope {
  */
 export function publishShellScope(next: PublishedScope | null): void {
   const prev = useShellScopeStore.getState().published;
-  const same = !!prev && !!next && sameScope(prev.scope, next.scope) && prev.focus === next.focus;
+  const same = !!prev && !!next && sameScope(prev.scope, next.scope) && prev.focus === next.focus && sameLens(prev.lens, next.lens);
   if (!same && (prev || next)) useShellScopeStore.setState({ published: next });
   if (!next) return;
   // The tab's default as it was is read before this page writes over it, so
@@ -55,7 +69,13 @@ export function publishShellScope(next: PublishedScope | null): void {
   // desktop shell's, say, before a phone hands off to `/m/*`.
   seededScope();
   scopeDefault.set(next.scope);
+  lensDefault.set(next.lens ?? undefined);
   if (next.focus && next.scope.mode !== "one") focusDefault.set(next.focus);
+}
+
+/** Re-renders with the lens the shell shows (a group or a tag), else null. */
+export function useShellLens(): ScopeLens | null {
+  return useShellScopeStore((state) => state.published?.lens ?? null);
 }
 
 /** The one project a scope names, else null (several or all). */
@@ -89,18 +109,18 @@ export function useShellChatScope(): string | null {
 
 // ── The default for an empty URL ────────────────────────────────────────────
 
-let seed: { owner: string; scope: ShellScope | undefined; focus: string | undefined } | null = null;
+let seed: { owner: string; scope: ShellScope | undefined; focus: string | undefined; lens: ScopeLens | undefined } | null = null;
 
 /**
  * This tab's default as it was when the tab (or its user and org) started:
  * read once, before anything this page shows is published over it, so a
  * reload fills from the scope the tab had, not from the page's first frame.
  */
-export function seededScope(): { scope: ShellScope | undefined; focus: string | undefined } {
+export function seededScope(): { scope: ShellScope | undefined; focus: string | undefined; lens: ScopeLens | undefined } {
   const owner = defaultsOwner();
-  if (!owner) return { scope: undefined, focus: undefined };
-  if (seed?.owner !== owner) seed = { owner, scope: scopeDefault.get(), focus: focusDefault.get() };
-  return { scope: seed.scope, focus: seed.focus };
+  if (!owner) return { scope: undefined, focus: undefined, lens: undefined };
+  if (seed?.owner !== owner) seed = { owner, scope: scopeDefault.get(), focus: focusDefault.get(), lens: lensDefault.get() };
+  return { scope: seed.scope, focus: seed.focus, lens: seed.lens };
 }
 
 /** Tests: a tab that has published nothing and read no default yet. */
@@ -139,4 +159,50 @@ export function fillScope({
   if (remembered.length >= 2) return { mode: "many", projectIds: remembered };
   if (contextProjectId) return { mode: "one", projectId: contextProjectId };
   return null;
+}
+
+// ── "Always open in" (the person's default scope) ───────────────────────────
+
+/** What an empty URL shows: a scope of projects, or a lens (a group or a tag). */
+export type ShellView = { kind: "scope"; scope: ShellScope } | { kind: "lens"; lens: ScopeLens };
+
+/**
+ * The person's default scope setting (lib/sidebarProjectPrefs `default_scope`)
+ * read: "" (or anything unreadable) is "where I left off", null here;
+ * `all`, `project:<id>`, `group:<id>`, `tag:<key:value>`.
+ */
+export function viewOfDefaultScope(value: string | undefined | null): ShellView | null {
+  if (!value) return null;
+  if (value === "all") return { kind: "scope", scope: { mode: "all" } };
+  if (value.startsWith("project:")) {
+    const id = value.slice("project:".length).trim();
+    return id ? { kind: "scope", scope: scopeOfIds([id]) } : null;
+  }
+  const lens = lensOfKey(value);
+  return lens ? { kind: "lens", lens } : null;
+}
+
+/** A view as the setting stores it (viewOfDefaultScope's inverse); "" for none. */
+export function defaultScopeOfView(view: ShellView | null): string {
+  if (!view) return "";
+  if (view.kind === "lens") return view.lens.kind === "group" ? `group:${view.lens.groupId}` : `tag:${view.lens.tags.join(",")}`;
+  if (view.scope.mode === "all") return "all";
+  if (view.scope.mode === "one") return `project:${view.scope.projectId}`;
+  return "";
+}
+
+/**
+ * What fills an empty URL, in order: the person's "Always open in" (`always`:
+ * it wins on every fresh tab and device), else this tab's lens, else
+ * fillScope's order. A shared link names its own scope and is never filled.
+ */
+export function fillView({
+  always,
+  tabLens,
+  ...rest
+}: Parameters<typeof fillScope>[0] & { always: ShellView | null; tabLens: ScopeLens | undefined }): ShellView | "wait" | null {
+  if (always) return always;
+  if (tabLens) return { kind: "lens", lens: tabLens };
+  const scope = fillScope(rest);
+  return scope === "wait" || scope === null ? scope : { kind: "scope", scope };
 }

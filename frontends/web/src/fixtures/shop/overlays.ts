@@ -36,6 +36,7 @@ import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
+import { projectGroupsDefaultScopeOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, MINUTE } from "./shopStory";
@@ -307,6 +308,10 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       extends: [pinsOverlay("project-selector")],
       scenario: serve(ProjectService, { listProjectsWithApps: projectsPageCatalog }),
     }),
+  /** Project groups and tags (scope switcher, breadcrumb, group editor): ten projects in three groups, tagged (overlays/projectGroups.ts). */
+  "project-groups": projectGroupsOverlay,
+  /** The same, with "Always open in" set to forge (Settings → Navigation & scope). */
+  "project-groups-default-scope": projectGroupsDefaultScopeOverlay,
   /** The app's Code card: shop deployed from two repositories, held by Alex's fork and a teammate's shared project. */
   "app-code-card": () => defineFixturePack({ name: "app-code-card", scenario: serve(ProjectService, { listProjectsWithApps: appCodeCatalog }) }),
   /** The Setup Guide open, six of eight done (Onboarding/OnboardingChecklist.tsx). */

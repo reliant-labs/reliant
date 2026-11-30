@@ -1,6 +1,7 @@
 import { AISettings } from "./AISettings";
 import { AboutSection } from "./AboutSection";
 import { DeveloperSettings } from "./DeveloperSettings";
+import { NavigationScopeSettings } from "./NavigationScopeSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ChatEditorSettings } from "./ChatEditorSettings";
 import { KeyboardShortcutsSettings } from "./KeyboardShortcutsSettings";
@@ -82,6 +83,8 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <AboutSection />;
       case "appearance":
         return <AppearanceSettings />;
+      case "navigation":
+        return <NavigationScopeSettings />;
       case "chat-editor":
         return <ChatEditorSettings />;
       case "notifications":

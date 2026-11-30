@@ -19,6 +19,14 @@
  *          (hooks/useChatProjectFilter, `?projects=<id>,<id>`).
  *   all    every project ("All projects" in the switcher): `?projects=all`.
  *
+ * A LENS (`?group=`, `?tag=`: lib/urlState/shellScope.ts) is several
+ * projects named by what they are: the nav resolves it to its members
+ * (lib/projectGroups.ts resolveLens: a group's, as the server resolved them
+ * for the viewer, or every listed project carrying the tag) and shows them as
+ * `many`, so every page across several shows a group. With a lens,
+ * `?projects=<id>` is one project zoomed into from it (`one`), the lens kept as
+ * the breadcrumb's way back up.
+ *
  * In `many` and `all` the nav's Chats group by project and an app page shows
  * every project in scope (Forge/Console/severalProjects.tsx); the FOCUSED
  * project (the app the nav's sections open) is the route's app, else
@@ -39,7 +47,9 @@ import { create } from "zustand";
 import { useChat } from "@/hooks/chat-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
-import { focusOfSearch, scopeOfSearch } from "@/lib/urlState/shellScope";
+import { useProjectGroups } from "@/hooks/project-group-queries";
+import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
+import { focusOfSearch, lensKey, lensOfKey, lensOfSearch, scopeOfSearch, type ScopeLens } from "@/lib/urlState/shellScope";
 import { publishShellScope, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import {
@@ -248,6 +258,16 @@ export interface ShellProject {
   deployed: boolean;
   row: CatalogRow | undefined;
   catalog: ProjectCatalog | undefined;
+  /** The lens the URL names (a group or a tag), whether the nav shows it (`many`) or a project zoomed into from it (`one`). */
+  lens: ScopeLens | null;
+  /** The lens's name: the group's, or its tags; null for a group not known (yet). */
+  lensName: string | null;
+  /** The lens's group, once known. */
+  lensGroup: ScopeGroup | null;
+  /** The lens's projects, in its order (the breadcrumb's and the nav's list); [] with no lens. */
+  lensIds: readonly string[];
+  /** Whether the lens's projects are known (its group and the project list have loaded). */
+  lensReady: boolean;
 }
 
 function firstRow(catalog: ProjectCatalog | undefined): CatalogRow | undefined {
@@ -257,6 +277,12 @@ function firstRow(catalog: ProjectCatalog | undefined): CatalogRow | undefined {
 
 function refOfRow(row: CatalogRow): ShellProjectRef {
   return row.kind === "project" ? { kind: "project", id: row.project.id } : { kind: "app", name: row.app.name };
+}
+
+/** The catalog's projects as the lens model reads them (id, name, tags). */
+export function scopeProjectsOf(catalog: ProjectCatalog | undefined): ScopeProject[] | undefined {
+  if (!catalog) return undefined;
+  return catalog.rows.flatMap((row) => (row.kind === "project" ? [{ id: row.project.id, name: row.name, tags: row.project.tags }] : []));
 }
 
 export function useShellProject(pathname: string, search: Record<string, unknown>): ShellProject {
@@ -278,6 +304,18 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const urlAll = urlScope?.mode === "all";
   const urlProjectId = urlScope?.mode === "one" ? urlScope.projectId : null;
   const urlFocus = focusOfSearch(search) ?? null;
+  // The lens (a group or a tag) and the projects it shows.
+  const lens = useMemo(() => lensOfSearch(search) ?? null, [search]);
+  const lensId = lens ? lensKey(lens) : null;
+  const { groups } = useProjectGroups();
+  const scopeProjects = useMemo(() => scopeProjectsOf(catalog), [catalog]);
+  const lensView = useMemo(
+    () => (lens ? resolveLens(lens, groups, scopeProjects) : null),
+    // lens is rebuilt from the search each render; its key is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lensId, groups, scopeProjects],
+  );
+  const lensIdsKey = lensView?.ids.join(",") ?? "";
   const focus = urlFocus ?? pickedFocus;
   const consoleApp = consolePageOf(pathname)?.project ?? null;
 
@@ -290,11 +328,22 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const urlDecided = useShellLastPick((state) => state.urlDecided);
   const severalPick = useShellLastPick((state) => state.several);
   const fromPick = !urlScope && !urlDecided;
-  const severalIds =
-    urlScope?.mode === "many" ? urlScope.projectIds : fromPick && lastPick === SEVERAL_PROJECTS_PICK ? severalPick : [];
+  // A lens shows its projects, unless the URL zooms into one of them.
+  const lensSeveral = !!lens && !explicit && urlScope?.mode !== "one";
+  const severalIds = lensSeveral
+    ? lensIdsKey
+      ? lensIdsKey.split(",")
+      : []
+    : urlScope?.mode === "many"
+      ? urlScope.projectIds
+      : fromPick && lastPick === SEVERAL_PROJECTS_PICK
+        ? severalPick
+        : [];
   const mode: ShellMode = explicit
     ? "one"
-    : urlAll
+    : lensSeveral
+      ? "many"
+      : urlAll
       ? "all"
       : severalIds.length >= 2
         ? "many"
@@ -313,7 +362,7 @@ export function useShellProject(pathname: string, search: Record<string, unknown
 
   const resolved = useMemo((): ShellProject => {
     const allIds = (catalog?.rows ?? []).flatMap((row) => (row.kind === "project" ? [row.project.id] : []));
-    const ids = mode === "many" ? filterKey.split(",") : mode === "all" ? allIds : [];
+    const ids = mode === "many" ? (filterKey ? filterKey.split(",") : []) : mode === "all" ? allIds : [];
     const candidates: ShellProjectRef[] = [];
     // A carried single-project scope is as authoritative as All or several.
     // Only an explicit project path overrides it; a chat/app can be opened
@@ -343,7 +392,14 @@ export function useShellProject(pathname: string, search: Record<string, unknown
       row = firstRow(catalog);
       if (row) ref = refOfRow(row);
     }
-    const base = { mode, ids: mode === "one" ? [] : ids, catalog };
+    const lensPart = {
+      lens,
+      lensName: lensView?.name ?? null,
+      lensGroup: lensView?.group ?? null,
+      lensIds: lensIdsKey ? lensIdsKey.split(",") : [],
+      lensReady: !!lensView?.ready,
+    };
+    const base = { mode, ids: mode === "one" ? [] : ids, catalog, ...lensPart };
     if (!ref) return { ...base, key: null, name: null, projectId: null, app: consoleApp, deployed: !!consoleApp, row: undefined };
     const key = row ? row.key : refKey(ref);
     const projectId = row ? (row.kind === "project" ? row.project.id : null) : ref.kind === "project" ? ref.id : null;
@@ -354,7 +410,7 @@ export function useShellProject(pathname: string, search: Record<string, unknown
     return { ...base, ids: mode === "one" ? (projectId ? [projectId] : []) : ids, key, name, projectId, app, deployed, row };
     // routeRef is rebuilt every render; its key is what changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeRefKey, explicit, urlProjectId, lastPick, focus, contextProjectId, catalog, consoleApp, mode, filterKey]);
+  }, [routeRefKey, explicit, urlProjectId, lastPick, focus, contextProjectId, catalog, consoleApp, mode, filterKey, lensId, lensView, lensIdsKey]);
 
   // In one-project mode a route that names a project becomes the last pick;
   // in a choice of several only an explicit one does (and ends the choice).
@@ -379,14 +435,24 @@ export function usePublishShellScope(shell: ShellProject, search: Record<string,
   const focus = named && remembersPick(named) ? named : null;
   const scopeKey =
     shell.mode === "one" ? (shell.projectId ? `one:${shell.projectId}` : "") : shell.mode === "many" ? `many:${shell.ids.join(",")}` : "all";
+  const lensId = shell.lens ? lensKey(shell.lens) : "";
+  // A lens whose projects are still loading keeps what is on screen: an empty list would read as every project.
+  const waiting = !!shell.lens && shell.mode === "many" && !shell.lensReady;
   useEffect(() => {
+    if (waiting) return;
     if (!scopeKey) return publishShellScope(null);
     const [mode, ids = ""] = scopeKey.split(":");
     publishShellScope({
-      scope: mode === "one" ? { mode: "one", projectId: ids } : mode === "many" ? { mode: "many", projectIds: ids.split(",") } : { mode: "all" },
+      scope:
+        mode === "one"
+          ? { mode: "one", projectId: ids }
+          : mode === "many"
+            ? { mode: "many", projectIds: ids.split(",").filter(Boolean) }
+            : { mode: "all" },
       focus,
+      lens: lensId ? (lensOfKey(lensId) ?? null) : null,
     });
-  }, [scopeKey, focus]);
+  }, [scopeKey, focus, lensId, waiting]);
   useEffect(() => () => publishShellScope(null), []);
 }
 
@@ -402,7 +468,7 @@ export function useShellSeveral(): { mode: "many" | "all" | null; rows: ProjectC
   const filterKey = published?.scope.mode === "many" ? published.scope.projectIds.join(",") : "";
   const rows = useMemo(() => {
     if (!mode || !catalog) return [];
-    const ids = filterKey.split(",");
+    const ids = filterKey ? filterKey.split(",") : [];
     return catalog.rows.filter(
       (row): row is ProjectCatalogRow => row.kind === "project" && (mode === "all" || ids.includes(row.project.id)),
     );

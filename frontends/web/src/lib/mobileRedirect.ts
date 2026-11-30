@@ -192,7 +192,7 @@ export function mobilePathFor(pathname: string, search = ""): string {
 }
 
 /** The shell's scope params every page carries (routeSchemas PROJECTS_CARRIED). */
-const PROJECTS_CARRIED = ["projects", "focus"] as const;
+const PROJECTS_CARRIED = ["projects", "focus", "group", "tag"] as const;
 
 /** The chat home of one project (org-free, no trailing slash). */
 const PROJECT_HOME = /^\/project\/([^/]+)$/;

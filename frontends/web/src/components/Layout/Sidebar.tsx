@@ -103,6 +103,13 @@ import {
 } from "./sidebar/primitives";
 import { ChatItem, chatNeedsAttention, rowTooltip, UNTITLED_CHAT, type ChatWithActivity } from "./sidebar/ChatItem";
 import { usePublishShellScope, useShellProject } from "./sidebar/shellProject";
+import { registerConsoleScopeBar } from "../Forge/Console/consoleScopeBar";
+import { GroupEditActions } from "./scope/GroupEditActions";
+import { ScopeBreadcrumb } from "./scope/ScopeBreadcrumb";
+
+// The app's console draws the scope's levels in its bar (the breadcrumb zoom
+// bar); the public demo, which has no app nav, keeps the console's own trail.
+registerConsoleScopeBar(ScopeBreadcrumb, GroupEditActions);
 import type { NavigateOptions, NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
 import { ShellNavColumn } from "./sidebar/ShellNavColumn";

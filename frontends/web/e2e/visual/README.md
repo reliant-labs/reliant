@@ -7,7 +7,7 @@ touched nothing else.
 
 | Project | Viewport | Surfaces |
 |---|---|---|
-| `desktop-dark` | 1440×900, dark | home + sidebar, chat (simplified and detailed), app overview, app code card, observability errors, environment, the project selector, Projects, a project's page, billing, usage, Organization GitHub |
+| `desktop-dark` | 1440×900, dark | home + sidebar, chat (simplified and detailed), app overview, app code card, observability errors, environment, the project selector, the scope switcher, a group as the scope, Projects, a project's page, billing, usage, Organization GitHub |
 | `desktop-light` | 1440×900, light | the same |
 | `mobile-dark` | 390×844, dark, touch | chat list, chat, app overview, app code card, observability errors, environment, the project selector (the console's app switcher), Projects, a project's page |
 
@@ -26,6 +26,8 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `tests-unimplemented` | the control plane does not serve TestsService |
 | `chat-no-failed-send` | the chat stream without the client-only failed send (the phone's chat screen) |
 | `project-selector` | two pins in `sidebar.projects` (they also move the sidebar, so only these surfaces see them) |
+| `project-groups` | ten projects in three groups (Platform, Mobile by tag rule, Web), tagged, each with its services (scope switcher, breadcrumb, group editor) |
+| `project-groups-default-scope` | the same, with "Always open in" set to a project (Settings → Navigation & scope) |
 | `projects-page` | the pins, plus a second app with no code here (`ledger-worker`) |
 | `app-code-card` | shop deployed from two repositories, also held by a fork and a teammate's project |
 | `setup-guide-expanded`, `setup-guide-collapsed` | the Setup Guide shown, six of eight done (saved settings) |
