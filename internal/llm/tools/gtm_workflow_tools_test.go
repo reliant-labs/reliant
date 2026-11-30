@@ -51,6 +51,8 @@ func TestGTMWorkflowTools_Link(t *testing.T) {
 	assert.Equal(t, "PROSPECT_FINDER", out["purpose"])
 	assert.Equal(t, false, out["enabled"])
 	assert.Contains(t, out["next"], "Do not enable it yourself")
+	assert.Contains(t, out["next"], "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
+	assert.Contains(t, NewLinkGtmWorkflowTool(gtmChats{}, m).Description(), "it needs no repo")
 }
 
 func TestGTMWorkflowTools_Template(t *testing.T) {
@@ -68,6 +70,10 @@ func TestGTMWorkflowTools_Template(t *testing.T) {
 	assert.Equal(t, false, drafter["needs_mcp"])
 	assert.Nil(t, drafter["default_machine_pool"])
 	assert.Contains(t, drafter["run_on"], "no_machine")
+	for _, out := range []map[string]any{finder, drafter} {
+		assert.Contains(t, out["run_on"], "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.", "the enabler's own project")
+	}
+	assert.Contains(t, tool.Description(), "GTM project they own")
 
 	list := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{}`))
 	require.Len(t, list["templates"], 2)
@@ -80,6 +86,7 @@ func TestGTMWorkflowTools_Template(t *testing.T) {
 
 func TestGTMWorkflowTools_RunOnWithNoPool(t *testing.T) {
 	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true}), "No default pool is set")
+	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true}), "it needs no repo")
 	assert.Contains(t, gtmWorkflowRunOn(gtm.WorkflowTemplate{NeedsMCP: true, DefaultMachinePoolID: "pool-9"}), "id pool-9")
 }
 

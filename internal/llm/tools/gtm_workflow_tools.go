@@ -98,7 +98,7 @@ type GetGtmWorkflowTemplateParams struct {
 const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, or one the org added), or list them with no key. " +
 	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id, adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
 	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run. " +
-	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names."
+	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names, in a GTM project they own (they create one if they have none; it needs no repo)."
 
 func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor gtm.Actor, p GetGtmWorkflowTemplateParams) ToolResponse {
 	key := strings.TrimSpace(p.Key)
@@ -150,19 +150,26 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 	return gtmJSON(out)
 }
 
+// gtmEnableInProject is what the agent relays about the project an
+// activation needs: enabling takes a project the enabling person owns, and
+// GTM is org-level, so each person who enables uses a small GTM project of
+// their own.
+const gtmEnableInProject = "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo."
+
 // gtmWorkflowRunOn is what the agent tells the person about where to enable
 // a workflow made from t.
 func gtmWorkflowRunOn(t gtm.WorkflowTemplate) string {
+	project := " Also tell the person: \"" + gtmEnableInProject + "\""
 	if !t.NeedsMCP {
-		return "No MCP: enabling it with no machine (no_machine) is fine, unless description_md says it needs a machine (for example a repository checkout)."
+		return "No MCP: enabling it with no machine (no_machine) is fine, unless description_md says it needs a machine (for example a repository checkout)." + project
 	}
 	switch {
 	case t.DefaultMachinePoolID != "" && t.DefaultMachinePoolName != "":
-		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool \"" + t.DefaultMachinePoolName + "\" (id " + t.DefaultMachinePoolID + "), never with no machine."
+		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool \"" + t.DefaultMachinePoolName + "\" (id " + t.DefaultMachinePoolID + "), never with no machine." + project
 	case t.DefaultMachinePoolID != "":
-		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool with id " + t.DefaultMachinePoolID + ", never with no machine."
+		return "Needs MCP, so it must run on a machine: tell the person to enable it on the machine pool with id " + t.DefaultMachinePoolID + ", never with no machine." + project
 	}
-	return "Needs MCP, so it must run on a machine: tell the person to enable it on a machine or machine pool where the MCP servers it uses are configured, never with no machine. No default pool is set; a person can set one on the template."
+	return "Needs MCP, so it must run on a machine: tell the person to enable it on a machine or machine pool where the MCP servers it uses are configured, never with no machine. No default pool is set; a person can set one on the template." + project
 }
 
 // =============================================================================
@@ -177,7 +184,7 @@ type LinkGtmWorkflowParams struct {
 }
 
 const linkGtmWorkflowDescription = "Link one of the user's workflows (create_workflow's id) to a GTM campaign, as what it does for it (purpose), so the campaign's Workflows tab lists it with its status. " +
-	"Linking a workflow already linked to the campaign changes nothing. It never enables the workflow: after linking, tell the person to review it and enable it from the automation dialog, where the template's run_on says."
+	"Linking a workflow already linked to the campaign changes nothing. It never enables the workflow: after linking, tell the person to review it and enable it from the automation dialog, where the template's run_on says, and: \"" + gtmEnableInProject + "\""
 
 func linkGtmWorkflow(ctx context.Context, svc GTMWorkflowService, actor gtm.Actor, p LinkGtmWorkflowParams) ToolResponse {
 	res, err := svc.LinkCampaignWorkflow(ctx, actor, gtm.LinkCampaignWorkflowInput{
@@ -203,7 +210,7 @@ func linkGtmWorkflow(ctx context.Context, svc GTMWorkflowService, actor gtm.Acto
 	}{
 		LinkID: w.ID, CampaignID: w.CampaignID, WorkflowID: w.WorkflowID, WorkflowName: w.WorkflowName,
 		Purpose: gtmShort(gtmWorkflowPurpose, string(w.Purpose)), Label: w.Label, Created: res.Created, Enabled: w.Activity.Enabled,
-		Next: "Linked, not enabled. Ask the person to review the workflow in the builder, mark it complete, and enable it from the automation dialog (project, machine or no machine, connection). Do not enable it yourself.",
+		Next: "Linked, not enabled. Ask the person to review the workflow in the builder, mark it complete, and enable it from the automation dialog (project, machine or no machine, connection). Tell them: \"" + gtmEnableInProject + "\" Do not enable it yourself.",
 	})
 }
 

@@ -1764,8 +1764,8 @@ var generatedToolParams = map[string]ToolParams{
 	},
 }
 
-// generatedKnownTags is the tool-tag vocabulary, projected from the
-// registry's TagDescriptions.
+// generatedKnownTags is the public tool-tag vocabulary, projected from the
+// registry's TagDescriptions less its feature-gated tags.
 var generatedKnownTags = []string{
 	"analysis",
 	"coding:default",
@@ -1805,4 +1805,10 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_item":             "gtm",
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
+}
+
+// generatedFeatureGatedTags are the tags every carrier of which is
+// feature-gated (tools.FeatureGatedTags).
+var generatedFeatureGatedTags = []string{
+	"gtm",
 }

@@ -368,6 +368,7 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			require.NoError(t, CheckWorkflowTemplateDefinition(d.Definition))
 			assert.True(t, workflowTemplateKey.MatchString(d.Key))
 			assert.Positive(t, d.Version)
+			assert.Contains(t, d.DescriptionMD, "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
 			assert.NotContains(t, d.Definition, "enabled:")
 			if d.Purpose != WorkflowReplyWatcher {
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")

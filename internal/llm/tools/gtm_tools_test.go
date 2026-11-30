@@ -186,8 +186,9 @@ func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 		assert.False(t, NeedsMachine(name), name)
 		assert.Equal(t, featuregate.GTM, gated[name], "%s is not gated behind GTM", name)
 		assert.Equal(t, gtmReadTools[name], hasTag(def.Tags, TagReadOnly), "%s: reads carry readonly, nothing else does", name)
+		assert.True(t, hasTag(def.Tags, TagGTM), "%s does not carry the gtm tag", name)
 		for _, tag := range def.Tags {
-			assert.Equal(t, TagReadOnly, tag, "%s carries a tag beyond readonly", name)
+			assert.Contains(t, []ToolTag{TagGTM, TagReadOnly}, tag, "%s carries a tag beyond gtm and readonly", name)
 		}
 		tool := factory.GetToolByName(name, nil)
 		require.NotNil(t, tool, name)

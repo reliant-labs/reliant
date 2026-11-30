@@ -13,6 +13,31 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.44.0" description="November 30, 2026">
+### 3 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.43.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: project groups and tags as scopes — switcher, breadcrumb zoom, group editor** [#4060](https://github.com/reliant-labs/reliant/pull/4060)
+- **web: GTM sits below Security in the left nav** [#4092](https://github.com/reliant-labs/reliant/pull/4092)
+- **web: start a chat on a project or a group; retire ad-hoc multi-project chats** [#4058](https://github.com/reliant-labs/reliant/pull/4058)
+
+#### Changed
+
+- **ci: web-release-build.sh can keep its bundle (WEB_RELEASE_BUILD_DIST), so the PR check builds the renderer once** [#4088](https://github.com/reliant-labs/reliant/pull/4088)
+- **web: assert scope chip on legacy project routes** [#4090](https://github.com/reliant-labs/reliant/pull/4090)
+- **test-affected: go.mod selects the codegen lanes only when a generator can see it** [#4089](https://github.com/reliant-labs/reliant/pull/4089)
+- **design: record the owner's approval of Reliant Engine's decisions** [#4093](https://github.com/reliant-labs/reliant/pull/4093)
+- **db: remove obsolete machine-state forwarding methods** [#4097](https://github.com/reliant-labs/reliant/pull/4097)
+
+#### Fixed
+
+- **gtm: post-launch follow-ups (analytics error details, fixture check, idea body, claimcheck reason, nil-store refusal)** [#4087](https://github.com/reliant-labs/reliant/pull/4087)
+
+</Update>
+
 <Update label="v1.43.0" description="November 30, 2026">
 ### 2 new features and 2 other changes
 

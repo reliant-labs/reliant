@@ -40,6 +40,10 @@ type DefaultWorkflowTemplate struct {
 	Version int32
 }
 
+// enableInProject ends every seed's description: enabling needs a project
+// the enabling person owns, and a GTM workflow needs no repository.
+const enableInProject = " Enable it in a GTM project you own. Create one if you don't have one; it needs no repo."
+
 // defaultWorkflowTemplates are the seeds, by key.
 var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 	{
@@ -49,7 +53,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP: false,
 		Version:  1,
 		DescriptionMD: "Turns the campaign's APPROVED long posts into a pull request on the org's site repository, and records the PR on the item. " +
-			"It needs a machine with the site repository checked out (no MCP). A person reviews and merges the PR.",
+			"It needs a machine with the site repository checked out (no MCP). A person reviews and merges the PR." + enableInProject,
 		Definition: blogPublisherYAML,
 	},
 	{
@@ -59,7 +63,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP: true,
 		Version:  1,
 		DescriptionMD: "Every 15 minutes, pushes the campaign's new contacts, sends, replies and status changes to the org's CRM through its MCP server. " +
-			"It needs MCP, so it runs on a machine or pool where the CRM's MCP server is configured.",
+			"It needs MCP, so it runs on a machine or pool where the CRM's MCP server is configured." + enableInProject,
 		Definition: crmSyncYAML,
 	},
 	{
@@ -68,7 +72,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowDrafter,
 		NeedsMCP:      false,
 		Version:       1,
-		DescriptionMD: "Every Monday, drafts the campaign's next items (emails to researched prospects, posts) for a person to review. No MCP: no_machine is fine.",
+		DescriptionMD: "Every Monday, drafts the campaign's next items (emails to researched prospects, posts) for a person to review. No MCP: no_machine is fine." + enableInProject,
 		Definition:    drafterYAML,
 	},
 	{
@@ -77,7 +81,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowFollowUpSender,
 		NeedsMCP:      false,
 		Version:       1,
-		DescriptionMD: "Every weekday morning, drafts the follow-ups that fall due and sends the approved ones. Each send needs an approval card or an auto-approve rule. No MCP: no_machine is fine.",
+		DescriptionMD: "Every weekday morning, drafts the follow-ups that fall due and sends the approved ones. Each send needs an approval card or an auto-approve rule. No MCP: no_machine is fine." + enableInProject,
 		Definition:    followUpSenderYAML,
 	},
 	{
@@ -87,7 +91,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP: true,
 		Version:  1,
 		DescriptionMD: "Every Monday, finds target companies and contacts for the campaign (Apollo through MCP, and web research) and records them as prospects. " +
-			"It needs MCP, so it runs on a machine or pool where the Apollo MCP server is configured.",
+			"It needs MCP, so it runs on a machine or pool where the Apollo MCP server is configured." + enableInProject,
 		Definition: prospectFinderYAML,
 	},
 	{
@@ -97,7 +101,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP: false,
 		Version:  1,
 		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to one of the campaign's sent emails. " +
-			"The mailbox owner enables it, with their own Gmail connection. No MCP: no_machine is fine.",
+			"The mailbox owner enables it, with their own Gmail connection. No MCP: no_machine is fine." + enableInProject,
 		Definition: replyWatcherYAML,
 	},
 }
