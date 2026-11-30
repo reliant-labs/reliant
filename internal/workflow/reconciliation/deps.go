@@ -60,6 +60,8 @@ type Deps struct {
 	// Store is everything a reconcile pass reads and writes.
 	Store ReconcilerStore
 	// Messages writes recovery and transition notes through messagewrite.Service.
+	// If nil, New uses Store when it supports message writes; otherwise notes
+	// return an error without interrupting recovery.
 	Messages handlers.TransitionMessageWriter
 	// Questions lists the chat's pending questions.
 	Questions Questions

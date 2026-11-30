@@ -45,11 +45,35 @@ func TestNewReconciler(t *testing.T) {
 	assert.Equal(t, 30*time.Second, reconciler.pollInterval)
 }
 
+func TestNewReconcilerMessageWriter(t *testing.T) {
+	t.Run("legacy store fallback", func(t *testing.T) {
+		repo := &mockRepo{}
+		reconciler := New(Deps{Store: repo, Messages: nil, Questions: nil, Mailbox: nil, Orphans: nil, Temporal: nil, Config: nil, Workflows: nil, Daemons: nil, Chats: nil, PendingApprovals: nil, ToolCalls: nil, RunEvents: nil})
+		_, err := reconciler.messages.SaveMessageToThread(context.Background(), "chat", "thread", 0, "recovery", nil, nil, nil)
+		require.NoError(t, err)
+		require.Len(t, repo.savedMessages, 1)
+		assert.Equal(t, "recovery", repo.savedMessages[0].content)
+	})
+	t.Run("explicit writer takes precedence", func(t *testing.T) {
+		repo, messages := &mockRepo{}, &mockRepo{}
+		reconciler := New(Deps{Store: repo, Messages: messages, Questions: nil, Mailbox: nil, Orphans: nil, Temporal: nil, Config: nil, Workflows: nil, Daemons: nil, Chats: nil, PendingApprovals: nil, ToolCalls: nil, RunEvents: nil})
+		_, err := reconciler.messages.SaveMessageToThread(context.Background(), "chat", "thread", 0, "recovery", nil, nil, nil)
+		require.NoError(t, err)
+		assert.Empty(t, repo.savedMessages)
+		require.Len(t, messages.savedMessages, 1)
+	})
+	t.Run("missing writer returns an error", func(t *testing.T) {
+		reconciler := New(Deps{Store: nil, Messages: nil, Questions: nil, Mailbox: nil, Orphans: nil, Temporal: nil, Config: nil, Workflows: nil, Daemons: nil, Chats: nil, PendingApprovals: nil, ToolCalls: nil, RunEvents: nil})
+		_, err := reconciler.messages.SaveMessageToThread(context.Background(), "chat", "thread", 0, "recovery", nil, nil, nil)
+		require.EqualError(t, err, "reconciler message writer is not configured")
+	})
+}
+
 func TestNewReconcilerWithCustomConfig(t *testing.T) {
 	config := &ReconcilerConfig{
 		PollInterval: 10 * time.Second,
 	}
-	reconciler := New(Deps{Store: nil, Messages: nil, RunEvents: nil, PendingApprovals: nil, ToolCalls: nil, Questions: nil, Temporal: nil, Config: config})
+	reconciler := New(Deps{Store: nil, Messages: nil, RunEvents: nil, PendingApprovals: nil, ToolCalls: nil, Questions: nil, Temporal: nil, Config: config, Mailbox: nil, Orphans: nil, Workflows: nil, Daemons: nil, Chats: nil})
 	assert.NotNil(t, reconciler)
 	assert.Equal(t, 10*time.Second, reconciler.pollInterval)
 }

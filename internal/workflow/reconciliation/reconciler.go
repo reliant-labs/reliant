@@ -519,6 +519,14 @@ func DefaultConfig() *ReconcilerConfig {
 // built by hand by the api server's NewWorkflowReconciler provider.
 func New(deps Deps) *Reconciler {
 	repo, tempClient, config := deps.Store, deps.Temporal, deps.Config
+	messages := deps.Messages
+	if messages == nil {
+		// Preserve callers that supplied message persistence through Store.
+		messages, _ = repo.(handlers.TransitionMessageWriter)
+		if messages == nil {
+			messages = unavailableMessageWriter{}
+		}
+	}
 	chats := deps.Chats
 	def := DefaultConfig()
 	if config == nil {
@@ -584,7 +592,7 @@ func New(deps Deps) *Reconciler {
 		clock:                   time.Now,
 		stallObservations:       make(map[string]*stallObservation),
 		repo:                    repo,
-		messages:                deps.Messages,
+		messages:                messages,
 		runEvents:               deps.RunEvents,
 		chats:                   chats,
 		pending:                 deps.PendingApprovals,
@@ -612,6 +620,14 @@ func New(deps Deps) *Reconciler {
 		stopPolling:             make(chan struct{}),
 		pollDone:                make(chan struct{}),
 	}
+}
+
+// unavailableMessageWriter keeps recovery notes best-effort when neither a
+// writer nor a legacy message-capable store was supplied.
+type unavailableMessageWriter struct{}
+
+func (unavailableMessageWriter) SaveMessageToThread(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error) {
+	return nil, errors.New("reconciler message writer is not configured")
 }
 
 // chatOwnerOf reads a chat's user off chats.
