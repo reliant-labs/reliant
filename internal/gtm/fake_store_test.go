@@ -197,12 +197,12 @@ func (f *fakeStore) HoldItemSend(_ context.Context, orgID, id string, revision i
 	return nil
 }
 
-func (f *fakeStore) ReleaseItemSend(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error {
+func (f *fakeStore) ReleaseItemSend(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error {
 	r, ok := f.items[id]
 	if !ok || r.OrgID != orgID || r.Revision != revision || r.Status != string(ItemApproved) || r.ApprovalHash != hash {
 		return ErrRevisionConflict
 	}
-	r.ApprovalHash, r.UpdatedAt = "", at
+	r.ApprovalHash, r.UpdatedAt, r.Status = "", at, string(status)
 	if invalidate {
 		r.Revision++
 	}

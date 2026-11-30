@@ -53,14 +53,17 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
   const [kind, setKind] = useState<GtmAutoRuleKind>(rule?.kind ?? GtmAutoRuleKind.EMAIL_SEND);
   const [name, setName] = useState(rule?.name ?? "");
   const [enabled, setEnabled] = useState(rule?.enabled ?? false);
-  const [allCampaigns, setAllCampaigns] = useState(rule?.allCampaigns ?? true);
+  // A new rule starts on specific campaigns with none chosen: covering every
+  // campaign is a choice the person makes.
+  const [allCampaigns, setAllCampaigns] = useState(rule?.allCampaigns ?? false);
   const [campaignIds, setCampaignIds] = useState<string[]>(rule?.campaignIds ?? []);
   const [formats, setFormats] = useState<GtmItemFormat[]>(rule?.formats ?? [GtmItemFormat.EMAIL]);
   const [anyRecipient, setAnyRecipient] = useState(rule?.allowAnyRecipient ?? false);
   const [domains, setDomains] = useState((rule?.allowedDomains ?? []).join(", "));
   const [addresses, setAddresses] = useState((rule?.allowedAddresses ?? []).join("\n"));
-  const [hourlyCap, setHourlyCap] = useState(String(rule?.hourlyCap || 5));
-  const [dailyCap, setDailyCap] = useState(String(rule?.dailyCap || 20));
+  // Optional lower limits of the rule's own; blank is none (the org's caps).
+  const [hourlyCap, setHourlyCap] = useState(rule?.hourlyCap ? String(rule.hourlyCap) : "");
+  const [dailyCap, setDailyCap] = useState(rule?.dailyCap ? String(rule.dailyCap) : "");
   const [connectionId, setConnectionId] = useState(rule?.connectionId ?? "");
   const [sendFromReview, setSendFromReview] = useState(rule?.sendFromReview ?? false);
 
@@ -84,8 +87,8 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
   const chosenFormats = formats.filter((f) => kindFormats.includes(f));
   const domainList = listOf(domains);
   const addressList = listOf(addresses);
-  const hourly = Number(hourlyCap);
-  const daily = Number(dailyCap);
+  const hourly = hourlyCap.trim() ? Number(hourlyCap) : 0;
+  const daily = dailyCap.trim() ? Number(dailyCap) : 0;
   const problems = [
     !name.trim() && "a name",
     !allCampaigns && campaignIds.length === 0 && "a campaign (or every campaign)",
@@ -93,8 +96,9 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
     email && !anyRecipient && domainList.length + addressList.length === 0 && "allowed recipients",
     email && domainList.some((d) => !DOMAIN.test(d)) && "domains like example.com",
     email && addressList.some((a) => !ADDRESS.test(a)) && "addresses like ann@example.com",
-    email && (!Number.isInteger(hourly) || hourly < 1 || hourly > 1000) && "an hourly cap from 1 to 1000",
-    email && (!Number.isInteger(daily) || daily < 1 || daily > 10000) && "a daily cap from 1 to 10000",
+    email && (!Number.isInteger(hourly) || hourly < 0 || hourly > 1000) && "an hourly limit from 1 to 1000, or none",
+    email && (!Number.isInteger(daily) || daily < 0 || daily > 10000) && "a daily limit from 1 to 10000, or none",
+    email && hourly > 0 && daily > 0 && hourly > daily && "an hourly limit at most the daily one",
     email && (!connectionId || !boundAddress) && "the Gmail account it sends from",
   ].filter(Boolean) as string[];
 
@@ -223,13 +227,16 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block space-y-1.5">
-                <span className="font-medium text-ink">At most per hour</span>
-                <Input type="number" min={1} max={1000} value={hourlyCap} onChange={(e) => setHourlyCap(e.target.value)} />
+                <span className="font-medium text-ink">This rule's limit per hour</span>
+                <Input type="number" min={1} max={1000} value={hourlyCap} onChange={(e) => setHourlyCap(e.target.value)} placeholder="The org's cap" />
               </label>
               <label className="block space-y-1.5">
-                <span className="font-medium text-ink">At most per day</span>
-                <Input type="number" min={1} max={10000} value={dailyCap} onChange={(e) => setDailyCap(e.target.value)} />
+                <span className="font-medium text-ink">This rule's limit per day</span>
+                <Input type="number" min={1} max={10000} value={dailyCap} onChange={(e) => setDailyCap(e.target.value)} placeholder="The org's cap" />
               </label>
+              <p className="text-xs text-ink-muted sm:col-span-2">
+                Optional. The org's caps always apply, counted across every rule; a limit here can only be lower.
+              </p>
             </div>
             <label className="block space-y-1.5">
               <span className="font-medium text-ink">Sends from</span>

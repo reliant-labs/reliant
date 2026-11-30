@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
@@ -54,6 +55,18 @@ func TestPGStoreAuto(t *testing.T) {
 		assert.Error(t, err, "an approval's outcome is APPROVED")
 		_, err = env.ORM.Exec(ctx, `INSERT INTO gtm_suppressions (org_id, entry, created_by) VALUES ($1, 'Ann@Example.com', 'u')`, orgA)
 		assert.Error(t, err, "entries are lower-cased")
+		_, err = env.ORM.Exec(ctx, `INSERT INTO gtm_auto_rules (id, org_id, name, kind, all_campaigns, formats, connection_id, sender_address,
+			hourly_cap, allow_any_recipient, created_by, updated_by)
+			VALUES ('rule-neg', $1, 'r', 'GTM_AUTO_RULE_KIND_EMAIL_SEND', true, '{GTM_ITEM_FORMAT_EMAIL}', 'c', 'me@reliant.test', -1, true, 'u', 'u')`, orgA)
+		assert.Error(t, err, "a rule's cap is 0 (none) or more")
+		require.NoError(t, insert(string(AutoRuleEmailSend), "{GTM_ITEM_FORMAT_COLD_OUTREACH}", false), "a send rule needs no caps of its own")
+		_, err = env.ORM.Exec(ctx, `INSERT INTO gtm_auto_settings (org_id, hourly_cap, daily_cap) VALUES ('org-caps', 30, 20)`)
+		assert.Error(t, err, "the org's hourly cap is at most its daily cap")
+		_, err = env.ORM.Exec(ctx, `INSERT INTO gtm_auto_settings (org_id, hourly_cap) VALUES ('org-caps', 0)`)
+		assert.Error(t, err, "the org's caps are at least 1")
+		_, err = env.ORM.Exec(ctx, `INSERT INTO gtm_auto_actions (id, org_id, rule_id, rule_revision, rule_name, approver_user_id, item_id, action, content_hash, outcome)
+			VALUES ('a2', $1, 'r', 1, 'r', 'u', 'i', 'GTM_AUTO_ACTION_KIND_SEND', 'h', 'GTM_AUTO_ACTION_OUTCOME_SENT')`, orgA)
+		assert.Error(t, err, "an audit row names the rule's creator too")
 		_, err = env.ORM.Exec(ctx, `DELETE FROM gtm_auto_rules`)
 		require.NoError(t, err)
 	})
@@ -61,18 +74,23 @@ func TestPGStoreAuto(t *testing.T) {
 	t.Run("the caps hold under concurrent auto-sends", func(t *testing.T) {
 		em := &MockEmail{SendFunc: sendsAs("gmail-pg")}
 		svc := New(Deps{Store: st, Gate: allowGate(orgA), Email: em})
+		// The org's caps, counted across two rules that cover different
+		// recipients: half the sends are each rule's.
 		const n, hourly = 8, 3
-		_, err := svc.CreateAutoRule(ctx, person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{
-			Name: "Outreach", Enabled: true, AllCampaigns: true, Formats: []ItemFormat{FormatEmail},
-			AllowedDomains: []string{"example.com"}, ConnectionID: "conn-1", SenderAddress: "me@reliant.test",
-			HourlyCap: hourly, DailyCap: 50,
-		}})
+		_, err := svc.SetAutoSendCaps(ctx, person, hourly, 50)
 		require.NoError(t, err)
+		for _, domain := range []string{"example.com", "example.org"} {
+			_, err := svc.CreateAutoRule(ctx, person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{
+				Name: "Outreach " + domain, Enabled: true, AllCampaigns: true, Formats: []ItemFormat{FormatEmail},
+				AllowedDomains: []string{domain}, ConnectionID: "conn-1", SenderAddress: "me@reliant.test",
+			}})
+			require.NoError(t, err)
+		}
 
 		items := make([]Item, n)
 		for i := range items {
 			it, err := svc.CreateItem(ctx, person, CreateItemInput{Format: FormatEmail, Title: "Mail", BodyMD: "Hello",
-				EmailTo: []string{"ann@example.com"}, EmailSubject: fmt.Sprintf("News %d", i)})
+				EmailTo: []string{[]string{"ann@example.com", "ann@example.org"}[i%2]}, EmailSubject: fmt.Sprintf("News %d", i)})
 			require.NoError(t, err)
 			it, err = svc.UpdateItem(ctx, person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
 			require.NoError(t, err)
@@ -126,6 +144,7 @@ func TestPGStoreAuto(t *testing.T) {
 			assert.Equal(t, AutoOutcomeSent, a.Outcome)
 			assert.Equal(t, "gmail-pg", a.GmailMessageID)
 			assert.Equal(t, "u-person", a.Approver)
+			assert.Equal(t, "u-person", a.RuleCreatedBy)
 		}
 	})
 
@@ -149,7 +168,49 @@ func TestPGStoreAuto(t *testing.T) {
 		require.NoError(t, svc.RemoveSuppression(ctx, person, "optout@example.com"))
 		require.ErrorIs(t, svc.RemoveSuppression(ctx, person, "optout@example.com"), ErrNotFound)
 
+		set, err = svc.SetAutoSendCaps(ctx, person, 7, 70)
+		require.NoError(t, err)
+		assert.Equal(t, []int32{7, 70}, []int32{set.HourlyCap, set.DailyCap})
+		set, err = svc.SetAutoRulesPaused(ctx, person, true)
+		require.NoError(t, err)
+		assert.Equal(t, []int32{7, 70}, []int32{set.HourlyCap, set.DailyCap}, "pausing keeps the caps")
+		_, err = svc.SetAutoRulesPaused(ctx, person, false)
+		require.NoError(t, err)
+		fresh, err := st.GetAutoSettings(ctx, orgB)
+		require.NoError(t, err)
+		assert.Equal(t, []int32{DefaultAutoHourlyCap, DefaultAutoDailyCap}, []int32{fresh.HourlyCap, fresh.DailyCap}, "an org with no row gets the defaults")
+
 		_, err = svc.GetAutoSendGrant(ctx, agent, EmailRun{RunID: "run-x", ToolCallID: "call-x"})
+		require.ErrorIs(t, err, ErrNotFound)
+
+		// Pruning is per org, by age, and bounded.
+		old := time.Now().Add(-7 * time.Hour)
+		for i := 0; i < 3; i++ {
+			require.NoError(t, st.PutAutoSendGrant(ctx, &store.GtmAutoSendGrant{OrgID: orgA, RunID: "old", ToolCallID: fmt.Sprintf("c%d", i),
+				ItemID: "i", ItemRevision: 1, RuleID: "r", RuleRevision: 1, CardHash: "h", CreatedAt: old}))
+		}
+		require.NoError(t, st.PutAutoSendGrant(ctx, &store.GtmAutoSendGrant{OrgID: orgB, RunID: "old", ToolCallID: "c0",
+			ItemID: "i", ItemRevision: 1, RuleID: "r", RuleRevision: 1, CardHash: "h", CreatedAt: old}))
+		pruned, err := st.PruneAutoSendGrants(ctx, orgA, time.Now().Add(-AutoSendGrantTTL), 2)
+		require.NoError(t, err)
+		assert.Equal(t, 2, pruned, "bounded")
+		pruned, err = st.PruneAutoSendGrants(ctx, orgA, time.Now().Add(-AutoSendGrantTTL), 10)
+		require.NoError(t, err)
+		assert.Equal(t, 1, pruned)
+		_, err = st.GetAutoSendGrant(ctx, orgB, "old", "c0")
+		require.NoError(t, err, "another org's grants are its own")
+
+		// The send audit row a hold was taken under, newest first.
+		for i, outcome := range []AutoActionOutcome{AutoOutcomeNotSent, AutoOutcomeInDoubt} {
+			require.NoError(t, st.CreateAutoAction(ctx, &store.GtmAutoAction{ID: fmt.Sprintf("act-%d", i), OrgID: orgA, RuleID: "r", RuleRevision: 1,
+				RuleName: "r", ApproverUserID: "u", RuleCreatedBy: "u0", ItemID: "item-x", Action: string(AutoActionSend), ContentHash: "hx",
+				Outcome: string(outcome), FromStatus: string(ItemReview), CreatedAt: time.Now().Add(time.Duration(i) * time.Second), UpdatedAt: time.Now()}))
+		}
+		latest, err := st.LatestAutoSend(ctx, orgA, "item-x", "hx")
+		require.NoError(t, err)
+		assert.Equal(t, "act-1", latest.ID)
+		assert.Equal(t, "u0", latest.RuleCreatedBy)
+		_, err = st.LatestAutoSend(ctx, orgA, "item-x", "other")
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 }

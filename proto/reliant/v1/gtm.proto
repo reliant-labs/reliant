@@ -660,8 +660,25 @@ service GtmService {
     };
   }
 
-  // CreateAutoRule adds a rule, off unless enabled is set. Its creator is
-  // the approver of record of everything it approves or sends.
+  // SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+  // rolling hour and daily_cap per rolling day, across every rule.
+  rpc SetAutoSendCaps(SetAutoSendCapsRequest) returns (SetAutoSendCapsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_caps"
+        target: {
+          kind: "gtm_auto_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["hourly_cap", "daily_cap"]
+      }
+    };
+  }
+
+  // CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+  // rule's current revision is the approver of record of what it does.
   rpc CreateAutoRule(CreateAutoRuleRequest) returns (CreateAutoRuleResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -2371,7 +2388,9 @@ message GtmAutoRule {
   bool allow_any_recipient = 9;
   repeated string allowed_domains = 10;
   repeated string allowed_addresses = 11;
-  // EMAIL_SEND: caps on the org's auto-sends per rolling hour and day.
+  // EMAIL_SEND: optional lower limits of the rule's own on the org's
+  // auto-sends per rolling hour and day (0: none, the org's caps apply).
+  // The count is always org-wide.
   int32 hourly_cap = 12;
   int32 daily_cap = 13;
   // EMAIL_SEND: the Gmail account the rule sends from: a send resolving any
@@ -2381,8 +2400,9 @@ message GtmAutoRule {
   // EMAIL_SEND: "send drafts without item review": also covers an email in
   // REVIEW (approved as it sends). Off: only APPROVED emails.
   bool send_from_review = 16;
-  // The approver of record of everything the rule does.
   string created_by = 17;
+  // Who set the current revision (every edit sets it): the approver of
+  // record of what the rule does.
   string updated_by = 18;
   int32 revision = 19;
   google.protobuf.Timestamp created_at = 20;
@@ -2412,7 +2432,7 @@ message GtmAutoRuleSettings {
   bool allow_any_recipient = 6;
   repeated string allowed_domains = 7 [(buf.validate.field).repeated.max_items = 100];
   repeated string allowed_addresses = 8 [(buf.validate.field).repeated.max_items = 200];
-  // 0: the default (hourly 5, daily 20).
+  // Optional lower limits of the rule's own; 0: none (the org's caps).
   int32 hourly_cap = 9 [(buf.validate.field).int32 = {
     gte: 0
     lte: 1000
@@ -2432,7 +2452,7 @@ message GtmAutoAction {
   string rule_id = 2;
   int32 rule_revision = 3;
   string rule_name = 4;
-  // The rule's creator: the approver of record.
+  // Who set the rule's revision it acted under: the approver of record.
   string approver = 5;
   string item_id = 6;
   GtmAutoActionKind action = 7;
@@ -2442,8 +2462,10 @@ message GtmAutoAction {
   bool send_from_review = 11;
   GtmItemStatus from_status = 12;
   google.protobuf.Timestamp created_at = 13;
-  // "auto-approved under <rule name> set by <approver>".
+  // "auto-approved under <rule name> (rev N) set by <approver>".
   string text = 14;
+  // The rule's creator.
+  string rule_created_by = 15;
 }
 
 message GtmSuppression {
@@ -2461,6 +2483,26 @@ message GetApprovalSettingsResponse {
   string updated_by = 2;
   google.protobuf.Timestamp updated_at = 3;
   repeated GtmAutoRule rules = 4;
+  // The org's auto-send caps, across every rule.
+  int32 hourly_cap = 5;
+  int32 daily_cap = 6;
+}
+
+message SetAutoSendCapsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  int32 hourly_cap = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 1000
+  }];
+  int32 daily_cap = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 10000
+  }];
+}
+
+message SetAutoSendCapsResponse {
+  int32 hourly_cap = 1;
+  int32 daily_cap = 2;
 }
 
 message SetAutoRulesPausedRequest {

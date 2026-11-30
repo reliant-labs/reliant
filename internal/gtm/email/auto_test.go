@@ -25,6 +25,8 @@ type memAuto struct {
 	rules   []store.GtmAutoRule
 	grants  map[string]store.GtmAutoSendGrant
 	actions []store.GtmAutoAction
+	// suppressed is the org's suppression list.
+	suppressed []*store.GtmSuppression
 }
 
 // install sets st's auto-approve methods over m.
@@ -33,7 +35,7 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 	settings := func(_ context.Context, orgID string) (*store.GtmAutoSetting, error) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		return &store.GtmAutoSetting{OrgID: orgID, Paused: m.auto.paused, Revision: 1}, nil
+		return &store.GtmAutoSetting{OrgID: orgID, Paused: m.auto.paused, HourlyCap: gtm.DefaultAutoHourlyCap, DailyCap: gtm.DefaultAutoDailyCap, Revision: 1}, nil
 	}
 	st.GetAutoSettingsFunc = settings
 	st.LockAutoSettingsFunc = settings
@@ -60,7 +62,12 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 		}
 		return nil, gtm.ErrNotFound
 	}
-	st.ListSuppressionsFunc = func(context.Context, string, int) ([]*store.GtmSuppression, error) { return nil, nil }
+	st.ListSuppressionsFunc = func(context.Context, string, int) ([]*store.GtmSuppression, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return slices.Clone(m.auto.suppressed), nil
+	}
+	st.PruneAutoSendGrantsFunc = func(context.Context, string, time.Time, int) (int, error) { return 0, nil }
 	st.ListClaimsFunc = func(context.Context, gtm.ClaimFilter) ([]*store.GtmClaim, error) { return nil, nil }
 	st.CountAutoSendsFunc = func(_ context.Context, orgID string, since time.Time) (int, error) {
 		m.mu.Lock()
@@ -361,4 +368,36 @@ func TestAuto_NotSentIsSettled(t *testing.T) {
 	_, _, needs, err := f.approver.PrepareSend(context.Background(), agent, "item-1", f.items.snapshot().Revision, true, next)
 	require.NoError(t, err, "the cap of 1 is not spent by a send that did not go out")
 	assert.False(t, needs)
+}
+
+// The suppression list applies to the card path too: no card is raised for
+// an email to a suppressed recipient (attended or not, rule or no rule), and
+// one approved before the entry was added is refused at the send.
+func TestSuppression_NoCardForASuppressedRecipient(t *testing.T) {
+	suppress := func(f *fixture, entry string) {
+		f.items.mu.Lock()
+		f.items.auto.suppressed = append(f.items.auto.suppressed, &store.GtmSuppression{OrgID: tenantZero, Entry: entry})
+		f.items.mu.Unlock()
+	}
+	for _, unattended := range []bool{false, true} {
+		sender := &recordingEmail{}
+		f := newFixture(t, approvedEmail(), sender)
+		f.items.addRule(sendRule())
+		suppress(f, "example.com")
+		_, err := f.approver.PrepareFor(context.Background(), agent, sendReq, unattended, sendRun)
+		require.ErrorIs(t, err, gtm.ErrRecipientSuppressed, "unattended=%v", unattended)
+		assert.Contains(t, err.Error(), "a person must remove the entry")
+		assert.Empty(t, f.items.auditRows())
+		assert.Zero(t, sender.count())
+	}
+
+	sender := &recordingEmail{}
+	f := newFixture(t, approvedEmail(), sender)
+	card, err := f.approver.Prepare(context.Background(), agent, sendReq, false)
+	require.NoError(t, err)
+	suppress(f, "bo@example.com")
+	_, err = f.approver.Execute(approvedCtx(card.Hash), agent, sendReq, sendRun)
+	require.ErrorIs(t, err, gtm.ErrRecipientSuppressed, "an entry added after the card was approved counts")
+	assert.Zero(t, sender.count())
+	assert.Empty(t, f.items.snapshot().ApprovalHash, "nothing is held")
 }

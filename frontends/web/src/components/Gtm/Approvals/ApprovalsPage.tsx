@@ -36,6 +36,7 @@ import {
   useListSuppressions,
   useRemoveSuppression,
   useSetAutoRulesPaused,
+  useSetAutoSendCaps,
 } from "@/hooks/gtm-service-hooks_gen";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
@@ -113,7 +114,7 @@ export function ApprovalsView() {
       render: (_, r) =>
         r.kind === GtmAutoRuleKind.EMAIL_SEND ? (
           <span className="block whitespace-normal text-ink-muted">
-            {r.allowAnyRecipient ? "anyone" : [...r.allowedDomains.map((d) => `@${d}`), ...r.allowedAddresses].join(", ")} · {r.hourlyCap}/hour, {r.dailyCap}/day · from{" "}
+            {r.allowAnyRecipient ? "anyone" : [...r.allowedDomains.map((d) => `@${d}`), ...r.allowedAddresses].join(", ")} · {ruleLimits(r)}from{" "}
             {r.senderAddress}
           </span>
         ) : (
@@ -126,7 +127,16 @@ export function ApprovalsView() {
       width: "130px",
       render: (_, r) => (r.kind === GtmAutoRuleKind.EMAIL_SEND ? <Tag tone={r.sendFromReview ? "warning" : "neutral"}>{r.sendFromReview ? "On" : "Off"}</Tag> : <span className="text-ink-muted">—</span>),
     },
-    { key: "createdBy", header: "Set by", width: "140px", render: (_, r) => <span className="truncate text-ink-muted">{personName(r.createdBy)}</span> },
+    {
+      key: "updatedBy",
+      header: "Last set by",
+      width: "150px",
+      render: (_, r) => (
+        <span className="block truncate text-ink-muted" title={`Created by ${personName(r.createdBy)}`}>
+          {personName(r.updatedBy)} · rev {r.revision}
+        </span>
+      ),
+    },
     {
       key: "actions",
       header: "Actions",
@@ -175,7 +185,12 @@ export function ApprovalsView() {
                   : "Rules that are on act now. Pausing stops them all at once."
               }
             />
+            <p className="mt-2 text-xs text-ink-muted">A send already claimed may still go out.</p>
           </section>
+
+          {settingsQ.data && (
+            <OrgCaps key={`${settingsQ.data.hourlyCap}/${settingsQ.data.dailyCap}`} hourly={settingsQ.data.hourlyCap} daily={settingsQ.data.dailyCap} />
+          )}
 
           <section aria-labelledby="gtm-rules" className="space-y-3" data-testid="gtm-approvals-rules">
             <h2 id="gtm-rules" className="text-base font-semibold text-ink">
@@ -214,7 +229,56 @@ export function ApprovalsView() {
   );
 }
 
-/** The suppression list: addresses and bare domains no auto-send reaches. */
+/** A rule's own lower limits, when it set any: "2/hour, 10/day · ". */
+function ruleLimits(r: GtmAutoRule): string {
+  const parts = [r.hourlyCap ? `${r.hourlyCap}/hour` : "", r.dailyCap ? `${r.dailyCap}/day` : ""].filter(Boolean);
+  return parts.length ? `at most ${parts.join(", ")} · ` : "";
+}
+
+/** The org's auto-send caps: per rolling hour and day, counted across every rule. */
+function OrgCaps({ hourly, daily }: { hourly: number; daily: number }) {
+  const orgId = useGtmOrgId();
+  const onError = useGtmWriteError();
+  const [h, setH] = useState(String(hourly));
+  const [d, setD] = useState(String(daily));
+  const save = useSetAutoSendCaps({ onError });
+  const hn = Number(h);
+  const dn = Number(d);
+  const valid = Number.isInteger(hn) && Number.isInteger(dn) && hn >= 1 && hn <= 1000 && dn >= 1 && dn <= 10000 && hn <= dn;
+  const changed = hn !== hourly || dn !== daily;
+  return (
+    <section aria-labelledby="gtm-caps" className="space-y-3 rounded-lg border border-border p-4" data-testid="gtm-approvals-caps">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="gtm-caps" className="text-base font-semibold text-ink">
+          Auto-send caps
+        </h2>
+        <span className="text-sm text-ink-muted">At most this many emails go out without a card, across every rule.</span>
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid && changed) save.mutate({ orgId, hourlyCap: hn, dailyCap: dn });
+        }}
+      >
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium text-ink">Per hour</span>
+          <Input type="number" min={1} max={1000} value={h} onChange={(e) => setH(e.target.value)} className="w-28" />
+        </label>
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium text-ink">Per day</span>
+          <Input type="number" min={1} max={10000} value={d} onChange={(e) => setD(e.target.value)} className="w-28" />
+        </label>
+        <Button type="submit" variant="secondary" size="sm" disabled={!valid || !changed} loading={save.isPending}>
+          Save caps
+        </Button>
+        {!valid && <span className="text-xs text-ink-muted">Per hour from 1 to 1000, per day from 1 to 10000, and per hour at most per day.</span>}
+      </form>
+    </section>
+  );
+}
+
+/** The suppression list: addresses and bare domains no send reaches. */
 function Suppressions() {
   const orgId = useGtmOrgId();
   const listQ = useListSuppressions({ orgId }, { enabled: !!orgId });
@@ -231,7 +295,10 @@ function Suppressions() {
         <h2 id="gtm-suppressions" className="text-base font-semibold text-ink">
           Suppression list
         </h2>
-        <span className="text-sm text-ink-muted">People who opted out. An auto-send to any of them is refused; a domain covers every address at it.</span>
+        <span className="text-sm text-ink-muted">
+          People who opted out. No email goes to them, with a card or without, until a person removes the entry. A domain covers its subdomains; an
+          address covers its +tag variants.
+        </span>
       </div>
       <form
         className="flex max-w-md gap-2"
@@ -288,7 +355,7 @@ function RecentActions({ personName }: { personName: (userId: string) => string 
       header: "Approved by",
       render: (_, a) => (
         <span className="block whitespace-normal text-ink">
-          auto-approved under {a.ruleName} set by {personName(a.approver)}
+          auto-approved under {a.ruleName} (rev {a.ruleRevision}) set by {personName(a.approver)}
           {a.sendFromReview && <span className="text-ink-muted"> (sent from review)</span>}
         </span>
       ),

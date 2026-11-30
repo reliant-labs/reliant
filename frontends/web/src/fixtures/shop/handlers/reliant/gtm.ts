@@ -129,6 +129,7 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/UpsertClaim",
   "reliant.v1.GtmService/SetAutoRulesPaused",
+  "reliant.v1.GtmService/SetAutoSendCaps",
   "reliant.v1.GtmService/CreateAutoRule",
   "reliant.v1.GtmService/UpdateAutoRule",
   "reliant.v1.GtmService/DeleteAutoRule",
@@ -388,7 +389,7 @@ export function gtmHandlers() {
   };
 
   // Approvals: the org's kill switch, rules and suppression list.
-  const approvals = { paused: false, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
   const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
     org(orgId);
     if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
@@ -401,7 +402,7 @@ export function gtmHandlers() {
       ...(existing ?? { id: nextId("gtm-rule"), orgId, kind, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
       name: s.name.trim(), enabled: s.enabled, allCampaigns: s.allCampaigns, campaignIds: s.allCampaigns ? [] : s.campaignIds, formats: s.formats,
       allowAnyRecipient: email && s.allowAnyRecipient, allowedDomains: email ? s.allowedDomains : [], allowedAddresses: email ? s.allowedAddresses : [],
-      hourlyCap: email ? s.hourlyCap || 5 : 0, dailyCap: email ? s.dailyCap || 20 : 0,
+      hourlyCap: email ? s.hourlyCap : 0, dailyCap: email ? s.dailyCap : 0,
       connectionId: email ? s.connectionId : "", senderAddress: email ? s.senderAddress : "", sendFromReview: email && s.sendFromReview,
       updatedBy: GTM_SAMPLE_PERSON, revision: (existing?.revision ?? 0) + 1, updatedAt: nowTs(),
     });
@@ -417,7 +418,14 @@ export function gtmHandlers() {
     // ── Approvals ────────────────────────────────────────────────────────────
     getApprovalSettings: (req) => {
       org(req.orgId);
-      return { paused: approvals.paused, updatedBy: GTM_SAMPLE_PERSON, rules: [...approvals.rules].reverse() };
+      return { paused: approvals.paused, hourlyCap: approvals.hourlyCap, dailyCap: approvals.dailyCap, updatedBy: GTM_SAMPLE_PERSON, rules: [...approvals.rules].reverse() };
+    },
+    setAutoSendCaps: (req) => {
+      org(req.orgId);
+      if (req.hourlyCap < 1 || req.dailyCap < 1 || req.hourlyCap > req.dailyCap) throw invalid("hourly_cap", "from 1, and at most the daily cap");
+      approvals.hourlyCap = req.hourlyCap;
+      approvals.dailyCap = req.dailyCap;
+      return { hourlyCap: req.hourlyCap, dailyCap: req.dailyCap };
     },
     setAutoRulesPaused: (req) => {
       org(req.orgId);

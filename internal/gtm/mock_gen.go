@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=f22ec658f85524f444d866845d2197cac2f3971b3ce31820eb0cd9904a3426d2
+// forge:hash=cd70223f7431fc4b49a027afc5469427e133358005c194906d49120954ac33a6
 
 // MockService is a test mock for the Service interface.
 //
@@ -48,8 +48,10 @@ type MockService struct {
 	ResolveInDoubtSendFunc      func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
 	EvaluateAutoSendFunc        func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc        func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
+	CheckSuppressionFunc        func(context.Context, Actor, string) error
 	GetApprovalSettingsFunc     func(context.Context, Actor) (ApprovalSettings, error)
 	SetAutoRulesPausedFunc      func(context.Context, Actor, bool) (ApprovalSettings, error)
+	SetAutoSendCapsFunc         func(context.Context, Actor, int32, int32) (ApprovalSettings, error)
 	CreateAutoRuleFunc          func(context.Context, Actor, CreateAutoRuleInput) (AutoRule, error)
 	UpdateAutoRuleFunc          func(context.Context, Actor, UpdateAutoRuleInput) (AutoRule, error)
 	DeleteAutoRuleFunc          func(context.Context, Actor, DeleteAutoRuleInput) error
@@ -245,6 +247,15 @@ func (m *MockService) GetAutoSendGrant(ctx context.Context, actor Actor, run Ema
 	return AutoSendGrant{}, contractkit.MockNotSet("MockService", "GetAutoSendGrant")
 }
 
+// CheckSuppression records the call and delegates to CheckSuppressionFunc when set.
+func (m *MockService) CheckSuppression(ctx context.Context, actor Actor, itemID string) error {
+	m.Recorder.Record("CheckSuppression", ctx, actor, itemID)
+	if m.CheckSuppressionFunc != nil {
+		return m.CheckSuppressionFunc(ctx, actor, itemID)
+	}
+	return contractkit.MockNotSet("MockService", "CheckSuppression")
+}
+
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
 func (m *MockService) GetApprovalSettings(ctx context.Context, actor Actor) (ApprovalSettings, error) {
 	m.Recorder.Record("GetApprovalSettings", ctx, actor)
@@ -261,6 +272,15 @@ func (m *MockService) SetAutoRulesPaused(ctx context.Context, actor Actor, pause
 		return m.SetAutoRulesPausedFunc(ctx, actor, paused)
 	}
 	return ApprovalSettings{}, contractkit.MockNotSet("MockService", "SetAutoRulesPaused")
+}
+
+// SetAutoSendCaps records the call and delegates to SetAutoSendCapsFunc when set.
+func (m *MockService) SetAutoSendCaps(ctx context.Context, actor Actor, hourly int32, daily int32) (ApprovalSettings, error) {
+	m.Recorder.Record("SetAutoSendCaps", ctx, actor, hourly, daily)
+	if m.SetAutoSendCapsFunc != nil {
+		return m.SetAutoSendCapsFunc(ctx, actor, hourly, daily)
+	}
+	return ApprovalSettings{}, contractkit.MockNotSet("MockService", "SetAutoSendCaps")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
@@ -936,6 +956,28 @@ func (m *MockService) GetAutoSendGrantCalls() []MockServiceGetAutoSendGrantCall 
 	return out
 }
 
+// MockServiceCheckSuppressionCall is one recorded call of MockService.CheckSuppression, one
+// field per parameter.
+type MockServiceCheckSuppressionCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	ItemID string
+}
+
+// CheckSuppressionCalls returns every recorded CheckSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CheckSuppression").
+func (m *MockService) CheckSuppressionCalls() []MockServiceCheckSuppressionCall {
+	var out []MockServiceCheckSuppressionCall
+	for _, c := range m.Recorder.Calls("CheckSuppression") {
+		var r MockServiceCheckSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceGetApprovalSettingsCall is one recorded call of MockService.GetApprovalSettings, one
 // field per parameter.
 type MockServiceGetApprovalSettingsCall struct {
@@ -973,6 +1015,30 @@ func (m *MockService) SetAutoRulesPausedCalls() []MockServiceSetAutoRulesPausedC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.Paused, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSetAutoSendCapsCall is one recorded call of MockService.SetAutoSendCaps, one
+// field per parameter.
+type MockServiceSetAutoSendCapsCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	Hourly int32
+	Daily  int32
+}
+
+// SetAutoSendCapsCalls returns every recorded SetAutoSendCaps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAutoSendCaps").
+func (m *MockService) SetAutoSendCapsCalls() []MockServiceSetAutoSendCapsCall {
+	var out []MockServiceSetAutoSendCapsCall
+	for _, c := range m.Recorder.Calls("SetAutoSendCaps") {
+		var r MockServiceSetAutoSendCapsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Hourly, _ = c.Args[2].(int32)
+		r.Daily, _ = c.Args[3].(int32)
 		out = append(out, r)
 	}
 	return out
@@ -2159,7 +2225,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockStore
-// forge:hash=0ee356f962d9aaa3dddb4b650020729c41cb810bceed5d2048faa9ba9bf8253b
+// forge:hash=d47a99a03c2d9fbc2b17b07e72708c9b4d5802b9f97e8a6f5fb372b699f74eee
 
 // MockStore is a test mock for the Store interface.
 //
@@ -2170,65 +2236,67 @@ var _ Email = (*MockEmail)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	InTxFunc               func(context.Context, func(ctx context.Context) error) error
-	ListIdeasFunc          func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
-	GetIdeaFunc            func(context.Context, string, string) (*store.GtmIdea, error)
-	CreateIdeaFunc         func(context.Context, *store.GtmIdea) error
-	UpdateIdeaFunc         func(context.Context, *store.GtmIdea, int32) error
-	ListCampaignsFunc      func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
-	GetCampaignFunc        func(context.Context, string, string) (*store.GtmCampaign, error)
-	CreateCampaignFunc     func(context.Context, *store.GtmCampaign) error
-	UpdateCampaignFunc     func(context.Context, *store.GtmCampaign, int32) error
-	ListItemsFunc          func(context.Context, ItemFilter) ([]*store.GtmItem, error)
-	GetItemFunc            func(context.Context, string, string) (*store.GtmItem, error)
-	HoldItemSendFunc       func(context.Context, string, string, int32, string, time.Time) error
-	ReleaseItemSendFunc    func(context.Context, string, string, int32, string, time.Time, bool) error
-	AutoHoldItemSendFunc   func(context.Context, string, string, int32, string, time.Time) error
-	GetAutoSettingsFunc    func(context.Context, string) (*store.GtmAutoSetting, error)
-	LockAutoSettingsFunc   func(context.Context, string) (*store.GtmAutoSetting, error)
-	PutAutoSettingsFunc    func(context.Context, *store.GtmAutoSetting) error
-	ListAutoRulesFunc      func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
-	GetAutoRuleFunc        func(context.Context, string, string) (*store.GtmAutoRule, error)
-	CreateAutoRuleFunc     func(context.Context, *store.GtmAutoRule) error
-	UpdateAutoRuleFunc     func(context.Context, *store.GtmAutoRule, int32) error
-	DeleteAutoRuleFunc     func(context.Context, string, string) error
-	ListSuppressionsFunc   func(context.Context, string, int) ([]*store.GtmSuppression, error)
-	AddSuppressionFunc     func(context.Context, *store.GtmSuppression) error
-	RemoveSuppressionFunc  func(context.Context, string, string) error
-	CreateAutoActionFunc   func(context.Context, *store.GtmAutoAction) error
-	SettleAutoActionFunc   func(context.Context, string, string, AutoActionOutcome, string, time.Time) error
-	ListAutoActionsFunc    func(context.Context, string, time.Time, int) ([]*store.GtmAutoAction, error)
-	CountAutoSendsFunc     func(context.Context, string, time.Time) (int, error)
-	PutAutoSendGrantFunc   func(context.Context, *store.GtmAutoSendGrant) error
-	GetAutoSendGrantFunc   func(context.Context, string, string, string) (*store.GtmAutoSendGrant, error)
-	CreateItemFunc         func(context.Context, *store.GtmItem) error
-	UpdateItemFunc         func(context.Context, *store.GtmItem, int32) error
-	GetPositioningFunc     func(context.Context, string) (*store.GtmPositioning, error)
-	CreatePositioningFunc  func(context.Context, *store.GtmPositioning) error
-	UpdatePositioningFunc  func(context.Context, *store.GtmPositioning, int32) error
-	ListClaimsFunc         func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
-	GetClaimFunc           func(context.Context, string, string) (*store.GtmClaim, error)
-	CreateClaimFunc        func(context.Context, *store.GtmClaim) error
-	UpdateClaimFunc        func(context.Context, *store.GtmClaim, int32) error
-	ListStrategiesFunc     func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
-	GetStrategyFunc        func(context.Context, string, string) (*store.GtmStrategy, error)
-	CreateStrategyFunc     func(context.Context, *store.GtmStrategy) error
-	UpdateStrategyFunc     func(context.Context, *store.GtmStrategy, int32) error
-	ListChannelsFunc       func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
-	CountChannelsFunc      func(context.Context, string) (int64, error)
-	GetChannelFunc         func(context.Context, string, string) (*store.GtmChannel, error)
-	SeedChannelsFunc       func(context.Context, []*store.GtmChannel) error
-	CreateChannelFunc      func(context.Context, *store.GtmChannel) error
-	UpdateChannelFunc      func(context.Context, *store.GtmChannel, int32) error
-	CampaignItemCountsFunc func(context.Context, string, string) ([]ItemCount, error)
-	ListAssetsFunc         func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
-	GetAssetFunc           func(context.Context, string, string) (*store.GtmAsset, error)
-	SumAssetBytesFunc      func(context.Context, string, time.Time) (int64, error)
-	ListExpiredAssetsFunc  func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
-	CreateAssetFunc        func(context.Context, *store.GtmAsset) error
-	MarkAssetReadyFunc     func(context.Context, string, string, string, int64, string, time.Time) error
-	DeletePendingAssetFunc func(context.Context, string, string, time.Time) (bool, error)
-	DeleteAssetFunc        func(context.Context, string, string) error
+	InTxFunc                func(context.Context, func(ctx context.Context) error) error
+	ListIdeasFunc           func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
+	GetIdeaFunc             func(context.Context, string, string) (*store.GtmIdea, error)
+	CreateIdeaFunc          func(context.Context, *store.GtmIdea) error
+	UpdateIdeaFunc          func(context.Context, *store.GtmIdea, int32) error
+	ListCampaignsFunc       func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
+	GetCampaignFunc         func(context.Context, string, string) (*store.GtmCampaign, error)
+	CreateCampaignFunc      func(context.Context, *store.GtmCampaign) error
+	UpdateCampaignFunc      func(context.Context, *store.GtmCampaign, int32) error
+	ListItemsFunc           func(context.Context, ItemFilter) ([]*store.GtmItem, error)
+	GetItemFunc             func(context.Context, string, string) (*store.GtmItem, error)
+	HoldItemSendFunc        func(context.Context, string, string, int32, string, time.Time) error
+	ReleaseItemSendFunc     func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
+	AutoHoldItemSendFunc    func(context.Context, string, string, int32, string, time.Time) error
+	GetAutoSettingsFunc     func(context.Context, string) (*store.GtmAutoSetting, error)
+	LockAutoSettingsFunc    func(context.Context, string) (*store.GtmAutoSetting, error)
+	PutAutoSettingsFunc     func(context.Context, *store.GtmAutoSetting) error
+	ListAutoRulesFunc       func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
+	GetAutoRuleFunc         func(context.Context, string, string) (*store.GtmAutoRule, error)
+	CreateAutoRuleFunc      func(context.Context, *store.GtmAutoRule) error
+	UpdateAutoRuleFunc      func(context.Context, *store.GtmAutoRule, int32) error
+	DeleteAutoRuleFunc      func(context.Context, string, string) error
+	ListSuppressionsFunc    func(context.Context, string, int) ([]*store.GtmSuppression, error)
+	AddSuppressionFunc      func(context.Context, *store.GtmSuppression) error
+	RemoveSuppressionFunc   func(context.Context, string, string) error
+	CreateAutoActionFunc    func(context.Context, *store.GtmAutoAction) error
+	SettleAutoActionFunc    func(context.Context, string, string, AutoActionOutcome, string, time.Time) error
+	ListAutoActionsFunc     func(context.Context, string, time.Time, int) ([]*store.GtmAutoAction, error)
+	CountAutoSendsFunc      func(context.Context, string, time.Time) (int, error)
+	PutAutoSendGrantFunc    func(context.Context, *store.GtmAutoSendGrant) error
+	GetAutoSendGrantFunc    func(context.Context, string, string, string) (*store.GtmAutoSendGrant, error)
+	PruneAutoSendGrantsFunc func(context.Context, string, time.Time, int) (int, error)
+	LatestAutoSendFunc      func(context.Context, string, string, string) (*store.GtmAutoAction, error)
+	CreateItemFunc          func(context.Context, *store.GtmItem) error
+	UpdateItemFunc          func(context.Context, *store.GtmItem, int32) error
+	GetPositioningFunc      func(context.Context, string) (*store.GtmPositioning, error)
+	CreatePositioningFunc   func(context.Context, *store.GtmPositioning) error
+	UpdatePositioningFunc   func(context.Context, *store.GtmPositioning, int32) error
+	ListClaimsFunc          func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
+	GetClaimFunc            func(context.Context, string, string) (*store.GtmClaim, error)
+	CreateClaimFunc         func(context.Context, *store.GtmClaim) error
+	UpdateClaimFunc         func(context.Context, *store.GtmClaim, int32) error
+	ListStrategiesFunc      func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
+	GetStrategyFunc         func(context.Context, string, string) (*store.GtmStrategy, error)
+	CreateStrategyFunc      func(context.Context, *store.GtmStrategy) error
+	UpdateStrategyFunc      func(context.Context, *store.GtmStrategy, int32) error
+	ListChannelsFunc        func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
+	CountChannelsFunc       func(context.Context, string) (int64, error)
+	GetChannelFunc          func(context.Context, string, string) (*store.GtmChannel, error)
+	SeedChannelsFunc        func(context.Context, []*store.GtmChannel) error
+	CreateChannelFunc       func(context.Context, *store.GtmChannel) error
+	UpdateChannelFunc       func(context.Context, *store.GtmChannel, int32) error
+	CampaignItemCountsFunc  func(context.Context, string, string) ([]ItemCount, error)
+	ListAssetsFunc          func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
+	GetAssetFunc            func(context.Context, string, string) (*store.GtmAsset, error)
+	SumAssetBytesFunc       func(context.Context, string, time.Time) (int64, error)
+	ListExpiredAssetsFunc   func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
+	CreateAssetFunc         func(context.Context, *store.GtmAsset) error
+	MarkAssetReadyFunc      func(context.Context, string, string, string, int64, string, time.Time) error
+	DeletePendingAssetFunc  func(context.Context, string, string, time.Time) (bool, error)
+	DeleteAssetFunc         func(context.Context, string, string) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -2340,10 +2408,10 @@ func (m *MockStore) HoldItemSend(ctx context.Context, orgID string, id string, r
 }
 
 // ReleaseItemSend records the call and delegates to ReleaseItemSendFunc when set.
-func (m *MockStore) ReleaseItemSend(ctx context.Context, orgID string, id string, revision int32, hash string, at time.Time, invalidate bool) error {
-	m.Recorder.Record("ReleaseItemSend", ctx, orgID, id, revision, hash, at, invalidate)
+func (m *MockStore) ReleaseItemSend(ctx context.Context, orgID string, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error {
+	m.Recorder.Record("ReleaseItemSend", ctx, orgID, id, revision, hash, at, invalidate, status)
 	if m.ReleaseItemSendFunc != nil {
-		return m.ReleaseItemSendFunc(ctx, orgID, id, revision, hash, at, invalidate)
+		return m.ReleaseItemSendFunc(ctx, orgID, id, revision, hash, at, invalidate, status)
 	}
 	return contractkit.MockNotSet("MockStore", "ReleaseItemSend")
 }
@@ -2508,6 +2576,24 @@ func (m *MockStore) GetAutoSendGrant(ctx context.Context, orgID string, runID st
 		return m.GetAutoSendGrantFunc(ctx, orgID, runID, toolCallID)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "GetAutoSendGrant")
+}
+
+// PruneAutoSendGrants records the call and delegates to PruneAutoSendGrantsFunc when set.
+func (m *MockStore) PruneAutoSendGrants(ctx context.Context, orgID string, before time.Time, limit int) (int, error) {
+	m.Recorder.Record("PruneAutoSendGrants", ctx, orgID, before, limit)
+	if m.PruneAutoSendGrantsFunc != nil {
+		return m.PruneAutoSendGrantsFunc(ctx, orgID, before, limit)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "PruneAutoSendGrants")
+}
+
+// LatestAutoSend records the call and delegates to LatestAutoSendFunc when set.
+func (m *MockStore) LatestAutoSend(ctx context.Context, orgID string, itemID string, contentHash string) (*store.GtmAutoAction, error) {
+	m.Recorder.Record("LatestAutoSend", ctx, orgID, itemID, contentHash)
+	if m.LatestAutoSendFunc != nil {
+		return m.LatestAutoSendFunc(ctx, orgID, itemID, contentHash)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "LatestAutoSend")
 }
 
 // CreateItem records the call and delegates to CreateItemFunc when set.
@@ -3030,6 +3116,7 @@ type MockStoreReleaseItemSendCall struct {
 	Hash       string
 	At         time.Time
 	Invalidate bool
+	Status     ItemStatus
 }
 
 // ReleaseItemSendCalls returns every recorded ReleaseItemSend call, oldest first, with
@@ -3045,6 +3132,7 @@ func (m *MockStore) ReleaseItemSendCalls() []MockStoreReleaseItemSendCall {
 		r.Hash, _ = c.Args[4].(string)
 		r.At, _ = c.Args[5].(time.Time)
 		r.Invalidate, _ = c.Args[6].(bool)
+		r.Status, _ = c.Args[7].(ItemStatus)
 		out = append(out, r)
 	}
 	return out
@@ -3443,6 +3531,54 @@ func (m *MockStore) GetAutoSendGrantCalls() []MockStoreGetAutoSendGrantCall {
 		r.OrgID, _ = c.Args[1].(string)
 		r.RunID, _ = c.Args[2].(string)
 		r.ToolCallID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStorePruneAutoSendGrantsCall is one recorded call of MockStore.PruneAutoSendGrants, one
+// field per parameter.
+type MockStorePruneAutoSendGrantsCall struct {
+	Ctx    context.Context
+	OrgID  string
+	Before time.Time
+	Limit  int
+}
+
+// PruneAutoSendGrantsCalls returns every recorded PruneAutoSendGrants call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PruneAutoSendGrants").
+func (m *MockStore) PruneAutoSendGrantsCalls() []MockStorePruneAutoSendGrantsCall {
+	var out []MockStorePruneAutoSendGrantsCall
+	for _, c := range m.Recorder.Calls("PruneAutoSendGrants") {
+		var r MockStorePruneAutoSendGrantsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Before, _ = c.Args[2].(time.Time)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreLatestAutoSendCall is one recorded call of MockStore.LatestAutoSend, one
+// field per parameter.
+type MockStoreLatestAutoSendCall struct {
+	Ctx         context.Context
+	OrgID       string
+	ItemID      string
+	ContentHash string
+}
+
+// LatestAutoSendCalls returns every recorded LatestAutoSend call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LatestAutoSend").
+func (m *MockStore) LatestAutoSendCalls() []MockStoreLatestAutoSendCall {
+	var out []MockStoreLatestAutoSendCall
+	for _, c := range m.Recorder.Calls("LatestAutoSend") {
+		var r MockStoreLatestAutoSendCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ItemID, _ = c.Args[2].(string)
+		r.ContentHash, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

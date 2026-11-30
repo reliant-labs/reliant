@@ -36,7 +36,7 @@ func (p pgStore) GetAutoSettings(ctx context.Context, orgID string) (*store.GtmA
 		return nil, fmt.Errorf("get gtm auto settings: %w", err)
 	}
 	if len(rows) == 0 {
-		return &store.GtmAutoSetting{OrgID: orgID}, nil
+		return &store.GtmAutoSetting{OrgID: orgID, HourlyCap: DefaultAutoHourlyCap, DailyCap: DefaultAutoDailyCap}, nil
 	}
 	return rows[0], nil
 }
@@ -54,11 +54,12 @@ func (p pgStore) LockAutoSettings(ctx context.Context, orgID string) (*store.Gtm
 }
 
 func (p pgStore) PutAutoSettings(ctx context.Context, row *store.GtmAutoSetting) error {
-	_, err := p.db.Exec(ctx, `INSERT INTO gtm_auto_settings (org_id, paused, updated_by, revision, updated_at)
-		VALUES ($1, $2, $3, 1, $4)
-		ON CONFLICT (org_id) DO UPDATE SET paused = EXCLUDED.paused, updated_by = EXCLUDED.updated_by,
+	_, err := p.db.Exec(ctx, `INSERT INTO gtm_auto_settings (org_id, paused, hourly_cap, daily_cap, updated_by, revision, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 1, $6)
+		ON CONFLICT (org_id) DO UPDATE SET paused = EXCLUDED.paused, hourly_cap = EXCLUDED.hourly_cap,
+			daily_cap = EXCLUDED.daily_cap, updated_by = EXCLUDED.updated_by,
 			revision = gtm_auto_settings.revision + 1, updated_at = EXCLUDED.updated_at`,
-		row.OrgID, row.Paused, row.UpdatedBy, row.UpdatedAt)
+		row.OrgID, row.Paused, row.HourlyCap, row.DailyCap, row.UpdatedBy, row.UpdatedAt)
 	return classify(err, "put gtm auto settings")
 }
 
@@ -170,6 +171,24 @@ func (p pgStore) GetAutoSendGrant(ctx context.Context, orgID, runID, toolCallID 
 	rows, err := store.ListGtmAutoSendGrant(ctx, p.db, orm.WhereEq(store.GtmAutoSendGrantFieldOrgID, orgID),
 		orm.WhereEq(store.GtmAutoSendGrantFieldRunID, runID), orm.WhereEq(store.GtmAutoSendGrantFieldToolCallID, toolCallID), orm.WithLimit(1))
 	return one(rows, err, "gtm auto send grant")
+}
+
+func (p pgStore) PruneAutoSendGrants(ctx context.Context, orgID string, before time.Time, limit int) (int, error) {
+	res, err := p.db.Exec(ctx, `DELETE FROM gtm_auto_send_grants WHERE (org_id, run_id, tool_call_id) IN (
+		SELECT org_id, run_id, tool_call_id FROM gtm_auto_send_grants WHERE org_id = $1 AND created_at < $2 LIMIT $3)`,
+		orgID, before, limit)
+	if err != nil {
+		return 0, classify(err, "prune gtm auto send grants")
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+func (p pgStore) LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error) {
+	rows, err := store.ListGtmAutoAction(ctx, p.db, orm.WhereEq(store.GtmAutoActionFieldOrgID, orgID),
+		orm.WhereEq(store.GtmAutoActionFieldItemID, itemID), orm.WhereEq(store.GtmAutoActionFieldAction, string(AutoActionSend)),
+		orm.WhereEq(store.GtmAutoActionFieldContentHash, contentHash), newestFirst, orm.WithLimit(1))
+	return one(rows, err, "gtm auto action")
 }
 
 // deleted is a DELETE (or keyed UPDATE) that must touch a row: none is

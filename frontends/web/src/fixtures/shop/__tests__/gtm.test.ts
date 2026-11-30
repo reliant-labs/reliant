@@ -776,6 +776,7 @@ describe("the writes", () => {
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
       getApprovalSettings: () => client.getApprovalSettings(other), setAutoRulesPaused: () => client.setAutoRulesPaused({ ...other, paused: true }),
+      setAutoSendCaps: () => client.setAutoSendCaps({ ...other, hourlyCap: 1, dailyCap: 1 }),
       createAutoRule: () => client.createAutoRule({ ...other, kind: GtmAutoRuleKind.ITEM_APPROVE, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
       updateAutoRule: () => client.updateAutoRule({ ...other, id: "x", expectedRevision: 1, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
       deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
@@ -783,8 +784,8 @@ describe("the writes", () => {
       listAutoActions: () => client.listAutoActions(other),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; approvals added nine.
-    expect(GtmService.methods.length).toBe(46);
+    // r4 dropped the five import, prune and audit rpcs; approvals added ten.
+    expect(GtmService.methods.length).toBe(47);
   });
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
@@ -798,7 +799,10 @@ describe("the writes", () => {
       connectionId: "conn-1", senderAddress: "me@example.com", sendFromReview: true,
     };
     const made = (await client.createAutoRule({ ...org, kind: GtmAutoRuleKind.EMAIL_SEND, settings })).rule!;
-    expect(made).toMatchObject({ kind: GtmAutoRuleKind.EMAIL_SEND, hourlyCap: 5, dailyCap: 20, sendFromReview: true, revision: 1 });
+    expect(made).toMatchObject({ kind: GtmAutoRuleKind.EMAIL_SEND, hourlyCap: 0, dailyCap: 0, sendFromReview: true, revision: 1 });
+    expect(await client.getApprovalSettings(org)).toMatchObject({ hourlyCap: 5, dailyCap: 20 });
+    expect(await client.setAutoSendCaps({ ...org, hourlyCap: 2, dailyCap: 10 })).toMatchObject({ hourlyCap: 2, dailyCap: 10 });
+    expect((await rejection(client.setAutoSendCaps({ ...org, hourlyCap: 11, dailyCap: 10 }))).code).toBe(Code.InvalidArgument);
     expect((await rejection(client.createAutoRule({ ...org, kind: GtmAutoRuleKind.EMAIL_SEND, settings: { ...settings, formats: [GtmItemFormat.LONG_POST] } }))).code).toBe(Code.InvalidArgument);
     const edited = (await client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings: { ...settings, sendFromReview: false } })).rule!;
     expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);

@@ -91,7 +91,7 @@ func (m *sendRow) store() *gtm.MockStore {
 			m.row.ApprovalHash, m.row.UpdatedAt = hash, at
 			return nil
 		},
-		ReleaseItemSendFunc: func(_ context.Context, org, id string, revision int32, hash string, at time.Time, invalidate bool) error {
+		ReleaseItemSendFunc: func(_ context.Context, org, id string, revision int32, hash string, at time.Time, invalidate bool, status gtm.ItemStatus) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			m.row.ApprovalHash = ""
@@ -121,8 +121,9 @@ func (m *sendRow) store() *gtm.MockStore {
 			}
 			return nil, gtm.ErrNotFound
 		},
-		ListSuppressionsFunc: func(context.Context, string, int) ([]*store.GtmSuppression, error) { return nil, nil },
-		ListClaimsFunc:       func(context.Context, gtm.ClaimFilter) ([]*store.GtmClaim, error) { return nil, nil },
+		ListSuppressionsFunc:    func(context.Context, string, int) ([]*store.GtmSuppression, error) { return nil, nil },
+		PruneAutoSendGrantsFunc: func(context.Context, string, time.Time, int) (int, error) { return 0, nil },
+		ListClaimsFunc:          func(context.Context, gtm.ClaimFilter) ([]*store.GtmClaim, error) { return nil, nil },
 		CountAutoSendsFunc: func(context.Context, string, time.Time) (int, error) {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -164,7 +165,7 @@ func (m *sendRow) store() *gtm.MockStore {
 }
 
 func (m *sendRow) settings(_ context.Context, org string) (*store.GtmAutoSetting, error) {
-	return &store.GtmAutoSetting{OrgID: org, Revision: 1}, nil
+	return &store.GtmAutoSetting{OrgID: org, HourlyCap: 1, DailyCap: 1, Revision: 1}, nil
 }
 
 type sendMail struct {

@@ -21,22 +21,35 @@
 --
 -- Rollback: none needed. The previous release never names these tables.
 
--- The org's kill switch. paused stops every auto rule at once, checked at the
--- moment of action. The row is also what every auto-send of the org locks
--- (SELECT … FOR UPDATE) while it counts its caps, so concurrent sends cannot
--- pass them. No row means not paused.
+-- The org's kill switch and its auto-send caps. paused stops every auto rule
+-- at once, checked at the moment of action. hourly_cap and daily_cap bound
+-- the org's auto-sends per rolling hour and day, across every rule (a rule
+-- may set a lower limit of its own; the count is always org-wide). No row
+-- means not paused, 5 an hour and 20 a day.
+--
+-- Cap atomicity: every auto-send's claim runs in a SERIALIZABLE transaction
+-- (retried on a serialization failure) that locks this row (SELECT … FOR
+-- UPDATE), counts the org's sends in gtm_auto_actions and writes its own
+-- PENDING row. The lock and SERIALIZABLE together keep concurrent sends from
+-- passing the caps; the isolation level must NOT be lowered.
 CREATE TABLE gtm_auto_settings (
     org_id TEXT PRIMARY KEY CHECK (org_id <> ''),
     paused BOOLEAN NOT NULL DEFAULT false,
+    hourly_cap INTEGER NOT NULL DEFAULT 5 CHECK (hourly_cap BETWEEN 1 AND 1000),
+    daily_cap INTEGER NOT NULL DEFAULT 20 CHECK (daily_cap BETWEEN 1 AND 10000),
     updated_by TEXT NOT NULL DEFAULT '',
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT gtm_auto_settings_caps_ordered CHECK (hourly_cap <= daily_cap)
 );
 
 -- An auto rule. EMAIL_SEND sends an email-type item without a card when its
--- campaign, format and every recipient are in scope, under hourly and daily
--- caps, from the Gmail account it is bound to. ITEM_APPROVE approves a
--- non-email item that reaches REVIEW. created_by is the approver of record.
+-- campaign, format and every recipient are in scope, under the org's caps
+-- (and the rule's own lower ones, when set; 0 is none), from the Gmail
+-- account it is bound to. ITEM_APPROVE approves a non-email item that
+-- reaches REVIEW. updated_by, who set the rule's current revision (every
+-- edit sets it), is the approver of record of what it does; created_by is
+-- kept.
 CREATE TABLE gtm_auto_rules (
     id TEXT PRIMARY KEY CHECK (id <> ''),
     org_id TEXT NOT NULL CHECK (org_id <> ''),
@@ -50,8 +63,8 @@ CREATE TABLE gtm_auto_rules (
     allow_any_recipient BOOLEAN NOT NULL DEFAULT false,
     allowed_domains TEXT[] NOT NULL DEFAULT '{}',
     allowed_addresses TEXT[] NOT NULL DEFAULT '{}',
-    hourly_cap INTEGER NOT NULL DEFAULT 0,
-    daily_cap INTEGER NOT NULL DEFAULT 0,
+    hourly_cap INTEGER NOT NULL DEFAULT 0 CHECK (hourly_cap BETWEEN 0 AND 1000),
+    daily_cap INTEGER NOT NULL DEFAULT 0 CHECK (daily_cap BETWEEN 0 AND 10000),
     connection_id TEXT NOT NULL DEFAULT '',
     sender_address TEXT NOT NULL DEFAULT '',
     -- "Send drafts without item review": an EMAIL_SEND rule also covers an
@@ -73,7 +86,7 @@ CREATE TABLE gtm_auto_rules (
         OR formats <@ ARRAY['GTM_ITEM_FORMAT_SHORT_POST', 'GTM_ITEM_FORMAT_LONG_POST', 'GTM_ITEM_FORMAT_VIDEO', 'GTM_ITEM_FORMAT_MEDIA_PITCH', 'GTM_ITEM_FORMAT_AD', 'GTM_ITEM_FORMAT_OTHER']::TEXT[]),
     CONSTRAINT gtm_auto_rules_email_send_fields CHECK (
         kind <> 'GTM_AUTO_RULE_KIND_EMAIL_SEND'
-        OR (connection_id <> '' AND sender_address <> '' AND hourly_cap > 0 AND daily_cap > 0
+        OR (connection_id <> '' AND sender_address <> ''
             AND (allow_any_recipient OR cardinality(allowed_domains) + cardinality(allowed_addresses) > 0))),
     CONSTRAINT gtm_auto_rules_approve_no_email_fields CHECK (
         kind <> 'GTM_AUTO_RULE_KIND_ITEM_APPROVE'
@@ -98,7 +111,8 @@ CREATE TABLE gtm_suppressions (
 COMMENT ON COLUMN gtm_suppressions.entry IS 'forge:secret';
 
 -- The audit: one row per auto-approval or auto-send, with the rule (and its
--- revision and name, as they were), its creator as the approver of record,
+-- revision and name, as they were), the person who set that revision as the
+-- approver of record (approver_user_id) and the rule's creator,
 -- the item and the content hash approved. An auto-send's row is written
 -- PENDING in the transaction that claims the send (and counts the caps), and
 -- settled SENT, NOT_SENT (nothing left; not counted against the caps) or
@@ -110,6 +124,7 @@ CREATE TABLE gtm_auto_actions (
     rule_revision INTEGER NOT NULL CHECK (rule_revision > 0),
     rule_name TEXT NOT NULL,
     approver_user_id TEXT NOT NULL CHECK (approver_user_id <> ''),
+    rule_created_by TEXT NOT NULL CHECK (rule_created_by <> ''),
     item_id TEXT NOT NULL CHECK (item_id <> ''),
     action TEXT NOT NULL
         CHECK (action IN ('GTM_AUTO_ACTION_KIND_APPROVE', 'GTM_AUTO_ACTION_KIND_SEND')),
@@ -134,7 +149,8 @@ CREATE INDEX gtm_auto_actions_org_id_action_created_at_idx ON gtm_auto_actions (
 -- What a rule evaluation bound for one send_gtm_email call: the rule and its
 -- revision, the item and its revision, and the card hash (content and
 -- sending account). Keyed by the runtime's run and tool call ids, never a
--- model value. The send re-checks all of it.
+-- model value. The send re-checks all of it. A grant is good for 6 hours;
+-- older ones are pruned (bounded, per org) whenever a grant is written.
 CREATE TABLE gtm_auto_send_grants (
     org_id TEXT NOT NULL CHECK (org_id <> ''),
     run_id TEXT NOT NULL CHECK (run_id <> ''),

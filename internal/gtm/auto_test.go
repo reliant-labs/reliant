@@ -55,7 +55,7 @@ func (f *fixture) mail(t *testing.T, format ItemFormat, status ItemStatus, campa
 	}
 	body := "Hello"
 	if format == FormatColdOutreach {
-		body = "Hello\n\nNot interested? Reply unsubscribe and we stop."
+		body = "Hello\n\nTo unsubscribe, reply \"unsubscribe\" and we stop."
 	}
 	it, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: format, Title: "Mail", BodyMD: body, EmailTo: to, EmailSubject: "News", CampaignID: campaignID})
 	require.NoError(t, err)
@@ -112,7 +112,7 @@ func TestAutoSend_CoveredSendsOnceAndAudits(t *testing.T) {
 	dec, err := f.evaluate(it, "call-1")
 	require.NoError(t, err)
 	assert.Equal(t, rule.ID, dec.RuleID)
-	assert.Equal(t, "auto-approved under Outreach set by u-person", dec.Text())
+	assert.Equal(t, "auto-approved under Outreach (rev 1) set by u-person", dec.Text())
 
 	sent, err := f.autoSend(it, "call-1")
 	require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestAutoSend_CoveredSendsOnceAndAudits(t *testing.T) {
 	assert.Equal(t, "gmail-1", a.GmailMessageID)
 	assert.Equal(t, "u-person", a.Approver)
 	assert.Equal(t, t0, a.CreatedAt)
-	assert.Equal(t, "auto-approved under Outreach set by u-person", a.Text())
+	assert.Equal(t, "auto-approved under Outreach (rev 1) set by u-person", a.Text())
 
 	// Exactly once: the same call, or a new evaluation, finds it sent.
 	_, err = f.autoSend(it, "call-1")
@@ -190,9 +190,18 @@ func TestAutoSend_ScopeMisses(t *testing.T) {
 	assert.Zero(t, 0)
 }
 
+// The caps are the org's (default 5 an hour, 20 a day), counted across every
+// rule; a rule may only set lower limits of its own.
 func TestAutoSend_Caps(t *testing.T) {
 	f := newFixture(t)
-	f.emailRule(t, func(s *AutoRuleSettings) { s.HourlyCap, s.DailyCap = 2, 3 })
+	set, err := f.svc.GetApprovalSettings(ctx(), person)
+	require.NoError(t, err)
+	assert.EqualValues(t, []int32{DefaultAutoHourlyCap, DefaultAutoDailyCap}, []int32{set.HourlyCap, set.DailyCap})
+	_, err = f.svc.SetAutoSendCaps(ctx(), person, 2, 3)
+	require.NoError(t, err)
+	// Two rules: the count is the org's, whichever rule sends.
+	f.emailRule(t, nil)
+	f.emailRule(t, func(s *AutoRuleSettings) { s.Name = "Second"; s.HourlyCap, s.DailyCap = 50, 50 })
 	send := func(call string) error {
 		_, err := f.evaluateAndSend(t, f.mail(t, FormatEmail, ItemApproved, ""), call)
 		return err
@@ -208,20 +217,29 @@ func TestAutoSend_Caps(t *testing.T) {
 	require.NoError(t, send("c6"), "the window rolls")
 	assert.Equal(t, 4, f.email.CallCount("Send"))
 
-	// The cap is counted again at the moment of the send: one evaluated
-	// under the cap is refused when others took the room since.
+	// A rule's own lower limit is min(org cap, rule cap), and the cap is
+	// counted again at the moment of the send: one evaluated under it is
+	// refused when others took the room since.
 	g := newFixture(t)
-	g.emailRule(t, func(s *AutoRuleSettings) { s.HourlyCap, s.DailyCap = 1, 5 })
+	g.emailRule(t, func(s *AutoRuleSettings) { s.HourlyCap = 1 })
 	a, b := g.mail(t, FormatEmail, ItemApproved, ""), g.mail(t, FormatEmail, ItemApproved, "")
-	_, err := g.evaluate(a, "a")
+	_, err = g.evaluate(a, "a")
 	require.NoError(t, err)
 	_, err = g.evaluate(b, "b")
 	require.NoError(t, err, "both fit when evaluated")
 	_, err = g.autoSend(a, "a")
 	require.NoError(t, err)
 	_, err = g.autoSend(b, "b")
-	assert.Contains(t, refusal(t, err).Reason, "hourly")
+	assert.Contains(t, refusal(t, err).Reason, "hourly auto-send cap (1)")
 	assert.Equal(t, 1, g.email.CallCount("Send"))
+
+	// The org's caps are a person's, and checked.
+	_, err = f.svc.SetAutoSendCaps(ctx(), agent, 9, 9)
+	require.ErrorIs(t, err, ErrPersonOnly)
+	for _, c := range [][2]int32{{0, 5}, {6, 5}, {1, maxAutoDailyCap + 1}, {maxAutoHourlyCap + 1, maxAutoDailyCap}} {
+		_, err = f.svc.SetAutoSendCaps(ctx(), person, c[0], c[1])
+		require.ErrorIs(t, err, ErrInvalidArgument, "%v", c)
+	}
 }
 
 // A send that certainly did not leave is not counted against the caps.
@@ -261,7 +279,7 @@ func TestAutoSend_Suppression(t *testing.T) {
 		_, err = f.svc.AddSuppression(ctx(), person, "ann@example.com")
 		require.NoError(t, err)
 		_, err = f.autoSend(it, "c1")
-		assert.Contains(t, refusal(t, err).Reason, "suppression")
+		require.ErrorIs(t, err, ErrRecipientSuppressed, "the hold checks the list as it stands")
 		assert.Zero(t, f.email.CallCount("Send"))
 	})
 }
@@ -308,7 +326,8 @@ func TestAutoSend_ContentChangedAfterEvaluation(t *testing.T) {
 	_, err = f.autoSend(it, "c1")
 	require.ErrorIs(t, err, ErrRevisionConflict, "the evaluated revision moved")
 	_, err = f.autoSend(edited, "c1")
-	require.ErrorIs(t, err, ErrApprovalMismatch, "the grant binds the evaluated content")
+	assert.Equal(t, "this call's rule evaluation was for another item or revision", refusal(t, err).Reason,
+		"the grant binds the evaluated revision")
 	assert.Zero(t, f.email.CallCount("Send"))
 
 	// A card hash for other content is never granted.
@@ -486,6 +505,7 @@ func TestApprovalSettings_PersonOnly(t *testing.T) {
 		"add sup":  func(a Actor) error { _, err := f.svc.AddSuppression(ctx(), a, "x@example.com"); return err },
 		"rm sup":   func(a Actor) error { return f.svc.RemoveSuppression(ctx(), a, "x@example.com") },
 		"actions":  func(a Actor) error { _, err := f.svc.ListAutoActions(ctx(), a, ListAutoActionsInput{}); return err },
+		"caps":     func(a Actor) error { _, err := f.svc.SetAutoSendCaps(ctx(), a, 1, 1); return err },
 	}
 	for name, call := range calls {
 		require.ErrorIs(t, call(agent), ErrPersonOnly, name)
@@ -567,6 +587,7 @@ func TestAutoRules_Validation(t *testing.T) {
 		"no scope":           func(s *AutoRuleSettings) { s.AllCampaigns = false },
 		"unknown campaign":   func(s *AutoRuleSettings) { s.AllCampaigns, s.CampaignIDs = false, []string{"nope"} },
 		"hourly over daily":  func(s *AutoRuleSettings) { s.HourlyCap, s.DailyCap = 10, 5 },
+		"negative cap":       func(s *AutoRuleSettings) { s.HourlyCap = -1 },
 		"bad domain":         func(s *AutoRuleSettings) { s.AllowedDomains = []string{"not a domain"} },
 		"non-ascii address":  func(s *AutoRuleSettings) { s.AllowedAddresses = []string{"ann@exämple.com"} },
 		"blank name":         func(s *AutoRuleSettings) { s.Name = " " },
@@ -577,8 +598,8 @@ func TestAutoRules_Validation(t *testing.T) {
 	}
 	r := f.emailRule(t, nil)
 	assert.False(t, r.SendFromReview, "send drafts without item review is off by default")
-	assert.EqualValues(t, DefaultAutoHourlyCap, r.HourlyCap)
-	assert.EqualValues(t, DefaultAutoDailyCap, r.DailyCap)
+	assert.Zero(t, r.HourlyCap, "a rule's caps are optional lower limits")
+	assert.Zero(t, r.DailyCap)
 	assert.Equal(t, "u-person", r.CreatedBy)
 	off, err := f.svc.CreateAutoRule(ctx(), person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{Name: "off",
 		AllCampaigns: true, Formats: []ItemFormat{FormatEmail}, AllowAnyRecipient: true, ConnectionID: autoConn, SenderAddress: autoSender}})
@@ -610,6 +631,9 @@ func TestSuppressions(t *testing.T) {
 	e, err := f.svc.AddSuppression(ctx(), person, " Bo@Example.COM ")
 	require.NoError(t, err)
 	assert.Equal(t, "bo@example.com", e.Entry)
+	e, err = f.svc.AddSuppression(ctx(), person, "bo+news@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, "bo@example.com", e.Entry, "a +tag is dropped: the same person")
 	_, err = f.svc.AddSuppression(ctx(), person, "example.org")
 	require.NoError(t, err)
 	_, err = f.svc.AddSuppression(ctx(), person, "bo@example.com")
@@ -650,7 +674,7 @@ func TestAutoApprove_NonEmailItems(t *testing.T) {
 		assert.Equal(t, r.ID, a.RuleID)
 		assert.Equal(t, r.Revision, a.RuleRevision)
 		assert.Len(t, a.ContentHash, 64)
-		assert.Equal(t, "auto-approved under Posts set by u-person", a.Text())
+		assert.Equal(t, "auto-approved under Posts (rev 1) set by u-person", a.Text())
 	})
 	t.Run("an agent's draft moved to review is approved; an edit there is approved again", func(t *testing.T) {
 		f := newFixture(t)

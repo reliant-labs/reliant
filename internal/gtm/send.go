@@ -286,6 +286,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := checkEmailNormalized(row.EmailSubject, row.BodyMd); err != nil {
 			return err
 		}
+		// Every send, card or auto: no suppressed recipient, as the list
+		// stands now (an entry added after the card was approved counts).
+		if err := s.checkSuppressed(ctx, org, row.EmailTo); err != nil {
+			return err
+		}
 		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd}
 		hold := s.store.HoldItemSend
 		if in.Auto != nil {
@@ -320,8 +325,14 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 	if err != nil {
 		if errors.Is(err, ErrEmailNotSent) {
 			s.log.WarnContext(ctx, "gtm: email not sent; releasing the hold", "item_id", id, "error", err)
+			// An auto-send that held the item from REVIEW puts it back in
+			// REVIEW: nothing went out, and nobody approved it.
+			status := ItemApproved
+			if auto != nil && ItemStatus(auto.FromStatus) == ItemReview {
+				status = ItemReview
+			}
 			if relErr := s.store.InTx(detached, func(ctx context.Context) error {
-				return s.store.ReleaseItemSend(ctx, org, id, rev, hash, s.now(), false)
+				return s.store.ReleaseItemSend(ctx, org, id, rev, hash, s.now(), false, status)
 			}); relErr != nil {
 				// A hold that stays costs a person's resolve, never a resend.
 				s.log.WarnContext(ctx, "gtm: releasing a send hold failed", "item_id", id, "error", relErr)
@@ -413,14 +424,35 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		if subtle.ConstantTimeCompare([]byte(row.ApprovalHash), []byte(in.ApprovalHash)) != 1 {
 			return ErrApprovalMismatch
 		}
-		if in.GmailMessageID != nil {
-			out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: *in.GmailMessageID, ApprovalHash: in.ApprovalHash})
+		// The auto-send that took the hold, if one did: its audit row is
+		// settled with the person's answer, and a hold it took from REVIEW
+		// is released back to REVIEW.
+		auto, err := s.store.LatestAutoSend(ctx, actor.OrgID, row.ID, row.ApprovalHash)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			auto = nil
+		case err != nil:
 			return err
+		case AutoActionOutcome(auto.Outcome) != AutoOutcomePending && AutoActionOutcome(auto.Outcome) != AutoOutcomeInDoubt:
+			auto = nil
+		}
+		if in.GmailMessageID != nil {
+			if out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: *in.GmailMessageID, ApprovalHash: in.ApprovalHash}); err != nil {
+				return err
+			}
+			if auto != nil {
+				return s.store.SettleAutoAction(ctx, actor.OrgID, auto.ID, AutoOutcomeSent, *in.GmailMessageID, s.now())
+			}
+			return nil
 		}
 		if s.holdMayBeInFlight(row) {
 			return &SendInFlightError{ItemID: row.ID, HeldSince: row.UpdatedAt, ReleasableAt: row.UpdatedAt.Add(2 * s.sendTimeout)}
 		}
-		if err := s.store.ReleaseItemSend(ctx, actor.OrgID, row.ID, row.Revision, row.ApprovalHash, s.now(), true); err != nil {
+		status := ItemApproved
+		if auto != nil && ItemStatus(auto.FromStatus) == ItemReview {
+			status = ItemReview
+		}
+		if err := s.store.ReleaseItemSend(ctx, actor.OrgID, row.ID, row.Revision, row.ApprovalHash, s.now(), true, status); err != nil {
 			return s.writeErr(err, row.ID, row.Revision, func() (int32, error) {
 				cur, err := s.store.GetItem(ctx, actor.OrgID, row.ID)
 				if err != nil {
@@ -428,6 +460,11 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 				}
 				return cur.Revision, nil
 			})
+		}
+		if auto != nil {
+			if err := s.store.SettleAutoAction(ctx, actor.OrgID, auto.ID, AutoOutcomeNotSent, "", s.now()); err != nil {
+				return err
+			}
 		}
 		stored, err := s.store.GetItem(ctx, actor.OrgID, row.ID)
 		if err != nil {

@@ -25,6 +25,7 @@ import {
   GtmItemStatus,
   GtmSuppressionSchema,
   type AddSuppressionRequest,
+  type SetAutoSendCapsRequest,
   type CreateAutoRuleRequest,
   type ListAutoActionsRequest,
   type SetAutoRulesPausedRequest,
@@ -39,7 +40,7 @@ vi.mock("@/lib/toast-manager", () => ({ toast: toasts }));
 
 // The roster: the rule's creator by sign-in subject.
 vi.mock("../usePersonNames", () => ({
-  usePersonNames: () => (id: string) => ({ "user-ada": "Ada Lovelace" })[id] ?? id,
+  usePersonNames: () => (id: string) => ({ "user-ada": "Ada Lovelace", "user-bob": "Bob" })[id] ?? id,
 }));
 
 // The caller's Gmail accounts.
@@ -68,7 +69,8 @@ const sendRule = create(GtmAutoRuleSchema, {
   connectionId: "conn-1",
   senderAddress: "ada@acme.test",
   sendFromReview: true,
-  createdBy: "user-ada",
+  createdBy: "user-bob",
+  updatedBy: "user-ada",
   revision: 2,
 });
 const approveRule = create(GtmAutoRuleSchema, {
@@ -81,6 +83,7 @@ const approveRule = create(GtmAutoRuleSchema, {
   campaignIds: ["cmp-1"],
   formats: [GtmItemFormat.SHORT_POST],
   createdBy: "user-ada",
+  updatedBy: "user-ada",
   revision: 1,
 });
 
@@ -100,7 +103,7 @@ const action = create(GtmAutoActionSchema, {
 
 function reads(overrides: Record<string, unknown> = {}) {
   return {
-    "GtmService.GetApprovalSettings": { response: { paused: false, rules: [sendRule, approveRule] } },
+    "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [sendRule, approveRule] } },
     "GtmService.ListCampaigns": { response: { campaigns: [create(GtmCampaignSchema, { id: "cmp-1", orgId: TEST_ORG, name: "Spring launch" })] } },
     "GtmService.ListSuppressions": { response: { suppressions: [create(GtmSuppressionSchema, { entry: "optout@example.com" })] } },
     "GtmService.ListAutoActions": { response: { actions: [action] } },
@@ -118,13 +121,15 @@ function reads(overrides: Record<string, unknown> = {}) {
 const at = { path: "/gtm/settings/approvals" };
 
 describe("the rules", () => {
-  it("lists every rule with its kind, scope, account, set-by and the send-from-review toggle", async () => {
+  it("lists every rule with its kind, scope, account, who last set it and the send-from-review toggle", async () => {
     renderGtm(<ApprovalsView />, reads(), at);
     const rules = await screen.findByTestId("gtm-approvals-rules");
     const send = (await within(rules).findByText("Launch list")).closest("tr")!;
     expect(within(send).getByText("Send emails")).toBeInTheDocument();
-    expect(within(send).getByText(/@example\.com · 5\/hour, 20\/day · from ada@acme\.test/)).toBeInTheDocument();
-    expect(within(send).getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(within(send).getByText(/@example\.com · at most 5\/hour, 20\/day · from ada@acme\.test/)).toBeInTheDocument();
+    // The approver of record is whoever set the current revision, not the creator.
+    expect(within(send).getByText("Ada Lovelace · rev 2")).toBeInTheDocument();
+    expect(within(send).queryByText(/Bob/)).not.toBeInTheDocument();
     expect(within(rules).getByRole("columnheader", { name: "Send drafts without item review" })).toBeInTheDocument();
     // On, for the send rule; no toggle for an approve rule.
     expect(within(send).getAllByText("On")).toHaveLength(2);
@@ -144,6 +149,23 @@ describe("the rules", () => {
     fireEvent.click(sw);
     await waitFor(() => expect(paused).toHaveBeenCalledTimes(1));
     expect(paused.mock.calls[0]![0]).toMatchObject({ orgId: TEST_ORG, paused: true });
+    expect(within(box).getByText("A send already claimed may still go out.")).toBeInTheDocument();
+  });
+
+  it("sets the org's caps, counted across every rule", async () => {
+    const capped = vi.fn((req: SetAutoSendCapsRequest) => ({ hourlyCap: req.hourlyCap, dailyCap: req.dailyCap }));
+    renderGtm(<ApprovalsView />, reads({ "GtmService.SetAutoSendCaps": capped }), at);
+    const box = await screen.findByTestId("gtm-approvals-caps");
+    const save = within(box).getByRole("button", { name: "Save caps" });
+    expect(save).toBeDisabled();
+    fireEvent.change(within(box).getByRole("spinbutton", { name: "Per hour" }), { target: { value: "30" } });
+    expect(save).toBeDisabled();
+    expect(within(box).getByText(/per hour at most per day/)).toBeInTheDocument();
+    fireEvent.change(within(box).getByRole("spinbutton", { name: "Per hour" }), { target: { value: "3" } });
+    fireEvent.change(within(box).getByRole("spinbutton", { name: "Per day" }), { target: { value: "12" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(capped).toHaveBeenCalledTimes(1));
+    expect(capped.mock.calls[0]![0]).toMatchObject({ orgId: TEST_ORG, hourlyCap: 3, dailyCap: 12 });
   });
 
   it("creates an email rule: scope, formats, recipients, caps, the account and the toggle, off by default", async () => {
@@ -155,8 +177,11 @@ describe("the rules", () => {
     expect(add).toBeDisabled();
 
     fireEvent.change(within(form).getByRole("textbox", { name: "Name" }), { target: { value: "Partners" } });
-    fireEvent.click(within(form).getByRole("checkbox", { name: "Every campaign, and items in none" }));
+    // Specific campaigns, none chosen, by default: the person must choose.
+    expect(within(form).getByRole("checkbox", { name: "Every campaign, and items in none" })).not.toBeChecked();
+    expect(screen.getByText(/Needs .*a campaign \(or every campaign\)/)).toBeInTheDocument();
     fireEvent.click(await within(form).findByRole("checkbox", { name: "Spring launch" }));
+    expect(screen.queryByText(/a campaign \(or every campaign\)/)).not.toBeInTheDocument();
     fireEvent.change(within(form).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "Partner.test" } });
     fireEvent.change(within(form).getByRole("combobox", { name: "Sends from" }), { target: { value: "conn-1" } });
     const toggle = within(form).getByRole("switch", { name: "Send drafts without item review" });
@@ -177,8 +202,8 @@ describe("the rules", () => {
       formats: [GtmItemFormat.EMAIL],
       allowAnyRecipient: false,
       allowedDomains: ["partner.test"],
-      hourlyCap: 5,
-      dailyCap: 20,
+      hourlyCap: 0,
+      dailyCap: 0,
       connectionId: "conn-1",
       senderAddress: "ada@acme.test",
       sendFromReview: true,
@@ -220,7 +245,7 @@ describe("what the rules did", () => {
     renderGtm(<ApprovalsView />, reads({ "GtmService.ListAutoActions": listed }), at);
     const box = await screen.findByTestId("gtm-approvals-actions");
     expect(within(box).getByText("Auto-approved in the last 7 days")).toBeInTheDocument();
-    expect(await within(box).findByText(/auto-approved under Launch list set by Ada Lovelace/)).toBeInTheDocument();
+    expect(await within(box).findByText(/auto-approved under Launch list \(rev 2\) set by Ada Lovelace/)).toBeInTheDocument();
     expect(within(box).getByText("(sent from review)", { exact: false })).toBeInTheDocument();
     expect(within(box).getByText("Sent")).toBeInTheDocument();
     expect(listed.mock.calls[0]![0]).toMatchObject({ orgId: TEST_ORG, days: 7 });

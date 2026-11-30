@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -19,21 +20,31 @@ import (
 // Auto-approve rules: an org's own, person-set rules that let an email go
 // out without an approval card (EMAIL_SEND) or a non-email item move from
 // REVIEW to APPROVED (ITEM_APPROVE). Every rule is off by default, and the
-// org's kill switch (gtm_auto_settings.paused) stops them all at once. The
-// rule's creator is the approver of record of everything it does, and every
-// action is written to gtm_auto_actions with the rule, its revision and the
-// content hash. There is no rule kind for claims or strategies.
+// org's kill switch (gtm_auto_settings.paused) stops them all at once. Whoever
+// set a rule's current revision is the approver of record of what it does,
+// and every action is written to gtm_auto_actions with the rule, its
+// revision, that person, the rule's creator and the content hash. There is
+// no rule kind for claims or strategies.
 //
 // Where each guardrail is enforced:
 //
 //   - The settings RPCs: every one is a person's (requirePerson).
 //   - EMAIL_SEND: EvaluateAutoSend (what the send_gtm_email tool asks before
-//     raising a card) and again, under the org's settings row lock, in
-//     SendItemEmail's hold transaction (sendAutoHold in send.go): the kill
-//     switch, the rule on and at the revision evaluated, scope, status,
-//     suppression, unsubscribe line, claims, the bound account and the caps.
+//     raising a card) and again in SendItemEmail's hold transaction
+//     (autoSendClaim): the kill switch, the rule on and at the revision
+//     evaluated, scope, status, suppression, unsubscribe line, claims, the
+//     bound account and the org's caps.
+//   - The suppression list applies to every send, card or auto: the card
+//     refuses (CheckSuppression) and so does the hold transaction.
 //   - ITEM_APPROVE: autoApprove, in the same transaction as the write that
 //     leaves an item in REVIEW.
+//
+// Cap atomicity rests on two things together: the claim's transaction is
+// SERIALIZABLE (pgStore.InTx, retried on a serialization failure), and it
+// locks the org's settings row (LockAutoSettings, SELECT … FOR UPDATE)
+// before it counts the org's sends and writes its own PENDING row. The lock
+// serializes the org's claims; SERIALIZABLE guarantees a claim's count sees
+// every claim committed before it. The isolation level must NOT be lowered.
 
 // requirePerson is every approvals-settings method's first check after the
 // gate.
@@ -66,7 +77,10 @@ func (s *service) approvalSettings(ctx context.Context, orgID string) (ApprovalS
 	if err != nil {
 		return ApprovalSettings{}, err
 	}
-	out := ApprovalSettings{Paused: set.Paused, UpdatedBy: set.UpdatedBy, UpdatedAt: set.UpdatedAt, Rules: make([]AutoRule, 0, len(rows))}
+	out := ApprovalSettings{
+		Paused: set.Paused, HourlyCap: set.HourlyCap, DailyCap: set.DailyCap,
+		UpdatedBy: set.UpdatedBy, UpdatedAt: set.UpdatedAt, Rules: make([]AutoRule, 0, len(rows)),
+	}
 	for _, r := range rows {
 		out.Rules = append(out.Rules, autoRuleFromRow(r))
 	}
@@ -79,13 +93,39 @@ func (s *service) SetAutoRulesPaused(ctx context.Context, actor Actor, paused bo
 	if err := s.requirePerson(ctx, actor, "pause or resume the auto-approve rules"); err != nil {
 		return ApprovalSettings{}, err
 	}
+	return s.putAutoSettings(ctx, actor, func(row *store.GtmAutoSetting) { row.Paused = paused })
+}
+
+// SetAutoSendCaps sets the org's auto-send caps. They count every rule's
+// sends together; a rule may only set lower limits of its own.
+func (s *service) SetAutoSendCaps(ctx context.Context, actor Actor, hourly, daily int32) (ApprovalSettings, error) {
+	if err := s.requirePerson(ctx, actor, "change the auto-send caps"); err != nil {
+		return ApprovalSettings{}, err
+	}
+	switch {
+	case hourly < 1 || hourly > maxAutoHourlyCap:
+		return ApprovalSettings{}, invalid("hourly_cap", fmt.Sprintf("between 1 and %d", maxAutoHourlyCap))
+	case daily < 1 || daily > maxAutoDailyCap:
+		return ApprovalSettings{}, invalid("daily_cap", fmt.Sprintf("between 1 and %d", maxAutoDailyCap))
+	case hourly > daily:
+		return ApprovalSettings{}, invalid("hourly_cap", "at most the daily cap")
+	}
+	return s.putAutoSettings(ctx, actor, func(row *store.GtmAutoSetting) { row.HourlyCap, row.DailyCap = hourly, daily })
+}
+
+// putAutoSettings changes the org's settings row under its lock, which waits
+// out any auto-send claiming right now: once this commits, no send that read
+// the row before it can claim.
+func (s *service) putAutoSettings(ctx context.Context, actor Actor, change func(*store.GtmAutoSetting)) (ApprovalSettings, error) {
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
-		// The lock waits out any auto-send claiming right now: once this
-		// commits, no send that read the switch before it can claim.
-		if _, err := s.store.LockAutoSettings(ctx, actor.OrgID); err != nil {
+		cur, err := s.store.LockAutoSettings(ctx, actor.OrgID)
+		if err != nil {
 			return err
 		}
-		return s.store.PutAutoSettings(ctx, &store.GtmAutoSetting{OrgID: actor.OrgID, Paused: paused, UpdatedBy: actor.UserID, UpdatedAt: s.now()})
+		row := *cur
+		change(&row)
+		row.UpdatedBy, row.UpdatedAt = actor.UserID, s.now()
+		return s.store.PutAutoSettings(ctx, &row)
 	})
 	if err != nil {
 		return ApprovalSettings{}, err
@@ -95,7 +135,8 @@ func (s *service) SetAutoRulesPaused(ctx context.Context, actor Actor, paused bo
 
 // --- rules ---
 
-// CreateAutoRule adds a rule. Its creator is its approver of record.
+// CreateAutoRule adds a rule. Its creator is its approver of record until
+// someone changes it.
 func (s *service) CreateAutoRule(ctx context.Context, actor Actor, in CreateAutoRuleInput) (AutoRule, error) {
 	if err := s.requirePerson(ctx, actor, "create an auto-approve rule"); err != nil {
 		return AutoRule{}, err
@@ -104,7 +145,7 @@ func (s *service) CreateAutoRule(ctx context.Context, actor Actor, in CreateAuto
 		// No other kind exists: not for claims (facts), not for strategies.
 		return AutoRule{}, invalid("kind", "a rule sends emails (EMAIL_SEND) or approves items (ITEM_APPROVE); nothing else")
 	}
-	set, err := normalizeAutoSettings(in.Kind, in.Settings, true)
+	set, err := normalizeAutoSettings(in.Kind, in.Settings)
 	if err != nil {
 		return AutoRule{}, err
 	}
@@ -126,7 +167,8 @@ func (s *service) CreateAutoRule(ctx context.Context, actor Actor, in CreateAuto
 }
 
 // UpdateAutoRule replaces a rule's settings. Its revision moves, so a send
-// evaluated under the old settings is refused at the moment it would go.
+// evaluated under the old settings is refused at the moment it would go, and
+// the person who made the change becomes its approver of record.
 func (s *service) UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAutoRuleInput) (AutoRule, error) {
 	if err := s.requirePerson(ctx, actor, "change an auto-approve rule"); err != nil {
 		return AutoRule{}, err
@@ -143,7 +185,7 @@ func (s *service) UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAuto
 		if cur.Revision != in.ExpectedRevision {
 			return conflict(in.ID, in.ExpectedRevision, cur.Revision)
 		}
-		set, err := normalizeAutoSettings(AutoRuleKind(cur.Kind), in.Settings, false)
+		set, err := normalizeAutoSettings(AutoRuleKind(cur.Kind), in.Settings)
 		if err != nil {
 			return err
 		}
@@ -191,9 +233,8 @@ func (s *service) checkRuleCampaigns(ctx context.Context, orgID string, ids []st
 }
 
 // normalizeAutoSettings validates in for a rule of kind and returns it
-// normalized: trimmed and lower-cased lists, deduplicated, and (on create)
-// the default caps.
-func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings, create bool) (AutoRuleSettings, error) {
+// normalized: trimmed and lower-cased lists, deduplicated.
+func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings) (AutoRuleSettings, error) {
 	out := in
 	out.Name = strings.TrimSpace(in.Name)
 	if err := checkLen("name", out.Name, 1, maxAutoRuleNameLen); err != nil {
@@ -251,20 +292,13 @@ func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings, create bool) 
 	if !out.AllowAnyRecipient && len(out.AllowedDomains)+len(out.AllowedAddresses) == 0 {
 		return out, invalid("allowed_addresses", "list the domains or addresses it may send to, or allow any recipient")
 	}
-	if create {
-		if out.HourlyCap == 0 {
-			out.HourlyCap = DefaultAutoHourlyCap
-		}
-		if out.DailyCap == 0 {
-			out.DailyCap = DefaultAutoDailyCap
-		}
-	}
+	// A rule's caps are optional lower limits (0: none, the org's apply).
 	switch {
-	case out.HourlyCap < 1 || out.HourlyCap > maxAutoHourlyCap:
-		return out, invalid("hourly_cap", fmt.Sprintf("between 1 and %d", maxAutoHourlyCap))
-	case out.DailyCap < 1 || out.DailyCap > maxAutoDailyCap:
-		return out, invalid("daily_cap", fmt.Sprintf("between 1 and %d", maxAutoDailyCap))
-	case out.HourlyCap > out.DailyCap:
+	case out.HourlyCap < 0 || out.HourlyCap > maxAutoHourlyCap:
+		return out, invalid("hourly_cap", fmt.Sprintf("0 (none) or up to %d", maxAutoHourlyCap))
+	case out.DailyCap < 0 || out.DailyCap > maxAutoDailyCap:
+		return out, invalid("daily_cap", fmt.Sprintf("0 (none) or up to %d", maxAutoDailyCap))
+	case out.HourlyCap > 0 && out.DailyCap > 0 && out.HourlyCap > out.DailyCap:
 		return out, invalid("hourly_cap", "at most the daily cap")
 	}
 	out.ConnectionID = strings.TrimSpace(in.ConnectionID)
@@ -386,13 +420,16 @@ func (s *service) RemoveSuppression(ctx context.Context, actor Actor, entry stri
 	if err := s.requirePerson(ctx, actor, "change the suppression list"); err != nil {
 		return err
 	}
-	e := strings.ToLower(strings.TrimSpace(entry))
-	if e == "" {
-		return invalid("entry", "required")
+	e, err := normalizeSuppression(entry)
+	if err != nil {
+		return err
 	}
 	return s.notFound(ctx, s.store.RemoveSuppression(ctx, actor.OrgID, e), "suppression", e)
 }
 
+// normalizeSuppression is entry as the list stores it: an address
+// lower-cased with any +tag dropped from its local part (suppressionAddress),
+// or a bare domain lower-cased.
 func normalizeSuppression(entry string) (string, error) {
 	e := strings.ToLower(strings.TrimSpace(entry))
 	if e == "" || len(e) > maxSuppressionLen {
@@ -402,7 +439,7 @@ func normalizeSuppression(entry string) (string, error) {
 		if checkRecipients([]string{e}) != nil {
 			return "", invalid("entry", "an address or a domain")
 		}
-		return e, nil
+		return suppressionAddress(e), nil
 	}
 	if checkDomain(e) != nil {
 		return "", invalid("entry", "an address or a domain")
@@ -440,7 +477,7 @@ func (s *service) ListAutoActions(ctx context.Context, actor Actor, in ListAutoA
 
 func autoActionFromRow(r *store.GtmAutoAction) AutoAction {
 	return AutoAction{
-		ID: r.ID, RuleID: r.RuleID, RuleRevision: r.RuleRevision, RuleName: r.RuleName, Approver: r.ApproverUserID,
+		ID: r.ID, RuleID: r.RuleID, RuleRevision: r.RuleRevision, RuleName: r.RuleName, Approver: r.ApproverUserID, RuleCreatedBy: r.RuleCreatedBy,
 		ItemID: r.ItemID, Action: AutoActionKind(r.Action), ContentHash: r.ContentHash, Outcome: AutoActionOutcome(r.Outcome),
 		GmailMessageID: r.GmailMessageID, SendFromReview: r.SendFromReview, FromStatus: ItemStatus(r.FromStatus), CreatedAt: r.CreatedAt,
 	}
@@ -476,26 +513,97 @@ func recipientAllowed(rule *store.GtmAutoRule, addr string) bool {
 	return slices.Contains(rule.AllowedAddresses, a) || slices.Contains(rule.AllowedDomains, addressDomain(a))
 }
 
+// suppressionAddress is addr as suppression matches it: lower-cased, with
+// any +tag dropped from its local part ("Ann+news@Example.com" is
+// "ann@example.com"). Only suppression is this loose; a rule's recipient
+// allowlist matches exactly.
+func suppressionAddress(addr string) string {
+	a := strings.ToLower(strings.TrimSpace(addr))
+	local, domain, ok := strings.Cut(a, "@")
+	if !ok {
+		return a
+	}
+	if plus := strings.IndexByte(local, '+'); plus > 0 {
+		local = local[:plus]
+	}
+	return local + "@" + domain
+}
+
+// suppressedBy reports whether addr is on list: its address
+// (suppressionAddress) is an entry, or an entry is its domain or any parent
+// domain of it ("example.com" covers "bo@mail.example.com").
 func suppressedBy(list []*store.GtmSuppression, addr string) bool {
-	a := strings.ToLower(addr)
+	a := suppressionAddress(addr)
 	d := addressDomain(a)
 	for _, e := range list {
-		if e.Entry == a || e.Entry == d {
+		switch {
+		case strings.Contains(e.Entry, "@"):
+			if e.Entry == a {
+				return true
+			}
+		case d == e.Entry || strings.HasSuffix(d, "."+e.Entry):
 			return true
 		}
 	}
 	return false
 }
 
-// hasUnsubscribeLine reports whether body has a line offering an
-// unsubscribe: what a COLD_OUTREACH auto-send needs.
+// unsubscribeStart is how a line that starts with an unsubscribe
+// instruction begins ("To unsubscribe, …", "Unsubscribe: …", "Reply
+// 'unsubscribe' to …"), once lower-cased and its markdown list or quote
+// marker trimmed.
+var unsubscribeStart = regexp.MustCompile(`^(to unsubscribe\b|unsubscribe\b|reply\s+["'“‘]?unsubscribe\b|you can unsubscribe\b|click (here )?to unsubscribe\b)`)
+
+// hasUnsubscribeLine reports whether body has a line of its own, at most
+// maxUnsubscribeLine long, that offers an unsubscribe: what a COLD_OUTREACH
+// auto-send needs. The line starts with an unsubscribe instruction, or names
+// "unsubscribe" with a mailto: or https:// link. A passing mention ("Please
+// don't unsubscribe!") is not one.
 func hasUnsubscribeLine(body string) bool {
 	for _, line := range strings.Split(body, "\n") {
-		if strings.Contains(strings.ToLower(line), "unsubscribe") {
+		l := strings.ToLower(strings.TrimSpace(line))
+		l = strings.TrimSpace(strings.TrimLeft(l, "-*>_ "))
+		if l == "" || len(l) > maxUnsubscribeLine || !strings.Contains(l, "unsubscribe") {
+			continue
+		}
+		if unsubscribeStart.MatchString(l) || strings.Contains(l, "mailto:") || strings.Contains(l, "https://") {
 			return true
 		}
 	}
 	return false
+}
+
+// checkSuppressed refuses (ErrRecipientSuppressed) a send to any address on
+// orgID's suppression list: every send, card or auto.
+func (s *service) checkSuppressed(ctx context.Context, orgID string, to []string) error {
+	sup, err := s.store.ListSuppressions(ctx, orgID, maxSuppressions)
+	if err != nil {
+		return err
+	}
+	for _, addr := range to {
+		if suppressedBy(sup, addr) {
+			return ErrRecipientSuppressed
+		}
+	}
+	return nil
+}
+
+// CheckSuppression refuses an item one of whose recipients is suppressed.
+func (s *service) CheckSuppression(ctx context.Context, actor Actor, itemID string) error {
+	if err := s.admit(ctx, actor); err != nil {
+		return err
+	}
+	if err := checkID("item_id", itemID); err != nil {
+		return err
+	}
+	row, err := s.store.GetItem(ctx, actor.OrgID, itemID)
+	if err != nil {
+		return s.notFound(ctx, err, "item", itemID)
+	}
+	if !ItemFormat(row.Format).EmailType() {
+		return nil
+	}
+	return s.checkSuppressed(ctx, actor.OrgID, row.EmailTo)
 }
 
 // claimsBlock reports whether text has a claim finding that blocks approval
@@ -556,23 +664,32 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 	return "", nil
 }
 
-// capCheck is the caps of rule over the org's auto-sends: "" when another
-// fits.
-func (s *service) capCheck(ctx context.Context, orgID string, rule *store.GtmAutoRule) (string, error) {
+// effectiveCap is the org's cap, or the rule's own when it set a lower one.
+func effectiveCap(org, rule int32) int32 {
+	if rule > 0 && rule < org {
+		return rule
+	}
+	return org
+}
+
+// capCheck is the org's caps (set) and rule's own lower ones over the org's
+// auto-sends, counted org-wide: "" when another fits.
+func (s *service) capCheck(ctx context.Context, set *store.GtmAutoSetting, rule *store.GtmAutoRule) (string, error) {
 	now := s.now()
-	hour, err := s.store.CountAutoSends(ctx, orgID, now.Add(-time.Hour))
+	hourly, daily := effectiveCap(set.HourlyCap, rule.HourlyCap), effectiveCap(set.DailyCap, rule.DailyCap)
+	hour, err := s.store.CountAutoSends(ctx, set.OrgID, now.Add(-time.Hour))
 	if err != nil {
 		return "", err
 	}
-	if hour >= int(rule.HourlyCap) {
-		return fmt.Sprintf("the hourly auto-send cap (%d) is reached", rule.HourlyCap), nil
+	if hour >= int(hourly) {
+		return fmt.Sprintf("the hourly auto-send cap (%d) is reached", hourly), nil
 	}
-	day, err := s.store.CountAutoSends(ctx, orgID, now.Add(-24*time.Hour))
+	day, err := s.store.CountAutoSends(ctx, set.OrgID, now.Add(-24*time.Hour))
 	if err != nil {
 		return "", err
 	}
-	if day >= int(rule.DailyCap) {
-		return fmt.Sprintf("the daily auto-send cap (%d) is reached", rule.DailyCap), nil
+	if day >= int(daily) {
+		return fmt.Sprintf("the daily auto-send cap (%d) is reached", daily), nil
 	}
 	return "", nil
 }
@@ -633,7 +750,7 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 			return AutoSendDecision{}, err
 		}
 		if why == "" {
-			if why, err = s.capCheck(ctx, org, rule); err != nil {
+			if why, err = s.capCheck(ctx, set, rule); err != nil {
 				return AutoSendDecision{}, err
 			}
 		}
@@ -650,7 +767,11 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 		if err := s.store.PutAutoSendGrant(ctx, grant); err != nil {
 			return AutoSendDecision{}, err
 		}
-		return AutoSendDecision{RuleID: rule.ID, RuleName: rule.Name, RuleRevision: rule.Revision, Approver: rule.CreatedBy, SendFromReview: rule.SendFromReview}, nil
+		// Opportunistic and bounded: the org's grants past their TTL.
+		if _, err := s.store.PruneAutoSendGrants(ctx, org, s.now().Add(-AutoSendGrantTTL), maxGrantPrune); err != nil {
+			s.log.WarnContext(ctx, "gtm: pruning expired auto-send grants failed", "error", err)
+		}
+		return AutoSendDecision{RuleID: rule.ID, RuleName: rule.Name, RuleRevision: rule.Revision, Approver: rule.UpdatedBy, SendFromReview: rule.SendFromReview}, nil
 	}
 	return AutoSendDecision{}, autoRefused(reason)
 }
@@ -669,7 +790,7 @@ func (s *service) GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRu
 	}
 	out := AutoSendGrant{ItemID: g.ItemID, ItemRevision: g.ItemRevision, RuleID: g.RuleID, RuleRevision: g.RuleRevision, CardHash: g.CardHash}
 	if rule, err := s.store.GetAutoRule(ctx, actor.OrgID, g.RuleID); err == nil {
-		out.RuleName, out.Approver = rule.Name, rule.CreatedBy
+		out.RuleName, out.Approver = rule.Name, rule.UpdatedBy
 	} else if !errors.Is(err, ErrNotFound) {
 		return AutoSendGrant{}, err
 	}
@@ -695,7 +816,10 @@ func (s *service) autoSendClaim(ctx context.Context, actor Actor, row *store.Gtm
 		return nil, err
 	}
 	if g.ItemID != row.ID || g.ItemRevision != in.ExpectedRevision {
-		return nil, ErrApprovalMismatch
+		return nil, autoRefused("this call's rule evaluation was for another item or revision")
+	}
+	if s.now().Sub(g.CreatedAt) > AutoSendGrantTTL {
+		return nil, autoInFlight("the rule's evaluation for this call expired")
 	}
 	if !strings.HasPrefix(g.CardHash, in.ApprovalHash+".") {
 		return nil, ErrApprovalMismatch
@@ -718,7 +842,7 @@ func (s *service) autoSendClaim(ctx context.Context, actor Actor, row *store.Gtm
 		return nil, err
 	}
 	if why == "" {
-		if why, err = s.capCheck(ctx, org, rule); err != nil {
+		if why, err = s.capCheck(ctx, set, rule); err != nil {
 			return nil, err
 		}
 	}
@@ -727,8 +851,8 @@ func (s *service) autoSendClaim(ctx context.Context, actor Actor, row *store.Gtm
 	}
 	now := s.now()
 	a := &store.GtmAutoAction{
-		OrgID: org, RuleID: rule.ID, RuleRevision: rule.Revision, RuleName: rule.Name, ApproverUserID: rule.CreatedBy,
-		ItemID: row.ID, Action: string(AutoActionSend), ContentHash: in.ApprovalHash, Outcome: string(AutoOutcomePending),
+		OrgID: org, RuleID: rule.ID, RuleRevision: rule.Revision, RuleName: rule.Name,
+		ApproverUserID: rule.UpdatedBy, RuleCreatedBy: rule.CreatedBy, ItemID: row.ID, Action: string(AutoActionSend), ContentHash: in.ApprovalHash, Outcome: string(AutoOutcomePending),
 		SendFromReview: rule.SendFromReview, FromStatus: row.Status, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.store.CreateAutoAction(ctx, a); err != nil {
@@ -789,7 +913,8 @@ func (s *service) autoApprove(ctx context.Context, row *store.GtmItem) (*store.G
 		row.Status = string(ItemApproved)
 		now := s.now()
 		return &store.GtmAutoAction{
-			OrgID: row.OrgID, RuleID: rule.ID, RuleRevision: rule.Revision, RuleName: rule.Name, ApproverUserID: rule.CreatedBy,
+			OrgID: row.OrgID, RuleID: rule.ID, RuleRevision: rule.Revision, RuleName: rule.Name,
+			ApproverUserID: rule.UpdatedBy, RuleCreatedBy: rule.CreatedBy,
 			Action: string(AutoActionApprove), ContentHash: contentHash(row), Outcome: string(AutoOutcomeApproved),
 			FromStatus: string(ItemReview), CreatedAt: now, UpdatedAt: now,
 		}, nil

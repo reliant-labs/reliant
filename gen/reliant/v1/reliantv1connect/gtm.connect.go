@@ -133,6 +133,9 @@ const (
 	// GtmServiceSetAutoRulesPausedProcedure is the fully-qualified name of the GtmService's
 	// SetAutoRulesPaused RPC.
 	GtmServiceSetAutoRulesPausedProcedure = "/reliant.v1.GtmService/SetAutoRulesPaused"
+	// GtmServiceSetAutoSendCapsProcedure is the fully-qualified name of the GtmService's
+	// SetAutoSendCaps RPC.
+	GtmServiceSetAutoSendCapsProcedure = "/reliant.v1.GtmService/SetAutoSendCaps"
 	// GtmServiceCreateAutoRuleProcedure is the fully-qualified name of the GtmService's CreateAutoRule
 	// RPC.
 	GtmServiceCreateAutoRuleProcedure = "/reliant.v1.GtmService/CreateAutoRule"
@@ -355,8 +358,11 @@ type GtmServiceClient interface {
 	// SetAutoRulesPaused flips the org's kill switch: paused stops every
 	// auto rule at once, checked at the moment each would act.
 	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
-	// CreateAutoRule adds a rule, off unless enabled is set. Its creator is
-	// the approver of record of everything it approves or sends.
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
 	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
 	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
 	// revision moves, so a send evaluated under the old one is refused.
@@ -639,6 +645,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
 			connect.WithClientOptions(opts...),
 		),
+		setAutoSendCaps: connect.NewClient[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse](
+			httpClient,
+			baseURL+GtmServiceSetAutoSendCapsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAutoSendCaps")),
+			connect.WithClientOptions(opts...),
+		),
 		createAutoRule: connect.NewClient[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse](
 			httpClient,
 			baseURL+GtmServiceCreateAutoRuleProcedure,
@@ -727,6 +739,7 @@ type gtmServiceClient struct {
 	checkClaims             *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
 	getApprovalSettings     *connect.Client[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse]
 	setAutoRulesPaused      *connect.Client[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse]
+	setAutoSendCaps         *connect.Client[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse]
 	createAutoRule          *connect.Client[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse]
 	updateAutoRule          *connect.Client[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse]
 	deleteAutoRule          *connect.Client[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse]
@@ -929,6 +942,11 @@ func (c *gtmServiceClient) GetApprovalSettings(ctx context.Context, req *connect
 // SetAutoRulesPaused calls reliant.v1.GtmService.SetAutoRulesPaused.
 func (c *gtmServiceClient) SetAutoRulesPaused(ctx context.Context, req *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
 	return c.setAutoRulesPaused.CallUnary(ctx, req)
+}
+
+// SetAutoSendCaps calls reliant.v1.GtmService.SetAutoSendCaps.
+func (c *gtmServiceClient) SetAutoSendCaps(ctx context.Context, req *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error) {
+	return c.setAutoSendCaps.CallUnary(ctx, req)
 }
 
 // CreateAutoRule calls reliant.v1.GtmService.CreateAutoRule.
@@ -1165,8 +1183,11 @@ type GtmServiceHandler interface {
 	// SetAutoRulesPaused flips the org's kill switch: paused stops every
 	// auto rule at once, checked at the moment each would act.
 	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
-	// CreateAutoRule adds a rule, off unless enabled is set. Its creator is
-	// the approver of record of everything it approves or sends.
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
 	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
 	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
 	// revision moves, so a send evaluated under the old one is refused.
@@ -1445,6 +1466,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceSetAutoSendCapsHandler := connect.NewUnaryHandler(
+		GtmServiceSetAutoSendCapsProcedure,
+		svc.SetAutoSendCaps,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAutoSendCaps")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceCreateAutoRuleHandler := connect.NewUnaryHandler(
 		GtmServiceCreateAutoRuleProcedure,
 		svc.CreateAutoRule,
@@ -1569,6 +1596,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetApprovalSettingsHandler.ServeHTTP(w, r)
 		case GtmServiceSetAutoRulesPausedProcedure:
 			gtmServiceSetAutoRulesPausedHandler.ServeHTTP(w, r)
+		case GtmServiceSetAutoSendCapsProcedure:
+			gtmServiceSetAutoSendCapsHandler.ServeHTTP(w, r)
 		case GtmServiceCreateAutoRuleProcedure:
 			gtmServiceCreateAutoRuleHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateAutoRuleProcedure:
@@ -1746,6 +1775,10 @@ func (UnimplementedGtmServiceHandler) GetApprovalSettings(context.Context, *conn
 
 func (UnimplementedGtmServiceHandler) SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoRulesPaused is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoSendCaps is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {

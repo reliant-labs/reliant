@@ -225,6 +225,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.SetAutoRulesPaused(ctx, connect.NewRequest(&pb.SetAutoRulesPausedRequest{OrgId: org, Paused: true}))
 			return err
 		},
+		"SetAutoSendCaps": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.SetAutoSendCaps(ctx, connect.NewRequest(&pb.SetAutoSendCapsRequest{OrgId: org, HourlyCap: 1, DailyCap: 1}))
+			return err
+		},
 		"CreateAutoRule": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.CreateAutoRule(ctx, connect.NewRequest(&pb.CreateAutoRuleRequest{
 				OrgId: org, Kind: pb.GtmAutoRuleKind_GTM_AUTO_RULE_KIND_ITEM_APPROVE, Settings: autoRuleSettings(),

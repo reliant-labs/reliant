@@ -86,6 +86,11 @@ var (
 	// to the owner's approval card.
 	ErrAutoNotApplied = svcerr.FailedPrecondition("no auto-approve rule covers this")
 
+	// ErrRecipientSuppressed is a send to an email-type item one of whose
+	// recipients is on the org's suppression list (FailedPrecondition):
+	// card or auto, nothing is sent until a person removes the entry.
+	ErrRecipientSuppressed = svcerr.FailedPrecondition("a recipient is on the org's suppression list, so nothing was sent; a person must remove the entry in GTM Settings > Approvals before this email can go to them")
+
 	// ErrAnalyticsFailed is a product-analytics query the client could not
 	// answer (Unavailable). The client's error is logged, never returned.
 	ErrAnalyticsFailed = svcerr.Unavailable("the product analytics query failed")

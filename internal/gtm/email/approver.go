@@ -42,6 +42,7 @@ var (
 type Items interface {
 	EvaluateAutoSend(ctx context.Context, actor gtm.Actor, in gtm.EvaluateAutoSendInput) (gtm.AutoSendDecision, error)
 	GetAutoSendGrant(ctx context.Context, actor gtm.Actor, run gtm.EmailRun) (gtm.AutoSendGrant, error)
+	CheckSuppression(ctx context.Context, actor gtm.Actor, itemID string) error
 	GetItem(ctx context.Context, actor gtm.Actor, in gtm.GetItemInput) (gtm.Item, error)
 	GetChannel(ctx context.Context, actor gtm.Actor, in gtm.GetChannelInput) (gtm.Channel, error)
 	SendItemEmail(ctx context.Context, actor gtm.Actor, in gtm.SendItemEmailInput) (gtm.Item, error)
@@ -82,9 +83,11 @@ func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest
 // email-type item (EMAIL or COLD_OUTREACH), never SENT, not held by an
 // earlier send (*gtm.SendInDoubtError), at exactly req.ExpectedRevision,
 // and its channel, when it has one, is an ACTIVE, INTEGRATED gmail channel
-// (gtm.ErrChannelNotSendable). The sender is resolved here and shown by
-// address: the channel's pinned connection, else the actor's default Gmail
-// connection. One whose address cannot be told is ErrNoGmailAccount.
+// (gtm.ErrChannelNotSendable), and none of its recipients is on the org's
+// suppression list (gtm.ErrRecipientSuppressed). The sender is resolved here
+// and shown by address: the channel's pinned connection, else the actor's
+// default Gmail connection. One whose address cannot be told is
+// ErrNoGmailAccount.
 //
 // With run's ids set, it first asks whether an auto-send rule covers the
 // send (gtm.Service.EvaluateAutoSend, which records the grant binding the
@@ -100,6 +103,12 @@ func (a *Approver) PrepareFor(ctx context.Context, actor gtm.Actor, req SendRequ
 	}
 	it, ch, from, err := a.readFor(ctx, actor, req, canAuto)
 	if err != nil {
+		return Card{}, err
+	}
+	// No card, and no rule, for an email to a suppressed recipient: a
+	// person must take the entry off the list first
+	// (gtm.ErrRecipientSuppressed). The send's hold checks it again.
+	if err := a.items.CheckSuppression(ctx, actor, req.ItemID); err != nil {
 		return Card{}, err
 	}
 	card, err := BuildCard(it, ch, from)

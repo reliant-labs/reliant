@@ -34,7 +34,10 @@ func autoRuleOut(r gtmsvc.AutoRule) *pb.GtmAutoRule {
 }
 
 func approvalSettingsOut(s gtmsvc.ApprovalSettings) *pb.GetApprovalSettingsResponse {
-	out := &pb.GetApprovalSettingsResponse{Paused: s.Paused, UpdatedBy: s.UpdatedBy, Rules: make([]*pb.GtmAutoRule, 0, len(s.Rules))}
+	out := &pb.GetApprovalSettingsResponse{
+		Paused: s.Paused, HourlyCap: s.HourlyCap, DailyCap: s.DailyCap, UpdatedBy: s.UpdatedBy,
+		Rules: make([]*pb.GtmAutoRule, 0, len(s.Rules)),
+	}
 	if !s.UpdatedAt.IsZero() {
 		out.UpdatedAt = timeOut(s.UpdatedAt)
 	}
@@ -55,6 +58,6 @@ func autoActionOut(a gtmsvc.AutoAction) *pb.GtmAutoAction {
 		ContentHash: a.ContentHash, Outcome: enumOut[pb.GtmAutoActionOutcome](a.Outcome, pb.GtmAutoActionOutcome_value),
 		GmailMessageId: a.GmailMessageID, SendFromReview: a.SendFromReview,
 		FromStatus: enumOut[pb.GtmItemStatus](a.FromStatus, pb.GtmItemStatus_value),
-		CreatedAt:  timeOut(a.CreatedAt), Text: a.Text(),
+		CreatedAt:  timeOut(a.CreatedAt), Text: a.Text(), RuleCreatedBy: a.RuleCreatedBy,
 	}
 }

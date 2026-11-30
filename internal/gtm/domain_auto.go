@@ -2,7 +2,10 @@
 
 package gtm
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // AutoRuleKind is what an auto rule lets happen without a person. There is
 // no kind for claims (facts) or strategies, and the domain admits no other:
@@ -41,7 +44,7 @@ const (
 	AutoOutcomeInDoubt  AutoActionOutcome = "GTM_AUTO_ACTION_OUTCOME_IN_DOUBT"
 )
 
-// Auto-send caps when a rule names none.
+// The org's auto-send caps when it set none, and the bounds on every cap.
 const (
 	DefaultAutoHourlyCap = 5
 	DefaultAutoDailyCap  = 20
@@ -58,6 +61,14 @@ const (
 	// DefaultAutoActionDays is ListAutoActions' window when none is named.
 	DefaultAutoActionDays = 7
 	maxAutoActions        = 200
+	// AutoSendGrantTTL is how long a rule's evaluation for one call stays
+	// good; older grants are refused at the send and pruned.
+	AutoSendGrantTTL = 6 * time.Hour
+	// maxGrantPrune bounds the grants one write prunes.
+	maxGrantPrune = 100
+	// maxUnsubscribeLine is the longest line that counts as a cold
+	// outreach email's unsubscribe line.
+	maxUnsubscribeLine = 200
 )
 
 // AutoRule is one of an org's auto-approve rules.
@@ -66,8 +77,9 @@ type AutoRule struct {
 	OrgID string
 	Kind  AutoRuleKind
 	AutoRuleSettings
-	// CreatedBy is the approver of record of everything the rule does.
 	CreatedBy string
+	// UpdatedBy set the rule's current revision (every edit sets it): the
+	// approver of record of what the rule does under it.
 	UpdatedBy string
 	Revision  int32
 	CreatedAt time.Time
@@ -92,8 +104,9 @@ type AutoRuleSettings struct {
 	AllowAnyRecipient bool
 	AllowedDomains    []string
 	AllowedAddresses  []string
-	// Caps on the org's auto-sends per rolling hour and day; 0 on create is
-	// the default (DefaultAutoHourlyCap, DefaultAutoDailyCap).
+	// Optional lower limits of the rule's own on the org's auto-sends per
+	// rolling hour and day; 0 is none (the org's caps apply). The count is
+	// always org-wide: the effective limit is min(org cap, rule cap).
 	HourlyCap int32
 	DailyCap  int32
 	// The Gmail account the rule sends from (connection and its address): a
@@ -109,7 +122,11 @@ type AutoRuleSettings struct {
 // every rule.
 type ApprovalSettings struct {
 	// Paused stops every rule at once.
-	Paused    bool
+	Paused bool
+	// HourlyCap and DailyCap bound the org's auto-sends per rolling hour
+	// and day, across every rule.
+	HourlyCap int32
+	DailyCap  int32
 	UpdatedBy string
 	UpdatedAt time.Time
 	Rules     []AutoRule
@@ -148,8 +165,10 @@ type AutoAction struct {
 	RuleID       string
 	RuleRevision int32
 	RuleName     string
-	// Approver is the rule's creator: the approver of record.
+	// Approver set the rule's revision it acted under: the approver of
+	// record. RuleCreatedBy is the rule's creator.
 	Approver       string
+	RuleCreatedBy  string
 	ItemID         string
 	Action         AutoActionKind
 	ContentHash    string
@@ -162,10 +181,10 @@ type AutoAction struct {
 }
 
 // Text is how the audit, the UI and the tools say who approved it.
-func (a AutoAction) Text() string { return autoApprovalText(a.RuleName, a.Approver) }
+func (a AutoAction) Text() string { return autoApprovalText(a.RuleName, a.RuleRevision, a.Approver) }
 
-func autoApprovalText(rule, approver string) string {
-	return "auto-approved under " + rule + " set by " + approver
+func autoApprovalText(rule string, revision int32, approver string) string {
+	return "auto-approved under " + rule + " (rev " + strconv.Itoa(int(revision)) + ") set by " + approver
 }
 
 // ListAutoActionsInput is the input to Service.ListAutoActions.
@@ -205,7 +224,9 @@ type AutoSendDecision struct {
 }
 
 // Text is the approver-of-record line for the send.
-func (d AutoSendDecision) Text() string { return autoApprovalText(d.RuleName, d.Approver) }
+func (d AutoSendDecision) Text() string {
+	return autoApprovalText(d.RuleName, d.RuleRevision, d.Approver)
+}
 
 // AutoSendGrant is what a rule evaluation bound for one call.
 type AutoSendGrant struct {
@@ -214,13 +235,16 @@ type AutoSendGrant struct {
 	RuleID       string
 	RuleRevision int32
 	CardHash     string
-	// RuleName and Approver are the rule's now ("" when it was deleted).
+	// RuleName and Approver (who set its current revision) are the rule's
+	// now ("" when it was deleted).
 	RuleName string
 	Approver string
 }
 
 // Text is the approver-of-record line for the send.
-func (g AutoSendGrant) Text() string { return autoApprovalText(g.RuleName, g.Approver) }
+func (g AutoSendGrant) Text() string {
+	return autoApprovalText(g.RuleName, g.RuleRevision, g.Approver)
+}
 
 // AutoSendInput marks a SendItemEmail as an auto-send under the grant the
 // call's EvaluateAutoSend recorded (keyed by Run's ids).

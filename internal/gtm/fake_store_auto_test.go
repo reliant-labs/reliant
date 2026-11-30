@@ -49,7 +49,7 @@ func (f *fakeStore) GetAutoSettings(_ context.Context, orgID string) (*store.Gtm
 		c := *r
 		return &c, nil
 	}
-	return &store.GtmAutoSetting{OrgID: orgID}, nil
+	return &store.GtmAutoSetting{OrgID: orgID, HourlyCap: DefaultAutoHourlyCap, DailyCap: DefaultAutoDailyCap}, nil
 }
 
 func (f *fakeStore) LockAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error) {
@@ -219,6 +219,31 @@ func (f *fakeStore) GetAutoSendGrant(_ context.Context, orgID, runID, toolCallID
 		return nil, ErrNotFound
 	}
 	c := *r
+	return &c, nil
+}
+
+func (f *fakeStore) PruneAutoSendGrants(_ context.Context, orgID string, before time.Time, limit int) (int, error) {
+	n := 0
+	for k, g := range f.auto.grants {
+		if n < limit && g.OrgID == orgID && g.CreatedAt.Before(before) {
+			delete(f.auto.grants, k)
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeStore) LatestAutoSend(_ context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error) {
+	var latest *store.GtmAutoAction
+	for _, r := range f.sendActions(orgID) {
+		if r.ItemID == itemID && r.ContentHash == contentHash {
+			latest = r
+		}
+	}
+	if latest == nil {
+		return nil, ErrNotFound
+	}
+	c := *latest
 	return &c, nil
 }
 

@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=cf48d727a9995d6d4c5ce54c2be5930c865e3b106c2bf9cc5c3816e7f68ab515
+// forge:hash=d52f4daa2f636a42cb349501af6c1d45e12ceba506b710394fe36bbdd5d46371
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -57,6 +57,7 @@ type MockServiceService struct {
 	ResolveInDoubtSendFunc      func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	GetApprovalSettingsFunc     func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc      func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
+	SetAutoSendCapsFunc         func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
 	CreateAutoRuleFunc          func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
 	UpdateAutoRuleFunc          func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
 	DeleteAutoRuleFunc          func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
@@ -343,6 +344,15 @@ func (m *MockServiceService) SetAutoRulesPaused(ctx context.Context, actor gtm.A
 		return m.SetAutoRulesPausedFunc(ctx, actor, paused)
 	}
 	return *new(gtm.ApprovalSettings), contractkit.MockNotSet("MockServiceService", "SetAutoRulesPaused")
+}
+
+// SetAutoSendCaps records the call and delegates to SetAutoSendCapsFunc when set.
+func (m *MockServiceService) SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly int32, daily int32) (gtm.ApprovalSettings, error) {
+	m.Recorder.Record("SetAutoSendCaps", ctx, actor, hourly, daily)
+	if m.SetAutoSendCapsFunc != nil {
+		return m.SetAutoSendCapsFunc(ctx, actor, hourly, daily)
+	}
+	return *new(gtm.ApprovalSettings), contractkit.MockNotSet("MockServiceService", "SetAutoSendCaps")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
@@ -1138,6 +1148,30 @@ func (m *MockServiceService) SetAutoRulesPausedCalls() []MockServiceServiceSetAu
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.Paused, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetAutoSendCapsCall is one recorded call of MockServiceService.SetAutoSendCaps, one
+// field per parameter.
+type MockServiceServiceSetAutoSendCapsCall struct {
+	Ctx    context.Context
+	Actor  gtm.Actor
+	Hourly int32
+	Daily  int32
+}
+
+// SetAutoSendCapsCalls returns every recorded SetAutoSendCaps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAutoSendCaps").
+func (m *MockServiceService) SetAutoSendCapsCalls() []MockServiceServiceSetAutoSendCapsCall {
+	var out []MockServiceServiceSetAutoSendCapsCall
+	for _, c := range m.Recorder.Calls("SetAutoSendCaps") {
+		var r MockServiceServiceSetAutoSendCapsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.Hourly, _ = c.Args[2].(int32)
+		r.Daily, _ = c.Args[3].(int32)
 		out = append(out, r)
 	}
 	return out

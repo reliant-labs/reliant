@@ -133,6 +133,11 @@ type Service interface {
 	// GetAutoSendGrant is what EvaluateAutoSend recorded for run's call;
 	// ErrNotFound when none.
 	GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error)
+	// CheckSuppression refuses (*SuppressedError, ErrRecipientSuppressed)
+	// an email-type item one of whose recipients is on the org's
+	// suppression list: no send reaches one, card or auto, until a person
+	// removes the entry. The approval card asks it before it is raised.
+	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -141,6 +146,9 @@ type Service interface {
 	GetApprovalSettings(ctx context.Context, actor Actor) (ApprovalSettings, error)
 	// SetAutoRulesPaused flips the kill switch.
 	SetAutoRulesPaused(ctx context.Context, actor Actor, paused bool) (ApprovalSettings, error)
+	// SetAutoSendCaps sets the org's auto-send caps (per rolling hour and
+	// day, across every rule).
+	SetAutoSendCaps(ctx context.Context, actor Actor, hourly, daily int32) (ApprovalSettings, error)
 	// CreateAutoRule adds a rule; its creator is its approver of record.
 	CreateAutoRule(ctx context.Context, actor Actor, in CreateAutoRuleInput) (AutoRule, error)
 	// UpdateAutoRule replaces a rule's settings; its kind is fixed.
@@ -405,10 +413,12 @@ type Store interface {
 	// or in doubt. A row not in that state is ErrRevisionConflict.
 	HoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
 	// ReleaseItemSend lifts the hold `hash` from an APPROVED item at
-	// revision: approval_hash = '' and updated_at = at. With invalidate it
-	// also advances the revision, so every card issued before stops
-	// matching ApprovalHash. A row not in that state is ErrRevisionConflict.
-	ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error
+	// revision: approval_hash = '' and updated_at = at, and status = status
+	// (APPROVED, or REVIEW for an auto-send that held it from REVIEW). With
+	// invalidate it also advances the revision, so every card issued before
+	// stops matching ApprovalHash. A row not in that state is
+	// ErrRevisionConflict.
+	ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error
 	// AutoHoldItemSend is HoldItemSend for an auto-send under a rule that
 	// sends from review: a REVIEW or APPROVED, unheld item at revision
 	// becomes APPROVED and held under hash, its revision unchanged (the hash
@@ -416,7 +426,7 @@ type Store interface {
 	AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
 
 	// GetAutoSettings returns orgID's approvals settings; an org with no row
-	// gets the zero row (not paused).
+	// gets the defaults (not paused, DefaultAutoHourlyCap, DefaultAutoDailyCap).
 	GetAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error)
 	// LockAutoSettings is GetAutoSettings holding the org's row lock (FOR
 	// UPDATE, creating the row first) until the transaction ends: what every
@@ -454,6 +464,12 @@ type Store interface {
 	PutAutoSendGrant(ctx context.Context, row *store.GtmAutoSendGrant) error
 	// GetAutoSendGrant returns the grant for orgID's run and call.
 	GetAutoSendGrant(ctx context.Context, orgID, runID, toolCallID string) (*store.GtmAutoSendGrant, error)
+	// PruneAutoSendGrants deletes at most limit of orgID's grants written
+	// before before, and returns how many.
+	PruneAutoSendGrants(ctx context.Context, orgID string, before time.Time, limit int) (int, error)
+	// LatestAutoSend returns orgID's newest SEND audit row for item itemID
+	// under contentHash (the hold's hash); ErrNotFound when none.
+	LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error)
 	// CreateItem inserts row, assigning its ID when empty.
 	CreateItem(ctx context.Context, row *store.GtmItem) error
 	// UpdateItem is UpdateIdea for an item.
