@@ -52,6 +52,11 @@ Neither gate keeps a second copy of it.
 
 ## The merge gate
 
+**Queue-only behavior below is historical (retired 2026-11-28).** References in this section to
+`--queue`, `CI_QUEUE_ENTRY=1`, the queue's `--amend` mode, merge-group bases, and jobs beside the
+queue gate describe the former queue, not the current PR check. The local gate's default behavior
+remains applicable; the current PR check is described at the top of this document.
+
 ```sh
 task ci:merge                    # your branch, against its merge-base with origin/main
 task ci:merge -- --base <rev>    # a stacked branch
@@ -63,15 +68,15 @@ task ci:merge -- --skip-vitest   # leave the selected vitest files to the merge 
 `--skip-lint` drops `go vet` and the scoped forge lint and changes nothing else:
 the diff base stays the merge-base with origin/main, and golangci, buf lint and
 the compat checks (`scripts/check-compat.sh`) run as they do in the merge tier.
-golangci stays because the queue's `golangci (changed)` job ejects a PR on its
-findings, where the release gate, which runs vet and forge lint, ejects nothing.
-the retired pr-fix gated a PR branch with it (control-plane#2189).
-`--queue` (the merge queue's tier, below) drops `go vet`, and golangci, which
-the queue's `golangci (changed)` job runs beside it, and keeps the scoped forge lint, plus
-queue-entry semantics, which are wrong on a PR branch: `CI_QUEUE_ENTRY=1` makes
+golangci stays: historically the queue's `golangci (changed)` job ejected a PR on its
+findings, where the release gate, which runs vet and forge lint, ejected nothing.
+The retired pr-fix gated a PR branch with it (control-plane#2189).
+**Historical queue tier (retired 2026-11-28).** `--queue` dropped `go vet` and golangci, which
+the queue's `golangci (changed)` job ran beside it, and kept the scoped forge lint, plus
+queue-entry semantics, which were wrong on a PR branch: `CI_QUEUE_ENTRY=1` made
 `check-compat.sh` require a single-parent HEAD and judge only `HEAD^..HEAD`, so
 a branch with several commits or a merge of main would fail, or pass, on the
-wrong diff. Never pass `--queue` outside the queue. Until 2026-11-13 `--queue`
+wrong diff. Do not use `--queue` for a local run or the current PR check. Until 2026-11-13 `--queue`
 implied `--skip-lint`, so the queue ran no forge lint at all, and #2696 (an
 unguarded optional dep) and #2662 (three log calls without their context) turned
 main red on findings the scoped lint names in about two minutes
@@ -979,40 +984,43 @@ job is setup, then `task <name>`, so CI cannot disagree with a local run.
 
 ### The visual baseline (was in the queue)
 
+**Historical queue lane, 2026-11-24–2026-11-28.** This lane no longer runs on a merge group;
+it does not establish that UI changes are visually checked before merging today.
+
 Owner, 2026-11-24 (reliant#3446). The visual suite (`frontends/web/e2e/visual`)
 was opt-in, and main's baselines went stale two ways: a PR captured on a base
 that lacked another PR's UI change, or a later commit on the PR (a fixer push)
 moved pixels after the capture. The next UI PR then inherited dozens of failures
-it did not cause. The merge queue now runs it, compare only
+it did not cause. The merge queue ran it, compare only
 (`--update-snapshots=none`), on the merge group's own commit, main plus the
-entries ahead, so both kinds fail on the PR that causes them.
+entries ahead, so both kinds failed on the PR that caused them.
 
 - **When.** `scripts/ci-lanes.sh`'s `visual` lane: what the renderer's production
   build and the suite read (`frontends/web` sources, styles, `public/`, HTML
   entries, vite/tailwind/postcss/tsconfig, `package.json`, the lockfile and pnpm
   patches, the `sdk/ts` sources it aliases, `e2e/visual/`, its config and
   runner), minus unit tests, the other Playwright suites, lint configs and
-  docs, plus the lane's own wiring. A group that reaches none of it passes the
+  docs, plus the lane's own wiring. A group that reached none of it passed the
   job in seconds with a notice.
-- **What it runs.** `scripts/visual-gate.sh`: `task test:web:visual --
+- **What it ran.** `scripts/visual-gate.sh`: `task test:web:visual --
   --update-snapshots=none` (the build with the pinned `RELEASE_VERSION`, then
   the suite in the pinned image through `visual-docker.sh`, on the hosted
-  runner's docker), then Playwright's JSON report. A capture that differs fails
+  runner's docker), then Playwright's JSON report. A capture that differed failed
   the job with a table of surfaces and what differed, the re-capture commands,
   and the diffs as the `visual-results` artifact. A lane that compared nothing
-  (no build, no docker, no report, no capture run) fails too: it is never a
+  (no build, no docker, no report, no capture run) failed too: it was never a
   pass.
-- **Cost.** Its own runner, beside the gate, so a web group pays only what it
-  runs past the gate's other workers. Measured on the hosted runner
+- **Cost.** Its own runner, beside the gate, so a web group paid only what it
+  ran past the gate's other workers. Measured on the hosted runner
   (2026-11-24, two runs): 371s and 381s from the run's creation to the job's
   end (install ~8s, build 64-67s, 166 captures in 4.3-4.5 min with 3 workers),
   166/166 both times. The last 20 web-touching groups' workers ended at a
-  median 374s (p25 312s), so the lane adds a median ~16s and at most ~80s to
-  a web group's wall time. A group it skips spends ~20s on a runner, beside the
+  median 374s (p25 312s), so the lane added a median ~16s and at most ~80s to
+  a web group's wall time. A group it skipped spent ~20s on a runner, beside the
   gate.
-- **Flakes.** `retries: 0`, and nothing re-runs. A surface that differs on a
-  commit whose UI did not move is deleted with a `flake:removed` issue.
-- **The backstop.** `.github/workflows/visual-nightly.yml` runs the same script
+- **Flakes.** `retries: 0`, and nothing re-ran. A surface that differed on a
+  commit whose UI did not move was deleted with a `flake:removed` issue.
+- **The backstop (not the retired queue lane).** `.github/workflows/visual-nightly.yml` runs the same script
   on main every night and keeps one rolling `visual:stale` issue
   (`.github/scripts/visual-stale-issue.sh`): a mismatch opens, reopens or
   comments on it; the next green closes it. It never blocks a merge or a
