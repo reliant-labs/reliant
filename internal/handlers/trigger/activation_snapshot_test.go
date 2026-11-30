@@ -561,5 +561,5 @@ func TestActivationSnapshotStillRefusesAnInvalidChild(t *testing.T) {
 	require.Contains(t, err.Error(), "validation failed")
 }
 
-// noActivationOrg is the org of an activation that has none.
-func noActivationOrg() string { return "" }
+// noActivationOrg is the org set of an activation that has none.
+func noActivationOrg() ([]string, error) { return nil, nil }
