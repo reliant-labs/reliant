@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2
+	buf.build/go/protovalidate v1.4.1
 	cel.dev/cel-go v0.33.4
 	cloud.google.com/go/auth v0.24.5
 	codeberg.org/readeck/go-readability/v2 v2.1.3

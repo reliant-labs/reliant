@@ -47,7 +47,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 service GtmService {
   // GetGtmAccess reports whether GTM is enabled for the org. It is the one
   // rpc an org without access gets an answer from (enabled = false); the web
-  // reads it to decide whether to show GTM at all.
+  // reads it to decide whether to show GTM at all. Every authenticated
+  // caller gets {enabled: false} on refusal; an unauthenticated request is
+  // refused (Unauthenticated) by the listener and the handler alike.
   rpc GetGtmAccess(GetGtmAccessRequest) returns (GetGtmAccessResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
