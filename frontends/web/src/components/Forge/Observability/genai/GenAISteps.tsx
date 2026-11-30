@@ -266,7 +266,7 @@ export function GenAISteps({
                     </span>
                   )}
                 </span>
-                <span className="flex flex-wrap items-center justify-end gap-x-3 whitespace-nowrap tabular-nums text-ink-muted">
+                <span className="flex items-center justify-end gap-3 tabular-nums text-ink-muted">
                   {step.kind === "model" && tokens > 0 && (
                     <span
                       title={`${step.tokens!.input} in, ${step.tokens!.output} out`}

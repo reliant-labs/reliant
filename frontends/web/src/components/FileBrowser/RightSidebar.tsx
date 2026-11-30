@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Files, GitBranch, ListTodo, Check, Terminal, Globe, PanelBottom, Activity } from "lucide-react";
+import { Files, GitBranch, ListTodo, Check, Terminal, Globe, PanelBottom } from "lucide-react";
 import { FileTree, type FileTreeHandle } from "./FileTree";
 import { FileTreeToolbar } from "./FileTreeToolbar";
 import { FileScopeSwitcher } from "./FileScopeSwitcher";
@@ -15,7 +15,6 @@ import { isElectron } from "../../lib/constants";
 import { useUnifiedProcessCounts } from "../../hooks/useUnifiedProcesses";
 import { RecentChanges } from "../Chat/RecentChanges";
 import { TasksPanel } from "../Chat/TasksPanel";
-import { ChatTracePanel } from "../Chat/ChatTrace/ChatTracePanel";
 import { CommandsViewerTab } from "../PackageCommands/CommandsViewerTab";
 import { BrowserSidebarContent } from "../Browser/BrowserSidebarContent";
 import { useTaskStats } from "../../hooks/task-queries";
@@ -526,8 +525,6 @@ export function RightSidebar() {
               ? { icon: <Check className="w-2.5 h-2.5 text-success-ink" />, label: "all done" }
               : undefined,
     },
-    // The open chat's steps, model calls and cost (ChatTraceService).
-    { id: "trace", label: "Trace", tooltip: "Trace: steps, model calls and cost", icon: <Activity className="w-4 h-4" /> },
     // The in-app browser is an Electron <webview>: no tab in the web build,
     // where it cannot be mounted.
     ...(isElectron()
@@ -582,10 +579,10 @@ export function RightSidebar() {
       tabIndex={-1}
     >
       {/* Share the available width, including the Tooltip trigger wrappers:
-          all six Electron tabs and the terminal fit even at the 200px
+          all five Electron tabs and the terminal fit even at the 200px
           file-browser minimum. Cap the strip on wider panels. */}
       <div className="flex h-10 shrink-0 overflow-x-auto bg-accent border-b border-border pt-1">
-        <div className="mx-auto flex h-full w-full max-w-72 shrink-0">
+        <div className="mx-auto flex h-full w-full max-w-60 shrink-0">
         <div role="tablist" aria-label="Sidebar" className="flex h-full min-w-0 flex-1">
           {tabs.map((tab, index) => {
             const selected = activeSidebarTab === tab.id;
@@ -729,9 +726,6 @@ export function RightSidebar() {
         )}
         {activeSidebarTab === "tasks" && (
           <TasksPanel chatId={activeChatId || undefined} />
-        )}
-        {activeSidebarTab === "trace" && (
-          <ChatTracePanel chatId={activeChatId} />
         )}
         {activeSidebarTab === "processes" && (
           <CommandsViewerTab worktreeId={activeWorktreeId} />

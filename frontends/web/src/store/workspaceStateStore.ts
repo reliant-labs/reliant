@@ -43,7 +43,7 @@ export interface SerializedViewer {
 }
 
 /** Right sidebar tab options */
-export type RightSidebarTab = "files" | "changes" | "tasks" | "trace" | "processes" | "browser";
+export type RightSidebarTab = "files" | "changes" | "tasks" | "processes" | "browser";
 
 /** UI state for a specific worktree */
 export interface WorktreeState {
@@ -622,7 +622,7 @@ export const useWorkspaceStateStore = create<WorkspaceStateStore>()(
       // === Right Sidebar Tab Navigation ===
       // Tab order matches visual layout in RightSidebar.tsx
       nextRightSidebarTab: (projectId, worktreeId) => {
-        const tabs: RightSidebarTab[] = ["files", "changes", "processes", "tasks", "trace", "browser"];
+        const tabs: RightSidebarTab[] = ["files", "changes", "processes", "tasks", "browser"];
         const currentState = get().getWorktreeState(projectId, worktreeId);
         const currentIndex = tabs.indexOf(currentState.rightSidebarTab);
         const nextIndex = (currentIndex + 1) % tabs.length;
@@ -630,7 +630,7 @@ export const useWorkspaceStateStore = create<WorkspaceStateStore>()(
       },
 
       prevRightSidebarTab: (projectId, worktreeId) => {
-        const tabs: RightSidebarTab[] = ["files", "changes", "processes", "tasks", "trace", "browser"];
+        const tabs: RightSidebarTab[] = ["files", "changes", "processes", "tasks", "browser"];
         const currentState = get().getWorktreeState(projectId, worktreeId);
         const currentIndex = tabs.indexOf(currentState.rightSidebarTab);
         const prevIndex = (currentIndex - 1 + tabs.length) % tabs.length;
