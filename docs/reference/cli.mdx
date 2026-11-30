@@ -25437,9 +25437,13 @@ comma-separated key=value); without one a new pool selects pool=`<name>`.
 no bound). --min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
-before it sleeps (1m-4h; default 10m).
+before it sleeps (1m-4h; default 10m). --reserved holds that many of each
+member's --max-runs-per-member slots back for runs of placement priority at
+least --reserved-min-priority (a workflow's placement.priority, or an
+activation's --placement-priority); 0 reserves none.
 
   reliant machine pool put pipeline --max-runs-per-member 2
+  reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
   reliant machine pool put gate --selector pool=pipeline,gate=yes
 
 ```
@@ -25455,6 +25459,8 @@ reliant machine pool put <name> [flags]
 | `--member-idle-timeout` | `string` | - | How long a member may sit idle before it sleeps, 1m-4h (default 10m) |
 | `--member-size` | `string` | - | Machine size a scale-up creates (s1, s2, m, l, xl, 2xl, 3xl) |
 | `--min-members` | `uint32` | `0` | Fewest members the pool should have (advisory: warned about when unmet) |
+| `--reserved` | `uint32` | `0` | Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member) |
+| `--reserved-min-priority` | `int32` | `0` | Placement priority a run needs to use the reserved slots (at least 1 when --reserved is set) |
 | `--selector` | `key=value` | - | Labels a member must carry, key=value (repeatable, or comma-separated; default pool=`<name>`) |
 
 ---
@@ -26513,6 +26519,12 @@ brought to them.
 them) and leaves the workflow's other activations as they are. A named
 trigger that is already activated is brought to the flags, not duplicated.
 
+--placement-priority orders the activations' runs against every other run
+waiting for the same machine pool (higher first) and lets them use a pool's
+reserved slots when it is at least the pool's --reserved-min-priority. It
+overrides the workflow's placement.priority; without the flag an existing
+activation keeps the one it has.
+
 A webhook trigger's URL and token are printed when its activation is created,
 once: store the token in the sender then. `reliant trigger rotate` issues a new
 one. A webhook that declares hmac: needs the secret its sender signs with:
@@ -26548,6 +26560,7 @@ reliant trigger activate [flags]
 | `--notify` | `bool` | - | Desktop notification when a run succeeds; never an Inbox item (failures always notify) |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
 | `--params-json` | `string` | - | Workflow inputs as one JSON object; --param entries win over its keys |
+| `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged; the workflow's for a new activation) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
 | `--project-id` | `string` | - | Project id, if you already have it |
@@ -26578,6 +26591,7 @@ reliant trigger create [flags]
 | `--name` | `string` | - | Trigger name, unique per project (defaults to the workflow name) |
 | `--overlap` | `string` | - | What to do when the previous run is still going: skip (default) or allow |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
+| `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
 | `--project-id` | `string` | - | Project id, if you already have it |
@@ -26778,6 +26792,7 @@ reliant trigger update <id-or-name> [flags]
 | `--org-accounts-only` | `bool` | - | Run only on the trigger's organization's AI accounts, never your own (alone: changes only that) |
 | `--overlap` | `string` | - | What to do when the previous run is still going: skip (default) or allow |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
+| `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
 | `--project-id` | `string` | - | Project id, if you already have it |

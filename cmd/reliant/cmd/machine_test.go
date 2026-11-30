@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -474,4 +475,21 @@ func TestMachinePoolReservedSlots(t *testing.T) {
 	out, err = run("pool", "ls")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "reserved")
+}
+
+// ls lists a pool's waiting runs in placement order, saying what each is.
+func TestPrintPoolWaiters(t *testing.T) {
+	var b strings.Builder
+	require.NoError(t, printPoolWaiters(&b, []*reliantv1.MachinePoolWaiter{
+		{Position: 1, Priority: 10, EffectivePriority: 10, Workflow: "main-red-fix", TriggerEventId: "ev-1"},
+		{Position: 2, Priority: 0, EffectivePriority: 2, Workflow: "pr", WorkflowId: "wf-1", Scope: "review"},
+	}))
+	out := b.String()
+	assert.Contains(t, out, "2 run(s) waiting for a slot:")
+	assert.Regexp(t, `1\s+10\s+main-red-fix\s+-\s+firing ev-1`, out)
+	assert.Regexp(t, `2\s+0 \(aged to 2\)\s+pr\s+-\s+run wf-1 node review`, out)
+
+	b.Reset()
+	require.NoError(t, printPoolWaiters(&b, nil))
+	assert.Empty(t, b.String())
 }
