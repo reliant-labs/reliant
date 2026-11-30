@@ -58,9 +58,11 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     await expect(page.getByRole('tooltip', { name: /Toggle File Browser/ })).toHaveCount(0);
     const sidebar = page.locator('[data-onboarding="right-sidebar"]');
     const tabs = sidebar.getByRole('tab');
-    // Trace joins the shared tabs; Browser remains Electron-only.
-    await expect(tabs).toHaveCount(electron ? 6 : 5);
-    await expect(sidebar.getByRole('tab', { name: 'Trace', exact: true })).toBeVisible();
+    // Trace was reverted (#4076); Browser remains Electron-only.
+    await expect(tabs).toHaveCount(electron ? 5 : 4);
+    for (const name of ['Files', 'Changes', 'Processes', 'Tasks']) {
+      await expect(sidebar.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) })).toBeVisible();
+    }
     await expect(sidebar.getByRole('tab', { name: 'Browser' })).toHaveCount(electron ? 1 : 0);
     const terminal = sidebar.getByRole('button', { name: /^(Show|Hide) Terminal$/ });
     await expect(terminal).toBeVisible();
@@ -85,7 +87,7 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     });
     expect(geometry.width).toBeGreaterThanOrEqual(width - 2);
     expect(geometry.width).toBeLessThanOrEqual(width);
-    expect(geometry.controls).toHaveLength(electron ? 7 : 6);
+    expect(geometry.controls).toHaveLength(electron ? 6 : 5);
     for (const control of geometry.controls) {
       expect(control.left, `${control.label}: left edge`).toBeGreaterThanOrEqual(0);
       expect(control.right, `${control.label}: right edge`).toBeLessThanOrEqual(geometry.width);
