@@ -42,7 +42,7 @@ func TestCardHash_BindsTheEmailAndTheSender(t *testing.T) {
 	item, sender, ok := strings.Cut(h, ".")
 	require.True(t, ok)
 	assert.Equal(t, gtm.ApprovalHash(approvedEmail()), item)
-	assert.Equal(t, "c3cc8d0093f2a1a6bff86000490b09a81701130e3c7801c33b08250571a1bb5b", sender)
+	assert.Equal(t, "cc5f60eb4ea2d765c3edf7e72d2255a1136001f7445fb70f19d1071f2835bffe", sender)
 	assert.Len(t, h, 129)
 
 	assert.NotEqual(t, h, email.CardHash(approvedEmail(), email.Account{ConnectionID: "conn-other", Address: founder.Address}))
@@ -56,12 +56,12 @@ func TestCardHash_BindsTheEmailAndTheSender(t *testing.T) {
 // The renderer's version is in the hash: a card approved under another
 // version is stale, and a version change changes nothing else about it.
 func TestCardHash_BindsTheRenderVersion(t *testing.T) {
-	assert.Equal(t, "gtm-render-v1", email.RenderVersion)
+	assert.Equal(t, "gtm-render-v2", email.RenderVersion)
 	current := email.CardHash(approvedEmail(), founder)
 	_, delivery, ok := strings.Cut(current, ".")
 	require.True(t, ok)
 	assert.Equal(t, delivery, email.DeliveryHashFor(email.RenderVersion, founder))
-	next := email.DeliveryHashFor("gtm-render-v2", founder)
+	next := email.DeliveryHashFor("gtm-render-v3", founder)
 	assert.NotEqual(t, delivery, next, "a renderer change voids the approvals made under the old one")
 	assert.Len(t, next, 64)
 	// The item part is the same: only the delivery part moves.

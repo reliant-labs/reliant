@@ -24,7 +24,7 @@ import (
 // RenderVersion names this renderer's output format. It is part of the
 // delivery hash (deliveryHash), so a change to what RenderBody emits for any
 // body, which must bump it, voids every card approved under the old one.
-const RenderVersion = "gtm-render-v1"
+const RenderVersion = "gtm-render-v2"
 
 // maxRenderDepth bounds how deeply blocks and inlines nest, so a body of ten
 // thousand ">" cannot exhaust the stack.
@@ -362,21 +362,25 @@ func resolveText(value []byte) string {
 	return html.UnescapeString(buf.String())
 }
 
-// safeURL is dest when it may be a link: an http or https address with a
-// host and no user info (https://good.example@evil.example reads as the
-// first host and goes to the second), or a mailto address. Everything else,
-// control characters and white space included, is not.
+// safeURL normalizes an allowed destination once for both the HTML anchor
+// and the plain-text approval card. Controls and white space are forbidden
+// even when percent-encoded; unescaping here is for validation only, never
+// to turn escaped URL delimiters into structural characters.
 func safeURL(dest string) (string, bool) {
-	if dest == "" || strings.IndexFunc(dest, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+	decoded, err := url.PathUnescape(dest)
+	if err != nil || decoded == "" || strings.IndexFunc(decoded, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
 		return "", false
 	}
 	u, err := url.Parse(dest)
 	if err != nil {
 		return "", false
 	}
-	switch strings.ToLower(u.Scheme) {
+	u.Scheme = strings.ToLower(u.Scheme)
+	switch u.Scheme {
 	case "http", "https":
-		if u.Host == "" || u.User != nil {
+		// User info can disguise the actual host; an empty hostname (such
+		// as https://:443) is not a destination even though Host is set.
+		if u.Hostname() == "" || u.User != nil {
 			return "", false
 		}
 	case "mailto":
@@ -386,5 +390,5 @@ func safeURL(dest string) (string, bool) {
 	default:
 		return "", false
 	}
-	return dest, true
+	return u.String(), true
 }

@@ -96,6 +96,7 @@ func TestRenderBody_OnlyHTTPHTTPSMailtoLinksSurvive(t *testing.T) {
 		"scheme relative":     {"[click](//example.com/x)", "click"},
 		"fragment":            {"[click](#top)", "click"},
 		"no host":             {"[click](https:///x)", "click"},
+		"port without host":   {"[click](https://:443/x)", "click"},
 		"user info":           {"[click](https://good.example@evil.example/)", "click"},
 		"autolink javascript": {"<javascript:alert(1)>", "javascript:alert(1)"},
 	} {
@@ -105,6 +106,53 @@ func TestRenderBody_OnlyHTTPHTTPSMailtoLinksSurvive(t *testing.T) {
 			assert.NotContains(t, strings.ToLower(r.HTML), "href")
 			assert.Equal(t, tc.text, r.Text)
 			assert.Equal(t, 1, r.Dropped, "counted, so the card can say a link went out as text")
+		})
+	}
+}
+
+func TestRenderBody_RejectsEncodedWhitespaceInDestinations(t *testing.T) {
+	for _, suffix := range []string{"%0d%0aheader", "%0A", "%09", "%20", "%7f", "%C2%85", "%E2%80%A8"} {
+		for _, dest := range []string{
+			"https://good.example/" + suffix,
+			"https://good.example/?q=" + suffix,
+			"https://good.example/#" + suffix,
+			"mailto:ann@example.com?subject=" + suffix,
+		} {
+			for _, md := range []string{
+				"[click](" + dest + ")",
+				"[click][ref]\n\n[ref]: " + dest,
+			} {
+				t.Run(md, func(t *testing.T) {
+					if strings.Contains(md, "[ref]") {
+						// Reference definitions are currently unsupported: fail
+						// closed rather than emitting any destination.
+						r, err := email.RenderBody(md)
+						require.ErrorIs(t, err, email.ErrBodyNotRenderable)
+						assert.Empty(t, r.HTML)
+						return
+					}
+					r := render(t, md)
+					assert.Equal(t, "<p>click</p>", r.HTML)
+					assert.Equal(t, "click", r.Text)
+					assert.Equal(t, 1, r.Dropped)
+				})
+			}
+		}
+	}
+}
+
+func TestRenderBody_NormalizedDestinationIsShownInBothParts(t *testing.T) {
+	for _, tc := range []struct{ md, dest, label string }{
+		{"[demo](HTTPS://example.com/café?q=1&x=2)", "https://example.com/caf%C3%A9?q=1&x=2", "demo"},
+		{"<HTTPS://example.com/café>", "https://example.com/caf%C3%A9", "HTTPS://example.com/café"},
+		{"[ann](MAILTO:ann@example.com)", "mailto:ann@example.com", "ann"},
+		{"[https://example.com/café](https://example.com/café)", "https://example.com/caf%C3%A9", "https://example.com/café"},
+	} {
+		t.Run(tc.md, func(t *testing.T) {
+			r := render(t, tc.md)
+			assert.Contains(t, r.HTML, `href="`+strings.ReplaceAll(tc.dest, "&", "&amp;")+`"`)
+			assert.Equal(t, tc.label+" ("+tc.dest+")", r.Text)
+			assert.Zero(t, r.Dropped)
 		})
 	}
 }
