@@ -75,25 +75,8 @@ export function isActive(row: ScorecardRow): boolean {
   return isDeployed(row) || !!row.tests?.hasRuns || row.hasReleases;
 }
 
-/** "~/work/taskapp" for a path under a home directory; the path as it is otherwise. */
-export function shortPath(path: string): string {
-  return path.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~");
-}
-
-/**
- * The name each project shows: its own, and for two projects of one name (two
- * checkouts of the same app) its path beside it, so the rows can be told apart.
- */
-export function displayNames(projects: readonly SeveralApp[]): Map<string, string> {
-  const counts = new Map<string, number>();
-  for (const project of projects) counts.set(project.name, (counts.get(project.name) ?? 0) + 1);
-  return new Map(
-    projects.map((project) => {
-      const twin = (counts.get(project.name) ?? 0) > 1 && project.path;
-      return [project.key, twin ? `${project.name} (${shortPath(project.path!)})` : project.name];
-    }),
-  );
-}
+// The name a row shows, twins told apart by path: shared with every page across several projects.
+export { displayNames, shortPath } from "./projectNames";
 
 // ── Figures ─────────────────────────────────────────────────────────────────
 

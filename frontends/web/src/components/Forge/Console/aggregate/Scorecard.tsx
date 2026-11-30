@@ -8,22 +8,21 @@
  * lives in the rows, never in a hint beside them.
  *
  * What each figure means and how the total row is made is scorecardModel.ts;
- * this file only draws them.
+ * this file only draws them, with the table parts every page across several
+ * projects shares (AggregateTable.tsx).
  */
 
-import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Sigma } from "lucide-react";
 
 import Status from "@/components/forge-ui/status";
 import Tooltip from "@/components/forge-ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import { verdictBusy, verdictTone } from "../../../Apps/appParts";
-import { ProjectMark } from "../../../Layout/ProjectMark";
 import { formatAgo, formatCount, formatDuration } from "../../Observability/format";
 import { formatPassRate, formatPercent } from "../../Tests/testsModel";
 import type { ConsolePage } from "../paths";
-import { drillDownHref, isPlainClick, useDrillDown } from "./drillDown";
+import { Cell, DASH, IdleFold, ProjectName, TableHead, tableTemplate, TableRow, TotalRow } from "./AggregateTable";
+import { drillDownHref, useDrillDown } from "./drillDown";
 import {
   combinedCoverage,
   errorChange,
@@ -58,8 +57,7 @@ const COLUMNS: { key: SortKey; header: string; track: string; align?: "end" }[] 
   { key: "cost", header: "Cost", track: "minmax(0,0.7fr)", align: "end" },
 ];
 
-const TEMPLATE = ["minmax(0,1.6fr)", ...COLUMNS.map((column) => column.track), "1.25rem"].join(" ");
-const GRID = "grid gap-x-4 px-3";
+const TEMPLATE = tableTemplate(COLUMNS.map((column) => column.track));
 
 export interface ScorecardProps {
   /** The active projects' rows, in the order they show. */
@@ -81,69 +79,29 @@ export function Scorecard({ rows, idle, totals, page, window, comparesErrors, so
   const peak = Math.max(0, ...rows.flatMap((row) => row.errorTrend ?? []));
   return (
     <div role="table" aria-label="Projects scorecard" className="min-w-0 text-ui text-ink" data-testid="scorecard">
-      <div role="row" className={cn(GRID, "h-9 items-center border-b border-border text-meta font-medium text-ink-muted")} style={{ gridTemplateColumns: TEMPLATE }}>
-        <SortHeader label="Project" sortKey="project" sort={sort} onSort={onSort} />
-        {COLUMNS.map((column) => (
-          <SortHeader key={column.key} label={column.key === "errors" ? `Errors · ${window}` : column.header} sortKey={column.key} sort={sort} onSort={onSort} align={column.align} />
-        ))}
-        <span role="columnheader" aria-label="Open" />
-      </div>
-      <TotalRow totals={totals} />
+      <TableHead
+        leadSortKey="project"
+        columns={COLUMNS.map((column) => ({ header: column.key === "errors" ? `Errors · ${window}` : column.header, align: column.align, sortKey: column.key }))}
+        template={TEMPLATE}
+        sort={sort}
+        onSort={onSort}
+        testIdPrefix="scorecard-sort"
+      />
+      <ScorecardTotal totals={totals} />
       {rows.map((row) => (
         <ProjectRow key={row.project.key} row={row} page={page} window={window} comparesErrors={comparesErrors} peak={peak} />
       ))}
-      {idle.length > 0 && <IdleFold idle={idle} page={page} window={window} />}
+      {idle.length > 0 && <ScorecardIdle idle={idle} page={page} window={window} />}
     </div>
   );
 }
 
-function SortHeader({ label, sortKey, sort, onSort, align }: { label: string; sortKey: SortKey; sort: Sort; onSort: (key: SortKey) => void; align?: "end" }) {
-  const active = sort.key === sortKey;
-  const Arrow = sort.dir === "asc" ? ArrowUp : ArrowDown;
-  return (
-    <span role="columnheader" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={cn("min-w-0", align === "end" && "text-right")}>
-      <button
-        type="button"
-        onClick={() => onSort(sortKey)}
-        className={cn("inline-flex max-w-full items-center gap-1 rounded-md hover:text-ink", active && "text-ink")}
-        data-testid={`scorecard-sort-${sortKey}`}
-      >
-        <span className="truncate">{label}</span>
-        {active && <Arrow className="size-3 shrink-0" aria-hidden="true" />}
-      </button>
-    </span>
-  );
-}
-
-/** A cell: its figure, and the small line under it. */
-function Cell({ value, sub, align, className, title }: { value: ReactNode; sub?: ReactNode; align?: "end"; className?: string; title?: string }) {
-  return (
-    <span role="cell" className={cn("min-w-0", align === "end" && "text-right")} title={title}>
-      <span className={cn("block truncate leading-5", className)}>{value}</span>
-      {sub !== undefined && <span className="block truncate text-meta leading-[18px] text-ink-muted">{sub}</span>}
-    </span>
-  );
-}
-
-const DASH = <span className="text-ink-muted">—</span>;
-
 // ── The "All projects" row ──────────────────────────────────────────────────
 
-function TotalRow({ totals }: { totals: ScorecardTotals }) {
+function ScorecardTotal({ totals }: { totals: ScorecardTotals }) {
   const { health, errors, tests, coverage, vulns, release, cost } = totals;
   return (
-    <div role="row" className={cn(GRID, "items-start border-b border-border bg-surface-sunken py-2.5")} style={{ gridTemplateColumns: TEMPLATE }} data-testid="scorecard-total">
-      <span role="rowheader" className="flex min-w-0 items-start gap-2.5">
-        <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-ink-muted">
-          <Sigma className="size-3" />
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate font-semibold leading-5">All projects</span>
-          <span className="block truncate text-meta leading-[18px] text-ink-muted">
-            {totals.active} active{totals.idle > 0 ? ` · ${totals.idle} idle` : ""}
-          </span>
-        </span>
-      </span>
+    <TotalRow template={TEMPLATE} sub={`${totals.active} active${totals.idle > 0 ? ` · ${totals.idle} idle` : ""}`} testId="scorecard-total">
       {health.deployed > 0 ? (
         <Cell className="font-semibold" value={`${health.healthy} of ${health.deployed} healthy`} sub={`${health.degraded} degraded`} />
       ) : (
@@ -168,35 +126,25 @@ function TotalRow({ totals }: { totals: ScorecardTotals }) {
         sub={cost ? (cost.partial ? "MTD, so far" : "MTD") : undefined}
         title={cost?.partial ? "A project's cost has not answered yet: this is the rest summed" : undefined}
       />
-      <span />
-    </div>
+    </TotalRow>
   );
 }
 
 // ── A project's row ─────────────────────────────────────────────────────────
 
-const ROW = cn(GRID, "items-start border-b border-border-subtle py-2.5");
-
 function ProjectRow({ row, page, window, comparesErrors, peak = 0 }: { row: ScorecardRow; page: ConsolePage; window: OverviewWindow; comparesErrors: boolean; peak?: number }) {
   const drillDown = useDrillDown();
   return (
-    <a
-      role="row"
+    <TableRow
+      template={TEMPLATE}
       href={drillDownHref(row.project, page)}
-      onClick={(event) => {
-        if (!isPlainClick(event)) return;
-        event.preventDefault();
-        // Into this project alone: the shell's one project, on the same page of its app.
-        drillDown(row.project, page);
-      }}
-      aria-label={`Open ${row.label}`}
-      data-testid={`projects-overview-row-${row.project.key}`}
-      style={{ gridTemplateColumns: TEMPLATE }}
-      className={cn("no-color group", ROW, "transition-colors hover:bg-ink/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
+      // Into this project alone: the shell's one project, on the same page of its app.
+      onOpen={() => drillDown(row.project, page)}
+      label={`Open ${row.label}`}
+      testId={`projects-overview-row-${row.project.key}`}
     >
       <ProjectCells row={row} window={window} comparesErrors={comparesErrors} peak={peak} />
-      <ChevronRight className="mt-0.5 size-4 justify-self-end text-ink-muted transition-colors group-hover:text-ink" aria-hidden="true" />
-    </a>
+    </TableRow>
   );
 }
 
@@ -223,15 +171,7 @@ function ProjectCells({ row, window, comparesErrors, peak }: { row: ScorecardRow
 
   return (
     <>
-      <span role="rowheader" className="flex min-w-0 items-start gap-2.5">
-        <ProjectMark name={row.project.name} className="mt-0.5 size-5 text-meta" />
-        <span className="min-w-0">
-          <span className="block truncate font-medium leading-5 underline-offset-[3px] group-hover:underline" title={row.label}>
-            {row.label}
-          </span>
-          <span className="block truncate text-meta leading-[18px] text-ink-muted">{projectSubline(row)}</span>
-        </span>
-      </span>
+      <ProjectName name={row.project.name} label={row.label} sub={projectSubline(row)} />
 
       {deployed && env ? (
         <Cell
@@ -367,28 +307,13 @@ function VulnCell({ vulns, total }: { vulns: VulnFigure | null; total?: boolean 
 
 // ── The idle fold ───────────────────────────────────────────────────────────
 
-function IdleFold({ idle, page, window }: { idle: readonly ScorecardRow[]; page: ConsolePage; window: OverviewWindow }) {
-  const [open, setOpen] = useState(false);
-  const names = idle.map((row) => row.label).join(", ");
+function ScorecardIdle({ idle, page, window }: { idle: readonly ScorecardRow[]; page: ConsolePage; window: OverviewWindow }) {
   return (
-    <div role="rowgroup" data-testid="scorecard-idle">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-11 w-full min-w-0 items-center gap-2.5 border-b border-border-subtle px-3 text-left text-ui text-ink-muted transition-colors hover:bg-ink/5"
-        data-testid="scorecard-idle-toggle"
-      >
-        <ChevronRight className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")} aria-hidden="true" />
-        <span className="shrink-0 font-medium text-ink">
-          {idle.length} {idle.length === 1 ? "project" : "projects"} with nothing deployed or tested
-        </span>
-        <span className="min-w-0 truncate" title={names}>
-          {names}
-        </span>
-      </button>
-      {open && idle.map((row) => <ProjectRow key={row.project.key} row={row} page={page} window={window} comparesErrors={false} />)}
-    </div>
+    <IdleFold label={`${idle.length} ${idle.length === 1 ? "project" : "projects"} with nothing deployed or tested`} names={idle.map((row) => row.label)} testId="scorecard-idle">
+      {idle.map((row) => (
+        <ProjectRow key={row.project.key} row={row} page={page} window={window} comparesErrors={false} />
+      ))}
+    </IdleFold>
   );
 }
 

@@ -50,6 +50,7 @@ import { portfolioRowsByProject } from "../Security/vulnPortfolioModel";
 import { ProjectMark } from "../../Layout/ProjectMark";
 import { drillDownHref, isPlainClick, useDrillDown } from "./aggregate/drillDown";
 import type { AggregatePageProps } from "./aggregate/registry";
+import { SectionHead, SegmentedControl } from "./aggregate/AggregateTable";
 import { Scorecard, Sparkline } from "./aggregate/Scorecard";
 import {
   DEFAULT_SORT,
@@ -192,6 +193,9 @@ function errorTrendPanel(): Panel {
   return { ...red, id: "projects-overview-errors", series: red.series.filter((series) => series.label === "errors") };
 }
 
+/** The window control's choices. */
+const WINDOW_OPTIONS = OVERVIEW_WINDOWS.map((option) => ({ value: option, label: option }));
+
 /** The window in the URL (`?range=`): 24h or 7d. Traces are kept 7 days, so no longer window is offered. */
 function overviewWindow(range: unknown): OverviewWindow {
   return OVERVIEW_WINDOWS.includes(range as OverviewWindow) ? (range as OverviewWindow) : "24h";
@@ -233,7 +237,7 @@ export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
             {active.length} active of {total}. {titleCase(env)} over the last {WINDOW_WORDS[window]}, tests and coverage on each default branch, cost month to date.
           </p>
         </div>
-        <WindowControl value={window} onChange={setWindow} />
+        <SegmentedControl<OverviewWindow> label="Window" value={window} options={WINDOW_OPTIONS} onChange={setWindow} testId="overview-window" />
       </div>
       <Scorecard
         rows={active}
@@ -249,24 +253,6 @@ export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
         <ReleasesSection releases={data.releases} apps={apps} names={data.names} />
         <TopErrorsSection issues={data.issues} projectOfEnv={data.projectOfEnv} apps={apps} names={data.names} window={window} />
       </div>
-    </div>
-  );
-}
-
-function WindowControl({ value, onChange }: { value: OverviewWindow; onChange: (next: OverviewWindow) => void }) {
-  return (
-    <div role="group" aria-label="Window" className="inline-flex h-8 items-center rounded-md border border-border p-0.5" data-testid="overview-window">
-      {OVERVIEW_WINDOWS.map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={value === option}
-          onClick={() => onChange(option)}
-          className={cn("h-full rounded-md px-3 text-ui transition-colors", value === option ? "bg-ink/5 font-medium text-ink" : "text-ink-muted hover:text-ink")}
-        >
-          {option}
-        </button>
-      ))}
     </div>
   );
 }
@@ -394,30 +380,6 @@ function useConsoleHref() {
   return useCallback(
     (page: ConsolePage) => withSearch(consolePath(params.project ?? "", page), { projects: search.projects, focus: search.focus }),
     [params.project, search.projects, search.focus],
-  );
-}
-
-function SectionHead({ title, meta, link }: { title: string; meta: string; link?: { label: string; href: string; testId: string } }) {
-  const navigate = useNavigate();
-  return (
-    <div className="flex h-8 items-baseline gap-2.5 border-b border-border">
-      <h2 className="text-section text-ink">{title}</h2>
-      <span className="text-meta text-ink-muted">{meta}</span>
-      {link && (
-        <a
-          href={link.href}
-          onClick={(event) => {
-            if (!isPlainClick(event)) return;
-            event.preventDefault();
-            void navigate({ href: link.href });
-          }}
-          className="ml-auto text-ui text-primary-ink hover:underline"
-          data-testid={link.testId}
-        >
-          {link.label}
-        </a>
-      )}
-    </div>
   );
 }
 
