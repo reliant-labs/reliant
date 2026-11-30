@@ -19340,6 +19340,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListPositioningRevisions",
+          "name": "ListPositioningRevisions",
+          "input": "reliant.v1.ListPositioningRevisionsRequest",
+          "output": "reliant.v1.ListPositioningRevisionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListStrategies",
           "name": "ListStrategies",
           "input": "reliant.v1.ListStrategiesRequest",
@@ -19364,6 +19374,16 @@
           "name": "ResolveItemSend",
           "input": "reliant.v1.ResolveItemSendRequest",
           "output": "reliant.v1.ResolveItemSendResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/RestorePositioningRevision",
+          "name": "RestorePositioningRevision",
+          "input": "reliant.v1.RestorePositioningRevisionRequest",
+          "output": "reliant.v1.RestorePositioningRevisionResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20158,6 +20178,47 @@
               "Mutating": true,
               "Declared": true,
               "Verb": "update",
+              "TargetKind": "gtm_positioning",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "ListPositioningRevisions",
+            "InputType": "ListPositioningRevisionsRequest",
+            "OutputType": "ListPositioningRevisionsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListPositioningRevisionsRequest",
+            "OutputTypeFQ": "reliant.v1.ListPositioningRevisionsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            }
+          },
+          {
+            "Name": "RestorePositioningRevision",
+            "InputType": "RestorePositioningRevisionRequest",
+            "OutputType": "RestorePositioningRevisionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RestorePositioningRevisionRequest",
+            "OutputTypeFQ": "reliant.v1.RestorePositioningRevisionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "restore",
               "TargetKind": "gtm_positioning",
               "Writer": "INTERCEPTOR"
             }
@@ -21116,6 +21177,36 @@
               "IsOptional": false
             }
           ],
+          "ListPositioningRevisionsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListPositioningRevisionsResponse": [
+            {
+              "Name": "revisions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPositioningRevision"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
           "ListStrategiesRequest": [
             {
               "Name": "org_id",
@@ -21259,6 +21350,31 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            }
+          ],
+          "RestorePositioningRevisionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RestorePositioningRevisionResponse": [
+            {
+              "Name": "positioning",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPositioning"
             }
           ],
           "SetIdeaStatusRequest": [
@@ -21620,6 +21736,11 @@
               "Name": "business_models",
               "ProtoType": "[]enum",
               "IsOptional": false
+            },
+            {
+              "Name": "confirmed_by_person",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "UpdatePositioningResponse": [
@@ -21744,6 +21865,11 @@
             },
             {
               "Name": "notes",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "excerpt",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -22773,6 +22899,15 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "excerpt",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmClaimFinding": [
@@ -22808,6 +22943,10 @@
             {
               "name": "blocking",
               "kind": "bool"
+            },
+            {
+              "name": "claim_class",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmCoverageRow": [
@@ -23097,6 +23236,59 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmBusinessModel",
               "repeated": true
+            },
+            {
+              "name": "updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            }
+          ],
+          "reliant.v1.GtmPositioningRevision": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "positioning_md",
+              "kind": "string"
+            },
+            {
+              "name": "audiences",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "business_type",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmBusinessType"
+            },
+            {
+              "name": "business_models",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmBusinessModel",
+              "repeated": true
+            },
+            {
+              "name": "actor_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "actor_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "restored_from_revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmStrategy": [
@@ -23552,6 +23744,39 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListPositioningRevisionsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "100"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListPositioningRevisionsResponse": [
+            {
+              "name": "revisions",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPositioningRevision",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ListStrategiesRequest": [
             {
               "name": "org_id",
@@ -23716,6 +23941,36 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            }
+          ],
+          "reliant.v1.RestorePositioningRevisionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.RestorePositioningRevisionResponse": [
+            {
+              "name": "positioning",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPositioning"
             }
           ],
           "reliant.v1.SetIdeaStatusRequest": [
@@ -24132,6 +24387,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmBusinessModel",
               "repeated": true
+            },
+            {
+              "name": "confirmed_by_person",
+              "kind": "bool"
             }
           ],
           "reliant.v1.UpdatePositioningResponse": [
@@ -24285,6 +24544,14 @@
               "name": "notes",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "excerpt",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
+              }
             }
           ],
           "reliant.v1.UpsertClaimResponse": [
@@ -24395,6 +24662,7 @@
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswer": "reliant/v1/gtm.proto",
@@ -24411,12 +24679,16 @@
           "reliant.v1.ListIdeasResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListPositioningRevisionsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.ListPositioningRevisionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.RestorePositioningRevisionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.RestorePositioningRevisionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignRequest": "reliant/v1/gtm.proto",
@@ -24437,6 +24709,11 @@
           "reliant.v1.UseLibraryStrategyResponse": "reliant/v1/gtm.proto"
         },
         "Enums": {
+          "reliant.v1.GtmActorKind": [
+            "GTM_ACTOR_KIND_UNSPECIFIED",
+            "GTM_ACTOR_KIND_PERSON",
+            "GTM_ACTOR_KIND_AGENT"
+          ],
           "reliant.v1.GtmAssetSource": [
             "GTM_ASSET_SOURCE_UNSPECIFIED",
             "GTM_ASSET_SOURCE_CHAT",
@@ -24509,20 +24786,23 @@
             "GTM_CLAIM_FINDING_KIND_UNSPECIFIED",
             "GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED",
             "GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED",
-            "GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY"
+            "GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY",
+            "GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED"
           ],
           "reliant.v1.GtmClaimSourceKind": [
             "GTM_CLAIM_SOURCE_KIND_UNSPECIFIED",
             "GTM_CLAIM_SOURCE_KIND_DOCS",
             "GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG",
             "GTM_CLAIM_SOURCE_KIND_CODE",
-            "GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY"
+            "GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY",
+            "GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE"
           ],
           "reliant.v1.GtmClaimStatus": [
             "GTM_CLAIM_STATUS_UNSPECIFIED",
             "GTM_CLAIM_STATUS_VERIFIED",
             "GTM_CLAIM_STATUS_UNVERIFIED",
-            "GTM_CLAIM_STATUS_RETIRED"
+            "GTM_CLAIM_STATUS_RETIRED",
+            "GTM_CLAIM_STATUS_SOURCED"
           ],
           "reliant.v1.GtmConnectionState": [
             "GTM_CONNECTION_STATE_UNSPECIFIED",
@@ -24594,6 +24874,11 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.GtmActorKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmAssetSource": [
             0,
             1,
@@ -24666,20 +24951,23 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.GtmClaimSourceKind": [
             0,
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.GtmClaimStatus": [
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.GtmConnectionState": [
             0,
@@ -24751,6 +25039,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.GtmActorKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmActorKind"
+          },
           "reliant.v1.GtmAssetSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmAssetSource"

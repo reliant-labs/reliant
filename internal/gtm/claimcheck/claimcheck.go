@@ -70,6 +70,33 @@ const (
 	StatusVerified   Status = "verified"
 	StatusUnverified Status = "unverified"
 	StatusRetired    Status = "retired"
+	// StatusSourced is a claim backed by concrete first-party evidence (a
+	// pinned repo permalink, a docs or product page, and an excerpt) that no
+	// person has vouched for: it backs first-party product claims only
+	// (ClassFirstParty).
+	StatusSourced Status = "sourced"
+)
+
+// ClaimClass is what kind of statement a mention makes, which decides the
+// evidence it needs: a SOURCED fact backs a first-party product claim; every
+// other class needs a VERIFIED one.
+type ClaimClass string
+
+// Claim classes, least demanding first.
+const (
+	// ClassFirstParty is the product's own features, integrations ("supports
+	// X", "works with Y"), limits, durations, prices and licenses: what its
+	// own code, docs and pricing page say.
+	ClassFirstParty ClaimClass = "first_party"
+	// ClassComparison is a statement against others: a competitor named, or
+	// a superlative ("the fastest"), and anything it says about them.
+	ClassComparison ClaimClass = "comparison"
+	// ClassCustomer is customer counts and outcomes ("trusted by 10,000
+	// teams", "cuts build time by 40%").
+	ClassCustomer ClaimClass = "customer"
+	// ClassThirdParty is a number someone else measured ("according to a
+	// survey", "the industry average").
+	ClassThirdParty ClaimClass = "third_party"
 )
 
 // Claim is a registry row, reduced to what matching needs.
@@ -77,6 +104,10 @@ type Claim struct {
 	ID     string
 	Text   string
 	Status Status
+	// Class, when set, is the class the registry gives the claim itself (a
+	// claim recorded as a comparison is ClassComparison); the mention's own
+	// class still applies, and the stricter of the two decides.
+	Class ClaimClass
 	// RecheckAt, when set and not after the check time, makes a verified claim
 	// stale.
 	RecheckAt *time.Time
@@ -87,7 +118,10 @@ type FindingKind string
 
 // Finding kinds.
 const (
-	MatchedVerified   FindingKind = "matched_verified"
+	MatchedVerified FindingKind = "matched_verified"
+	// MatchedSourced is a first-party claim backed by a SOURCED registry
+	// claim. It does not block.
+	MatchedSourced    FindingKind = "matched_sourced"
 	MatchedUnverified FindingKind = "matched_unverified"
 	UnmatchedRisky    FindingKind = "unmatched_risky"
 )
@@ -104,19 +138,36 @@ const (
 	ReasonAmbiguousNegation = "ambiguous negation"
 )
 
+// ReasonSourcedInsufficient is why a SOURCED claim does not back a mention
+// of class c: that class needs a person's verification.
+func ReasonSourcedInsufficient(c ClaimClass) string {
+	what := map[ClaimClass]string{
+		ClassComparison: "a comparison with others (a competitor or a superlative)",
+		ClassCustomer:   "a customer count or outcome",
+		ClassThirdParty: "a number from a third party",
+	}[c]
+	if what == "" {
+		what = string(c)
+	}
+	return "sourced, not verified: " + what + " needs a fact a person verified"
+}
+
 // Finding is one mention and its outcome.
 type Finding struct {
 	Kind    FindingKind
 	Mention Mention
 	// Claim is the registry claim it matched; nil for UnmatchedRisky.
 	Claim *Claim
+	// Class is the claim class of the mention (with the matched claim's own
+	// class, the stricter of the two).
+	Class ClaimClass
 	// Reason is set on MatchedUnverified, and on UnmatchedRisky when the
 	// mention's negation scope is ambiguous (ReasonAmbiguousNegation).
 	Reason string
 }
 
 // Blocking reports whether the finding stops publication approval.
-func (f Finding) Blocking() bool { return f.Kind != MatchedVerified }
+func (f Finding) Blocking() bool { return f.Kind != MatchedVerified && f.Kind != MatchedSourced }
 
 // Blocking reports whether any finding stops publication approval.
 func Blocking(fs []Finding) bool { return slices.ContainsFunc(fs, Finding.Blocking) }
@@ -166,10 +217,30 @@ func Match(ex Extractor, mentions []Mention, claims []Claim, now time.Time) []Fi
 	for i := range claims {
 		views[i] = newClaimView(ex, &claims[i])
 	}
+	// A sentence that compares (a competitor or a superlative flagged in
+	// it) is about others: every claim in it is a comparison. So is a
+	// number in a sentence that names a competitor at all ("Vercel takes 10
+	// minutes to deploy"): a figure about others, which may be dated. A
+	// feature or an integration that names one ("works with Kubernetes") is
+	// not a number, and stays first-party.
+	others := builtinCompetitorRE
+	if r, ok := ex.(Rules); ok && len(r.Competitors) > 0 {
+		others = competitorRE(append(slices.Clone(builtinCompetitors), r.Competitors...))
+	}
+	comparing := map[string]bool{}
+	for _, m := range mentions {
+		if Classify(m) == ClassComparison {
+			comparing[m.Context] = true
+		}
+	}
 	var out []Finding
 	cache := map[string][]tok{}
 	for _, m := range mentions {
-		out = append(out, match(m, views, cache, now))
+		class := Classify(m)
+		if comparing[m.Context] || (numericKinds[m.Kind] && others != nil && others.MatchString(m.Context)) {
+			class = ClassComparison
+		}
+		out = append(out, match(m, class, views, cache, now))
 	}
 	return out
 }
@@ -539,7 +610,7 @@ func continues(s string) bool {
 	return continuers[t[0].s]
 }
 
-func match(m Mention, views []claimView, cache map[string][]tok, now time.Time) Finding {
+func match(m Mention, class ClaimClass, views []claimView, cache map[string][]tok, now time.Time) Finding {
 	ctx, ok := cache[m.Context]
 	if !ok {
 		ctx = tokenize(m.Context)
@@ -547,28 +618,36 @@ func match(m Mention, views []claimView, cache map[string][]tok, now time.Time) 
 	}
 	mi := inspect(m, ctx)
 	if mi.ambiguous {
-		return Finding{Kind: UnmatchedRisky, Mention: m, Reason: ReasonAmbiguousNegation}
+		return Finding{Kind: UnmatchedRisky, Mention: m, Reason: ReasonAmbiguousNegation, Class: class}
 	}
 	key := mi.value + "|" + polarity(mi.negated)
-	var best *Claim
-	bestReason := ""
+	// A verified cover wins at once; a sourced one that backs the class
+	// outranks any that does not vouch, so one stale duplicate never blocks.
+	var sourced, best *Claim
+	bestReason, sourcedClass, bestClass := "", class, class
 	for i := range views {
 		v := &views[i]
 		if !v.vals[mi.value] || len(v.toks) == 0 || !covers(v, key, mi) {
 			continue
 		}
-		reason := notVouched(v.claim, now)
-		if reason == "" {
-			return Finding{Kind: MatchedVerified, Mention: m, Claim: v.claim}
+		cls := stricter(class, v.claim.Class)
+		kind, reason := vouch(v.claim, cls, now)
+		switch {
+		case kind == MatchedVerified:
+			return Finding{Kind: MatchedVerified, Mention: m, Claim: v.claim, Class: cls}
+		case kind == MatchedSourced && sourced == nil:
+			sourced, sourcedClass = v.claim, cls
+		case kind == MatchedUnverified && best == nil:
+			best, bestReason, bestClass = v.claim, reason, cls
 		}
-		if best == nil {
-			best, bestReason = v.claim, reason
-		}
+	}
+	if sourced != nil {
+		return Finding{Kind: MatchedSourced, Mention: m, Claim: sourced, Class: sourcedClass}
 	}
 	if best != nil {
-		return Finding{Kind: MatchedUnverified, Mention: m, Claim: best, Reason: bestReason}
+		return Finding{Kind: MatchedUnverified, Mention: m, Claim: best, Reason: bestReason, Class: bestClass}
 	}
-	return Finding{Kind: UnmatchedRisky, Mention: m}
+	return Finding{Kind: UnmatchedRisky, Mention: m, Class: class}
 }
 
 func covers(v *claimView, key string, mi mentionInfo) bool {
@@ -652,19 +731,77 @@ func polarity(negated bool) string {
 	return "pos"
 }
 
-// notVouched is why a claim cannot back an asset, or "" when it can.
-func notVouched(c *Claim, now time.Time) string {
+// vouch is what claim c says about a mention of class cls: MatchedVerified
+// or MatchedSourced when it backs it, else MatchedUnverified and why.
+func vouch(c *Claim, cls ClaimClass, now time.Time) (FindingKind, string) {
 	switch c.Status {
 	case StatusRetired:
-		return ReasonRetired
-	case StatusVerified:
+		return MatchedUnverified, ReasonRetired
+	case StatusVerified, StatusSourced:
 		if c.RecheckAt != nil && !c.RecheckAt.After(now) {
-			return ReasonRecheckOverdue
+			return MatchedUnverified, ReasonRecheckOverdue
 		}
-		return ""
+		if c.Status == StatusVerified {
+			return MatchedVerified, ""
+		}
+		if cls != ClassFirstParty {
+			return MatchedUnverified, ReasonSourcedInsufficient(cls)
+		}
+		return MatchedSourced, ""
 	default:
-		return ReasonUnverified
+		return MatchedUnverified, ReasonUnverified
 	}
+}
+
+// classRank orders the classes by the evidence they need; any class but
+// first-party needs a verified fact.
+var classRank = map[ClaimClass]int{ClassFirstParty: 0, ClassThirdParty: 1, ClassCustomer: 2, ClassComparison: 3}
+
+// stricter is the more demanding of a and b ("" is no opinion).
+func stricter(a, b ClaimClass) ClaimClass {
+	if b == "" {
+		return a
+	}
+	if a == "" || classRank[b] > classRank[a] {
+		return b
+	}
+	return a
+}
+
+// numericKinds are the mention kinds that state a quantity.
+var numericKinds = map[string]bool{
+	KindNumber: true, KindPercent: true, KindMultiplier: true, KindDuration: true, KindSize: true, KindPrice: true,
+}
+
+var (
+	// reCustomerWords mark a quantity as a count of customers or users of
+	// the product ("trusted by 10,000 teams", "500 customers").
+	reCustomerWords = regexp.MustCompile(`(?i)\b(customers?|clients?|trusted|used by|join(?:ed)?|loved by|adopted|sign-?ups|downloads|installs|stars|companies use|teams use|users love)\b`)
+	// reOutcomeWords mark a quantity as an outcome for the customer ("cuts
+	// build time by 40%", "3x faster").
+	reOutcomeWords = regexp.MustCompile(`(?i)\b(saves?|saved|saving|faster|slower|quicker|reduces?|reduced|reduction|cuts?|increases?|increased|boosts?|improves?|improved|roi|revenue|conversions?|productivity|fewer|less time|more time)\b`)
+	// reThirdPartyWords mark a quantity someone else measured.
+	reThirdPartyWords = regexp.MustCompile(`(?i)\b(according to|surveys?|study|studies|reports?|industry|market|analysts?|gartner|forrester|on average|average)\b`)
+)
+
+// Classify is a mention's claim class, from its kind and its sentence (Match
+// also makes every mention in a sentence that compares a comparison). A
+// competitor or a superlative is a comparison; a quantity said of
+// customers, of their outcomes, or measured by someone else is a customer or
+// third-party claim; everything else (features, integrations, limits,
+// prices, licenses, "free") is first-party.
+func Classify(m Mention) ClaimClass {
+	switch {
+	case m.Kind == KindCompetitor || m.Kind == KindSuperlative:
+		return ClassComparison
+	case !numericKinds[m.Kind]:
+		return ClassFirstParty
+	case reThirdPartyWords.MatchString(m.Context):
+		return ClassThirdParty
+	case reCustomerWords.MatchString(m.Context), reOutcomeWords.MatchString(m.Context):
+		return ClassCustomer
+	}
+	return ClassFirstParty
 }
 
 var (

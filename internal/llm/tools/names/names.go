@@ -173,6 +173,11 @@ const (
 	ToolAttachGtmAsset         = "attach_gtm_asset"
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
+	// Write the positioning, and list and propose facts (the claims
+	// registry); a person verifies.
+	ToolSaveGtmPositioning = "save_gtm_positioning"
+	ToolListGtmFacts       = "list_gtm_facts"
+	ToolSaveGtmFact        = "save_gtm_fact"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -187,6 +192,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -260,7 +266,7 @@ var AllToolNames = []string{
 // comment in registry.go.
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
-	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
+	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration", "gtm",
 	"coding:default", "coding:plan",
 }
 

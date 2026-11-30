@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=0e12c6b4eca9e7a7990ac4c137525b6558f162b483076ee51bacef8dfb216b31
+// forge:hash=de27930bbef14d688e4ef5ee1630f562d882485cb01c6efad4d35545693a56a2
 
 // MockService is a test mock for the Service interface.
 //
@@ -30,46 +30,49 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	GetAccessFunc               func(context.Context, Actor) (Access, error)
-	ListIdeasFunc               func(context.Context, Actor, ListIdeasInput) (ListIdeasResult, error)
-	GetIdeaFunc                 func(context.Context, Actor, GetIdeaInput) (Idea, error)
-	CreateIdeaFunc              func(context.Context, Actor, CreateIdeaInput) (Idea, error)
-	UpdateIdeaFunc              func(context.Context, Actor, UpdateIdeaInput) (Idea, error)
-	SetIdeaStatusFunc           func(context.Context, Actor, SetIdeaStatusInput) (Idea, error)
-	ListCampaignsFunc           func(context.Context, Actor, ListCampaignsInput) (ListCampaignsResult, error)
-	GetCampaignFunc             func(context.Context, Actor, GetCampaignInput) (CampaignDetail, error)
-	CreateCampaignFunc          func(context.Context, Actor, CreateCampaignInput) (Campaign, error)
-	UpdateCampaignFunc          func(context.Context, Actor, UpdateCampaignInput) (Campaign, error)
-	ListItemsFunc               func(context.Context, Actor, ListItemsInput) (ListItemsResult, error)
-	GetItemFunc                 func(context.Context, Actor, GetItemInput) (Item, error)
-	CreateItemFunc              func(context.Context, Actor, CreateItemInput) (Item, error)
-	UpdateItemFunc              func(context.Context, Actor, UpdateItemInput) (Item, error)
-	SendItemEmailFunc           func(context.Context, Actor, SendItemEmailInput) (Item, error)
-	ResolveInDoubtSendFunc      func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
-	GetPositioningFunc          func(context.Context, Actor) (Positioning, error)
-	UpdatePositioningFunc       func(context.Context, Actor, UpdatePositioningInput) (Positioning, error)
-	ListClaimsFunc              func(context.Context, Actor, ListClaimsInput) (ListClaimsResult, error)
-	UpsertClaimFunc             func(context.Context, Actor, UpsertClaimInput) (UpsertClaimResult, error)
-	CheckClaimsFunc             func(context.Context, Actor, CheckClaimsInput) (CheckClaimsResult, error)
-	ReadProductAnalyticsFunc    func(context.Context, Actor, AnalyticsQuery) (AnalyticsResult, error)
-	ListStrategiesFunc          func(context.Context, Actor, ListStrategiesInput) (ListStrategiesResult, error)
-	GetStrategyFunc             func(context.Context, Actor, GetStrategyInput) (StrategyDetail, error)
-	CreateStrategyFunc          func(context.Context, Actor, CreateStrategyInput) (Strategy, error)
-	UpdateStrategyFunc          func(context.Context, Actor, UpdateStrategyInput) (Strategy, error)
-	ListChannelsFunc            func(context.Context, Actor, ListChannelsInput) (ListChannelsResult, error)
-	GetChannelFunc              func(context.Context, Actor, GetChannelInput) (Channel, error)
-	CreateChannelFunc           func(context.Context, Actor, CreateChannelInput) (Channel, error)
-	UpdateChannelFunc           func(context.Context, Actor, UpdateChannelInput) (Channel, error)
-	ListAssetsFunc              func(context.Context, Actor, ListAssetsInput) (ListAssetsResult, error)
-	GetAssetFunc                func(context.Context, Actor, GetAssetInput) (Asset, error)
-	CreateAssetUploadFunc       func(context.Context, Actor, CreateAssetUploadInput) (AssetUpload, error)
-	ConfirmAssetUploadFunc      func(context.Context, Actor, ConfirmAssetUploadInput) (Asset, error)
-	GetAssetDownloadFunc        func(context.Context, Actor, GetAssetDownloadInput) (AssetDownload, error)
-	DeleteAssetFunc             func(context.Context, Actor, DeleteAssetInput) error
-	AttachFromAttachmentFunc    func(context.Context, Actor, AttachFromAttachmentInput) (Asset, error)
-	ListStrategyLibraryFunc     func(context.Context, Actor, ListStrategyLibraryInput) (ListStrategyLibraryResult, error)
-	GetStrategyLibraryEntryFunc func(context.Context, Actor, GetStrategyLibraryEntryInput) (LibraryEntry, error)
-	UseLibraryStrategyFunc      func(context.Context, Actor, UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
+	GetAccessFunc                  func(context.Context, Actor) (Access, error)
+	ListIdeasFunc                  func(context.Context, Actor, ListIdeasInput) (ListIdeasResult, error)
+	GetIdeaFunc                    func(context.Context, Actor, GetIdeaInput) (Idea, error)
+	CreateIdeaFunc                 func(context.Context, Actor, CreateIdeaInput) (Idea, error)
+	UpdateIdeaFunc                 func(context.Context, Actor, UpdateIdeaInput) (Idea, error)
+	SetIdeaStatusFunc              func(context.Context, Actor, SetIdeaStatusInput) (Idea, error)
+	ListCampaignsFunc              func(context.Context, Actor, ListCampaignsInput) (ListCampaignsResult, error)
+	GetCampaignFunc                func(context.Context, Actor, GetCampaignInput) (CampaignDetail, error)
+	CreateCampaignFunc             func(context.Context, Actor, CreateCampaignInput) (Campaign, error)
+	UpdateCampaignFunc             func(context.Context, Actor, UpdateCampaignInput) (Campaign, error)
+	ListItemsFunc                  func(context.Context, Actor, ListItemsInput) (ListItemsResult, error)
+	GetItemFunc                    func(context.Context, Actor, GetItemInput) (Item, error)
+	CreateItemFunc                 func(context.Context, Actor, CreateItemInput) (Item, error)
+	UpdateItemFunc                 func(context.Context, Actor, UpdateItemInput) (Item, error)
+	SendItemEmailFunc              func(context.Context, Actor, SendItemEmailInput) (Item, error)
+	ResolveInDoubtSendFunc         func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
+	GetPositioningFunc             func(context.Context, Actor) (Positioning, error)
+	UpdatePositioningFunc          func(context.Context, Actor, UpdatePositioningInput) (Positioning, error)
+	ListPositioningRevisionsFunc   func(context.Context, Actor, ListPositioningRevisionsInput) (ListPositioningRevisionsResult, error)
+	RestorePositioningRevisionFunc func(context.Context, Actor, RestorePositioningRevisionInput) (Positioning, error)
+	GetPositioningAuthorshipFunc   func(context.Context, Actor, GetPositioningAuthorshipInput) (PositioningAuthorship, error)
+	ListClaimsFunc                 func(context.Context, Actor, ListClaimsInput) (ListClaimsResult, error)
+	UpsertClaimFunc                func(context.Context, Actor, UpsertClaimInput) (UpsertClaimResult, error)
+	CheckClaimsFunc                func(context.Context, Actor, CheckClaimsInput) (CheckClaimsResult, error)
+	ReadProductAnalyticsFunc       func(context.Context, Actor, AnalyticsQuery) (AnalyticsResult, error)
+	ListStrategiesFunc             func(context.Context, Actor, ListStrategiesInput) (ListStrategiesResult, error)
+	GetStrategyFunc                func(context.Context, Actor, GetStrategyInput) (StrategyDetail, error)
+	CreateStrategyFunc             func(context.Context, Actor, CreateStrategyInput) (Strategy, error)
+	UpdateStrategyFunc             func(context.Context, Actor, UpdateStrategyInput) (Strategy, error)
+	ListChannelsFunc               func(context.Context, Actor, ListChannelsInput) (ListChannelsResult, error)
+	GetChannelFunc                 func(context.Context, Actor, GetChannelInput) (Channel, error)
+	CreateChannelFunc              func(context.Context, Actor, CreateChannelInput) (Channel, error)
+	UpdateChannelFunc              func(context.Context, Actor, UpdateChannelInput) (Channel, error)
+	ListAssetsFunc                 func(context.Context, Actor, ListAssetsInput) (ListAssetsResult, error)
+	GetAssetFunc                   func(context.Context, Actor, GetAssetInput) (Asset, error)
+	CreateAssetUploadFunc          func(context.Context, Actor, CreateAssetUploadInput) (AssetUpload, error)
+	ConfirmAssetUploadFunc         func(context.Context, Actor, ConfirmAssetUploadInput) (Asset, error)
+	GetAssetDownloadFunc           func(context.Context, Actor, GetAssetDownloadInput) (AssetDownload, error)
+	DeleteAssetFunc                func(context.Context, Actor, DeleteAssetInput) error
+	AttachFromAttachmentFunc       func(context.Context, Actor, AttachFromAttachmentInput) (Asset, error)
+	ListStrategyLibraryFunc        func(context.Context, Actor, ListStrategyLibraryInput) (ListStrategyLibraryResult, error)
+	GetStrategyLibraryEntryFunc    func(context.Context, Actor, GetStrategyLibraryEntryInput) (LibraryEntry, error)
+	UseLibraryStrategyFunc         func(context.Context, Actor, UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
 }
 
 // GetAccess records the call and delegates to GetAccessFunc when set.
@@ -232,6 +235,33 @@ func (m *MockService) UpdatePositioning(ctx context.Context, actor Actor, in Upd
 		return m.UpdatePositioningFunc(ctx, actor, in)
 	}
 	return Positioning{}, contractkit.MockNotSet("MockService", "UpdatePositioning")
+}
+
+// ListPositioningRevisions records the call and delegates to ListPositioningRevisionsFunc when set.
+func (m *MockService) ListPositioningRevisions(ctx context.Context, actor Actor, in ListPositioningRevisionsInput) (ListPositioningRevisionsResult, error) {
+	m.Recorder.Record("ListPositioningRevisions", ctx, actor, in)
+	if m.ListPositioningRevisionsFunc != nil {
+		return m.ListPositioningRevisionsFunc(ctx, actor, in)
+	}
+	return ListPositioningRevisionsResult{}, contractkit.MockNotSet("MockService", "ListPositioningRevisions")
+}
+
+// RestorePositioningRevision records the call and delegates to RestorePositioningRevisionFunc when set.
+func (m *MockService) RestorePositioningRevision(ctx context.Context, actor Actor, in RestorePositioningRevisionInput) (Positioning, error) {
+	m.Recorder.Record("RestorePositioningRevision", ctx, actor, in)
+	if m.RestorePositioningRevisionFunc != nil {
+		return m.RestorePositioningRevisionFunc(ctx, actor, in)
+	}
+	return Positioning{}, contractkit.MockNotSet("MockService", "RestorePositioningRevision")
+}
+
+// GetPositioningAuthorship records the call and delegates to GetPositioningAuthorshipFunc when set.
+func (m *MockService) GetPositioningAuthorship(ctx context.Context, actor Actor, in GetPositioningAuthorshipInput) (PositioningAuthorship, error) {
+	m.Recorder.Record("GetPositioningAuthorship", ctx, actor, in)
+	if m.GetPositioningAuthorshipFunc != nil {
+		return m.GetPositioningAuthorshipFunc(ctx, actor, in)
+	}
+	return PositioningAuthorship{}, contractkit.MockNotSet("MockService", "GetPositioningAuthorship")
 }
 
 // ListClaims records the call and delegates to ListClaimsFunc when set.
@@ -819,6 +849,72 @@ func (m *MockService) UpdatePositioningCalls() []MockServiceUpdatePositioningCal
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(UpdatePositioningInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListPositioningRevisionsCall is one recorded call of MockService.ListPositioningRevisions, one
+// field per parameter.
+type MockServiceListPositioningRevisionsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListPositioningRevisionsInput
+}
+
+// ListPositioningRevisionsCalls returns every recorded ListPositioningRevisions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPositioningRevisions").
+func (m *MockService) ListPositioningRevisionsCalls() []MockServiceListPositioningRevisionsCall {
+	var out []MockServiceListPositioningRevisionsCall
+	for _, c := range m.Recorder.Calls("ListPositioningRevisions") {
+		var r MockServiceListPositioningRevisionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListPositioningRevisionsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRestorePositioningRevisionCall is one recorded call of MockService.RestorePositioningRevision, one
+// field per parameter.
+type MockServiceRestorePositioningRevisionCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    RestorePositioningRevisionInput
+}
+
+// RestorePositioningRevisionCalls returns every recorded RestorePositioningRevision call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RestorePositioningRevision").
+func (m *MockService) RestorePositioningRevisionCalls() []MockServiceRestorePositioningRevisionCall {
+	var out []MockServiceRestorePositioningRevisionCall
+	for _, c := range m.Recorder.Calls("RestorePositioningRevision") {
+		var r MockServiceRestorePositioningRevisionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(RestorePositioningRevisionInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetPositioningAuthorshipCall is one recorded call of MockService.GetPositioningAuthorship, one
+// field per parameter.
+type MockServiceGetPositioningAuthorshipCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    GetPositioningAuthorshipInput
+}
+
+// GetPositioningAuthorshipCalls returns every recorded GetPositioningAuthorship call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPositioningAuthorship").
+func (m *MockService) GetPositioningAuthorshipCalls() []MockServiceGetPositioningAuthorshipCall {
+	var out []MockServiceGetPositioningAuthorshipCall
+	for _, c := range m.Recorder.Calls("GetPositioningAuthorship") {
+		var r MockServiceGetPositioningAuthorshipCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(GetPositioningAuthorshipInput)
 		out = append(out, r)
 	}
 	return out
@@ -1811,7 +1907,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockStore
-// forge:hash=5b674c28234c3130585b9628bdcd8d5988a69c25e4a3e08ad89e2105e679594c
+// forge:hash=e6fd65ef587ecd2f36de90240f92687f1e61af542cc990d56a0d551f8ff3c20f
 
 // MockStore is a test mock for the Store interface.
 //
@@ -1822,47 +1918,50 @@ var _ Email = (*MockEmail)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	InTxFunc               func(context.Context, func(ctx context.Context) error) error
-	ListIdeasFunc          func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
-	GetIdeaFunc            func(context.Context, string, string) (*store.GtmIdea, error)
-	CreateIdeaFunc         func(context.Context, *store.GtmIdea) error
-	UpdateIdeaFunc         func(context.Context, *store.GtmIdea, int32) error
-	ListCampaignsFunc      func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
-	GetCampaignFunc        func(context.Context, string, string) (*store.GtmCampaign, error)
-	CreateCampaignFunc     func(context.Context, *store.GtmCampaign) error
-	UpdateCampaignFunc     func(context.Context, *store.GtmCampaign, int32) error
-	ListItemsFunc          func(context.Context, ItemFilter) ([]*store.GtmItem, error)
-	GetItemFunc            func(context.Context, string, string) (*store.GtmItem, error)
-	HoldItemSendFunc       func(context.Context, string, string, int32, string, time.Time) error
-	ReleaseItemSendFunc    func(context.Context, string, string, int32, string, time.Time, bool) error
-	CreateItemFunc         func(context.Context, *store.GtmItem) error
-	UpdateItemFunc         func(context.Context, *store.GtmItem, int32) error
-	GetPositioningFunc     func(context.Context, string) (*store.GtmPositioning, error)
-	CreatePositioningFunc  func(context.Context, *store.GtmPositioning) error
-	UpdatePositioningFunc  func(context.Context, *store.GtmPositioning, int32) error
-	ListClaimsFunc         func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
-	GetClaimFunc           func(context.Context, string, string) (*store.GtmClaim, error)
-	CreateClaimFunc        func(context.Context, *store.GtmClaim) error
-	UpdateClaimFunc        func(context.Context, *store.GtmClaim, int32) error
-	ListStrategiesFunc     func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
-	GetStrategyFunc        func(context.Context, string, string) (*store.GtmStrategy, error)
-	CreateStrategyFunc     func(context.Context, *store.GtmStrategy) error
-	UpdateStrategyFunc     func(context.Context, *store.GtmStrategy, int32) error
-	ListChannelsFunc       func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
-	CountChannelsFunc      func(context.Context, string) (int64, error)
-	GetChannelFunc         func(context.Context, string, string) (*store.GtmChannel, error)
-	SeedChannelsFunc       func(context.Context, []*store.GtmChannel) error
-	CreateChannelFunc      func(context.Context, *store.GtmChannel) error
-	UpdateChannelFunc      func(context.Context, *store.GtmChannel, int32) error
-	CampaignItemCountsFunc func(context.Context, string, string) ([]ItemCount, error)
-	ListAssetsFunc         func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
-	GetAssetFunc           func(context.Context, string, string) (*store.GtmAsset, error)
-	SumAssetBytesFunc      func(context.Context, string, time.Time) (int64, error)
-	ListExpiredAssetsFunc  func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
-	CreateAssetFunc        func(context.Context, *store.GtmAsset) error
-	MarkAssetReadyFunc     func(context.Context, string, string, string, int64, string, time.Time) error
-	DeletePendingAssetFunc func(context.Context, string, string, time.Time) (bool, error)
-	DeleteAssetFunc        func(context.Context, string, string) error
+	InTxFunc                      func(context.Context, func(ctx context.Context) error) error
+	ListIdeasFunc                 func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
+	GetIdeaFunc                   func(context.Context, string, string) (*store.GtmIdea, error)
+	CreateIdeaFunc                func(context.Context, *store.GtmIdea) error
+	UpdateIdeaFunc                func(context.Context, *store.GtmIdea, int32) error
+	ListCampaignsFunc             func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
+	GetCampaignFunc               func(context.Context, string, string) (*store.GtmCampaign, error)
+	CreateCampaignFunc            func(context.Context, *store.GtmCampaign) error
+	UpdateCampaignFunc            func(context.Context, *store.GtmCampaign, int32) error
+	ListItemsFunc                 func(context.Context, ItemFilter) ([]*store.GtmItem, error)
+	GetItemFunc                   func(context.Context, string, string) (*store.GtmItem, error)
+	HoldItemSendFunc              func(context.Context, string, string, int32, string, time.Time) error
+	ReleaseItemSendFunc           func(context.Context, string, string, int32, string, time.Time, bool) error
+	CreateItemFunc                func(context.Context, *store.GtmItem) error
+	UpdateItemFunc                func(context.Context, *store.GtmItem, int32) error
+	GetPositioningFunc            func(context.Context, string) (*store.GtmPositioning, error)
+	CreatePositioningFunc         func(context.Context, *store.GtmPositioning) error
+	UpdatePositioningFunc         func(context.Context, *store.GtmPositioning, int32) error
+	CreatePositioningRevisionFunc func(context.Context, *store.GtmPositioningRevision) error
+	ListPositioningRevisionsFunc  func(context.Context, string, int, int) ([]*store.GtmPositioningRevision, error)
+	GetPositioningRevisionFunc    func(context.Context, string, int32) (*store.GtmPositioningRevision, error)
+	ListClaimsFunc                func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
+	GetClaimFunc                  func(context.Context, string, string) (*store.GtmClaim, error)
+	CreateClaimFunc               func(context.Context, *store.GtmClaim) error
+	UpdateClaimFunc               func(context.Context, *store.GtmClaim, int32) error
+	ListStrategiesFunc            func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
+	GetStrategyFunc               func(context.Context, string, string) (*store.GtmStrategy, error)
+	CreateStrategyFunc            func(context.Context, *store.GtmStrategy) error
+	UpdateStrategyFunc            func(context.Context, *store.GtmStrategy, int32) error
+	ListChannelsFunc              func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
+	CountChannelsFunc             func(context.Context, string) (int64, error)
+	GetChannelFunc                func(context.Context, string, string) (*store.GtmChannel, error)
+	SeedChannelsFunc              func(context.Context, []*store.GtmChannel) error
+	CreateChannelFunc             func(context.Context, *store.GtmChannel) error
+	UpdateChannelFunc             func(context.Context, *store.GtmChannel, int32) error
+	CampaignItemCountsFunc        func(context.Context, string, string) ([]ItemCount, error)
+	ListAssetsFunc                func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
+	GetAssetFunc                  func(context.Context, string, string) (*store.GtmAsset, error)
+	SumAssetBytesFunc             func(context.Context, string, time.Time) (int64, error)
+	ListExpiredAssetsFunc         func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
+	CreateAssetFunc               func(context.Context, *store.GtmAsset) error
+	MarkAssetReadyFunc            func(context.Context, string, string, string, int64, string, time.Time) error
+	DeletePendingAssetFunc        func(context.Context, string, string, time.Time) (bool, error)
+	DeleteAssetFunc               func(context.Context, string, string) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -2025,6 +2124,33 @@ func (m *MockStore) UpdatePositioning(ctx context.Context, row *store.GtmPositio
 		return m.UpdatePositioningFunc(ctx, row, expected)
 	}
 	return contractkit.MockNotSet("MockStore", "UpdatePositioning")
+}
+
+// CreatePositioningRevision records the call and delegates to CreatePositioningRevisionFunc when set.
+func (m *MockStore) CreatePositioningRevision(ctx context.Context, row *store.GtmPositioningRevision) error {
+	m.Recorder.Record("CreatePositioningRevision", ctx, row)
+	if m.CreatePositioningRevisionFunc != nil {
+		return m.CreatePositioningRevisionFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreatePositioningRevision")
+}
+
+// ListPositioningRevisions records the call and delegates to ListPositioningRevisionsFunc when set.
+func (m *MockStore) ListPositioningRevisions(ctx context.Context, orgID string, limit int, offset int) ([]*store.GtmPositioningRevision, error) {
+	m.Recorder.Record("ListPositioningRevisions", ctx, orgID, limit, offset)
+	if m.ListPositioningRevisionsFunc != nil {
+		return m.ListPositioningRevisionsFunc(ctx, orgID, limit, offset)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListPositioningRevisions")
+}
+
+// GetPositioningRevision records the call and delegates to GetPositioningRevisionFunc when set.
+func (m *MockStore) GetPositioningRevision(ctx context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error) {
+	m.Recorder.Record("GetPositioningRevision", ctx, orgID, revision)
+	if m.GetPositioningRevisionFunc != nil {
+		return m.GetPositioningRevisionFunc(ctx, orgID, revision)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetPositioningRevision")
 }
 
 // ListClaims records the call and delegates to ListClaimsFunc when set.
@@ -2621,6 +2747,72 @@ func (m *MockStore) UpdatePositioningCalls() []MockStoreUpdatePositioningCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmPositioning)
 		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreatePositioningRevisionCall is one recorded call of MockStore.CreatePositioningRevision, one
+// field per parameter.
+type MockStoreCreatePositioningRevisionCall struct {
+	Ctx context.Context
+	Row *store.GtmPositioningRevision
+}
+
+// CreatePositioningRevisionCalls returns every recorded CreatePositioningRevision call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreatePositioningRevision").
+func (m *MockStore) CreatePositioningRevisionCalls() []MockStoreCreatePositioningRevisionCall {
+	var out []MockStoreCreatePositioningRevisionCall
+	for _, c := range m.Recorder.Calls("CreatePositioningRevision") {
+		var r MockStoreCreatePositioningRevisionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmPositioningRevision)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListPositioningRevisionsCall is one recorded call of MockStore.ListPositioningRevisions, one
+// field per parameter.
+type MockStoreListPositioningRevisionsCall struct {
+	Ctx    context.Context
+	OrgID  string
+	Limit  int
+	Offset int
+}
+
+// ListPositioningRevisionsCalls returns every recorded ListPositioningRevisions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPositioningRevisions").
+func (m *MockStore) ListPositioningRevisionsCalls() []MockStoreListPositioningRevisionsCall {
+	var out []MockStoreListPositioningRevisionsCall
+	for _, c := range m.Recorder.Calls("ListPositioningRevisions") {
+		var r MockStoreListPositioningRevisionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
+		r.Offset, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetPositioningRevisionCall is one recorded call of MockStore.GetPositioningRevision, one
+// field per parameter.
+type MockStoreGetPositioningRevisionCall struct {
+	Ctx      context.Context
+	OrgID    string
+	Revision int32
+}
+
+// GetPositioningRevisionCalls returns every recorded GetPositioningRevision call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPositioningRevision").
+func (m *MockStore) GetPositioningRevisionCalls() []MockStoreGetPositioningRevisionCall {
+	var out []MockStoreGetPositioningRevisionCall
+	for _, c := range m.Recorder.Calls("GetPositioningRevision") {
+		var r MockStoreGetPositioningRevisionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Revision, _ = c.Args[2].(int32)
 		out = append(out, r)
 	}
 	return out

@@ -85,6 +85,10 @@ const (
 	ClaimVerified   ClaimStatus = "GTM_CLAIM_STATUS_VERIFIED"
 	ClaimUnverified ClaimStatus = "GTM_CLAIM_STATUS_UNVERIFIED"
 	ClaimRetired    ClaimStatus = "GTM_CLAIM_STATUS_RETIRED"
+	// ClaimSourced is backed by concrete first-party evidence (SourceURL,
+	// SourceKind, Excerpt) no person has vouched for yet. An agent may set
+	// it; claimcheck accepts it for first-party product claims only.
+	ClaimSourced ClaimStatus = "GTM_CLAIM_STATUS_SOURCED"
 )
 
 // ClaimSourceKind is what backs a verified claim.
@@ -97,6 +101,17 @@ const (
 	ClaimSourcePricingCatalog    ClaimSourceKind = "GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG"
 	ClaimSourceCode              ClaimSourceKind = "GTM_CLAIM_SOURCE_KIND_CODE"
 	ClaimSourcePrimaryThirdParty ClaimSourceKind = "GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY"
+	ClaimSourceProductPage       ClaimSourceKind = "GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE"
+)
+
+// WrittenBy is who wrote a record, as stored (GtmActorKind names): a person,
+// or an agent (any actor that is not a person: an agent tool, a token).
+type WrittenBy string
+
+// WrittenBy values.
+const (
+	WrittenByPerson WrittenBy = "GTM_ACTOR_KIND_PERSON"
+	WrittenByAgent  WrittenBy = "GTM_ACTOR_KIND_AGENT"
 )
 
 // ClaimFindingKind is what the registry says about one mention in a text.
@@ -107,6 +122,9 @@ const (
 	FindingMatchedVerified   ClaimFindingKind = "GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED"
 	FindingMatchedUnverified ClaimFindingKind = "GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED"
 	FindingUnmatchedRisky    ClaimFindingKind = "GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY"
+	// FindingMatchedSourced is a first-party claim a SOURCED registry claim
+	// backs. It does not block.
+	FindingMatchedSourced ClaimFindingKind = "GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED"
 )
 
 // Access is whether an actor may use GTM.
@@ -237,6 +255,124 @@ type Positioning struct {
 	// BusinessModels is how it makes money (possibly several); empty for
 	// not said. Both are what the library's FitsMyBusiness reads.
 	BusinessModels []BusinessModel
+	// UpdatedByKind is who wrote the latest revision.
+	UpdatedByKind WrittenBy
+}
+
+// PositioningRevision is one recorded revision of the positioning: the
+// whole record as written, and who wrote it.
+type PositioningRevision struct {
+	Revision       int32
+	PositioningMD  string
+	Audiences      []string
+	BusinessType   BusinessType
+	BusinessModels []BusinessModel
+	ActorKind      WrittenBy
+	// ActorUserID is the user who wrote it (for an agent, the person it
+	// acted for).
+	ActorUserID string
+	// RestoredFromRevision is the revision it restored; 0 for an ordinary
+	// write.
+	RestoredFromRevision int32
+	CreatedAt            time.Time
+}
+
+// Positioning revision paging.
+const (
+	DefaultPositioningRevisionPageSize = 20
+	MaxPositioningRevisionPageSize     = 100
+)
+
+// PositioningField names one field of the positioning, as the agent tools
+// and PersonWrittenError name it.
+type PositioningField string
+
+// PositioningField values, in the order they are reported.
+const (
+	FieldPositioningMD  PositioningField = "positioning_md"
+	FieldAudiences      PositioningField = "audiences"
+	FieldBusinessType   PositioningField = "business_type"
+	FieldBusinessModels PositioningField = "business_models"
+)
+
+// PositioningFields are every positioning field, in report order.
+var PositioningFields = []PositioningField{FieldPositioningMD, FieldAudiences, FieldBusinessType, FieldBusinessModels}
+
+// FieldAuthor is who last changed one positioning field.
+type FieldAuthor struct {
+	Field PositioningField
+	// Empty is a field that holds nothing now.
+	Empty bool
+	// Kind is who last changed it. A field unchanged since a revision
+	// written before the history began is that revision's writer's: a
+	// person's, since no agent wrote the positioning then.
+	Kind WrittenBy
+	// UserID is the user who changed it (for an agent, the person it
+	// acted for).
+	UserID string
+	// Revision is the revision that last changed it (the earliest one
+	// recorded, for a value older than the history); 0 when the history
+	// read did not reach it, in which case Kind is a person's.
+	Revision int32
+	// At is when Revision was written; zero when Revision is 0.
+	At time.Time
+}
+
+// RevisionChange is one recorded revision and the fields it changed.
+type RevisionChange struct {
+	PositioningRevision
+	// Changed is the fields that differ from the revision before; every
+	// non-empty field for revision 1. Nil when the revision before was
+	// written before the history began.
+	Changed []PositioningField
+}
+
+// Recent positioning revisions GetPositioningAuthorship returns.
+const (
+	DefaultRecentPositioningRevisions = 5
+	MaxRecentPositioningRevisions     = 20
+)
+
+// GetPositioningAuthorshipInput is the input to
+// Service.GetPositioningAuthorship.
+type GetPositioningAuthorshipInput struct {
+	// Recent is how many of the latest revisions to return: 0 is
+	// DefaultRecentPositioningRevisions, at most
+	// MaxRecentPositioningRevisions.
+	Recent int
+}
+
+// PositioningAuthorship is the positioning, who last changed each of its
+// fields, and its latest revisions.
+type PositioningAuthorship struct {
+	Positioning Positioning
+	// Fields is one entry per PositioningFields, in that order.
+	Fields []FieldAuthor
+	// Recent is the latest revisions, newest first.
+	Recent []RevisionChange
+}
+
+// ListPositioningRevisionsInput is the input to
+// Service.ListPositioningRevisions.
+type ListPositioningRevisionsInput struct {
+	PageSize  int
+	PageToken string
+}
+
+// ListPositioningRevisionsResult is the result of
+// Service.ListPositioningRevisions.
+type ListPositioningRevisionsResult struct {
+	Revisions     []PositioningRevision
+	NextPageToken string
+}
+
+// RestorePositioningRevisionInput is the input to
+// Service.RestorePositioningRevision.
+type RestorePositioningRevisionInput struct {
+	// Revision is the recorded revision to restore.
+	Revision int32
+	// ExpectedRevision is the positioning's current revision, as read.
+	ExpectedRevision int32
 }
 
 // Claim is one registry fact claimcheck matches a text's claims against.
@@ -255,9 +391,14 @@ type Claim struct {
 	// ExpiresOrRecheckAt, once passed, makes a verified claim stale.
 	ExpiresOrRecheckAt *time.Time
 	Notes              string
-	Revision           int32
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// Excerpt is the words quoted from SourceURL; a SOURCED claim's
+	// evidence.
+	Excerpt string
+	// CreatedByKind is who added it, fixed at creation.
+	CreatedByKind WrittenBy
+	Revision      int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // ClaimFinding is one mention claimcheck found in a text, and its outcome.
@@ -275,8 +416,12 @@ type ClaimFinding struct {
 	// or, on UNMATCHED_RISKY, "ambiguous negation" when whether the text
 	// negates the mention cannot be decided (claimcheck.Reason*).
 	Reason string
-	// Blocking is true for every kind but MATCHED_VERIFIED.
+	// Blocking is true for every kind but MATCHED_VERIFIED and
+	// MATCHED_SOURCED.
 	Blocking bool
+	// ClaimClass is the mention's claim class (claimcheck.Class*): only a
+	// first_party claim may rest on a SOURCED fact.
+	ClaimClass string
 }
 
 // Paging. A page size of 0 is the default; above the maximum is refused.
@@ -304,6 +449,7 @@ const (
 	MaxTitleLen        = 300
 	MaxCampaignNameLen = 200
 	MaxClaimTextLen    = 500
+	MaxExcerptLen      = 2000
 	MaxCheckTextLen    = 200000
 	MaxBodyLen         = 200000
 	MaxShortTextLen    = 10000
@@ -568,6 +714,11 @@ type UpdatePositioningInput struct {
 	BusinessType BusinessType
 	// BusinessModels: each at most once; empty for not said.
 	BusinessModels []BusinessModel
+	// ConfirmedByPerson is an agent's statement that the person it acts
+	// for said yes to this change in the conversation. Without it, an
+	// agent's write that changes a non-empty field a person last wrote is
+	// a *PersonWrittenError. A person's write ignores it.
+	ConfirmedByPerson bool
 }
 
 // ListClaimsInput is the input to Service.ListClaims.
@@ -601,6 +752,8 @@ type UpsertClaimInput struct {
 	ExpiresOrRecheckAt      *time.Time
 	ClearExpiresOrRecheckAt bool
 	Notes                   *string
+	// Excerpt is the words quoted from SourceURL; required for SOURCED.
+	Excerpt *string
 }
 
 // UpsertClaimResult is the result of Service.UpsertClaim.

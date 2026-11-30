@@ -27,6 +27,7 @@ import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import {
   GtmAssetSchema,
+  GtmActorKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmAssetSource,
@@ -50,6 +51,7 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  GtmPositioningRevisionSchema,
   GtmPositioningSchema,
   GtmStrategyCategory,
   GtmStrategyLibraryEntrySchema,
@@ -64,6 +66,7 @@ import {
   type GtmIdea,
   type GtmItem,
   type GtmPositioning,
+  type GtmPositioningRevision,
   type GtmStrategy,
   type GtmStrategyLibraryEntry,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -181,6 +184,8 @@ export interface GtmSampleData {
   /** The idea bank's subset, in bank order (category, then the bank's own order). Read-only: no rpc writes it. */
   library: readonly GtmStrategyLibraryEntry[];
   positioning: GtmPositioning;
+  /** The positioning's recorded revisions (ListPositioningRevisions), oldest first. */
+  positioningRevisions: GtmPositioningRevision[];
   claims: GtmClaim[];
 }
 
@@ -623,8 +628,15 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     // What "fits my business" reads in the library: an online shop on subscriptions.
     businessType: GtmBusinessType.ECOMMERCE,
     businessModels: [GtmBusinessModel.SUBSCRIPTION],
-    updatedBy: GTM_SAMPLE_PERSON, revision: 3, updatedAt: ts(at(-5, 10)),
+    updatedBy: GTM_SAMPLE_PERSON, revision: 3, updatedAt: ts(at(-5, 10)), updatedByKind: GtmActorKind.PERSON,
   });
+  const positioningRevisions: GtmPositioningRevision[] = [
+    create(GtmPositioningRevisionSchema, {
+      orgId: DEMO_ORG, revision: 3, positioningMd: positioning.positioningMd, audiences: positioning.audiences,
+      businessType: positioning.businessType, businessModels: positioning.businessModels,
+      actorKind: GtmActorKind.PERSON, actorUserId: GTM_SAMPLE_PERSON, createdAt: positioning.updatedAt,
+    }),
+  ];
 
   // ── Claims ─────────────────────────────────────────────────────────────────
   const C = GtmClaimCategory;
@@ -669,5 +681,5 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     }, at(-90)),
   ];
 
-  return { strategies, channels, ideas, campaigns, items, assets, library, positioning, claims };
+  return { strategies, channels, ideas, campaigns, items, assets, library, positioning, positioningRevisions, claims };
 }

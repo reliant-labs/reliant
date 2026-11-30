@@ -749,3 +749,88 @@ func TestCheckListOfNegatedAbsolutes(t *testing.T) {
 		t.Fatalf("a hedged absolute must stay flagged: %+v", fs)
 	}
 }
+
+// The acceptance matrix: each claim class against each registry status. A
+// SOURCED fact backs a first-party claim and nothing else; a VERIFIED one
+// backs every class; anything else blocks.
+func TestMatch_ClassByStatus(t *testing.T) {
+	cases := []struct {
+		class claimcheck.ClaimClass
+		text  string
+		claim string
+	}{
+		{claimcheck.ClassFirstParty, "Hosting costs $5 a month.", "Hosting costs $5 a month."},
+		{claimcheck.ClassFirstParty, "Acme Studio is Apache-2.0 licensed.", "Acme Studio is Apache-2.0 licensed."},
+		{claimcheck.ClassFirstParty, "Deploys finish in 36 hours.", "Deploys finish in 36 hours."},
+		{claimcheck.ClassFirstParty, "Acme works with Kubernetes and is free.", "Acme works with Kubernetes and is free."},
+		{claimcheck.ClassComparison, "Acme is the fastest way to ship.", "Acme is the fastest way to ship."},
+		{claimcheck.ClassComparison, "Unlike Vercel, Acme hosts databases.", "Unlike Vercel, Acme hosts databases."},
+		{claimcheck.ClassComparison, "Vercel takes 10 minutes to deploy.", "Vercel takes 10 minutes to deploy."},
+		{claimcheck.ClassCustomer, "Trusted by 500 teams.", "Trusted by 500 teams."},
+		{claimcheck.ClassCustomer, "Acme cuts build time by 40%.", "Acme cuts build time by 40%."},
+		{claimcheck.ClassThirdParty, "According to a survey, 70% of teams deploy weekly.", "According to a survey, 70% of teams deploy weekly."},
+	}
+	want := map[claimcheck.Status]func(claimcheck.ClaimClass) claimcheck.FindingKind{
+		claimcheck.StatusVerified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedVerified },
+		claimcheck.StatusSourced: func(c claimcheck.ClaimClass) claimcheck.FindingKind {
+			if c == claimcheck.ClassFirstParty {
+				return claimcheck.MatchedSourced
+			}
+			return claimcheck.MatchedUnverified
+		},
+		claimcheck.StatusUnverified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedUnverified },
+		claimcheck.StatusRetired:    func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedUnverified },
+	}
+	ex := claimcheck.Rules{}
+	for _, tc := range cases {
+		for status, kind := range want {
+			t.Run(string(tc.class)+"/"+string(status)+"/"+tc.text, func(t *testing.T) {
+				fs := claimcheck.Check(ex, tc.text, []claimcheck.Claim{{ID: "c1", Text: tc.claim, Status: status}}, now)
+				if len(fs) == 0 {
+					t.Fatalf("no mention found in %q", tc.text)
+				}
+				for _, f := range fs {
+					if f.Class != tc.class {
+						t.Errorf("%q: class %q, want %q", f.Mention.Text, f.Class, tc.class)
+					}
+					if f.Kind != kind(tc.class) {
+						t.Errorf("%q: kind %q, want %q (reason %q)", f.Mention.Text, f.Kind, kind(tc.class), f.Reason)
+					}
+					if blocks := f.Kind != claimcheck.MatchedVerified && f.Kind != claimcheck.MatchedSourced; f.Blocking() != blocks {
+						t.Errorf("%q: blocking %v", f.Mention.Text, f.Blocking())
+					}
+					if status == claimcheck.StatusSourced && tc.class != claimcheck.ClassFirstParty &&
+						f.Reason != claimcheck.ReasonSourcedInsufficient(tc.class) {
+						t.Errorf("%q: reason %q", f.Mention.Text, f.Reason)
+					}
+				}
+			})
+		}
+	}
+	t.Run("a registry comparison is a comparison whatever the text", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "c1", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced, Class: claimcheck.ClassComparison},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedUnverified || fs[0].Class != claimcheck.ClassComparison {
+			t.Fatalf("got %+v", fs)
+		}
+	})
+	t.Run("a verified duplicate outranks a sourced one", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "s", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced},
+			{ID: "v", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusVerified},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedVerified || fs[0].Claim.ID != "v" {
+			t.Fatalf("got %+v", fs)
+		}
+	})
+	t.Run("a sourced cover outranks an unverified duplicate", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "u", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusUnverified},
+			{ID: "s", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedSourced || fs[0].Claim.ID != "s" {
+			t.Fatalf("got %+v", fs)
+		}
+	})
+}

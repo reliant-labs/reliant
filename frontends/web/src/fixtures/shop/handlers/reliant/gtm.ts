@@ -46,6 +46,7 @@ import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import {
+  GtmActorKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmCampaignSchema,
@@ -69,6 +70,7 @@ import {
   GtmItemSchema,
   GtmItemStatus,
   GtmItemStatusCountSchema,
+  GtmPositioningRevisionSchema,
   GtmPositioningSchema,
   GtmRevisionConflictSchema,
   GtmService,
@@ -115,6 +117,7 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/UpdatePositioning",
+  "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpsertClaim",
 ] as const;
 
@@ -210,6 +213,22 @@ const notFound = (what: string) => new ConnectError(`${what} not found`, Code.No
 const invalid = (field: string, reason: string) => new ConnectError(`${field}: ${reason}`, Code.InvalidArgument);
 const precondition = (message: string) => new ConnectError(message, Code.FailedPrecondition);
 
+// A SOURCED claim's evidence (the domain's checkSourced): first-party kinds, https, repo links pinned to a commit and a line range.
+const SOURCED_KINDS = [GtmClaimSourceKind.CODE, GtmClaimSourceKind.DOCS, GtmClaimSourceKind.PRICING_CATALOG, GtmClaimSourceKind.PRODUCT_PAGE];
+const PERMALINK = /^https:\/\/(?:github\.com\/[\w.-]+\/[\w.-]+\/blob|gitlab\.com\/[\w./-]+\/-\/blob)\/[0-9a-f]{40}\/[^?#\s]+#L\d+(?:-L?\d+)?$/;
+const REPO_LINK = /^https?:\/\/(?:(?:www\.)?github\.com\/[^/]+\/[^/]+\/(?:blob|tree|raw)\/|raw\.githubusercontent\.com\/|gitlab\.com\/.+\/-\/(?:blob|tree|raw)\/)/;
+const MAX_EXCERPT_LEN = 2000;
+
+function checkSourced(sourceUrl: string, sourceKind: GtmClaimSourceKind, excerpt: string) {
+  if (!sourceUrl) throw invalid("source_url", "a sourced claim needs its evidence URL");
+  if (!sourceUrl.startsWith("https://")) throw invalid("source_url", "a sourced claim's evidence URL must be https");
+  if (!SOURCED_KINDS.includes(sourceKind)) throw invalid("source_kind", "a sourced claim needs CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE evidence");
+  if ((sourceKind === GtmClaimSourceKind.CODE || REPO_LINK.test(sourceUrl)) && !PERMALINK.test(sourceUrl)) {
+    throw invalid("source_url", "repo evidence must be a permalink pinned to a full commit SHA, with a line range");
+  }
+  if (!excerpt.trim()) throw invalid("excerpt", "a sourced claim needs the words quoted from its evidence");
+}
+
 function conflict(id: string, expected: number, current: number): ConnectError {
   return new ConnectError(`${id} changed since it was read (revision ${current}, not ${expected})`, Code.Aborted, undefined, [
     { desc: GtmRevisionConflictSchema, value: { id, expectedRevision: expected, currentRevision: current } },
@@ -304,6 +323,25 @@ export function gtmHandlers() {
     const at = rows.findIndex((r) => r.id === next.id);
     if (at >= 0) rows[at] = next;
     else rows.unshift(next);
+    return next;
+  };
+
+  /** Write the positioning as the shop person and record the revision (the domain's writePositioning). */
+  const writePositioning = (
+    orgId: string,
+    src: Pick<GtmPositioning, "positioningMd" | "audiences" | "businessType" | "businessModels">,
+    restoredFrom: number,
+  ): GtmPositioning => {
+    const all = state();
+    const next = create(GtmPositioningSchema, {
+      orgId, positioningMd: src.positioningMd, audiences: src.audiences, businessType: src.businessType, businessModels: src.businessModels,
+      updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, revision: all.positioning.revision + 1, updatedAt: nowTs(),
+    });
+    all.positioning = next;
+    all.positioningRevisions.push(create(GtmPositioningRevisionSchema, {
+      orgId, revision: next.revision, positioningMd: next.positioningMd, audiences: next.audiences, businessType: next.businessType, businessModels: next.businessModels,
+      actorKind: GtmActorKind.PERSON, actorUserId: GTM_SAMPLE_PERSON, restoredFromRevision: restoredFrom, createdAt: next.updatedAt,
+    }));
     return next;
   };
 
@@ -760,12 +798,20 @@ export function gtmHandlers() {
       checkRevision("positioning", req.expectedRevision, current.revision);
       checkBusiness(req.businessType, req.businessModels);
       // The update replaces the whole record, its business profile included: a caller reads, modifies and writes.
-      const next: GtmPositioning = create(GtmPositioningSchema, {
-        orgId: req.orgId, positioningMd: req.positioningMd, audiences: req.audiences, businessType: req.businessType, businessModels: req.businessModels,
-        updatedBy: GTM_SAMPLE_PERSON, revision: current.revision + 1, updatedAt: nowTs(),
-      });
-      state().positioning = next;
-      return { positioning: next };
+      return { positioning: writePositioning(req.orgId, req, 0) };
+    },
+    listPositioningRevisions: (req) => {
+      const rows = [...org(req.orgId).positioningRevisions].sort((a, b) => b.revision - a.revision);
+      const { rows: revisions, next } = page(rows, req.pageSize, 20, req.pageToken);
+      return { revisions, nextPageToken: next };
+    },
+    restorePositioningRevision: (req) => {
+      const all = org(req.orgId);
+      checkRevision("positioning", req.expectedRevision, all.positioning.revision);
+      const rev = all.positioningRevisions.find((r) => r.revision === req.revision);
+      if (!rev) throw notFound("positioning revision");
+      // A restore never rewinds: it writes the recorded snapshot back as a new revision.
+      return { positioning: writePositioning(req.orgId, rev, rev.revision) };
     },
 
     // ── Claims ───────────────────────────────────────────────────────────────
@@ -792,6 +838,9 @@ export function gtmHandlers() {
       const status = req.status ?? existing?.status ?? GtmClaimStatus.UNVERIFIED;
       const sourceUrl = req.sourceUrl ?? existing?.sourceUrl ?? "";
       const sourceKind = req.sourceKind ?? existing?.sourceKind ?? GtmClaimSourceKind.UNSPECIFIED;
+      const excerpt = req.excerpt ?? existing?.excerpt ?? "";
+      if (excerpt.length > MAX_EXCERPT_LEN) throw invalid("excerpt", `at most ${MAX_EXCERPT_LEN} characters`);
+      if (status === GtmClaimStatus.SOURCED) checkSourced(sourceUrl, sourceKind, excerpt);
 
       const textNorm = text.toLowerCase().replace(/\s+/g, " ").trim();
       if (all.claims.some((c) => c.id !== existing?.id && c.textNorm === textNorm)) throw new ConnectError("the org already holds this claim", Code.AlreadyExists);
@@ -805,8 +854,9 @@ export function gtmHandlers() {
       }
 
       const next = create(GtmClaimSchema, {
-        ...(existing ?? { id: nextId("gtm-claim"), orgId: req.orgId, createdAt: nowTs() }),
-        text, textNorm, category, status, sourceUrl, sourceKind,
+        // The shop's writer is a person: the fixture never acts as an agent.
+        ...(existing ?? { id: nextId("gtm-claim"), orgId: req.orgId, createdAt: nowTs(), createdByKind: GtmActorKind.PERSON }),
+        text, textNorm, category, status, sourceUrl, sourceKind, excerpt,
         verifiedAt: status !== GtmClaimStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
         verifiedBy: status !== GtmClaimStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
         expiresOrRecheckAt: req.clearExpiresOrRecheckAt ? undefined : (req.expiresOrRecheckAt ?? existing?.expiresOrRecheckAt),
@@ -848,15 +898,18 @@ function sentenceAt(text: string, index: number): string {
 }
 
 const rank = (claim: GtmClaim, now: number): number => {
-  if (claim.status !== GtmClaimStatus.VERIFIED) return claim.status === GtmClaimStatus.UNVERIFIED ? 1 : 0;
-  return claim.expiresOrRecheckAt && ms(claim.expiresOrRecheckAt) < now ? 2 : 3;
+  if (claim.status !== GtmClaimStatus.VERIFIED && claim.status !== GtmClaimStatus.SOURCED) return claim.status === GtmClaimStatus.UNVERIFIED ? 1 : 0;
+  if (claim.expiresOrRecheckAt && ms(claim.expiresOrRecheckAt) < now) return 2;
+  return claim.status === GtmClaimStatus.VERIFIED ? 4 : 3;
 };
 
 /**
  * A deterministic stand-in for the registry check: every risky mention is
  * matched against the claims whose text contains it, preferring a verified
- * claim whose recheck is not overdue. Verified matches do not block; an
- * unverified, retired or overdue match, and a mention no claim holds, do.
+ * claim whose recheck is not overdue. Verified matches do not block, nor does
+ * a sourced one about the product itself; a sourced match about another
+ * company (a COMPARISON claim), an unverified, retired or overdue match, and
+ * a mention no claim holds, do.
  */
 export function checkClaims(text: string, claims: readonly GtmClaim[], now: number): GtmClaimFinding[] {
   const findings: GtmClaimFinding[] = [];
@@ -875,11 +928,15 @@ export function checkClaims(text: string, claims: readonly GtmClaim[], now: numb
         continue;
       }
       const level = rank(best, now);
-      const reason = level === 3 ? "" : level === 2 ? "recheck overdue" : best.status === GtmClaimStatus.RETIRED ? "retired" : "unverified";
+      const claimClass = best.category === GtmClaimCategory.COMPARISON ? "comparison" : "first_party";
+      const sourcedOk = level === 3 && claimClass === "first_party";
+      const reason = level === 4 || sourcedOk ? ""
+        : level === 3 ? `a sourced fact backs only first-party claims; a ${claimClass} claim needs a verified one`
+        : level === 2 ? "recheck overdue" : best.status === GtmClaimStatus.RETIRED ? "retired" : "unverified";
       findings.push(
         create(GtmClaimFindingSchema, {
-          kind: level === 3 ? GtmClaimFindingKind.MATCHED_VERIFIED : GtmClaimFindingKind.MATCHED_UNVERIFIED,
-          mentionKind: kind, mention, context, claimId: best.id, claimText: best.text, reason, blocking: level !== 3,
+          kind: level === 4 ? GtmClaimFindingKind.MATCHED_VERIFIED : sourcedOk ? GtmClaimFindingKind.MATCHED_SOURCED : GtmClaimFindingKind.MATCHED_UNVERIFIED,
+          mentionKind: kind, mention, context, claimId: best.id, claimText: best.text, reason, blocking: level !== 4 && !sourcedOk, claimClass,
         }),
       );
     }

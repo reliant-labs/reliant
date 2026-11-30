@@ -280,6 +280,7 @@ const (
 	TagMCP       ToolTag = "mcp"       // All MCP tools
 	TagMedia     ToolTag = "media"     // Media generation (images, and later audio/video)
 	TagRuns      ToolTag = "runs"      // Start and manage other top-level runs the user owns
+	TagGTM       ToolTag = "gtm"       // GTM tools (feature-gated: only for callers entitled to GTM)
 	// TagIntegration (integration_tools.go) marks tools generated from integration manifests.
 
 	// Curated — a product's editorial bundles. Namespaced so no bundle can
@@ -311,6 +312,7 @@ var TagDescriptions = map[ToolTag]string{
 	TagMedia:       "Media generation (images, and later audio/video)",
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
+	TagGTM:         "GTM tools: ideas, campaigns, calendar, channels, positioning and facts (only for orgs entitled to GTM)",
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
 	TagCodingPlan:    "Tools the coding agent's plan mode starts with",
@@ -706,6 +708,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, nil, PlacementServer, false},
 		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmPositioning, (*ToolsFactory).SaveGtmPositioning, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagReadOnly, TagGTM}, PlacementServer, false},
+		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, nil, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, nil, PlacementServer, false},

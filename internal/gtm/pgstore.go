@@ -60,11 +60,12 @@ var (
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,
 		store.GtmPositioningFieldUpdatedBy, store.GtmPositioningFieldRevision,
 		store.GtmPositioningFieldBusinessType, store.GtmPositioningFieldBusinessModels,
+		store.GtmPositioningFieldUpdatedByKind,
 	}
 	claimUpdateCols = []string{
 		store.GtmClaimFieldStatus, store.GtmClaimFieldSourceURL, store.GtmClaimFieldSourceKind,
 		store.GtmClaimFieldVerifiedAt, store.GtmClaimFieldVerifiedBy, store.GtmClaimFieldExpiresOrRecheckAt,
-		store.GtmClaimFieldNotes, store.GtmClaimFieldRevision,
+		store.GtmClaimFieldNotes, store.GtmClaimFieldExcerpt, store.GtmClaimFieldRevision,
 	}
 )
 
@@ -239,6 +240,29 @@ func (p pgStore) UpdatePositioning(ctx context.Context, row *store.GtmPositionin
 		orm.WhereEq(store.GtmPositioningFieldOrgID, row.OrgID),
 		orm.WhereEq(store.GtmPositioningFieldRevision, expected))
 	return updated(n, err, "update gtm positioning")
+}
+
+func (p pgStore) CreatePositioningRevision(ctx context.Context, row *store.GtmPositioningRevision) error {
+	err := store.CreateGtmPositioningRevision(ctx, p.db, row)
+	if orm.IsUniqueViolation(err) {
+		// Another write recorded this revision first.
+		return ErrRevisionConflict
+	}
+	return classify(err, "create gtm positioning revision")
+}
+
+func (p pgStore) ListPositioningRevisions(ctx context.Context, orgID string, limit, offset int) ([]*store.GtmPositioningRevision, error) {
+	rows, err := store.ListGtmPositioningRevision(ctx, p.db,
+		orm.WhereEq(store.GtmPositioningRevisionFieldOrgID, orgID),
+		orm.WithOrderBy("revision DESC", orm.Desc), pageOpts(limit, offset))
+	return rows, classify(err, "list gtm positioning revisions")
+}
+
+func (p pgStore) GetPositioningRevision(ctx context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error) {
+	rows, err := store.ListGtmPositioningRevision(ctx, p.db,
+		orm.WhereEq(store.GtmPositioningRevisionFieldOrgID, orgID),
+		orm.WhereEq(store.GtmPositioningRevisionFieldRevision, revision), orm.WithLimit(1))
+	return one(rows, err, "gtm positioning revision")
 }
 
 // --- claims ---

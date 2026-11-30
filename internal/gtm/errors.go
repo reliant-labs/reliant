@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -92,6 +93,11 @@ var (
 	// ErrSentIsFinal is a change to a SENT item, which is a record
 	// (FailedPrecondition).
 	ErrSentIsFinal = svcerr.FailedPrecondition("a sent item cannot be changed")
+
+	// ErrPersonWritten is an agent's positioning write that would change a
+	// field a person last wrote, without the person's yes
+	// (FailedPrecondition). *PersonWrittenError names the fields.
+	ErrPersonWritten = svcerr.FailedPrecondition("a person wrote this; an agent changes it only once they say yes")
 
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
@@ -256,6 +262,24 @@ func (e *TransitionError) Error() string {
 
 // Unwrap returns ErrInvalidTransition.
 func (e *TransitionError) Unwrap() error { return ErrInvalidTransition }
+
+// PersonWrittenError is an agent's positioning write refused because it
+// changes fields a person last wrote. It is ErrPersonWritten.
+type PersonWrittenError struct {
+	Fields []PositioningField
+}
+
+// Error implements error.
+func (e *PersonWrittenError) Error() string {
+	names := make([]string, 0, len(e.Fields))
+	for _, f := range e.Fields {
+		names = append(names, string(f))
+	}
+	return fmt.Sprintf("a person last wrote %s; an agent changes it only with confirmed_by_person, once the person has said yes to the change", strings.Join(names, ", "))
+}
+
+// Unwrap returns ErrPersonWritten.
+func (e *PersonWrittenError) Unwrap() error { return ErrPersonWritten }
 
 // AssetRejectedError is uploaded bytes that failed a check. It is
 // ErrAssetRejected.

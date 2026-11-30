@@ -111,13 +111,13 @@ var gtmToolNames = []string{
 	ToolListGtmIdeas, ToolSaveGtmIdea, ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
-	ToolSendGtmEmail,
+	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 }
 
 var gtmReadTools = map[string]bool{
 	ToolListGtmIdeas: true, ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true,
+	ToolReadProductAnalytics: true, ToolListGtmFacts: true,
 }
 
 // gtmChats is the chat store: chat-1 in tenant zero, another chat in an org
@@ -156,7 +156,8 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolSaveGtmItem: NewSaveGtmItemTool, ToolListGtmChannels: NewListGtmChannelsTool,
 		ToolSaveGtmChannel: NewSaveGtmChannelTool, ToolGetGtmPositioning: NewGetGtmPositioningTool,
 		ToolCheckGtmClaims: NewCheckGtmClaimsTool, ToolReadProductAnalytics: NewReadProductAnalyticsTool,
-		ToolAttachGtmAsset: NewAttachGtmAssetTool,
+		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolSaveGtmPositioning: NewSaveGtmPositioningTool,
+		ToolListGtmFacts: NewListGtmFactsTool, ToolSaveGtmFact: NewSaveGtmFactTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)
@@ -186,7 +187,7 @@ func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 		assert.Equal(t, featuregate.GTM, gated[name], "%s is not gated behind GTM", name)
 		assert.Equal(t, gtmReadTools[name], hasTag(def.Tags, TagReadOnly), "%s: reads carry readonly, nothing else does", name)
 		for _, tag := range def.Tags {
-			assert.Equal(t, TagReadOnly, tag, "%s carries a tag beyond readonly", name)
+			assert.Contains(t, []ToolTag{TagReadOnly, TagGTM}, tag, "%s carries a tag beyond readonly and gtm", name)
 		}
 		tool := factory.GetToolByName(name, nil)
 		require.NotNil(t, tool, name)
@@ -374,10 +375,13 @@ func gtmMock(t *testing.T) *gtm.MockService {
 			agent(a)
 			return channel, nil
 		},
-		GetPositioningFunc: func(_ context.Context, a gtm.Actor) (gtm.Positioning, error) {
+		GetPositioningAuthorshipFunc: func(_ context.Context, a gtm.Actor, _ gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error) {
 			agent(a)
-			return gtm.Positioning{PositioningMD: "Agents for teams.", Audiences: []string{"founders"}, Revision: 4, UpdatedAt: gtmNow(),
-				BusinessType: gtm.BusinessDeveloperTools, BusinessModels: []gtm.BusinessModel{gtm.ModelFreemium, gtm.ModelSubscription}}, nil
+			return gtm.PositioningAuthorship{
+				Positioning: gtm.Positioning{PositioningMD: "Agents for teams.", Audiences: []string{"founders"}, Revision: 4, UpdatedAt: gtmNow(),
+					BusinessType: gtm.BusinessDeveloperTools, BusinessModels: []gtm.BusinessModel{gtm.ModelFreemium, gtm.ModelSubscription}},
+				Fields: []gtm.FieldAuthor{{Field: gtm.FieldPositioningMD, Kind: gtm.WrittenByPerson, UserID: "u", Revision: 4, At: gtmNow()}},
+			}, nil
 		},
 		CheckClaimsFunc: func(_ context.Context, a gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error) {
 			agent(a)
@@ -584,6 +588,7 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 			assert.Equal(t, float64(4), out["revision"])
 			assert.Equal(t, "DEVELOPER_TOOLS", out["business_type"])
 			assert.Equal(t, []any{"FREEMIUM", "SUBSCRIPTION"}, out["business_models"])
+			assert.Equal(t, "PERSON", out["fields"].([]any)[0].(map[string]any)["written_by"])
 		}},
 		{ToolCheckGtmClaims, `{"text":"Free forever."}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			assert.Equal(t, "Free forever.", lastInput[gtm.CheckClaimsInput](t, m, "CheckClaims").Text)

@@ -3,14 +3,18 @@
 /**
  * GTM › Positioning & facts (`/gtm/positioning`; the plan's "Settings"): the
  * positioning every draft starts from (GetPositioning / UpdatePositioning),
- * and the facts copy may claim (ListClaims), each with its source. Claim
- * checks count only facts a person has verified; verifying is a person's act
- * and needs the evidence (UpsertClaim status VERIFIED with source_url and
- * source_kind; a comparison needs a primary third-party source).
+ * and the facts copy may claim (ListClaims), each with its source. Facts have
+ * tiers: UNVERIFIED (proposed), SOURCED (first-party evidence and the words
+ * quoted from it, which an agent may set; claim checks accept it for
+ * first-party product claims only) and VERIFIED, a person's act that needs
+ * the evidence (UpsertClaim status VERIFIED with source_url and source_kind;
+ * a comparison needs a primary third-party source). A fact an agent added is
+ * badged, and so is a positioning an agent drafted, with its history: the
+ * diff against the revision before, and a person's restore.
  */
 
 import { Code } from "@connectrpc/connect";
-import { Pencil } from "lucide-react";
+import { Bot, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -24,6 +28,7 @@ import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
 import {
+  GtmActorKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmClaimCategory,
@@ -35,6 +40,7 @@ import {
 import { useGetPositioning, useListClaims, useUpdatePositioning, useUpsertClaim } from "@/hooks/gtm-service-hooks_gen";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { DraftedByAgentTag, PositioningHistory } from "./PositioningHistory";
 import { PersonActionButton, PersonActionDialog } from "../shared/PersonAction";
 import { BUSINESS_MODELS, BUSINESS_TYPES, businessModelLabel, businessTypeLabel, ClaimStatusBadge, formatDay, OutboundLink } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
@@ -47,6 +53,7 @@ const SOURCE_KINDS: { value: GtmClaimSourceKind; label: string }[] = [
   { value: GtmClaimSourceKind.PRICING_CATALOG, label: "Pricing catalog" },
   { value: GtmClaimSourceKind.CODE, label: "Code" },
   { value: GtmClaimSourceKind.PRIMARY_THIRD_PARTY, label: "Primary third-party source" },
+  { value: GtmClaimSourceKind.PRODUCT_PAGE, label: "Product page" },
 ];
 const sourceKindLabel = (kind: GtmClaimSourceKind) => SOURCE_KINDS.find((k) => k.value === kind)?.label;
 
@@ -67,6 +74,7 @@ export function PositioningView() {
   const [verifying, setVerifying] = useState<GtmClaim | null>(null);
   const claims = useMemo(() => claimsQ.data?.claims ?? [], [claimsQ.data]);
   const verified = claims.filter((c) => c.status === GtmClaimStatus.VERIFIED).length;
+  const sourcedCount = claims.filter((c) => c.status === GtmClaimStatus.SOURCED).length;
 
   const columns: DataTableColumn<ClaimRow>[] = useMemo(
     () => [
@@ -78,6 +86,11 @@ export function PositioningView() {
           <span className="block whitespace-normal py-1">
             <span className="block text-ink">{row.text}</span>
             {row.notes && <span className="mt-0.5 block text-xs text-ink-muted">{row.notes}</span>}
+            {row.createdByKind === GtmActorKind.AGENT && (
+              <span className="mt-1 block">
+                <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Added by agent</Tag>
+              </span>
+            )}
           </span>
         ),
       },
@@ -93,6 +106,11 @@ export function PositioningView() {
               </OutboundLink>
             ) : (
               "No source yet"
+            )}
+            {row.excerpt && (
+              <blockquote className="mt-1 border-l-2 border-border-strong pl-2 text-xs italic text-ink-muted" data-testid="gtm-fact-excerpt">
+                “{row.excerpt}”
+              </blockquote>
             )}
           </span>
         ),
@@ -119,7 +137,7 @@ export function PositioningView() {
         interactive: true,
         width: "120px",
         render: (_, row) =>
-          row.status === GtmClaimStatus.UNVERIFIED ? <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} /> : null,
+          row.status === GtmClaimStatus.UNVERIFIED || row.status === GtmClaimStatus.SOURCED ? <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} /> : null,
       },
     ],
     [],
@@ -143,7 +161,7 @@ export function PositioningView() {
           </h2>
           {claimsQ.isSuccess && (
             <span className="text-sm text-ink-muted">
-              {verified} of {claims.length} verified by a person. Claim checks count only verified facts.
+              {verified} of {claims.length} verified by a person{sourcedCount ? `, ${sourcedCount} sourced` : ""}. Claim checks accept verified facts, and sourced ones for first-party product claims only.
             </span>
           )}
         </div>
@@ -236,6 +254,12 @@ function PositioningCard({ positioning }: { positioning: GtmPositioning | undefi
         }
       />
       <CardBody>
+        {!editing && positioning?.updatedByKind === GtmActorKind.AGENT && (
+          <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-ink-muted" data-testid="gtm-positioning-drafted-by-agent">
+            <DraftedByAgentTag />
+            The latest revision is an agent's draft. Its changes are below; restore an earlier revision if it is wrong.
+          </p>
+        )}
         {editing ? (
           <div className="space-y-3">
             <Textarea aria-label="Positioning" value={text} onChange={(e) => setText(e.target.value)} rows={9} resize="vertical" />
@@ -288,6 +312,7 @@ function PositioningCard({ positioning }: { positioning: GtmPositioning | undefi
                 ))}
               </div>
             )}
+            <PositioningHistory positioning={positioning} />
           </>
         )}
       </CardBody>

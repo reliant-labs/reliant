@@ -184,9 +184,57 @@ func TestPGStore(t *testing.T) {
 		pos, err := svc.UpdatePositioning(ctx, person, UpdatePositioningInput{PositioningMD: "p", Audiences: []string{"devs"}})
 		require.NoError(t, err)
 		assert.Equal(t, int32(1), pos.Revision)
-		pos, err = svc.UpdatePositioning(ctx, agent, UpdatePositioningInput{ExpectedRevision: 1, PositioningMD: "p2"})
+		_, err = svc.UpdatePositioning(ctx, agent, UpdatePositioningInput{ExpectedRevision: 1, PositioningMD: "p2"})
+		require.ErrorIs(t, err, ErrPersonWritten, "a person's fields wait for their yes")
+		pos, err = svc.UpdatePositioning(ctx, agent, UpdatePositioningInput{ExpectedRevision: 1, PositioningMD: "p2", ConfirmedByPerson: true})
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), pos.Revision)
 		assert.Empty(t, pos.Audiences)
+		assert.Equal(t, WrittenByAgent, pos.UpdatedByKind)
+
+		revs, err := svc.ListPositioningRevisions(ctx, person, ListPositioningRevisionsInput{})
+		require.NoError(t, err)
+		require.Len(t, revs.Revisions, 2)
+		assert.Equal(t, int32(2), revs.Revisions[0].Revision, "newest first")
+		assert.Equal(t, WrittenByAgent, revs.Revisions[0].ActorKind)
+		assert.Equal(t, []string{"devs"}, revs.Revisions[1].Audiences, "a revision is the whole record")
+		pos, err = svc.RestorePositioningRevision(ctx, person, RestorePositioningRevisionInput{Revision: 1, ExpectedRevision: 2})
+		require.NoError(t, err)
+		assert.Equal(t, int32(3), pos.Revision, "a restore writes a new revision")
+		assert.Equal(t, "p", pos.PositioningMD)
+		assert.Equal(t, WrittenByPerson, pos.UpdatedByKind)
+		revs, err = svc.ListPositioningRevisions(ctx, person, ListPositioningRevisionsInput{})
+		require.NoError(t, err)
+		require.Len(t, revs.Revisions, 3)
+		assert.Equal(t, int32(1), revs.Revisions[0].RestoredFromRevision)
+	})
+
+	t.Run("a SOURCED claim carries its evidence, at the table too", func(t *testing.T) {
+		mk := func(text, excerpt string) error {
+			return st.CreateClaim(ctx, &store.GtmClaim{
+				OrgID: orgA, Text: text, Category: string(ClaimCapability), Status: string(ClaimSourced),
+				SourceURL: "https://docs.example.com/limits", SourceKind: string(ClaimSourceDocs), Excerpt: excerpt,
+				CreatedByKind: string(WrittenByAgent), Revision: 1, CreatedAt: now, UpdatedAt: now,
+			})
+		}
+		var ve *ValidationError
+		require.ErrorAs(t, mk("sourced without excerpt", "  "), &ve)
+		assert.Equal(t, store.GtmClaimConstraintSourcedHasEvidence, ve.Field)
+		require.NoError(t, mk("sourced with excerpt", "Uploads up to 5 GB."))
+	})
+
+	t.Run("an org records a positioning revision once", func(t *testing.T) {
+		mk := func(org string) error {
+			return st.CreatePositioningRevision(ctx, &store.GtmPositioningRevision{
+				OrgID: org, Revision: 7, ActorKind: string(WrittenByPerson), ActorUserID: "u", CreatedAt: now,
+			})
+		}
+		require.NoError(t, mk(orgB))
+		require.ErrorIs(t, mk(orgB), ErrRevisionConflict, "(org_id, revision) is unique: a lost write race")
+		got, err := st.GetPositioningRevision(ctx, orgB, 7)
+		require.NoError(t, err)
+		assert.Equal(t, string(WrittenByPerson), got.ActorKind)
+		_, err = st.GetPositioningRevision(ctx, orgA, 7)
+		require.ErrorIs(t, err, ErrNotFound, "reads are org-scoped")
 	})
 }

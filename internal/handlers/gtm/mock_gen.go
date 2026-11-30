@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=864b22df12bf5bbca77d817b2f22823cae5ce078cfbaf458c49939d45dedb1e6
+// forge:hash=d19c25eb997960ccfd9ab140a70d84ec24b53e3c72cb531d85db1a666c834043
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -27,43 +27,45 @@ import (
 // canonical "MockServiceService.<Method>Func not set" error.
 type MockServiceService struct {
 	contractkit.Recorder
-	CheckClaimsFunc             func(context.Context, gtm.Actor, gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
-	ConfirmAssetUploadFunc      func(context.Context, gtm.Actor, gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
-	CreateAssetUploadFunc       func(context.Context, gtm.Actor, gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
-	CreateCampaignFunc          func(context.Context, gtm.Actor, gtm.CreateCampaignInput) (gtm.Campaign, error)
-	CreateChannelFunc           func(context.Context, gtm.Actor, gtm.CreateChannelInput) (gtm.Channel, error)
-	CreateIdeaFunc              func(context.Context, gtm.Actor, gtm.CreateIdeaInput) (gtm.Idea, error)
-	CreateItemFunc              func(context.Context, gtm.Actor, gtm.CreateItemInput) (gtm.Item, error)
-	CreateStrategyFunc          func(context.Context, gtm.Actor, gtm.CreateStrategyInput) (gtm.Strategy, error)
-	DeleteAssetFunc             func(context.Context, gtm.Actor, gtm.DeleteAssetInput) error
-	GetAccessFunc               func(context.Context, gtm.Actor) (gtm.Access, error)
-	GetAssetFunc                func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
-	GetAssetDownloadFunc        func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
-	GetCampaignFunc             func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
-	GetChannelFunc              func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
-	GetIdeaFunc                 func(context.Context, gtm.Actor, gtm.GetIdeaInput) (gtm.Idea, error)
-	GetItemFunc                 func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
-	GetPositioningFunc          func(context.Context, gtm.Actor) (gtm.Positioning, error)
-	GetStrategyFunc             func(context.Context, gtm.Actor, gtm.GetStrategyInput) (gtm.StrategyDetail, error)
-	GetStrategyLibraryEntryFunc func(context.Context, gtm.Actor, gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)
-	ListAssetsFunc              func(context.Context, gtm.Actor, gtm.ListAssetsInput) (gtm.ListAssetsResult, error)
-	ListCampaignsFunc           func(context.Context, gtm.Actor, gtm.ListCampaignsInput) (gtm.ListCampaignsResult, error)
-	ListChannelsFunc            func(context.Context, gtm.Actor, gtm.ListChannelsInput) (gtm.ListChannelsResult, error)
-	ListClaimsFunc              func(context.Context, gtm.Actor, gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
-	ListIdeasFunc               func(context.Context, gtm.Actor, gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
-	ListItemsFunc               func(context.Context, gtm.Actor, gtm.ListItemsInput) (gtm.ListItemsResult, error)
-	ListStrategiesFunc          func(context.Context, gtm.Actor, gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
-	ListStrategyLibraryFunc     func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
-	ResolveInDoubtSendFunc      func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
-	SetIdeaStatusFunc           func(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
-	UpdateCampaignFunc          func(context.Context, gtm.Actor, gtm.UpdateCampaignInput) (gtm.Campaign, error)
-	UpdateChannelFunc           func(context.Context, gtm.Actor, gtm.UpdateChannelInput) (gtm.Channel, error)
-	UpdateIdeaFunc              func(context.Context, gtm.Actor, gtm.UpdateIdeaInput) (gtm.Idea, error)
-	UpdateItemFunc              func(context.Context, gtm.Actor, gtm.UpdateItemInput) (gtm.Item, error)
-	UpdatePositioningFunc       func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
-	UpdateStrategyFunc          func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
-	UpsertClaimFunc             func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
-	UseLibraryStrategyFunc      func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
+	CheckClaimsFunc                func(context.Context, gtm.Actor, gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
+	ListPositioningRevisionsFunc   func(context.Context, gtm.Actor, gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
+	RestorePositioningRevisionFunc func(context.Context, gtm.Actor, gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)
+	ConfirmAssetUploadFunc         func(context.Context, gtm.Actor, gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
+	CreateAssetUploadFunc          func(context.Context, gtm.Actor, gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
+	CreateCampaignFunc             func(context.Context, gtm.Actor, gtm.CreateCampaignInput) (gtm.Campaign, error)
+	CreateChannelFunc              func(context.Context, gtm.Actor, gtm.CreateChannelInput) (gtm.Channel, error)
+	CreateIdeaFunc                 func(context.Context, gtm.Actor, gtm.CreateIdeaInput) (gtm.Idea, error)
+	CreateItemFunc                 func(context.Context, gtm.Actor, gtm.CreateItemInput) (gtm.Item, error)
+	CreateStrategyFunc             func(context.Context, gtm.Actor, gtm.CreateStrategyInput) (gtm.Strategy, error)
+	DeleteAssetFunc                func(context.Context, gtm.Actor, gtm.DeleteAssetInput) error
+	GetAccessFunc                  func(context.Context, gtm.Actor) (gtm.Access, error)
+	GetAssetFunc                   func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
+	GetAssetDownloadFunc           func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
+	GetCampaignFunc                func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
+	GetChannelFunc                 func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
+	GetIdeaFunc                    func(context.Context, gtm.Actor, gtm.GetIdeaInput) (gtm.Idea, error)
+	GetItemFunc                    func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
+	GetPositioningFunc             func(context.Context, gtm.Actor) (gtm.Positioning, error)
+	GetStrategyFunc                func(context.Context, gtm.Actor, gtm.GetStrategyInput) (gtm.StrategyDetail, error)
+	GetStrategyLibraryEntryFunc    func(context.Context, gtm.Actor, gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)
+	ListAssetsFunc                 func(context.Context, gtm.Actor, gtm.ListAssetsInput) (gtm.ListAssetsResult, error)
+	ListCampaignsFunc              func(context.Context, gtm.Actor, gtm.ListCampaignsInput) (gtm.ListCampaignsResult, error)
+	ListChannelsFunc               func(context.Context, gtm.Actor, gtm.ListChannelsInput) (gtm.ListChannelsResult, error)
+	ListClaimsFunc                 func(context.Context, gtm.Actor, gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
+	ListIdeasFunc                  func(context.Context, gtm.Actor, gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
+	ListItemsFunc                  func(context.Context, gtm.Actor, gtm.ListItemsInput) (gtm.ListItemsResult, error)
+	ListStrategiesFunc             func(context.Context, gtm.Actor, gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
+	ListStrategyLibraryFunc        func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
+	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	SetIdeaStatusFunc              func(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
+	UpdateCampaignFunc             func(context.Context, gtm.Actor, gtm.UpdateCampaignInput) (gtm.Campaign, error)
+	UpdateChannelFunc              func(context.Context, gtm.Actor, gtm.UpdateChannelInput) (gtm.Channel, error)
+	UpdateIdeaFunc                 func(context.Context, gtm.Actor, gtm.UpdateIdeaInput) (gtm.Idea, error)
+	UpdateItemFunc                 func(context.Context, gtm.Actor, gtm.UpdateItemInput) (gtm.Item, error)
+	UpdatePositioningFunc          func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
+	UpdateStrategyFunc             func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
+	UpsertClaimFunc                func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	UseLibraryStrategyFunc         func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
 }
 
 // CheckClaims records the call and delegates to CheckClaimsFunc when set.
@@ -73,6 +75,24 @@ func (m *MockServiceService) CheckClaims(ctx context.Context, actor gtm.Actor, i
 		return m.CheckClaimsFunc(ctx, actor, in)
 	}
 	return *new(gtm.CheckClaimsResult), contractkit.MockNotSet("MockServiceService", "CheckClaims")
+}
+
+// ListPositioningRevisions records the call and delegates to ListPositioningRevisionsFunc when set.
+func (m *MockServiceService) ListPositioningRevisions(ctx context.Context, actor gtm.Actor, in gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error) {
+	m.Recorder.Record("ListPositioningRevisions", ctx, actor, in)
+	if m.ListPositioningRevisionsFunc != nil {
+		return m.ListPositioningRevisionsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListPositioningRevisionsResult), contractkit.MockNotSet("MockServiceService", "ListPositioningRevisions")
+}
+
+// RestorePositioningRevision records the call and delegates to RestorePositioningRevisionFunc when set.
+func (m *MockServiceService) RestorePositioningRevision(ctx context.Context, actor gtm.Actor, in gtm.RestorePositioningRevisionInput) (gtm.Positioning, error) {
+	m.Recorder.Record("RestorePositioningRevision", ctx, actor, in)
+	if m.RestorePositioningRevisionFunc != nil {
+		return m.RestorePositioningRevisionFunc(ctx, actor, in)
+	}
+	return *new(gtm.Positioning), contractkit.MockNotSet("MockServiceService", "RestorePositioningRevision")
 }
 
 // ConfirmAssetUpload records the call and delegates to ConfirmAssetUploadFunc when set.
@@ -416,6 +436,50 @@ func (m *MockServiceService) CheckClaimsCalls() []MockServiceServiceCheckClaimsC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.CheckClaimsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListPositioningRevisionsCall is one recorded call of MockServiceService.ListPositioningRevisions, one
+// field per parameter.
+type MockServiceServiceListPositioningRevisionsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListPositioningRevisionsInput
+}
+
+// ListPositioningRevisionsCalls returns every recorded ListPositioningRevisions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPositioningRevisions").
+func (m *MockServiceService) ListPositioningRevisionsCalls() []MockServiceServiceListPositioningRevisionsCall {
+	var out []MockServiceServiceListPositioningRevisionsCall
+	for _, c := range m.Recorder.Calls("ListPositioningRevisions") {
+		var r MockServiceServiceListPositioningRevisionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListPositioningRevisionsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRestorePositioningRevisionCall is one recorded call of MockServiceService.RestorePositioningRevision, one
+// field per parameter.
+type MockServiceServiceRestorePositioningRevisionCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.RestorePositioningRevisionInput
+}
+
+// RestorePositioningRevisionCalls returns every recorded RestorePositioningRevision call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RestorePositioningRevision").
+func (m *MockServiceService) RestorePositioningRevisionCalls() []MockServiceServiceRestorePositioningRevisionCall {
+	var out []MockServiceServiceRestorePositioningRevisionCall
+	for _, c := range m.Recorder.Calls("RestorePositioningRevision") {
+		var r MockServiceServiceRestorePositioningRevisionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.RestorePositioningRevisionInput)
 		out = append(out, r)
 	}
 	return out

@@ -199,6 +199,14 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdatePositioning(ctx, connect.NewRequest(&pb.UpdatePositioningRequest{OrgId: org, PositioningMd: "p"}))
 			return err
 		},
+		"ListPositioningRevisions": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListPositioningRevisions(ctx, connect.NewRequest(&pb.ListPositioningRevisionsRequest{OrgId: org}))
+			return err
+		},
+		"RestorePositioningRevision": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RestorePositioningRevision(ctx, connect.NewRequest(&pb.RestorePositioningRevisionRequest{OrgId: org, Revision: 1, ExpectedRevision: 1}))
+			return err
+		},
 		"ListClaims": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListClaims(ctx, connect.NewRequest(&pb.ListClaimsRequest{OrgId: org}))
 			return err

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -55,6 +56,9 @@ const (
 	ToolReadProductAnalytics   = names.ToolReadProductAnalytics
 	ToolAttachGtmAsset         = names.ToolAttachGtmAsset
 	ToolSendGtmEmail           = names.ToolSendGtmEmail
+	ToolSaveGtmPositioning     = names.ToolSaveGtmPositioning
+	ToolListGtmFacts           = names.ToolListGtmFacts
+	ToolSaveGtmFact            = names.ToolSaveGtmFact
 )
 
 // GTMService is the part of gtm.Service the GTM tools call; gtm.Service
@@ -90,6 +94,10 @@ type GTMService interface {
 	UpdateChannel(ctx context.Context, actor gtm.Actor, in gtm.UpdateChannelInput) (gtm.Channel, error)
 
 	GetPositioning(ctx context.Context, actor gtm.Actor) (gtm.Positioning, error)
+	UpdatePositioning(ctx context.Context, actor gtm.Actor, in gtm.UpdatePositioningInput) (gtm.Positioning, error)
+	GetPositioningAuthorship(ctx context.Context, actor gtm.Actor, in gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error)
+	ListClaims(ctx context.Context, actor gtm.Actor, in gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
+	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
@@ -202,10 +210,11 @@ func gtmFailure(err error, notFound string, write bool) ToolResponse {
 
 func gtmErrorText(err error, notFound string) string {
 	var (
-		link       *gtm.LinkError
-		invalid    *gtm.ValidationError
-		conflict   *gtm.RevisionConflictError
-		personOnly *gtm.PersonOnlyError
+		link        *gtm.LinkError
+		invalid     *gtm.ValidationError
+		conflict    *gtm.RevisionConflictError
+		personOnly  *gtm.PersonOnlyError
+		personWrote *gtm.PersonWrittenError
 	)
 	switch {
 	case errors.As(err, &link):
@@ -217,8 +226,16 @@ func gtmErrorText(err error, notFound string) string {
 		return "Invalid " + invalid.Field + ": " + invalid.Reason
 	case errors.As(err, &conflict):
 		return fmt.Sprintf("%s changed since you read it: it is at revision %d, not %d. Read it again, and if your change still applies send it with expected_revision %d", conflict.ID, conflict.Current, conflict.Expected, conflict.Current)
+	case errors.Is(err, gtm.ErrClaimExists):
+		return "The org already has this fact: the same words, ignoring case, spacing and a trailing period. Find it with list_gtm_facts (search) and edit it by its id instead"
 	case errors.As(err, &personOnly):
 		return "Only a person can " + personOnly.Action + ", in the GTM pages of the Reliant web app; tell the user what you would like them to do"
+	case errors.As(err, &personWrote):
+		fields := make([]string, 0, len(personWrote.Fields))
+		for _, f := range personWrote.Fields {
+			fields = append(fields, string(f))
+		}
+		return "A person wrote " + strings.Join(fields, ", ") + ". Show the user the current and proposed text in this chat and ask whether to save it; only if they say yes, save again with confirmed_by_person true. Or leave those fields out and save the rest"
 	}
 	// A gtm.CallerDetailError's detail is fixed text written for the
 	// caller, so it follows the sentinel it wraps.
@@ -249,7 +266,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
 	gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
-	gtm.ErrClaimExists, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
@@ -1261,32 +1278,287 @@ func saveGtmChannel(ctx context.Context, svc GTMService, actor gtm.Actor, p Save
 // Positioning and claims
 // =============================================================================
 
-type GetGtmPositioningParams struct{}
+type GetGtmPositioningParams struct {
+	History     int  `json:"history,omitempty" jsonschema:"description=How many of the latest revisions to return in recent_revisions\\, newest first: 0 for 5\\, at most 20."`
+	HistoryText bool `json:"history_text,omitempty" jsonschema:"description=Include each recent revision's full fields (positioning_md\\, audiences\\, business type and models)\\, to see what a person or agent changed. Off by default: the fields each revision changed are always listed."`
+}
 
-const getGtmPositioningDescription = "Read the org's positioning (what the product is, for whom, and why, in markdown), its audiences, and its business type and business models (what list_gtm_strategy_library's fits_my_business matches entries against): the brief every GTM draft starts from. Read-only: a person edits it."
+const getGtmPositioningDescription = "Read the org's positioning (what the product is, for whom, and why, in markdown), its audiences, and its business type and business models (what list_gtm_strategy_library's fits_my_business matches entries against): the brief every GTM draft starts from. Its revision is what save_gtm_positioning needs as expected_revision. fields says, for each field, whether it is empty and who last changed it (written_by PERSON or AGENT, their user id, the revision and when); recent_revisions lists the latest revisions, newest first, with who wrote each and the fields it changed (history for more, history_text for their contents). Draft only empty fields and refine only fields an agent wrote; for a field a person wrote, propose the change to the user as a before and after in this chat and save it only once they say yes."
 
-func getGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, _ GetGtmPositioningParams) ToolResponse {
-	pos, err := svc.GetPositioning(ctx, actor)
+// gtmFieldAuthorOut is one field's authorship, for the model.
+type gtmFieldAuthorOut struct {
+	Field     string `json:"field"`
+	Empty     bool   `json:"empty,omitempty"`
+	WrittenBy string `json:"written_by,omitempty"`
+	UserID    string `json:"user_id,omitempty"`
+	Revision  int32  `json:"revision,omitempty"`
+	At        string `json:"at,omitempty"`
+}
+
+// gtmRevisionOut is one recent revision, for the model.
+type gtmRevisionOut struct {
+	Revision             int32     `json:"revision"`
+	WrittenBy            string    `json:"written_by"`
+	UserID               string    `json:"user_id"`
+	At                   string    `json:"at"`
+	RestoredFromRevision int32     `json:"restored_from_revision,omitempty"`
+	ChangedFields        *[]string `json:"changed_fields,omitempty"`
+	PositioningMD        *string   `json:"positioning_md,omitempty"`
+	Audiences            []string  `json:"audiences,omitempty"`
+	BusinessType         string    `json:"business_type,omitempty"`
+	BusinessModels       []string  `json:"business_models,omitempty"`
+}
+
+func getGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p GetGtmPositioningParams) ToolResponse {
+	if p.History < 0 || p.History > gtm.MaxRecentPositioningRevisions {
+		return gtmInvalid(fmt.Sprintf("history is 0 to %d", gtm.MaxRecentPositioningRevisions))
+	}
+	a, err := svc.GetPositioningAuthorship(ctx, actor, gtm.GetPositioningAuthorshipInput{Recent: p.History})
 	if err != nil {
 		return gtmFailure(err, "Not found.", false)
 	}
+	pos := a.Positioning
 	out := struct {
+		PositioningMD   string              `json:"positioning_md"`
+		Audiences       []string            `json:"audiences"`
+		BusinessType    string              `json:"business_type,omitempty"`
+		BusinessModels  []string            `json:"business_models,omitempty"`
+		Revision        int32               `json:"revision"`
+		UpdatedByKind   string              `json:"updated_by_kind,omitempty"`
+		UpdatedAt       string              `json:"updated_at,omitempty"`
+		Fields          []gtmFieldAuthorOut `json:"fields"`
+		RecentRevisions []gtmRevisionOut    `json:"recent_revisions"`
+		Note            string              `json:"note,omitempty"`
+	}{PositioningMD: pos.PositioningMD, Audiences: pos.Audiences, Revision: pos.Revision, UpdatedAt: gtmTimeOut(&pos.UpdatedAt),
+		BusinessType: gtmShort(gtmBusinessType, string(pos.BusinessType)), BusinessModels: gtmShorts(gtmBusinessModel, pos.BusinessModels),
+		UpdatedByKind: gtmShort(gtmActorKind, string(pos.UpdatedByKind)), RecentRevisions: []gtmRevisionOut{}}
+	if out.Audiences == nil {
+		out.Audiences = []string{}
+	}
+	for _, f := range a.Fields {
+		fo := gtmFieldAuthorOut{Field: string(f.Field), Empty: f.Empty}
+		if pos.Revision > 0 && !f.Empty {
+			fo.WrittenBy, fo.UserID, fo.Revision = gtmShort(gtmActorKind, string(f.Kind)), f.UserID, f.Revision
+			if f.Revision > 0 {
+				fo.At = gtmTimeOut(&f.At)
+			}
+		}
+		out.Fields = append(out.Fields, fo)
+	}
+	for _, r := range a.Recent {
+		ro := gtmRevisionOut{Revision: r.Revision, WrittenBy: gtmShort(gtmActorKind, string(r.ActorKind)), UserID: r.ActorUserID,
+			At: gtmTimeOut(&r.CreatedAt), RestoredFromRevision: r.RestoredFromRevision}
+		if r.Changed != nil {
+			changed := make([]string, 0, len(r.Changed))
+			for _, f := range r.Changed {
+				changed = append(changed, string(f))
+			}
+			ro.ChangedFields = &changed
+		}
+		if p.HistoryText {
+			ro.PositioningMD, ro.Audiences = &r.PositioningMD, r.Audiences
+			ro.BusinessType, ro.BusinessModels = gtmShort(gtmBusinessType, string(r.BusinessType)), gtmShorts(gtmBusinessModel, r.BusinessModels)
+		}
+		out.RecentRevisions = append(out.RecentRevisions, ro)
+	}
+	switch {
+	case pos.Revision == 0:
+		out.Note = "The org has no positioning yet: draft one with save_gtm_positioning (expected_revision 0) from the product's code, docs and site, or ask the user to write it in the GTM settings."
+	case slices.ContainsFunc(out.Fields, func(f gtmFieldAuthorOut) bool { return f.WrittenBy == "PERSON" }):
+		out.Note = "Fields written_by PERSON are the person's: change one only after proposing a before and after in this chat and hearing yes, then save with confirmed_by_person true. Empty fields and fields written_by AGENT you may draft."
+	}
+	return gtmJSON(out)
+}
+
+const gtmActorKind = "GTM_ACTOR_KIND_"
+
+type SaveGtmPositioningParams struct {
+	ExpectedRevision  int32     `json:"expected_revision" jsonschema:"required,description=The revision get_gtm_positioning returned (0 when the org has none yet). A positioning changed since is refused\\, never overwritten."`
+	PositioningMD     *string   `json:"positioning_md,omitempty" jsonschema:"description=What the product is\\, for whom\\, and why\\, in markdown. Omit to keep it."`
+	Audiences         *[]string `json:"audiences,omitempty" jsonschema:"description=Who the org sells to\\, one audience per entry (at most 50). Replaces the list; omit to keep it."`
+	BusinessType      *string   `json:"business_type,omitempty" jsonschema:"description=One of B2B_SAAS B2C_APP DEVELOPER_TOOLS ECOMMERCE MARKETPLACE AGENCY_SERVICES CREATOR_MEDIA LOCAL_BUSINESS OPEN_SOURCE HARDWARE; an empty string clears it. Omit to keep it."`
+	BusinessModels    *[]string `json:"business_models,omitempty" jsonschema:"description=Each of SUBSCRIPTION USAGE_BASED ONE_TIME FREEMIUM FREE_OSS MARKETPLACE SERVICES AD_SUPPORTED at most once. Replaces the list; omit to keep it."`
+	ConfirmedByPerson bool      `json:"confirmed_by_person,omitempty" jsonschema:"description=Set true only when the user said yes in this chat to exactly this change of a field a person wrote\\, after you showed them the before and after. Never set it on your own judgement\\, and never in an unattended run."`
+}
+
+const saveGtmPositioningDescription = "Write the org's positioning: positioning_md (what the product is, for whom, and why, in markdown), audiences, business_type and business_models. Read it first with get_gtm_positioning and pass its revision as expected_revision: if anyone (a person, most likely) changed it since, the save is refused as a conflict and nothing is overwritten; read it again, fold your change into theirs, and save with the new revision. Fields you omit keep their current values; a list you send replaces the list. You may fill empty fields and change fields an agent wrote; a save that changes a non-empty field a person wrote (get_gtm_positioning's fields, written_by PERSON) is refused unless confirmed_by_person is true. Set it only after you showed the user the before and after in this chat and they said yes to it. Every save is a new revision in the positioning's history, marked as drafted by an agent: a person sees the diff on GTM › Positioning & facts and can restore any earlier revision. Ground it in the product itself: read the repo (cite files at a pinned commit), the docs and the product's own site, and the org's facts (list_gtm_facts); state no capability, price or number the facts do not hold, and save new ones with save_gtm_fact."
+
+func saveGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmPositioningParams) ToolResponse {
+	if p.ExpectedRevision < 0 {
+		return gtmInvalid("expected_revision is 0 or more")
+	}
+	cur, err := svc.GetPositioning(ctx, actor)
+	if err != nil {
+		return gtmFailure(err, "Not found.", true)
+	}
+	if cur.Revision != p.ExpectedRevision {
+		return gtmInvalid(fmt.Sprintf("The positioning changed since you read it: it is at revision %d, not %d. Read it again with get_gtm_positioning, fold your change into what is there now, and save with expected_revision %d", cur.Revision, p.ExpectedRevision, cur.Revision))
+	}
+	// UpdatePositioning replaces the record whole: what the agent did not
+	// send is carried over from the revision it read.
+	in := gtm.UpdatePositioningInput{
+		ExpectedRevision: p.ExpectedRevision,
+		PositioningMD:    cur.PositioningMD,
+		Audiences:        cur.Audiences,
+		BusinessType:     cur.BusinessType,
+		BusinessModels:   cur.BusinessModels,
+		// The domain refuses changing a person's field without it.
+		ConfirmedByPerson: p.ConfirmedByPerson,
+	}
+	if p.PositioningMD != nil {
+		in.PositioningMD = *p.PositioningMD
+	}
+	if p.Audiences != nil {
+		in.Audiences = gtmIDList(*p.Audiences)
+	}
+	if p.BusinessType != nil {
+		in.BusinessType = gtm.BusinessType(gtmLong(gtmBusinessType, *p.BusinessType))
+	}
+	if p.BusinessModels != nil {
+		in.BusinessModels = gtmLongs[gtm.BusinessModel](gtmBusinessModel, *p.BusinessModels)
+	}
+	pos, err := svc.UpdatePositioning(ctx, actor, in)
+	if err != nil {
+		return gtmFailure(err, "Not found.", true)
+	}
+	return gtmJSON(struct {
 		PositioningMD  string   `json:"positioning_md"`
 		Audiences      []string `json:"audiences"`
 		BusinessType   string   `json:"business_type,omitempty"`
 		BusinessModels []string `json:"business_models,omitempty"`
 		Revision       int32    `json:"revision"`
-		UpdatedAt      string   `json:"updated_at,omitempty"`
-		Note           string   `json:"note,omitempty"`
-	}{PositioningMD: pos.PositioningMD, Audiences: pos.Audiences, Revision: pos.Revision, UpdatedAt: gtmTimeOut(&pos.UpdatedAt),
-		BusinessType: gtmShort(gtmBusinessType, string(pos.BusinessType)), BusinessModels: gtmShorts(gtmBusinessModel, pos.BusinessModels)}
-	if out.Audiences == nil {
-		out.Audiences = []string{}
+		Note           string   `json:"note"`
+	}{pos.PositioningMD, append([]string{}, pos.Audiences...), gtmShort(gtmBusinessType, string(pos.BusinessType)), gtmShorts(gtmBusinessModel, pos.BusinessModels), pos.Revision,
+		"Saved as a new revision drafted by an agent; a person can review the diff and restore an earlier one on GTM › Positioning & facts."})
+}
+
+// =============================================================================
+// Facts (the claims registry)
+// =============================================================================
+
+const (
+	gtmClaimStatus     = "GTM_CLAIM_STATUS_"
+	gtmClaimCategory   = "GTM_CLAIM_CATEGORY_"
+	gtmClaimSourceKind = "GTM_CLAIM_SOURCE_KIND_"
+)
+
+type ListGtmFactsParams struct {
+	Status    string `json:"status,omitempty" jsonschema:"enum=UNVERIFIED,enum=SOURCED,enum=VERIFIED,enum=RETIRED,description=Only facts in this status."`
+	Category  string `json:"category,omitempty" jsonschema:"enum=PRICING,enum=CAPABILITY,enum=LIMIT,enum=LICENSE,enum=TIMING,enum=COMPARISON,description=Only facts of this category."`
+	Search    string `json:"search,omitempty" jsonschema:"description=Only facts whose text contains this (case-insensitive). Search before saving a fact\\, so you never add one the org holds."`
+	PageSize  int    `json:"page_size,omitempty" jsonschema:"description=Facts per page: default 20; at most 50."`
+	PageToken string `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page."`
+}
+
+const listGtmFactsDescription = "List the org's GTM facts (the claims registry copy is checked against), newest first: each fact's id, text, category, status (UNVERIFIED: proposed; SOURCED: backed by first-party evidence and an excerpt; VERIFIED: a person vouched for it; RETIRED: no longer true), its source (source_url, source_kind, excerpt), who added it (created_by_kind PERSON or AGENT) and its revision, which save_gtm_fact needs to edit it. Search it before saving a fact, so you never propose one the org already holds."
+
+type gtmFactView struct {
+	ID               string `json:"id"`
+	Text             string `json:"text"`
+	Category         string `json:"category"`
+	Status           string `json:"status"`
+	SourceURL        string `json:"source_url,omitempty"`
+	SourceKind       string `json:"source_kind,omitempty"`
+	Excerpt          string `json:"excerpt,omitempty"`
+	ExcerptTruncated bool   `json:"excerpt_truncated,omitempty"`
+	Notes            string `json:"notes,omitempty"`
+	NotesTruncated   bool   `json:"notes_truncated,omitempty"`
+	CreatedByKind    string `json:"created_by_kind,omitempty"`
+	VerifiedBy       string `json:"verified_by,omitempty"`
+	Revision         int32  `json:"revision"`
+}
+
+func gtmFact(c gtm.Claim, full bool) gtmFactView {
+	v := gtmFactView{
+		ID: c.ID, Text: c.Text, Category: gtmShort(gtmClaimCategory, string(c.Category)), Status: gtmShort(gtmClaimStatus, string(c.Status)),
+		SourceURL: c.SourceURL, Excerpt: c.Excerpt, Notes: c.Notes, CreatedByKind: gtmShort(gtmActorKind, string(c.CreatedByKind)),
+		VerifiedBy: c.VerifiedBy, Revision: c.Revision,
 	}
-	if pos.Revision == 0 {
-		out.Note = "The org has no positioning yet; ask the user to write it in the GTM settings."
+	if c.SourceKind != gtm.ClaimSourceNone {
+		v.SourceKind = gtmShort(gtmClaimSourceKind, string(c.SourceKind))
+	}
+	if !full {
+		v.Excerpt, v.ExcerptTruncated = gtmPreview(c.Excerpt)
+		v.Notes, v.NotesTruncated = gtmPreview(c.Notes)
+	}
+	return v
+}
+
+func listGtmFacts(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGtmFactsParams) ToolResponse {
+	res, err := svc.ListClaims(ctx, actor, gtm.ListClaimsInput{
+		Status: gtm.ClaimStatus(gtmLong(gtmClaimStatus, p.Status)), Category: gtm.ClaimCategory(gtmLong(gtmClaimCategory, p.Category)),
+		Search: strings.TrimSpace(p.Search), PageSize: gtmPage(p.PageSize), PageToken: p.PageToken,
+	})
+	if err != nil {
+		return gtmFailure(err, "Not found.", false)
+	}
+	out := struct {
+		Facts         []gtmFactView `json:"facts"`
+		NextPageToken string        `json:"next_page_token,omitempty"`
+	}{Facts: []gtmFactView{}, NextPageToken: res.NextPageToken}
+	for _, c := range res.Claims {
+		out.Facts = append(out.Facts, gtmFact(c, false))
 	}
 	return gtmJSON(out)
+}
+
+type SaveGtmFactParams struct {
+	ID               string  `json:"id,omitempty" jsonschema:"description=The fact to edit (list_gtm_facts). Omit to propose a new one."`
+	ExpectedRevision int32   `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
+	Text             *string `json:"text,omitempty" jsonschema:"description=The fact\\, one plain sentence (at most 500 characters)\\, e.g. Hosting costs $5 a month. Required to create; it never changes."`
+	Category         string  `json:"category,omitempty" jsonschema:"enum=PRICING,enum=CAPABILITY,enum=LIMIT,enum=LICENSE,enum=TIMING,enum=COMPARISON,description=Required to create; it never changes."`
+	Status           string  `json:"status,omitempty" jsonschema:"enum=UNVERIFIED,enum=SOURCED,description=UNVERIFIED (the default for a new fact) or SOURCED (needs source_url\\, source_kind and excerpt). Nothing else: VERIFIED and RETIRED are a person's."`
+	SourceURL        *string `json:"source_url,omitempty" jsonschema:"description=Where the fact comes from. For SOURCED: https\\, and a repo link must be a commit-pinned permalink with a line range (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20)."`
+	SourceKind       string  `json:"source_kind,omitempty" jsonschema:"enum=CODE,enum=DOCS,enum=PRICING_CATALOG,enum=PRODUCT_PAGE,description=What source_url is: CODE (a repo permalink)\\, DOCS\\, PRICING_CATALOG (the pricing page) or PRODUCT_PAGE. Required for SOURCED."`
+	Excerpt          *string `json:"excerpt,omitempty" jsonschema:"description=The exact words quoted from source_url that state the fact (at most 2000 characters). Required for SOURCED."`
+	Citation         *string `json:"citation,omitempty" jsonschema:"description=For a source with no URL: where it comes from (a document\\, a talk\\, a page and section). Stored as the fact's notes."`
+}
+
+const saveGtmFactDescription = `Propose a GTM fact for the org's facts registry (what copy may claim: prices, capabilities, integrations, limits, licenses, timings, comparisons), or edit one that is still UNVERIFIED or SOURCED. Research first: read the product's code (the repo, at a pinned commit), its docs and its own site with your fetch and web tools, and the org's positioning (get_gtm_positioning); search list_gtm_facts so you never propose a duplicate.
+Facts have tiers:
+- UNVERIFIED: a proposal. It still needs its source: source_url, or for a source with no URL a citation.
+- SOURCED: backed by concrete first-party evidence: source_url, source_kind and excerpt, the exact words quoted from the source. The evidence is a commit-pinned repo permalink (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20, source_kind CODE; a branch link such as /blob/main/ is refused), a docs page (DOCS), the pricing page (PRICING_CATALOG) or a product page (PRODUCT_PAGE), all https. Prefer reading the repo and the docs and citing a permalink plus an excerpt.
+- VERIFIED and RETIRED are a person's: you cannot set them, and you cannot edit a VERIFIED or RETIRED fact.
+check_gtm_claims accepts a SOURCED fact for first-party product claims (features, "supports X", "works with Y", limits, and prices read from the product's own code or pricing page). Comparisons with competitors, superlatives, customer counts and outcomes, third-party numbers and anything time-sensitive about others still need a fact a person verified: save those as UNVERIFIED with your source, for a person to verify. Facts you save stay UNVERIFIED or SOURCED until a person verifies them on GTM › Positioning & facts: never say or imply a fact is verified, and tell the user which facts you saved and at which tier. A fact's text and category never change; a text the org already holds is refused.`
+
+func saveGtmFact(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmFactParams) ToolResponse {
+	var status *gtm.ClaimStatus
+	if v := gtmLong(gtmClaimStatus, p.Status); v != "" {
+		st := gtm.ClaimStatus(v)
+		if st != gtm.ClaimUnverified && st != gtm.ClaimSourced {
+			return gtmInvalid(fmt.Sprintf("status %s is a person's to set; an agent saves facts as UNVERIFIED or SOURCED", gtmShort(gtmClaimStatus, v)))
+		}
+		status = &st
+	}
+	in := gtm.UpsertClaimInput{
+		ID: strings.TrimSpace(p.ID), ExpectedRevision: p.ExpectedRevision, Status: status,
+		SourceURL: trimPtr(p.SourceURL), Excerpt: p.Excerpt, Notes: p.Citation,
+	}
+	if p.SourceKind != "" {
+		k := gtm.ClaimSourceKind(gtmLong(gtmClaimSourceKind, p.SourceKind))
+		in.SourceKind = &k
+	}
+	if in.ID == "" {
+		if p.Text == nil || p.Category == "" {
+			return gtmInvalid("A new fact needs text and category")
+		}
+		if strings.TrimSpace(ptr.From(p.SourceURL)) == "" && strings.TrimSpace(ptr.From(p.Citation)) == "" {
+			return gtmInvalid("A new fact needs its source: source_url, or a citation for a source with no URL")
+		}
+		c := gtm.ClaimCategory(gtmLong(gtmClaimCategory, p.Category))
+		in.Text, in.Category = p.Text, &c
+	} else if p.Text != nil || p.Category != "" {
+		return gtmInvalid("A fact's text and category never change; propose a new fact instead")
+	}
+	res, err := svc.UpsertClaim(ctx, actor, in)
+	if err != nil {
+		return gtmFailure(err, gtmNotFound("fact", in.ID, ToolListGtmFacts), true)
+	}
+	return gtmJSON(struct {
+		Created bool `json:"created"`
+		gtmFactView
+		Note string `json:"note"`
+	}{res.Created, gtmFact(res.Claim, true), "This fact is " + gtmShort(gtmClaimStatus, string(res.Claim.Status)) + ", not verified: a person verifies it on GTM › Positioning & facts."})
 }
 
 type CheckGtmClaimsParams struct {
@@ -1294,7 +1566,7 @@ type CheckGtmClaimsParams struct {
 	ItemID string `json:"item_id,omitempty" jsonschema:"description=Check this item's title and body instead."`
 }
 
-const checkGtmClaimsDescription = "Check a draft's factual claims (prices, capabilities, limits, licenses, timings, comparisons) against the org's claims registry before it goes to review. Each finding is MATCHED_VERIFIED (backed by a verified claim), MATCHED_UNVERIFIED (matches a claim nobody verified yet) or UNMATCHED_RISKY (no claim backs it); every finding but MATCHED_VERIFIED blocks approval. Fix or soften each blocking claim, or flag it for the person reviewing. It stores nothing, and it cannot make a claim verified: only a person verifies a claim."
+const checkGtmClaimsDescription = "Check a draft's factual claims (prices, capabilities, limits, licenses, timings, comparisons) against the org's claims registry before it goes to review. Each finding is MATCHED_VERIFIED (backed by a verified claim), MATCHED_SOURCED (a first-party product claim backed by a SOURCED fact), MATCHED_UNVERIFIED (matches a fact nobody verified yet, or a SOURCED fact whose claim class needs a person's verification: comparisons, superlatives, customer counts and outcomes, third-party numbers; reason says which) or UNMATCHED_RISKY (no fact backs it); every finding but MATCHED_VERIFIED and MATCHED_SOURCED blocks approval. Propose a missing fact with save_gtm_fact. Fix or soften each blocking claim, or flag it for the person reviewing. It stores nothing, and it cannot make a claim verified: only a person verifies a claim."
 
 func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p CheckGtmClaimsParams) ToolResponse {
 	text, itemID := p.Text, strings.TrimSpace(p.ItemID)
@@ -1321,6 +1593,7 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 		ClaimID   string `json:"claim_id,omitempty"`
 		ClaimText string `json:"claim_text,omitempty"`
 		Reason    string `json:"reason,omitempty"`
+		Class     string `json:"claim_class,omitempty"`
 		Blocking  bool   `json:"blocking"`
 	}
 	out := struct {
@@ -1335,7 +1608,7 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 		}
 		out.Findings = append(out.Findings, finding{
 			Kind: gtmShort(gtmFindingKind, string(f.Kind)), Mention: f.Mention, Context: f.Context,
-			ClaimID: f.ClaimID, ClaimText: f.ClaimText, Reason: f.Reason, Blocking: f.Blocking,
+			ClaimID: f.ClaimID, ClaimText: f.ClaimText, Reason: f.Reason, Class: f.ClaimClass, Blocking: f.Blocking,
 		})
 	}
 	return gtmJSON(out)
@@ -1654,6 +1927,18 @@ func NewGetGtmPositioningTool(repo runCallerStore, svc GTMService) Tool {
 	return newGTMTool(gtmDeps{repo, svc}, ToolGetGtmPositioning, getGtmPositioningDescription, getGtmPositioning)
 }
 
+func NewSaveGtmPositioningTool(repo runCallerStore, svc GTMService) Tool {
+	return newGTMTool(gtmDeps{repo, svc}, ToolSaveGtmPositioning, saveGtmPositioningDescription, saveGtmPositioning)
+}
+
+func NewListGtmFactsTool(repo runCallerStore, svc GTMService) Tool {
+	return newGTMTool(gtmDeps{repo, svc}, ToolListGtmFacts, listGtmFactsDescription, listGtmFacts)
+}
+
+func NewSaveGtmFactTool(repo runCallerStore, svc GTMService) Tool {
+	return newGTMTool(gtmDeps{repo, svc}, ToolSaveGtmFact, saveGtmFactDescription, saveGtmFact)
+}
+
 func NewCheckGtmClaimsTool(repo runCallerStore, svc GTMService) Tool {
 	return newGTMTool(gtmDeps{repo, svc}, ToolCheckGtmClaims, checkGtmClaimsDescription, checkGtmClaims)
 }
@@ -1694,7 +1979,12 @@ func (f *ToolsFactory) SaveGtmItem() Tool       { return NewSaveGtmItemTool(f.st
 func (f *ToolsFactory) ListGtmChannels() Tool   { return NewListGtmChannelsTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) SaveGtmChannel() Tool    { return NewSaveGtmChannelTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) GetGtmPositioning() Tool { return NewGetGtmPositioningTool(f.store(), f.gtm()) }
-func (f *ToolsFactory) CheckGtmClaims() Tool    { return NewCheckGtmClaimsTool(f.store(), f.gtm()) }
+func (f *ToolsFactory) SaveGtmPositioning() Tool {
+	return NewSaveGtmPositioningTool(f.store(), f.gtm())
+}
+func (f *ToolsFactory) ListGtmFacts() Tool   { return NewListGtmFactsTool(f.store(), f.gtm()) }
+func (f *ToolsFactory) SaveGtmFact() Tool    { return NewSaveGtmFactTool(f.store(), f.gtm()) }
+func (f *ToolsFactory) CheckGtmClaims() Tool { return NewCheckGtmClaimsTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) ReadProductAnalytics() Tool {
 	return NewReadProductAnalyticsTool(f.store(), f.gtm())
 }

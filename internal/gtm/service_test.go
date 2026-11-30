@@ -479,7 +479,7 @@ func TestAgentLimits(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Old fact"), Category: ptr(ClaimLimit), Status: ptr(ClaimRetired)})
 		require.ErrorIs(t, err, ErrPersonOnly)
-		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), Notes: ptr("the plans page")})
 		require.NoError(t, err)
 		assert.Equal(t, ClaimUnverified, res.Claim.Status)
 		got, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{
@@ -493,9 +493,9 @@ func TestAgentLimits(t *testing.T) {
 	})
 	t.Run("a duplicate claim text is AlreadyExists", func(t *testing.T) {
 		f := newFixture(t)
-		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), SourceURL: ptr("https://example.com/plans")})
 		require.NoError(t, err)
-		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), SourceURL: ptr("https://example.com/plans")})
 		require.ErrorIs(t, err, ErrClaimExists)
 		assert.ErrorIs(t, err, svcerr.ErrAlreadyExists)
 	})

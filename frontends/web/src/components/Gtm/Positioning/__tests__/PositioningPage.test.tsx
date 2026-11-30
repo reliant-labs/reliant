@@ -12,12 +12,14 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  GtmActorKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmClaimCategory,
   GtmClaimSchema,
   GtmClaimSourceKind,
   GtmClaimStatus,
+  GtmPositioningRevisionSchema,
   GtmPositioningSchema,
   type UpdatePositioningRequest,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -37,17 +39,29 @@ const unverified = create(GtmClaimSchema, { id: "c-1", orgId: TEST_ORG, text: "O
 const verified = create(GtmClaimSchema, { id: "c-2", orgId: TEST_ORG, text: "Deploys finish in a minute", status: GtmClaimStatus.VERIFIED, verifiedBy: "Ada", sourceUrl: "https://docs.example/deploy", sourceKind: GtmClaimSourceKind.DOCS, revision: 1 });
 const comparison = create(GtmClaimSchema, { id: "c-3", orgId: TEST_ORG, text: "Faster than the other one", category: GtmClaimCategory.COMPARISON, status: GtmClaimStatus.UNVERIFIED, revision: 1 });
 
+const sourced = create(GtmClaimSchema, {
+  id: "c-4", orgId: TEST_ORG, text: "Supports SAML SSO", category: GtmClaimCategory.CAPABILITY, status: GtmClaimStatus.SOURCED, revision: 1,
+  sourceUrl: "https://github.com/acme/app/blob/0123456789abcdef0123456789abcdef01234567/sso.go#L10-L20", sourceKind: GtmClaimSourceKind.CODE,
+  excerpt: "func EnableSAML(", createdByKind: GtmActorKind.AGENT,
+});
+
 const reads = {
   "GtmService.GetPositioning": { response: { positioning } },
   "GtmService.ListClaims": { response: { claims: [unverified, verified, comparison] } },
 };
+
+const drafted = create(GtmPositioningSchema, { ...positioning, positioningMd: "Hosting for teams who ship.\n\nOne command.", revision: 4, updatedByKind: GtmActorKind.AGENT });
+const revisions = [
+  create(GtmPositioningRevisionSchema, { orgId: TEST_ORG, revision: 4, positioningMd: drafted.positioningMd, audiences: drafted.audiences, businessType: drafted.businessType, businessModels: drafted.businessModels, actorKind: GtmActorKind.AGENT, actorUserId: "Ada" }),
+  create(GtmPositioningRevisionSchema, { orgId: TEST_ORG, revision: 3, positioningMd: positioning.positioningMd, audiences: positioning.audiences, businessType: positioning.businessType, businessModels: positioning.businessModels, actorKind: GtmActorKind.PERSON, actorUserId: "Ada" }),
+];
 
 describe("PositioningView", () => {
   it("shows the positioning, its audiences and the facts", async () => {
     renderGtm(<PositioningView />, reads, { path: "/gtm/positioning" });
     expect(await screen.findByText("Solo founders")).toBeInTheDocument();
     expect(screen.getByText("Hosting for people who ship.")).toBeInTheDocument();
-    expect(await screen.findByText("1 of 3 verified by a person. Claim checks count only verified facts.")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 3 verified by a person. Claim checks accept verified facts, and sourced ones for first-party product claims only.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Verify:/ })).toHaveLength(2);
     // A fact's source opens in a new tab, without an opener.
     const source = screen.getByRole("link", { name: "Docs" });
@@ -125,5 +139,47 @@ describe("PositioningView", () => {
     fireEvent.change(await screen.findByLabelText("Source you checked it against"), { target: { value: "https://them.example/benchmarks" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark verified" }));
     await waitFor(() => expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ sourceKind: GtmClaimSourceKind.PRIMARY_THIRD_PARTY })));
+  });
+
+  it("shows a sourced fact's evidence and excerpt, badges the agent's fact, and lets a person verify it", async () => {
+    const upsert = vi.fn(() => ({ claim: { ...sourced, status: GtmClaimStatus.VERIFIED } }));
+    renderGtm(<PositioningView />, { ...reads, "GtmService.ListClaims": { response: { claims: [sourced, verified] } }, "GtmService.UpsertClaim": upsert }, { path: "/gtm/positioning" });
+    expect(await screen.findByText("1 of 2 verified by a person, 1 sourced. Claim checks accept verified facts, and sourced ones for first-party product claims only.")).toBeInTheDocument();
+    expect(screen.getByText("Sourced, not verified")).toBeInTheDocument();
+    expect(screen.getByTestId("gtm-fact-excerpt")).toHaveTextContent("func EnableSAML(");
+    expect(screen.getByRole("link", { name: "Code" })).toHaveAttribute("href", sourced.sourceUrl);
+    expect(screen.getAllByText("Added by agent")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Verify: Supports SAML SSO" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark verified" }));
+    await waitFor(() =>
+      expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ id: "c-4", status: GtmClaimStatus.VERIFIED, sourceUrl: sourced.sourceUrl, sourceKind: GtmClaimSourceKind.CODE })),
+    );
+  });
+
+  it("badges a positioning an agent drafted, shows its diff, and restores an earlier revision as a new one", async () => {
+    const restore = vi.fn(() => ({ positioning }));
+    renderGtm(
+      <PositioningView />,
+      {
+        ...reads,
+        "GtmService.GetPositioning": { response: { positioning: drafted } },
+        "GtmService.ListPositioningRevisions": { response: { revisions } },
+        "GtmService.RestorePositioningRevision": restore,
+      },
+      { path: "/gtm/positioning" },
+    );
+    expect(await screen.findByTestId("gtm-positioning-drafted-by-agent")).toHaveTextContent("Drafted by agent");
+    const diff = await screen.findByTestId("gtm-positioning-diff");
+    expect(within(diff).getByText("- Hosting for people who ship.")).toHaveAttribute("data-diff", "removed");
+    expect(within(diff).getByText("+ Hosting for teams who ship.")).toHaveAttribute("data-diff", "added");
+    fireEvent.click(screen.getByRole("button", { name: "Restore revision 3" }));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, revision: 3, expectedRevision: 4 })));
+  });
+
+  it("shows no agent badge or diff for a person's positioning with no recorded history", async () => {
+    renderGtm(<PositioningView />, reads, { path: "/gtm/positioning" });
+    expect(await screen.findByText("Solo founders")).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-positioning-drafted-by-agent")).toBeNull();
+    expect(screen.queryByTestId("gtm-positioning-diff")).toBeNull();
   });
 });
