@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -116,7 +117,7 @@ func newDeleteAuthFixture(t *testing.T) *deleteAuthFixture {
 func (f *deleteAuthFixture) service() (*Service, *orgs.Resolver) {
 	m := orgs.New(f.members)
 	clock := func() time.Time { return deleteNow }
-	return NewTestProject(f.t, WithProjectDeps(withStores(Deps{Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock}))), m
+	return NewTestProject(f.t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock}))), m
 }
 
 // as is a request as userID through credential c; a machine token is also
@@ -196,7 +197,7 @@ func TestProjectDeleteAuthorityWhileTheOwnerIsAMember(t *testing.T) {
 		assert.EqualValues(t, 1, restored.Msg.GetTriggersResumed())
 		assert.Nil(t, restored.Msg.GetProject().DeleteAfter)
 		assert.False(t, f.scheduled())
-		tr, err := f.repo.GetTrigger(context.Background(), f.trigger)
+		tr, err := store.GetTrigger(context.Background(), f.repo.ORM(), f.trigger)
 		require.NoError(t, err)
 		assert.True(t, tr.Enabled, "restore turns the paused trigger back on")
 	})
@@ -334,7 +335,7 @@ func TestPurgeProjectNowAnswersBeforeItsBatchesRun(t *testing.T) {
 			m := orgs.New(f.members)
 			clock := func() time.Time { return deleteNow }
 			held := heldPurge{Service: f.purges, started: make(chan struct{}), release: make(chan struct{}), fail: c.fail}
-			svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: held, Orgs: m, Schedules: f.schedules, Now: clock})))
+			svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: held, Orgs: m, Schedules: f.schedules, Now: clock})))
 			owner := as(m, f.owner, auth.CredentialSession, "")
 
 			_, err := svc.PurgeProjectNow(owner, connect.NewRequest(&reliantv1.PurgeProjectNowRequest{ProjectId: f.project, ConfirmName: "doomed"}))
@@ -409,7 +410,7 @@ func TestAnAdminsDeleteAndRestoreRefuseAProjectThatMovedOrg(t *testing.T) {
 	f.members.left[f.owner] = true
 	m := orgs.New(f.members)
 	clock := func() time.Time { return deleteNow }
-	moving := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: movesBeforeWrite{Service: f.purges, repo: f.repo, to: "globex"}, Orgs: m, Schedules: f.schedules, Now: clock})))
+	moving := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: movesBeforeWrite{Service: f.purges, repo: f.repo, to: "globex"}, Orgs: m, Schedules: f.schedules, Now: clock})))
 	admin := as(m, f.admin, auth.CredentialSession, "")
 
 	_, err := f.delete(moving, admin, false)

@@ -31,7 +31,7 @@ func TestAChatOfADeletedProjectIsHiddenFromASavedIDUntilRestored(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestChat(t, WithChatDeps(Deps{Repo: repo, Chats: chataccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Orgs: f.Membership, Router: &wakeRecordingRouter{Recorder: &toolexectest.Recorder{}}}))
+	svc := NewTestChat(t, WithChatDeps(Deps{ChatLists: store.NewChatsWithActivityExtStore(repo.ORM()), StepExecutions: store.NewStepExecutionExtStore(repo.ORM()), TriggerReads: &MockTriggerReads{}, MessageReads: &MockMessageReads{}, ContentBlockReads: &MockContentBlockReads{}, Repo: repo, Chats: chataccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Orgs: f.Membership, Router: &wakeRecordingRouter{Recorder: &toolexectest.Recorder{}}}))
 
 	transcript := func(ctx context.Context) error {
 		_, err := svc.ListMessages(ctx, connect.NewRequest(&reliantv1.ListMessagesRequest{ChatId: f.ChatID}))
@@ -79,7 +79,7 @@ func TestAChatOfADeletedProjectIsHiddenFromASavedIDUntilRestored(t *testing.T) {
 		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "viewer %s: %v", name, err)
 	}
 	assert.True(t, errors.Is(bareRow(f.Owner), core.ErrChatNotFound), "the checked bare-row read refuses it too")
-	row, err := repo.GetChatRow(context.Background(), f.ChatID)
+	row, err := store.GetChatRow(context.Background(), repo.ORM(), f.ChatID)
 	require.NoError(t, err, "the store's unauthorized read, which the purge relies on, still sees the chat")
 	assert.True(t, row.ProjectDeleted)
 

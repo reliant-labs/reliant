@@ -23,6 +23,8 @@ type Deps struct {
 	// Repo reads and resolves approvals, checks the chats that own them,
 	// and writes the denial message a denied step leaves in the chat.
 	Repo Repository
+	// Approvals reads approvals (store.ApprovalExtStore).
+	Approvals Approvals
 	// Chats reads the chat an approval belongs to (store.ChatExtStore).
 	Chats Chats
 	// Signals delivers a resolved approval to the workflow parked on it.
@@ -31,6 +33,12 @@ type Deps struct {
 	// connection proposal (propose_connection). Optional: without it such a
 	// proposal cannot be approved, only denied.
 	Connections ProposalConnections
+	// Grants writes the pipeline capability grants an approved
+	// capability-grant card asks for (internal/pipeline/grants). Optional:
+	// without it such a card cannot be approved, only denied.
+	//
+	// forge:optional-dep
+	Grants CapabilityGrants
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -44,6 +52,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Repo == nil {
 		return fmt.Errorf("approval: Deps.Repo is required")
+	}
+	if d.Approvals == nil {
+		return fmt.Errorf("approval: Deps.Approvals is required")
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("approval: Deps.Chats is required")

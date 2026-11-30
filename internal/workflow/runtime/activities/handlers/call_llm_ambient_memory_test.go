@@ -97,6 +97,7 @@ func emptyAmbientTools() *reliantv1.ToolsConfig {
 // This additionally runs the real OpenAI adapter and captures its HTTP body,
 // proving the policy survives provider message conversion, not only assembly.
 func TestCallLLM_ExcludeAmbientMemoryOutgoingHTTP(t *testing.T) {
+	t.Parallel()
 	for _, excluded := range []bool{false, true} {
 		t.Run(fmt.Sprintf("excluded=%t", excluded), func(t *testing.T) {
 			h := NewIdempotencyTestHelper(t)
@@ -121,7 +122,7 @@ func TestCallLLM_ExcludeAmbientMemoryOutgoingHTTP(t *testing.T) {
 			cfg := &cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary, ProjectMemoryMD: ambientProjectCanary, RepoMemories: map[string]string{"private-repo": ambientRepoCanary}, DaemonRuntimeType: "kata",
 				Skills: []cfgpkg.StoredSkill{{Name: privateSkillPath, SkillPath: privateSkillPath, Description: skillCatalogCanary, Body: skillBodyCanary}},
 			}
-			handler := NewCallLLMActivity(CallLLMDeps{Store: h.Repo(), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+			handler := NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 				return driver, nil
 			}, MCPBinder: nil})
 			input := callLLMInput(chat.ID, chat.ID, "mock-model")
@@ -154,6 +155,7 @@ func TestCallLLM_ExcludeAmbientMemoryOutgoingHTTP(t *testing.T) {
 }
 
 func TestCallLLM_ExcludeAmbientMemoryProviderBoundary(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                    string
 		local, inherited, retry bool
@@ -173,7 +175,7 @@ func TestCallLLM_ExcludeAmbientMemoryProviderBoundary(t *testing.T) {
 			h.CreateTestUserMessageWithText(ctx, chat.ID, chat.ID, approvedBriefCanary)
 			cfg := &cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary, ProjectMemoryMD: ambientProjectCanary, RepoMemories: map[string]string{"private-repo": ambientRepoCanary}, DaemonRuntimeType: "kata"}
 			driver := &ambientCaptureDriver{failFirst: tc.retry}
-			handler := NewCallLLMActivity(CallLLMDeps{Store: h.Repo(), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+			handler := NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 				return driver, nil
 			}, MCPBinder: nil})
 			input := callLLMInput(chat.ID, chat.ID, "mock-model")
@@ -220,6 +222,7 @@ func TestCallLLM_ExcludeAmbientMemoryProviderBoundary(t *testing.T) {
 // input and constructing a fresh activity handler. The durable thread and its
 // lineage, not a surviving in-memory tracker, must keep memories out.
 func TestCallLLM_ExcludeAmbientMemoryDurableRecovery(t *testing.T) {
+	t.Parallel()
 	h := NewIdempotencyTestHelper(t)
 	defer h.Cleanup()
 	ctx := context.Background()
@@ -229,7 +232,7 @@ func TestCallLLM_ExcludeAmbientMemoryDurableRecovery(t *testing.T) {
 	cfg := &cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary, ProjectMemoryMD: ambientProjectCanary, RepoMemories: map[string]string{"private": ambientRepoCanary}}
 	capture := &ambientCaptureDriver{}
 	freshHandler := func() *CallLLMActivity {
-		return NewCallLLMActivity(CallLLMDeps{Store: h.Repo(), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+		return NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 			return capture, nil
 		}, MCPBinder: nil})
 	}
@@ -279,6 +282,7 @@ func (f failingAmbientPolicyStore) ResolveThreadAmbientMemoryExclusion(context.C
 }
 
 func TestCallLLM_ExcludeAmbientMemoryFailsClosed(t *testing.T) {
+	t.Parallel()
 	h := NewIdempotencyTestHelper(t)
 	defer h.Cleanup()
 	ctx := context.Background()
@@ -286,7 +290,7 @@ func TestCallLLM_ExcludeAmbientMemoryFailsClosed(t *testing.T) {
 	chat := h.CreateTestChat(ctx, uuid.NewString(), project.ID, project.UserID)
 	h.CreateTestUserMessageWithText(ctx, chat.ID, chat.ID, approvedBriefCanary)
 	driver := &ambientCaptureDriver{}
-	handler := NewCallLLMActivity(CallLLMDeps{Store: failingAmbientPolicyStore{h.Repo()}, Spawns: nil, Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{&cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary}}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+	handler := NewCallLLMActivity(CallLLMDeps{Store: failingAmbientPolicyStore{tools.WithChats(h.Repo())}, Spawns: nil, Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{&cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary}}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 		return driver, nil
 	}, MCPBinder: nil})
 	var out CallLLMOutput
@@ -298,6 +302,7 @@ func TestCallLLM_ExcludeAmbientMemoryFailsClosed(t *testing.T) {
 // Real storage plus real CallLLM assembly: incomplete lineage must stop before
 // the driver sees any request, including when surviving nodes default to false.
 func TestCallLLM_ExcludeAmbientMemoryIncompleteLineageNoProviderRequest(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"missing parent", "missing grandparent", "self cycle", "two node cycle", "depth limit"} {
 		t.Run(kind, func(t *testing.T) {
 			h := NewIdempotencyTestHelper(t)
@@ -339,7 +344,7 @@ func TestCallLLM_ExcludeAmbientMemoryIncompleteLineageNoProviderRequest(t *testi
 			require.NoError(t, err)
 			cfg := &cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary, ProjectMemoryMD: ambientProjectCanary, RepoMemories: map[string]string{"private": ambientRepoCanary}}
 			driver := &ambientCaptureDriver{}
-			handler := NewCallLLMActivity(CallLLMDeps{Store: h.Repo(), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+			handler := NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 				return driver, nil
 			}, MCPBinder: nil})
 			// Test both default-false (the reproduced leak) and already-excluded
@@ -347,7 +352,7 @@ func TestCallLLM_ExcludeAmbientMemoryIncompleteLineageNoProviderRequest(t *testi
 			for _, alreadyExcluded := range []bool{false, true} {
 				_, err := h.sqlDB.ExecContext(ctx, "UPDATE threads SET exclude_ambient_memory = $1 WHERE id = $2", alreadyExcluded, chat.ID)
 				require.NoError(t, err)
-				excluded, err := h.Repo().ResolveThreadAmbientMemoryExclusion(ctx, chat.ID, chat.ID, false)
+				excluded, err := store.ResolveThreadAmbientMemoryExclusion(ctx, h.Repo().ORM(), chat.ID, chat.ID, false)
 				require.ErrorContains(t, err, "incomplete lineage")
 				require.False(t, excluded)
 				var out CallLLMOutput
@@ -363,6 +368,7 @@ func TestCallLLM_ExcludeAmbientMemoryIncompleteLineageNoProviderRequest(t *testi
 // Machine-less runs still see the configured skill catalog and generic harness
 // instructions; an empty config removes the catalog, not the harness.
 func TestCallLLM_ExcludeAmbientMemoryMinimalMachineLessContext(t *testing.T) {
+	t.Parallel()
 	for _, catalog := range []bool{false, true} {
 		name := "empty project config"
 		if catalog {
@@ -382,7 +388,7 @@ func TestCallLLM_ExcludeAmbientMemoryMinimalMachineLessContext(t *testing.T) {
 				cfg.Skills = []cfgpkg.StoredSkill{{Name: "private", SkillPath: "private", Description: skillCatalogCanary, Body: skillBodyCanary}}
 			}
 			driver := &ambientCaptureDriver{}
-			handler := NewCallLLMActivity(CallLLMDeps{Store: h.Repo(), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+			handler := NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 				return driver, nil
 			}, MCPBinder: nil})
 			input := callLLMInput(chat.ID, chat.ID, "mock-model")

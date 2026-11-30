@@ -45,6 +45,10 @@ type Deps struct {
 	// (ChatRows, ChatViews; deps.go).
 	ChatRows  ChatRows
 	ChatViews ChatViews
+	// ChatLists lists, searches and pages chats (ChatLists, deps.go).
+	ChatLists ChatLists
+	// StepExecutions reads a workflow node's step execution records.
+	StepExecutions StepExecutions
 	// QuestionResolver resolves a question when a chat resumes past it.
 	QuestionResolver QuestionResolver
 	// Backoff reads and releases the provider-backoff markers of the chats' runs.
@@ -66,6 +70,10 @@ type Deps struct {
 	// ToolBlocks reads tool-result blocks for the branch repair and
 	// GetToolResult (ToolBlocks, deps.go).
 	ToolBlocks ToolBlocks
+	// MessageReads reads the messages containing requested tool results.
+	MessageReads MessageReads
+	// ContentBlockReads reads requested content block bodies.
+	ContentBlockReads ContentBlockReads
 	// Senders titles the senders of the messages a read assembles
 	// (store.ThreadExtStore satisfies it).
 	Senders Senders
@@ -102,6 +110,9 @@ type Deps struct {
 	// TriggerEvents is the ledger a launch dedupes against
 	// (store.TriggerEventExtStore).
 	TriggerEvents launch.TriggerEventStore
+	// TriggerReads reads the launch event of an existing chat, for the restarts
+	// that rebuild its WorkflowInput.
+	TriggerReads TriggerReads
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and
@@ -145,6 +156,9 @@ func (d Deps) validateDeps() error {
 	if d.Repo == nil {
 		return fmt.Errorf("chat: Deps.Repo is required")
 	}
+	if d.TriggerReads == nil {
+		return fmt.Errorf("chat: Deps.TriggerReads is required")
+	}
 	if d.Chats == nil {
 		return fmt.Errorf("chat: Deps.Chats is required")
 	}
@@ -153,6 +167,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.ChatViews == nil {
 		return fmt.Errorf("chat: Deps.ChatViews is required")
+	}
+	if d.ChatLists == nil {
+		return fmt.Errorf("chat: Deps.ChatLists is required")
+	}
+	if d.StepExecutions == nil {
+		return fmt.Errorf("chat: Deps.StepExecutions is required")
 	}
 	if d.QuestionResolver == nil {
 		return fmt.Errorf("chat: Deps.QuestionResolver is required")
@@ -180,6 +200,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.ToolBlocks == nil {
 		return fmt.Errorf("chat: Deps.ToolBlocks is required")
+	}
+	if d.MessageReads == nil {
+		return fmt.Errorf("chat: Deps.MessageReads is required")
+	}
+	if d.ContentBlockReads == nil {
+		return fmt.Errorf("chat: Deps.ContentBlockReads is required")
 	}
 	if d.Senders == nil {
 		return fmt.Errorf("chat: Deps.Senders is required")
@@ -252,6 +278,43 @@ func isMockReads(v any) bool {
 // fixtureChatReads fills the chat reads: nil in every binary.
 var fixtureQuestionResolver func(Repository) QuestionResolver
 
+// fixtureStores fills ChatLists and StepExecutions for the tests, as
+// fixtureChatReads fills the chat reads: nil in every binary.
+var fixtureStores func(Repository) (ChatLists, StepExecutions)
+
+// fixtureBodyReads fills message and content-block reads for tests only.
+// Production must supply both roles explicitly.
+var fixtureBodyReads func(Repository, MessageReads, ContentBlockReads) (MessageReads, ContentBlockReads)
+
+func (s *Service) messageReads() MessageReads {
+	if fixtureBodyReads != nil {
+		reads, _ := fixtureBodyReads(s.deps.Repo, s.deps.MessageReads, s.deps.ContentBlockReads)
+		return reads
+	}
+	return s.deps.MessageReads
+}
+
+func (s *Service) contentBlockReads() ContentBlockReads {
+	if fixtureBodyReads != nil {
+		_, reads := fixtureBodyReads(s.deps.Repo, s.deps.MessageReads, s.deps.ContentBlockReads)
+		return reads
+	}
+	return s.deps.ContentBlockReads
+}
+
+// isMockStores reports a role the harness filled with its generated mock.
+func isMockStores(v any) bool {
+	switch m := v.(type) {
+	case nil:
+		return true
+	case *MockChatLists:
+		return m.ListChatsFunc == nil && m.SearchChatsFunc == nil && m.ListArchivedChatsFunc == nil
+	case *MockStepExecutions:
+		return m.ListStepExecutionRecordsForChatFunc == nil
+	}
+	return false
+}
+
 // isMockResolver reports a role the harness filled with its generated mock.
 func isMockResolver(v QuestionResolver) bool {
 	switch v.(type) {
@@ -289,6 +352,19 @@ func (s *Service) chatViews() ChatViews {
 	return s.deps.ChatViews
 }
 
+// fixtureTriggerReads fills TriggerReads for the tests (nil in every binary:
+// validateDeps refuses a nil one), as fixtureChatReads fills the chat reads.
+var fixtureTriggerReads func(Repository, TriggerReads) TriggerReads
+
+// triggerReads is Deps.TriggerReads; in this package's tests a fixture that
+// left it unnamed (the harness's mock) reads through its own repository.
+func (s *Service) triggerReads() TriggerReads {
+	if fixtureTriggerReads != nil {
+		return fixtureTriggerReads(s.deps.Repo, s.deps.TriggerReads)
+	}
+	return s.deps.TriggerReads
+}
+
 // New creates a new chat service instance with the supplied Deps.
 // Returns an error when validateDeps rejects a nil required field.
 func New(deps Deps) (*Service, error) {
@@ -298,6 +374,15 @@ func New(deps Deps) (*Service, error) {
 	if fixtureQuestionResolver != nil && isMockResolver(deps.QuestionResolver) {
 		deps.QuestionResolver = fixtureQuestionResolver(deps.Repo)
 	}
+	if fixtureStores != nil {
+		lists, steps := fixtureStores(deps.Repo)
+		if isMockStores(deps.ChatLists) {
+			deps.ChatLists = lists
+		}
+		if isMockStores(deps.StepExecutions) {
+			deps.StepExecutions = steps
+		}
+	}
 	if fixtureChatReads != nil {
 		rows, views := fixtureChatReads(deps.Repo)
 		if isMockReads(deps.ChatRows) {
@@ -306,6 +391,9 @@ func New(deps Deps) (*Service, error) {
 		if isMockReads(deps.ChatViews) {
 			deps.ChatViews = views
 		}
+	}
+	if fixtureBodyReads != nil {
+		deps.MessageReads, deps.ContentBlockReads = fixtureBodyReads(deps.Repo, deps.MessageReads, deps.ContentBlockReads)
 	}
 	if err := deps.validateDeps(); err != nil {
 		return nil, err
@@ -327,7 +415,7 @@ func New(deps Deps) (*Service, error) {
 // disagree.
 func (s *Service) launcher() *launch.Launcher {
 	s.launcherOnce.Do(func() {
-		s.launcherImpl = launch.New(launch.Deps{Store: s.deps.Repo, Chats: s.chatViews(), Workflows: s.deps.Workflows, Worktrees: s.deps.Worktrees, ProjectRows: s.deps.ProjectRows, TriggerEvents: s.deps.TriggerEvents, Projects: s.deps.Repo, Selections: s.deps.Selections, Threads: threads.New(threads.Deps{Repo: s.deps.Repo}), Temporal: s.deps.Temporal, Runs: s.runs, TaskQueue: workflow.SharedTaskQueue, Pinner: s.chatPinner()})
+		s.launcherImpl = launch.New(launch.Deps{Store: s.deps.Repo, Chats: s.chatViews(), MachineBinding: s.chatRows(), Workflows: s.deps.Workflows, Worktrees: s.deps.Worktrees, ProjectRows: s.deps.ProjectRows, TriggerEvents: s.deps.TriggerEvents, Projects: s.deps.Repo, Selections: s.deps.Selections, Threads: threads.New(threads.Deps{Repo: s.deps.Repo}), Temporal: s.deps.Temporal, Runs: s.runs, TaskQueue: workflow.SharedTaskQueue, Pinner: s.chatPinner()})
 	})
 	return s.launcherImpl
 }
@@ -374,3 +462,22 @@ func (s *Service) RegisterHTTP(_ *http.ServeMux, _ func(http.Handler) http.Handl
 
 // Ensure the generated protobuf package import remains referenced even before methods exist.
 var _ = pb.File_reliant_v1_chat_proto
+
+// chatLists is Deps.ChatLists; in this package's tests, a fixture that left it
+// unnamed gets the one fixtureStores builds over its repository.
+func (s *Service) chatLists() ChatLists {
+	if isMockStores(s.deps.ChatLists) && fixtureStores != nil {
+		lists, _ := fixtureStores(s.deps.Repo)
+		return lists
+	}
+	return s.deps.ChatLists
+}
+
+// stepExecutions is Deps.StepExecutions, with the same fixture default.
+func (s *Service) stepExecutions() StepExecutions {
+	if isMockStores(s.deps.StepExecutions) && fixtureStores != nil {
+		_, steps := fixtureStores(s.deps.Repo)
+		return steps
+	}
+	return s.deps.StepExecutions
+}

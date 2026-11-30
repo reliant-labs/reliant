@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -25,10 +26,10 @@ func TestCreateAndUpdateRecordTheirChange(t *testing.T) {
 	tr.Message = "edited"
 	require.NoError(t, triggertest.Update(ctx, env.Repo, tr))
 
-	got, err := env.Repo.GetTrigger(ctx, "tt-1")
+	got, err := store.GetTrigger(ctx, env.Repo.ORM(), "tt-1")
 	require.NoError(t, err)
 	require.Equal(t, "edited", got.Message)
-	changes, err := env.Repo.ListTriggerChanges(ctx, storetest.SeedUserID, "tt-1")
+	changes, err := store.TriggerChanges(ctx, env.Repo.ORM(), storetest.SeedUserID, "tt-1")
 	require.NoError(t, err)
 	ops := map[string]bool{}
 	for _, c := range changes {

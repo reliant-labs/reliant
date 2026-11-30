@@ -9,7 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
+	forgeskills "github.com/reliant-labs/forge/pkg/skills"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
 )
@@ -46,13 +47,13 @@ var pinnedForgeCache sync.Map // key -> *pinnedForgeEntry
 
 type pinnedForgeEntry struct {
 	mu     sync.Mutex
-	list   []forgecli.Skill
+	list   []forgeskills.Skill
 	bodies map[string]string
 }
 
 // pinnedForgeFor reports the forge the project at baseDir pins when it is not
 // the embedded one (ok), or why it could not be obtained (err).
-func pinnedForgeFor(baseDir string) (forgecli.PinnedForge, bool, error) {
+func pinnedForgeFor(baseDir string) (fpin.Forge, bool, error) {
 	return pinnedForge.Pinned(baseDir, "skill load")
 }
 
@@ -62,7 +63,7 @@ func pinnedEntry(key string) *pinnedForgeEntry {
 }
 
 // pinnedShippedSkills is the pinned forge's own (scope "forge") skills.
-func pinnedShippedSkills(pf forgecli.PinnedForge, baseDir string) ([]forgecli.Skill, error) {
+func pinnedShippedSkills(pf fpin.Forge, baseDir string) ([]forgeskills.Skill, error) {
 	e := pinnedEntry(pf.Key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -78,7 +79,7 @@ func pinnedShippedSkills(pf forgecli.PinnedForge, baseDir string) ([]forgecli.Sk
 const pinnedCatalogCacheName = "skills-list.v2.json"
 
 // loadList reads the pinned forge's catalog once. e.mu is held.
-func (e *pinnedForgeEntry) loadList(pf forgecli.PinnedForge, baseDir string) ([]forgecli.Skill, error) {
+func (e *pinnedForgeEntry) loadList(pf fpin.Forge, baseDir string) ([]forgeskills.Skill, error) {
 	if e.list != nil {
 		return e.list, nil
 	}
@@ -100,12 +101,12 @@ func (e *pinnedForgeEntry) loadList(pf forgecli.PinnedForge, baseDir string) ([]
 	if err := json.Unmarshal(raw, &listed); err != nil {
 		return nil, fmt.Errorf("%s: `agent skill list --json`: %w", pf.Want, err)
 	}
-	skills := make([]forgecli.Skill, 0, len(listed))
+	skills := make([]forgeskills.Skill, 0, len(listed))
 	for _, s := range listed {
 		if s.Scope != "forge" {
 			continue // the user's files: read where they are, never cached
 		}
-		skills = append(skills, forgecli.Skill{Path: s.Path, Name: s.Name, Description: s.Description, Scope: s.Scope, Emit: s.Emit, Relevance: s.Relevance})
+		skills = append(skills, forgeskills.Skill{Path: s.Path, Name: s.Name, Description: s.Description, Scope: s.Scope, Emit: s.Emit, Relevance: s.Relevance})
 		if s.Body != nil {
 			e.bodies[s.Path] = *s.Body
 		}
@@ -115,7 +116,7 @@ func (e *pinnedForgeEntry) loadList(pf forgecli.PinnedForge, baseDir string) ([]
 }
 
 // pinnedSkillBody is the body the pinned forge's catalog lists for path.
-func pinnedSkillBody(pf forgecli.PinnedForge, baseDir, path string) (string, error) {
+func pinnedSkillBody(pf fpin.Forge, baseDir, path string) (string, error) {
 	e := pinnedEntry(pf.Key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -135,12 +136,12 @@ func pinnedSkillBody(pf forgecli.PinnedForge, baseDir, path string) (string, err
 // general-audience skills are returned.
 //
 // includeProject keeps the project's own (.forge/skills) skills in the result.
-func shippedSkillsFor(baseDir string, hasForgeYAML, includeProject bool) (skills []forgecli.Skill, unavailable error) {
-	embedded, err := forgecli.ListSkills(baseDir)
+func shippedSkillsFor(baseDir string, hasForgeYAML, includeProject bool) (skills []forgeskills.Skill, unavailable error) {
+	embedded, err := forgeskills.ListSkills(baseDir)
 	if err != nil {
 		return nil, nil
 	}
-	local := func(s forgecli.Skill) bool { return s.Scope != projectSkillScope || includeProject }
+	local := func(s forgeskills.Skill) bool { return s.Scope != projectSkillScope || includeProject }
 	if !hasForgeYAML {
 		return keepSkills(embedded, local), nil
 	}
@@ -149,12 +150,12 @@ func shippedSkillsFor(baseDir string, hasForgeYAML, includeProject bool) (skills
 		return keepSkills(embedded, local), nil
 	}
 	if err == nil {
-		var pinned []forgecli.Skill
+		var pinned []forgeskills.Skill
 		if pinned, err = pinnedShippedSkills(pf, baseDir); err == nil {
 			// The user's own skills shadow a shipped one of the same path,
 			// as they do in forge's own listing.
 			shadow := map[string]bool{}
-			var out []forgecli.Skill
+			var out []forgeskills.Skill
 			for _, s := range embedded {
 				if s.Scope != "forge" {
 					shadow[s.Path] = true
@@ -171,7 +172,7 @@ func shippedSkillsFor(baseDir string, hasForgeYAML, includeProject bool) (skills
 			return out, nil
 		}
 	}
-	var general []forgecli.Skill
+	var general []forgeskills.Skill
 	for _, s := range embedded {
 		if local(s) && (s.Scope != "forge" || s.Emit == "general") {
 			general = append(general, s)
@@ -180,7 +181,7 @@ func shippedSkillsFor(baseDir string, hasForgeYAML, includeProject bool) (skills
 	return general, err
 }
 
-func keepSkills(skills []forgecli.Skill, keep func(forgecli.Skill) bool) []forgecli.Skill {
+func keepSkills(skills []forgeskills.Skill, keep func(forgeskills.Skill) bool) []forgeskills.Skill {
 	out := skills[:0:0]
 	for _, s := range skills {
 		if keep(s) {
@@ -220,7 +221,7 @@ func pinnedBodyFor(baseDir, forgePath string) (body string, handled bool, err er
 	if _, err := os.Stat(filepath.Join(baseDir, "forge.yaml")); err != nil {
 		return "", false, nil
 	}
-	if embedded, err := forgecli.ListSkills(baseDir); err == nil {
+	if embedded, err := forgeskills.ListSkills(baseDir); err == nil {
 		for _, s := range embedded {
 			if s.Path == forgePath && s.Scope != "forge" {
 				return "", false, nil // the user's file

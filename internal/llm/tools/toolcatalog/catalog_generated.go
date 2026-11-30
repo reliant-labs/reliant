@@ -27,6 +27,15 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"blocking":  {},
 			"questions": {},
+			"task":      {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"attach_gtm_asset": {
+		Bindable: map[string]struct{}{
+			"attachment_id": {},
+			"campaign_id":   {},
+			"item_id":       {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -51,6 +60,13 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"change_id": {},
 			"run_id":    {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"check_gtm_claims": {
+		Bindable: map[string]struct{}{
+			"item_id": {},
+			"text":    {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -291,6 +307,10 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"change_id": {},
 		},
+		Unbindable: map[string]string{},
+	},
+	"get_gtm_positioning": {
+		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
 	},
 	"get_integration_schema": {
@@ -656,6 +676,21 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__draft_create": {
+		Bindable: map[string]struct{}{
+			"bcc":         {},
+			"cc":          {},
+			"connection":  {},
+			"html":        {},
+			"in_reply_to": {},
+			"references":  {},
+			"subject":     {},
+			"text":        {},
+			"thread_id":   {},
+			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__label_list": {
 		Bindable: map[string]struct{}{
 			"connection": {},
@@ -696,6 +731,178 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"google_calendar__calendar_list": {
+		Bindable: map[string]struct{}{
+			"connection":      {},
+			"min_access_role": {},
+			"page_size":       {},
+			"show_hidden":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_calendar__event_create": {
+		Bindable: map[string]struct{}{
+			"add_google_meet": {},
+			"attendees":       {},
+			"calendar_id":     {},
+			"connection":      {},
+			"description":     {},
+			"end":             {},
+			"location":        {},
+			"send_updates":    {},
+			"start":           {},
+			"summary":         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_calendar__event_delete": {
+		Bindable: map[string]struct{}{
+			"calendar_id":  {},
+			"connection":   {},
+			"event_id":     {},
+			"send_updates": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_calendar__event_get": {
+		Bindable: map[string]struct{}{
+			"calendar_id": {},
+			"connection":  {},
+			"event_id":    {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_calendar__event_list": {
+		Bindable: map[string]struct{}{
+			"calendar_id":   {},
+			"connection":    {},
+			"order_by":      {},
+			"page_size":     {},
+			"q":             {},
+			"single_events": {},
+			"time_max":      {},
+			"time_min":      {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_calendar__event_update": {
+		Bindable: map[string]struct{}{
+			"attendees":    {},
+			"calendar_id":  {},
+			"connection":   {},
+			"description":  {},
+			"end":          {},
+			"event_id":     {},
+			"location":     {},
+			"send_updates": {},
+			"start":        {},
+			"summary":      {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__sheet_add": {
+		Bindable: map[string]struct{}{
+			"column_count":   {},
+			"connection":     {},
+			"row_count":      {},
+			"spreadsheet_id": {},
+			"title":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__spreadsheet_create": {
+		Bindable: map[string]struct{}{
+			"connection":  {},
+			"sheet_names": {},
+			"title":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__spreadsheet_get": {
+		Bindable: map[string]struct{}{
+			"connection":     {},
+			"spreadsheet_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__values_append": {
+		Bindable: map[string]struct{}{
+			"connection":         {},
+			"insert_data_option": {},
+			"range":              {},
+			"spreadsheet_id":     {},
+			"value_input_option": {},
+			"values":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__values_batch_get": {
+		Bindable: map[string]struct{}{
+			"connection":          {},
+			"major_dimension":     {},
+			"ranges":              {},
+			"spreadsheet_id":      {},
+			"value_render_option": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__values_clear": {
+		Bindable: map[string]struct{}{
+			"connection":     {},
+			"range":          {},
+			"spreadsheet_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__values_get": {
+		Bindable: map[string]struct{}{
+			"connection":          {},
+			"major_dimension":     {},
+			"range":               {},
+			"spreadsheet_id":      {},
+			"value_render_option": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_sheets__values_update": {
+		Bindable: map[string]struct{}{
+			"connection":         {},
+			"major_dimension":    {},
+			"range":              {},
+			"spreadsheet_id":     {},
+			"value_input_option": {},
+			"values":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"growth__agent_run_create": {
+		Bindable: map[string]struct{}{
+			"connection":     {},
+			"ended_at":       {},
+			"output_summary": {},
+			"reason":         {},
+			"run_link":       {},
+			"started_at":     {},
+			"status":         {},
+			"workflow":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"growth__agent_run_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"page_size":  {},
+			"page_token": {},
+			"search":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"growth__inbox_status": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"http__request": {
 		Bindable: map[string]struct{}{
 			"body":             {},
@@ -716,6 +923,76 @@ var generatedToolParams = map[string]ToolParams{
 			"environment": {},
 			"org_id":      {},
 			"project":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_calendar": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"channel_id":  {},
+			"format":      {},
+			"from":        {},
+			"id":          {},
+			"page_size":   {},
+			"page_token":  {},
+			"status":      {},
+			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_campaigns": {
+		Bindable: map[string]struct{}{
+			"id":          {},
+			"page_size":   {},
+			"page_token":  {},
+			"status":      {},
+			"strategy_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_channels": {
+		Bindable: map[string]struct{}{
+			"id":     {},
+			"mode":   {},
+			"status": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_ideas": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"id":          {},
+			"kind":        {},
+			"page_size":   {},
+			"page_token":  {},
+			"status":      {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_strategies": {
+		Bindable: map[string]struct{}{
+			"id":         {},
+			"page_size":  {},
+			"page_token": {},
+			"status":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_strategy_library": {
+		Bindable: map[string]struct{}{
+			"business_models":  {},
+			"business_types":   {},
+			"categories":       {},
+			"cost":             {},
+			"diverse":          {},
+			"effort":           {},
+			"fits_my_business": {},
+			"key":              {},
+			"limit":            {},
+			"objective":        {},
+			"page_token":       {},
+			"query":            {},
+			"stage":            {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -909,6 +1186,20 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"read_product_analytics": {
+		Bindable: map[string]struct{}{
+			"days":        {},
+			"environment": {},
+			"events":      {},
+			"from":        {},
+			"limit":       {},
+			"project_id":  {},
+			"property":    {},
+			"template":    {},
+			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"remove_dependency": {
 		Bindable: map[string]struct{}{
 			"from_task": {},
@@ -951,12 +1242,96 @@ var generatedToolParams = map[string]ToolParams{
 			"save_to":       "every save would target the same file, so each call destroys the last one's output",
 		},
 	},
+	"save_gtm_campaign": {
+		Bindable: map[string]struct{}{
+			"clear_period_end":    {},
+			"clear_period_start":  {},
+			"expected_revision":   {},
+			"goal":                {},
+			"id":                  {},
+			"name":                {},
+			"period_end":          {},
+			"period_start":        {},
+			"planned_channel_ids": {},
+			"planned_formats":     {},
+			"strategy_id":         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_channel": {
+		Bindable: map[string]struct{}{
+			"channel_types":          {},
+			"expected_revision":      {},
+			"id":                     {},
+			"key":                    {},
+			"manual_instructions_md": {},
+			"name":                   {},
+			"status":                 {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_idea": {
+		Bindable: map[string]struct{}{
+			"body_md":               {},
+			"campaign_id":           {},
+			"evidence":              {},
+			"expected_revision":     {},
+			"id":                    {},
+			"kind":                  {},
+			"library_key":           {},
+			"suggested_workflow_md": {},
+			"tailor_answers":        {},
+			"title":                 {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_item": {
+		Bindable: map[string]struct{}{
+			"body_md":            {},
+			"campaign_id":        {},
+			"channel_id":         {},
+			"clear_scheduled_at": {},
+			"email_subject":      {},
+			"email_to":           {},
+			"expected_revision":  {},
+			"format":             {},
+			"id":                 {},
+			"idea_id":            {},
+			"scheduled_at":       {},
+			"status":             {},
+			"title":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_strategy": {
+		Bindable: map[string]struct{}{
+			"campaign_name":         {},
+			"category":              {},
+			"create_first_campaign": {},
+			"expected_revision":     {},
+			"from_library_key":      {},
+			"goal_md":               {},
+			"id":                    {},
+			"name":                  {},
+			"period_end":            {},
+			"period_start":          {},
+			"target_metric":         {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"search_integrations": {
 		Bindable: map[string]struct{}{
 			"connected_only": {},
 			"kind":           {},
 			"limit":          {},
 			"query":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"send_gtm_email": {
+		Bindable: map[string]struct{}{
+			"expected_revision": {},
+			"item_id":           {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1203,6 +1578,7 @@ var generatedToolParams = map[string]ToolParams{
 	"start_run": {
 		Bindable: map[string]struct{}{
 			"inputs":     {},
+			"machine_id": {},
 			"message":    {},
 			"presets":    {},
 			"project_id": {},
@@ -1391,4 +1767,25 @@ var generatedKnownTags = []string{
 	"shell",
 	"web",
 	"workflow",
+}
+
+// generatedFeatureGated maps each feature-gated tool to its feature,
+// projected from the registry's feature-gated map (tools.FeatureGate).
+var generatedFeatureGated = map[string]string{
+	"attach_gtm_asset":          "gtm",
+	"check_gtm_claims":          "gtm",
+	"get_gtm_positioning":       "gtm",
+	"list_gtm_calendar":         "gtm",
+	"list_gtm_campaigns":        "gtm",
+	"list_gtm_channels":         "gtm",
+	"list_gtm_ideas":            "gtm",
+	"list_gtm_strategies":       "gtm",
+	"list_gtm_strategy_library": "gtm",
+	"read_product_analytics":    "gtm",
+	"save_gtm_campaign":         "gtm",
+	"save_gtm_channel":          "gtm",
+	"save_gtm_idea":             "gtm",
+	"save_gtm_item":             "gtm",
+	"save_gtm_strategy":         "gtm",
+	"send_gtm_email":            "gtm",
 }

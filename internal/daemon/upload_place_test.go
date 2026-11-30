@@ -184,6 +184,51 @@ func TestPlaceUpload(t *testing.T) {
 		}
 		assertContent(t, dest, upload)
 	})
+	t.Run("overwrite keeps the replaced file's permissions", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits to keep")
+		}
+		for _, mode := range []os.FileMode{0o600, 0o755, 0o640} {
+			dest := filepath.Join(t.TempDir(), "a")
+			mustWrite(t, dest, theirs)
+			if err := os.Chmod(dest, mode); err != nil {
+				t.Fatal(err)
+			}
+			if _, created, err := PlaceUpload(stagePart(t, upload), dest, UploadConflictOverwrite); err != nil || created {
+				t.Fatalf("%o: PlaceUpload = %t, %v", mode, created, err)
+			}
+			assertContent(t, dest, upload)
+			info, err := os.Stat(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != mode {
+				t.Fatalf("the replacement is %o, want the replaced file's %o", got, mode)
+			}
+			assertOnlyEntries(t, filepath.Dir(dest), "a")
+		}
+	})
+	t.Run("overwrite refuses a symbolic link", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks need privileges on Windows")
+		}
+		dir := t.TempDir()
+		target := filepath.Join(t.TempDir(), "outside.txt")
+		mustWrite(t, target, theirs)
+		dest := filepath.Join(dir, "link.txt")
+		if err := os.Symlink(target, dest); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := PlaceUpload(stagePart(t, upload), dest, UploadConflictOverwrite); !errors.Is(err, ErrUploadRefusedPath) {
+			t.Fatalf("err = %v, want the refusal", err)
+		}
+		assertContent(t, target, theirs)
+		if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("the link was replaced: %v, %v", info, err)
+		}
+	})
 	t.Run("overwrite refuses a directory", func(t *testing.T) {
 		t.Parallel()
 		dest := filepath.Join(t.TempDir(), "d")

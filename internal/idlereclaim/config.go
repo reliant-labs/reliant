@@ -16,8 +16,13 @@
 //     bound to them) and have been idle for WorktreeNodeModulesIdle. Nothing
 //     else in such a worktree is touched.
 //
+// A sub-agent's directory in a chat's (<chat>/<agent id>/) has the same
+// lifecycle on its own clock, and inside a directory still in use each
+// checkout is stripped once it alone has gone unused (scratch.go).
+//
 // It runs in the daemon, the only process that sees the filesystem, on its
-// own schedule (Reclaimer.Run). Every removal is logged and recorded in a
+// own schedule (Reclaimer.Run), and sooner, with a day as the strip floor,
+// while the disk is under pressure (pressure.go). Every removal is logged and recorded in a
 // report (ReportFile); dry-run computes the same decisions and removes
 // nothing. The safety rules are the worktree reclaim's: an age floor, no
 // live process with its cwd, executable, open or mapped files inside, the
@@ -59,10 +64,16 @@ const (
 	// DefaultWorktreeNodeModulesIdle is how long a kept worktree must have
 	// gone unused before its node_modules go.
 	DefaultWorktreeNodeModulesIdle = 72 * time.Hour
+	// DefaultStaleWork is how long daemon work (a command still in flight, a
+	// managed background process or terminal session) may go without activity
+	// before it stops holding a scratch directory or checkout a pass found
+	// idle: a run stuck "running" for days is not working there.
+	DefaultStaleWork = 48 * time.Hour
 
 	minScratchStripIdle        = 24 * time.Hour
 	minScratchRemoveIdle       = 72 * time.Hour
 	minWorktreeNodeModulesIdle = 24 * time.Hour
+	minStaleWork               = 24 * time.Hour
 )
 
 // Config is the daemon's idle_reclaim config, parsed.
@@ -71,13 +82,17 @@ type Config struct {
 	ScratchStripIdle        time.Duration
 	ScratchRemoveIdle       time.Duration
 	WorktreeNodeModulesIdle time.Duration
+	// StaleWork is how long daemon work goes without activity before it no
+	// longer holds what a pass found idle (DefaultStaleWork). The daemon's
+	// lease applies it (daemonruntime.AcquireIdleRecovery).
+	StaleWork time.Duration
 }
 
 // ParseConfig turns the typed config strings (RELIANT_IDLE_RECLAIM*) into a
 // Config. A value it cannot use falls back to its default, or is raised to
 // its minimum, and is named in the returned warnings; it never stops the
 // daemon. The whole-directory age is never below the strip age.
-func ParseConfig(mode, stripIdle, removeIdle, nodeModulesIdle string) (Config, []string) {
+func ParseConfig(mode, stripIdle, removeIdle, nodeModulesIdle, staleWork string) (Config, []string) {
 	var warnings []string
 	cfg := Config{Mode: ModeAuto}
 	switch m := Mode(strings.ToLower(strings.TrimSpace(mode))); m {
@@ -97,6 +112,8 @@ func ParseConfig(mode, stripIdle, removeIdle, nodeModulesIdle string) (Config, [
 		cfg.ScratchRemoveIdle = cfg.ScratchStripIdle
 	}
 	cfg.WorktreeNodeModulesIdle, w = parseDuration("RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE", nodeModulesIdle, DefaultWorktreeNodeModulesIdle, minWorktreeNodeModulesIdle)
+	warnings = appendIf(warnings, w)
+	cfg.StaleWork, w = parseDuration("RELIANT_IDLE_RECLAIM_STALE_WORK", staleWork, DefaultStaleWork, minStaleWork)
 	warnings = appendIf(warnings, w)
 	return cfg, warnings
 }

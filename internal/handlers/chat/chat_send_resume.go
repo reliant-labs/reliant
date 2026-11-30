@@ -88,15 +88,6 @@ func (s *Service) resumeFailedQuestionWorkflow(
 	if err := s.questionResolver().ResolveQuestion(ctx, question.ID, &responseData); err != nil {
 		logging.WarnContext(ctx, "Failed to resolve question during resume", "error", err, "questionID", question.ID)
 	}
-	if err := s.deps.Repo.EmitQuestionUpdate(ctx, question.ChatID, db.QuestionUpdate{
-		QuestionID: question.ID,
-		ChatID:     question.ChatID,
-		WorkflowID: question.WorkflowID,
-		StepID:     question.StepID,
-		Status:     "resolved",
-	}); err != nil {
-		logging.WarnContext(ctx, "Failed to emit question update during resume", "error", err, "questionID", question.ID)
-	}
 
 	// Persist to the QUESTION's thread — the thread the parked ask_question (and
 	// the resumed run's next LLM call within it) reads — so the marker reaches
@@ -265,7 +256,7 @@ func (s *Service) resurrectGhostWorkflow(
 		WorkflowName: workflowName,
 		Inputs:       initialData,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.deps.Repo, req.Msg.ChatId),
+		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
 		// A ghost (Temporal lost the running execution) is an infra failure,
 		// not user intent — the fresh execution resumes at position.
 		Resume: resumeWholeChatInput(v2.ResumeInputFromDurableState(ctx, s.durable(), req.Msg.ChatId, workflowID)),

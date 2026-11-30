@@ -9,9 +9,12 @@ package questions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -30,6 +33,8 @@ type Store interface {
 	InsertQuestion(ctx context.Context, q *db.Question) error
 	GetQuestion(ctx context.Context, id string) (*db.Question, error)
 	ResolveQuestion(ctx context.Context, id string, responseData *string, resolvedAt time.Time) error
+	AnswerPendingQuestion(ctx context.Context, id string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error)
+	WithdrawPendingAsyncQuestion(ctx context.Context, id string, reason string) (bool, error)
 }
 
 // ChatActivity announces a chat's current activity to its watchers, after the
@@ -39,25 +44,36 @@ type ChatActivity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }
 
+// Updates announces a question's status on its chat's feed.
+// chatupdates.Service satisfies it.
+type Updates interface {
+	EmitQuestionUpdate(ctx context.Context, chatID string, update core.QuestionUpdate) error
+}
+
 // Service creates and resolves questions.
 type Service struct {
 	store    Store
 	activity ChatActivity
+	updates  Updates
 	now      func() time.Time
 }
 
-// New returns a Service over s that announces through activity.
-func New(s Store, activity ChatActivity) *Service {
-	return &Service{store: s, activity: activity, now: func() time.Time { return time.Now().UTC() }}
+// New returns a Service over s that announces through activity and updates.
+func New(s Store, activity ChatActivity, updates Updates) *Service {
+	return &Service{store: s, activity: activity, updates: updates, now: func() time.Time { return time.Now().UTC() }}
 }
 
-// NewFromRepo returns a Service over the repository's own questions.
+// NewFromRepo returns a Service over the repository's own questions, whose
+// updates publish through the repository's update notifiers.
 func NewFromRepo(r *db.Repo) *Service {
-	return New(store.NewQuestionExtStore(r.ORM()), r)
+	return New(store.NewQuestionExtStore(r.ORM()), r, r.UpdateWriter())
 }
 
-// CreateQuestion stores question and announces its chat's activity. The
-// announcement cannot fail the write it describes.
+// CreateQuestion stores question, announces its chat's activity (which cannot
+// fail the write it describes) and puts the pending question on the chat's
+// feed. A feed write that fails is returned: the caller's transaction holds
+// the question row, and a question the feed never showed would block a run
+// nobody can answer.
 func (s *Service) CreateQuestion(ctx context.Context, question *db.Question) error {
 	if question == nil {
 		return errors.New("question cannot be nil")
@@ -69,10 +85,20 @@ func (s *Service) CreateQuestion(ctx context.Context, question *db.Question) err
 		return err
 	}
 	_ = s.activity.EmitChatActivityIfChanged(ctx, question.ChatID)
+	update := questionUpdate(question, "pending")
+	if question.Metadata != nil {
+		update.Metadata = *question.Metadata
+	}
+	if err := s.updates.EmitQuestionUpdate(ctx, question.ChatID, update); err != nil {
+		return fmt.Errorf("failed to emit question update: %w", err)
+	}
 	return nil
 }
 
-// ResolveQuestion resolves the question and announces its chat's activity.
+// ResolveQuestion resolves the question, announces its chat's activity and
+// puts the resolved question on the chat's feed. Both announcements are
+// best-effort: the row is what the gates read, the feed is what clients render,
+// and a missed update costs a stale prompt, not a stuck run.
 func (s *Service) ResolveQuestion(ctx context.Context, id string, responseData *string) error {
 	if id == "" {
 		return errors.New("question ID cannot be empty")
@@ -84,6 +110,69 @@ func (s *Service) ResolveQuestion(ctx context.Context, id string, responseData *
 	// to announce, and must not fail the write it follows.
 	if q, err := s.store.GetQuestion(ctx, id); err == nil && q != nil {
 		_ = s.activity.EmitChatActivityIfChanged(ctx, q.ChatID)
+		if err := s.updates.EmitQuestionUpdate(ctx, q.ChatID, questionUpdate(q, "resolved")); err != nil {
+			logging.WarnContext(ctx, "Failed to emit a resolved question update", "questionID", id, "error", err)
+		}
 	}
 	return nil
+}
+
+// AnswerQuestion records answeredBy's answer on the question if it is still
+// pending, and reports whether it was; then, like ResolveQuestion, announces
+// the chat's activity and puts the resolved question on its feed (both
+// best-effort). It delivers the answer to nobody: it is for a question whose
+// asker reads the answer from the row (an async ask_question node's).
+func (s *Service) AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error) {
+	if id == "" {
+		return false, errors.New("question ID cannot be empty")
+	}
+	answered, err := s.store.AnswerPendingQuestion(ctx, id, responseData, answeredBy, s.now())
+	if err != nil || !answered {
+		return answered, err
+	}
+	if q, err := s.store.GetQuestion(ctx, id); err == nil && q != nil {
+		_ = s.activity.EmitChatActivityIfChanged(ctx, q.ChatID)
+		if err := s.updates.EmitQuestionUpdate(ctx, q.ChatID, questionUpdate(q, "resolved")); err != nil {
+			logging.WarnContext(ctx, "Failed to emit an answered question update", "questionID", id, "error", err)
+		}
+	}
+	return true, nil
+}
+
+// WithdrawQuestion withdraws the async question id with reason if it is still
+// pending, and reports whether it was; the withdrawn question goes on its
+// chat's feed (best-effort), whose card shows the reason.
+func (s *Service) WithdrawQuestion(ctx context.Context, id, reason string) (bool, error) {
+	if id == "" {
+		return false, errors.New("question ID cannot be empty")
+	}
+	withdrawn, err := s.store.WithdrawPendingAsyncQuestion(ctx, id, reason)
+	if err != nil || !withdrawn {
+		return withdrawn, err
+	}
+	if q, err := s.store.GetQuestion(ctx, id); err == nil && q != nil {
+		update := questionUpdate(q, "resolved")
+		update.WithdrawnReason = reason
+		if err := s.updates.EmitQuestionUpdate(ctx, q.ChatID, update); err != nil {
+			logging.WarnContext(ctx, "Failed to announce a withdrawn question", "questionID", id, "error", err)
+		}
+	}
+	return true, nil
+}
+
+// questionUpdate is the feed entry for q's status.
+func questionUpdate(q *db.Question, status string) core.QuestionUpdate {
+	update := core.QuestionUpdate{
+		QuestionID: q.ID,
+		ChatID:     q.ChatID,
+		WorkflowID: q.WorkflowID,
+		ThreadID:   q.ThreadID,
+		StepID:     q.StepID,
+		Status:     status,
+		Async:      q.Async,
+	}
+	if q.ToolCallID != nil {
+		update.ToolCallID = *q.ToolCallID
+	}
+	return update
 }

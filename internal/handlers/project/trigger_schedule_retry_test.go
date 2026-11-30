@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A trigger schedule sync that fails after a project delete or restore is
@@ -48,7 +49,7 @@ func (s *temporalSchedules) Sync(ctx context.Context, id string) error {
 	if fail != nil && fail(call) {
 		return errTemporalUnavailable
 	}
-	tr, err := s.repo.GetTrigger(ctx, id)
+	tr, err := store.GetTrigger(ctx, s.repo.ORM(), id)
 	if err != nil {
 		return err
 	}
@@ -89,7 +90,7 @@ func (s *temporalSchedules) failing(fail func(call int) bool) {
 func retryingService(t *testing.T, f *deleteAuthFixture, temporal *temporalSchedules, attempts int) (*Service, context.Context) {
 	t.Helper()
 	m := orgs.New(f.members)
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: temporal, Now: func() time.Time { return deleteNow }})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: temporal, Now: func() time.Time { return deleteNow }})))
 	svc.SetScheduleRetry(0, 0, attempts)
 	return svc, as(m, f.owner, auth.CredentialSession, "")
 }
@@ -194,7 +195,7 @@ func TestCloseStopsATriggerScheduleRetryInItsBackoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	temporal := &scriptedSchedules{sync: func(context.Context, int) error { return errTemporalUnavailable }}
-	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal}))
+	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal, Merges: &MockProjectMerges{}}))
 	svc.SetScheduleRetry(time.Hour, time.Hour, 5)
 	waits := make(chan time.Duration, 4)
 	// A backoff that never fires: only the close can end the wait.
@@ -224,7 +225,7 @@ func TestCloseCancelsATriggerScheduleRetryAttempt(t *testing.T) {
 		<-attemptCtx.Done()
 		return attemptCtx.Err()
 	}}
-	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal}))
+	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal, Merges: &MockProjectMerges{}}))
 	svc.SetScheduleRetry(0, 0, 5)
 	svc.SetScheduleRetryTimer(firedTimer)
 
@@ -248,7 +249,7 @@ func TestCloseIsBoundedByItsContext(t *testing.T) {
 		<-stuck
 		return nil
 	}}
-	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal}))
+	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal, Merges: &MockProjectMerges{}}))
 	svc.SetScheduleRetry(0, 0, 5)
 	svc.SetScheduleRetryTimer(firedTimer)
 
@@ -270,7 +271,7 @@ func TestTriggerScheduleRetryConvergesAgainAfterALaterWrite(t *testing.T) {
 	f := newDeleteAuthFixture(t)
 	temporal := &temporalSchedules{repo: f.repo}
 	svc, owner := retryingService(t, f, temporal, 5)
-	require.NoError(t, f.repo.SetTriggerEnabled(ctx, f.trigger, false))
+	require.NoError(t, store.EnableTrigger(ctx, f.repo.ORM(), f.trigger, false))
 
 	// Call 1 (the request's) fails; call 2 (the retry's) reads the row while
 	// the trigger is off and is held there until the test lets it write.
@@ -292,7 +293,7 @@ func TestTriggerScheduleRetryConvergesAgainAfterALaterWrite(t *testing.T) {
 	}
 
 	// A write turns the trigger on, and its own sync (call 3) converges.
-	require.NoError(t, f.repo.SetTriggerEnabled(ctx, f.trigger, true))
+	require.NoError(t, store.EnableTrigger(ctx, f.repo.ORM(), f.trigger, true))
 	svc.convergeTriggerSchedules(owner, []string{f.trigger})
 	paused, _ := temporal.schedule(f.trigger)
 	require.False(t, paused)

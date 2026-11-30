@@ -46,6 +46,11 @@ export interface NavCtx {
   page: ConsolePage | null;
   /** The org console page on screen (org-wide Observability), when it is one. */
   orgPage: OrgPage | null;
+  /**
+   * Org-gated areas the server says this org may see (GTM). Optional and
+   * fail-closed: absent, or a feature not named, is hidden.
+   */
+  features?: { gtm?: boolean };
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;
@@ -119,7 +124,7 @@ export interface NavRow extends NavItemBase {
   match?: NavMatch;
   /**
    * The kind of console page the row opens, when it always opens one kind
-   * (Services, Usage, Speed insights…). It is what a host that does not serve
+   * (Services, Usage, Site insights…). It is what a host that does not serve
    * a page prunes by (navConfig/prune.ts `withoutPages`); rows that open no
    * console page, or several kinds, leave it unset.
    */

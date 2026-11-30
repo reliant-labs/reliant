@@ -24,6 +24,7 @@ import { ConnectError, Code } from "@connectrpc/connect";
 import { QueryClient, type FetchQueryOptions } from "@tanstack/react-query";
 import type { ConnectClientError } from "@reliantlabs/forge-web-runtime";
 import {
+  FileNodeSymlinkStatus,
   FileNodeType,
   FileSystemService,
   FileViewerKind,
@@ -149,9 +150,26 @@ function protoFileNodeToFrontend(proto: ProtoFileNode): FileNode {
     type: isDir ? "directory" : "file",
     children,
     hasChildren: isDir ? proto.hasChildren : undefined,
+    symlinkTarget: proto.symlinkTarget,
+    symlinkStatus: symlinkStatusFromProto(proto.symlinkStatus),
     size: proto.size !== undefined ? Number(proto.size) : undefined,
     modified: proto.modified,
   };
+}
+
+function symlinkStatusFromProto(status: FileNodeSymlinkStatus): FileNode["symlinkStatus"] {
+  switch (status) {
+    case FileNodeSymlinkStatus.RESOLVED:
+      return "resolved";
+    case FileNodeSymlinkStatus.BROKEN:
+      return "broken";
+    case FileNodeSymlinkStatus.LOOP:
+      return "loop";
+    case FileNodeSymlinkStatus.DENIED:
+      return "denied";
+    default:
+      return undefined;
+  }
 }
 
 function protoViewerKindToFrontend(kind: FileViewerKind): FileViewerKindValue {
@@ -385,7 +403,8 @@ export async function getFilePreviewBlob(path: string, worktreeId?: string): Pro
     worktreeId,
     chatId: await activeChatIdForAPI(),
   }, transientReadOptions));
-  return new Blob([response.content], { type: response.contentType });
+  // Decoded protobuf bytes are never SharedArrayBuffer-backed, which is all Blob refuses.
+  return new Blob([response.content as Uint8Array<ArrayBuffer>], { type: response.contentType });
 }
 
 export interface DownloadedFile {
@@ -410,8 +429,63 @@ export async function downloadFile(path: string, worktreeId?: string): Promise<D
     chatId: await activeChatIdForAPI(),
   });
   return {
-    blob: new Blob([response.content], { type: response.contentType || "application/octet-stream" }),
+    // Decoded protobuf bytes are never SharedArrayBuffer-backed, which is all Blob refuses.
+    blob: new Blob([response.content as Uint8Array<ArrayBuffer>], { type: response.contentType || "application/octet-stream" }),
     filename: response.filename,
+  };
+}
+
+/** One entry of a machine-wide listing: every path is absolute on the machine. */
+export interface MachineDirectoryEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  isSymlink: boolean;
+  size: number;
+  modified: string;
+}
+
+export interface MachineDirectoryListing {
+  /** The directory listed, absolute. */
+  path: string;
+  entries: MachineDirectoryEntry[];
+  /** The machine's home directory, absolute. */
+  homeDir: string;
+  /** The workspace (project or worktree) root on that machine, absolute. */
+  workspaceRoot: string;
+  /** More entries than one listing returns; `entries` is the first of them. */
+  truncated: boolean;
+}
+
+/**
+ * Lists a directory anywhere on the machine that holds the current workspace
+ * (the Files tab's Machine and Chat scratch views). `path` is absolute, "~" or
+ * "~/…", relative to the workspace root ("..": the folder it is in), or empty
+ * for the home directory. Read-only: files it lists open through the viewer by
+ * their absolute path. Errors keep their server reasons (`not_a_directory`,
+ * `machine_browse_unsupported`); see lib/errorReasons.
+ */
+export async function listMachineDirectory(path: string, worktreeId?: string): Promise<MachineDirectoryListing> {
+  const projectId = requireProjectId();
+  const response = await client.listMachineDirectory({
+    projectId,
+    path,
+    worktreeId,
+    chatId: await activeChatIdForAPI(),
+  });
+  return {
+    path: response.path,
+    homeDir: response.homeDir,
+    workspaceRoot: response.workspaceRoot,
+    truncated: response.truncated,
+    entries: response.entries.map((e) => ({
+      name: e.name,
+      path: e.path,
+      isDirectory: e.isDirectory,
+      isSymlink: e.isSymlink,
+      size: Number(e.size),
+      modified: e.modified,
+    })),
   };
 }
 

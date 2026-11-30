@@ -519,10 +519,10 @@ on_failure:
 ```
 
 - **It runs when** a node's error was not handled (a config that will not evaluate, a sub-workflow that failed, an agent that never produced its response and ended the step), or the graph reached a node that declares `outcome: failure`. It does not run when the run completes, pauses (a step that exhausts its retries pauses the run, it does not fail it), or is cancelled.
-- **`failure`** exists only inside the handler: `failure.node_id`, `failure.node_path` (dotted, through loops and sub-workflows), `failure.error` (one line), `failure.error_code` (`node_error`, `outcome` or `panic`), `failure.attempt` (the loop iteration, 1 if none). `inputs` are the run's. `nodes` are the outputs the run had produced when it failed, as a read-only copy.
+- **`failure`** exists only inside the handler: `failure.node_id`, `failure.node_path` (dotted, through loops and sub-workflows), `failure.error` (one line), `failure.error_code` (`node_error`, `outcome`, `panic` or `run_timeout`), `failure.attempt` (the loop iteration, 1 if none). `inputs` are the run's. `nodes` are the outputs the run had produced when it failed, as a read-only copy.
 - **Guard every `nodes.<main node>` read** with `has()` or `.?`: whichever node failed, the ones after it never ran, and validation rejects an unguarded read. A handler node may not reuse a main-graph node id, and `on_failure` itself is a reserved id.
-- **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no `outputs`, `inputs` or nested `on_failure`. It can contain actions, `save_message`, sub-workflows and agents, but no `approval` or `ask_question`: nobody is answering.
-- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with `outcome: failure`.
+- **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no `outputs`, `inputs` or nested `on_failure`. It can contain actions, `save_message`, sub-workflows and agents, but no `approval` or waiting `ask_question`: nobody is answering (an async one, which waits for nobody, is allowed).
+- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with `outcome: failure`. In a child started by a `workflow:` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is `failure_handled` (not `succeeded`), naming the declaring node. Set `propagate_outcome: true` on the `workflow:` node to make it fail the parent too.
 - **Tell a person once.** The Autopilot pack's `builtin://autopilot-failure-note` posts one comment per pull request head commit (or issue): it searches the thread for its own marker first, posts nothing if the thread cannot be read, and writes as whoever the run acts as.
 - **Test it.** A scenario names the handler's nodes `on_failure.<node>` in `events`, `reached`, `completed` and `messages`, and asserts `expect.on_failure: {ran, node_id, node_path, error_code, attempt, error_contains, handler_failed}`.
 - **Releasing something?** on_failure never runs for a cancelled run. A lease, claim or label the run takes must be released in `finally:`, below.
@@ -553,7 +553,7 @@ finally:
 - **It runs when** the run completes, fails (after on_failure), or is cancelled. Not when it pauses (it is coming back) or hands off to a successor run.
 - **`run.status`** is `'completed'`, `'failed'` or `'cancelled'`, and exists only inside finally. `failure.*` is declared too, every key present and empty unless `run.status == 'failed'`.
 - **On a cancel**, the run's in-flight steps are cancelled first, and a `run` node's command is stopped on its machine. Then finally runs, on its own budget, so its own commands are not cancelled. A run that does not stop within a few seconds of the cancel is hard-terminated without it.
-- **The same rules as on_failure:** guard `nodes.<main node>` reads (a cancel can stop the graph anywhere), no node id shared with the main graph, `finally` is a reserved id, no `outputs`, `inputs` or nested handlers, no `approval` or `ask_question`, a 5-minute budget, and an error in it is logged and never changes how the run ended. Make its steps idempotent: releasing a lease that is not held must succeed.
+- **The same rules as on_failure:** guard `nodes.<main node>` reads (a cancel can stop the graph anywhere), no node id shared with the main graph, `finally` is a reserved id, no `outputs`, `inputs` or nested handlers, no `approval` or waiting `ask_question`, a 5-minute budget, and an error in it is logged and never changes how the run ended. Make its steps idempotent: releasing a lease that is not held must succeed.
 - **A child's finally.** A workflow started by a `workflow:` node with `ref:` runs its own finally when it ends, in its own scope, before the parent's (`release.finally.<id>`).
 - **Test it.** Name its nodes `finally.<node>` in a scenario and assert `expect.finally: {ran, status, handler_failed}`.
 
@@ -601,6 +601,41 @@ triggers:
   and a new check. Only runs an event trigger fires post one (GitHub events, webhooks): a chat, a schedule or a builder
   test does not.
 - **Test it.** A scenario runs the graph; what the check concludes follows from how the run ends.
+
+### Asking a person from an automation: an async `ask_question`
+
+A run a trigger starts is unattended: a waiting `ask_question` (or `approval`) resolves at once with no answer.
+To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+the run goes on. A `key` names the question for the owner across runs, so a later run of the same automation reads the
+answer (or withdraws the question) instead of asking again:
+
+```yaml
+- id: ask
+  type: ask_question
+  args:
+    async: true
+    key: "pr:{{ inputs.repo }}#{{ inputs.pr }}@{{ inputs.head_sha }}:review"
+    mode: ask            # ask (default): post it unless the key already names one | get: read only | withdraw
+    withdraw_reason: "The head moved; a new question asks about the new head."   # with mode: withdraw
+    metadata: '{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve","description":"Merge"},{"label":"Fix","description":"Say what to change"}]}]}'
+- id: decide
+  type: compute
+  outputs:
+    approved: "{{ nodes.ask.status == 'answered' && 'Approve' in nodes.ask.selected }}"
+```
+
+- **Outputs.** `status` is `none` (get/withdraw found no question by the key), `pending`, `answered` or `withdrawn`; `question_id`,
+  `answered_by` (a user id) and `answered_at` (RFC 3339). An answered question also sets `has_feedback` and `response` as a
+  waiting ask_question does (the typed text, else the picked labels joined by ", "), `selected` (the option labels picked,
+  so an option is still readable when the person also typed text) and `response_data` (the stored answer verbatim:
+  `{"answers":[{"question","selected":[...],"freetext"}]}`).
+- **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
+  status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
+  `get` and `withdraw` need a key; `key`, `mode` and `withdraw_reason` need `async: true`.
+- **The answer is only recorded.** Answering wakes no run and messages no chat; the next run reads it. The question
+  stays in the owner's Inbox, even after the asking run's chat is archived, until it is answered or withdrawn.
+- **Allowed in `on_failure` and `finally`**, since it waits for nobody. A scenario mocks it with the state:
+  `{status: answered, selected: [Approve]}`, `{response: "rename it", selected: [Fix]}` or `{status: pending}`.
 
 ## Important rules
 
@@ -692,7 +727,7 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `outputs.*` | Loop iteration outputs for while condition evaluation | workflow-specific |
 | `run.*` | How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else | workflow-specific |
 | `thread.*` | Current thread context (token_count, message_count) | workflow-specific |
-| `trigger.*` | The event that started this run, fixed at launch (trigger.kind, trigger.name, trigger.scheduled_for, trigger.payload.<x>, trigger.sender.{kind,id,display_name,verified}, trigger.origin.{caused_by_reliant,confidence,run_id,workflow,trigger_name,same_workflow,actor,lineage_depth}). Interactive chats have kind chat.start. A trigger's filter, inputs and prompt can also read trigger.activation.params.<input>, trigger.activation.id and trigger.activation.owner.{user_id,github_id}; nodes cannot | workflow-specific |
+| `trigger.*` | The event that started this run, fixed at launch (trigger.kind, trigger.name, trigger.scheduled_for, trigger.payload.<x>, trigger.sender.{kind,id,display_name,verified}, trigger.origin.{caused_by_reliant,confidence,run_id,workflow,trigger_name,same_workflow,actor,lineage_depth}). When an automation, Run now, or CLI run loads its recorded project snapshot, its run can read optional trigger.launch_definition.{source,path,content_hash} for the root workflow; content_hash is hex SHA-256 of its original bytes. It is absent in filters, ordinary chat starts, later chat runs and old histories. Interactive chats have kind chat.start. A trigger's filter, inputs and prompt can also read trigger.activation.params.<input>, trigger.activation.id and trigger.activation.owner.{user_id,github_id}; nodes cannot | workflow-specific |
 | `workflow.*` | Workflow execution context (id, name, path, etc.) | `id`, `name`, `chat_id`, `run_id`, `path`, `worktree_path`, `branch`, `mode` |
 
 #### `iter` fields
@@ -825,8 +860,12 @@ condition: "nodes.check.exit_code == 0"
 | `landing-page` | Build a polished landing page by chaining two get-it-right review loops and ending in a plain handoff agent that serves the page and hands the user a URL. |
 | `migrate` | Guided migration workflow for importing useful configuration from Claude Code, Cursor, Codex, or Windsurf into Reliant. |
 | `parallel-compete` | 3 agents implement in parallel worktrees, reviewer picks winner or synthesizes. Thread mode: new (isolated context). Each worktree is independent. Apply path: use_winner applies the winner's changes to the project with git apply, synthesize merges best parts. |
+| `pipeline-pr` | The PR pipeline's review-and-iterate loop, one run per PR at a time (redesign §6.1). pr.next decides what the PR needs; a reviewer in a fresh read-only session judges the head; a fixer that can only edit addresses the blockers; the scoped check (lint, affected tests, build) runs on its edits outside its session, looping back to the fixer with the failures until it passes or its rounds run out; a passing fix is pushed and the new head is decided again. An approved head goes to the merge queue, whose gate is the only authority for landing. In a repository in shadow mode nothing is written to GitHub: the fix is checked but never pushed, and the actions record what they would have written. Inert until a repository is enrolled and the server's pipeline.enabled switch is on. |
+| `pipeline-pr-fix` | The fix loop of the PR pipeline (builtin://pipeline-pr; redesign §6.1, the owner's shape). A building block, not something to start. Each round: - fix: an agent that only edits. Its tools are exactly view, code_context, skill, edit, write and find_replace; nothing is loadable and it cannot spawn (builtin://autopilot-agent, loadable_tools: []). It has no shell, so it cannot run lint, tests, builds or git. - check: a deterministic run node, outside the agent's session and with no credentials, running the repository's scoped check (pr.next builds it from the base branch's pipeline.yaml: the repo's `check` command, else lint, the affected tests and the build) in the same checkout. - checked: pr.checked records the check and answers push, fix (with the failures) or escalate, after fix.check_rounds failed checks (default 3). The loop ends on anything but fix; its `next` is push or escalate. |
+| `pipeline-pr-sweep` | The PR pipeline's daily sweep (redesign §6.4, the `pr_sweep` instance). Once a day it looks at every open PR of the project's enrolled repositories for one that fell through the cracks, and acts on each once (sweep.pr@1): - finish: wake builtin://pipeline-pr for it with the reason (a lost or overdue due time, a queue eject nothing acted on, a row its PR's own state left behind); - close: pr.close with the cited evidence (superseded by another PR), never on age alone, and never again for evidence a person overruled by reopening the PR; - ask: pr.needs_person (a person's page that was lost, a draft untouched for two weeks). The run's output is the report of every action. In a repository in shadow mode nothing is written to GitHub; the report shows what would have been. Inert until a repository is enrolled and the server's pipeline.enabled switch is on. |
 | `pitch-deck` | Generate an investor pitch deck from a company website with competitive research and founder interview. Includes parallel per-slide write+review pipeline and visual review via puppeteer screenshots + image attachments. |
 | `raise-coverage` | Raises one Go package's test coverage to a target, with tests that assert behaviour. It makes a worktree from the default branch and measures the package first (its tests, recorded with `reliant forge test capture`, read back with `reliant forge test coverage <path> --json`). Then, each round, an agent with a credential-free shell writes tests; the package's tests must pass and reach the target; `reliant forge test flakes gate` runs every new or edited test three times; and a reviewer agent reads each new test and rejects any that only execute lines (no assertion, or nothing but an error check). A failure of any of those goes back to the author, for at most max_iterations rounds. Reaching the target opens a PR with the coverage before and after and what each test asserts. Missing the target with real gains still opens one, labelled `coverage:partial`. Started by you, never by itself. Needs the project to pin a forge that has `forge test`. |
+| `review-agent` | The body of a `type: review` node, owned by the engine. Do not reference it directly: declare a review node (type: review, role: reviewer), which runs this in a fresh session and turns its response into the node's verdict. |
 | `scope-conversation` | Reusable scoping conversation sub-workflow. |
 | `structured-agent` | Agent that requires structured output via response tool. Unlike builtin://agent which returns once the model is done (stop_reason), this loops until the response tool is called. If LLM responds without tools, a reminder is injected. Access output via output.response (structured data) and output.completed (boolean). |
 | `vuln-patch` | Patches the vulnerabilities forge found in an env's release and opens ONE pull request with the fix. It makes a worktree from the default branch and runs `reliant forge vuln patch <env> --no-pr --verify --json`, which bumps each vulnerable dependency, base image or Go toolchain to its fix with the ecosystem's own tool and runs the project's gate. When that bump breaks the build or the tests, or a finding has no deterministic route, a restricted agent (a shell with no credentials, nothing loadable) takes over in the same run, for at most max_agent_iterations attempts; after each one the workflow itself checks that no test was deleted or skipped, the verify command passes and `reliant forge vuln scan . --json` no longer reports the targeted findings. The pull request opens only when that holds: a red patch ends the run failed, with the agent's summary, and opens nothing. git_publish pushes a vuln-patch/ branch (never the default branch, never a force). Never merges. |
@@ -864,6 +903,7 @@ condition: "nodes.check.exit_code == 0"
 | `invoke_tool` | Run one tool you pick, with parameters you set; no LLM involved |
 | `join` | Wait for parallel branches to complete before continuing |
 | `loop` | Execute a sub-workflow in a loop with conditions |
+| `review` | A read-only reviewer agent, in a fresh session, that returns a structured verdict |
 | `router` | Route to a workflow or node based on LLM classification |
 | `run` | Execute a shell command |
 | `save_message` | Save a message to the conversation thread |
@@ -930,6 +970,7 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `attention` | WorkflowAttention | No | *Explicit human-attention incident correlation for root unattended launch runs, independent of lifecycle and outcome. Absent preserves legacy behavior. See WorkflowAttention below.* |
 | `check` | WorkflowCheck | No | *A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending (success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, head_sha, output, timeout}. See WorkflowCheck below.* |
 | `observe` | NodeObserve | No | *The default observe block for every node of this graph ({attributes, events, metrics}, templates over each node's `output` and `node`), merged with a node's own: attributes by key and metrics by name (the node wins), events concatenated. Not inherited by sub-workflows. See the nodes reference, Observability. This release reads and validates it and records nothing yet.* |
+| `timeout` | string | No | *Bounds a run, as a literal Go duration more than zero and at most 168h (7 days), e.g. `timeout: 3h`, counted from the run's start and across continue-as-new; it keeps counting while the run is paused or waits for an approval, a question, a machine or capacity. When it passes the run is stopped like a user stop and ends FAILED with "run timeout <d> exceeded" (failure.error_code `run_timeout`); on_failure and finally still run, outside it. Only the run's root workflow's applies. Unset: no bound.* |
 
 ## Edge
 

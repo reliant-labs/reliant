@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -31,10 +32,10 @@ func (m *managedRegistry) set(work ...managedWork) {
 	m.work = work
 }
 
-func (m *managedRegistry) use(leased []string) error {
+func (m *managedRegistry) use(leased []string, staleBefore time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return managedUseIn(leased, m.work)
+	return managedUseIn(leased, m.work, staleBefore)
 }
 
 // gateWithRegistry is a gate whose managed-use check is the production one
@@ -134,7 +135,7 @@ func TestRecoveryAdmissionManagedWorkWithUnknownDirHolds(t *testing.T) {
 	workspace := t.TempDir()
 	// A name longer than NAME_MAX: resolving it fails with ENAMETOOLONG.
 	unresolvable := filepath.Join(t.TempDir(), strings.Repeat("a", 300), "shell")
-	if err := managedUseIn([]string{workspace}, []managedWork{{kind: "terminal session", dir: unresolvable}}); err == nil {
+	if err := managedUseIn([]string{workspace}, []managedWork{{kind: "terminal session", dir: unresolvable}}, time.Time{}); err == nil {
 		t.Fatal("a session whose directory cannot be resolved did not hold the worktree")
 	}
 }
@@ -174,7 +175,7 @@ func TestRecoveryAdmissionProcessInspectionHoldsAndFailsClosed(t *testing.T) {
 func TestRecoveryAdmissionFreshCheckRetainsManagedVeto(t *testing.T) {
 	g := newTestRecoveryGate()
 	var running atomic.Bool
-	g.managedUse = func([]string) error {
+	g.managedUse = func([]string, time.Time) error {
 		if running.Load() {
 			return errRecoveryAdmission
 		}
@@ -190,6 +191,82 @@ func TestRecoveryAdmissionFreshCheckRetainsManagedVeto(t *testing.T) {
 	running.Store(true)
 	if err := lease.Check(context.Background()); err != errRecoveryAdmission {
 		t.Fatalf("fresh lifetime veto missing: %v", err)
+	}
+}
+
+// A lease the admitted work takes itself (worktree.ensure settling what a
+// reclaim parked in its workspace) is not refused by that work's own
+// unknown-scope admission, but still is by every other's (obs eeb11814).
+func TestRecoveryLeaseIgnoresOnlyItsOwnAdmission(t *testing.T) {
+	g := newTestRecoveryGate()
+	ws := t.TempDir()
+	own, releaseOwn, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOwn()
+	if lease, err := g.acquireFor([]string{ws}, time.Time{}, nil); err == nil {
+		lease.Release()
+		t.Fatal("an unknown-scope admission must refuse another's lease")
+	}
+	lease, err := g.acquireFor([]string{ws}, time.Time{}, own)
+	if err != nil {
+		t.Fatalf("the admitted work's own lease was refused by its own admission: %v", err)
+	}
+	lease.Release()
+	_, releaseOther, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOther()
+	if lease, err := g.acquireFor([]string{ws}, time.Time{}, own); err == nil {
+		lease.Release()
+		t.Fatal("other work's admission must still refuse the lease")
+	}
+	for _, name := range []string{toolexec.WorkspaceEnsureCommand, "worktree.recreate"} {
+		if !settlesOwnWorkspaceCommand(name) {
+			t.Fatal(name)
+		}
+	}
+	for _, name := range []string{"git.remove", "git.reclone", "exec.run", "worktree.delete_directory"} {
+		if settlesOwnWorkspaceCommand(name) {
+			t.Fatal("unexpected own-lease exemption", name)
+		}
+	}
+}
+
+func TestRecoveryLeaseRejectsReleasedCommandContext(t *testing.T) {
+	ws := t.TempDir()
+	ctx, release, err := beginRecoveryCommand(context.Background(), toolexec.WorkspaceEnsureCommand, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	release()
+	if lease, err := AcquireWorktreeRecovery(ctx, []string{ws}); err == nil {
+		lease.Release()
+		t.Fatal("released command context authorized a recovery lease")
+	}
+}
+
+func TestRecoveryLeaseRejectsForeignAndForgedOwners(t *testing.T) {
+	g := newTestRecoveryGate()
+	other := newTestRecoveryGate()
+	own, release, err := other.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	local, releaseLocal, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseLocal()
+	for _, owner := range []*admissionOwner{own, {gate: g, id: local.id}} {
+		if lease, err := g.acquireFor([]string{t.TempDir()}, time.Time{}, owner); err == nil {
+			lease.Release()
+			t.Fatal("foreign or forged admission capability authorized a lease")
+		}
 	}
 }
 
@@ -353,6 +430,44 @@ func TestRecoveryAdmissionOnlyExactLifecycleExemptions(t *testing.T) {
 	for _, name := range []string{"git.recovery_publish", "git.recovery_verify", "git.recovery_delete", "worktree.recovery_observe", "worktree.recovery_capture", "worktree.recovery_restore", "git.recovery_publish.evil", "worktree.recovery_finalize_extra", "exec.run", "worktree.delete_directory"} {
 		if recoveryLifecycleCommand(name) {
 			t.Fatal("unexpected exemption", name)
+		}
+	}
+}
+
+// A clone onto a fresh path is scoped to its destination, so a worktree the
+// reclaim sweep is finalizing elsewhere on the machine does not refuse it
+// (prod 2026-11-28, obs 53175624: a pool member's checkout restore was
+// refused, and recorded failed, while the sweep finalized other worktrees).
+// One into a path being finalized, or naming no path, still is.
+func TestRecoveryAdmissionGitCloneIsScopedToItsDestination(t *testing.T) {
+	g := newTestRecoveryGate()
+	home := t.TempDir()
+	finalizing := filepath.Join(home, ".reliant", "worktrees", "proj", "archived")
+	if err := os.MkdirAll(finalizing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := g.acquire([]string{finalizing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	dest := filepath.Join(home, "projects", "growth")
+	done, err := g.begin(recoveryCommandPaths("git.clone", []byte(`{"repo":"https://github.com/acme/growth.git","path":"`+dest+`"}`)))
+	if err != nil {
+		t.Fatalf("a clone onto %s was refused while %s finalizes: %v", dest, finalizing, err)
+	}
+	done()
+
+	for _, payload := range []string{
+		`{"repo":"https://github.com/acme/growth.git","path":"` + filepath.Join(finalizing, "nested") + `"}`,
+		`{"repo":"https://github.com/acme/growth.git"}`,
+	} {
+		if done, err := g.begin(recoveryCommandPaths("git.clone", []byte(payload))); !errors.Is(err, errRecoveryAdmission) {
+			if err == nil {
+				done()
+			}
+			t.Fatalf("clone %s admitted (%v); want the recovery refusal", payload, err)
 		}
 	}
 }

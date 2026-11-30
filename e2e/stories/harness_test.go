@@ -419,9 +419,12 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// No Router: these stories run without a daemon, so there is no tool to
 	// cancel on interrupt and no machine to wake for an attended turn.
 	chatSvc, err := chat.New(chat.Deps{
+		ChatLists:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
 		Repo:             s.Repo,
+		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
 		ChatRows:         store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
@@ -429,20 +432,23 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Workflows:        store.NewWorkflowExtStore(s.Repo.ORM()),
 		Worktrees:        store.NewWorktreeExtStore(s.Repo.ORM()),
 		ProjectRows:      store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()),
-		Backoff:       providerbackofftest.New(t, s.Repo),
-		Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo}),
-		AgentMessages: store.NewAgentMessageExtStore(s.Repo.ORM()),
-		Questions:     store.NewQuestionExtStore(s.Repo.ORM()),
-		Spawns:        store.NewToolCallExtStore(s.Repo.ORM()),
-		Selections:    store.NewChatSelectionExtStore(s.Repo.ORM()),
-		Messages:      store.NewMessageExtStore(s.Repo.ORM()),
-		ToolBlocks:    store.NewMessageContentBlockExtStore(s.Repo.ORM()),
-		Senders:       store.NewThreadExtStore(s.Repo.ORM()),
-		Temporal:      s.Temporal,
-		Pause:         pause,
+		Backoff:           providerbackofftest.New(t, s.Repo),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		AgentMessages:     store.NewAgentMessageExtStore(s.Repo.ORM()),
+		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
+		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
+		Selections:        store.NewChatSelectionExtStore(s.Repo.ORM()),
+		Messages:          store.NewMessageExtStore(s.Repo.ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(s.Repo.ORM()),
+		MessageReads:      store.NewMessageExtStore(s.Repo.ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
+		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
+		Temporal:          s.Temporal,
+		Pause:             pause,
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
+		Writer:    s.Repo,
 		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
@@ -450,17 +456,18 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
-		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo}),
+		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
 		Signals:  pause,
 		Messages: chatSvc,
 	})
 	require.NoError(t, err, "question service")
 	approvalSvc, err := approval.New(approval.Deps{
-		Logger:  slog.Default(),
-		Config:  &typedconfig.Config{},
-		Repo:    s.Repo,
-		Chats:   store.NewChatExtStore(s.Repo.ORM()),
-		Signals: pause,
+		Logger:    slog.Default(),
+		Config:    &typedconfig.Config{},
+		Repo:      s.Repo,
+		Approvals: store.NewApprovalExtStore(s.Repo.ORM()),
+		Chats:     store.NewChatExtStore(s.Repo.ORM()),
+		Signals:   pause,
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil)
@@ -471,7 +478,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Owners:         triggerOwners(t, s.Repo),
 		Firings:        store.NewTriggerEventExtStore(s.Repo.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(s.Repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(s.Repo.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(s.Repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(s.Repo.ORM()), Triggers: store.NewTriggerExtStore(s.Repo.ORM()), FiringReads: store.NewTriggerEventExtStore(s.Repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(s.Repo.ORM()),
 		Projects: projectaccess.NewFromORM(s.Repo.ORM()),
 		OrgMoves: store.NewProjectOrgMoveExtStore(s.Repo.ORM()),
 		Pools:    store.NewMachinePoolExtStore(s.Repo.ORM()),
@@ -810,7 +817,7 @@ func (h *Harness) WaitToolExecuting(scriptID string) {
 func (h *Harness) WaitWorkflowStatus(workflowID string, want db.WorkflowStatus) {
 	h.T.Helper()
 	h.eventually(fmt.Sprintf("workflow %s to reach status %s", workflowID, want), func() (bool, string) {
-		wf, err := h.Stack.Repo.GetWorkflow(h.Ctx, workflowID)
+		wf, err := store.LoadWorkflow(h.Ctx, h.Stack.Repo.ORM(), workflowID)
 		if err != nil || wf == nil {
 			return false, fmt.Sprintf("get workflow: %v", err)
 		}
@@ -866,7 +873,7 @@ func (h *Harness) WaitPendingApproval(chatID string) *db.Approval {
 	h.T.Helper()
 	var found *db.Approval
 	h.eventually("pending approval on chat "+chatID, func() (bool, string) {
-		pending, err := h.Stack.Repo.ListPendingApprovalsByChat(h.Ctx, chatID)
+		pending, err := store.ListPendingApprovalsByChat(h.Ctx, h.Stack.Repo.ORM(), chatID)
 		if err != nil {
 			return false, fmt.Sprintf("list pending approvals: %v", err)
 		}
@@ -913,7 +920,7 @@ func TextOf(m MessageWithBlocks) string {
 // Chat fetches the chat row.
 func (h *Harness) Chat(chatID string) *db.Chat {
 	h.T.Helper()
-	row, err := h.Stack.Repo.GetChat(h.Ctx, chatID)
+	row, err := store.GetChat(h.Ctx, h.Stack.Repo.ORM(), chatID)
 	require.NoError(h.T, err, "get chat")
 	return row
 }

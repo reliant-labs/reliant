@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 const runNowAutomationOnlyYAML = `name: nightly-digest
@@ -106,7 +107,7 @@ func TestRunNow_RecordsManualRunKind(t *testing.T) {
 	chatID := resp.Msg.GetChat().GetId()
 
 	assert.Equal(t, "manual.run", f.launchKind(t, chatID))
-	event, err := f.repo.GetTriggerEventByChatID(f.ctx, chatID)
+	event, err := store.GetTriggerEventByChatID(f.ctx, f.repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventKindManualRun, event.Kind)
 	assert.False(t, event.Kind.Unattended(), "a person pressed the button")
@@ -114,7 +115,7 @@ func TestRunNow_RecordsManualRunKind(t *testing.T) {
 	assert.Equal(t, "triage", event.Payload["workflow"])
 	assert.Nil(t, event.Payload["replay"], "a plain run replays nothing")
 
-	chat, err := f.repo.GetChat(f.ctx, chatID)
+	chat, err := store.GetChat(f.ctx, f.repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.NotNil(t, chat.AdoptedAt, "the person who pressed the button owns the run")
 	assert.Equal(t, core.ChatOriginManualRun, chat.Origin)
@@ -173,7 +174,7 @@ func TestRunNow_ReplayRecordsAndSeedsTheEvent(t *testing.T) {
 	require.NoError(t, err)
 	chatID := resp.Msg.GetChat().GetId()
 
-	event, err := f.repo.GetTriggerEventByChatID(f.ctx, chatID)
+	event, err := store.GetTriggerEventByChatID(f.ctx, f.repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventKindManualRun, event.Kind)
 	replay, ok := event.Payload["replay"].(map[string]any)
@@ -217,7 +218,7 @@ func TestRunNow_IsOwnerOnly(t *testing.T) {
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "the same refusal StartChat gives an unresolvable workflow: %v", err)
 	assert.Contains(t, err.Error(), "theirs")
 
-	chats, err := f.repo.ListChats(f.ctx, db.ChatFilters{ProjectID: &f.projectID})
+	chats, err := store.ListChats(f.ctx, f.repo.ORM(), db.ChatFilters{ProjectID: &f.projectID})
 	require.NoError(t, err)
 	assert.Empty(t, chats, "a refused run writes no chat")
 }

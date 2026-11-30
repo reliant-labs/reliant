@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/filesystem.proto.
  */
 export const file_reliant_v1_filesystem: GenFile = /*@__PURE__*/
-  fileDesc("ChtyZWxpYW50L3YxL2ZpbGVzeXN0ZW0ucHJvdG8SCnJlbGlhbnQudjEizAEKCEZpbGVOb2RlEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRImCgR0eXBlGAMgASgOMhgucmVsaWFudC52MS5GaWxlTm9kZVR5cGUSJgoIY2hpbGRyZW4YBCADKAsyFC5yZWxpYW50LnYxLkZpbGVOb2RlEhEKBHNpemUYBSABKANIAIgBARIVCghtb2RpZmllZBgGIAEoCUgBiAEBEhQKDGhhc19jaGlsZHJlbhgHIAEoCEIHCgVfc2l6ZUILCglfbW9kaWZpZWQihwEKDEZpbGVNZXRhZGF0YRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDAoEc2l6ZRgDIAEoAxIQCghtb2RpZmllZBgEIAEoCRImCgR0eXBlGAUgASgOMhgucmVsaWFudC52MS5GaWxlTm9kZVR5cGUSEwoLcGVybWlzc2lvbnMYBiABKAkiuQEKD0ZpbGVQcmV2aWV3SW5mbxIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDAoEc2l6ZRgDIAEoAxIQCghtb2RpZmllZBgEIAEoCRIvCgt2aWV3ZXJfa2luZBgFIAEoDjIaLnJlbGlhbnQudjEuRmlsZVZpZXdlcktpbmQSEQoJbWltZV90eXBlGAYgASgJEhEKCWlzX2JpbmFyeRgHIAEoCBITCgtpc19lZGl0YWJsZRgIIAEoCCKmAQoSR2V0RmlsZVRyZWVSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEcGF0aBgCIAEoCRITCgtzaG93X2hpZGRlbhgDIAEoCBIYCgt3b3JrdHJlZV9pZBgEIAEoCUgAiAEBEhQKB2NoYXRfaWQYBSABKAlIAYgBARINCgVkZXB0aBgGIAEoBUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiYQoTR2V0RmlsZVRyZWVSZXNwb25zZRIjCgVmaWxlcxgBIAMoCzIULnJlbGlhbnQudjEuRmlsZU5vZGUSEQoJdHJ1bmNhdGVkGAIgASgIEhIKCm5vZGVfY291bnQYAyABKAUixwEKFlByb2plY3RDaGVja291dE1pc3NpbmcSEgoKcHJvamVjdF9pZBgBIAEoCRIRCglkYWVtb25faWQYAiABKAkSDAoEcGF0aBgDIAEoCRIvCgVzdGF0ZRgEIAEoDjIgLnJlbGlhbnQudjEuUHJvamVjdENoZWNrb3V0U3RhdGUSFQoNaW5zdGFsbF9lcnJvchgFIAEoCRISCgpyZW1vdGVfdXJsGAYgASgJEhwKFGF2YWlsYWJsZV9kYWVtb25faWRzGAcgAygJIoUBChVHZXRGaWxlQ29udGVudFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCIpChZHZXRGaWxlQ29udGVudFJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAkilwEKFlNhdmVGaWxlQ29udGVudFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEg8KB2NvbnRlbnQYAyABKAkSGAoLd29ya3RyZWVfaWQYBCABKAlIAIgBARIUCgdjaGF0X2lkGAUgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIioKF1NhdmVGaWxlQ29udGVudFJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkihgEKFkdldEZpbGVNZXRhZGF0YVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJFChdHZXRGaWxlTWV0YWRhdGFSZXNwb25zZRIqCghtZXRhZGF0YRgBIAEoCzIYLnJlbGlhbnQudjEuRmlsZU1ldGFkYXRhIokBChlHZXRGaWxlUHJldmlld0luZm9SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIYCgt3b3JrdHJlZV9pZBgDIAEoCUgAiAEBEhQKB2NoYXRfaWQYBCABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiRwoaR2V0RmlsZVByZXZpZXdJbmZvUmVzcG9uc2USKQoEaW5mbxgBIAEoCzIbLnJlbGlhbnQudjEuRmlsZVByZXZpZXdJbmZvIsIBChlDcmVhdGVGaWxlT3JGb2xkZXJSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEcGF0aBgCIAEoCRImCgR0eXBlGAMgASgOMhgucmVsaWFudC52MS5GaWxlTm9kZVR5cGUSDwoHY29udGVudBgEIAEoCRIYCgt3b3JrdHJlZV9pZBgFIAEoCUgAiAEBEhQKB2NoYXRfaWQYBiABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiOwoaQ3JlYXRlRmlsZU9yRm9sZGVyUmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIMCgRwYXRoGAIgASgJIokBChlEZWxldGVGaWxlT3JGb2xkZXJSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIYCgt3b3JrdHJlZV9pZBgDIAEoCUgAiAEBEhQKB2NoYXRfaWQYBCABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiLQoaRGVsZXRlRmlsZU9yRm9sZGVyUmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCSKgAQoPQ29weUZpbGVSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEwoLc291cmNlX3BhdGgYAiABKAkSGAoQZGVzdGluYXRpb25fcGF0aBgDIAEoCRIYCgt3b3JrdHJlZV9pZBgEIAEoCUgAiAEBEhQKB2NoYXRfaWQYBSABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiOAoQQ29weUZpbGVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEhMKC2Rlc3RpbmF0aW9uGAIgASgJItMCChJTZWFyY2hGaWxlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRINCgVxdWVyeRgCIAEoCRIRCgRwYXRoGAMgASgJSACIAQESGAoLd29ya3RyZWVfaWQYBCABKAlIAYgBARIUCgdjaGF0X2lkGAUgASgJSAKIAQESGQoMZmlsZV9wYXR0ZXJuGAYgASgJSAOIAQESGwoOY2FzZV9zZW5zaXRpdmUYByABKAhIBIgBARIYCgttYXhfcmVzdWx0cxgIIAEoBUgFiAEBEhoKDWNvbnRleHRfbGluZXMYCSABKAVIBogBAUIHCgVfcGF0aEIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWRCDwoNX2ZpbGVfcGF0dGVybkIRCg9fY2FzZV9zZW5zaXRpdmVCDgoMX21heF9yZXN1bHRzQhAKDl9jb250ZXh0X2xpbmVzImoKE1NlYXJjaEZpbGVzUmVzcG9uc2USKQoHcmVzdWx0cxgBIAMoCzIYLnJlbGlhbnQudjEuU2VhcmNoUmVzdWx0EhUKDXRvdGFsX21hdGNoZXMYAiABKAUSEQoJdHJ1bmNhdGVkGAMgASgIIkYKDFNlYXJjaFJlc3VsdBIMCgRwYXRoGAEgASgJEigKB21hdGNoZXMYAiADKAsyFy5yZWxpYW50LnYxLlNlYXJjaE1hdGNoIo8BCgtTZWFyY2hNYXRjaBITCgtsaW5lX251bWJlchgBIAEoBRIUCgxsaW5lX2NvbnRlbnQYAiABKAkSEwoLbWF0Y2hfc3RhcnQYAyABKAUSEQoJbWF0Y2hfZW5kGAQgASgFEhYKDmNvbnRleHRfYmVmb3JlGAUgAygJEhUKDWNvbnRleHRfYWZ0ZXIYBiADKAkirgIKFVJlcGxhY2VJbkZpbGVzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhMKC3NlYXJjaF90ZXh0GAIgASgJEhQKDHJlcGxhY2VfdGV4dBgDIAEoCRIRCgRwYXRoGAQgASgJSACIAQESGAoLd29ya3RyZWVfaWQYBSABKAlIAYgBARIUCgdjaGF0X2lkGAYgASgJSAKIAQESGQoMZmlsZV9wYXR0ZXJuGAcgASgJSAOIAQESGwoOY2FzZV9zZW5zaXRpdmUYCCABKAhIBIgBARISCgpmaWxlX3BhdGhzGAkgAygJQgcKBV9wYXRoQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZEIPCg1fZmlsZV9wYXR0ZXJuQhEKD19jYXNlX3NlbnNpdGl2ZSJ4ChZSZXBsYWNlSW5GaWxlc1Jlc3BvbnNlEioKB3Jlc3VsdHMYASADKAsyGS5yZWxpYW50LnYxLlJlcGxhY2VSZXN1bHQSGgoSdG90YWxfcmVwbGFjZW1lbnRzGAIgASgFEhYKDmZpbGVzX21vZGlmaWVkGAMgASgFIlMKDVJlcGxhY2VSZXN1bHQSDAoEcGF0aBgBIAEoCRIUCgxyZXBsYWNlbWVudHMYAiABKAUSDwoHc3VjY2VzcxgDIAEoCBINCgVlcnJvchgEIAEoCSJYChRMaXN0RGlyZWN0b3J5UmVxdWVzdBIRCgRwYXRoGAEgASgJSACIAQESFgoJZGFlbW9uX2lkGAIgASgJSAGIAQFCBwoFX3BhdGhCDAoKX2RhZW1vbl9pZCJ4ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USDAoEcGF0aBgBIAEoCRIrCgdlbnRyaWVzGAIgAygLMhoucmVsaWFudC52MS5EaXJlY3RvcnlFbnRyeRIWCglkYWVtb25faWQYAyABKAlIAIgBAUIMCgpfZGFlbW9uX2lkImkKDkRpcmVjdG9yeUVudHJ5EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIUCgxpc19kaXJlY3RvcnkYAyABKAgSEQoJaXNfaGlkZGVuGAQgASgIEhIKCmlzX3N5bWxpbmsYBSABKAgiTAoWQ3JlYXRlRGlyZWN0b3J5UmVxdWVzdBIMCgRwYXRoGAEgASgJEhYKCWRhZW1vbl9pZBgCIAEoCUgAiAEBQgwKCl9kYWVtb25faWQiTQoXQ3JlYXRlRGlyZWN0b3J5UmVzcG9uc2USDAoEcGF0aBgBIAEoCRIWCglkYWVtb25faWQYAiABKAlIAIgBAUIMCgpfZGFlbW9uX2lkIoUBChVHZXRGaWxlUHJldmlld1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJfChZHZXRGaWxlUHJldmlld1Jlc3BvbnNlEg8KB2NvbnRlbnQYASABKAwSFAoMY29udGVudF90eXBlGAIgASgJEhAKCGZpbGVuYW1lGAMgASgJEgwKBHNpemUYBCABKAMigwEKE0Rvd25sb2FkRmlsZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJdChREb3dubG9hZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhQKDGNvbnRlbnRfdHlwZRgCIAEoCRIQCghmaWxlbmFtZRgDIAEoCRIMCgRzaXplGAQgASgDIq4CChZCZWdpbkZpbGVVcGxvYWRSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSGAoLd29ya3RyZWVfaWQYAiABKAlIAIgBARIUCgdjaGF0X2lkGAMgASgJSAGIAQESEQoJZGlyZWN0b3J5GAQgASgJEhAKCGZpbGVuYW1lGAUgASgJEgwKBHNpemUYBiABKAMSNQoLb25fY29uZmxpY3QYByABKA4yIC5yZWxpYW50LnYxLlVwbG9hZENvbmZsaWN0UG9saWN5EjIKC2Rlc3RpbmF0aW9uGAggASgOMh0ucmVsaWFudC52MS5VcGxvYWREZXN0aW5hdGlvbhIWCg51cGxvYWRzX2ZvbGRlchgJIAEoCUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQilAEKF0JlZ2luRmlsZVVwbG9hZFJlc3BvbnNlEhEKCXVwbG9hZF9pZBgBIAEoCRISCgpjaHVua19zaXplGAIgASgFEgwKBHBhdGgYAyABKAkSEAoIbWF4X3NpemUYBCABKAMSMgoLZGVzdGluYXRpb24YBSABKA4yHS5yZWxpYW50LnYxLlVwbG9hZERlc3RpbmF0aW9uIqkBChZVcGxvYWRGaWxlQ2h1bmtSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSGAoLd29ya3RyZWVfaWQYAiABKAlIAIgBARIUCgdjaGF0X2lkGAMgASgJSAGIAQESEQoJdXBsb2FkX2lkGAQgASgJEg4KBm9mZnNldBgFIAEoAxIMCgRkYXRhGAYgASgMQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJhChdVcGxvYWRGaWxlQ2h1bmtSZXNwb25zZRIWCg5ieXRlc19yZWNlaXZlZBgBIAEoAxIbCg5jb21taXR0ZWRfcGF0aBgCIAEoCUgAiAEBQhEKD19jb21taXR0ZWRfcGF0aCLYAQoXQ29tbWl0RmlsZVVwbG9hZFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIYCgt3b3JrdHJlZV9pZBgCIAEoCUgAiAEBEhQKB2NoYXRfaWQYAyABKAlIAYgBARIRCgl1cGxvYWRfaWQYBCABKAkSOgoLb25fY29uZmxpY3QYBSABKA4yIC5yZWxpYW50LnYxLlVwbG9hZENvbmZsaWN0UG9saWN5SAKIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkQg4KDF9vbl9jb25mbGljdCJeChhDb21taXRGaWxlVXBsb2FkUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIMCgRzaXplGAIgASgDEg8KB2NyZWF0ZWQYAyABKAgSFQoNYWJzb2x1dGVfcGF0aBgEIAEoCSKLAQoWQWJvcnRGaWxlVXBsb2FkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKCXVwbG9hZF9pZBgEIAEoCUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiGQoXQWJvcnRGaWxlVXBsb2FkUmVzcG9uc2UijwEKGkdldEZpbGVVcGxvYWRTdGF0dXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSGAoLd29ya3RyZWVfaWQYAiABKAlIAIgBARIUCgdjaGF0X2lkGAMgASgJSAGIAQESEQoJdXBsb2FkX2lkGAQgASgJQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJTChtHZXRGaWxlVXBsb2FkU3RhdHVzUmVzcG9uc2USDgoGZXhpc3RzGAEgASgIEhYKDmJ5dGVzX3JlY2VpdmVkGAIgASgDEgwKBHNpemUYAyABKAMqZQoMRmlsZU5vZGVUeXBlEh4KGkZJTEVfTk9ERV9UWVBFX1VOU1BFQ0lGSUVEEAASFwoTRklMRV9OT0RFX1RZUEVfRklMRRABEhwKGEZJTEVfTk9ERV9UWVBFX0RJUkVDVE9SWRACKtgBCg5GaWxlVmlld2VyS2luZBIgChxGSUxFX1ZJRVdFUl9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVRklMRV9WSUVXRVJfS0lORF9URVhUEAESGgoWRklMRV9WSUVXRVJfS0lORF9JTUFHRRACEhgKFEZJTEVfVklFV0VSX0tJTkRfUERGEAMSGgoWRklMRV9WSUVXRVJfS0lORF9BVURJTxAEEhoKFkZJTEVfVklFV0VSX0tJTkRfVklERU8QBRIbChdGSUxFX1ZJRVdFUl9LSU5EX0JJTkFSWRAGKq4BChRQcm9qZWN0Q2hlY2tvdXRTdGF0ZRImCiJQUk9KRUNUX0NIRUNLT1VUX1NUQVRFX1VOU1BFQ0lGSUVEEAASIgoeUFJPSkVDVF9DSEVDS09VVF9TVEFURV9DTE9OSU5HEAESJwojUFJPSkVDVF9DSEVDS09VVF9TVEFURV9DTE9ORV9GQUlMRUQQAhIhCh1QUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0FCU0VOVBADKqgBChRVcGxvYWRDb25mbGljdFBvbGljeRImCiJVUExPQURfQ09ORkxJQ1RfUE9MSUNZX1VOU1BFQ0lGSUVEEAASHwobVVBMT0FEX0NPTkZMSUNUX1BPTElDWV9GQUlMEAESJAogVVBMT0FEX0NPTkZMSUNUX1BPTElDWV9PVkVSV1JJVEUQAhIhCh1VUExPQURfQ09ORkxJQ1RfUE9MSUNZX1JFTkFNRRADKn4KEVVwbG9hZERlc3RpbmF0aW9uEiIKHlVQTE9BRF9ERVNUSU5BVElPTl9VTlNQRUNJRklFRBAAEiAKHFVQTE9BRF9ERVNUSU5BVElPTl9XT1JLU1BBQ0UQARIjCh9VUExPQURfREVTVElOQVRJT05fVVNFUl9VUExPQURTEAIyjRUKEUZpbGVTeXN0ZW1TZXJ2aWNlElAKC0dldEZpbGVUcmVlEh4ucmVsaWFudC52MS5HZXRGaWxlVHJlZVJlcXVlc3QaHy5yZWxpYW50LnYxLkdldEZpbGVUcmVlUmVzcG9uc2UiABJZCg5HZXRGaWxlQ29udGVudBIhLnJlbGlhbnQudjEuR2V0RmlsZUNvbnRlbnRSZXF1ZXN0GiIucmVsaWFudC52MS5HZXRGaWxlQ29udGVudFJlc3BvbnNlIgASvAEKD1NhdmVGaWxlQ29udGVudBIiLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVxdWVzdBojLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVzcG9uc2UiYKK7GFw6WjpYZmlsZSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgZmlsZSBjaGFuZ2VzLCBhbmQgZWRpdG9yIHNhdmVzIGFyZSBoaWdoLXZvbHVtZRJcCg9HZXRGaWxlTWV0YWRhdGESIi5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlcXVlc3QaIy5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlc3BvbnNlIgASZQoSR2V0RmlsZVByZXZpZXdJbmZvEiUucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXF1ZXN0GiYucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXNwb25zZSIAElkKDkdldEZpbGVQcmV2aWV3EiEucmVsaWFudC52MS5HZXRGaWxlUHJldmlld1JlcXVlc3QaIi5yZWxpYW50LnYxLkdldEZpbGVQcmV2aWV3UmVzcG9uc2UiABK6AQoSQ3JlYXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBK9AQoSRGVsZXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZSJYorsYVDpSOlBmaWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgcmVtb3ZhbCBvbmNlIGl0IGlzIGNvbW1pdHRlZBKcAQoIQ29weUZpbGUSGy5yZWxpYW50LnYxLkNvcHlGaWxlUmVxdWVzdBocLnJlbGlhbnQudjEuQ29weUZpbGVSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgY29weSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJQCgtTZWFyY2hGaWxlcxIeLnJlbGlhbnQudjEuU2VhcmNoRmlsZXNSZXF1ZXN0Gh8ucmVsaWFudC52MS5TZWFyY2hGaWxlc1Jlc3BvbnNlIgAStgEKDlJlcGxhY2VJbkZpbGVzEiEucmVsaWFudC52MS5SZXBsYWNlSW5GaWxlc1JlcXVlc3QaIi5yZWxpYW50LnYxLlJlcGxhY2VJbkZpbGVzUmVzcG9uc2UiXaK7GFk6VzpVYnVsayBmaWxlIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyBlYWNoIGNoYW5nZWQgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJWCg1MaXN0RGlyZWN0b3J5EiAucmVsaWFudC52MS5MaXN0RGlyZWN0b3J5UmVxdWVzdBohLnJlbGlhbnQudjEuTGlzdERpcmVjdG9yeVJlc3BvbnNlIgASvAEKD0NyZWF0ZURpcmVjdG9yeRIiLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVxdWVzdBojLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVzcG9uc2UiYKK7GFw6WjpYZmlsZXN5c3RlbSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogYW4gZW1wdHkgZGlyZWN0b3J5IGlzIG5vdCBldmVuIHNvbWV0aGluZyBnaXQgcmVjb3JkcxJWCgxEb3dubG9hZEZpbGUSHy5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlcXVlc3QaIC5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlc3BvbnNlIgOQAgESrQEKD0JlZ2luRmlsZVVwbG9hZBIiLnJlbGlhbnQudjEuQmVnaW5GaWxlVXBsb2FkUmVxdWVzdBojLnJlbGlhbnQudjEuQmVnaW5GaWxlVXBsb2FkUmVzcG9uc2UiUaK7GE06SzpJZmlsZSB1cGxvYWQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBLIAQoPVXBsb2FkRmlsZUNodW5rEiIucmVsaWFudC52MS5VcGxvYWRGaWxlQ2h1bmtSZXF1ZXN0GiMucmVsaWFudC52MS5VcGxvYWRGaWxlQ2h1bmtSZXNwb25zZSJsorsYaDpmOmRmaWxlIHVwbG9hZCB0aHJvdWdoIHRoZSBkYWVtb246IG9uZSBwaWVjZSBvZiBhIHN0YWdlZCBmaWxlLCBoaWdoLXZvbHVtZSBhbmQgbm90IHlldCBpbiB0aGUgd29ya3NwYWNlErABChBDb21taXRGaWxlVXBsb2FkEiMucmVsaWFudC52MS5Db21taXRGaWxlVXBsb2FkUmVxdWVzdBokLnJlbGlhbnQudjEuQ29tbWl0RmlsZVVwbG9hZFJlc3BvbnNlIlGiuxhNOks6SWZpbGUgdXBsb2FkIHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgdGhlIGZpbGUgb25jZSBpdCBpcyBjb21taXR0ZWQSugEKD0Fib3J0RmlsZVVwbG9hZBIiLnJlbGlhbnQudjEuQWJvcnRGaWxlVXBsb2FkUmVxdWVzdBojLnJlbGlhbnQudjEuQWJvcnRGaWxlVXBsb2FkUmVzcG9uc2UiXqK7GFo6WDpWZmlsZSB1cGxvYWQgdGhyb3VnaCB0aGUgZGFlbW9uOiBkaXNjYXJkcyBzdGFnZWQgYnl0ZXMgdGhhdCBuZXZlciByZWFjaGVkIHRoZSB3b3Jrc3BhY2USawoTR2V0RmlsZVVwbG9hZFN0YXR1cxImLnJlbGlhbnQudjEuR2V0RmlsZVVwbG9hZFN0YXR1c1JlcXVlc3QaJy5yZWxpYW50LnYxLkdldEZpbGVVcGxvYWRTdGF0dXNSZXNwb25zZSIDkAIBQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_forge_v1_forge]);
+  fileDesc("ChtyZWxpYW50L3YxL2ZpbGVzeXN0ZW0ucHJvdG8SCnJlbGlhbnQudjEitwIKCEZpbGVOb2RlEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRImCgR0eXBlGAMgASgOMhgucmVsaWFudC52MS5GaWxlTm9kZVR5cGUSJgoIY2hpbGRyZW4YBCADKAsyFC5yZWxpYW50LnYxLkZpbGVOb2RlEhEKBHNpemUYBSABKANIAIgBARIVCghtb2RpZmllZBgGIAEoCUgBiAEBEhQKDGhhc19jaGlsZHJlbhgHIAEoCBIbCg5zeW1saW5rX3RhcmdldBgIIAEoCUgCiAEBEjkKDnN5bWxpbmtfc3RhdHVzGAkgASgOMiEucmVsaWFudC52MS5GaWxlTm9kZVN5bWxpbmtTdGF0dXNCBwoFX3NpemVCCwoJX21vZGlmaWVkQhEKD19zeW1saW5rX3RhcmdldCKHAQoMRmlsZU1ldGFkYXRhEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRzaXplGAMgASgDEhAKCG1vZGlmaWVkGAQgASgJEiYKBHR5cGUYBSABKA4yGC5yZWxpYW50LnYxLkZpbGVOb2RlVHlwZRITCgtwZXJtaXNzaW9ucxgGIAEoCSK5AQoPRmlsZVByZXZpZXdJbmZvEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRzaXplGAMgASgDEhAKCG1vZGlmaWVkGAQgASgJEi8KC3ZpZXdlcl9raW5kGAUgASgOMhoucmVsaWFudC52MS5GaWxlVmlld2VyS2luZBIRCgltaW1lX3R5cGUYBiABKAkSEQoJaXNfYmluYXJ5GAcgASgIEhMKC2lzX2VkaXRhYmxlGAggASgIIqYBChJHZXRGaWxlVHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhMKC3Nob3dfaGlkZGVuGAMgASgIEhgKC3dvcmt0cmVlX2lkGAQgASgJSACIAQESFAoHY2hhdF9pZBgFIAEoCUgBiAEBEg0KBWRlcHRoGAYgASgFQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJhChNHZXRGaWxlVHJlZVJlc3BvbnNlEiMKBWZpbGVzGAEgAygLMhQucmVsaWFudC52MS5GaWxlTm9kZRIRCgl0cnVuY2F0ZWQYAiABKAgSEgoKbm9kZV9jb3VudBgDIAEoBSLHAQoWUHJvamVjdENoZWNrb3V0TWlzc2luZxISCgpwcm9qZWN0X2lkGAEgASgJEhEKCWRhZW1vbl9pZBgCIAEoCRIMCgRwYXRoGAMgASgJEi8KBXN0YXRlGAQgASgOMiAucmVsaWFudC52MS5Qcm9qZWN0Q2hlY2tvdXRTdGF0ZRIVCg1pbnN0YWxsX2Vycm9yGAUgASgJEhIKCnJlbW90ZV91cmwYBiABKAkSHAoUYXZhaWxhYmxlX2RhZW1vbl9pZHMYByADKAkihQEKFUdldEZpbGVDb250ZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIikKFkdldEZpbGVDb250ZW50UmVzcG9uc2USDwoHY29udGVudBgBIAEoCSKXAQoWU2F2ZUZpbGVDb250ZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHY29udGVudBgDIAEoCRIYCgt3b3JrdHJlZV9pZBgEIAEoCUgAiAEBEhQKB2NoYXRfaWQYBSABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiKgoXU2F2ZUZpbGVDb250ZW50UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCSKGAQoWR2V0RmlsZU1ldGFkYXRhUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIkUKF0dldEZpbGVNZXRhZGF0YVJlc3BvbnNlEioKCG1ldGFkYXRhGAEgASgLMhgucmVsaWFudC52MS5GaWxlTWV0YWRhdGEiiQEKGUdldEZpbGVQcmV2aWV3SW5mb1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJHChpHZXRGaWxlUHJldmlld0luZm9SZXNwb25zZRIpCgRpbmZvGAEgASgLMhsucmVsaWFudC52MS5GaWxlUHJldmlld0luZm8iwgEKGUNyZWF0ZUZpbGVPckZvbGRlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEiYKBHR5cGUYAyABKA4yGC5yZWxpYW50LnYxLkZpbGVOb2RlVHlwZRIPCgdjb250ZW50GAQgASgJEhgKC3dvcmt0cmVlX2lkGAUgASgJSACIAQESFAoHY2hhdF9pZBgGIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCI7ChpDcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEgwKBHBhdGgYAiABKAkiiQEKGURlbGV0ZUZpbGVPckZvbGRlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCItChpEZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIqABCg9Db3B5RmlsZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRITCgtzb3VyY2VfcGF0aBgCIAEoCRIYChBkZXN0aW5hdGlvbl9wYXRoGAMgASgJEhgKC3dvcmt0cmVlX2lkGAQgASgJSACIAQESFAoHY2hhdF9pZBgFIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCI4ChBDb3B5RmlsZVJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSEwoLZGVzdGluYXRpb24YAiABKAki0wIKElNlYXJjaEZpbGVzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg0KBXF1ZXJ5GAIgASgJEhEKBHBhdGgYAyABKAlIAIgBARIYCgt3b3JrdHJlZV9pZBgEIAEoCUgBiAEBEhQKB2NoYXRfaWQYBSABKAlIAogBARIZCgxmaWxlX3BhdHRlcm4YBiABKAlIA4gBARIbCg5jYXNlX3NlbnNpdGl2ZRgHIAEoCEgEiAEBEhgKC21heF9yZXN1bHRzGAggASgFSAWIAQESGgoNY29udGV4dF9saW5lcxgJIAEoBUgGiAEBQgcKBV9wYXRoQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZEIPCg1fZmlsZV9wYXR0ZXJuQhEKD19jYXNlX3NlbnNpdGl2ZUIOCgxfbWF4X3Jlc3VsdHNCEAoOX2NvbnRleHRfbGluZXMiagoTU2VhcmNoRmlsZXNSZXNwb25zZRIpCgdyZXN1bHRzGAEgAygLMhgucmVsaWFudC52MS5TZWFyY2hSZXN1bHQSFQoNdG90YWxfbWF0Y2hlcxgCIAEoBRIRCgl0cnVuY2F0ZWQYAyABKAgiRgoMU2VhcmNoUmVzdWx0EgwKBHBhdGgYASABKAkSKAoHbWF0Y2hlcxgCIAMoCzIXLnJlbGlhbnQudjEuU2VhcmNoTWF0Y2gijwEKC1NlYXJjaE1hdGNoEhMKC2xpbmVfbnVtYmVyGAEgASgFEhQKDGxpbmVfY29udGVudBgCIAEoCRITCgttYXRjaF9zdGFydBgDIAEoBRIRCgltYXRjaF9lbmQYBCABKAUSFgoOY29udGV4dF9iZWZvcmUYBSADKAkSFQoNY29udGV4dF9hZnRlchgGIAMoCSKuAgoVUmVwbGFjZUluRmlsZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEwoLc2VhcmNoX3RleHQYAiABKAkSFAoMcmVwbGFjZV90ZXh0GAMgASgJEhEKBHBhdGgYBCABKAlIAIgBARIYCgt3b3JrdHJlZV9pZBgFIAEoCUgBiAEBEhQKB2NoYXRfaWQYBiABKAlIAogBARIZCgxmaWxlX3BhdHRlcm4YByABKAlIA4gBARIbCg5jYXNlX3NlbnNpdGl2ZRgIIAEoCEgEiAEBEhIKCmZpbGVfcGF0aHMYCSADKAlCBwoFX3BhdGhCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkQg8KDV9maWxlX3BhdHRlcm5CEQoPX2Nhc2Vfc2Vuc2l0aXZlIngKFlJlcGxhY2VJbkZpbGVzUmVzcG9uc2USKgoHcmVzdWx0cxgBIAMoCzIZLnJlbGlhbnQudjEuUmVwbGFjZVJlc3VsdBIaChJ0b3RhbF9yZXBsYWNlbWVudHMYAiABKAUSFgoOZmlsZXNfbW9kaWZpZWQYAyABKAUiUwoNUmVwbGFjZVJlc3VsdBIMCgRwYXRoGAEgASgJEhQKDHJlcGxhY2VtZW50cxgCIAEoBRIPCgdzdWNjZXNzGAMgASgIEg0KBWVycm9yGAQgASgJIlgKFExpc3REaXJlY3RvcnlSZXF1ZXN0EhEKBHBhdGgYASABKAlIAIgBARIWCglkYWVtb25faWQYAiABKAlIAYgBAUIHCgVfcGF0aEIMCgpfZGFlbW9uX2lkIngKFUxpc3REaXJlY3RvcnlSZXNwb25zZRIMCgRwYXRoGAEgASgJEisKB2VudHJpZXMYAiADKAsyGi5yZWxpYW50LnYxLkRpcmVjdG9yeUVudHJ5EhYKCWRhZW1vbl9pZBgDIAEoCUgAiAEBQgwKCl9kYWVtb25faWQiaQoORGlyZWN0b3J5RW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEhQKDGlzX2RpcmVjdG9yeRgDIAEoCBIRCglpc19oaWRkZW4YBCABKAgSEgoKaXNfc3ltbGluaxgFIAEoCCJMChZDcmVhdGVEaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoJZGFlbW9uX2lkGAIgASgJSACIAQFCDAoKX2RhZW1vbl9pZCJNChdDcmVhdGVEaXJlY3RvcnlSZXNwb25zZRIMCgRwYXRoGAEgASgJEhYKCWRhZW1vbl9pZBgCIAEoCUgAiAEBQgwKCl9kYWVtb25faWQihQEKFUdldEZpbGVQcmV2aWV3UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIl8KFkdldEZpbGVQcmV2aWV3UmVzcG9uc2USDwoHY29udGVudBgBIAEoDBIUCgxjb250ZW50X3R5cGUYAiABKAkSEAoIZmlsZW5hbWUYAyABKAkSDAoEc2l6ZRgEIAEoAyKDAQoTRG93bmxvYWRGaWxlUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIl0KFERvd25sb2FkRmlsZVJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAwSFAoMY29udGVudF90eXBlGAIgASgJEhAKCGZpbGVuYW1lGAMgASgJEgwKBHNpemUYBCABKAMi4gEKFkJlZ2luRmlsZVVwbG9hZFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIYCgt3b3JrdHJlZV9pZBgCIAEoCUgAiAEBEhQKB2NoYXRfaWQYAyABKAlIAYgBARIRCglkaXJlY3RvcnkYBCABKAkSEAoIZmlsZW5hbWUYBSABKAkSDAoEc2l6ZRgGIAEoAxI1Cgtvbl9jb25mbGljdBgHIAEoDjIgLnJlbGlhbnQudjEuVXBsb2FkQ29uZmxpY3RQb2xpY3lCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkImAKF0JlZ2luRmlsZVVwbG9hZFJlc3BvbnNlEhEKCXVwbG9hZF9pZBgBIAEoCRISCgpjaHVua19zaXplGAIgASgFEgwKBHBhdGgYAyABKAkSEAoIbWF4X3NpemUYBCABKAMiqQEKFlVwbG9hZEZpbGVDaHVua1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIYCgt3b3JrdHJlZV9pZBgCIAEoCUgAiAEBEhQKB2NoYXRfaWQYAyABKAlIAYgBARIRCgl1cGxvYWRfaWQYBCABKAkSDgoGb2Zmc2V0GAUgASgDEgwKBGRhdGEYBiABKAxCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkImEKF1VwbG9hZEZpbGVDaHVua1Jlc3BvbnNlEhYKDmJ5dGVzX3JlY2VpdmVkGAEgASgDEhsKDmNvbW1pdHRlZF9wYXRoGAIgASgJSACIAQFCEQoPX2NvbW1pdHRlZF9wYXRoItgBChdDb21taXRGaWxlVXBsb2FkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKCXVwbG9hZF9pZBgEIAEoCRI6Cgtvbl9jb25mbGljdBgFIAEoDjIgLnJlbGlhbnQudjEuVXBsb2FkQ29uZmxpY3RQb2xpY3lIAogBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWRCDgoMX29uX2NvbmZsaWN0IkcKGENvbW1pdEZpbGVVcGxvYWRSZXNwb25zZRIMCgRwYXRoGAEgASgJEgwKBHNpemUYAiABKAMSDwoHY3JlYXRlZBgDIAEoCCKLAQoWQWJvcnRGaWxlVXBsb2FkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKCXVwbG9hZF9pZBgEIAEoCUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiGQoXQWJvcnRGaWxlVXBsb2FkUmVzcG9uc2UijwEKGkdldEZpbGVVcGxvYWRTdGF0dXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSGAoLd29ya3RyZWVfaWQYAiABKAlIAIgBARIUCgdjaGF0X2lkGAMgASgJSAGIAQESEQoJdXBsb2FkX2lkGAQgASgJQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJTChtHZXRGaWxlVXBsb2FkU3RhdHVzUmVzcG9uc2USDgoGZXhpc3RzGAEgASgIEhYKDmJ5dGVzX3JlY2VpdmVkGAIgASgDEgwKBHNpemUYAyABKAMimQEKG0xpc3RNYWNoaW5lRGlyZWN0b3J5UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKBHBhdGgYBCABKAlIAogBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWRCBwoFX3BhdGginQEKHExpc3RNYWNoaW5lRGlyZWN0b3J5UmVzcG9uc2USDAoEcGF0aBgBIAEoCRIyCgdlbnRyaWVzGAIgAygLMiEucmVsaWFudC52MS5NYWNoaW5lRGlyZWN0b3J5RW50cnkSEAoIaG9tZV9kaXIYAyABKAkSFgoOd29ya3NwYWNlX3Jvb3QYBCABKAkSEQoJdHJ1bmNhdGVkGAUgASgIIn0KFU1hY2hpbmVEaXJlY3RvcnlFbnRyeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSFAoMaXNfZGlyZWN0b3J5GAMgASgIEhIKCmlzX3N5bWxpbmsYBCABKAgSDAoEc2l6ZRgFIAEoAxIQCghtb2RpZmllZBgGIAEoCSplCgxGaWxlTm9kZVR5cGUSHgoaRklMRV9OT0RFX1RZUEVfVU5TUEVDSUZJRUQQABIXChNGSUxFX05PREVfVFlQRV9GSUxFEAESHAoYRklMRV9OT0RFX1RZUEVfRElSRUNUT1JZEAIq1QEKFUZpbGVOb2RlU3ltbGlua1N0YXR1cxIoCiRGSUxFX05PREVfU1lNTElOS19TVEFUVVNfVU5TUEVDSUZJRUQQABIlCiFGSUxFX05PREVfU1lNTElOS19TVEFUVVNfUkVTT0xWRUQQARIjCh9GSUxFX05PREVfU1lNTElOS19TVEFUVVNfQlJPS0VOEAISIQodRklMRV9OT0RFX1NZTUxJTktfU1RBVFVTX0xPT1AQAxIjCh9GSUxFX05PREVfU1lNTElOS19TVEFUVVNfREVOSUVEEAQq2AEKDkZpbGVWaWV3ZXJLaW5kEiAKHEZJTEVfVklFV0VSX0tJTkRfVU5TUEVDSUZJRUQQABIZChVGSUxFX1ZJRVdFUl9LSU5EX1RFWFQQARIaChZGSUxFX1ZJRVdFUl9LSU5EX0lNQUdFEAISGAoURklMRV9WSUVXRVJfS0lORF9QREYQAxIaChZGSUxFX1ZJRVdFUl9LSU5EX0FVRElPEAQSGgoWRklMRV9WSUVXRVJfS0lORF9WSURFTxAFEhsKF0ZJTEVfVklFV0VSX0tJTkRfQklOQVJZEAYqrgEKFFByb2plY3RDaGVja291dFN0YXRlEiYKIlBST0pFQ1RfQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5QUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0NMT05JTkcQARInCiNQUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0NMT05FX0ZBSUxFRBACEiEKHVBST0pFQ1RfQ0hFQ0tPVVRfU1RBVEVfQUJTRU5UEAMqqAEKFFVwbG9hZENvbmZsaWN0UG9saWN5EiYKIlVQTE9BRF9DT05GTElDVF9QT0xJQ1lfVU5TUEVDSUZJRUQQABIfChtVUExPQURfQ09ORkxJQ1RfUE9MSUNZX0ZBSUwQARIkCiBVUExPQURfQ09ORkxJQ1RfUE9MSUNZX09WRVJXUklURRACEiEKHVVQTE9BRF9DT05GTElDVF9QT0xJQ1lfUkVOQU1FEAMy/RUKEUZpbGVTeXN0ZW1TZXJ2aWNlElAKC0dldEZpbGVUcmVlEh4ucmVsaWFudC52MS5HZXRGaWxlVHJlZVJlcXVlc3QaHy5yZWxpYW50LnYxLkdldEZpbGVUcmVlUmVzcG9uc2UiABJZCg5HZXRGaWxlQ29udGVudBIhLnJlbGlhbnQudjEuR2V0RmlsZUNvbnRlbnRSZXF1ZXN0GiIucmVsaWFudC52MS5HZXRGaWxlQ29udGVudFJlc3BvbnNlIgASvAEKD1NhdmVGaWxlQ29udGVudBIiLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVxdWVzdBojLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVzcG9uc2UiYKK7GFw6WjpYZmlsZSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgZmlsZSBjaGFuZ2VzLCBhbmQgZWRpdG9yIHNhdmVzIGFyZSBoaWdoLXZvbHVtZRJcCg9HZXRGaWxlTWV0YWRhdGESIi5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlcXVlc3QaIy5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlc3BvbnNlIgASZQoSR2V0RmlsZVByZXZpZXdJbmZvEiUucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXF1ZXN0GiYucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXNwb25zZSIAElkKDkdldEZpbGVQcmV2aWV3EiEucmVsaWFudC52MS5HZXRGaWxlUHJldmlld1JlcXVlc3QaIi5yZWxpYW50LnYxLkdldEZpbGVQcmV2aWV3UmVzcG9uc2UiABK6AQoSQ3JlYXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBK9AQoSRGVsZXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZSJYorsYVDpSOlBmaWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgcmVtb3ZhbCBvbmNlIGl0IGlzIGNvbW1pdHRlZBKcAQoIQ29weUZpbGUSGy5yZWxpYW50LnYxLkNvcHlGaWxlUmVxdWVzdBocLnJlbGlhbnQudjEuQ29weUZpbGVSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgY29weSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJQCgtTZWFyY2hGaWxlcxIeLnJlbGlhbnQudjEuU2VhcmNoRmlsZXNSZXF1ZXN0Gh8ucmVsaWFudC52MS5TZWFyY2hGaWxlc1Jlc3BvbnNlIgAStgEKDlJlcGxhY2VJbkZpbGVzEiEucmVsaWFudC52MS5SZXBsYWNlSW5GaWxlc1JlcXVlc3QaIi5yZWxpYW50LnYxLlJlcGxhY2VJbkZpbGVzUmVzcG9uc2UiXaK7GFk6VzpVYnVsayBmaWxlIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyBlYWNoIGNoYW5nZWQgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJWCg1MaXN0RGlyZWN0b3J5EiAucmVsaWFudC52MS5MaXN0RGlyZWN0b3J5UmVxdWVzdBohLnJlbGlhbnQudjEuTGlzdERpcmVjdG9yeVJlc3BvbnNlIgASvAEKD0NyZWF0ZURpcmVjdG9yeRIiLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVxdWVzdBojLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVzcG9uc2UiYKK7GFw6WjpYZmlsZXN5c3RlbSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogYW4gZW1wdHkgZGlyZWN0b3J5IGlzIG5vdCBldmVuIHNvbWV0aGluZyBnaXQgcmVjb3JkcxJWCgxEb3dubG9hZEZpbGUSHy5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlcXVlc3QaIC5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlc3BvbnNlIgOQAgESrQEKD0JlZ2luRmlsZVVwbG9hZBIiLnJlbGlhbnQudjEuQmVnaW5GaWxlVXBsb2FkUmVxdWVzdBojLnJlbGlhbnQudjEuQmVnaW5GaWxlVXBsb2FkUmVzcG9uc2UiUaK7GE06SzpJZmlsZSB1cGxvYWQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBLIAQoPVXBsb2FkRmlsZUNodW5rEiIucmVsaWFudC52MS5VcGxvYWRGaWxlQ2h1bmtSZXF1ZXN0GiMucmVsaWFudC52MS5VcGxvYWRGaWxlQ2h1bmtSZXNwb25zZSJsorsYaDpmOmRmaWxlIHVwbG9hZCB0aHJvdWdoIHRoZSBkYWVtb246IG9uZSBwaWVjZSBvZiBhIHN0YWdlZCBmaWxlLCBoaWdoLXZvbHVtZSBhbmQgbm90IHlldCBpbiB0aGUgd29ya3NwYWNlErABChBDb21taXRGaWxlVXBsb2FkEiMucmVsaWFudC52MS5Db21taXRGaWxlVXBsb2FkUmVxdWVzdBokLnJlbGlhbnQudjEuQ29tbWl0RmlsZVVwbG9hZFJlc3BvbnNlIlGiuxhNOks6SWZpbGUgdXBsb2FkIHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgdGhlIGZpbGUgb25jZSBpdCBpcyBjb21taXR0ZWQSugEKD0Fib3J0RmlsZVVwbG9hZBIiLnJlbGlhbnQudjEuQWJvcnRGaWxlVXBsb2FkUmVxdWVzdBojLnJlbGlhbnQudjEuQWJvcnRGaWxlVXBsb2FkUmVzcG9uc2UiXqK7GFo6WDpWZmlsZSB1cGxvYWQgdGhyb3VnaCB0aGUgZGFlbW9uOiBkaXNjYXJkcyBzdGFnZWQgYnl0ZXMgdGhhdCBuZXZlciByZWFjaGVkIHRoZSB3b3Jrc3BhY2USawoTR2V0RmlsZVVwbG9hZFN0YXR1cxImLnJlbGlhbnQudjEuR2V0RmlsZVVwbG9hZFN0YXR1c1JlcXVlc3QaJy5yZWxpYW50LnYxLkdldEZpbGVVcGxvYWRTdGF0dXNSZXNwb25zZSIDkAIBEm4KFExpc3RNYWNoaW5lRGlyZWN0b3J5EicucmVsaWFudC52MS5MaXN0TWFjaGluZURpcmVjdG9yeVJlcXVlc3QaKC5yZWxpYW50LnYxLkxpc3RNYWNoaW5lRGlyZWN0b3J5UmVzcG9uc2UiA5ACAUI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_forge_v1_forge]);
 
 /**
  * FileNode represents a file or directory in the tree
@@ -61,6 +61,25 @@ export type FileNode = Message<"reliant.v1.FileNode"> & {
    * @generated from field: bool has_children = 7;
    */
   hasChildren: boolean;
+
+  /**
+   * symlink_target is set when the entry is a symbolic link: the link's own
+   * text, as readlink reports it. type, size and modified then describe what
+   * the link resolves to, so a link to a directory is a DIRECTORY the UI
+   * expands like any other folder.
+   *
+   * @generated from field: optional string symlink_target = 8;
+   */
+  symlinkTarget?: string | undefined;
+
+  /**
+   * symlink_status is set for a symbolic link. A link that is not RESOLVED is
+   * listed but cannot be opened or expanded (has_children is false); the UI
+   * says why.
+   *
+   * @generated from field: reliant.v1.FileNodeSymlinkStatus symlink_status = 9;
+   */
+  symlinkStatus: FileNodeSymlinkStatus;
 };
 
 /**
@@ -1346,8 +1365,7 @@ export type BeginFileUploadRequest = Message<"reliant.v1.BeginFileUploadRequest"
 
   /**
    * The workspace-relative folder to upload into; "" or "/" is the workspace
-   * root. It must stay inside the workspace and outside .git. Ignored for
-   * USER_UPLOADS.
+   * root. It must stay inside the workspace and outside .git.
    *
    * @generated from field: string directory = 4;
    */
@@ -1372,24 +1390,6 @@ export type BeginFileUploadRequest = Message<"reliant.v1.BeginFileUploadRequest"
    * @generated from field: reliant.v1.UploadConflictPolicy on_conflict = 7;
    */
   onConflict: UploadConflictPolicy;
-
-  /**
-   * Where the file lands; unset is WORKSPACE. A machine whose daemon
-   * predates USER_UPLOADS refuses it with FAILED_PRECONDITION and the error
-   * reason "machine_needs_update_for_uploads".
-   *
-   * @generated from field: reliant.v1.UploadDestination destination = 8;
-   */
-  destination: UploadDestination;
-
-  /**
-   * USER_UPLOADS only: the folder under ~/.reliant/uploads/ (the chat's id,
-   * say). 1 to 128 ASCII letters, digits, "-" or "_", not starting with "-"
-   * or "_"; never a path.
-   *
-   * @generated from field: string uploads_folder = 9;
-   */
-  uploadsFolder: string;
 };
 
 /**
@@ -1420,9 +1420,8 @@ export type BeginFileUploadResponse = Message<"reliant.v1.BeginFileUploadRespons
   chunkSize: number;
 
   /**
-   * The workspace-relative path the file is headed for (for USER_UPLOADS,
-   * its absolute path on the machine). With the RENAME policy the final path
-   * is decided at commit (CommitFileUploadResponse.path).
+   * The workspace-relative path the file is headed for. With the RENAME
+   * policy the final path is decided at commit (CommitFileUploadResponse.path).
    *
    * @generated from field: string path = 3;
    */
@@ -1434,16 +1433,6 @@ export type BeginFileUploadResponse = Message<"reliant.v1.BeginFileUploadRespons
    * @generated from field: int64 max_size = 4;
    */
   maxSize: bigint;
-
-  /**
-   * The destination this server opened the session for. A client that asked
-   * for USER_UPLOADS and reads anything else is talking to a server that
-   * predates it, which opened a workspace upload instead: it aborts the
-   * session before sending a byte.
-   *
-   * @generated from field: reliant.v1.UploadDestination destination = 5;
-   */
-  destination: UploadDestination;
 };
 
 /**
@@ -1573,8 +1562,7 @@ export const CommitFileUploadRequestSchema: GenMessage<CommitFileUploadRequest> 
  */
 export type CommitFileUploadResponse = Message<"reliant.v1.CommitFileUploadResponse"> & {
   /**
-   * The workspace-relative path the file now has (for USER_UPLOADS, its
-   * absolute path on the machine).
+   * The workspace-relative path the file now has.
    *
    * @generated from field: string path = 1;
    */
@@ -1591,14 +1579,6 @@ export type CommitFileUploadResponse = Message<"reliant.v1.CommitFileUploadRespo
    * @generated from field: bool created = 3;
    */
   created: boolean;
-
-  /**
-   * The absolute path the file now has on the machine, in the machine's own
-   * convention.
-   *
-   * @generated from field: string absolute_path = 4;
-   */
-  absolutePath: string;
 };
 
 /**
@@ -1720,6 +1700,144 @@ export const GetFileUploadStatusResponseSchema: GenMessage<GetFileUploadStatusRe
   messageDesc(file_reliant_v1_filesystem, 45);
 
 /**
+ * @generated from message reliant.v1.ListMachineDirectoryRequest
+ */
+export type ListMachineDirectoryRequest = Message<"reliant.v1.ListMachineDirectoryRequest"> & {
+  /**
+   * The workspace whose machine to browse, as on every other rpc of this
+   * service: the project, and the worktree or chat that places it.
+   *
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: optional string worktree_id = 2;
+   */
+  worktreeId?: string | undefined;
+
+  /**
+   * @generated from field: optional string chat_id = 3;
+   */
+  chatId?: string | undefined;
+
+  /**
+   * The directory to list: absolute; "~" or "~/..." for the machine's home
+   * directory; relative to the workspace root (".." is the folder the
+   * workspace is in); unset or empty for the home directory.
+   *
+   * @generated from field: optional string path = 4;
+   */
+  path?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.ListMachineDirectoryRequest.
+ * Use `create(ListMachineDirectoryRequestSchema)` to create a new message.
+ */
+export const ListMachineDirectoryRequestSchema: GenMessage<ListMachineDirectoryRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 46);
+
+/**
+ * @generated from message reliant.v1.ListMachineDirectoryResponse
+ */
+export type ListMachineDirectoryResponse = Message<"reliant.v1.ListMachineDirectoryResponse"> & {
+  /**
+   * The directory listed: absolute and cleaned, symlinks not resolved.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Its entries in name order. Hidden entries are included; the client
+   * filters them.
+   *
+   * @generated from field: repeated reliant.v1.MachineDirectoryEntry entries = 2;
+   */
+  entries: MachineDirectoryEntry[];
+
+  /**
+   * The machine's home directory, absolute.
+   *
+   * @generated from field: string home_dir = 3;
+   */
+  homeDir: string;
+
+  /**
+   * The request's workspace root on that machine, absolute: where the
+   * project or worktree tree is, for a client mapping an absolute path back
+   * into it.
+   *
+   * @generated from field: string workspace_root = 4;
+   */
+  workspaceRoot: string;
+
+  /**
+   * True when the directory has more entries than one listing returns
+   * (5000); entries is then the first of them.
+   *
+   * @generated from field: bool truncated = 5;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message reliant.v1.ListMachineDirectoryResponse.
+ * Use `create(ListMachineDirectoryResponseSchema)` to create a new message.
+ */
+export const ListMachineDirectoryResponseSchema: GenMessage<ListMachineDirectoryResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 47);
+
+/**
+ * @generated from message reliant.v1.MachineDirectoryEntry
+ */
+export type MachineDirectoryEntry = Message<"reliant.v1.MachineDirectoryEntry"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Absolute path on the machine.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * A directory, or a symlink to one.
+   *
+   * @generated from field: bool is_directory = 3;
+   */
+  isDirectory: boolean;
+
+  /**
+   * @generated from field: bool is_symlink = 4;
+   */
+  isSymlink: boolean;
+
+  /**
+   * @generated from field: int64 size = 5;
+   */
+  size: bigint;
+
+  /**
+   * RFC 3339; empty when the entry could not be stat'ed (a dangling symlink).
+   *
+   * @generated from field: string modified = 6;
+   */
+  modified: string;
+};
+
+/**
+ * Describes the message reliant.v1.MachineDirectoryEntry.
+ * Use `create(MachineDirectoryEntrySchema)` to create a new message.
+ */
+export const MachineDirectoryEntrySchema: GenMessage<MachineDirectoryEntry> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 48);
+
+/**
  * FileNodeType distinguishes files from directories
  *
  * @generated from enum reliant.v1.FileNodeType
@@ -1746,6 +1864,55 @@ export enum FileNodeType {
  */
 export const FileNodeTypeSchema: GenEnum<FileNodeType> = /*@__PURE__*/
   enumDesc(file_reliant_v1_filesystem, 0);
+
+/**
+ * FileNodeSymlinkStatus says whether a symbolic link in the file tree can be
+ * followed. UNSPECIFIED means the entry is not a symbolic link (or the daemon
+ * predates this field).
+ *
+ * @generated from enum reliant.v1.FileNodeSymlinkStatus
+ */
+export enum FileNodeSymlinkStatus {
+  /**
+   * @generated from enum value: FILE_NODE_SYMLINK_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The link resolves to an existing file or directory.
+   *
+   * @generated from enum value: FILE_NODE_SYMLINK_STATUS_RESOLVED = 1;
+   */
+  RESOLVED = 1,
+
+  /**
+   * The link's target does not exist, or the link is part of a cycle of links.
+   *
+   * @generated from enum value: FILE_NODE_SYMLINK_STATUS_BROKEN = 2;
+   */
+  BROKEN = 2,
+
+  /**
+   * The link points at a directory that contains it (itself or an ancestor).
+   *
+   * @generated from enum value: FILE_NODE_SYMLINK_STATUS_LOOP = 3;
+   */
+  LOOP = 3,
+
+  /**
+   * The link points at a directory the tree does not list: a credential store
+   * (~/.ssh, ~/.aws, ...), or a place outside a confined caller's root.
+   *
+   * @generated from enum value: FILE_NODE_SYMLINK_STATUS_DENIED = 4;
+   */
+  DENIED = 4,
+}
+
+/**
+ * Describes the enum reliant.v1.FileNodeSymlinkStatus.
+ */
+export const FileNodeSymlinkStatusSchema: GenEnum<FileNodeSymlinkStatus> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_filesystem, 1);
 
 /**
  * FileViewerKind describes how Reliant should render a file.
@@ -1793,7 +1960,7 @@ export enum FileViewerKind {
  * Describes the enum reliant.v1.FileViewerKind.
  */
 export const FileViewerKindSchema: GenEnum<FileViewerKind> = /*@__PURE__*/
-  enumDesc(file_reliant_v1_filesystem, 1);
+  enumDesc(file_reliant_v1_filesystem, 2);
 
 /**
  * ProjectCheckoutState is what is happening to a project's checkout on one
@@ -1834,7 +2001,7 @@ export enum ProjectCheckoutState {
  * Describes the enum reliant.v1.ProjectCheckoutState.
  */
 export const ProjectCheckoutStateSchema: GenEnum<ProjectCheckoutState> = /*@__PURE__*/
-  enumDesc(file_reliant_v1_filesystem, 2);
+  enumDesc(file_reliant_v1_filesystem, 3);
 
 /**
  * UploadConflictPolicy says what a committed upload does when a file already
@@ -1877,47 +2044,6 @@ export enum UploadConflictPolicy {
  * Describes the enum reliant.v1.UploadConflictPolicy.
  */
 export const UploadConflictPolicySchema: GenEnum<UploadConflictPolicy> = /*@__PURE__*/
-  enumDesc(file_reliant_v1_filesystem, 3);
-
-/**
- * UploadDestination says where on the machine an upload lands.
- *
- * @generated from enum reliant.v1.UploadDestination
- */
-export enum UploadDestination {
-  /**
-   * The same as WORKSPACE.
-   *
-   * @generated from enum value: UPLOAD_DESTINATION_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * A folder of the workspace (BeginFileUploadRequest.directory).
-   *
-   * @generated from enum value: UPLOAD_DESTINATION_WORKSPACE = 1;
-   */
-  WORKSPACE = 1,
-
-  /**
-   * The machine's uploads folder, outside every workspace:
-   * ~/.reliant/uploads/<uploads_folder>/<filename> in the home directory of
-   * the user the daemon runs as. The daemon resolves that root itself; the
-   * client names only the folder and the file name. A name already taken
-   * there is always kept, the upload taking "report (1).xlsx" (the RENAME
-   * policy, whatever on_conflict says). This is where the chat composer
-   * sends a file it cannot attach (a spreadsheet, an archive), so the agent
-   * can be pointed at its absolute path.
-   *
-   * @generated from enum value: UPLOAD_DESTINATION_USER_UPLOADS = 2;
-   */
-  USER_UPLOADS = 2,
-}
-
-/**
- * Describes the enum reliant.v1.UploadDestination.
- */
-export const UploadDestinationSchema: GenEnum<UploadDestination> = /*@__PURE__*/
   enumDesc(file_reliant_v1_filesystem, 4);
 
 /**
@@ -1928,6 +2054,7 @@ export const UploadDestinationSchema: GenEnum<UploadDestination> = /*@__PURE__*/
 export const FileSystemService: GenService<{
   /**
    * GetFileTree returns the file tree structure for a project
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.GetFileTree
    */
@@ -1938,6 +2065,7 @@ export const FileSystemService: GenService<{
   },
   /**
    * GetFileContent returns the content of a specific file
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.GetFileContent
    */
@@ -1958,6 +2086,7 @@ export const FileSystemService: GenService<{
   },
   /**
    * GetFileMetadata returns metadata for a file or directory
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.GetFileMetadata
    */
@@ -1968,6 +2097,7 @@ export const FileSystemService: GenService<{
   },
   /**
    * GetFilePreviewInfo returns preview metadata for a file
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.GetFilePreviewInfo
    */
@@ -1978,6 +2108,7 @@ export const FileSystemService: GenService<{
   },
   /**
    * GetFilePreview returns the raw binary content of a previewable file (image, PDF, audio, video).
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.GetFilePreview
    */
@@ -2018,6 +2149,7 @@ export const FileSystemService: GenService<{
   },
   /**
    * SearchFiles searches for text within files in the workspace
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.SearchFiles
    */
@@ -2040,6 +2172,7 @@ export const FileSystemService: GenService<{
    * ListDirectory lists entries in an arbitrary filesystem directory.
    * Used by the project picker in browser mode (no Electron). daemon_id
    * names the machine to browse; unset browses the default machine.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: machine-waking read: it dispatches a daemon command that wakes the user's machine, so the demo rule (frontends/web/src/fixtures/shop/index.ts) keeps it off the read-only fixture transport
    *
    * @generated from rpc reliant.v1.FileSystemService.ListDirectory
    */
@@ -2129,6 +2262,29 @@ export const FileSystemService: GenService<{
     methodKind: "unary";
     input: typeof GetFileUploadStatusRequestSchema;
     output: typeof GetFileUploadStatusResponseSchema;
+  },
+  /**
+   * ListMachineDirectory lists a directory ANYWHERE on the machine that holds
+   * the workspace a request names, for the Files tab's machine view: the home
+   * directory, the chat's scratch directory, /tmp, "/". The machine is the
+   * one every other rpc of the request reaches (the project, worktree or
+   * chat's), and the caller must own it: a viewer of a shared chat, or any
+   * user who is not the machine's owner, is refused like an outsider.
+   *
+   * It is read-only. Files it lists open through the viewer rpcs
+   * (GetFileContent, GetFilePreview, DownloadFile, ...) by their absolute
+   * path; nothing outside the workspace is written. Listing a credential
+   * store (~/.ssh, ~/.aws, browser profiles, ...) is PermissionDenied, as the
+   * viewer refuses to open one. A machine whose daemon predates this rpc is
+   * FailedPrecondition with the error reason "machine_browse_unsupported";
+   * a path that is a file is FailedPrecondition with "not_a_directory".
+   *
+   * @generated from rpc reliant.v1.FileSystemService.ListMachineDirectory
+   */
+  listMachineDirectory: {
+    methodKind: "unary";
+    input: typeof ListMachineDirectoryRequestSchema;
+    output: typeof ListMachineDirectoryResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_reliant_v1_filesystem, 0);

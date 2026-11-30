@@ -11,7 +11,11 @@ func init() {
 	FieldDescriptions["action.hosted_use"] = "Hosted HTTP use-grant reference for this fixed action"
 	FieldDescriptions["action.uses"] = "Which integration action to run, as integration/action@major"
 	FieldDescriptions["action.with"] = "Action parameters, keyed as in the action's schema. Values may be literals or {{ }} templates"
+	FieldDescriptions["ask_question.async"] = "Post the question to the run owner's Inbox and complete at once, without waiting for the answer. Works in automation (trigger-started) runs. Read the answer later by key (mode: get)"
+	FieldDescriptions["ask_question.key"] = "With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key"
 	FieldDescriptions["ask_question.metadata"] = "The questions to ask, as JSON: {\\\"type\\\": \\\"ask_user\\\", \\\"questions\\\": [...]}, each question with its text and options. Without \\\"type\\\": \\\"ask_user\\\" the app shows no options and nothing can answer it"
+	FieldDescriptions["ask_question.mode"] = "With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key"
+	FieldDescriptions["ask_question.withdraw_reason"] = "With mode withdraw: why the question no longer needs an answer, shown on its card"
 	FieldDescriptions["call_llm.exclude_ambient_memory"] = "Exclude automatic saved memories (default false); not full context isolation"
 	FieldDescriptions["call_llm.exclude_skill_catalog"] = "Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools"
 	FieldDescriptions["call_llm.model"] = "A model tag (flagship, fast, cheap) or an explicit model ID"
@@ -59,5 +63,6 @@ func init() {
 	FieldDescriptions["workflow.args"] = "Values for the sub-workflow's inputs, keyed by input name"
 	FieldDescriptions["workflow.passthrough"] = "Inputs of this workflow to hand to the sub-workflow under the same name"
 	FieldDescriptions["workflow.presets"] = "A preset to apply per input group, as group: preset. Use default for ungrouped inputs"
+	FieldDescriptions["workflow.propagate_outcome"] = "Fail this node when the sub-workflow declares outcome: failure. Unset, the node completes and the run's outcome is failure_handled"
 	FieldDescriptions["workflow.ref"] = "The workflow to run: builtin://<name> for a built-in, project://<name> for one in this project"
 }

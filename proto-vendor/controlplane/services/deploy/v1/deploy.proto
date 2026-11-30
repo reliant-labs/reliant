@@ -241,7 +241,14 @@ service DeployService {
   // secrets, release history and the app record, which frees the name.
   // Activity and spend history are kept.
   //
-  // OWNER OR ADMIN, signed in as a person (machine credentials are refused),
+  // OWNER OR ADMIN, as a person: signed in, or through their own personal
+  // token (the forge-login token, or the one Reliant's credential helper
+  // exchanges from `reliant auth login`), whose person's role and grants are
+  // read live at each call. Refused with reason
+  // app_deletion_person_login_required: an org automation token (it acts as
+  // no one), a token bound to a daemon, port or connector, and a token issued
+  // to an MCP client. Refused with reason app_deletion_admin_required: a
+  // person, either way, below owner or admin. Both are PERMISSION_DENIED.
   // WITH A LIVE STEP-UP FOR THE APP (BeginAppStepUp / CompleteAppStepUp),
   // whatever its environments' protection, and in addition a live step-up on
   // every PROTECTED environment of the app (SecretStoreService.BeginStepUp),
@@ -250,9 +257,10 @@ service DeployService {
   // a member cannot revive what an admin chose to delete.
 
   // BeginAppStepUp starts a step-up re-authentication for ONE app: the server
-  // emails a one-time code to the caller's verified account address. Nothing
-  // changes until CompleteAppStepUp. Required before ScheduleAppDeletion and
-  // CancelAppDeletion. Owner or admin, signed in as a person.
+  // emails a one-time code to the caller's verified account address (for a
+  // personal token, its person's). Nothing changes until CompleteAppStepUp.
+  // Required before ScheduleAppDeletion and CancelAppDeletion. Owner or admin,
+  // as a person, admitted as those are.
   rpc BeginAppStepUp(BeginAppStepUpRequest) returns (BeginAppStepUpResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -1301,6 +1309,11 @@ message GetDeployEnvironmentResponse {
 }
 
 message ListDeployEnvironmentsRequest {
+  option (buf.validate.message).cel = {
+    id: "list_deploy_environments_request.project_exclusive"
+    message: "set project or projects, not both"
+    expression: "!has(this.project) || size(this.projects) == 0"
+  };
   // FILTERS MUST BE `optional`. Without presence, a generated filter cannot
   // tell "kind not specified" from "kind == UNSPECIFIED" and silently
   // no-ops — this project's convention lint enforces the rule.
@@ -1321,6 +1334,17 @@ message ListDeployEnvironmentsRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 4;
+  // The environments of any of these forge projects: the projects ×
+  // environments grid of several selected projects, in one read. Not with
+  // `project`; empty does not filter. A project the org does not have adds no
+  // environment, and a set of only such projects lists none, never every one.
+  // The project-less environments are named by project = "", not here.
+  repeated string projects = 5 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 200
+  ];
 }
 
 message ListDeployEnvironmentsResponse {
@@ -2484,23 +2508,60 @@ message DeployPartChange {
 }
 
 message ListDeployReleasesRequest {
+  option (buf.validate.message).cel = {
+    id: "list_deploy_releases_request.project_exclusive"
+    message: "set project or projects, not both"
+    expression: "!has(this.project) || size(this.projects) == 0"
+  };
   // All `optional` — see ListDeployEnvironmentsRequest.
   optional string version_contains = 1;
   optional string git_commit = 2;
   // Only releases that have been promoted to this environment at some point.
   optional string promoted_to_environment_id = 3;
+  // The page size. Unset or 0 = 50; at most 500.
   optional int32 limit = 4;
-  // Exact match on the release's forge project. Unset lists every project's
-  // releases; set to "" lists only the pre-project ones.
+  // The release's forge project. Unset lists every project's releases. Set,
+  // it lists that project's releases AND the pre-project ones (project "",
+  // every release cut before releases carried a project, which a promote in
+  // that project still resolves); set to "" it lists only the pre-project
+  // ones.
   optional string project = 5;
   // The org this request acts in (docs/orgs.md). Unset: the caller's default
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 6;
+  // The releases of any of these forge projects, as one newest-first
+  // timeline: what `project` lists for each, merged. The pre-project releases
+  // `project` includes are included here ONCE, however many projects are
+  // named (DeployRelease.project is "" on them). Not with `project`; empty
+  // does not filter. A project the org does not have adds no release.
+  //
+  // The page is the newest `limit` across the set, so a busy project can fill
+  // it and a quiet one appear only on a later page: page on with
+  // before_release_id until next_before_release_id is empty to read every
+  // project's history. It is not capped per project, because a per-project
+  // cap would hand a timeline gaps that look like quiet periods.
+  repeated string projects = 7 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 200
+  ];
+  // A KEYSET cursor: return the page of releases strictly older than this
+  // one (newest first by cut time, then id). Take it from the previous
+  // response's next_before_release_id, with the same filters. Keyset for
+  // ListDeployPromotionsRequest.before_promotion_id's reason: a cut during
+  // paging cannot shift the page. Scoped to the caller's org, so a foreign
+  // cursor yields an empty page rather than confirming the release exists.
+  optional string before_release_id = 8 [(buf.validate.field).string.max_len = 128];
 }
 
 message ListDeployReleasesResponse {
+  // Newest first.
   repeated DeployRelease releases = 1;
+  // Pass as the next request's before_release_id. EMPTY MEANS THE LAST PAGE:
+  // a reader stops on the empty string, not on a short page.
+  string next_before_release_id = 2;
 }
 
 message GetDeployReleaseRequest {

@@ -108,7 +108,8 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start, end := "mem_kib=$(awk", "\n[ -n \"$base\" ]"
+	// The memory budget alone: the CPU budget after it reads mem_gib.
+	start, end := "mem_kib=$(awk", "# ── the gate's CPU budget"
 	_, rest, ok := strings.Cut(string(b), start)
 	if !ok {
 		t.Fatalf("merge-gate missing the memory budget %q", start)
@@ -137,11 +138,14 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 		{[]string{"MG_MEM_GIB=16"}, "1"},
 		{[]string{"MG_MEM_GIB=64"}, "0"},
 		{[]string{"MG_MEM_GIB=64", "MG_GEN_ALONE_GIB=128"}, "1"},
-		{[]string{"MG_MEM_GIB=0"}, "0"}, // unknown size: the concurrent default
+		{[]string{"MG_MEM_GIB=0"}, "0"},                        // unknown size: the concurrent default
+		{[]string{"MG_MEM_GIB=lots"}, "0"},                     // not a count: unknown
+		{[]string{"MG_MEM_GIB=16", "MG_GEN_ALONE_GIB=x"}, "1"}, // not a count: the default 32
 	} {
 		cmd := exec.Command("bash", "-c", start+block+"\necho \"$gen_alone\"")
 		cmd.Env = append(os.Environ(), tc.env...)
-		out, err := cmd.CombinedOutput()
+		// CPU-budget diagnostics belong on stderr, not in the result.
+		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("%v: %v\n%s", tc.env, err, out)
 		}
@@ -450,6 +454,81 @@ printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$gofull" "$webfull" "$elec" "$dgen" "$typech
 				t.Fatalf("newly selected installs = %q; want exactly %q", got, tc.wantDeps)
 			}
 		})
+	}
+}
+
+// Exercise the gate's actual compiler and package script, not a tsc substitute.
+func TestTypecheckPinnedTsgoRejectsInvalidSource(t *testing.T) {
+	root := scriptFixture(t, "web-typecheck.sh") // Real compiler: full tier only.
+	(&orderRepo{t: t}).git(root, "init", "-q")
+	// Absolute: repoRoot is relative to this package. From the fixture's
+	// frontends/web, the relative path to the installed shim named the
+	// fixture's own shim, which exec'd itself forever: the release gate's
+	// 5-minute timeout on reliant main at 3338c9e9e17b (control-plane#3901).
+	web, err := filepath.Abs(filepath.Join(repoRoot, "frontends/web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(web, "node_modules/@typescript/native-preview/package.json")); os.IsNotExist(err) {
+		t.Skip("install frontends/web dependencies to run the pinned tsgo regression")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	type packageInfo struct {
+		Version         string            `json:"version"`
+		Scripts         map[string]string `json:"scripts"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	readPackage := func(path string) packageInfo {
+		t.Helper()
+		var pkg packageInfo
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read package (run task deps:web first): %v", err)
+		}
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			t.Fatal(err)
+		}
+		return pkg
+	}
+	pkg := readPackage(filepath.Join(web, "package.json"))
+	installed := readPackage(filepath.Join(web, "node_modules/@typescript/native-preview/package.json"))
+	if pin := pkg.DevDependencies["@typescript/native-preview"]; pin == "" || installed.Version != pin {
+		t.Fatalf("installed tsgo %q does not match pin %q; run task deps:web", installed.Version, pin)
+	}
+	if pkg.Scripts["typecheck"] != "tsgo -b" {
+		t.Fatalf("gate no longer exercises tsgo: %q", pkg.Scripts["typecheck"])
+	}
+	fixturePackage, err := json.Marshal(map[string]any{"scripts": map[string]string{"typecheck": pkg.Scripts["typecheck"]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFixture(t, root, "frontends/web/package.json", string(fixturePackage), 0644)
+	// Invoke the installed shim at its original path so pnpm's relative paths
+	// still work. All compiler output stays in the fixture.
+	compiler := filepath.Join(web, "node_modules/.bin/tsgo")
+	putFixture(t, root, "frontends/web/node_modules/.bin/tsgo", "#!/bin/sh\nexec '"+strings.ReplaceAll(compiler, "'", "'\\''")+"' \"$@\"\n", 0755)
+	putFixture(t, root, "frontends/web/tsconfig.json", `{"compilerOptions":{"composite":true,"types":[],"outDir":"node_modules/.tmp/tsgo","tsBuildInfoFile":"node_modules/.tmp/state.tsbuildinfo"},"include":["src.ts"]}`, 0644)
+	putFixture(t, root, "frontends/web/src.ts", "export const n: number = 1;", 0644)
+	if out, err := runFixture(root, "web-typecheck.sh", nil); err != nil {
+		t.Fatalf("valid source rejected: %v %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(root, "frontends/web/node_modules/.tmp/.typecheck-owner")); err != nil {
+		t.Fatalf("successful run left no owner stamp: %v", err)
+	}
+	putFixture(t, root, "frontends/web/src.ts", `export const n: number = "invalid";`, 0644)
+	if out, err := runFixture(root, "web-typecheck.sh", nil); err == nil || !strings.Contains(string(out), "TS2322") {
+		t.Fatalf("tsgo gate accepted invalid source after a successful run: %v %s", err, out)
+	}
+}
+
+func TestMergeGateBudgetsTsgoParallelism(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot, "scripts/merge-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `phase typecheck env GOMAXPROCS="$quarter" scripts/web-typecheck.sh`) {
+		t.Fatal("typecheck must receive the merge gate's quarter CPU budget")
 	}
 }
 

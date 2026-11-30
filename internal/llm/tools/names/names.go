@@ -151,6 +151,28 @@ const (
 	ToolManageChange = "manage_change"
 	// An experiment run's results (a ClickHouse read per call).
 	ToolChangeResults = "change_results"
+
+	// GTM (internal/gtm): an org's ideas, strategies, campaigns, calendar
+	// items, channels, positioning and claims, as an agent. Feature-gated:
+	// to a caller not entitled to GTM they do not exist, but a workflow
+	// still validates by their exact names.
+	ToolListGtmIdeas           = "list_gtm_ideas"
+	ToolSaveGtmIdea            = "save_gtm_idea"
+	ToolListGtmStrategies      = "list_gtm_strategies"
+	ToolSaveGtmStrategy        = "save_gtm_strategy"
+	ToolListGtmStrategyLibrary = "list_gtm_strategy_library"
+	ToolListGtmCampaigns       = "list_gtm_campaigns"
+	ToolSaveGtmCampaign        = "save_gtm_campaign"
+	ToolListGtmCalendar        = "list_gtm_calendar"
+	ToolSaveGtmItem            = "save_gtm_item"
+	ToolListGtmChannels        = "list_gtm_channels"
+	ToolSaveGtmChannel         = "save_gtm_channel"
+	ToolGetGtmPositioning      = "get_gtm_positioning"
+	ToolCheckGtmClaims         = "check_gtm_claims"
+	ToolReadProductAnalytics   = "read_product_analytics"
+	ToolAttachGtmAsset         = "attach_gtm_asset"
+	// Sends an APPROVED GTM email item, behind the owner's approval card.
+	ToolSendGtmEmail = "send_gtm_email"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -160,6 +182,11 @@ var AllToolNames = []string{
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
+	// GTM (feature-gated)
+	ToolListGtmIdeas, ToolSaveGtmIdea, ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
+	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
+	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
+	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -200,12 +227,17 @@ var AllToolNames = []string{
 	"github__repo_list_for_user", "github__repo_get", "github__branch_get", "github__repo_get_content", "github__repo_get_tree",
 	"github__code_search", "github__workflow_dispatch", "github__check_run_list",
 	"github__branch_rules", "github__compare", "github__commit_statuses",
-	"gmail__message_send", "gmail__message_list", "gmail__message_get", "gmail__label_list",
+	"gmail__message_send", "gmail__draft_create", "gmail__message_list", "gmail__message_get", "gmail__label_list",
+	"google_calendar__calendar_list", "google_calendar__event_list", "google_calendar__event_get", "google_calendar__event_create",
+	"google_calendar__event_update", "google_calendar__event_delete",
+	"google_sheets__spreadsheet_create", "google_sheets__spreadsheet_get", "google_sheets__values_get", "google_sheets__values_batch_get",
+	"google_sheets__values_update", "google_sheets__values_append", "google_sheets__values_clear", "google_sheets__sheet_add",
 	"slack__message_post", "slack__message_reply", "slack__message_update", "slack__reaction_add",
 	"slack__user_lookup_by_email", "slack__conversations_list", "slack__conversations_history",
 	"slack__conversations_replies",
 	"twilio__message_send", "twilio__message_get", "twilio__message_list", "twilio__phone_number_list",
 	"sentry__project_list", "sentry__issue_list", "sentry__issue_get", "sentry__event_get", "sentry__issue_update",
+	"growth__inbox_status", "growth__agent_run_list", "growth__agent_run_create",
 	// Scenarios
 	ToolListScenarios, ToolViewScenario, ToolEditScenario, ToolWriteScenario, ToolDeleteScenario, ToolRunScenario,
 }

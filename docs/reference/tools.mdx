@@ -44,7 +44,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (82 tools)
+- [Other Tools](#other-tools) (100 tools)
 
 ---
 
@@ -838,7 +838,7 @@ FEATURES:
 - Suggests similar file names when the requested file isn't found
 
 LIMITATIONS:
-- Maximum output size is 64KB (~16K tokens) - larger files are truncated with head+tail
+- Maximum output size is 64KB (~16K tokens), line numbers included - a larger read stops at the last whole line that fits and names the offset to continue from
 - Default reading limit is 1500 lines, which reads most source files whole
 - Lines longer than 500 characters are truncated
 - Cannot display binary files (executables, archives, etc.)
@@ -850,11 +850,11 @@ TIPS:
 - Prefer ONE whole-file read over several paged reads: each call costs a model
   round-trip, while the read itself takes milliseconds. Omit offset/limit unless
   the file is genuinely too big to arrive in one piece.
-- A file OVER ~64KB cannot arrive whole whatever limit you pass — the response is
-  capped and you get head+tail with the middle removed. Two calls settle it, and
-  neither is a search: read the head (default) to get the shape, then ONE offset
-  read for the region you need. The truncation notice tells you the total line
-  count, so you can aim the second call directly.
+- A file OVER ~64KB cannot arrive whole whatever limit you pass — the read stops
+  at the last whole line that fits. Two calls settle it, and neither is a
+  search: read the head (default) to get the shape, then ONE offset read for
+  the region you need. The truncation notice tells you the total line count and
+  the offset to continue from, so you can aim the second call directly.
 - Do NOT fall back to repeated 'grep' on a large file to page through it by
   symbol. Measured: eleven agents greping one 52KB proto one message at a time
   was the single largest recoverable cost in a long run — each grep is a whole
@@ -2254,10 +2254,28 @@ _Miscellaneous tools and utilities._
 | [`github__repo_list_for_user`](#github__repo_list_for_user) | integration | List the repositories the connected user can access (owned, collaborator, and through organizatio... |
 | [`github__user_get`](#github__user_get) | integration | Return the GitHub user the connection authenticates as: login, id, name and profile URL. |
 | [`github__workflow_dispatch`](#github__workflow_dispatch) | integration | Start a GitHub Actions workflow run on a branch or tag. The workflow file must declare `on: workf... |
+| [`gmail__draft_create`](#gmail__draft_create) | integration | Save an email to the Drafts folder of the connected Google account. It sends nothing: the person ... |
 | [`gmail__label_list`](#gmail__label_list) | integration | List the mailbox's labels: system labels (INBOX, SENT, UNREAD, STARRED, IMPORTANT, CATEGORY_*) an... |
 | [`gmail__message_get`](#gmail__message_get) | integration | Read a message by id. format full (the default) decodes the body into text (and html when the mes... |
 | [`gmail__message_list`](#gmail__message_list) | integration | List message ids in the mailbox, newest first, matching q (Gmail's search box syntax: "from:ann i... |
 | [`gmail__message_send`](#gmail__message_send) | integration | Send an email as the connected Google account. Give to (and optionally cc and bcc) as addresses, ... |
+| [`google_calendar__calendar_list`](#google_calendar__calendar_list) | integration | List the calendars the connected account has on its calendar list: its own primary calendar, ones... |
+| [`google_calendar__event_create`](#google_calendar__event_create) | integration | Create an event on a calendar (default the primary one). Give a summary (the title) and start and... |
+| [`google_calendar__event_delete`](#google_calendar__event_delete) | integration | Delete an event from a calendar. send_updates decides who Google emails about the cancellation: n... |
+| [`google_calendar__event_get`](#google_calendar__event_get) | integration | Read one event on a calendar by its id, from List events or Create event: title, description, sta... |
+| [`google_calendar__event_list`](#google_calendar__event_list) | integration | List events on a calendar (default the primary one), soonest first. time_min and time_max bound t... |
+| [`google_calendar__event_update`](#google_calendar__event_update) | integration | Change an event: only the fields you pass are modified, the rest stay as they are (this is a patc... |
+| [`google_sheets__sheet_add`](#google_sheets__sheet_add) | integration | Add a tab to an existing spreadsheet, with the given title (it must not match an existing tab's n... |
+| [`google_sheets__spreadsheet_create`](#google_sheets__spreadsheet_create) | integration | Create a new spreadsheet with the given title, owned by the connected account, with one empty tab... |
+| [`google_sheets__spreadsheet_get`](#google_sheets__spreadsheet_get) | integration | Read a spreadsheet's metadata: title, locale, time zone and its tabs with each tab's name, sheet_... |
+| [`google_sheets__values_append`](#google_sheets__values_append) | integration | Append values (a list of rows) after the last row of the table Google finds in range: pass a tab ... |
+| [`google_sheets__values_batch_get`](#google_sheets__values_batch_get) | integration | Read several ranges of one spreadsheet in a single call, each in A1 notation ("Sheet1!A1:B10", "T... |
+| [`google_sheets__values_clear`](#google_sheets__values_clear) | integration | Clear the values in a range in A1 notation ("Sheet1!A2:D", or a tab name for the whole tab). Only... |
+| [`google_sheets__values_get`](#google_sheets__values_get) | integration | Read the values in a range written in A1 notation: "Sheet1!A1:D20", a whole column "Sheet1!A:A", ... |
+| [`google_sheets__values_update`](#google_sheets__values_update) | integration | Write values (a list of rows, each a list of cells) into a range in A1 notation, overwriting the ... |
+| [`growth__agent_run_create`](#growth__agent_run_create) | integration | Create an agent run record in the tenant: the workflow name, a status, why it ran, a link to the ... |
+| [`growth__agent_run_list`](#growth__agent_run_list) | integration | List the agent runs recorded in the tenant, newest first by default. A run holds the workflow nam... |
+| [`growth__inbox_status`](#growth__inbox_status) | integration | Read the approval inbox, redacted: counts of pending, expired, approved and rejected actions and ... |
 | [`http__request`](#http__request) | integration | Send an HTTP request to a public http(s) URL and return the status, headers and body. Private, lo... |
 | [`list_changes`](#list_changes) | readonly | List the Forge Changes of a project: remote config, gradual rollouts and A/B tests, the same list... |
 | [`list_machines`](#list_machines) | readonly | List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected)... |
@@ -2311,6 +2329,8 @@ Ask the user one or more questions. By default the question is posted to the use
 Default (async) — the norm: proceed on a sensible default, usually the option you recommend, and say in the question which one you are going with. If the user answers, the answer arrives later as a message from the user; adjust your work then if it changes anything. Do not wait for it and do not ask the same question again. If your work makes a question moot before it is answered, withdraw it (withdraw_question) so it leaves the user's inbox.
 
 blocking: true — the exception: stop and wait for the answer. Use it only when you truly cannot make progress without it — every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs the user's go-ahead first.
+
+task: true — a to-do for the user instead of a question. Use it for something only the user can do: sign in or run a command on their machine, approve or change something in an external system, provide a secret or a file, a physical action. Each entry of questions is then one task: write its question as an instruction to the user (what to do, and why), say what you do meanwhile and what happens once it is done, and give no options. The user marks each task done or not done, optionally with a note or the reason they did not do it. It combines with blocking: by default you keep working and get a message when the user marks it; with blocking: true you wait until they do (e.g. "Run gcloud auth login, then mark this done").
 
 Before asking, call list_pending_questions if you may have asked already: do not ask a question that is still pending. Before finishing, withdraw questions your default made moot.
 
@@ -2756,6 +2776,14 @@ Start a GitHub Actions workflow run on a branch or tag. The workflow file must d
 
 ---
 
+### gmail__draft_create
+
+**Tags:** `integration`
+
+Save an email to the Drafts folder of the connected Google account. It sends nothing: the person reviews, edits and sends it from Gmail. Takes the same fields as Send email (a subject, a body as plain text, HTML or both, and optionally to, cc and bcc; a draft may have no recipient yet). To draft a reply, pass the original message's thread_id and its Message-ID header as in_reply_to (and references when the thread has several), and keep its subject ("Re: " is added if missing). Returns the draft_id, the message_id and the thread_id. Needs the gmail.compose permission, which connections made before this action existed lack: a permission error means the person must reconnect Gmail and allow every permission it asks for.
+
+---
+
 ### gmail__label_list
 
 **Tags:** `integration`
@@ -2785,6 +2813,142 @@ List message ids in the mailbox, newest first, matching q (Gmail's search box sy
 **Tags:** `integration`
 
 Send an email as the connected Google account. Give to (and optionally cc and bcc) as addresses, a subject, and a body as plain text, HTML or both. To reply, pass the original message's thread_id and its Message-ID header as in_reply_to (and references when the thread has several), and keep its subject ("Re: " is added if missing): Gmail only threads a reply whose headers and subject match. Returns the sent message's id and thread_id.
+
+---
+
+### google_calendar__calendar_list
+
+**Tags:** `integration`
+
+List the calendars the connected account has on its calendar list: its own primary calendar, ones it created, ones shared with it and ones it subscribed to (holidays, teammates). Each has the calendar_id to pass as calendar_id to List events, Create event and the rest; the primary calendar's id is the account's email address and can also be written "primary". access_role says what the account may do there (owner, writer, reader, freeBusyReader).
+
+---
+
+### google_calendar__event_create
+
+**Tags:** `integration`
+
+Create an event on a calendar (default the primary one). Give a summary (the title) and start and end: a timed event takes date_time (RFC 3339; with a UTC offset, or without one when time_zone is given) and an optional time_zone, an all-day event takes date (YYYY-MM-DD) and its end date is the day AFTER the last day. attendees are email addresses; each is invited. send_updates decides who Google emails about it: none (the default, so a workflow never emails people by surprise), externalOnly (guests outside the organizer's domain) or all. Set add_google_meet to attach a new Meet video link; Google sometimes fills it in a moment after creating the event, so when hangout_link is empty read the event again with Get event. Returns the created event, including its id.
+
+---
+
+### google_calendar__event_delete
+
+**Tags:** `integration`
+
+Delete an event from a calendar. send_updates decides who Google emails about the cancellation: none (the default, so guests are not told), externalOnly or all. Deleting an event that is already gone fails with "gone". Deleting an occurrence of a recurring event removes that occurrence only; deleting the series id removes every occurrence.
+
+---
+
+### google_calendar__event_get
+
+**Tags:** `integration`
+
+Read one event on a calendar by its id, from List events or Create event: title, description, start and end, status, attendees with their responses, organizer, location, its page in Google Calendar and its Google Meet link when it has one.
+
+---
+
+### google_calendar__event_list
+
+**Tags:** `integration`
+
+List events on a calendar (default the primary one), soonest first. time_min and time_max bound the window and must carry a UTC offset (2026-12-01T00:00:00Z or 2026-12-01T09:00:00-05:00): time_min keeps events that END after it, time_max keeps events that START before it. q is free text matched against title, description, location and attendees. Recurring events are expanded into their individual occurrences unless single_events is false (then order_by startTime is unavailable and the series is returned once). Cancelled events are not listed. Follows Google's paging up to five pages; read one event in full with Get event.
+
+---
+
+### google_calendar__event_update
+
+**Tags:** `integration`
+
+Change an event: only the fields you pass are modified, the rest stay as they are (this is a patch, not a replacement). Pass summary, description, location, start, end (same forms as Create event) and/or attendees. attendees REPLACES the whole guest list, so to add someone pass the existing guests (from Get event) plus the new one. To clear description or location pass an empty string. send_updates decides who Google emails about the change: none (the default), externalOnly or all. Returns the updated event.
+
+---
+
+### google_sheets__sheet_add
+
+**Tags:** `integration`
+
+Add a tab to an existing spreadsheet, with the given title (it must not match an existing tab's name, ignoring case). Optionally set its size in rows and columns (Google's default is 1000 by 26). Returns the new tab's sheet_id, title and position.
+
+---
+
+### google_sheets__spreadsheet_create
+
+**Tags:** `integration`
+
+Create a new spreadsheet with the given title, owned by the connected account, with one empty tab (named "Sheet1") or, when sheet_names is given, one tab per name in that order. Returns spreadsheet_id (what every other Sheets action takes), the URL to open it, and its tabs with their sheet_id.
+
+---
+
+### google_sheets__spreadsheet_get
+
+**Tags:** `integration`
+
+Read a spreadsheet's metadata: title, locale, time zone and its tabs with each tab's name, sheet_id and size in rows and columns. Cell data is never included (use Get values for that). Call it to learn the tab names to put in an A1 range, or a tab's sheet_id.
+
+---
+
+### google_sheets__values_append
+
+**Tags:** `integration`
+
+Append values (a list of rows) after the last row of the table Google finds in range: pass a tab name ("Sheet1") or a range inside the table ("Sheet1!A1:C1") and the rows land below the existing data. With insert_data_option INSERT_ROWS (the default) new rows are inserted, so rows below the table shift down; OVERWRITE writes over whatever is below. A cell is a string, number, boolean or null; value_input_option USER_ENTERED (the default) parses cells as if typed (formulas, dates), RAW stores them exactly. Returns the range that was written and how many rows and cells were added. Not idempotent: calling it twice appends twice.
+
+---
+
+### google_sheets__values_batch_get
+
+**Tags:** `integration`
+
+Read several ranges of one spreadsheet in a single call, each in A1 notation ("Sheet1!A1:B10", "Totals!A1:A1"). Returns one entry per requested range, in the order asked, each with the range Google resolved and its values as rows (or columns). Same value_render_option and major_dimension as Get values. Cheaper against Sheets' per-minute quota than one call per range.
+
+---
+
+### google_sheets__values_clear
+
+**Tags:** `integration`
+
+Clear the values in a range in A1 notation ("Sheet1!A2:D", or a tab name for the whole tab). Only values are removed: formatting, data validation, the rows and columns themselves and the tab stay. This cannot be undone from here (Google Sheets' version history can). Returns the range cleared.
+
+---
+
+### google_sheets__values_get
+
+**Tags:** `integration`
+
+Read the values in a range written in A1 notation: "Sheet1!A1:D20", a whole column "Sheet1!A:A", or just a tab name "Sheet1" for everything in it. A tab name with spaces needs single quotes: "'Q4 pipeline'!A1:C5". Returns values as rows (or columns, with major_dimension COLUMNS), each row a list of cells; trailing empty cells and rows are left off, so rows can be of different lengths. value_render_option picks what a cell is: FORMATTED_VALUE (the text as shown, the default), UNFORMATTED_VALUE (the raw number or string) or FORMULA (the formula text).
+
+---
+
+### google_sheets__values_update
+
+**Tags:** `integration`
+
+Write values (a list of rows, each a list of cells) into a range in A1 notation, overwriting the existing cells. Give the top-left cell ("Sheet1!A1") or the whole block ("Sheet1!A1:C3"); the values may be smaller than the range but not larger. A cell is a string, number, boolean or null (null leaves a cell empty). value_input_option USER_ENTERED (the default) parses cells as if typed, so "=SUM(A1:A9)" is a formula, "12/25/2026" a date and "3" a number; RAW stores every value exactly as given. Returns how many rows, columns and cells were updated.
+
+---
+
+### growth__agent_run_create
+
+**Tags:** `integration`
+
+Create an agent run record in the tenant: the workflow name, a status, why it ran, a link to the run and a one-line outcome. Growth shows these in its UI; the record is history, it triggers nothing.
+
+---
+
+### growth__agent_run_list
+
+**Tags:** `integration`
+
+List the agent runs recorded in the tenant, newest first by default. A run holds the workflow name, status, reason, output summary and the input it recorded (workflows keep what they already handled there). search matches workflow, reason, status, run_url and output_summary, so filter the result by workflow yourself when you need an exact match.
+
+---
+
+### growth__inbox_status
+
+**Tags:** `integration`
+
+Read the approval inbox, redacted: counts of pending, expired, approved and rejected actions and the oldest-expiring pending items (id, operation, play name, dates; at most 25). It carries no proposer, reason or snapshot, so any tenant key may read it.
 
 ---
 
@@ -2818,7 +2982,7 @@ List the user's machines (Settings -> Machines): each one's id, name, type (mana
 
 List the questions you and your sub-agents have asked the user (ask_user) that are still unanswered.
 
-Shows your own thread's questions and those of every sub-agent below you, recursively — never a sibling's. For each: question_id, who asked (you, or the sub-agent's agent_id and title), whether it is async (asked without waiting — nobody is blocked on it) or blocking (that agent is parked until the user answers), the question and its options, and how long it has been waiting.
+Shows your own thread's questions and those of every sub-agent below you, recursively — never a sibling's. For each: question_id, who asked (you, or the sub-agent's agent_id and title), whether it is async (asked without waiting — nobody is blocked on it) or blocking (that agent is parked until the user answers), the question and its options, and how long it has been waiting. Tasks (ask_user with task: true: to-dos the user has not marked done or not done yet) are listed too, labelled as tasks.
 
 When to call it:
 - Before you finish a task: check for async questions still unanswered. If you went ahead on a default and the answer no longer matters, withdraw it with withdraw_question so it leaves the user's inbox. If it still matters, say so in your final answer.
@@ -3225,6 +3389,8 @@ RETURNS the new chat id (also its run id for list_runs, get_run, control_run and
 
 Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one.
 
+MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
+
 LIMITS: an agent-started run may start further runs, but only 3 levels deep, and the user may have at most 10 agent-started runs live at once. Past either limit this fails; finish or cancel something first.
 
 ---
@@ -3294,6 +3460,8 @@ RETURNS:
 
 Withdraw an async question (an ask_user call without blocking: true) that you or one of your sub-agents asked and that no longer needs an answer — typically because you proceeded on a default and the outcome is settled.
 
+Tasks (ask_user with task: true) are withdrawn the same way, when the to-do is no longer needed.
+
 Withdrawing closes the question: it leaves the user's inbox and its card in the chat shows "Withdrawn: `<reason>`". The reason is shown to the user, so make it a short, plain sentence (e.g. "Went with Postgres; the schema is already migrated").
 
 Only async questions can be withdrawn, and only those in your own thread or a sub-agent's below you. A blocking question cannot be: its agent is waiting on the user's answer, and only the user (or that agent finishing) can close it. Find question ids with list_pending_questions.
@@ -3331,10 +3499,17 @@ FILE COPYING:
 - copy_files: exact paths relative to the project root, for gitignored files a fresh checkout lacks (the new worktree mirrors the project's layout)
 - Nothing is searched for: ".env" copies only the root .env; name "frontend/.env" to copy that one
 - A directory is copied whole (e.g. "web/node_modules"); a missing path is skipped
-- A copied node_modules is the SOURCE checkout's install, build caches included
-  (node_modules/.tmp, *.tsbuildinfo). When the new branch's lockfile differs, run
-  its install (e.g. pnpm install --frozen-lockfile) before typechecking, or the
-  errors come from stale packages, not from the branch
+- A copied node_modules is the SOURCE checkout's install, without its build output
+  (node_modules/.tmp, .cache and *.tsbuildinfo are dropped, so tsc -b rebuilds
+  from this checkout). When that install may not match the new checkout's
+  lockfile, the result says so and names the install to run: run it before
+  building or testing, or the errors come from stale packages, not from the branch
+- In a copied node_modules the files pnpm linked from its store are hard-linked
+  again, never byte-copied; only a file the source checkout alone has is copied
+- A new worktree has no node_modules unless one is copied. With pnpm, prefer
+  installing in the worktree (pnpm install --offline --frozen-lockfile links from
+  the machine's store, usually in about a second) over copying or symlinking
+  another checkout's
 - When you are working inside a worktree, files are copied from that worktree
 
 WORKFLOW DATA:

@@ -103,6 +103,26 @@ stopped on 2026-10-24.)
 sub-agent, or a node of a parent graph) and false for one a user, trigger or API
 call started, so a panel counting runs filters `is_child != 'true'`.
 
+The chat and run events, and their props:
+
+| event | emitted by | props |
+| --- | --- | --- |
+| `message_sent` | API server; worker (agent and trigger delivery through `agentruns`) | `message_id`, `chat_id`, `project_id`, `workflow_id`, `thread_id`, `has_attachments`, `content_length`, `is_first_in_chat`, `workflow_name`, `workflow_type`, `origin` |
+| `first_message_sent` | same as `message_sent` | `chat_id`, `project_id`, `workflow_name`, `workflow_type`, `first_for_user`, `provider`, `origin` |
+| `workflow_started` | worker | `workflow_id`, `workflow_name`, `workflow_type`, `chat_id`, `project_id`, `is_workspace`, `is_child`, `model_id`, `presets`, `preset_types`, `providers`, `origin` |
+| `workflow_ended` | worker | `workflow_started`'s, plus `duration_ms`, `success`, `error_message`, `iterations` |
+
+**`origin` is who started the chat** (`chats.origin`, `core.ChatOriginLabel`):
+`user` for a chat a person started, `automation` (a schedule, webhook,
+integration or workflow event), `agent` (an agent started it through the API),
+`manual_run`, `builder_test` or `cli`; `unknown` when the chat could not be read.
+It is always present. It is read off the chat the emitter already loaded, so it
+costs no extra query, and a failed read sends `unknown` rather than failing the
+request. `workflow_name IN ('builtin://agent', '')` does not tell a person from a
+run (a CLI run or an agent-started chat is a plain agent chat too): count a
+person's activity with `origin = 'user'`. Events from releases before `origin`
+shipped have no `origin` prop at all.
+
 `session_start` is the API server's: the first authenticated request after a
 user was idle for 30 minutes (the auth interceptor's session tracker, in memory
 and per replica). `app_first_session` rides on it: the first `session_start` of a
@@ -276,6 +296,31 @@ item's stable id), `step_name`, `steps_completed` and `total_steps`:
 - `checklist_step_clicked`: each click on an item in the guide (where it
   leads, not that it was done).
 
+## Feedback on agent replies (`ai_feedback`)
+
+Each finished answer in a chat has a thumbs up and a thumbs down beside copy
+and branch (the actions sheet on a phone):
+`frontends/web/src/components/Chat/messageFeedback.ts`, through `trackEvent`.
+The event and its props are forge's contract (`pkg/observe/genai/scores.go`),
+not reliant's: **control-plane's scores views materialise every
+`product.ai_feedback` into a `user_feedback` score** (source `user_feedback`,
+author the event's user, type `boolean`), read back through control-plane's
+`ScoresService.ListScores` (the trace view's GenAI lens does not show them yet).
+
+| prop | value |
+| --- | --- |
+| `conversation_id` | the reply's chat id: the `gen_ai.conversation.id` every GenAI span of the run that wrote it carries (sub-agents are threads of the same chat; a branch's inherited messages keep the parent's chat id) |
+| `value` | `1` up, `0` down |
+| `score_id` | the message id. The stored score id is derived from it, the score name and the user, so choosing the other thumb replaces the score instead of adding one |
+| `message_id`, `thread_id` | the reply and its thread, kept as score attributes |
+
+No text is sent: the contract has no comment prop. The web knows no trace or
+span id for a message, so the score targets the conversation, and the lens
+joins it to the run by `conversation_id`. Choosing the thumb already chosen
+sends nothing; the choice is held for the page's lifetime only (no read of past
+ratings). Like every web event it is gated by the analytics toggle, dev mode
+and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
+
 ## Claim funnel (the `/claim` page)
 
 A claimable deploy is handed to a human as `…/claim#rcl_<token>`
@@ -306,6 +351,25 @@ from `frontends/web/src/components/Claim/useClaimFlow.ts`, and never the token:
 
 The public demo's `demo_cta_clicked` has `cta` `deploy` (Deploy yours free, to
 reliantlabs.io/products/forge#start), `signup` or `install`.
+
+## Forge Changes (`flag_evaluated`)
+
+The web app's changes are declared in `changes.yaml` at the repo root, read
+through the generated accessors in `frontends/web/src/lib/changes_gen.ts`, over
+the snapshot `lib/changesStore.ts` loads once per page from
+`/_forge/changes.json` (the desktop app never loads one: every change is its
+default there). The forge web runtime, not `trackEvent`, records each useful
+evaluation as `flag_evaluated` (`flag`, `variant`, `provider=forge`, `run`,
+`unit`, `reason`, `revision`), once per person, change, variant and run per day;
+a change at its default records nothing. A change whose unit is `user` is
+evaluated with the signed-in person's id (`userChangeContext`), never for a
+guest or an API-key session. The readout (console, Analytics › Experiments)
+counts a user as assigned at their first `flag_evaluated` of the run and as
+converted when the outcome event follows within the window.
+
+| change | where | variants | outcome to read it by |
+| --- | --- | --- | --- |
+| `pending-provider-copy` | `OnboardingFlow/PendingProviderBanner.tsx`, evaluated the first time the banner shows | `current` (default, today's banner), `outcome-first` | `pending_provider_connect_clicked` (`provider`, `via`) |
 
 ## LLM usage ledger (not a product event)
 

@@ -211,6 +211,10 @@ func (s *Service) refreshTriggerAccess(ctx context.Context, trigger *core.Trigge
 	if access == nil {
 		return nil
 	}
+	// Credential reads and renewal must retain the caller's transaction:
+	// ManageActivation holds SHARE locks on connections, so renewing through
+	// a detached connection would wait for the caller's own locks. The access
+	// refresher detaches only its independent snapshot persistence.
 	refresh := func() error { return access.Refresh(ctx, trigger.UserID) }
 	if memo := accessRefreshMemoFrom(ctx); memo != nil {
 		err = memo.refresh(accessRefreshKey{integration: cfg.Integration, userID: trigger.UserID}, refresh)
@@ -230,7 +234,7 @@ func (s *Service) refreshTriggerAccess(ctx context.Context, trigger *core.Trigge
 }
 
 func (s *Service) storedSecret(ctx context.Context, triggerID string) bool {
-	creds, err := s.deps.Repo.GetTriggerWebhookCredentials(ctx, triggerID)
+	creds, err := s.deps.Triggers.GetTriggerWebhookCredentials(ctx, triggerID)
 	return err == nil && len(creds.SecretSealed) > 0
 }
 
@@ -282,7 +286,7 @@ func (s *Service) issueWebhookToken(ctx context.Context, triggerID string) (*rel
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("could not issue a webhook token"))
 	}
-	if err := s.deps.Repo.SetTriggerWebhookTokenHash(ctx, triggerID, hash); err != nil {
+	if err := s.deps.Triggers.SetTriggerWebhookTokenHash(ctx, triggerID, hash); err != nil {
 		return nil, triggerDBError("set webhook token", err)
 	}
 	return &reliantv1.WebhookCredential{

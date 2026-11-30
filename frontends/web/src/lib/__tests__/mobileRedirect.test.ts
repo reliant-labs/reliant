@@ -128,6 +128,14 @@ describe('shouldRedirectToMobile', () => {
     // The chat home filtered to a project is still the chat surface.
     expect(shouldRedirectToMobile(phone({ pathname: '/project/p-1' }))).toBe(true)
   })
+
+  it('leaves GTM on a phone: its pages fit one and have no /m twin', () => {
+    // Handing them off landed a phone on the chat list, with GTM out of reach.
+    for (const pathname of ['/gtm', '/gtm/ideas', '/gtm/ideas/idea-1', '/gtm/calendar', '/o/acme/gtm/strategy']) {
+      expect(shouldRedirectToMobile(phone({ pathname, search: '?view=week' })), pathname).toBe(false)
+    }
+    expect(shouldRedirectToMobile(phone({ pathname: '/gtmx' }))).toBe(true)
+  })
 })
 
 describe('mobilePathFor', () => {
@@ -178,6 +186,23 @@ describe('mobilePathFor', () => {
     expect(mobilePathFor('/settings/billing', 'tab=plans')).toBe('/m/settings?section=billing')
     expect(mobilePathFor('/settings/billing', 'returnTo=%2F%2Fevil.example')).toBe('/m/settings?section=billing')
     expect(mobilePathFor('/settings/billing', 'returnTo=https%3A%2F%2Fevil.example')).toBe('/m/settings?section=billing')
+  })
+
+  it('opens billing on the App hosting card for a hosting link, with the org it was for', () => {
+    // "Set up hosting billing" after creating an org, a deploy queued on billing.
+    expect(mobilePathFor('/settings/billing', 'tab=hosting&org=org-b')).toBe(
+      '/m/settings?section=billing&tab=hosting&org=org-b',
+    )
+    // A hosting checkout's return: the marker is the desktop checkout window's,
+    // not the phone's, so it is not carried.
+    expect(mobilePathFor('/settings/billing', 'tab=hosting&checkout=success')).toBe(
+      '/m/settings?section=billing&tab=hosting',
+    )
+    expect(mobilePathFor('/settings/billing', 'tab=hosting&from=forge&returnTo=%2Fforge%2Fenv%2Fprod')).toBe(
+      '/m/settings?section=billing&returnTo=%2Fforge%2Fenv%2Fprod&tab=hosting',
+    )
+    // Only the hosting tab is kept: the phone's billing screen has no others.
+    expect(mobilePathFor('/settings/billing', 'tab=plans&org=org-b')).toBe('/m/settings?section=billing')
   })
 
   it('lands everything without a twin on the chat list', () => {

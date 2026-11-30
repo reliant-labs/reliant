@@ -199,7 +199,7 @@ func newTestLauncher(t *testing.T, repo launchTestStore, starter *fakeStarter) (
 	}
 	recorder := &recordingRunRecorder{repo: repo, chats: chats}
 	projects := projectsOf(repo)
-	return New(Deps{Store: repo, Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
+	return New(Deps{Store: repo, MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
 }
 
 // chatStartEvent is what an interactive first send produces.
@@ -260,7 +260,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 		"a chat with no worktree named must bind to the project's main one, or the sidebar hides it")
 
 	// The chat row committed.
-	persisted, err := repo.GetChat(ctx, chatID)
+	persisted, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, launchTestUserID, persisted.UserID)
 	assert.Equal(t, "builtin://agent", *persisted.WorkflowName)
@@ -269,7 +269,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 
 	// Its root run is ACTIVE: Launch closes the pending window itself once
 	// Temporal has accepted the start.
-	rootRun, err := repo.GetWorkflow(ctx, result.WorkflowID)
+	rootRun, err := store.LoadWorkflow(ctx, repo.ORM(), result.WorkflowID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Active(), rootRun.Status)
 	assert.Equal(t, chatID, rootRun.Thread, "root run: thread == workflow id")
@@ -339,7 +339,7 @@ func TestLaunchHonorsNewChatID(t *testing.T) {
 	assert.Contains(t, starter.startedIDs(), wantID,
 		"the Temporal workflow id must be the supplied chat id, or a retry cannot attach to it")
 
-	_, err = repo.GetChat(ctx, wantID)
+	_, err = store.GetChat(ctx, repo.ORM(), wantID)
 	require.NoError(t, err, "the chat must be persisted under the supplied id")
 }
 
@@ -417,6 +417,7 @@ func TestLaunchGenerateTitleIsOptional(t *testing.T) {
 		GenerateTitle: true,
 	})
 	require.NoError(t, err)
+	launcher.waitForTitleStarts()
 	assert.Contains(t, withTitle.startedIDs(), "generate-title-"+result.Chat.ID)
 
 	without := &fakeStarter{}
@@ -453,7 +454,7 @@ func TestLaunchValidationFailureLeavesNoChat(t *testing.T) {
 	require.ErrorAs(t, err, &validationErr,
 		"an unrunnable workflow is a validation failure, not an internal error — retrying cannot help")
 
-	chats, listErr := repo.ListChats(ctx, db.ChatFilters{
+	chats, listErr := store.ListChats(ctx, repo.ORM(), db.ChatFilters{
 		UserID:    launchTestUserID,
 		ProjectID: &projectID,
 		Limit:     10,
@@ -598,7 +599,7 @@ func TestLaunchRecordsEventStartsWithUseExistingAndActivatesRoot(t *testing.T) {
 	call, _ := starter.rootRun(t)
 	assert.Equal(t, enums.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING, call.options.WorkflowIDConflictPolicy)
 
-	root, err := repo.GetWorkflow(ctx, chatID)
+	root, err := store.LoadWorkflow(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Active(), root.Status)
 }
@@ -630,7 +631,7 @@ func TestLaunchStartsPendingBranchAndRefusesASecondStart(t *testing.T) {
 	assert.Equal(t, "continue on the branch", messageText(t, ctx, repo, messages[0].ID))
 	assert.Equal(t, result.EventID, eventsFor(t, ctx, repo, chatID).ID)
 
-	root, err := repo.GetWorkflow(ctx, chatID)
+	root, err := store.LoadWorkflow(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Active(), root.Status)
 
@@ -665,10 +666,10 @@ func TestLaunchPendingSwitchesWorkflowAndRejectsForeignProject(t *testing.T) {
 		Params: mockModelParams(t), Messages: userSeed("hi"),
 	})
 	require.NoError(t, err)
-	chat, err := repo.GetChat(ctx, chatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, "builtin://structured-agent", *chat.WorkflowName)
-	root, err := repo.GetWorkflow(ctx, chatID)
+	root, err := store.LoadWorkflow(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, "builtin://structured-agent", root.WorkflowName)
 }
@@ -691,7 +692,7 @@ func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	_, err := launcher.Launch(ctx, ev, spec)
 	require.ErrorIs(t, err, ErrInternal)
 
-	root, err := repo.GetWorkflow(ctx, chatID)
+	root, err := store.LoadWorkflow(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Pending(), root.Status, "a failed start leaves the chat pending, never half-active")
 
@@ -699,7 +700,7 @@ func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, chatID, result.Chat.ID)
 
-	root, err = repo.GetWorkflow(ctx, chatID)
+	root, err = store.LoadWorkflow(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Active(), root.Status)
 
@@ -825,12 +826,31 @@ func TestLoadChatTriggerReturnsTheLaunchEvent(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	got := LoadChatTrigger(ctx, repo, result.Chat.ID)
+	got := LoadChatTrigger(ctx, store.NewTriggerEventExtStore(repo.ORM()), result.Chat.ID)
 	assert.Equal(t, "chat.start", got.Kind)
 	assert.Equal(t, result.EventID, got.EventID)
 
-	legacy := LoadChatTrigger(ctx, repo, "no-such-chat")
+	legacy := LoadChatTrigger(ctx, store.NewTriggerEventExtStore(repo.ORM()), "no-such-chat")
 	assert.Equal(t, "chat.start", legacy.Kind, "a chat with no event reads as an interactive start")
+}
+
+func TestPinnedLaunchTriggerInfoUsesOnlyTheMatchingSnapshot(t *testing.T) {
+	const path = "control-plane/.reliant/workflows/rc-train.yaml"
+	const hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	row := &core.TriggerEvent{Kind: core.TriggerEventKindSchedule, Definition: &core.TriggerEventDefinition{
+		Path: path, Source: "project", ContentHash: hash, CatalogPin: "recorded-pin",
+	}}
+	for _, pin := range []string{"", "a-later-pin"} {
+		assert.Nil(t, pinnedLaunchTriggerInfo(row, pin).LaunchDefinition)
+	}
+	got := pinnedLaunchTriggerInfo(row, "recorded-pin")
+	require.NotNil(t, got.LaunchDefinition)
+	assert.Equal(t, path, got.LaunchDefinition.Path)
+	assert.Equal(t, hash, got.LaunchDefinition.ContentHash)
+	assert.Nil(t, TriggerInfoFromEvent(row).LaunchDefinition, "a later chat turn must not inherit the original definition")
+	row.Definition.ContentHash = "not-a-sha256"
+	assert.Nil(t, pinnedLaunchTriggerInfo(row, "recorded-pin").LaunchDefinition)
+	assert.Equal(t, hash, got.LaunchDefinition.ContentHash, "the serialized launch has a copy, not a mutable pointer to the event")
 }
 
 // A pinned daemon has to reach BOTH the chat row (so later sends keep using
@@ -846,7 +866,7 @@ func TestLaunchPinsSpecDaemonOnNewChat(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	chat, err := repo.GetChat(ctx, result.Chat.ID)
+	chat, err := store.GetChat(ctx, repo.ORM(), result.Chat.ID)
 	require.NoError(t, err)
 	require.NotNil(t, chat.ActiveDaemonID)
 	assert.Equal(t, "daemon-pinned", *chat.ActiveDaemonID)
@@ -866,7 +886,7 @@ func TestLaunchWithoutSpecDaemonLeavesChatUnpinned(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	chat, err := repo.GetChat(ctx, result.Chat.ID)
+	chat, err := store.GetChat(ctx, repo.ORM(), result.Chat.ID)
 	require.NoError(t, err)
 	assert.Nil(t, chat.ActiveDaemonID)
 	_, input := starter.rootRun(t)
@@ -885,7 +905,7 @@ func TestLaunchPinsSpecDaemonOnPendingChat(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	chat, err := repo.GetChat(ctx, chatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	require.NotNil(t, chat.ActiveDaemonID)
 	assert.Equal(t, "daemon-pinned", *chat.ActiveDaemonID)
@@ -943,7 +963,7 @@ func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the seed message must be saved exactly once")
 
-	root, err := repo.GetWorkflow(ctx, chatID)
+	root, err := store.LoadWorkflow(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Active(), root.Status)
 }
@@ -966,7 +986,7 @@ func TestLaunchGuardDeclinesWithoutWritingAnything(t *testing.T) {
 	require.ErrorAs(t, err, &declined)
 	assert.Equal(t, "previous run is running", declined.Reason)
 
-	_, err = repo.GetChat(ctx, chatID)
+	_, err = store.GetChat(ctx, repo.ORM(), chatID)
 	assert.Error(t, err, "a declined launch must not create the chat")
 	_, err = repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, ev.DedupeKey)
 	assert.ErrorIs(t, err, core.ErrTriggerEventNotFound, "a declined launch must not write an event row")
