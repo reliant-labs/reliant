@@ -360,10 +360,21 @@ message Node {
   CelDaemonSelector daemon = 7 [(reliant) = {description: "Which machine runs this node's tools, overriding the workflow's daemon setting"}];
 
   // Outcome is the VERDICT this node stamps on the run when it executes:
-  // "success" or "failure". It is how a workflow says whether reaching this
-  // node means the work passed, which is a different question from whether the
-  // graph reached an end state — a run that routes to a `failed` terminal node
-  // ran to completion and did not succeed, and both facts have to survive.
+  // "success", "failure" or "skipped". It is how a workflow says whether
+  // reaching this node means the work passed, which is a different question
+  // from whether the graph reached an end state — a run that routes to a
+  // `failed` terminal node ran to completion and did not succeed, and both
+  // facts have to survive.
+  //
+  // "skipped" says the run chose not to do its work this time, for an
+  // expected reason that clears on its own (its environment is unhealthy,
+  // another run holds the work, a person must first fix something it has
+  // already reported), and that it will be asked again. It is not a
+  // failure: no on_failure handler, no failure notification, no Inbox item,
+  // and it neither ends nor extends its automation's failure streak (a run
+  // of skips reads DEGRADED on the automations page). A server older than
+  // it refuses a workflow that declares it, so a workflow adopts it only
+  // once the servers and daemons it runs on know it.
   //
   // Declared, never inferred: a terminal node named "failed" carries no meaning
   // the runtime can read, and absence of a declaration must not be read as
@@ -371,8 +382,8 @@ message Node {
   // node carrying a declaration wins, and it is recorded on the workflow
   // execution as its outcome, alongside — not instead of — its lifecycle status.
   string outcome = 8 [(reliant) = {
-    description: "The verdict reaching this node stamps on the run: success or failure. The last node that runs with one decides the run's outcome"
-    enum_values: "success|failure"
+    description: "The verdict reaching this node stamps on the run: success, failure, or skipped (it chose not to do its work this time, for an expected reason that clears on its own; not a failure). The last node that runs with one decides the run's outcome"
+    enum_values: "success|failure|skipped"
   }];
 
   // TolerateFailure marks the node optional: when it fails, the run goes on
@@ -1151,7 +1162,8 @@ message ApprovalArgs {
 // AskQuestionArgs configures an ask_question node — pauses for user input.
 //
 // Output fields accessible via nodes.<id>.*:
-//   has_feedback, response
+//   has_feedback, response; with async: true also question_id, status,
+//   answered_by, answered_at, selected
 message AskQuestionArgs {
   option (node_meta) = {
     node_type: "ask_question"
@@ -1167,6 +1179,34 @@ message AskQuestionArgs {
     description: "The questions to ask, as JSON: {\"type\": \"ask_user\", \"questions\": [...]}, each question with its text and options. Without \"type\": \"ask_user\" the app shows no options and nothing can answer it"
     example: "{\"type\":\"ask_user\",\"questions\":[{\"question\":\"Ship this change?\",\"options\":[{\"label\":\"Ship it\"},{\"label\":\"Not yet\"}]}]}"
     type_hint: "JSON"
+  }];
+  // Async posts the question to the run owner's Inbox without waiting: the
+  // node completes at once with the question's current state. Unlike a
+  // waiting question it is asked in an unattended (trigger-started) run too.
+  // Its answer is only recorded on the question; no thread is messaged.
+  CelBool async = 2 [(reliant) = {
+    description: "Post the question to the run owner's Inbox and complete at once, without waiting for the answer. Works in automation (trigger-started) runs. Read the answer later by key (mode: get)"
+    default_value: "false"
+  }];
+  // Key names an async question for its run owner, across runs and chats: an
+  // ask whose key already names a question creates nothing and reports that
+  // question's state. Requires async.
+  CelString key = 3 [(reliant) = {
+    description: "With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key"
+    example: "pr:{{ inputs.repo }}#{{ inputs.pr }}@{{ inputs.head_sha }}:review"
+  }];
+  // Mode is ask (the default), get (read the keyed question, asking nothing)
+  // or withdraw (withdraw the keyed question if it is still pending). get and
+  // withdraw require key.
+  CelString mode = 4 [(reliant) = {
+    description: "With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key"
+    enum_values: "ask|get|withdraw"
+    default_value: "ask"
+  }];
+  // WithdrawReason is shown on a question mode withdraw takes back.
+  CelString withdraw_reason = 5 [(reliant) = {
+    description: "With mode withdraw: why the question no longer needs an answer, shown on its card"
+    example: "The head moved; a new question asks about the new head."
   }];
 }
 
@@ -2180,6 +2220,13 @@ message ToolCapabilities {
   // reached the maximum, so it is never offered spawn. load_tool and the
   // execution refusal say so instead of "not found".
   bool spawn_depth_exhausted = 13;
+  // EntitledFeatures are the gated features (featuregate.Feature) the run's
+  // owner is entitled to in the run's org, sorted. A tool gated behind a
+  // feature not named here is excluded exactly as if it did not exist: not
+  // offered, not loadable, not searchable, and a call to it is refused as an
+  // unknown tool. Absent names nothing, so a set that predates the field
+  // reaches no gated tool.
+  repeated string entitled_features = 14;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -2438,6 +2485,13 @@ message RouterOutput {
 message AskQuestionOutput {
   bool has_feedback = 1; // Whether the user provided feedback (vs just clicking Continue)
   string response = 2; // The user's feedback text (empty when has_feedback is false)
+  // The fields below are set by an async ask_question (async: true) only.
+  string question_id = 3; // The question's id ("" when status is none)
+  string status = 4; // none (get/withdraw found no question by the key), pending, answered or withdrawn
+  string answered_by = 5; // The user id of whoever answered ("" unless answered)
+  string answered_at = 6; // When it was answered or withdrawn, RFC 3339 ("" while pending)
+  repeated string selected = 7; // The option labels the person picked, first question ("Continue" left out)
+  string response_data = 8; // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
 }
 
 // SkippedOutput is the output for nodes skipped due to conditions.

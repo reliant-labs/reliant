@@ -871,17 +871,23 @@ func (r *Repo) CreateApproval(ctx context.Context, approval *Approval) error {
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
-// GetApproval retrieves an approval by ID
+// GetApproval retrieves an approval by ID.
+//
+// Deprecated: use store.GetApproval with r.ORM().
 func (r *Repo) GetApproval(ctx context.Context, id string) (*Approval, error) {
 	return store.GetApproval(ctx, r.ORM(), id)
 }
 
-// ListPendingApprovalsByChat retrieves all pending approvals for a chat
+// ListPendingApprovalsByChat retrieves all pending approvals for a chat.
+//
+// Deprecated: use store.ListPendingApprovalsByChat with r.ORM().
 func (r *Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListPendingApprovalsByChat(ctx, r.ORM(), chatID)
 }
 
-// ListApprovalsByChat retrieves all approvals for a chat (including resolved)
+// ListApprovalsByChat retrieves all approvals for a chat (including resolved).
+//
+// Deprecated: use store.ListApprovalsByChat with r.ORM().
 func (r *Repo) ListApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListApprovalsByChat(ctx, r.ORM(), chatID)
 }
@@ -899,7 +905,7 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	}
 
 	// Look up the approval to get chatID for activity emission
-	approval, err := r.GetApproval(ctx, id)
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
 	if err != nil {
 		return err
 	}
@@ -2803,6 +2809,13 @@ func (r *Repo) LockUserOrgs(ctx context.Context, userID string, reads ...OrgRead
 	return store.LockUserOrgs(ctx, r.ORM(), userID, reads...)
 }
 
+// LockUserOrgsShared is LockUserOrgs in shared mode
+// (store.LockUserOrgsShared): it excludes the backfill, the moves and every
+// exclusive holder, but not another shared one.
+func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...OrgRead) error {
+	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
+}
+
 // CreateTriggerEvent records one firing. The insert is ON CONFLICT
 // (kind, dedupe_key) DO NOTHING, so created=false means a firing for that
 // key already existed and nothing was written. That constraint is what
@@ -2859,6 +2872,25 @@ func (r *Repo) ClaimRunEvents(ctx context.Context, now, leaseUntil time.Time, ma
 		return nil, nil
 	}
 	return store.ClaimRunEvents(ctx, r.ORM(), now, leaseUntil, max)
+}
+
+// FiringsSinceLastSuccess returns each trigger's firings since its newest
+// success, newest first, capped at perTrigger: the current failure episode.
+// The events carry no body (payload, sender, origin): an episode is counted.
+//
+// Deprecated: use store.TriggerEventExtStore.FiringsSinceLastSuccess.
+func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, triggerIDs []string, perTrigger int) (map[string][]*core.TriggerEventWithRun, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
+}
+
+// PriorTriggerFailures returns, for each triggerIDs[i], when its newest failed
+// firing in [before[i]-window, before[i]) occurred, nil when none
+// (store.PriorTriggerFailures).
+func (r *Repo) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	return store.PriorTriggerFailures(ctx, r.ORM(), userID, triggerIDs, before, window)
 }
 
 // ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.

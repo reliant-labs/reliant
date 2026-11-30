@@ -46,6 +46,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/netports"
+	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
 	"github.com/reliant-labs/reliant/internal/proctree"
 	"github.com/reliant-labs/reliant/internal/repo"
@@ -317,7 +318,7 @@ type Guards struct {
 	// heavyjob.DefaultCommands; empty declares nothing heavy by pattern.
 	HeavyCommands []string
 	// HeavyShare is the CPUs each slotted command may use; zero derives
-	// it from the slot pool (heavyjob.DefaultShare).
+	// it from the slot pool (forge's hostslot.DefaultShare).
 	HeavyShare int
 	// HeavyCPUWeight is the cpu.weight each slotted command's cgroup is
 	// lowered to; zero is heavyjob.DefaultCPUWeight, 100 or more is none.
@@ -499,6 +500,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// Scratch directories and idle worktrees' node_modules, on its own
 	// schedule; mode auto runs it where the storage reaper runs.
 	go runIdleReclaim(ctx, opts.IdleReclaim, opts.StorageReaper.Enabled, opts.WorktreeReclaim.Mode)
+	// pnpm's stores, kept at the mode this daemon's installs hard-link
+	// (internal/pnpmstore): one install under a narrower umask otherwise
+	// makes every later one copy those packages.
+	go pnpmstore.Run(ctx, pnpmStoreRoots()...)
 	// The disk guard reclaims with the same pass, at once, when a volume
 	// crosses its reclaim threshold — where the routine runs at all: a
 	// person's own machine is left alone unless they enabled it.
@@ -1828,15 +1833,13 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 	ctx = daemonpolicy.NewContext(ctx, policy)
 
-	releaseRecovery, admissionErr := beginRecoveryCommand(req.CommandType, req.Payload)
-	if admissionErr != nil {
-		d.sendCommandFailure(s, req, admissionErr)
-		return
-	}
-	defer releaseRecovery()
-
 	// What became of a tool call is the daemon's own bookkeeping, not the
-	// disk's, so it is answered even while the guard below refuses work.
+	// disk's, so it is answered even while the guards below refuse work:
+	// recovery admission included. tool.status names no path, so admitted
+	// like any unscoped command it was refused while ANY worktree on the
+	// machine finalized a recovery, and the worker read the refusal as "the
+	// daemon no longer knows the request": a deploy that was still running
+	// was recorded as lost (prod 2026-11-30, rc-train v1.40.0-rc.3).
 	if req.CommandType == toolexec.ToolStatusCommand {
 		payload, err := d.handleToolStatus(req.Payload)
 		if err != nil {
@@ -1855,6 +1858,13 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		}
 		return
 	}
+
+	ctx, releaseRecovery, admissionErr := beginRecoveryCommand(ctx, req.CommandType, req.Payload)
+	if admissionErr != nil {
+		d.sendCommandFailure(s, req, admissionErr)
+		return
+	}
+	defer releaseRecovery()
 
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.

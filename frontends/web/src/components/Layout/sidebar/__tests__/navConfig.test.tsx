@@ -5,13 +5,19 @@
  * Observability drill in (route-derived, Back restores the top level),
  * Settings is a plain link whose pages show their own sections, accordions
  * collapse on a second click, Dashboards and Inbox appear once, and a stale
- * `?nav=` changes nothing.
+ * `?nav=` changes nothing. GTM › is drawn only when the server says the org
+ * may see it (Gtm/shared/access.ts).
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
+import { setTransport } from "@/lib/connect";
+import { mockTransport, type MockHandlers } from "@/lib/test-utils";
+
+import { gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
 
 import { getVisibleSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME } from "../../../Settings/SettingsNavigation";
 
@@ -19,9 +25,17 @@ import { registerConsoleNavEntry } from "../../../Forge/Console/consoleNavRegist
 import { consolePageOf, consolePath, obsOverviewPath, orgPageOf, orgPath } from "../../../Forge/Console/paths";
 import { activeArea, backHref, childrenOf, drillInIds, flattenIds, hrefOf, hybridNav, isCurrent, visibleItems, type NavCtx } from "../navConfig";
 import { NavRenderer } from "../NavRenderer";
+import { ShellNavBody } from "../ShellNavBody";
+import type { ShellProject } from "../shellProject";
 
 const changesUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => changesUI.on }));
+
+// The tab's org, as GetGtmAccess names it.
+vi.mock("@/lib/orgScope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/orgScope")>()),
+  useOrgScope: () => ({ ready: true, orgId: "org-1", error: null, retry: () => {} }),
+}));
 
 function ctxAt(href: string, over: Partial<NavCtx> = {}): NavCtx {
   const [pathname, query = ""] = href.split("?");
@@ -50,7 +64,6 @@ describe("the hybrid nav's shape", () => {
       "agents",
       "dashboards",
       "observability",
-      "ml",
       "analytics",
       "deployments",
       "tests",
@@ -72,7 +85,7 @@ describe("the hybrid nav's shape", () => {
     expect(flattenIds(hybridNav.items, ctx)).not.toContain("security");
     const unregister = registerConsoleNavEntry({ id: "advisories", label: "Advisories", segment: "advisories", after: "more-tools", group: "security" });
     try {
-      expect(topIds(ctx)).toEqual(["overview", "slot-inbox", "agents", "dashboards", "observability", "ml", "analytics", "deployments", "tests", "data", "storage", "auth", "security", "configure"]);
+      expect(topIds(ctx)).toEqual(["overview", "slot-inbox", "agents", "dashboards", "observability", "analytics", "deployments", "tests", "data", "storage", "auth", "security", "configure"]);
       expect(flattenIds(hybridNav.items, ctx)).toContain("registered-advisories");
       // Not in Analytics: a Security row joins Security alone.
       const analytics = hybridNav.items.find((item) => item.id === "analytics")!;
@@ -87,8 +100,8 @@ describe("the hybrid nav's shape", () => {
     expect(hybridNav.footer.find((item) => item.id === "settings")?.kind).toBe("row");
   });
 
-  it("drills in only for Agents, Observability and ML", () => {
-    expect(drillInIds(hybridNav)).toEqual(["agents", "observability", "ml"]);
+  it("drills in only for Agents, Observability and GTM", () => {
+    expect(drillInIds(hybridNav)).toEqual(["agents", "observability", "gtm"]);
   });
 
   it("lists Dashboards once, and Inbox once at the top level and once in Agents", () => {
@@ -266,7 +279,6 @@ describe("drill-in is derived from the route", () => {
     // The old name still names the page.
     [consolePath("shopfront", { kind: "speed-insights" }), "observability"],
     [orgPath({ kind: "obs-view", view: "traces" }), "observability"],
-    [orgPath({ kind: "ml", view: "runs" }), "ml"],
     [consolePath("shopfront", { kind: "analytics" }), null],
     [consolePath("shopfront", { kind: "obs-view", view: "dashboards" }), null],
     [inboxPath(), null],
@@ -395,5 +407,97 @@ describe("the nav's tour anchors", () => {
     } finally {
       unregister();
     }
+  });
+});
+
+describe("the Agent sandboxes rows' housekeeping dot", () => {
+  const slots = { "sandboxes-housekeeping": () => <span data-testid="housekeeping-slot" /> };
+
+  it("Agents › Sandboxes carries it", () => {
+    render(<NavRenderer config={hybridNav} ctx={ctxAt(sandboxesPath())} slots={slots} onNavigate={vi.fn()} />);
+    expect(screen.getByTestId("nav-sandboxes")).toContainElement(screen.getByTestId("housekeeping-slot"));
+  });
+
+  it("Settings › Agent sandboxes carries it, and no other Settings row does", () => {
+    render(<NavRenderer config={hybridNav} ctx={ctxAt(settingsPath("notifications"))} slots={slots} onNavigate={vi.fn()} />);
+    expect(screen.getAllByTestId("housekeeping-slot")).toHaveLength(1);
+    expect(screen.getByTestId("nav-settings-machines")).toContainElement(screen.getByTestId("housekeeping-slot"));
+  });
+});
+
+describe("GTM ›, gated per org", () => {
+  const on = { features: { gtm: true } };
+
+  it("is hidden unless the org's answer is yes", () => {
+    expect(topIds(ctxAt(inboxPath()))).not.toContain("gtm");
+    expect(topIds(ctxAt(inboxPath(), { features: {} }))).not.toContain("gtm");
+    expect(topIds(ctxAt(inboxPath(), { features: { gtm: false } }))).not.toContain("gtm");
+  });
+
+  it("sits below Security, right before Configure, when shown, and drills into its six pages", () => {
+    const ctx = ctxAt(inboxPath(), on);
+    const ids = topIds(ctx);
+    expect(ids.indexOf("gtm")).toBeGreaterThan(ids.indexOf("auth"));
+    expect(ids.indexOf("gtm")).toBe(ids.indexOf("configure") - 1);
+    const order = hybridNav.items.map((item) => item.id);
+    expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
+    const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
+    expect(hrefOf(gtm, ctx)).toBe(gtmPath("ideas"));
+  });
+
+  it("is the area on its pages", () => {
+    expect(activeArea(hybridNav, ctxAt(gtmPath("calendar"), on))?.id).toBe("gtm");
+  });
+
+  describe("as the shell's nav asks (ShellNavBody → GetGtmAccess)", () => {
+    let client: QueryClient;
+    afterEach(() => {
+      cleanup();
+      client.clear();
+    });
+
+    const shell = { mode: "one", ids: ["p1"], key: "p1", name: "shopfront", projectId: "p1", app: null, deployed: false, row: undefined } as unknown as ShellProject;
+
+    function renderNav(handlers: MockHandlers) {
+      setTransport(mockTransport(handlers));
+      client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      render(
+        <QueryClientProvider client={client}>
+          <ShellNavBody config={hybridNav} shell={shell} pathname={inboxPath()} search={{}} slots={{}} onNavigate={vi.fn()} />
+        </QueryClientProvider>,
+      );
+    }
+
+    /** Lets an answered read reach the nav. */
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    it("is hidden while the answer loads", async () => {
+      const asked = vi.fn();
+      renderNav({ "GtmService.GetGtmAccess": (req: unknown) => (asked(req), new Promise(() => {})) });
+      await waitFor(() => expect(asked).toHaveBeenCalled());
+      expect(screen.queryByText("GTM")).not.toBeInTheDocument();
+    });
+
+    it("is hidden when the server says no", async () => {
+      const asked = vi.fn();
+      renderNav({ "GtmService.GetGtmAccess": (req: unknown) => (asked(req), { enabled: false }) });
+      await waitFor(() => expect(asked).toHaveBeenCalled());
+      await settle();
+      expect(screen.queryByText("GTM")).not.toBeInTheDocument();
+    });
+
+    it("is hidden when the read fails", async () => {
+      renderNav({ "GtmService.GetGtmAccess": { error: new ConnectError("boom", Code.Unavailable) } });
+      await waitFor(() => expect(client.getQueryCache().getAll().some((q) => q.state.status === "error")).toBe(true));
+      expect(screen.queryByText("GTM")).not.toBeInTheDocument();
+    });
+
+    it("is shown when the server says yes, asked in the tab's org", async () => {
+      const asked = vi.fn();
+      renderNav({ "GtmService.GetGtmAccess": (req: unknown) => (asked((req as { orgId: string }).orgId), { enabled: true }) });
+      expect(await screen.findByText("GTM")).toBeInTheDocument();
+      expect(asked).toHaveBeenCalledWith("org-1");
+    });
   });
 });

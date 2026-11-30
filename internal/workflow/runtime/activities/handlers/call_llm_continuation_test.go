@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -419,6 +420,10 @@ type nudgeSaveFailingRepo struct {
 	rowreads.Reads
 	failed int
 	mu     sync.Mutex
+}
+
+func (r *nudgeSaveFailingRepo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	return store.ChatPersonTurnAt(ctx, r.ORM(), chatID)
 }
 
 func (r *nudgeSaveFailingRepo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {

@@ -6,7 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
+import { BillingService, type GetProjectCostResponse, type GetStorageUsageResponse } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { billingServiceKeys } from "@/hooks/controlplane/billing-service-hooks_gen";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
 import { useProjectCost, useStorageUsage } from "../organization-usage-queries";
@@ -59,17 +59,17 @@ describe("organization billing reads on generated hooks", () => {
     }
     const storageKey = billingServiceKeys.getStorageUsage({ orgId: "org-a" });
     const projectKey = billingServiceKeys.getProjectCost({ orgId: "org-a", projectId: "shop" });
-    expect(a.client.getQueryData(storageKey)?.pool?.usedBytes).toBe(11n);
-    expect(b.client.getQueryData(storageKey)?.pool?.usedBytes).toBe(22n);
-    expect(a.client.getQueryData(projectKey)?.currency).toBe("scope-a");
-    expect(b.client.getQueryData(projectKey)?.currency).toBe("scope-b");
+    expect(a.client.getQueryData<GetStorageUsageResponse>(storageKey)?.pool?.usedBytes).toBe(11n);
+    expect(b.client.getQueryData<GetStorageUsageResponse>(storageKey)?.pool?.usedBytes).toBe(22n);
+    expect(a.client.getQueryData<GetProjectCostResponse>(projectKey)?.currency).toBe("scope-a");
+    expect(b.client.getQueryData<GetProjectCostResponse>(projectKey)?.currency).toBe("scope-b");
   });
 
   it("waits for explicit IDs and keeps each organization's generated cache entries separate", async () => {
     const { arrivals, client, wrapper } = setup("billing", 33n);
     const { result, rerender } = renderHook(
       ({ orgId, projectId }: { orgId: string | null; projectId: string | null }) => useBilling(orgId, projectId),
-      { wrapper, initialProps: { orgId: null, projectId: null } },
+      { wrapper, initialProps: { orgId: null, projectId: null } as { orgId: string | null; projectId: string | null } },
     );
     expect(result.current.storage.fetchStatus).toBe("idle");
     expect(result.current.project.fetchStatus).toBe("idle");
@@ -93,8 +93,8 @@ describe("organization billing reads on generated hooks", () => {
       { method: "project", orgId: "org-b", projectId: "shop" },
     ]));
     for (const orgId of ["org-a", "org-b"]) {
-      expect(client.getQueryData(billingServiceKeys.getStorageUsage({ orgId }))?.pool?.usedBytes).toBe(33n);
-      expect(client.getQueryData(billingServiceKeys.getProjectCost({ orgId, projectId: "shop" }))?.currency).toBe("billing");
+      expect(client.getQueryData<GetStorageUsageResponse>(billingServiceKeys.getStorageUsage({ orgId }))?.pool?.usedBytes).toBe(33n);
+      expect(client.getQueryData<GetProjectCostResponse>(billingServiceKeys.getProjectCost({ orgId, projectId: "shop" }))?.currency).toBe("billing");
     }
   });
 });

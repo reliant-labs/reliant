@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 )
 
 // OrgResolver answers the org questions of project rpcs. *orgs.Resolver is
@@ -170,11 +171,33 @@ type MoveLedger interface {
 	ProjectPipelineEnrolled(ctx context.Context, projectID string) (bool, error)
 }
 
+// ProjectMerges folds one project into another (MergeProjects) and previews
+// it. Neither takes the caller: the handler admits both projects (authz)
+// first, and the merge re-checks the owner and org it was admitted on.
+// store.ProjectMergeExtStore satisfies it.
+type ProjectMerges interface {
+	PreviewProjectMerge(ctx context.Context, sourceID, targetID string) (*core.ProjectMergePreview, error)
+	MergeProjects(ctx context.Context, m core.ProjectMerge) (*core.ProjectMergeResult, error)
+}
+
 // SharedProjects is the projects others shared with an org the caller is in
 // (the sharing service's list; ListProjectsWithApps). The caller passes them
 // through authz. store.ShareEventExtStore satisfies it.
 type SharedProjects interface {
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
+}
+
+// ProjectTagWriter replaces normalized tags only while the authorized project's
+// owner, org and visibility are unchanged and it is not scheduled for deletion.
+// store.ProjectExtStore satisfies it.
+type ProjectTagWriter interface {
+	SetProjectTagsIfAuthorized(ctx context.Context, project *core.Project, tags []string) error
+}
+
+// TagCounter counts the tags in use in an org over the projects a caller may
+// read. projectgroups.Resolver satisfies it.
+type TagCounter interface {
+	TagCounts(ctx context.Context, userID, orgID string) ([]projectgroups.TagCount, error)
 }
 
 // Router sends commands to a user's daemon. toolexec.DaemonRouter

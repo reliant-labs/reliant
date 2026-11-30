@@ -19,6 +19,8 @@
 
 import type { ReactNode } from "react";
 
+import { useRouterState } from "@tanstack/react-router";
+
 import Link from "@/components/forge-ui/link";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
 
@@ -28,6 +30,7 @@ import { appDisplayName } from "../Sample/sampleApp";
 import { consoleCrumbs, type Crumb } from "./consoleCrumbs";
 import { learnSectionOf } from "./consoleLearn";
 import { useConsoleNavExtras } from "./consoleNavExtras";
+import { useConsoleScopeBar } from "./consoleScopeBar";
 import { EnvScopeControl } from "./EnvScopeControl";
 import type { ScopeOption } from "./envScope";
 import { consolePath, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
@@ -58,7 +61,10 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   // Several projects in the shell: a list page is about all of them (severalProjects.tsx), so the
   // trail starts there, not at the focused app; a page about one object still names its app.
   const several = useSeveralApps();
-  const across = several && severalModeOf(page) !== "one" ? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`) : null;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const across = !!several && severalModeOf(page) !== "one";
+  // The host's scope levels (the app's breadcrumb zoom bar: consoleScopeBar.ts), else the console's own trail.
+  const { bar: ScopeBar, actions: ScopeActions } = useConsoleScopeBar();
 
   return (
     <div className="forge-ui forge-console flex h-full min-h-0 w-full flex-col" data-testid="forge-console-frame">
@@ -66,6 +72,7 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
         testId="forge-console-header"
         actions={
           <>
+          {ScopeActions && <ScopeActions />}
           {learn && <LearnLink section={learn} />}
           {envScoped && (
             <EnvScopeControl
@@ -80,7 +87,16 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
           </>
         }
       >
-        <ConsoleBreadcrumb project={project} env={env} crumbs={crumbs} across={across} />
+        {ScopeBar ? (
+          <ScopeBar app={project} page={page} env={env} crumbs={crumbs} across={across} pathname={pathname} />
+        ) : (
+          <ConsoleBreadcrumb
+            project={project}
+            env={env}
+            crumbs={crumbs}
+            across={across && several ? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`) : null}
+          />
+        )}
       </ShellPageHeader>
       <PageMain className="relative min-h-0 flex-1 overflow-y-auto px-8 pb-12 pt-6 max-md:px-4 max-md:pt-4" data-testid="forge-console-page">
         {children}
@@ -90,7 +106,9 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
 }
 
 /**
- * The console's breadcrumb: the app (its Overview), then the page's trail.
+ * The console's own breadcrumb, without the scope's levels: the app (its
+ * Overview), then the page's trail. A host that registers its scope levels
+ * (consoleScopeBar.ts: the app's) draws those instead.
  * `across` names the projects a page across several shows in the app's place
  * (its Overview is theirs too: ProjectsOverview).
  */

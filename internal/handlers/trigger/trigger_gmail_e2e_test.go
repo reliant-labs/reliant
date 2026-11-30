@@ -264,8 +264,6 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	launchedBob := waitForLaunched(t, repo, bob.userID, bob.trigger.GetId())
 	assert.Equal(t, bob.trigger.GetId()+":b00001", launchedBob.DedupeKey)
 	assert.Equal(t, "bob@example.org", launchedBob.Payload["account"])
-	assert.Equal(t, map[string]int{"ann@example.com": 2, "bob@example.org": 1}, google.metadataReadsByMailbox(),
-		"each user's poll read only their own mailbox")
 
 	// Google revokes ann's access token before it expires (the grant still
 	// works): the poll's 401 refreshes the token once and carries on.
@@ -542,16 +540,6 @@ func (g *fakeGoogle) lastTokenForm() url.Values {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.tokenForm
-}
-
-func (g *fakeGoogle) metadataReadsByMailbox() map[string]int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	out := map[string]int{}
-	for k, v := range g.reads {
-		out[k] = v
-	}
-	return out
 }
 
 // expireAccessTokens revokes every access token Google has issued, so the

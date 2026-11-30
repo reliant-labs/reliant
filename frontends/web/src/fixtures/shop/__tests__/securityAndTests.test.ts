@@ -424,8 +424,9 @@ describe("the demo transport's Security and Tests RPCs", () => {
 
   it("serves every read the Security and Tests pages' clients make, and nothing else of theirs", () => {
     // A read added without a handler fails here, not as a "Sample data isn't available" page:
-    // every generated VulnerabilityService read (its paged variants are the same rpcs) has one.
-    const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite"));
+    // Every project Security read has one (paged variants are the same rpcs).
+    // The cross-project portfolio read is not used by these pages.
+    const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite") && name !== "getVulnerabilityPortfolio");
     expect(generatedReads.sort()).toEqual(Object.keys(SECURITY_RPCS).sort());
     // Every generated TestsService read is a page's, but the ingest's HasCoverageBlob (CI asks it); the paged reads are their lists'.
     const pageReads = Object.keys(testsServiceQueries).filter((method) => !method.endsWith("Infinite") && method !== "hasCoverageBlob");

@@ -13,6 +13,134 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.43.0" description="November 30, 2026">
+### 2 new features and 2 other changes
+
+Every pull request merged since v1.42.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **projects: project groups and tags; start a chat on a group** [#4062](https://github.com/reliant-labs/reliant/pull/4062)
+- **inbox: prioritize questions and quiet recurring automation failures** [#3754](https://github.com/reliant-labs/reliant/pull/3754)
+
+#### Changed
+
+- **orgs: skip lazy backfill locks when nothing needs stamping** [#3757](https://github.com/reliant-labs/reliant/pull/3757)
+- **daemonruntime: request housekeeping in inbox approval proof** [#4085](https://github.com/reliant-labs/reliant/pull/4085)
+
+</Update>
+
+<Update label="v1.42.0" description="November 30, 2026">
+### 2 new features and 3 other changes
+
+Every pull request merged since v1.41.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **files: upload any file into the Files tab** [#3665](https://github.com/reliant-labs/reliant/pull/3665)
+- **gtm: compose GTM in internal/app (gate, domain, handlers, tools, assets) + integration test** [#3879](https://github.com/reliant-labs/reliant/pull/3879)
+
+#### Changed
+
+- **web: ObservabilityService's panels and service graph run on its generated hooks; paged logs and traces over its client, with relative time windows** [#3724](https://github.com/reliant-labs/reliant/pull/3724)
+- **feat(web): per-chat Trace tab on GetChatTrace with the GenAI steps lens (#4070)** [#4077](https://github.com/reliant-labs/reliant/pull/4077)
+- **web: delete flaky sampleScope.enumeration (flake:removed #4082)** [#4083](https://github.com/reliant-labs/reliant/pull/4083)
+
+</Update>
+
+<Update label="v1.41.0" description="November 30, 2026">
+### 6 new features, 3 fixes and 9 other changes
+
+Every pull request merged since v1.40.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: Calendar and Positioning & facts pages on GtmService** [#3819](https://github.com/reliant-labs/reliant/pull/3819)
+- **gtm: forge-bucket AssetStore, GtmAssetsConfig and the stale-PENDING sweep** [#3873](https://github.com/reliant-labs/reliant/pull/3873)
+- **gtm: GtmService Connect handlers over the domain service** [#3864](https://github.com/reliant-labs/reliant/pull/3864)
+- **gtm: GTM agent tools (ideas, strategies, campaigns, calendar, channels, claims, analytics, assets, send_gtm_email)** [#3870](https://github.com/reliant-labs/reliant/pull/3870)
+- **web: thumbs up/down on agent replies, sent as the ai_feedback product event** [#4069](https://github.com/reliant-labs/reliant/pull/4069)
+- **web: per-chat Trace tab on GetChatTrace with the GenAI steps lens** [#4070](https://github.com/reliant-labs/reliant/pull/4070)
+
+#### Changed
+
+- **workflow: inject machine pause state store** [#4065](https://github.com/reliant-labs/reliant/pull/4065)
+- **trigger: drop the Gmail e2e test's wall-clock-dependent mailbox read count (flake:removed #4071)** [#4072](https://github.com/reliant-labs/reliant/pull/4072)
+- **design: Reliant Engine — API and white-label access to Reliant workflows** [#4068](https://github.com/reliant-labs/reliant/pull/4068)
+- **Revert "feat(web): per-chat Trace tab on GetChatTrace with the GenAI steps lens (#4070)"** [#4076](https://github.com/reliant-labs/reliant/pull/4076)
+- **web: include Trace in sidebar geometry expectations** [#4079](https://github.com/reliant-labs/reliant/pull/4079)
+- **refactor(web): VulnerabilityService reads run on its generated hooks (#3706)** [#4053](https://github.com/reliant-labs/reliant/pull/4053)
+- **reconciliation: write recovery notes through message service** [#4067](https://github.com/reliant-labs/reliant/pull/4067)
+- **pgo: refresh default.pgo from prod profiles** [#4075](https://github.com/reliant-labs/reliant/pull/4075)
+- **refactor(web): DeliveryInsightsService and ActivityService reads run on their generated hooks, with relative windows (#3728)** [#4052](https://github.com/reliant-labs/reliant/pull/4052)
+
+#### Fixed
+
+- **daemonruntime: single-checkout git commands are admitted by the checkout they name, not refused during every recovery lease on the machine** [#4066](https://github.com/reliant-labs/reliant/pull/4066)
+- **approvalkind: classify GTM email approvals as owner-only** [#4073](https://github.com/reliant-labs/reliant/pull/4073)
+- **workflow: a slow run-outcome read no longer fails the terminal status write** [#4064](https://github.com/reliant-labs/reliant/pull/4064)
+
+</Update>
+
+<Update label="v1.40.0" description="November 30, 2026">
+### 7 new features, 6 fixes and 9 other changes
+
+Every pull request merged since v1.39.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: product-analytics read over control-plane QueryPanel** [#3843](https://github.com/reliant-labs/reliant/pull/3843)
+- **daemon: self-hosted auto-update waits a per-machine soak before installing, so a pool never upgrades all at once** [#4030](https://github.com/reliant-labs/reliant/pull/4030)
+- **gtm: record the org an attachment is made in (attach-from-chat, flag off)** [#3878](https://github.com/reliant-labs/reliant/pull/3878)
+- **gtm: send GTM emails through Gmail behind a content-hashed approval card** [#3812](https://github.com/reliant-labs/reliant/pull/3812)
+- **gtm: GTM nav area and /gtm route shell, gated by GetGtmAccess** [#3809](https://github.com/reliant-labs/reliant/pull/3809)
+- **diskwatch: ask forge's storage reaper for its pressure pass when the disk is short** [#4044](https://github.com/reliant-labs/reliant/pull/4044)
+- **projects: merge two projects of one repository, user-confirmed** [#3593](https://github.com/reliant-labs/reliant/pull/3593)
+
+#### Changed
+
+- **web: typecheck with tsgo, TypeScript's native compiler (#3881)** [#4035](https://github.com/reliant-labs/reliant/pull/4035)
+- **refactor(db): delete the six deprecated trigger-event and run-list forwards from the facade (#3630)** [#4033](https://github.com/reliant-labs/reliant/pull/4033)
+- **cmd: cmd/reliant/cmd's KCL tests evaluate each fixture once, prewarmed; one forge build and one test DB per test (245s -\> 119s under -race)** [#4042](https://github.com/reliant-labs/reliant/pull/4042)
+- **release-gate: assert the hotfix lanes exact package list** [#4050](https://github.com/reliant-labs/reliant/pull/4050)
+- **heavyjob: take the CPU share from forge's hostslot, pinned to the full pool's share** [#4043](https://github.com/reliant-labs/reliant/pull/4043)
+- **skills: stop linking forge/cli into forgepin and the skills catalog** [#4046](https://github.com/reliant-labs/reliant/pull/4046)
+- **chat: inject active machine binding into launch and chat** [#4045](https://github.com/reliant-labs/reliant/pull/4045)
+- **db: approval reads, attention managed chats and the chat person turn leave the facade** [#3748](https://github.com/reliant-labs/reliant/pull/3748)
+- **reclaim: skip idlereclaim removal tests on a host without openat2** [#3887](https://github.com/reliant-labs/reliant/pull/3887)
+
+#### Fixed
+
+- **release-gate: RG_ONLY always runs npm first and refuses a name that is no step** [#4031](https://github.com/reliant-labs/reliant/pull/4031)
+- **tools: a view read reaches the model whole: the backstop keeps a read tool's own ceiling, and view bounds its numbered output** [#4034](https://github.com/reliant-labs/reliant/pull/4034)
+- **hooks: a merge commit's binary guard judges only what differs from the merged branch** [#4032](https://github.com/reliant-labs/reliant/pull/4032)
+- **release-gate: a package timeout is a host/budget failure, rerun once, never a coverage drop; cmd/reliant/cmd gets a declared 600s budget** [#4041](https://github.com/reliant-labs/reliant/pull/4041)
+- **release-gate: the hotfix test reads test-go's lane-named task test call** [#4048](https://github.com/reliant-labs/reliant/pull/4048)
+- **web: a project with no chats shows one empty line under its own heading** [#4047](https://github.com/reliant-labs/reliant/pull/4047)
+
+</Update>
+
+<Update label="v1.39.0" description="November 29, 2026">
+### 1 new feature, 1 fix and 3 other changes
+
+Every pull request merged since v1.38.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: the public demo shows the app's Agents and Inbox on sample data, still with no sign-in code** [#3940](https://github.com/reliant-labs/reliant/pull/3940)
+
+#### Changed
+
+- **auth: rehearse synthetic identity import in a local worktree** [#4018](https://github.com/reliant-labs/reliant/pull/4018)
+- **streaming: verify quiet initial binary delivery** [#3767](https://github.com/reliant-labs/reliant/pull/3767)
+- **contract: re-vendor control-plane's public contract at 0c9c010635c0** [#3989](https://github.com/reliant-labs/reliant/pull/3989)
+
+#### Fixed
+
+- **pnpmstore: keep pnpm store files at the mode installs hard-link** [#4020](https://github.com/reliant-labs/reliant/pull/4020)
+
+</Update>
+
 <Update label="v1.38.0" description="November 29, 2026">
 ### 1 new feature, 3 fixes and 1 other change
 

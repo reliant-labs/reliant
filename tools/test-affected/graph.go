@@ -142,6 +142,10 @@ type Graph struct {
 	// go.sum changed: plan reads it, since it is the diff's and not the
 	// module's, but Classify reads it here, beside the graph it selects in.
 	ForgePin *ForgePin
+	// GoModGen is the diff's go.mod/go.sum change as the codegen lanes
+	// judge it (gomodgen.go), set by plan like ForgePin. Nil: both lanes run
+	// for a go.mod or go.sum change.
+	GoModGen *GoModGen
 }
 
 // LoadGraph reads the module's package graph with `go list` (default tags: what

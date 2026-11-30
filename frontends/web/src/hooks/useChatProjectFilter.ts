@@ -18,9 +18,10 @@
  * The URL is the truth on the chat home: a refresh or a shared link keeps the
  * choice, and arriving at `/` without the param is every project, as arriving
  * there from `/project/<id>` always was (`?projects=all` says so out loud).
- * A tab's first bare home is filled from the tab's own default, else the
- * last scope any tab showed, else the person's `sidebar.projects` setting
- * (`filter`, per org), which a choice of several is also remembered in.
+ * A tab's first bare home is filled from the person's "Always open in"
+ * (`sidebar.projects` `default_scope`, per org), else the tab's own default
+ * (its lens, then its scope), else the last scope any tab showed, else the
+ * remembered choice of several (`filter`).
  *
  * `useChatProjectFilter({ sync: { pathname, search } })` runs the URL,
  * remembered-choice and org bridges, from the page's location: the sidebar
@@ -37,8 +38,8 @@ import { chatShellRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { formatProjectsParam, normalizeProjectIds, parseProjectsParam, sameProjectSet } from "@/lib/chatProjectFilter";
 import { useOrgScope } from "@/lib/orgScope";
-import { fillScope, seededScope } from "@/lib/urlState/shellScopeStore";
-import { ALL_PROJECTS_PARAM } from "@/lib/urlState/shellScope";
+import { fillView, seededScope, viewOfDefaultScope } from "@/lib/urlState/shellScopeStore";
+import { ALL_PROJECTS_PARAM, withLens } from "@/lib/urlState/shellScope";
 import { chooseProject, syncProjectFilterUrl, useProjectStore } from "@/store/projectStore";
 import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 
@@ -150,7 +151,8 @@ export function useChatProjectFilter(options: { sync?: ChatProjectFilterLocation
           return;
         }
         // Every project: the page drops the param, in place (the console carries it too).
-        if (router && router.state.location.search && "projects" in (router.state.location.search as object)) {
+        const search = router?.state.location.search as object | undefined;
+        if (router && search && ("projects" in search || "group" in search || "tag" in search)) {
           void router.navigate({ to: router.state.location.pathname, search: dropProjects, replace: true });
         }
         return;
@@ -236,20 +238,32 @@ export function useChatProjectFilter(options: { sync?: ChatProjectFilterLocation
   // remembered choice of several. Never another tab's choice once this one
   // has its own, and never a page whose URL names a scope.
   const firstPath = useRef(pathname);
-  const firstNamesScope = useRef(options.sync?.search.projects !== undefined);
+  const firstNamesScope = useRef(
+    options.sync?.search.projects !== undefined || options.sync?.search.group !== undefined || options.sync?.search.tag !== undefined,
+  );
   const remembered = prefs.prefs.filter;
+  const alwaysOpenIn = prefs.prefs.defaultScope;
   const prefsSettled = prefs.writable || prefs.loadFailed;
   useEffect(() => {
     if (!sync || restoredThisTab || !prefsSettled || projectsLoading) return;
     restoredThisTab = true;
     if (orgFreePath(firstPath.current) !== "/" || firstNamesScope.current || useWorkspaceStateStore.getState().projectFilterId) return;
-    const filled = fillScope({
-      tabDefault: seededScope().scope,
+    const seeded = seededScope();
+    const view = fillView({
+      always: viewOfDefaultScope(alwaysOpenIn),
+      tabLens: seeded.lens,
+      tabDefault: seeded.scope,
       setting: remembered,
       listed: new Set(projects.map((p) => p.id)),
       contextProjectId: null,
     });
-    if (!filled || filled === "wait") return;
+    if (!view || view === "wait") return;
+    if (view.kind === "lens") {
+      // A group or a tag: the home showing its projects.
+      void getRouter()?.navigate({ to: homePath(), search: (prev: Record<string, unknown>) => withLens(prev ?? {}, view.lens), replace: true });
+      return;
+    }
+    const filled = view.scope;
     if (filled.mode === "one") {
       // The project's chats: `/project/<id>` (ProjectFilterRouteSync filters to it).
       syncProjectFilterUrl(filled.projectId);
@@ -259,17 +273,18 @@ export function useChatProjectFilter(options: { sync?: ChatProjectFilterLocation
       const router = getRouter();
       void router?.navigate({ to: homePath(), search: (prev: Record<string, unknown>) => ({ ...prev, projects: ALL_PROJECTS_PARAM }), replace: true });
     }
-  }, [sync, prefsSettled, projectsLoading, projects, remembered, apply]);
+  }, [sync, prefsSettled, projectsLoading, projects, remembered, alwaysOpenIn, apply]);
 
   return useMemo(() => ({ ...state, set, clear }), [state, set, clear]);
 }
 
 // Undefined, not left out: the chat shell's routes keep a `projects` a
 // navigation does not name (retainSearchParams, routes.tsx).
+// A choice of projects is not a group's or a tag's: the lens goes too.
 function dropProjects(prev: Record<string, unknown>): Record<string, unknown> {
-  return { ...prev, projects: undefined };
+  return { ...prev, projects: undefined, group: undefined, tag: undefined };
 }
 
 function withProjects(ids: readonly string[]) {
-  return (prev: Record<string, unknown>) => ({ ...prev, projects: formatProjectsParam(ids) });
+  return (prev: Record<string, unknown>) => ({ ...prev, projects: formatProjectsParam(ids), group: undefined, tag: undefined });
 }

@@ -1156,8 +1156,14 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		// a terminal node declaring `outcome: failure` returns no error, and
 		// production records it failed (it is not archived, on_failure runs,
 		// the CLI exits non-zero). Report it the same way.
-		if rec.verdict == model.OutcomeFailure {
+		switch rec.verdict {
+		case model.OutcomeFailure:
 			execution.Outcome = string(scenario.OutcomeFailed)
+			execution.OutcomeNode = rec.verdictNode
+		case model.OutcomeSkipped:
+			// A declared skip: the run completed and chose not to do its
+			// work. Production records it run_outcome skipped.
+			execution.Outcome = string(scenario.OutcomeSkipped)
 			execution.OutcomeNode = rec.verdictNode
 		}
 		var wfResult *runtime.WorkflowResult
@@ -2217,6 +2223,32 @@ func (r *Runner) registerActivities(
 			}, nil
 		},
 		activity.RegisterOptions{Name: "QuestionCreate"},
+	)
+
+	// An async ask_question node (async: true) runs QuestionAsync instead and
+	// completes with the question's state. The mock says that state: status
+	// (pending, answered, withdrawn or none; answered when it gives an
+	// answer, else pending), and for an answer response and/or selected — or
+	// response_data verbatim — turned into the answer payload the question
+	// service stores, so the runtime derives has_feedback, response and
+	// selected from it as it does in production.
+	env.RegisterActivityWithOptions(
+		func(_ context.Context, in handlers.QuestionAsyncInput) (map[string]interface{}, error) {
+			if err := guard.check(); err != nil {
+				return nil, err
+			}
+			id := in.NodePath
+			if id == "" {
+				id = in.StepID
+				if in.LoopNodeID != "" && in.LoopNodeID != in.StepID {
+					id = in.LoopNodeID + "." + in.StepID
+				}
+			}
+			out := events.next(id)
+			rec.recordCompleted(id, out)
+			return scenarioAsyncQuestionState(id, out)
+		},
+		activity.RegisterOptions{Name: "QuestionAsync"},
 	)
 
 	for _, name := range infrastructureActivities {

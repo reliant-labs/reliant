@@ -100,12 +100,16 @@ describe("useMembers / useInvitations", () => {
       ["org-a", "p2", 50],
     ]);
     listMembershipActivity.mockClear();
+    listMembershipActivity.mockReturnValueOnce({ events: [], nextPageToken: "p2" });
     const refresh = renderHook(() => useRefreshMembers("org-a"), { wrapper });
     await refresh.result.current();
     expect(listMembershipActivity.mock.calls.map(([req]) => [req.orgId, req.pageToken])).toEqual([
       ["org-a", ""],
       ["org-a", "p2"],
     ]);
+    await waitFor(() => expect(a.result.current.data?.pages[0].events).toEqual([]));
+    expect(a.result.current.data?.pages).toHaveLength(2);
+    expect(a.result.current.data?.pages[1].events[0].id).toBe("e-org-a-p2");
   });
 
   it("an org switch drops the roster reads by their keys, and keeps the person's org list", () => {

@@ -5,6 +5,10 @@ import { ContentBlockType, MessageRole, StreamingState } from "../../../types/ch
 import type { Message } from "../../../types/chat";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import { BranchNavigationProvider } from "../MessageChrome";
+import { trackEvent } from "@/lib/analytics";
+import { resetMessageFeedbackForTests } from "../messageFeedback";
+
+vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
 
 vi.mock("../tool-renderers/RequestMachineToolRenderer", () => ({ RequestMachineCard: () => null, requestMachineReason: () => "" }));
 vi.mock("../tool-renderers/DraftAutomationToolRenderer", () => ({ DraftAutomationCard: () => null, isDraftAutomationTool: () => false }));
@@ -210,6 +214,38 @@ describe("ChatMessage long-press actions (mobile)", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("rates an answer from the sheet, as ai_feedback", () => {
+    const track = vi.mocked(trackEvent);
+    track.mockReset();
+    resetMessageFeedbackForTests();
+    renderMobile(MessageRole.ASSISTANT);
+
+    fireEvent.click(screen.getByRole("button", { name: "Message actions" }));
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(screen.getByRole("button", { name: "Good response" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Bad response" }));
+
+    expect(track).toHaveBeenCalledWith("ai_feedback", {
+      conversation_id: "chat-1",
+      value: 0,
+      score_id: "msg-1",
+      message_id: "msg-1",
+      thread_id: "chat-1",
+    });
+
+    // The sheet closes on a choice; reopened, it shows the chosen thumb.
+    fireEvent.click(screen.getByRole("button", { name: "Message actions" }));
+    expect(screen.getByRole("button", { name: "Bad response" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers no rating in a prompt's sheet", () => {
+    renderMobile(MessageRole.USER);
+    fireEvent.click(screen.getByRole("button", { name: "Message actions" }));
+    expect(screen.queryByText("Good response")).not.toBeInTheDocument();
   });
 
   it("keeps the desktop surface selectable", () => {

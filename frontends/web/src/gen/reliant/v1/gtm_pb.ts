@@ -1240,6 +1240,8 @@ export type GtmClaimFinding = Message<"reliant.v1.GtmClaimFinding"> & {
 
   /**
    * For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
+   * For UNMATCHED_RISKY: "ambiguous negation" when whether the text negates
+   * the mention cannot be decided, otherwise empty.
    *
    * @generated from field: string reason = 7;
    */
@@ -4797,7 +4799,9 @@ export const GtmService: GenService<{
   /**
    * GetGtmAccess reports whether GTM is enabled for the org. It is the one
    * rpc an org without access gets an answer from (enabled = false); the web
-   * reads it to decide whether to show GTM at all.
+   * reads it to decide whether to show GTM at all. Every caller GTM refuses
+   * gets {enabled: false}; an unauthenticated request is refused
+   * (Unauthenticated) by the listener before the handler runs.
    *
    * @generated from rpc reliant.v1.GtmService.GetGtmAccess
    */

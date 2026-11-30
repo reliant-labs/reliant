@@ -2530,6 +2530,16 @@ enum ReleaseFindingCode {
   RELEASE_FINDING_CODE_BROWSER_FAILED_REQUESTS = 8;
   // A frontend's p95 page load grew by more than max_p95_ratio.
   RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD = 9;
+  // A static frontend's site audit of the release is worse for search than
+  // the same env's audit of the previous release: an SEO score (site-wide or
+  // a route's) dropped by more than seo_max_score_drop, or a new
+  // error-severity SEO finding appeared. Warns unless fail_on lists
+  // seo_regressed.
+  RELEASE_FINDING_CODE_SEO_REGRESSED = 10;
+  // Likewise for accessibility: the score dropped by more than
+  // a11y_max_score_drop, or a new critical axe violation appeared. Warns
+  // unless fail_on lists a11y_regressed.
+  RELEASE_FINDING_CODE_A11Y_REGRESSED = 11;
 }
 
 message ReleaseFinding {

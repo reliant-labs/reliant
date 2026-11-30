@@ -110,6 +110,8 @@ type inboxReads struct {
 	// and trigger ("trigger:<id>") the items are about, nil for one with no
 	// org yet: what ListInbox's org scope decides an item by (itemOrg).
 	orgs map[string]*string
+	// filters are the person's Inbox filters (readFilters).
+	filters inboxFilters
 }
 
 // sharedReadKey is the class of callers whose reads are interchangeable: the

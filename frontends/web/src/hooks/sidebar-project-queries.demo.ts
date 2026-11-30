@@ -23,6 +23,8 @@ const view: SidebarProjectPrefsView = Object.freeze({
   setHidden: () => {},
   setShowAll: () => {},
   setFilter: () => {},
+  setDefaultScope: () => {},
+  setShowUngrouped: () => {},
 });
 
 export const useSidebarProjectPrefs: typeof Real.useSidebarProjectPrefs = () => view;

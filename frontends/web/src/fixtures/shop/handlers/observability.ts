@@ -58,7 +58,6 @@ import {
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
 import { DeclaredSpecGap as WireDeclaredSpecGap, WorkloadKind as WireWorkloadKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import type { ReleaseFindingCode, ReleaseHealth, ServiceWindowStats } from "@/services/controlPlane/observability/deliveryTypes";
-import { WIRE_FINDING_A11Y_REGRESSED, WIRE_FINDING_SEO_REGRESSED } from "@/services/controlPlane/observability/deliveryApi";
 import type { GraphEdge, GraphNode, GraphQuality } from "@/services/controlPlane/observability/graphTypes";
 import type { MetricCatalogEntry, MetricKind } from "@/services/controlPlane/observability/metricsTypes";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
@@ -142,6 +141,9 @@ export function modelScope(scope: QueryScope | undefined, clock: PackClock = dem
     services: [...(scope?.services ?? [])],
   };
 }
+
+/** The window a paged read was answered over, echoed as control-plane echoes it, for the next page to ask again. */
+const effectiveRange = (window: TimeWindow) => ({ start: ts(window.startMs), end: ts(window.endMs) });
 
 /** SearchLogs' query back into what the reader typed and the trace/span it is scoped to (api.ts composeLogQuery). */
 export function splitLogQuery(query: string): { query: string; traceId?: string; spanId?: string } {
@@ -280,6 +282,7 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         nextPageToken: res.nextCursor,
         red: res.red ? wireRed(res.red) : undefined,
         redGroups: res.redGroups.map((g) => ({ group: { ...g.group }, red: wireRed(g.red) })),
+        effectiveTimeRange: effectiveRange(scope.window),
       });
     },
     [TELEMETRY_RPCS.getTrace]: async (req: GetTraceRequest) => {
@@ -307,7 +310,7 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         limit: req.pageSize,
         cursor: req.pageToken || undefined,
       });
-      return create(SearchLogsResponseSchema, { logs: res.records.map(wireLog), nextPageToken: res.nextCursor });
+      return create(SearchLogsResponseSchema, { logs: res.records.map(wireLog), nextPageToken: res.nextCursor, effectiveTimeRange: effectiveRange(scope.window) });
     },
     [TELEMETRY_RPCS.getServiceOverview]: async (req: GetServiceOverviewRequest) => {
       const scope = modelScope(req.scope, clock);
@@ -842,9 +845,8 @@ const WIRE_FINDING: Record<ReleaseFindingCode, WireFindingCode> = {
   regressed_issue: WireFindingCode.REGRESSED_ISSUE,
   alert_firing: WireFindingCode.ALERT_FIRING,
   workload_restarts: WireFindingCode.WORKLOAD_RESTARTS,
-  // Not in the vendored enum yet (deliveryApi.ts WIRE_FINDING_SEO_REGRESSED): sent by number.
-  seo_regressed: WIRE_FINDING_SEO_REGRESSED as WireFindingCode,
-  a11y_regressed: WIRE_FINDING_A11Y_REGRESSED as WireFindingCode,
+  seo_regressed: WireFindingCode.SEO_REGRESSED,
+  a11y_regressed: WireFindingCode.A11Y_REGRESSED,
 };
 
 const wireStats = (s: ServiceWindowStats | null) => (s ? { requests: int64(s.requests), errorRate: s.errorRate, p50Ms: s.p50Ms, p95Ms: s.p95Ms, p99Ms: s.p99Ms } : undefined);

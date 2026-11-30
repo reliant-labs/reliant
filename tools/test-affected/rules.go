@@ -65,14 +65,16 @@ var demoBuildInputs = []string{
 // specs and upstream schema, the hook outputs). A change to one runs the
 // forge-generate lane: a hand edit of an output is drift too. The Go a hook
 // generator compiles is not listed: Classify derives it from the graph
-// (forgeHookGenerators).
+// (forgeHookGenerators). Neither are go.mod and go.sum: forge generate reads
+// them, but a change to them selects the lane only when it can change what
+// the generators write (Graph.GoModGen, gomodgen.go).
 //
 // They are deliberately not rules: a rule claims a path for the test lanes,
 // and these claim nothing there, so a path only they name still fails safe.
 // The blind spot is a `//forge:` directive in a Go file that is not doc.go;
 // CI's "forge generate is a no-op" job checks the whole tree regardless.
 var forgeInputs = []string{
-	"forge.yaml", "go.mod", "go.sum", "buf.yaml", "buf.gen.yaml",
+	"forge.yaml", "buf.yaml", "buf.gen.yaml",
 	// The Forge Changes declaration: forge generate writes its typed
 	// accessors (internal/changes/changes_gen.go, frontends/web/src/lib/changes_gen.ts).
 	"changes.yaml",
@@ -180,9 +182,11 @@ func isForgeInput(p string) bool {
 //
 // Like forgeInputs, these are not rules: they claim nothing for the test lanes.
 var docGenPaths = []string{
-	// The generators, and the module they build against: cli.md documents
-	// forge's whole command tree, so a forge bump changes it.
-	"tools/docgen/**", "scripts/generate-mintlify-reference.py", "go.mod", "go.sum",
+	// The generators. go.mod and go.sum, the module they build against, are
+	// judged by Graph.GoModGen (gomodgen.go): a move of a module a generator
+	// compiles runs the lane, and so does a forge bump (cli.md documents
+	// forge's whole command tree).
+	"tools/docgen/**", "scripts/generate-mintlify-reference.py",
 	// Inputs read at run time.
 	"config/shortcuts.yaml",                    // generate-shortcuts
 	"internal/workflow/scenario/types.go",      // generate-scenario-schema parses it

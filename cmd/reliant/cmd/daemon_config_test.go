@@ -4,6 +4,7 @@ package cmd
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +37,35 @@ func TestDaemonProcessSettings(t *testing.T) {
 	_, err = loadDaemonConfig(daemonCommandWithArgs(t, "start"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "child_priority")
+}
+
+// Startup carries the configured soak into the runtime, including the explicit
+// zero rollback override; a negative duration must not start a daemon.
+func TestDaemonAutoUpdateSoakReachesRuntime(t *testing.T) {
+	const env = "RELIANT_DAEMON_AUTO_UPDATE_SOAK"
+	for _, tc := range []struct {
+		name, value string
+		want        time.Duration
+	}{
+		{name: "unset", want: 4 * time.Hour},
+		{name: "custom", value: "90m", want: 90 * time.Minute},
+		{name: "rollback", value: "0", want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(env, tc.value)
+			if tc.name == "unset" {
+				require.NoError(t, os.Unsetenv(env))
+			}
+			cfg, err := loadDaemonConfig(daemonCommandWithArgs(t, "start"))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, daemonHost(cfg).AutoUpdateSoak)
+		})
+	}
+
+	t.Setenv(env, "-1s")
+	_, err := loadDaemonConfig(daemonCommandWithArgs(t, "start"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "auto_update_soak")
 }
 
 // fetch's reach into the user's own network is an explicit opt-in: off unless

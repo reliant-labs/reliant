@@ -52,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/plan"
 	"github.com/reliant-labs/reliant/internal/handlers/preset"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
+	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
@@ -95,7 +96,7 @@ var userServices = []string{
 	reliantv1connect.OrgProviderAccountServiceName, reliantv1connect.OrgUsageServiceName, reliantv1connect.OrgPolicyImpactServiceName,
 	reliantv1connect.CoverageSourceServiceName, reliantv1connect.PullRequestRecordServiceName,
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
-	reliantv1connect.GtmServiceName,
+	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -120,7 +121,8 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		PullRequestRecord: &pull_request_record.Service{},
 		ChatTrace:         &chat_trace.Service{},
 		Pipeline:          &pipeline.Service{},
-		Gtm:               &gtm.Service{},
+		SvcGtm:            &gtm.Service{},
+		ProjectGroup:      &project_group.Service{},
 		Logger:            slog.Default(),
 		Options:           opts,
 	})

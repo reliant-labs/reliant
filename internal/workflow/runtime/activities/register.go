@@ -86,6 +86,11 @@ func init() {
 		reflect.TypeOf(handlers.QuestionResolveInput{}),
 		reflect.TypeOf(handlers.QuestionResolveOutput{}))
 
+	// QuestionAsync (not visible in builder, no metadata registration)
+	schema.RegisterActivityType("QuestionAsync",
+		reflect.TypeOf(handlers.QuestionAsyncInput{}),
+		reflect.TypeOf(handlers.QuestionAsyncOutput{}))
+
 	// CreateWorkflowWithThread (not visible in builder, no metadata registration)
 	schema.RegisterActivityType("CreateWorkflowWithThread",
 		reflect.TypeOf(handlers.CreateWorkflowWithThreadInput{}),
@@ -169,6 +174,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var toolCalls handlers.ToolCalls
 	var questionsByStep handlers.QuestionsByStep
 	var questionWriter handlers.QuestionWriter
+	var asyncQuestions handlers.AsyncQuestionReader
+	var asyncQuestionWriter handlers.AsyncQuestionWriter
 	var workspaceRows handlers.WorkspaceRows
 	// updates tells clients what the activities changed; it publishes through
 	// the repository's update notifiers, as the repository's own writes do.
@@ -180,6 +187,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		toolCalls = handlers.NewToolCalls(deps.Repo.ORM())
 		questionsByStep = store.NewQuestionExtStore(deps.Repo.ORM())
 		questionWriter = questions.NewFromRepo(deps.Repo)
+		asyncQuestions = store.NewQuestionExtStore(deps.Repo.ORM())
+		asyncQuestionWriter = questions.NewFromRepo(deps.Repo)
 	}
 
 	// ========================================================================
@@ -234,7 +243,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		chatProjects = deps.Repo
 	}
-	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects))
+	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
 
 	// ========================================================================
 	// TOOL EXECUTION ACTIVITIES
@@ -290,6 +299,12 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 
 	v2.RegisterActivity(registry, handlers.NewQuestionCreateActivity(deps.Repo, questionWriter, questionsByStep, runEvents).WithUpdates(userRefetcher(updates)))
 	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(deps.Repo, questionWriter))
+	v2.RegisterActivity(registry, handlers.NewQuestionAsyncActivity(handlers.QuestionAsyncDeps{
+		Store:     deps.Repo,
+		Writer:    asyncQuestionWriter,
+		Questions: asyncQuestions,
+		Updates:   userRefetcher(updates),
+	}))
 
 	// ========================================================================
 	// RUN STEP ACTIVITIES
@@ -319,7 +334,9 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var attention handlers.AttentionRecorder
 	var pauser handlers.TriggerPauser
 	var checkpoints handlers.WorkflowCheckpointStore
+	var machinePause handlers.MachinePause
 	if deps.Repo != nil {
+		machinePause = store.NewChatExtStore(deps.Repo.ORM())
 		runRecords = handlers.NewRunRecords(deps.Repo.ORM())
 		attention = handlers.NewAttentionRecorder(deps.Repo.ORM())
 		pauser = store.NewTriggerWritesExtStore(deps.Repo.ORM())
@@ -331,7 +348,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(deps.Repo, launchEvents, workspaceRows, deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewGreenfieldProbeActivity(deps.Repo, deps.DaemonRouter))
-	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: deps.Repo, Triggers: statusTriggers, Updates: chatRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser}))
+	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: deps.Repo, MachinePause: machinePause, Triggers: statusTriggers, Updates: chatRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: deps.Repo, Mailbox: mailboxStore.resolver}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewUsageLimitWaitActivity(handlers.UsageLimitWaitDeps{Store: deps.Repo, Waits: deps.ProviderBackoff, Threads: deps.Threads}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewTriggerCapacitySlotActivity(handlers.TriggerCapacitySlotDeps{Slots: capacitySlots}))
@@ -341,7 +358,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		toolBlocks = store.NewMessageContentBlockExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: deps.Repo, ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
+	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: tools.WithChats(deps.Repo), ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewEmitStreamFinalizedActivity(deps.Repo))
 	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, deps.Repo, workflowRuns))
 
