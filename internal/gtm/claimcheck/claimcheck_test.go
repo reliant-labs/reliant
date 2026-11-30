@@ -509,9 +509,12 @@ func TestBlocking(t *testing.T) {
 func TestCheckAmbiguousNegationReason(t *testing.T) {
 	reg := []claimcheck.Claim{claim("p", "Acme Cloud is not free and open source", claimcheck.StatusVerified)}
 	fs := claimcheck.Check(claimcheck.Rules{}, "Acme Cloud is not free and open source", reg, now)
+	if len(fs) != 2 || fs[1].Kind != claimcheck.UnmatchedRisky || fs[1].Reason != claimcheck.ReasonAmbiguousNegation {
+		t.Fatalf("got %+v, want the second finding unmatched_risky with reason %q", fs, claimcheck.ReasonAmbiguousNegation)
+	}
 	// The web shows the reason as written: plain words, like "recheck overdue".
-	if len(fs) != 2 || fs[1].Kind != claimcheck.UnmatchedRisky || fs[1].Reason != "ambiguous negation" || fs[1].Reason != claimcheck.ReasonAmbiguousNegation {
-		t.Fatalf("got %+v, want the second finding unmatched_risky with reason %q", fs, "ambiguous negation")
+	if fs[1].Reason != "ambiguous negation" {
+		t.Fatalf("reason %q, want plain words", fs[1].Reason)
 	}
 	if fs[0].Kind != claimcheck.MatchedVerified || fs[0].Reason != "" {
 		t.Fatalf("got %+v, want the first finding matched_verified with no reason", fs[0])
