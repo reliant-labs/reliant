@@ -94,7 +94,7 @@ function StrategySummary({ strategy, onOpen }: { strategy: GtmStrategy; onOpen: 
     <button
       type="button"
       onClick={onOpen}
-      className="w-full rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="w-full rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-base font-semibold text-ink">{strategy.name}</span>
