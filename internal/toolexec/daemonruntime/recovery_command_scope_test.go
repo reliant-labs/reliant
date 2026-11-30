@@ -2,9 +2,11 @@ package daemonruntime
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -24,6 +26,11 @@ func TestPathNamingCommandsAreAdmittedByTheirPathNotMachineWide(t *testing.T) {
 		{"repo.discover", "repo.discover", func(p string) string { return `{"path":"` + p + `","max_depth":3,"forge_apps":true}` }},
 		{"git.clone", "git.clone", func(p string) string {
 			return `{"repo":"https://example.com/x.git","branch":"main","path":"` + p + `"}`
+		}},
+		{"project.check_git", "project.check_git", func(p string) string { return `{"path":"` + p + `"}` }},
+		{"project.check_init_status", "project.check_init_status", func(p string) string { return `{"path":"` + p + `","is_git_repo":true}` }},
+		{"project.init_files", "project.init_files", func(p string) string {
+			return `{"path":"` + p + `","default_content":"# memory","skip_reliant_md":false}`
 		}},
 	}
 	for _, tc := range cases {
@@ -66,11 +73,282 @@ func TestPathNamingCommandsAreAdmittedByTheirPathNotMachineWide(t *testing.T) {
 	}
 }
 
-// These write beyond the one path they name (a linked worktree's shared git
-// dir) or delete a whole checkout, so they stay refused during any lease.
+// A command that runs git in one checkout (a publish, worktree.git_status,
+// worktree.commit, worktree.push, project.git_*, ...) is scoped to the
+// checkout it names and that checkout's git directories, so a lease elsewhere
+// on the machine does not refuse it (prod 2026-11-29: ~7h of pr-workflow
+// publishes refused on a pool member while the reclaim sweep finalized other
+// worktrees). A lease over the checkout, or over the main checkout holding a
+// linked worktree's common git directory, still does, and a checkout whose
+// git directories cannot be read stays unknown.
+func TestSingleCheckoutCommandsAreAdmittedByTheirCheckoutAndGitDirs(t *testing.T) {
+	root := t.TempDir()
+	main := filepath.Join(root, "projects", "repo")
+	linked := filepath.Join(root, ".reliant", "worktrees", "repo", "feature")
+	elsewhere := filepath.Join(root, ".reliant", "worktrees", "repo", "archived")
+	admin := filepath.Join(main, ".git", "worktrees", "feature")
+	for _, dir := range []string{admin, linked, elsewhere} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(linked, ".git"), "gitdir: "+admin+"\n")
+	write(filepath.Join(admin, "commondir"), "../..\n")
+
+	// Listed here, not read from singleCheckoutCommandField, so dropping a
+	// command from the table fails this test.
+	for _, tc := range []struct{ command, field string }{
+		{gitpublish.CommandPrepare, "worktree"},
+		{gitpublish.CommandPush, "worktree"},
+		{"git.pull", "path"},
+		{"project.git_info", "path"},
+		{"project.git_branches", "path"},
+		{"project.git_changes", "path"},
+		{"worktree.git_status", "worktree_path"},
+		{"worktree.git_changes", "worktree_path"},
+		{"worktree.git_commits", "worktree_path"},
+		{"worktree.stage", "worktree_path"},
+		{"worktree.unstage", "worktree_path"},
+		{"worktree.commit", "worktree_path"},
+		{"worktree.push", "worktree_path"},
+		{"worktree.pull", "worktree_path"},
+		{"worktree.revert", "worktree_path"},
+		{"worktree.get_pr", "worktree_path"},
+		{"worktree.create_pr", "worktree_path"},
+		{"worktree.get_default_branch", "repo_path"},
+		{"worktree.delete_branch", "project_path"},
+	} {
+		command := tc.command
+		t.Run(command, func(t *testing.T) {
+			payload := func(worktree string) []byte {
+				return []byte(`{"` + tc.field + `":"` + worktree + `","branch":"b"}`)
+			}
+			try := func(leased, worktree string) error {
+				gate := newTestRecoveryGate()
+				lease, err := gate.acquire([]string{leased})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				release, err := gate.begin(recoveryCommandPaths(command, payload(worktree)))
+				if err == nil {
+					release()
+				}
+				return err
+			}
+
+			for _, worktree := range []string{linked, main} {
+				if err := try(elsewhere, worktree); err != nil {
+					t.Fatalf("%s of %s was refused during a lease on %s: %v", command, worktree, elsewhere, err)
+				}
+			}
+			for _, c := range []struct{ leased, worktree string }{
+				{linked, linked},
+				{main, linked}, // the linked worktree's git directories are in main
+				{main, main},
+				{admin, main}, // main's .git scope overlaps nested linked-worktree metadata
+				{admin, linked},
+				{filepath.Join(linked, "sub"), linked},
+			} {
+				if err := try(c.leased, c.worktree); !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+					t.Fatalf("%s of %s during a lease on %s = %v, want the recovery refusal", command, c.worktree, c.leased, err)
+				}
+			}
+
+			noGit := filepath.Join(root, "plain")
+			if err := os.MkdirAll(noGit, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			broken := filepath.Join(root, "broken")
+			if err := os.MkdirAll(broken, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(filepath.Join(broken, ".git"), "not a gitdir line\n")
+			wrongField := []byte(`{"not_` + tc.field + `":"` + linked + `"}`)
+			notAString := []byte(`{"` + tc.field + `":["` + linked + `"]}`)
+			null := []byte(`{"` + tc.field + `":null}`)
+			for _, p := range [][]byte{payload(noGit), payload(broken), payload("relative/path"), payload(""), wrongField, notAString, null, []byte(`{}`), []byte(`null`), []byte(`not json`)} {
+				if got := recoveryCommandPaths(command, p); got != nil {
+					t.Fatalf("%s with payload %s scope = %v, want unknown", command, p, got)
+				}
+			}
+		})
+	}
+}
+
+func TestGitPublishSymlinkScopeConflictsWithResolvedTarget(t *testing.T) {
+	for _, alias := range []string{"checkout", "git directory"} {
+		t.Run(alias, func(t *testing.T) {
+			root := t.TempDir()
+			checkout := filepath.Join(root, "checkout")
+			target := filepath.Join(root, "target")
+			if err := os.MkdirAll(checkout, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(target, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link, dest := filepath.Join(checkout, ".git"), filepath.Join(target, ".git")
+			if alias == "checkout" {
+				checkout = filepath.Join(root, "alias")
+				link, dest = checkout, target
+			}
+			if err := os.Symlink(dest, link); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+				paths := recoveryCommandPaths(command, []byte(`{"worktree":"`+checkout+`","branch":"b"}`))
+				resolved, err := filepath.EvalSymlinks(dest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !admissionConflict(paths, []string{resolved}) || len(paths) == 0 {
+					t.Fatalf("%s scope %v must include resolved target %s", command, paths, resolved)
+				}
+				gate := newTestRecoveryGate()
+				lease, err := gate.acquire([]string{resolved})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				release, err := gate.begin(paths)
+				if err == nil {
+					release()
+				}
+				if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+					t.Fatalf("%s through %s during a resolved-target lease = %v, want recovery refusal", command, alias, err)
+				}
+			}
+		})
+	}
+}
+
+func TestGitPublishMissingCommonDirStaysUnknownScope(t *testing.T) {
+	root := t.TempDir()
+	linked := filepath.Join(root, "linked")
+	common := filepath.Join(root, "repo", ".git")
+	admin := filepath.Join(common, "worktrees", "feature")
+	for _, dir := range []string{linked, admin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: "+admin+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+		t.Run(command, func(t *testing.T) {
+			paths := recoveryCommandPaths(command, []byte(`{"worktree":"`+linked+`","branch":"b"}`))
+			if paths != nil {
+				t.Fatalf("missing commondir scope = %v, want unknown", paths)
+			}
+			gate := newTestRecoveryGate()
+			lease, err := gate.acquire([]string{common})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lease.Release()
+			release, err := gate.begin(paths)
+			if err == nil {
+				release()
+			}
+			if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+				t.Fatalf("publish with missing commondir during a common-directory lease = %v, want recovery refusal", err)
+			}
+		})
+	}
+}
+
+func TestGitPublishLinkedMetadataScope(t *testing.T) {
+	for _, metadata := range []string{"empty", "whitespace", "common alias", "admin alias"} {
+		t.Run(metadata, func(t *testing.T) {
+			root := t.TempDir()
+			linked := filepath.Join(root, "linked")
+			admin := filepath.Join(root, "admin")
+			common := filepath.Join(root, "common")
+			for _, dir := range []string{linked, admin, common} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			gitDir, entry, leased := admin, "", common
+			switch metadata {
+			case "whitespace":
+				entry = " \t\n"
+			case "common alias", "admin alias":
+				target := common
+				if metadata == "admin alias" {
+					target, leased = admin, admin
+				}
+				alias := filepath.Join(root, "alias")
+				if err := os.Symlink(target, alias); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				entry = "../alias\n"
+				if metadata == "admin alias" {
+					gitDir, entry = alias, "../common\n"
+				}
+			}
+			if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(admin, "commondir"), []byte(entry), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []string{gitpublish.CommandPrepare, gitpublish.CommandPush} {
+				paths := recoveryCommandPaths(command, []byte(`{"worktree":"`+linked+`","branch":"b"}`))
+				if metadata == "empty" || metadata == "whitespace" {
+					if paths != nil {
+						t.Fatalf("%s with %s commondir scope = %v, want unknown", command, metadata, paths)
+					}
+				} else {
+					resolved, err := filepath.EvalSymlinks(leased)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(paths) == 0 || !admissionConflict(paths, []string{resolved}) {
+						t.Fatalf("%s scope %v must include resolved metadata %s", command, paths, resolved)
+					}
+				}
+				gate := newTestRecoveryGate()
+				lease, err := gate.acquire([]string{leased})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				release, err := gate.begin(paths)
+				if err == nil {
+					release()
+				}
+				if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+					t.Fatalf("%s with %s commondir during metadata lease = %v, want recovery refusal", command, metadata, err)
+				}
+			}
+		})
+	}
+}
+
+// These delete or replace a whole checkout, or initialize one whose git
+// directories do not exist yet, so they stay refused during any lease.
+// (git.pull is scoped by gitCheckoutScope: TestSingleCheckoutCommands...)
 func TestOtherGitCommandsStayUnknownScope(t *testing.T) {
-	for _, name := range []string{"git.pull", "git.reclone", "git.remove", "git.teardown_status"} {
-		if got := recoveryCommandPaths(name, []byte(`{"path":"/a/b","op_id":"op-1"}`)); got != nil {
+	// A real checkout, so a command wrongly given gitCheckoutScope would get
+	// a non-nil scope here.
+	checkout := t.TempDir()
+	if err := os.Mkdir(filepath.Join(checkout, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte(`{"path":"` + checkout + `","worktree_path":"` + checkout + `","source_root":"` + checkout +
+		`","dest_root":"` + checkout + `","op_id":"op-1"}`)
+	for _, name := range []string{"git.reclone", "git.remove", "git.teardown_status", "project.init_git_repo", "worktree.copy_paths"} {
+		if got := recoveryCommandPaths(name, payload); got != nil {
 			t.Fatalf("%s scope = %v, want unknown", name, got)
 		}
 	}

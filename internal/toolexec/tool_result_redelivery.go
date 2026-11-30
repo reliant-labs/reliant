@@ -176,11 +176,19 @@ func oversizeToolResult(requestID string, size int) *ToolExecutionResponse {
 const (
 	// toolStatusTimeout bounds one ToolStatusCommand round trip.
 	toolStatusTimeout = 10 * time.Second
+)
+
+// Redelivery wait cadence that tests shrink. See awaitRedelivery.
+var (
 	// redeliveryRecheckInterval is how long a worker waits for a result the
 	// daemon says is coming before asking again. Asking again is what notices
 	// a daemon that restarted after it last answered, and it makes a daemon
 	// holding the result send it again.
 	redeliveryRecheckInterval = 30 * time.Second
+	// statusDeferredInterval is how long a worker waits, taking any result
+	// that lands, before asking again a daemon that deferred its answer
+	// (statusDeferred).
+	statusDeferredInterval = 5 * time.Second
 )
 
 // awaitRedelivery waits for the result of a tool request whose daemon stream
@@ -253,16 +261,24 @@ func (r *NATSDaemonRouter) followToolResult(
 		}
 
 		state, err := r.toolRequestState(ctx, userID, daemonID, request.RequestID)
-		if err != nil && !errors.Is(err, errDaemonReportedFailure) {
+		if err != nil && (!errors.Is(err, errDaemonReportedFailure) || statusDeferred(err)) {
 			if ctx.Err() != nil {
 				return nil, dispatchFinal, redeliveryWaitError(ctx, err)
 			}
 			// The daemon or its gateway went away again between the probe and
-			// the question. Pause before probing again, so a daemon that
-			// answers the probe but not the question is not asked in a loop.
-			logging.DebugContext(ctx, "[DaemonRouter] could not ask the daemon about an interrupted tool request; retrying",
-				"daemon_id", daemonID, "request_id", request.RequestID, "error", err)
-			if resp, done, err := r.nextToolReply(ctx, inbox, earliest(deadline, time.Now().Add(reconnectProbeInterval))); done {
+			// the question, or the daemon deferred its answer. Pause before
+			// probing again, so a daemon that answers the probe but not the
+			// question is not asked in a loop.
+			pause := reconnectProbeInterval
+			if statusDeferred(err) {
+				pause = statusDeferredInterval
+				logging.InfoContext(ctx, "[DaemonRouter] the daemon deferred its answer about a tool request; asking again",
+					"user_id", userID, "daemon_id", daemonID, "request_id", request.RequestID, "error", err)
+			} else {
+				logging.DebugContext(ctx, "[DaemonRouter] could not ask the daemon about an interrupted tool request; retrying",
+					"daemon_id", daemonID, "request_id", request.RequestID, "error", err)
+			}
+			if resp, done, err := r.nextToolReply(ctx, inbox, earliest(deadline, time.Now().Add(pause))); done {
 				if err == nil && resp.ErrorCode != ErrorCodeDaemonInterrupted {
 					return delivered(resp)
 				}
@@ -346,6 +362,19 @@ func (r *NATSDaemonRouter) awaitDaemonOrReply(ctx context.Context, inbox *replyI
 	return nil, <-probe == nil, nil
 }
 
+// statusDeferred reports whether err is a daemon's refusal to answer
+// tool.status FOR NOW, rather than an answer about the request: the
+// workspace-recovery admission refusal (ErrRecoveryFinalizing), which daemons
+// sent for tool.status too while any worktree on the machine finalized a
+// recovery, until tool.status was answered ahead of admission. The request is
+// neither known nor lost; asking again after a pause gets the real answer.
+// Read as "the daemon cannot say", it turned a deploy that was still running
+// into a lost request (prod 2026-11-30, rc-train v1.40.0-rc.3), and a reclaim
+// sweep into a batch of them on every machine it ran on.
+func statusDeferred(err error) bool {
+	return IsRecoveryFinalizing(err)
+}
+
 // toolRequestState asks daemonID what became of requestID. A daemon that
 // answered with a failure (it does not know the command) is reported as
 // errDaemonReportedFailure; anything else is the transport's error.
@@ -420,7 +449,7 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 	}
 	defer inbox.close()
 
-	status, early, err := r.reattachStatus(ctx, inbox, userID, daemonID, requestID, earliest(deadline, time.Now().Add(DaemonReconnectGrace)))
+	status, early, err := r.reattachStatus(ctx, inbox, userID, daemonID, requestID, earliest(deadline, time.Now().Add(DaemonReconnectGrace)), deadline)
 	if early != nil {
 		return early, true, nil
 	}
@@ -457,12 +486,28 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 }
 
 // reattachStatus asks daemonID about requestID, riding out a daemon that is
-// briefly unreachable until by. A result that lands on inbox meanwhile is
+// briefly unreachable until by, and one that defers its answer
+// (statusDeferred) until deadline: that daemon is there, and holds the
+// request or knows it does not. A result that lands on inbox meanwhile is
 // returned as early. err wraps errDaemonReportedFailure when the daemon
 // answered and could not say (one too old to know tool.status).
-func (r *NATSDaemonRouter) reattachStatus(ctx context.Context, inbox *replyInbox, userID, daemonID, requestID string, by time.Time) (status ToolStatusResponse, early *ToolExecutionResponse, err error) {
+func (r *NATSDaemonRouter) reattachStatus(ctx context.Context, inbox *replyInbox, userID, daemonID, requestID string, by, deadline time.Time) (status ToolStatusResponse, early *ToolExecutionResponse, err error) {
 	for {
 		status, err = r.toolRequestStatus(ctx, userID, daemonID, requestID)
+		if err != nil && statusDeferred(err) && ctx.Err() == nil {
+			logging.InfoContext(ctx, "[DaemonRouter] the daemon deferred its answer about a tool request to reattach to; asking again",
+				"user_id", userID, "daemon_id", daemonID, "request_id", requestID, "error", err)
+			resp, done, nextErr := r.nextToolReply(ctx, inbox, earliest(deadline, time.Now().Add(statusDeferredInterval)))
+			if done && nextErr == nil && resp.ErrorCode != ErrorCodeDaemonInterrupted {
+				return status, resp, nil
+			}
+			if (done && nextErr != nil) || ctx.Err() != nil || !time.Now().Before(deadline) {
+				return status, nil, err
+			}
+			// A daemon that answers again starts a fresh reconnect window.
+			by = earliest(deadline, time.Now().Add(DaemonReconnectGrace))
+			continue
+		}
 		if err == nil || errors.Is(err, errDaemonReportedFailure) || ctx.Err() != nil {
 			return status, nil, err
 		}

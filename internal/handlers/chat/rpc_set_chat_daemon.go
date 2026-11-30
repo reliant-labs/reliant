@@ -59,7 +59,7 @@ func (s *Service) SetChatDaemon(
 	// chat_config_changed update UpdateChat emits.
 	connecting := chat.NoMachine && daemonID != nil
 	if err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := s.deps.Repo.UpdateChatActiveDaemon(txCtx, chat.ID, daemonID); err != nil {
+		if err := s.chatRows().UpdateChatActiveDaemon(txCtx, chat.ID, daemonID); err != nil {
 			return err
 		}
 		configData, err := json.Marshal(map[string]interface{}{

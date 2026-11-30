@@ -658,7 +658,7 @@ func (m *MockTriggerReads) GetTriggerEventByChatIDCalls() []MockTriggerReadsGetT
 var _ TriggerReads = (*MockTriggerReads)(nil)
 
 // forge:section MockRepository
-// forge:hash=0d36b63aacc75d63a66b35102626f2ac22b6e1a672d0c51326a28149fc35232b
+// forge:hash=b09ba1c876721bed1a33bd6ad10e023ffc10af40841bee48d96ae996ea8d0433
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -676,7 +676,6 @@ type MockRepository struct {
 	SetChatAdoptedFunc                                       func(context.Context, string, string, bool) (bool, error)
 	RecordChatPersonTurnFunc                                 func(context.Context, string, string) error
 	SetChatDaemonBlockedFunc                                 func(context.Context, string, bool) error
-	SetChatPausedForMachineFunc                              func(context.Context, string, bool) (bool, error)
 	SetChatQueuedForMachineFunc                              func(context.Context, string, bool) (bool, error)
 	MoveChatToProjectFunc                                    func(context.Context, db.ChatMove) (bool, error)
 	ListChatProjectsFunc                                     func(context.Context, string) ([]*db.ChatProject, error)
@@ -777,7 +776,6 @@ type MockRepository struct {
 	MarkWorkflowStartFailedFunc                              func(context.Context, string) (bool, error)
 	SaveMessageToThreadFunc                                  func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
 	SaveMessageToThreadOnceFunc                              func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
-	UpdateChatActiveDaemonFunc                               func(context.Context, string, *string) error
 	UpdateWorkflowNameFunc                                   func(context.Context, string, string) error
 	WorkflowSourceDiagnosticFunc                             func(context.Context, string, string, string) (string, error)
 	GetProjectWithUserCheckFunc                              func(context.Context, string, string) (*db.Project, error)
@@ -848,15 +846,6 @@ func (m *MockRepository) SetChatDaemonBlocked(ctx context.Context, chatID string
 		return m.SetChatDaemonBlockedFunc(ctx, chatID, blocked)
 	}
 	return contractkit.MockNotSet("MockRepository", "SetChatDaemonBlocked")
-}
-
-// SetChatPausedForMachine records the call and delegates to SetChatPausedForMachineFunc when set.
-func (m *MockRepository) SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error) {
-	m.Recorder.Record("SetChatPausedForMachine", ctx, chatID, paused)
-	if m.SetChatPausedForMachineFunc != nil {
-		return m.SetChatPausedForMachineFunc(ctx, chatID, paused)
-	}
-	return false, contractkit.MockNotSet("MockRepository", "SetChatPausedForMachine")
 }
 
 // SetChatQueuedForMachine records the call and delegates to SetChatQueuedForMachineFunc when set.
@@ -1759,15 +1748,6 @@ func (m *MockRepository) SaveMessageToThreadOnce(ctx context.Context, chatID str
 	return nil, false, contractkit.MockNotSet("MockRepository", "SaveMessageToThreadOnce")
 }
 
-// UpdateChatActiveDaemon records the call and delegates to UpdateChatActiveDaemonFunc when set.
-func (m *MockRepository) UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error {
-	m.Recorder.Record("UpdateChatActiveDaemon", ctx, chatID, daemonID)
-	if m.UpdateChatActiveDaemonFunc != nil {
-		return m.UpdateChatActiveDaemonFunc(ctx, chatID, daemonID)
-	}
-	return contractkit.MockNotSet("MockRepository", "UpdateChatActiveDaemon")
-}
-
 // UpdateWorkflowName records the call and delegates to UpdateWorkflowNameFunc when set.
 func (m *MockRepository) UpdateWorkflowName(ctx context.Context, id string, workflowName string) error {
 	m.Recorder.Record("UpdateWorkflowName", ctx, id, workflowName)
@@ -1984,28 +1964,6 @@ func (m *MockRepository) SetChatDaemonBlockedCalls() []MockRepositorySetChatDaem
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Blocked, _ = c.Args[2].(bool)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositorySetChatPausedForMachineCall is one recorded call of MockRepository.SetChatPausedForMachine, one
-// field per parameter.
-type MockRepositorySetChatPausedForMachineCall struct {
-	Ctx    context.Context
-	ChatID string
-	Paused bool
-}
-
-// SetChatPausedForMachineCalls returns every recorded SetChatPausedForMachine call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetChatPausedForMachine").
-func (m *MockRepository) SetChatPausedForMachineCalls() []MockRepositorySetChatPausedForMachineCall {
-	var out []MockRepositorySetChatPausedForMachineCall
-	for _, c := range m.Recorder.Calls("SetChatPausedForMachine") {
-		var r MockRepositorySetChatPausedForMachineCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Paused, _ = c.Args[2].(bool)
 		out = append(out, r)
 	}
 	return out
@@ -4137,28 +4095,6 @@ func (m *MockRepository) SaveMessageToThreadOnceCalls() []MockRepositorySaveMess
 	return out
 }
 
-// MockRepositoryUpdateChatActiveDaemonCall is one recorded call of MockRepository.UpdateChatActiveDaemon, one
-// field per parameter.
-type MockRepositoryUpdateChatActiveDaemonCall struct {
-	Ctx      context.Context
-	ChatID   string
-	DaemonID *string
-}
-
-// UpdateChatActiveDaemonCalls returns every recorded UpdateChatActiveDaemon call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateChatActiveDaemon").
-func (m *MockRepository) UpdateChatActiveDaemonCalls() []MockRepositoryUpdateChatActiveDaemonCall {
-	var out []MockRepositoryUpdateChatActiveDaemonCall
-	for _, c := range m.Recorder.Calls("UpdateChatActiveDaemon") {
-		var r MockRepositoryUpdateChatActiveDaemonCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.DaemonID, _ = c.Args[2].(*string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryUpdateWorkflowNameCall is one recorded call of MockRepository.UpdateWorkflowName, one
 // field per parameter.
 type MockRepositoryUpdateWorkflowNameCall struct {
@@ -4608,7 +4544,7 @@ func (m *MockAgentMessages) ListQueuedAgentMessagesForThreadCalls() []MockAgentM
 var _ AgentMessages = (*MockAgentMessages)(nil)
 
 // forge:section MockChatRows
-// forge:hash=5419a8cf2a904b58b5cbf76982428f60b3fddd0635b5589eb57f3ee82ff8f712
+// forge:hash=24345372ec837acc00b54f3f005fa0bdd373eac32e6bf0ecf99dfc3c3f04c1b6
 
 // MockChatRows is a test mock for the ChatRows interface.
 //
@@ -4619,7 +4555,9 @@ var _ AgentMessages = (*MockAgentMessages)(nil)
 // canonical "MockChatRows.<Method>Func not set" error.
 type MockChatRows struct {
 	contractkit.Recorder
-	GetChatRowFunc func(context.Context, string) (*db.ChatRow, error)
+	GetChatRowFunc              func(context.Context, string) (*db.ChatRow, error)
+	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
+	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
 }
 
 // GetChatRow records the call and delegates to GetChatRowFunc when set.
@@ -4629,6 +4567,24 @@ func (m *MockChatRows) GetChatRow(ctx context.Context, id string) (*db.ChatRow, 
 		return m.GetChatRowFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockChatRows", "GetChatRow")
+}
+
+// UpdateChatActiveDaemon records the call and delegates to UpdateChatActiveDaemonFunc when set.
+func (m *MockChatRows) UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error {
+	m.Recorder.Record("UpdateChatActiveDaemon", ctx, chatID, daemonID)
+	if m.UpdateChatActiveDaemonFunc != nil {
+		return m.UpdateChatActiveDaemonFunc(ctx, chatID, daemonID)
+	}
+	return contractkit.MockNotSet("MockChatRows", "UpdateChatActiveDaemon")
+}
+
+// SetChatPausedForMachine records the call and delegates to SetChatPausedForMachineFunc when set.
+func (m *MockChatRows) SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error) {
+	m.Recorder.Record("SetChatPausedForMachine", ctx, chatID, paused)
+	if m.SetChatPausedForMachineFunc != nil {
+		return m.SetChatPausedForMachineFunc(ctx, chatID, paused)
+	}
+	return false, contractkit.MockNotSet("MockChatRows", "SetChatPausedForMachine")
 }
 
 // MockChatRowsGetChatRowCall is one recorded call of MockChatRows.GetChatRow, one
@@ -4646,6 +4602,50 @@ func (m *MockChatRows) GetChatRowCalls() []MockChatRowsGetChatRowCall {
 		var r MockChatRowsGetChatRowCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatRowsUpdateChatActiveDaemonCall is one recorded call of MockChatRows.UpdateChatActiveDaemon, one
+// field per parameter.
+type MockChatRowsUpdateChatActiveDaemonCall struct {
+	Ctx      context.Context
+	ChatID   string
+	DaemonID *string
+}
+
+// UpdateChatActiveDaemonCalls returns every recorded UpdateChatActiveDaemon call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateChatActiveDaemon").
+func (m *MockChatRows) UpdateChatActiveDaemonCalls() []MockChatRowsUpdateChatActiveDaemonCall {
+	var out []MockChatRowsUpdateChatActiveDaemonCall
+	for _, c := range m.Recorder.Calls("UpdateChatActiveDaemon") {
+		var r MockChatRowsUpdateChatActiveDaemonCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatRowsSetChatPausedForMachineCall is one recorded call of MockChatRows.SetChatPausedForMachine, one
+// field per parameter.
+type MockChatRowsSetChatPausedForMachineCall struct {
+	Ctx    context.Context
+	ChatID string
+	Paused bool
+}
+
+// SetChatPausedForMachineCalls returns every recorded SetChatPausedForMachine call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetChatPausedForMachine").
+func (m *MockChatRows) SetChatPausedForMachineCalls() []MockChatRowsSetChatPausedForMachineCall {
+	var out []MockChatRowsSetChatPausedForMachineCall
+	for _, c := range m.Recorder.Calls("SetChatPausedForMachine") {
+		var r MockChatRowsSetChatPausedForMachineCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Paused, _ = c.Args[2].(bool)
 		out = append(out, r)
 	}
 	return out
