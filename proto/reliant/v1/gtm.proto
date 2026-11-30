@@ -1292,7 +1292,7 @@ message GtmClaimFinding {
   string claim_id = 5;
   string claim_text = 6;
   // For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
-  // For UNMATCHED_RISKY: "ambiguous_negation" when whether the text negates
+  // For UNMATCHED_RISKY: "ambiguous negation" when whether the text negates
   // the mention cannot be decided, otherwise empty.
   string reason = 7;
   // Whether this finding blocks approval (every kind but MATCHED_VERIFIED).

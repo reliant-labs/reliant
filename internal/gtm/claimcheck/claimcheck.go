@@ -101,7 +101,7 @@ const (
 	// ReasonAmbiguousNegation is an UnmatchedRisky mention whose negation
 	// scope cannot be decided: it is never matched, whatever the registry
 	// holds.
-	ReasonAmbiguousNegation = "ambiguous_negation"
+	ReasonAmbiguousNegation = "ambiguous negation"
 )
 
 // Finding is one mention and its outcome.
