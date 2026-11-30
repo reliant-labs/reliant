@@ -13,6 +13,44 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.40.0" description="November 30, 2026">
+### 7 new features, 6 fixes and 9 other changes
+
+Every pull request merged since v1.39.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: product-analytics read over control-plane QueryPanel** [#3843](https://github.com/reliant-labs/reliant/pull/3843)
+- **daemon: self-hosted auto-update waits a per-machine soak before installing, so a pool never upgrades all at once** [#4030](https://github.com/reliant-labs/reliant/pull/4030)
+- **gtm: record the org an attachment is made in (attach-from-chat, flag off)** [#3878](https://github.com/reliant-labs/reliant/pull/3878)
+- **gtm: send GTM emails through Gmail behind a content-hashed approval card** [#3812](https://github.com/reliant-labs/reliant/pull/3812)
+- **gtm: GTM nav area and /gtm route shell, gated by GetGtmAccess** [#3809](https://github.com/reliant-labs/reliant/pull/3809)
+- **diskwatch: ask forge's storage reaper for its pressure pass when the disk is short** [#4044](https://github.com/reliant-labs/reliant/pull/4044)
+- **projects: merge two projects of one repository, user-confirmed** [#3593](https://github.com/reliant-labs/reliant/pull/3593)
+
+#### Changed
+
+- **web: typecheck with tsgo, TypeScript's native compiler (#3881)** [#4035](https://github.com/reliant-labs/reliant/pull/4035)
+- **refactor(db): delete the six deprecated trigger-event and run-list forwards from the facade (#3630)** [#4033](https://github.com/reliant-labs/reliant/pull/4033)
+- **cmd: cmd/reliant/cmd's KCL tests evaluate each fixture once, prewarmed; one forge build and one test DB per test (245s -\> 119s under -race)** [#4042](https://github.com/reliant-labs/reliant/pull/4042)
+- **release-gate: assert the hotfix lanes exact package list** [#4050](https://github.com/reliant-labs/reliant/pull/4050)
+- **heavyjob: take the CPU share from forge's hostslot, pinned to the full pool's share** [#4043](https://github.com/reliant-labs/reliant/pull/4043)
+- **skills: stop linking forge/cli into forgepin and the skills catalog** [#4046](https://github.com/reliant-labs/reliant/pull/4046)
+- **chat: inject active machine binding into launch and chat** [#4045](https://github.com/reliant-labs/reliant/pull/4045)
+- **db: approval reads, attention managed chats and the chat person turn leave the facade** [#3748](https://github.com/reliant-labs/reliant/pull/3748)
+- **reclaim: skip idlereclaim removal tests on a host without openat2** [#3887](https://github.com/reliant-labs/reliant/pull/3887)
+
+#### Fixed
+
+- **release-gate: RG_ONLY always runs npm first and refuses a name that is no step** [#4031](https://github.com/reliant-labs/reliant/pull/4031)
+- **tools: a view read reaches the model whole: the backstop keeps a read tool's own ceiling, and view bounds its numbered output** [#4034](https://github.com/reliant-labs/reliant/pull/4034)
+- **hooks: a merge commit's binary guard judges only what differs from the merged branch** [#4032](https://github.com/reliant-labs/reliant/pull/4032)
+- **release-gate: a package timeout is a host/budget failure, rerun once, never a coverage drop; cmd/reliant/cmd gets a declared 600s budget** [#4041](https://github.com/reliant-labs/reliant/pull/4041)
+- **release-gate: the hotfix test reads test-go's lane-named task test call** [#4048](https://github.com/reliant-labs/reliant/pull/4048)
+- **web: a project with no chats shows one empty line under its own heading** [#4047](https://github.com/reliant-labs/reliant/pull/4047)
+
+</Update>
+
 <Update label="v1.39.0" description="November 29, 2026">
 ### 1 new feature, 1 fix and 3 other changes
 
