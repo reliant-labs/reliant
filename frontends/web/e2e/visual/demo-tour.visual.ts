@@ -10,7 +10,9 @@
  * sheet, and the phone stays on the shell for the whole walk (no hand-off to
  * the phone surface, whose pages have none of the tour's anchors).
  *
- * An old `?tour=forge:<step>` link opens the stop covering the same ground.
+ * An old `?tour=forge:<step>` link opens the stop covering the same ground,
+ * and the old demo host's links (`/forge/demo?section=…&view=…`, `/demo`, the
+ * landing page's) open the page they showed, without leaving the host.
  *
  * `@harness`: no baselines. Run it with the preview of a build:
  *
@@ -111,6 +113,41 @@ test('an old forge journey link opens the demo tour at the matching stop', { tag
   // Moving on writes the demo tour's own name.
   await stepCard(page).getByTestId('tour-next').click()
   await expect.poll(() => tourParam(page)).toBe('demo:dm-ask')
+})
+
+test("the old demo host's links open the page they showed, in place", { tag: '@harness' }, async ({ page, baseURL }) => {
+  const errors = await demo(page)
+  // Nothing may leave for another host: every old link resolves on this one (src/demoLayer/legacyLinks.ts).
+  const origin = new URL(baseURL!).origin
+  const offHost: string[] = []
+  page.on('request', (req) => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame() && new URL(req.url()).origin !== origin) offHost.push(req.url())
+  })
+  const LANDING = 'journey=forge&utm_campaign=forge_demo&utm_content=home_hero'
+  const CASES: ReadonlyArray<readonly [from: string, path: string, visible: string]> = [
+    // The landing page's "See how Forge builds an app" and its other deep links.
+    [`/forge/demo?section=built&${LANDING}`, '/how-it-was-built', 'demo-built-page'],
+    ['/forge/demo?section=home', '/', 'demo-welcome'],
+    ['/demo', '/', 'demo-welcome'],
+    ['/?section=built', '/how-it-was-built', 'demo-built-page'],
+  ]
+  for (const [from, path, visible] of CASES) {
+    await page.goto(from)
+    await expect.poll(() => new URL(page.url()).pathname, { message: from }).toBe(path)
+    await expect(page.getByTestId(visible), from).toBeVisible()
+  }
+  // The landing page's trace screenshot: the Traces view with that trace, its attribution kept.
+  await page.goto(`/forge/demo?view=traces&trace=4bf92f3577b34da6a3ce929d0e0e4736&${LANDING}`)
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/forge/p/shop/observability/traces')
+  const url = new URL(page.url())
+  expect(url.searchParams.get('trace')).toBe('4bf92f3577b34da6a3ce929d0e0e4736')
+  expect(url.searchParams.get('utm_content')).toBe('home_hero')
+  // An old forge journey step link: the demo tour's matching stop, on its page.
+  await page.goto('/forge/demo?view=logs&tour=forge:fg-logs')
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/forge/p/shop/observability/logs')
+  await expect(stepCard(page).getByTestId('tour-step-count')).toHaveText(`Step 9 of ${STOPS.length}`)
+  expect(offHost, 'navigations off the demo host').toEqual([])
+  expect(errors, 'page errors').toEqual([])
 })
 
 test.describe('on a phone', () => {

@@ -39,6 +39,7 @@
  */
 
 import { loadConfig } from "./config_gen";
+import { demoLayer } from "./demoLayer";
 
 export type AppShell = "reliant" | "forge" | "demo";
 
@@ -91,8 +92,13 @@ export function forgeAppOrigin(): string {
  * The public demo's origin, for a link to it from the app (the app's
  * /forge/demo leaves for it). The DEMO_APP_HOST config key that once
  * overrode the host is removed; the demo's own build lives on one host.
+ *
+ * On the public demo itself (the production build with the demo layer,
+ * lib/demoLayer.ts), the page's own origin: whichever host serves it, it is
+ * the demo, and nothing on it links off to another.
  */
 export function demoAppOrigin(): string {
+  if (demoLayer() && typeof window !== "undefined") return window.location.origin;
   return `https://${DEFAULT_DEMO_APP_HOST}`;
 }
 

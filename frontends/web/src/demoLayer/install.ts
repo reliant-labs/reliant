@@ -13,6 +13,8 @@
  *   - How it was built, a page at DEMO_BUILT_PATH with a nav row (BuiltPage.tsx, nav.ts);
  *   - a persistent "Try Reliant" card in the corner (TryReliantCard.tsx);
  *   - the whole-product tour (tour.tsx), which the welcome and the card start;
+ *   - the old demo host's links (`/forge/demo?section=…&view=…&tour=…`, `/demo`)
+ *     resolved in place, on the page each showed (legacyLinks.ts);
  *   - no way to sign up, sign in, onboard, pay or change an account's
  *     settings: every such route and dialog is a call to action that leaves
  *     for the real app instead (accountRoutes.ts, LeaveForApp.tsx), and so is
@@ -29,6 +31,7 @@ import { memoryTourStorage, setTourStorage } from "@/components/Onboarding/tourS
 import { DEMO_BUILT_PATH, installDemoLayer, type DemoLayer, type RouteComponentLike } from "@/lib/demoLayer";
 
 import { demoRouteRole } from "./accountRoutes";
+import { legacyDemoHref } from "./legacyLinks";
 import { DemoLayerOverlay, LeaveForAppDialog, leaveForAppRoute } from "./LeaveForApp";
 import { demoLayerNav } from "./nav";
 import { onWriteRefused } from "./state";
@@ -71,6 +74,7 @@ export const publicDemoLayer: DemoLayer = {
   BuiltPage,
   AccountDialog: LeaveForAppDialog,
   holdsPhoneHandoff,
+  legacyHref: legacyDemoHref,
 };
 
 /**
