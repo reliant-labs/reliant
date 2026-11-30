@@ -45,6 +45,29 @@ func TestGTMErrorTextHidesInternalDetails(t *testing.T) {
 	assert.Equal(t, "Not found.", gtmErrorText(fmt.Errorf("%s: %w", detail, gtm.ErrNotFound), "Not found."))
 }
 
+// detailedTestError has a caller detail but wraps no known gtm sentinel.
+type detailedTestError struct{ cause error }
+
+func (e detailedTestError) Error() string        { return "detailed: " + e.cause.Error() }
+func (e detailedTestError) Unwrap() error        { return e.cause }
+func (e detailedTestError) CallerDetail() string { return "a detail that must not surface" }
+
+// A caller detail is shown only after a known sentinel's message: one on an
+// error wrapping anything else is the generic message.
+func TestGTMErrorTextDropsADetailWithNoKnownSentinel(t *testing.T) {
+	var _ gtm.CallerDetailError = detailedTestError{}
+	const internal = "dial tcp db-primary.internal:5432: password=secret"
+	for _, err := range []error{
+		detailedTestError{errors.New(internal)},
+		fmt.Errorf("query: %w", detailedTestError{errors.New(internal)}),
+		detailedTestError{svcerr.Unavailable(internal)},
+	} {
+		got := gtmErrorText(err, "Not found.")
+		assert.Equal(t, svcerr.InternalMessage, got)
+		assert.NotContains(t, got, "must not surface")
+	}
+}
+
 func TestGTMErrorTextKeepsCallerDetails(t *testing.T) {
 	failed := svcerr.ToConnect(gtm.ErrAnalyticsFailed).Message()
 	unavailable := svcerr.ToConnect(gtm.ErrAnalyticsUnavailable).Message()
