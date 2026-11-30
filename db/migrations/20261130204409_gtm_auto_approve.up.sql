@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new tables only; nothing existing is read or changed
 
 -- Migration: gtm_auto_approve
--- Created: 2026-11-30T16:15:45Z
+-- Created: 2026-11-30T20:44:09Z
 --
 -- GTM auto-approve rules (GtmService approvals settings): an org's own
 -- rules that let an approved-by-rule email go out without an approval card,
