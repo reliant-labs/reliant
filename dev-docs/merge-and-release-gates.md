@@ -1,13 +1,22 @@
 # The merge gate and the release gate
 
-**Review first (owner, 2026-10-30).** No CI minutes are spent on a head nobody
-has reviewed. A pull request push runs nothing heavy; `pr-review` reads the
-diff, not CI results; a passed PR enters GitHub's merge queue, where the merge
-gate runs **once**, on main plus the entry, and decides the merge. The whole
-suite runs on main after the merge and never blocks one: a red main keeps a
-`ci:main-red` issue open until it is fixed, and `task release:tag` refuses a
-commit without a green release-gate record, so it is fixed before the next
-release. Details: [CI](#ci).
+**How a reliant PR lands today (owner, 2026-11-28).** There is no GitHub merge queue and no `merge_group`
+run. The `pr` workflow (control-plane `.reliant/workflows/pr.yaml`, `docs/pr-pipeline.md`) runs
+`scripts/pr/check.sh` on the PR head merged onto current main, reviews the exact head, lets a fixer repair
+a failure (3 rounds), and on a pass the Reliant bot squash-merges it directly. reliant's `main` ruleset
+requires only the `Reliant review` check. The check runs, for reliant: formatting, `go vet`, this merge
+gate's golangci, lint and projectlint phases by their own entry points, `task generate:check` and the docs
+check when their inputs changed, `go test -short` over the changed packages, the merge gate's web steps its
+plan selects (`tsc -b`, the vitest files, the demo bundle and its size budget, the release web build), and
+the slow and script-reader tests the diff reaches (the header of `scripts/pr/check.sh` is the list). The
+whole suite runs on main after the merge and never blocks one: a red main opens a `main-red: reliant` issue
+that stops the line (only a trusted fix or revert merges until it closes) and is fixed or reverted
+automatically, and `task release:tag` refuses a commit without a green release-gate record, so it is fixed
+before the next release. Details: [CI](#ci).
+
+**`task ci:merge` is therefore no longer a gate that anyone's merge waits on.** It is the affected-only
+local check (and the engine whose phases `check.sh` calls), and it is also what `scripts/fastlane.sh` runs
+for reliant. An author chat does not run it: push, open the PR non-draft, stop.
 
 **Target: ≤5 minutes wall time; slow suites gate releases, not merges (owner,
 2026-10-28).** The merge gate runs what the diff can affect. When the rules cannot
@@ -23,8 +32,8 @@ deleted Go package compiles the module instead of forcing every lane.
 `scripts/merge-gate-budgets.json` pins step budgets; an overrun prints
 **GATE-HEALTH** (a gate-speed regression to fix, not PR blame).
 
-reliant has two local gates. The **merge gate** runs before every merge and
-judges only what the change can affect. The **release gate** runs on main
+reliant has two local gates. The **merge gate** (`task ci:merge`, whose phases the PR check reuses) judges
+only what the change can affect. The **release gate** runs on main
 before a release and judges everything. The split is deliberate: **speed was
 chosen over catching everything before the merge.** The merge gate aims at
 **five minutes of wall time** for a typical PR. Whatever it leaves out runs in
@@ -38,7 +47,7 @@ Neither gate keeps a second copy of it.
 
 | Tier | Command | What it runs | When |
 |---|---|---|---|
-| **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of **every test package** (`testbuild`); golangci-lint over the packages with a changed `.go` file, findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's whole-project `--graph --closed-sets --proto-format` lanes on every diff (`projectlint`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; the forge demo bundle's build when the diff reaches its import graph; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | before **every merge**. The merge queue runs it on the squash it is about to land |
+| **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of **every test package** (`testbuild`); golangci-lint over the packages with a changed `.go` file, findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's whole-project `--graph --closed-sets --proto-format` lanes on every diff (`projectlint`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; the forge demo bundle's build when the diff reaches its import graph; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | locally before you ask for review if you want it, by `fastlane.sh`, and in pieces by the `pr` workflow's check on every PR head. It no longer runs on a merge group |
 | **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint` (golangci over the whole module, buf, the whole-project lanes, the frontends), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, the forge demo bundle's size budget (`task demo:bundle-size`), `go vet ./...`, `task test` as three steps (Go `-race -count=1` without `-short`, so every slow test runs, then web and electron in full), `task test:integration`, `task test:e2e`, and the Go coverage floor over their union (`coverage`, below). CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
 
 ## The merge gate
@@ -56,7 +65,7 @@ the diff base stays the merge-base with origin/main, and golangci, buf lint and
 the compat checks (`scripts/check-compat.sh`) run as they do in the merge tier.
 golangci stays because the queue's `golangci (changed)` job ejects a PR on its
 findings, where the release gate, which runs vet and forge lint, ejects nothing.
-control-plane's pr-fix gates a PR branch with it (control-plane#2189).
+the retired pr-fix gated a PR branch with it (control-plane#2189).
 `--queue` (the merge queue's tier, below) drops `go vet`, and golangci, which
 the queue's `golangci (changed)` job runs beside it, and keeps the scoped forge lint, plus
 queue-entry semantics, which are wrong on a PR branch: `CI_QUEUE_ENTRY=1` makes
@@ -684,9 +693,14 @@ gated yet. Two `v*` tags on one commit would also make
 
 ### Hotfixes: prod's commit plus the fix, gated narrowly (owner, 2026-11-20)
 
+**History (2026-11-30): rc-train has no hotfix lane today** (no `hotfix` in `rc-train.yaml`,
+`rc.sh` or `deploy/release-pipeline.yaml`). A prod regression is fixed forward through a
+`prod:fix-forward` PR carrying `release:asap`, which the hourly train ships. The text below is
+the retired lane's design, kept for `scripts/hotfix-bump.sh` and `release-gate.sh hotfix`.
+
 A `release:asap` fix whose train set is red, or that is still not in prod two
-hours after it merged, ships on its own: control-plane's rc-train **hotfix
-lane** (control-plane `docs/pr-pipeline.md`, "Hotfix lane") cuts it from the
+hours after it merged, shipped on its own: control-plane's rc-train **hotfix
+lane** cut it from the
 reliant commit prod runs, never from main.
 
 1. **Cut.** The commit prod runs, R', then each fix PR's squash commit
@@ -710,48 +724,24 @@ reliant commit prod runs, never from main.
 When main's bump PR later declares the same version, that version is burned and
 the train asks for the next bump, as after any release.
 
-## The merge queue
+## The merge queue (retired 2026-11-28)
 
-`main` merges only through GitHub's native merge queue. The ruleset
-"main: CI result + merge queue" requires the `CI result` check, squash-merges,
-and lists one bypass actor, the `reliant-01` account the pipeline acts as
-(never use it to bypass: no `--admin`). `merge-queue.yml` runs on
-`merge_group`, so each queued PR is tested on main plus the entries ahead of it,
-and lands only if that run is green. The work is ONE job, `Merge gate`, running
-`task ci:merge -- --queue --skip-vitest`; the required `CI result` is a
-few-second job that `needs:` it, `golangci (changed)` and `vitest` (below) and
-passes only when each succeeded. The gate's budget is five minutes of wall time, runner
-queue included (owner, 2026-11-01): the queue tier leaves `go vet` to the
-release gate (and golangci to the job beside it) but runs the scoped forge
-lint, plus the queue entry's semantics: buf lint only for a proto change, and
-compat judged on the entry's own squash. The renderer's
-release build, Playwright and the electron smoke run on main, where the release
-record requires them. Its last step reports the run's wall time split into
-runner wait and run time, and files one rolling `pipeline:slo` issue when it is
-over budget (it does not fail the group: a slow runner is not the change's
-fault). Beside it runs one more job, `golangci (changed)`, which `CI result`
-needs and requires (next section). That `merge_group` run is the only run of the merge gate an
-unlabelled PR gets. On the PR itself `CI result` passes within a minute (review
-first), which is what lets GitHub enqueue it: GitHub enqueues only a PR whose
-required checks are green on its head. Only the `pr-review` workflow enqueues,
-with `gh pr merge <pr> --squash --auto --match-head-commit <sha>` when a review
-passes (control-plane `docs/pr-pipeline.md`); an author opens the PR non-draft,
-adds no queue label (the pass adds `merge:queue`) and never runs `gh pr merge`
-(`--auto` included). In the queue,
-the required `Reliant review` check (`reliant-review.yml`) requires
-`pr-review`'s pass marker on every PR head in the group
-(`scripts/ci-review-marker.sh`, fetched from main). Because the PR's own `CI result` is
-green within a minute, auto-merge an author arms before the review enqueues
-the unreviewed head at once: its group fails `Reliant review`
-(`latest: none`), and so does every group behind it. A queue failure dequeues
-the PR, which the pipeline's fixer picks up.
+**Nothing in this section or its sub-sections is live.** Until 2026-11-28 `main` merged only through GitHub's
+native merge queue: the ruleset "main: CI result + merge queue" required `CI result`, `merge-queue.yml` ran
+the gate on each `merge_group` (on self-hosted runners on the cicd machine from 2026-11-26), and `pr-review`
+armed auto-merge. 99 of 307 merge groups failed in one 72-hour window, a failure rebuilt every group behind
+it, and the gates starved each other of CPU. The owner removed the queue: the ruleset (id 25792679, still
+carrying its old name) now requires only `Reliant review`; the self-hosted runners were stopped; the `pr`
+workflow merges directly. `merge-queue.yml` and the other `merge_group` jobs remain in `.github/workflows/`
+but never fire. The rollback, in control-plane `docs/pipeline/merge-on-pass.md`, is `merge_mode: queue` plus
+restoring the ruleset.
 
-Run `task ci:merge` locally before asking for a merge: it is the same gate CI's
-`Merge gate` job runs, and a red queue run costs every PR behind yours a retry
-(the queue builds up to five entries at once; a failure rebuilds those behind
-it).
+What stays useful from the queue's design: the five-minute budget for the affected tier, the phases of
+`scripts/merge-gate.sh`, `task ci:golangci`, `scripts/vitest-shard.sh`, `task test:flake` and
+`task ci:repo-checks`, all of which `check.sh` or a local run still call. The sub-sections below describe
+them as the queue ran them; read "the queue" there as "the PR check".
 
-### golangci-lint in the queue (owner, 2026-11-08)
+### golangci-lint (was: in the queue; owner, 2026-11-08)
 
 On 2026-11-08 main went red three times on golangci findings that nothing
 before the merge ran: staticcheck QF1001 from #2293 and from #2427's test, and
@@ -810,7 +800,7 @@ gate's five minutes:
   change, findings in files it did not change, the build-tagged pass, and buf
   lint.
 
-### The merge queue's vitest files, in four shards (owner, 2026-11-21)
+### The vitest files, in four shards (was the merge queue's; owner, 2026-11-21)
 
 A hub web module reaches a thousand vitest files at the gate's two-edge cut:
 #2935 (`paths.ts`, `orgInterceptor.ts`, `configReady.ts` and the web_config
@@ -868,7 +858,7 @@ group (Reliant bug 67d80734). So `task ci:merge` runs the same lint as its
 - **When.** Only when the diff adds or changes a `.go` file (the job's own
   "Changed Go files" rule, plus untracked files); otherwise the summary notes
   `golangci: not run`. It runs in `task ci:merge` and under `--skip-lint`,
-  which control-plane's pr-fix uses, so a fixed PR does not go back into the
+  which the retired pr-fix used, so a fixed PR does not go back into the
   queue with a finding. It does not run where a `golangci (changed)` job runs
   beside the gate on its own runner: under `--queue`, and under
   `--skip-golangci`, which `ci.yml`'s merge gate on a `ci:run` pull request
@@ -915,7 +905,7 @@ group (Reliant bug 67d80734). So `task ci:merge` runs the same lint as its
   the far-behind case can, and the summary's GATE-HEALTH line says so. Merge
   main to bring it back.
 
-### Backwards-compatibility checks in the queue
+### Backwards-compatibility checks (were the queue's)
 
 `scripts/check-compat.sh` (the `proto` and `migsafety` phases, only when the
 group's diff touches proto or a migration) fails a `buf breaking` change or a
@@ -983,15 +973,15 @@ job is setup, then `task <name>`, so CI cannot disagree with a local run.
 
 | Event | Job | Runs |
 |---|---|---|
-| `pull_request` (each push) | `Review marker`, `CI result` | nothing heavy: a notice whether `pr-review` passed this head, and the verdict, green in about a minute. Label the PR **`ci:run`** to get the merge gate and the path lanes on it too; it is read on the next push (an empty commit will do), because `ci.yml` does not run on `labeled` (a label run would replace the head's `CI result`) |
-| `merge_group` (`merge-queue.yml`) | `Merge gate`, `golangci (changed)`, `vitest (1/4)`..`(4/4)` and `Visual baseline` in parallel, then `CI result` | `Merge gate`: `task ci:merge -- --base <the group's base> --queue --skip-vitest`, `task test:flake` (each new or changed Go test three times), `task ci:repo-checks`, then the five-minute budget check. `golangci (changed)`: `task ci:golangci -- --base <the group's base>`. `vitest`: `scripts/vitest-shard.sh --base <the group's base> --shard <i>/4`. `Visual baseline`: when `scripts/ci-lanes.sh`'s `visual` lane says the group reaches the web UI, `scripts/visual-gate.sh` (the visual suite in the pinned Playwright image, compare only, on the group's commit; [below](#the-visual-baseline-in-the-queue)); otherwise a pass with a notice saying why. `CI result`: passes only when all four succeeded, from `needs` alone. No other path lanes |
+| `pull_request` (each push) | `Review marker`, `CI result` | nothing heavy: a notice whether the `pr` workflow passed this head, and a verdict green in about a minute (no longer a required check: the ruleset requires `Reliant review`). Label the PR **`ci:run`** to get the merge gate and the path lanes on it too; it is read on the next push (an empty commit will do), because `ci.yml` does not run on `labeled` (a label run would replace the head's `CI result`) |
+| `merge_group` (`merge-queue.yml`): **dormant, no merge group exists** | `Merge gate`, `golangci (changed)`, `vitest (1/4)`..`(4/4)` and `Visual baseline` in parallel, then `CI result` | `Merge gate`: `task ci:merge -- --base <the group's base> --queue --skip-vitest`, `task test:flake` (each new or changed Go test three times), `task ci:repo-checks`, then the five-minute budget check. `golangci (changed)`: `task ci:golangci -- --base <the group's base>`. `vitest`: `scripts/vitest-shard.sh --base <the group's base> --shard <i>/4`. `Visual baseline`: when `scripts/ci-lanes.sh`'s `visual` lane says the group reaches the web UI, `scripts/visual-gate.sh` (the visual suite in the pinned Playwright image, compare only, on the group's commit; [below](#the-visual-baseline-in-the-queue)); otherwise a pass with a notice saying why. `CI result`: passes only when all four succeeded, from `needs` alone. No other path lanes |
 | push to `main`, nightly, `workflow_dispatch` | `Release gate (<part>)`, the path lanes, then `Release gate` | each part of the gate as its own job, `task release:gate -- --part <part> [--shard I/N] <sha>` (generate, webbuild, compile, lint, go 1/4..4/4, web; `task ci:repo-checks` in compile), then `Release gate` assembles the part records (`scripts/release-gate.sh assemble`) into the one record. On `main` it publishes it as the git note above, so a CI green counts for `task release:tag`. A missing part or shard fails the assembly closed, and so does a red release build, Playwright or electron smoke (no record) |
 
-### The visual baseline in the queue
+### The visual baseline (was in the queue)
 
 Owner, 2026-11-24 (reliant#3446). The visual suite (`frontends/web/e2e/visual`)
 was opt-in, and main's baselines went stale two ways: a PR captured on a base
-that lacked another PR's UI change, or a later commit on the PR (a pr-fix push)
+that lacked another PR's UI change, or a later commit on the PR (a fixer push)
 moved pixels after the capture. The next UI PR then inherited dozens of failures
 it did not cause. The merge queue now runs it, compare only
 (`--update-snapshots=none`), on the merge group's own commit, main plus the
