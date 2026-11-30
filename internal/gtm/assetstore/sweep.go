@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -37,7 +38,8 @@ const (
 	// sweepBatch is how many rows one query of a pass reads.
 	sweepBatch = 100
 	// maxSweepRows caps the rows each half of a pass looks at; the next
-	// pass resumes.
+	// pass resumes (the PENDING half because its rows are deleted, the READY
+	// half from the Sweeper's cursor).
 	maxSweepRows = 2000
 )
 
@@ -64,6 +66,19 @@ type Sweeper struct {
 	rows   gtm.Store
 	assets gtm.AssetStore
 	log    *slog.Logger
+	// maxRows is maxSweepRows; a test lowers it.
+	maxRows int
+
+	// mu guards readyAfter: a pass is one call at a time.
+	mu sync.Mutex
+	// readyAfter is where the READY half's next pass resumes, by
+	// (created_at, id): the last row a pass that hit maxRows looked at. A
+	// cleaned READY row stays READY, so without it every capped pass would
+	// recheck the same oldest rows and never reach the rest before they age
+	// out of the window. nil starts from the oldest row in the window; a
+	// pass that reaches the window's end resets it. It lives in memory: a
+	// restart rechecks from the oldest, which only repeats work.
+	readyAfter *store.GtmAsset
 }
 
 // NewSweeper returns the sweep over d.
@@ -76,7 +91,7 @@ func NewSweeper(d SweeperDeps) *Sweeper {
 	if rows == nil {
 		rows = gtm.NewStore(d.DB)
 	}
-	return &Sweeper{db: d.DB, rows: rows, assets: d.Assets, log: log}
+	return &Sweeper{db: d.DB, rows: rows, assets: d.Assets, log: log, maxRows: maxSweepRows}
 }
 
 // SweepResult is what one pass did.
@@ -101,15 +116,18 @@ type SweepResult struct {
 //     pass with the error (the next pass retries); a failure to delete an
 //     object is logged and counted as Orphaned.
 //  2. The READY assets created in the ReadyStagingWindow before that
-//     cutoff, at most maxSweepRows of them: a staging object Stat finds for
-//     one (a confirm whose staging delete failed) is deleted. The asset and
-//     its own key are never touched. A failure is logged, and the next pass
-//     retries it while the asset is in the window.
+//     cutoff, at most maxSweepRows of them, from where the last capped pass
+//     stopped: a staging object Stat finds for one (a confirm whose staging
+//     delete failed) is deleted. The asset and its own key are never
+//     touched. A failure is logged, and a later pass retries it while the
+//     asset is in the window.
 func (s *Sweeper) SweepStalePending(ctx context.Context, now time.Time) (SweepResult, error) {
 	var res SweepResult
 	if s.assets == nil {
 		return res, nil
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	cutoff := now.Add(-StalePendingAge)
 	if err := s.sweepPending(ctx, cutoff, &res); err != nil {
 		return res, err
@@ -119,8 +137,8 @@ func (s *Sweeper) SweepStalePending(ctx context.Context, now time.Time) (SweepRe
 
 // sweepPending is step 1 of SweepStalePending.
 func (s *Sweeper) sweepPending(ctx context.Context, cutoff time.Time, res *SweepResult) error {
-	for seen := 0; seen < maxSweepRows; {
-		rows, err := s.listStale(ctx, cutoff, min(sweepBatch, maxSweepRows-seen))
+	for seen := 0; seen < s.maxRows; {
+		rows, err := s.listStale(ctx, cutoff, min(sweepBatch, s.maxRows-seen))
 		if err != nil {
 			return err
 		}
@@ -196,11 +214,14 @@ func (s *Sweeper) deleteObjects(ctx context.Context, row *store.GtmAsset) bool {
 
 // sweepReadyStaging is step 2 of SweepStalePending: the READY assets
 // created after from and at or before to, oldest first, paged by
-// (created_at, id).
+// (created_at, id) from s.readyAfter. A pass that hits maxRows leaves
+// s.readyAfter at its last row, so the next resumes after it; one that
+// reaches the end of the window resets it to the oldest.
 func (s *Sweeper) sweepReadyStaging(ctx context.Context, from, to time.Time, res *SweepResult) error {
-	var after *store.GtmAsset
-	for seen := 0; seen < maxSweepRows; {
-		rows, err := s.listReady(ctx, from, to, after, min(sweepBatch, maxSweepRows-seen))
+	after := s.readyAfter
+	for seen := 0; seen < s.maxRows; {
+		limit := min(sweepBatch, s.maxRows-seen)
+		rows, err := s.listReady(ctx, from, to, after, limit)
 		if err != nil {
 			return err
 		}
@@ -211,12 +232,14 @@ func (s *Sweeper) sweepReadyStaging(ctx context.Context, from, to time.Time, res
 			if s.deleteLeftoverStaging(ctx, row) {
 				res.StagingDeleted++
 			}
+			after = row
+			s.readyAfter = row
 		}
 		seen += len(rows)
-		if len(rows) < sweepBatch {
+		if len(rows) < limit {
+			s.readyAfter = nil
 			return nil
 		}
-		after = rows[len(rows)-1]
 	}
 	return nil
 }
