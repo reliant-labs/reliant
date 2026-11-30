@@ -99,9 +99,9 @@ func appendRunEvent(ctx context.Context, db orm.Context, chatID, sourceID string
 //
 //   - target: the workflow the update names ($2), else the chat's current
 //     run (chats.workflow_id);
-//   - chain/root: the root run, $3 when the caller knows it, else the walk
-//     from target up workflows.parent_id, only from a workflow of this chat
-//     and at most 64 deep (deeper than any real spawn chain; a stop for a
+//   - chain/root: the root run, validated against this chat's workflows when
+//     the caller supplies $3, else the walk from target up workflows.parent_id,
+//     staying within this chat and at most 64 deep (a stop for a
 //     cycle a bad row would make). No root, no event;
 //   - ctr: the run's next seq from run_event_log_counters. The upsert's row
 //     lock is held to COMMIT, so a run's seq order is its commit order and a
@@ -135,10 +135,11 @@ chain AS (
     UNION ALL
     SELECT w.id, w.parent_id, chain.depth + 1
       FROM chain JOIN workflows w ON w.id = chain.parent_id
-     WHERE chain.depth < 64
+     WHERE chain.depth < 64 AND w.chat_id = $1::text
 ),
 root AS (
-    SELECT $3::text AS id WHERE $3::text IS NOT NULL
+    SELECT w.id FROM workflows w
+     WHERE w.id = $3::text AND w.chat_id = $1::text AND w.parent_id IS NULL
     UNION ALL
     SELECT chain.id FROM chain WHERE chain.parent_id IS NULL
     LIMIT 1

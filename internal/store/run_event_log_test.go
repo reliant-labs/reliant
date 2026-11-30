@@ -239,6 +239,64 @@ func TestRunEventLog_UnresolvedRunIsSkipped(t *testing.T) {
 	}
 }
 
+// Invalid root claims and parent chains must not create a log or mutate an
+// existing run's sequence/lifecycle, even though their ledger writes commit.
+func TestRunEventLog_ForeignAndMissingRootsAreSkipped(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []string{"missing status", "foreign status", "child status", "foreign parent", "foreign intermediate parent"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+			env := storetest.New(t)
+			ctx := context.Background()
+			const chat, root, child = "chat-local", "root-local", "child-local"
+			const foreignChat, foreignRoot, foreignChild = "chat-foreign", "root-foreign", "child-foreign"
+			seedRunLogRun(t, env, chat, root, child)
+			seedRunLogRun(t, env, foreignChat, foreignRoot, foreignChild)
+			ws := reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_WORKFLOW_STATUS
+			appendRunLogUpdate(t, env, chat, ws, root, runLogStatus(root, "", "started"))
+			appendRunLogUpdate(t, env, foreignChat, ws, foreignRoot, runLogStatus(foreignRoot, "", "started"))
+
+			typ, workflow := ws, "missing"
+			switch scenario {
+			case "foreign status":
+				workflow = foreignRoot
+			case "child status":
+				workflow = child // payload incorrectly claims it is a root
+			case "foreign parent", "foreign intermediate parent":
+				typ, workflow = reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_NODE_EXECUTION, child
+				parent := foreignRoot
+				if scenario == "foreign intermediate parent" {
+					parent = foreignChild
+					if _, err := env.SQL.ExecContext(ctx, `UPDATE workflows SET parent_id = $2 WHERE id = $1`, foreignChild, root); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if _, err := env.SQL.ExecContext(ctx, `UPDATE workflows SET parent_id = $2 WHERE id = $1`, child, parent); err != nil {
+					t.Fatal(err)
+				}
+			}
+			data := runLogStatus(workflow, "", "paused")
+			if typ != ws {
+				data = fmt.Sprintf(`{"node_id":"n","status":2,"workflow_id":%q}`, workflow)
+			}
+			appendRunLogUpdate(t, env, chat, typ, workflow, data)
+
+			if n := countRunLogRows(t, env, `SELECT count(*) FROM chat_updates WHERE chat_id = $1`, chat); n != 2 {
+				t.Fatalf("ledger holds %d rows, want both writes", n)
+			}
+			if n := countRunLogRows(t, env, `SELECT count(*) FROM run_event_log`); n != 2 {
+				t.Fatalf("log holds %d rows, want only the two valid events", n)
+			}
+			if n := countRunLogRows(t, env, `SELECT count(*) FROM run_event_log_counters`); n != 2 {
+				t.Fatalf("got %d counters, want only the two valid runs", n)
+			}
+			if n := countRunLogRows(t, env, `SELECT count(*) FROM run_event_log_counters WHERE last_seq = 1 AND lifecycle = 'run.started'`); n != 2 {
+				t.Fatalf("only %d counters unchanged, want both", n)
+			}
+		})
+	}
+}
+
 // Concurrent appends to one run, each in its own READ COMMITTED transaction
 // and straight through ProjectRunEvent (no chat counter to serialize them),
 // take seqs 1..N exactly once each; a reader resuming with after_seq the whole
