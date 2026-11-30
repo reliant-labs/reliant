@@ -12,6 +12,11 @@ var ErrMachinePoolNotFound = errors.New("machine pool not found")
 // ErrMachinePoolInUse is a pool a trigger still runs on: it cannot be deleted.
 var ErrMachinePoolInUse = errors.New("machine pool is used by a trigger")
 
+// ErrInvalidMachinePoolReservation is a pool whose reserved slots the schema
+// refuses: reserved_slots must be below a nonzero max_runs_per_member, with
+// reserved_min_priority >= 1.
+var ErrInvalidMachinePoolReservation = errors.New("reserved_slots must be below a nonzero max_runs_per_member, with reserved_min_priority at least 1")
+
 // DefaultMemberIdleTimeout is a pool member's idle timeout when the pool sets
 // none: shorter than a machine's own default (30m), because a pool member
 // wakes per burst of work and an awake idle 2xl costs ~$1.65/h.
@@ -34,8 +39,14 @@ type MachinePool struct {
 	// MemberIdleTimeout is how long a member may sit idle before it sleeps
 	// (a Go duration; default DefaultMemberIdleTimeout).
 	MemberIdleTimeout string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// ReservedSlots is how many of MaxRunsPerMember slots on every member
+	// only a run of placement priority >= ReservedMinPriority may use
+	// (0: none reserved). 0 <= ReservedSlots < MaxRunsPerMember, and
+	// ReservedMinPriority >= 1, when it is set.
+	ReservedSlots       int
+	ReservedMinPriority int
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // MachinePoolMemberRow is one of a pool's machines with what placement reads

@@ -32,6 +32,7 @@ func machinePoolToCore(row *MachinePool) (*core.MachinePool, error) {
 		ID: row.ID, UserID: row.UserID, Name: row.Name, Selector: selector,
 		MinMembers: int(row.MinMembers), MaxMembers: int(row.MaxMembers), MemberSize: row.MemberSize,
 		MaxRunsPerMember: int(row.MaxRunsPerMember), MemberIdleTimeout: core.DefaultMemberIdleTimeout,
+		ReservedSlots: int(row.ReservedSlots), ReservedMinPriority: int(row.ReservedMinPriority),
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	if row.MemberIdleTimeout != nil && *row.MemberIdleTimeout != "" {
@@ -89,7 +90,8 @@ func ListMachinePoolsForUser(ctx context.Context, db orm.Context, userID string)
 }
 
 // PutMachinePool creates userID's pool named p.Name, or replaces its
-// definition (keeping its id), and returns the stored row.
+// definition (keeping its id), and returns the stored row. A reservation
+// machine_pools_reserved_slots_valid refuses is core.ErrInvalidMachinePoolReservation.
 func PutMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, newID string, now time.Time) (*core.MachinePool, error) {
 	selector, err := json.Marshal(p.Selector)
 	if err != nil {
@@ -101,8 +103,8 @@ func PutMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, ne
 	}
 	var row MachinePool
 	err = db.Bun().NewRaw(`
-INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, member_size, max_runs_per_member, member_idle_timeout, created_at, updated_at)
-VALUES (?0, ?1, ?2, ?3::jsonb, ?4, ?5, ?6, ?7, ?9, ?8, ?8)
+INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, member_size, max_runs_per_member, member_idle_timeout, reserved_slots, reserved_min_priority, created_at, updated_at)
+VALUES (?0, ?1, ?2, ?3::jsonb, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?8, ?8)
 ON CONFLICT (user_id, name) DO UPDATE SET
     selector = EXCLUDED.selector,
     min_members = EXCLUDED.min_members,
@@ -110,9 +112,15 @@ ON CONFLICT (user_id, name) DO UPDATE SET
     member_size = EXCLUDED.member_size,
     max_runs_per_member = EXCLUDED.max_runs_per_member,
     member_idle_timeout = EXCLUDED.member_idle_timeout,
+    reserved_slots = EXCLUDED.reserved_slots,
+    reserved_min_priority = EXCLUDED.reserved_min_priority,
     updated_at = EXCLUDED.updated_at
 RETURNING `+columnsOf[MachinePool]("machine_pools"),
-		newID, p.UserID, p.Name, string(selector), p.MinMembers, p.MaxMembers, p.MemberSize, p.MaxRunsPerMember, now, idleTimeout).Scan(ctx, &row)
+		newID, p.UserID, p.Name, string(selector), p.MinMembers, p.MaxMembers, p.MemberSize, p.MaxRunsPerMember, now, idleTimeout,
+		p.ReservedSlots, p.ReservedMinPriority).Scan(ctx, &row)
+	if orm.ConstraintName(err) == MachinePoolConstraintReservedSlotsValid {
+		return nil, core.ErrInvalidMachinePoolReservation
+	}
 	if err != nil {
 		return nil, fmt.Errorf("write machine pool %q: %w", p.Name, err)
 	}

@@ -2670,6 +2670,27 @@ message Workflow {
   // inside another run is bounded by that run's timeout instead. Unset, the
   // default, means no bound.
   CelString timeout = 28;
+  // Placement orders this workflow's runs against every other run waiting
+  // for the same machine pool (dev-docs/design/machine-pools.md).
+  WorkflowPlacement placement = 29;
+}
+
+// WorkflowPlacement is how a workflow's runs queue for a slot on a machine
+// pool. In YAML: `placement: {priority: <int or CEL>}`.
+//
+// It is not concurrency.priority. concurrency.priority orders the waiting
+// firings of THIS workflow for its own concurrency cap; placement.priority
+// orders runs of EVERY workflow sharing a machine pool for that pool's slots
+// (max_runs_per_member), and decides which runs may use the pool's reserved
+// slots (reserved_slots, reserved_min_priority).
+message WorkflowPlacement {
+  // Priority is an integer literal ("10") or a CEL expression over `trigger`
+  // (no {{ }}) that yields an integer, evaluated once per firing when it
+  // first needs a pool slot, e.g. "'urgent' in trigger.payload.labels ? 10 :
+  // 0". Higher places first; equal priorities place first come, first
+  // served. A trigger activation's placement_priority, and a manual fire's,
+  // override it. Unset, or an expression that fails to evaluate: 0.
+  string priority = 1;
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted

@@ -1014,20 +1014,21 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		return nil, err
 	}
 	return &TriggerEvent{
-		ID:            ev.ID,
-		TriggerID:     ev.TriggerID,
-		UserID:        ev.UserID,
-		Kind:          ev.Kind,
-		DedupeKey:     ev.DedupeKey,
-		OccurredAt:    ev.OccurredAt,
-		Payload:       payload,
-		Outcome:       ev.Outcome,
-		OutcomeDetail: ev.OutcomeDetail,
-		ChatID:        ev.ChatID,
-		CreatedAt:     ev.CreatedAt,
-		Sender:        sender,
-		Origin:        origin,
-		Definition:    definition,
+		ID:                ev.ID,
+		TriggerID:         ev.TriggerID,
+		UserID:            ev.UserID,
+		Kind:              ev.Kind,
+		DedupeKey:         ev.DedupeKey,
+		OccurredAt:        ev.OccurredAt,
+		Payload:           payload,
+		Outcome:           ev.Outcome,
+		OutcomeDetail:     ev.OutcomeDetail,
+		ChatID:            ev.ChatID,
+		CreatedAt:         ev.CreatedAt,
+		Sender:            sender,
+		Origin:            origin,
+		Definition:        definition,
+		PlacementPriority: ev.PlacementPriority,
 	}, nil
 }
 
@@ -1090,6 +1091,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityKey:         row.CapacityKey,
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
+		PlacementPriority:   row.PlacementPriority,
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus

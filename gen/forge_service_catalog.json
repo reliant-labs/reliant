@@ -2528,6 +2528,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -2767,6 +2772,11 @@
               "name": "definition",
               "kind": "message",
               "type_name": "reliant.v1.TriggerEventDefinition",
+              "optional": true
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
               "optional": true
             }
           ],
@@ -14530,6 +14540,12 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "waiting",
+              "kind": "message",
+              "type_name": "reliant.v1.MachinePoolWaiter",
+              "repeated": true
             }
           ],
           "reliant.v1.MachinePoolMember": [
@@ -14583,6 +14599,59 @@
             },
             {
               "name": "member_idle_timeout",
+              "kind": "string"
+            },
+            {
+              "name": "reserved_slots",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "reserved_min_priority",
+              "kind": "int32",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MachinePoolWaiter": [
+            {
+              "name": "position",
+              "kind": "uint32"
+            },
+            {
+              "name": "priority",
+              "kind": "int32"
+            },
+            {
+              "name": "effective_priority",
+              "kind": "int32"
+            },
+            {
+              "name": "enqueued_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "trigger_event_id",
+              "kind": "string"
+            },
+            {
+              "name": "trigger_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "scope",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
               "kind": "string"
             }
           ],
@@ -14957,6 +15026,7 @@
           "reliant.v1.MachinePool": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolMember": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolSpec": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachinePoolWaiter": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachineStats": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessTree": "reliant/v1/tools_daemon.proto",
@@ -54807,6 +54877,11 @@
               "IsOptional": false
             },
             {
+              "Name": "placement_priority",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
               "Name": "connection_ids",
               "ProtoType": "message",
               "IsOptional": false
@@ -54876,6 +54951,11 @@
               "Name": "id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "placement_priority",
+              "ProtoType": "int32",
+              "IsOptional": true
             }
           ],
           "FireTriggerResponse": [
@@ -55274,6 +55354,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "connection_ids",
               "kind": "map",
               "map_key_kind": "string",
@@ -55342,6 +55427,11 @@
             {
               "name": "id",
               "kind": "string"
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
             }
           ],
           "reliant.v1.FireTriggerResponse": [
@@ -55754,6 +55844,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -55957,6 +56052,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "notify_on_complete",
               "kind": "bool"
             },
@@ -56109,6 +56209,11 @@
               "name": "definition",
               "kind": "message",
               "type_name": "reliant.v1.TriggerEventDefinition",
+              "optional": true
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
               "optional": true
             }
           ],
@@ -56370,6 +56475,11 @@
             {
               "name": "machine_pool_id",
               "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
               "optional": true
             },
             {
@@ -60922,6 +61032,11 @@
               "name": "timeout",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "placement",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPlacement"
             }
           ],
           "reliant.v1.WorkflowAttention": [
@@ -61120,6 +61235,12 @@
               "name": "org_id",
               "kind": "string",
               "optional": true
+            }
+          ],
+          "reliant.v1.WorkflowPlacement": [
+            {
+              "name": "priority",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowRequirements": [
@@ -61342,6 +61463,7 @@
           "reliant.v1.WorkflowConcurrency": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowEventSource": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowListItem": "reliant/v1/workflow.proto",
+          "reliant.v1.WorkflowPlacement": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowRequirements": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowTrigger": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowUI": "reliant/v1/workflow_v2.proto"
