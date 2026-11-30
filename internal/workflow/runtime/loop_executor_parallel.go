@@ -380,6 +380,10 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 	joinState := NewJoinState()
 	joinState.InitializeJoins(e.subWorkflow)
 
+	// The last verdict a node of this iteration's body declares
+	// (loop_outcome.go).
+	var verdict bodyVerdict
+
 	// Main execution loop for this iteration (same pattern as sequential)
 	for {
 		_ = workflow.Sleep(gCtx, 0)
@@ -428,6 +432,7 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 				events = append(events, skipEvt)
 				continue
 			}
+			verdict.note(step.Node)
 
 			// Handle nested loops inline (recursively)
 			if step.Node.GetType() == model.NodeTypeLoop {
@@ -685,6 +690,12 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 			outputs, err := EvaluateDeclaredOutputs(e.subWorkflow.GetOutputs(), iterNodeOutputs, workflowContext, e.subWorkflow, e.logger)
 			if err != nil {
 				result.Error = fmt.Errorf("failed to evaluate sub-workflow outputs: %w", err)
+				return result
+			}
+			// An iteration that ended on a declared failure is recorded, or
+			// fails when the loop propagates its outcome (loop_outcome.go).
+			if err := e.settleIterationOutcome(gCtx, verdict, index); err != nil {
+				result.Error = err
 				return result
 			}
 			result.Outputs = outputs

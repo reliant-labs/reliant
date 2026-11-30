@@ -4589,9 +4589,20 @@ type LoopArgs struct {
 	// Passthrough forwards specified input names from the parent workflow to the loop body.
 	// For each name, if inputs.X exists in the parent, it is passed as an arg to the child.
 	// Explicit args override passthrough values.
-	Passthrough   []string `protobuf:"bytes,13,rep,name=passthrough,proto3" json:"passthrough,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Passthrough []string `protobuf:"bytes,13,rep,name=passthrough,proto3" json:"passthrough,omitempty"`
+	// PropagateOutcome makes an iteration's declared verdict the iteration's
+	// own: when an iteration's body ends after reaching a node that declares
+	// `outcome: failure`, the iteration FAILS, as it would on an error nothing
+	// in the body handled. Both sequential and parallel loops judge the
+	// iteration by on_failure: continue (the default) records a handled failure
+	// and keeps going; fail_fast and fail_all fail the loop node (so
+	// tolerate_failure and the parent's on_failure treat it as one). Unset,
+	// the loop goes on; the declaring node is recorded as a failed attempt of
+	// its iteration, so the run's outcome is failure_handled rather than
+	// succeeded.
+	PropagateOutcome bool `protobuf:"varint,14,opt,name=propagate_outcome,json=propagateOutcome,proto3" json:"propagate_outcome,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LoopArgs) Reset() {
@@ -4706,6 +4717,13 @@ func (x *LoopArgs) GetPassthrough() []string {
 		return x.Passthrough
 	}
 	return nil
+}
+
+func (x *LoopArgs) GetPropagateOutcome() bool {
+	if x != nil {
+		return x.PropagateOutcome
+	}
+	return false
 }
 
 // JoinArgs configures a join node — synchronizes parallel branches.
@@ -10519,7 +10537,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\tWithEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01:w\x8a\xb5\x18s\n" +
-	"\x06review\x12\x06Review\x1aQA read-only reviewer agent, in a fresh session, that returns a structured verdict \x01*\aagentic2\x03eye\"\x85\f\n" +
+	"\x06review\x12\x06Review\x1aQA read-only reviewer agent, in a fresh session, that returns a structured verdict \x01*\aagentic2\x03eye\"\xb8\r\n" +
 	"\bLoopArgs\x12Q\n" +
 	"\x03ref\x18\x01 \x01(\v2\x15.reliant.v1.CelStringB(\x82\xb5\x18$\n" +
 	" Workflow reference for loop body \x01R\x03ref\x12,\n" +
@@ -10545,7 +10563,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06thread\x18\f \x01(\v2\x18.reliant.v1.ThreadConfigB)\x82\xb5\x18%\n" +
 	"#Thread mode for parallel iterationsR\x06thread\x12\x94\x01\n" +
 	"\vpassthrough\x18\r \x03(\tBr\x82\xb5\x18n\n" +
-	"DInputs of this workflow to hand to the loop body under the same name\x82\x01\x0f[prompt, model]\x8a\x01\x13list of input namesR\vpassthrough\x1aO\n" +
+	"DInputs of this workflow to hand to the loop body under the same name\x82\x01\x0f[prompt, model]\x8a\x01\x13list of input namesR\vpassthrough\x12\xb0\x01\n" +
+	"\x11propagate_outcome\x18\x0e \x01(\bB\x82\x01\x82\xb5\x18~\n" +
+	"|Fail the iteration when its body declares outcome: failure. Unset, the loop goes on and the run's outcome is failure_handledR\x10propagateOutcome\x1aO\n" +
 	"\tArgsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1a:\n" +
