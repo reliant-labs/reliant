@@ -22,7 +22,7 @@
 //  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
 //     schedules, publishes or pauses an item, or verifies or retires a
 //     claim. An Agent creates and edits PROPOSED strategies (and may
-//     withdraw one, ARCHIVED), DRAFT / REVIEW items (content, status between
+//     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
 //     the two, and scheduled_at, which records a date and never publishes)
 //     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
 //     checkTransition's. An agent creates and edits MANUAL channels;
@@ -138,7 +138,8 @@ type Service interface {
 	CreateStrategy(ctx context.Context, actor Actor, in CreateStrategyInput) (Strategy, error)
 	// UpdateStrategy edits a strategy or moves its status. ACTIVE, REJECTED
 	// and DONE are a person's call; an agent edits PROPOSED strategies only,
-	// and the only move it makes is PROPOSED -> ARCHIVED (withdrawing one).
+	// and the only move it makes is PROPOSED -> ARCHIVED (withdrawing an
+	// agent's proposal, never a person's).
 	UpdateStrategy(ctx context.Context, actor Actor, in UpdateStrategyInput) (Strategy, error)
 
 	// ListChannels lists the org's channels by key, seeding the defaults

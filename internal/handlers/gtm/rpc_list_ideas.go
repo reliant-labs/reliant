@@ -9,8 +9,9 @@ import (
 )
 
 // ListIdeas is deprecated: ideas are folded into strategies. It answers
-// Unimplemented to a caller GTM admits (ideasRemoved). Removed in the
-// gtm_ideas cleanup PR.
+// Unimplemented to a caller GTM admits (ideasRemoved). The gtm_ideas
+// cleanup PR removes it (a breaking change that needs approval) or keeps it
+// as a stub.
 func (s *Service) ListIdeas(
 	ctx context.Context,
 	req *connect.Request[pb.ListIdeasRequest],

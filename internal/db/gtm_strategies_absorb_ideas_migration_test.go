@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -19,13 +20,13 @@ import (
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261130162000_gtm_strategies_absorb_ideas folds GTM ideas into strategies.
+// 20261130194918_gtm_strategies_absorb_ideas folds GTM ideas into strategies.
 // These tests build the schema as it was before (create_gtm and everything
 // up to it), seed the rows prod's allowlisted tenant could hold, and run the
 // current binary's migrator over them.
 const (
-	absorbIdeasVersion = 20261130162000
-	absorbIdeasFile    = "20261130162000_gtm_strategies_absorb_ideas.up.sql"
+	absorbIdeasVersion = 20261130194918
+	absorbIdeasFile    = "20261130194918_gtm_strategies_absorb_ideas.up.sql"
 )
 
 // seedBeforeAbsorb seeds org-a as the previous release left it: a DRAFT and
@@ -205,7 +206,7 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err, "a campaign may move under a strategy that was an idea")
 	})
 
-	t.Run("re-running the whole file is a no-op for the data", func(t *testing.T) {
+	t.Run("re-running the copy (the INSERT alone, as the cleanup will) is a no-op", func(t *testing.T) {
 		count := func() (strategies, mapped int) {
 			require.NoError(t, raw.QueryRow(`SELECT (SELECT count(*) FROM gtm_strategies), (SELECT count(*) FROM gtm_idea_strategy_map)`).Scan(&strategies, &mapped))
 			return
@@ -213,14 +214,26 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		s0, m0 := count()
 		body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, absorbIdeasFile))
 		require.NoError(t, err)
-		tx, err := raw.Begin()
-		require.NoError(t, err)
-		_, err = tx.Exec(string(body))
-		require.NoError(t, err, "the whole file runs again")
-		require.NoError(t, tx.Commit())
+		start := strings.Index(string(body), "WITH pending AS (")
+		require.GreaterOrEqual(t, start, 0)
+		end := strings.Index(string(body)[start:], ";")
+		require.Greater(t, end, 0)
+		_, err = raw.Exec(string(body)[start : start+end+1])
+		require.NoError(t, err, "the copy runs again")
 		s1, m1 := count()
 		assert.Equal(t, s0, s1)
 		assert.Equal(t, m0, m1)
 		assert.Equal(t, "GTM_STRATEGY_STATUS_PROPOSED", readStrategy(t, raw, "i-proposed").status)
 	})
+
+	t.Run("a map row names a strategy of its own org, and goes with it", func(t *testing.T) {
+		refused(t, "gtm_idea_strategy_map_strategy_same_org_fkey", `INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status) VALUES ('i-x', 'org-b', 'i-done', 'k', 's')`)
+		refused(t, "gtm_idea_strategy_map_org_id_check", `INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status) VALUES ('i-y', '', 'i-done', 'k', 's')`)
+		_, err := raw.Exec(`DELETE FROM gtm_strategies WHERE id = 'i-rejected'`)
+		require.NoError(t, err)
+		var n int
+		require.NoError(t, raw.QueryRow(`SELECT count(*) FROM gtm_idea_strategy_map WHERE idea_id = 'i-rejected'`).Scan(&n))
+		assert.Zero(t, n, "the map row went with its strategy")
+	})
+
 }

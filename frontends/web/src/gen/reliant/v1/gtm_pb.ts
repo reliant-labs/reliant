@@ -629,8 +629,9 @@ export const GtmEvidenceListSchema: GenMessage<GtmEvidenceList> = /*@__PURE__*/
 
 /**
  * GtmIdea is one idea (gtm_ideas).
- * Deprecated: ideas are folded into strategies (GtmStrategy). Removed in the
- * gtm_ideas cleanup PR.
+ * Deprecated: ideas are folded into strategies (GtmStrategy). The gtm_ideas
+ * cleanup PR removes it (a breaking change that needs approval) or keeps it as
+ * a reserved stub.
  *
  * @generated from message reliant.v1.GtmIdea
  * @deprecated
@@ -971,8 +972,9 @@ export type GtmItem = Message<"reliant.v1.GtmItem"> & {
   campaignId: string;
 
   /**
-   * Deprecated: ideas are folded into strategies; never set. Removed in the
-   * gtm_ideas cleanup PR.
+   * Deprecated: ideas are folded into strategies; never set. The gtm_ideas
+   * cleanup PR removes it (reserving its number and name; a breaking change
+   * that needs approval) or keeps it, unset.
    *
    * @generated from field: string idea_id = 4 [deprecated = true];
    * @deprecated
@@ -1643,7 +1645,8 @@ export type UpdateStrategyRequest = Message<"reliant.v1.UpdateStrategyRequest"> 
 
   /**
    * ACTIVE, REJECTED and DONE are a person's act only; an agent may move a
-   * PROPOSED strategy to ARCHIVED (withdraw it). DRAFT is taken as PROPOSED.
+   * PROPOSED strategy an agent proposed to ARCHIVED (withdraw it), never a
+   * person's. DRAFT is taken as PROPOSED.
    *
    * @generated from field: optional reliant.v1.GtmStrategyStatus status = 9;
    */
@@ -2967,8 +2970,9 @@ export type GetCampaignResponse = Message<"reliant.v1.GetCampaignResponse"> & {
   campaign?: GtmCampaign | undefined;
 
   /**
-   * Deprecated: ideas are folded into strategies; always empty. Removed in
-   * the gtm_ideas cleanup PR.
+   * Deprecated: ideas are folded into strategies; always empty. The
+   * gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
+   * change that needs approval) or keeps it, empty.
    *
    * @generated from field: repeated reliant.v1.GtmIdea ideas = 2 [deprecated = true];
    * @deprecated
@@ -3353,8 +3357,9 @@ export type CreateItemRequest = Message<"reliant.v1.CreateItemRequest"> & {
   campaignId: string;
 
   /**
-   * Deprecated: ideas are folded into strategies; ignored. Removed in the
-   * gtm_ideas cleanup PR.
+   * Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+   * cleanup PR removes it (reserving its number and name; a breaking change
+   * that needs approval) or keeps it, ignored.
    *
    * @generated from field: string idea_id = 7 [deprecated = true];
    * @deprecated
@@ -3479,8 +3484,9 @@ export type UpdateItemRequest = Message<"reliant.v1.UpdateItemRequest"> & {
   campaignId?: string | undefined;
 
   /**
-   * Deprecated: ideas are folded into strategies; ignored. Removed in the
-   * gtm_ideas cleanup PR.
+   * Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+   * cleanup PR removes it (reserving its number and name; a breaking change
+   * that needs approval) or keeps it, ignored.
    *
    * @generated from field: optional string idea_id = 9 [deprecated = true];
    * @deprecated
@@ -3922,8 +3928,9 @@ export const CheckClaimsResponseSchema: GenMessage<CheckClaimsResponse> = /*@__P
 
 /**
  * GtmIdeaKind is what an idea is about.
- * Deprecated: ideas are folded into strategies. Removed in the gtm_ideas
- * cleanup PR.
+ * Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+ * removes it (a breaking change that needs approval) or keeps it as a
+ * reserved stub.
  *
  * @generated from enum reliant.v1.GtmIdeaKind
  * @deprecated
@@ -3966,8 +3973,9 @@ export const GtmIdeaKindSchema: GenEnum<GtmIdeaKind> = /*@__PURE__*/
 /**
  * GtmIdeaStatus is an idea's lifecycle: PROPOSED -> ACCEPTED -> DONE, or
  * REJECTED.
- * Deprecated: ideas are folded into strategies. Removed in the gtm_ideas
- * cleanup PR.
+ * Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+ * removes it (a breaking change that needs approval) or keeps it as a
+ * reserved stub.
  *
  * @generated from enum reliant.v1.GtmIdeaStatus
  * @deprecated
@@ -4012,8 +4020,9 @@ export const GtmIdeaStatusSchema: GenEnum<GtmIdeaStatus> = /*@__PURE__*/
 
 /**
  * GtmIdeaSource is who proposed an idea.
- * Deprecated: ideas are folded into strategies (GtmStrategySource). Removed in
- * the gtm_ideas cleanup PR.
+ * Deprecated: ideas are folded into strategies (GtmStrategySource). The
+ * gtm_ideas cleanup PR removes it (a breaking change that needs approval) or
+ * keeps it as a reserved stub.
  *
  * @generated from enum reliant.v1.GtmIdeaSource
  * @deprecated
@@ -4083,7 +4092,8 @@ export const GtmCampaignStatusSchema: GenEnum<GtmCampaignStatus> = /*@__PURE__*/
 /**
  * GtmStrategyStatus is a strategy's lifecycle: PROPOSED -> ACTIVE -> DONE,
  * or REJECTED, and ARCHIVED from any. An agent creates and edits PROPOSED
- * strategies only (and may withdraw one, ARCHIVED); only a person moves one to
+ * strategies only (and may withdraw an agent's proposal, ARCHIVED); only a
+ * person moves one to
  * ACTIVE, REJECTED or DONE.
  *
  * @generated from enum reliant.v1.GtmStrategyStatus
@@ -5015,7 +5025,8 @@ export const GtmClaimFindingKindSchema: GenEnum<GtmClaimFindingKind> = /*@__PURE
  *
  * Ideas are folded into strategies. The idea rpcs, messages and enums are
  * deprecated: every idea rpc answers Unimplemented (NotFound for an org GTM
- * refuses), and they are removed in the gtm_ideas cleanup PR.
+ * refuses). The gtm_ideas cleanup PR removes them (a breaking change that needs
+ * approval) or keeps them as reserved stubs.
  *
  * @generated from service reliant.v1.GtmService
  */
@@ -5073,7 +5084,7 @@ export const GtmService: GenService<{
   /**
    * UpdateStrategy edits a strategy or moves its status. Unset fields are
    * left alone. An agent edits PROPOSED strategies only, and may withdraw
-   * one (ARCHIVED); only a person moves a strategy to ACTIVE, REJECTED or
+   * an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
    * DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
    * Several strategies may be ACTIVE at once.
    *
@@ -5271,7 +5282,8 @@ export const GtmService: GenService<{
   /**
    * ListIdeas lists the org's ideas, newest first.
    * Deprecated: ideas are folded into strategies; answers Unimplemented.
-   * Removed in the gtm_ideas cleanup PR.
+   * The gtm_ideas cleanup PR removes it (a breaking change that needs
+   * approval) or keeps it as a reserved stub.
    *
    * @generated from rpc reliant.v1.GtmService.ListIdeas
    * @deprecated
@@ -5284,7 +5296,8 @@ export const GtmService: GenService<{
   /**
    * GetIdea returns one idea.
    * Deprecated: ideas are folded into strategies; answers Unimplemented.
-   * Removed in the gtm_ideas cleanup PR.
+   * The gtm_ideas cleanup PR removes it (a breaking change that needs
+   * approval) or keeps it as a reserved stub.
    *
    * @generated from rpc reliant.v1.GtmService.GetIdea
    * @deprecated
@@ -5300,7 +5313,8 @@ export const GtmService: GenService<{
    * (library_key) and answers that entry's tailor_questions
    * (tailor_answers).
    * Deprecated: ideas are folded into strategies; answers Unimplemented.
-   * Removed in the gtm_ideas cleanup PR.
+   * The gtm_ideas cleanup PR removes it (a breaking change that needs
+   * approval) or keeps it as a reserved stub.
    *
    * @generated from rpc reliant.v1.GtmService.CreateIdea
    * @deprecated
@@ -5314,7 +5328,8 @@ export const GtmService: GenService<{
    * UpdateIdea edits an idea's content and campaign link. Unset fields are
    * left alone. Its status moves only through SetIdeaStatus.
    * Deprecated: ideas are folded into strategies; answers Unimplemented.
-   * Removed in the gtm_ideas cleanup PR.
+   * The gtm_ideas cleanup PR removes it (a breaking change that needs
+   * approval) or keeps it as a reserved stub.
    *
    * @generated from rpc reliant.v1.GtmService.UpdateIdea
    * @deprecated
@@ -5328,7 +5343,8 @@ export const GtmService: GenService<{
    * SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
    * REJECTED. ACCEPTED and REJECTED are a person's decision.
    * Deprecated: ideas are folded into strategies; answers Unimplemented.
-   * Removed in the gtm_ideas cleanup PR.
+   * The gtm_ideas cleanup PR removes it (a breaking change that needs
+   * approval) or keeps it as a reserved stub.
    *
    * @generated from rpc reliant.v1.GtmService.SetIdeaStatus
    * @deprecated

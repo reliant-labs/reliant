@@ -36,11 +36,15 @@ func strategyStatus(s StrategyStatus) StrategyStatus {
 	return s
 }
 
-// agentMayMove reports whether an agent may move a strategy from one status
-// to another: it never leaves PROPOSED except to withdraw it (ARCHIVED).
-// ACTIVE, REJECTED and DONE are a person's call.
-func agentMayMove(from, to StrategyStatus) bool {
-	return from == StrategyProposed && (to == StrategyProposed || to == StrategyArchived)
+// agentMayMove reports whether an agent may move a strategy of source from
+// one status to another: it never leaves PROPOSED except to withdraw an
+// agent's own proposal (ARCHIVED), never a person's. ACTIVE, REJECTED and
+// DONE are a person's call.
+func agentMayMove(from, to StrategyStatus, source StrategySource) bool {
+	if from != StrategyProposed {
+		return false
+	}
+	return to == StrategyProposed || (to == StrategyArchived && source == StrategySourceAgent)
 }
 
 // ListStrategies lists the org's strategies, newest first.
@@ -233,7 +237,7 @@ func (s *service) UpdateStrategy(ctx context.Context, actor Actor, in UpdateStra
 		return Strategy{}, err
 	}
 	// Refused before any read: an agent never makes these moves.
-	if !actor.Person() && in.Status != nil && !agentMayMove(StrategyProposed, to) {
+	if !actor.Person() && in.Status != nil && to != StrategyProposed && to != StrategyArchived {
 		return Strategy{}, personOnly("move a strategy to " + statusName(string(to), "GTM_STRATEGY_STATUS_"))
 	}
 	var out Strategy
@@ -250,7 +254,10 @@ func (s *service) UpdateStrategy(ctx context.Context, actor Actor, in UpdateStra
 			if from != StrategyProposed {
 				return personOnly("change a strategy that is not proposed")
 			}
-			if in.Status != nil && !agentMayMove(from, to) {
+			if in.Status != nil && !agentMayMove(from, to, StrategySource(row.Source)) {
+				if to == StrategyArchived {
+					return personOnly("withdraw a proposal a person made")
+				}
 				return personOnly("move a strategy to " + statusName(string(to), "GTM_STRATEGY_STATUS_"))
 			}
 		}
