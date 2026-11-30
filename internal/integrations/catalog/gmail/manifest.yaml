@@ -22,7 +22,8 @@
 #   gmail.send       sensitive    messages.send only
 #   gmail.compose    RESTRICTED   drafts.create (it also covers drafts.send and
 #                                 messages.send; only drafts.create is used)
-#   gmail.readonly   RESTRICTED   messages.list/get, history.list, labels.list
+#   gmail.readonly   RESTRICTED   messages.list/get, threads.get, history.list,
+#                                 labels.list, settings.sendAs.list
 # Reading is unavoidably restricted: beyond 100 test users it needs Google's
 # verification plus a CASA security assessment (an operator step; see
 # research/INTEGRATIONS_V1_PROVIDERS.md §3). gmail.readonly already makes the
@@ -101,9 +102,13 @@ actions:
       both. To reply, pass the original message's thread_id and its
       Message-ID header as in_reply_to (and references when the thread has
       several), and keep its subject ("Re: " is added if missing): Gmail only
-      threads a reply whose headers and subject match. Returns the sent
-      message's id and thread_id.
-    keywords: [email, send, mail, reply, compose, write, notify]
+      threads a reply whose headers and subject match. To send from one of
+      the account's "Send mail as" aliases, pass it as from (List send-as
+      addresses shows them); it must be the primary address or an alias whose
+      verification Gmail accepted, checked when the email is sent, and
+      anything else is refused without sending. Returns the sent message's id
+      and thread_id.
+    keywords: [email, send, mail, reply, compose, write, notify, alias, from]
     placement: server
     mutates: true
     executor: go:gmail.message_send
@@ -114,6 +119,20 @@ actions:
       additionalProperties: false
       required: [to, subject]
       properties:
+        from: &from
+          type: string
+          minLength: 3
+          maxLength: 600
+          title: From
+          description: >-
+            Send as this address instead of the account's primary one:
+            "alias@example.com" or "Name <alias@example.com>". It must be the
+            primary address or one of the account's send-as aliases with
+            verification_status accepted (see List send-as addresses);
+            anything else is refused and nothing is sent. Without a name, the
+            alias's own display name is used. Omit to send as the primary
+            address.
+          examples: ["Bo Chen <bo@sales.example.com>"]
         to:
           type: array
           minItems: 1
@@ -191,8 +210,10 @@ actions:
       both, and optionally to, cc and bcc; a draft may have no recipient
       yet). To draft a reply, pass the original message's thread_id and its
       Message-ID header as in_reply_to (and references when the thread has
-      several), and keep its subject ("Re: " is added if missing). Returns
-      the draft_id, the message_id and the thread_id. Needs the gmail.compose
+      several), and keep its subject ("Re: " is added if missing). Pass from
+      to draft it as one of the account's send-as aliases, checked exactly
+      as Send email checks it. Returns the draft_id, the message_id and the
+      thread_id. Needs the gmail.compose
       permission, which connections made before this action existed lack: a
       permission error means the person must reconnect Gmail and allow every
       permission it asks for.
@@ -214,6 +235,7 @@ actions:
           properties:
             html: { minLength: 1 }
       properties:
+        from: *from
         to:
           type: array
           maxItems: 100
@@ -416,6 +438,98 @@ actions:
                 mime_type: { type: string }
                 size: { type: integer }
 
+  - id: thread.get
+    display_name: Get email thread
+    summary: Read a whole conversation — every message's headers and (by default) body text.
+    description: >-
+      Read a thread by id (a message's thread_id), oldest message first by
+      when Gmail received each one. Drafts are left out and counted in
+      drafts_omitted. A thread of more than 50 messages returns the newest
+      50 and counts the rest in messages_omitted. Each message carries Get email's header
+      fields: id, thread_id, from, to, cc, subject, date, message_id (its
+      Message-ID header, what a reply's in_reply_to takes), references,
+      label_ids and snippet; plus in_reply_to, and auto_submitted and
+      precedence, the headers that mark an auto-reply or out-of-office
+      answer (Auto-Submitted other than "no", or a Precedence of auto_reply,
+      bulk or junk). format full (the default) adds each message's decoded
+      text, or its html when it has no plain-text part (Get email returns
+      both; this returns one, to keep a long thread small), and no
+      attachment list. Each body is cut to max_body_chars, and all of them
+      together to max_total_chars, filled newest first, so the oldest
+      bodies are the ones cut. metadata returns only headers, labels and
+      snippets.
+    keywords: [email, thread, conversation, replies, read, history, get]
+    placement: server
+    mutates: false
+    executor: go:gmail.thread_get
+    tool:
+      expose: true
+    params:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{1,32}$"
+          title: Thread ID
+          description: The thread's id, a message's thread_id (from Send email, Get email, Search email or a trigger's thread_id).
+          examples: ["18c2f4a1b9e3d7f0"]
+        format:
+          type: string
+          enum: [full, metadata]
+          default: full
+          title: Detail
+          description: full decodes each message's body; metadata returns only headers, labels and snippets.
+        max_body_chars:
+          type: integer
+          minimum: 1
+          maximum: 200000
+          default: 20000
+          title: Max body length
+          description: Cut each message's decoded body to this many characters.
+          examples: [5000]
+        max_total_chars:
+          type: integer
+          minimum: 1
+          maximum: 400000
+          default: 100000
+          title: Max thread length
+          description: Cut the bodies of all the messages together to this many characters, newest message first.
+          examples: [50000]
+        connection: *connection
+    output:
+      schema:
+        type: object
+        properties:
+          id: { type: string, description: The thread id. }
+          messages_omitted: { type: integer, description: How many of the thread's oldest messages were left out (only the newest 50 are returned). }
+          drafts_omitted: { type: integer, description: How many unsent drafts in the thread were left out. }
+          messages:
+            type: array
+            description: The thread's messages without its drafts, oldest first by when Gmail received them.
+            items:
+              type: object
+              properties:
+                id: { type: string }
+                thread_id: { type: string }
+                label_ids: { type: array, items: { type: string } }
+                snippet: { type: string }
+                internal_date: { type: string, description: When Gmail received the message, RFC 3339. }
+                from: { type: string }
+                to: { type: string }
+                cc: { type: string }
+                subject: { type: string }
+                date: { type: string, description: The Date header as sent. }
+                message_id: { type: string, description: "The Message-ID header; a reply's in_reply_to." }
+                in_reply_to: { type: string, description: The In-Reply-To header. }
+                references: { type: string }
+                auto_submitted: { type: string, description: "The Auto-Submitted header (RFC 3834); anything but \"no\" marks an automatic message." }
+                precedence: { type: string, description: "The Precedence header; auto_reply, bulk or junk marks an automatic message." }
+                text: { type: string, description: The plain-text body (format full). }
+                html: { type: string, description: The HTML body, only when the message has no plain-text part (format full). }
+                truncated: { type: boolean, description: Whether the body was cut, to max_body_chars or by max_total_chars. }
+
   - id: label.list
     display_name: List labels
     summary: The mailbox's labels and their ids, for filters and searches.
@@ -452,6 +566,56 @@ actions:
                 id: { type: string }
                 name: { type: string }
                 type: { type: string, enum: [system, user] }
+
+  - id: sendas.list
+    display_name: List send-as addresses
+    summary: The addresses the mailbox can send as — its primary address and its "Send mail as" aliases.
+    description: >-
+      List the addresses the connected Google account can send as: its
+      primary address and the aliases set up under Gmail's Settings,
+      Accounts, "Send mail as". Send email and Create draft accept one of
+      them as from only when it is the primary (is_primary) or its
+      verification_status is accepted; a pending alias is refused until its
+      owner confirms it in Gmail. The primary always reports accepted.
+    keywords: [email, alias, aliases, send as, from, sender, addresses, identity]
+    placement: server
+    mutates: false
+    tool:
+      expose: true
+    params:
+      type: object
+      additionalProperties: false
+      properties:
+        connection: *connection
+    request:
+      method: GET
+      path: /settings/sendAs
+      errors: *gmail_errors
+    output:
+      # The primary carries no verificationStatus in Gmail's answer; it can
+      # always send, so it reports accepted.
+      select: >-
+        {"send_as": response.?sendAs.orValue([]).map(s, {
+          "send_as_email": s.sendAsEmail,
+          "display_name": s.?displayName.orValue(''),
+          "is_primary": s.?isPrimary.orValue(false),
+          "is_default": s.?isDefault.orValue(false),
+          "verification_status": s.?isPrimary.orValue(false) ? 'accepted' : s.?verificationStatus.orValue(''),
+          "reply_to": s.?replyToAddress.orValue('')})}
+      schema:
+        type: object
+        properties:
+          send_as:
+            type: array
+            items:
+              type: object
+              properties:
+                send_as_email: { type: string, description: The address, what from takes. }
+                display_name: { type: string, description: The name Gmail shows with it; empty for the account's own name. }
+                is_primary: { type: boolean, description: Whether this is the account's own address. }
+                is_default: { type: boolean, description: Whether Gmail uses it as the From by default. }
+                verification_status: { type: string, description: "accepted when it can be sent as; pending while its owner has not confirmed it." }
+                reply_to: { type: string, description: The Reply-To Gmail sets for it, if any. }
 
 triggers:
   - id: message.received

@@ -195,7 +195,7 @@ _bundle = forge.Bundle {
     # This machine's own stack: forge creates everything it runs, so it may
     # hold plaintext dev secrets (FileSecrets).
     lifecycle = "local"
-    # Reliant cloud (the same `forge.ControlPlane {}` as deploy/kcl/demo):
+    # Reliant cloud (the same `forge.ControlPlane {}` as deploy/kcl/preview):
     # what dev_telemetry = "auto" mints this stack's telemetry tokens from.
     # It is forge's control plane only. The PRODUCT's control plane stays
     # unset (config.k: RELIANT_CONTROL_PLANE_URL), so every server role keeps

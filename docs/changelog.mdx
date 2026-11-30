@@ -13,6 +13,30 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.45.0" description="November 30, 2026">
+### 2 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.44.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: tag:gtm loads every GTM tool, for entitled callers only** [#4104](https://github.com/reliant-labs/reliant/pull/4104)
+- **workflows: a run records its workflow source, the catalog its definitions are pinned to (#1829 stage 1c)** [#4102](https://github.com/reliant-labs/reliant/pull/4102)
+
+#### Changed
+
+- **workflows: one fs.FS indexer for project workflows, presets and scenarios, shared by daemon and server (#1829 stage 1a)** [#4095](https://github.com/reliant-labs/reliant/pull/4095)
+- **workflows: user workflows need no repo or machine sync** [#4106](https://github.com/reliant-labs/reliant/pull/4106)
+- **pin: forge@fae2ca41847e (concurrent build stages, SBOM scans and snapshot reads; per-service release_health skips)** [#4105](https://github.com/reliant-labs/reliant/pull/4105)
+- **merge-gate: forge generate skips the compile check the gate repeats (--skip-compile-check)** [#4113](https://github.com/reliant-labs/reliant/pull/4113)
+- **deploy: retire reliant's deprecated demo env** [#4110](https://github.com/reliant-labs/reliant/pull/4110)
+
+#### Fixed
+
+- **web: make the shop fixture world demo-ready** [#4103](https://github.com/reliant-labs/reliant/pull/4103)
+
+</Update>
+
 <Update label="v1.44.0" description="November 30, 2026">
 ### 3 new features, 1 fix and 5 other changes
 

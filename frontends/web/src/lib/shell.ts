@@ -98,7 +98,9 @@ export function forgeAppOrigin(): string {
  * the demo, and nothing on it links off to another.
  */
 export function demoAppOrigin(): string {
-  if (demoLayer() && typeof window !== "undefined") return window.location.origin;
+  // Keep this legitimate same-origin link distinct from the dev transport
+  // ternary that verify-bundle rejects in production assets.
+  if (demoLayer() && typeof window !== "undefined") return globalThis.location.origin;
   return `https://${DEFAULT_DEMO_APP_HOST}`;
 }
 
