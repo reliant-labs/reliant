@@ -8563,7 +8563,7 @@ var File_reliant_v1_gtm_proto protoreflect.FileDescriptor
 const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"\x14reliant/v1/gtm.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1areliant/v1/gtm_steps.proto\"\xad\x04\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1breliant/v1/gtm_common.proto\x1a\x1areliant/v1/gtm_steps.proto\"\xad\x04\n" +
 	"\vGtmStrategy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -9965,6 +9965,7 @@ func file_reliant_v1_gtm_proto_init() {
 	if File_reliant_v1_gtm_proto != nil {
 		return
 	}
+	file_reliant_v1_gtm_common_proto_init()
 	file_reliant_v1_gtm_steps_proto_init()
 	file_reliant_v1_gtm_proto_msgTypes[22].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[26].OneofWrappers = []any{}

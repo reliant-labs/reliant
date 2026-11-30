@@ -66,14 +66,6 @@ enum GtmCampaignStepStatus {
   GTM_CAMPAIGN_STEP_STATUS_SKIPPED = 4;
 }
 
-// GtmActorKind is who did something: a person, or an agent acting for one
-// (GtmCampaign.direction_updated_by_kind).
-enum GtmActorKind {
-  GTM_ACTOR_KIND_UNSPECIFIED = 0;
-  GTM_ACTOR_KIND_PERSON = 1;
-  GTM_ACTOR_KIND_AGENT = 2;
-}
-
 // GtmCampaignTemplateSource is where a template came from.
 enum GtmCampaignTemplateSource {
   GTM_CAMPAIGN_TEMPLATE_SOURCE_UNSPECIFIED = 0;

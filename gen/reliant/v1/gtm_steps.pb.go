@@ -172,57 +172,6 @@ func (GtmCampaignStepStatus) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_steps_proto_rawDescGZIP(), []int{1}
 }
 
-// GtmActorKind is who did something: a person, or an agent acting for one
-// (GtmCampaign.direction_updated_by_kind).
-type GtmActorKind int32
-
-const (
-	GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED GtmActorKind = 0
-	GtmActorKind_GTM_ACTOR_KIND_PERSON      GtmActorKind = 1
-	GtmActorKind_GTM_ACTOR_KIND_AGENT       GtmActorKind = 2
-)
-
-// Enum value maps for GtmActorKind.
-var (
-	GtmActorKind_name = map[int32]string{
-		0: "GTM_ACTOR_KIND_UNSPECIFIED",
-		1: "GTM_ACTOR_KIND_PERSON",
-		2: "GTM_ACTOR_KIND_AGENT",
-	}
-	GtmActorKind_value = map[string]int32{
-		"GTM_ACTOR_KIND_UNSPECIFIED": 0,
-		"GTM_ACTOR_KIND_PERSON":      1,
-		"GTM_ACTOR_KIND_AGENT":       2,
-	}
-)
-
-func (x GtmActorKind) Enum() *GtmActorKind {
-	p := new(GtmActorKind)
-	*p = x
-	return p
-}
-
-func (x GtmActorKind) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (GtmActorKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_steps_proto_enumTypes[2].Descriptor()
-}
-
-func (GtmActorKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_steps_proto_enumTypes[2]
-}
-
-func (x GtmActorKind) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use GtmActorKind.Descriptor instead.
-func (GtmActorKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_steps_proto_rawDescGZIP(), []int{2}
-}
-
 // GtmCampaignTemplateSource is where a template came from.
 type GtmCampaignTemplateSource int32
 
@@ -259,11 +208,11 @@ func (x GtmCampaignTemplateSource) String() string {
 }
 
 func (GtmCampaignTemplateSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_steps_proto_enumTypes[3].Descriptor()
+	return file_reliant_v1_gtm_steps_proto_enumTypes[2].Descriptor()
 }
 
 func (GtmCampaignTemplateSource) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_steps_proto_enumTypes[3]
+	return &file_reliant_v1_gtm_steps_proto_enumTypes[2]
 }
 
 func (x GtmCampaignTemplateSource) Number() protoreflect.EnumNumber {
@@ -272,7 +221,7 @@ func (x GtmCampaignTemplateSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmCampaignTemplateSource.Descriptor instead.
 func (GtmCampaignTemplateSource) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_steps_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_gtm_steps_proto_rawDescGZIP(), []int{2}
 }
 
 // GtmCampaignTemplateStep is one step a template starts a campaign with.
@@ -1744,11 +1693,7 @@ const file_reliant_v1_gtm_steps_proto_rawDesc = "" +
 	"\x1dGTM_CAMPAIGN_STEP_STATUS_TODO\x10\x01\x12\"\n" +
 	"\x1eGTM_CAMPAIGN_STEP_STATUS_DOING\x10\x02\x12!\n" +
 	"\x1dGTM_CAMPAIGN_STEP_STATUS_DONE\x10\x03\x12$\n" +
-	" GTM_CAMPAIGN_STEP_STATUS_SKIPPED\x10\x04*c\n" +
-	"\fGtmActorKind\x12\x1e\n" +
-	"\x1aGTM_ACTOR_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
-	"\x15GTM_ACTOR_KIND_PERSON\x10\x01\x12\x18\n" +
-	"\x14GTM_ACTOR_KIND_AGENT\x10\x02*\x99\x01\n" +
+	" GTM_CAMPAIGN_STEP_STATUS_SKIPPED\x10\x04*\x99\x01\n" +
 	"\x19GtmCampaignTemplateSource\x12,\n" +
 	"(GTM_CAMPAIGN_TEMPLATE_SOURCE_UNSPECIFIED\x10\x00\x12%\n" +
 	"!GTM_CAMPAIGN_TEMPLATE_SOURCE_SEED\x10\x01\x12'\n" +
@@ -1766,58 +1711,57 @@ func file_reliant_v1_gtm_steps_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_gtm_steps_proto_rawDescData
 }
 
-var file_reliant_v1_gtm_steps_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_reliant_v1_gtm_steps_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_reliant_v1_gtm_steps_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_reliant_v1_gtm_steps_proto_goTypes = []any{
 	(GtmCampaignStepKind)(0),               // 0: reliant.v1.GtmCampaignStepKind
 	(GtmCampaignStepStatus)(0),             // 1: reliant.v1.GtmCampaignStepStatus
-	(GtmActorKind)(0),                      // 2: reliant.v1.GtmActorKind
-	(GtmCampaignTemplateSource)(0),         // 3: reliant.v1.GtmCampaignTemplateSource
-	(*GtmCampaignTemplateStep)(nil),        // 4: reliant.v1.GtmCampaignTemplateStep
-	(*GtmCampaignTemplate)(nil),            // 5: reliant.v1.GtmCampaignTemplate
-	(*GtmCampaignStepProgress)(nil),        // 6: reliant.v1.GtmCampaignStepProgress
-	(*GtmCampaignStep)(nil),                // 7: reliant.v1.GtmCampaignStep
-	(*GtmCampaignStepRef)(nil),             // 8: reliant.v1.GtmCampaignStepRef
-	(*ListCampaignTemplatesRequest)(nil),   // 9: reliant.v1.ListCampaignTemplatesRequest
-	(*ListCampaignTemplatesResponse)(nil),  // 10: reliant.v1.ListCampaignTemplatesResponse
-	(*UpsertCampaignTemplateRequest)(nil),  // 11: reliant.v1.UpsertCampaignTemplateRequest
-	(*UpsertCampaignTemplateResponse)(nil), // 12: reliant.v1.UpsertCampaignTemplateResponse
-	(*ApplyCampaignTemplateRequest)(nil),   // 13: reliant.v1.ApplyCampaignTemplateRequest
-	(*ApplyCampaignTemplateResponse)(nil),  // 14: reliant.v1.ApplyCampaignTemplateResponse
-	(*ListCampaignStepsRequest)(nil),       // 15: reliant.v1.ListCampaignStepsRequest
-	(*ListCampaignStepsResponse)(nil),      // 16: reliant.v1.ListCampaignStepsResponse
-	(*UpdateCampaignStepRequest)(nil),      // 17: reliant.v1.UpdateCampaignStepRequest
-	(*UpdateCampaignStepResponse)(nil),     // 18: reliant.v1.UpdateCampaignStepResponse
-	(*ReorderCampaignStepsRequest)(nil),    // 19: reliant.v1.ReorderCampaignStepsRequest
-	(*ReorderCampaignStepsResponse)(nil),   // 20: reliant.v1.ReorderCampaignStepsResponse
-	(*AddCampaignStepRequest)(nil),         // 21: reliant.v1.AddCampaignStepRequest
-	(*AddCampaignStepResponse)(nil),        // 22: reliant.v1.AddCampaignStepResponse
-	(*timestamppb.Timestamp)(nil),          // 23: google.protobuf.Timestamp
+	(GtmCampaignTemplateSource)(0),         // 2: reliant.v1.GtmCampaignTemplateSource
+	(*GtmCampaignTemplateStep)(nil),        // 3: reliant.v1.GtmCampaignTemplateStep
+	(*GtmCampaignTemplate)(nil),            // 4: reliant.v1.GtmCampaignTemplate
+	(*GtmCampaignStepProgress)(nil),        // 5: reliant.v1.GtmCampaignStepProgress
+	(*GtmCampaignStep)(nil),                // 6: reliant.v1.GtmCampaignStep
+	(*GtmCampaignStepRef)(nil),             // 7: reliant.v1.GtmCampaignStepRef
+	(*ListCampaignTemplatesRequest)(nil),   // 8: reliant.v1.ListCampaignTemplatesRequest
+	(*ListCampaignTemplatesResponse)(nil),  // 9: reliant.v1.ListCampaignTemplatesResponse
+	(*UpsertCampaignTemplateRequest)(nil),  // 10: reliant.v1.UpsertCampaignTemplateRequest
+	(*UpsertCampaignTemplateResponse)(nil), // 11: reliant.v1.UpsertCampaignTemplateResponse
+	(*ApplyCampaignTemplateRequest)(nil),   // 12: reliant.v1.ApplyCampaignTemplateRequest
+	(*ApplyCampaignTemplateResponse)(nil),  // 13: reliant.v1.ApplyCampaignTemplateResponse
+	(*ListCampaignStepsRequest)(nil),       // 14: reliant.v1.ListCampaignStepsRequest
+	(*ListCampaignStepsResponse)(nil),      // 15: reliant.v1.ListCampaignStepsResponse
+	(*UpdateCampaignStepRequest)(nil),      // 16: reliant.v1.UpdateCampaignStepRequest
+	(*UpdateCampaignStepResponse)(nil),     // 17: reliant.v1.UpdateCampaignStepResponse
+	(*ReorderCampaignStepsRequest)(nil),    // 18: reliant.v1.ReorderCampaignStepsRequest
+	(*ReorderCampaignStepsResponse)(nil),   // 19: reliant.v1.ReorderCampaignStepsResponse
+	(*AddCampaignStepRequest)(nil),         // 20: reliant.v1.AddCampaignStepRequest
+	(*AddCampaignStepResponse)(nil),        // 21: reliant.v1.AddCampaignStepResponse
+	(*timestamppb.Timestamp)(nil),          // 22: google.protobuf.Timestamp
 }
 var file_reliant_v1_gtm_steps_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.GtmCampaignTemplateStep.kind:type_name -> reliant.v1.GtmCampaignStepKind
-	4,  // 1: reliant.v1.GtmCampaignTemplate.steps:type_name -> reliant.v1.GtmCampaignTemplateStep
-	3,  // 2: reliant.v1.GtmCampaignTemplate.source:type_name -> reliant.v1.GtmCampaignTemplateSource
-	23, // 3: reliant.v1.GtmCampaignTemplate.created_at:type_name -> google.protobuf.Timestamp
-	23, // 4: reliant.v1.GtmCampaignTemplate.updated_at:type_name -> google.protobuf.Timestamp
+	3,  // 1: reliant.v1.GtmCampaignTemplate.steps:type_name -> reliant.v1.GtmCampaignTemplateStep
+	2,  // 2: reliant.v1.GtmCampaignTemplate.source:type_name -> reliant.v1.GtmCampaignTemplateSource
+	22, // 3: reliant.v1.GtmCampaignTemplate.created_at:type_name -> google.protobuf.Timestamp
+	22, // 4: reliant.v1.GtmCampaignTemplate.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 5: reliant.v1.GtmCampaignStep.kind:type_name -> reliant.v1.GtmCampaignStepKind
 	1,  // 6: reliant.v1.GtmCampaignStep.status:type_name -> reliant.v1.GtmCampaignStepStatus
-	23, // 7: reliant.v1.GtmCampaignStep.done_at:type_name -> google.protobuf.Timestamp
-	23, // 8: reliant.v1.GtmCampaignStep.created_at:type_name -> google.protobuf.Timestamp
-	23, // 9: reliant.v1.GtmCampaignStep.updated_at:type_name -> google.protobuf.Timestamp
-	6,  // 10: reliant.v1.GtmCampaignStep.progress:type_name -> reliant.v1.GtmCampaignStepProgress
-	5,  // 11: reliant.v1.ListCampaignTemplatesResponse.templates:type_name -> reliant.v1.GtmCampaignTemplate
-	4,  // 12: reliant.v1.UpsertCampaignTemplateRequest.steps:type_name -> reliant.v1.GtmCampaignTemplateStep
-	5,  // 13: reliant.v1.UpsertCampaignTemplateResponse.template:type_name -> reliant.v1.GtmCampaignTemplate
-	7,  // 14: reliant.v1.ApplyCampaignTemplateResponse.steps:type_name -> reliant.v1.GtmCampaignStep
-	7,  // 15: reliant.v1.ListCampaignStepsResponse.steps:type_name -> reliant.v1.GtmCampaignStep
+	22, // 7: reliant.v1.GtmCampaignStep.done_at:type_name -> google.protobuf.Timestamp
+	22, // 8: reliant.v1.GtmCampaignStep.created_at:type_name -> google.protobuf.Timestamp
+	22, // 9: reliant.v1.GtmCampaignStep.updated_at:type_name -> google.protobuf.Timestamp
+	5,  // 10: reliant.v1.GtmCampaignStep.progress:type_name -> reliant.v1.GtmCampaignStepProgress
+	4,  // 11: reliant.v1.ListCampaignTemplatesResponse.templates:type_name -> reliant.v1.GtmCampaignTemplate
+	3,  // 12: reliant.v1.UpsertCampaignTemplateRequest.steps:type_name -> reliant.v1.GtmCampaignTemplateStep
+	4,  // 13: reliant.v1.UpsertCampaignTemplateResponse.template:type_name -> reliant.v1.GtmCampaignTemplate
+	6,  // 14: reliant.v1.ApplyCampaignTemplateResponse.steps:type_name -> reliant.v1.GtmCampaignStep
+	6,  // 15: reliant.v1.ListCampaignStepsResponse.steps:type_name -> reliant.v1.GtmCampaignStep
 	0,  // 16: reliant.v1.UpdateCampaignStepRequest.kind:type_name -> reliant.v1.GtmCampaignStepKind
 	1,  // 17: reliant.v1.UpdateCampaignStepRequest.status:type_name -> reliant.v1.GtmCampaignStepStatus
-	7,  // 18: reliant.v1.UpdateCampaignStepResponse.step:type_name -> reliant.v1.GtmCampaignStep
-	8,  // 19: reliant.v1.ReorderCampaignStepsRequest.steps:type_name -> reliant.v1.GtmCampaignStepRef
-	7,  // 20: reliant.v1.ReorderCampaignStepsResponse.steps:type_name -> reliant.v1.GtmCampaignStep
+	6,  // 18: reliant.v1.UpdateCampaignStepResponse.step:type_name -> reliant.v1.GtmCampaignStep
+	7,  // 19: reliant.v1.ReorderCampaignStepsRequest.steps:type_name -> reliant.v1.GtmCampaignStepRef
+	6,  // 20: reliant.v1.ReorderCampaignStepsResponse.steps:type_name -> reliant.v1.GtmCampaignStep
 	0,  // 21: reliant.v1.AddCampaignStepRequest.kind:type_name -> reliant.v1.GtmCampaignStepKind
-	7,  // 22: reliant.v1.AddCampaignStepResponse.step:type_name -> reliant.v1.GtmCampaignStep
+	6,  // 22: reliant.v1.AddCampaignStepResponse.step:type_name -> reliant.v1.GtmCampaignStep
 	23, // [23:23] is the sub-list for method output_type
 	23, // [23:23] is the sub-list for method input_type
 	23, // [23:23] is the sub-list for extension type_name
@@ -1837,7 +1781,7 @@ func file_reliant_v1_gtm_steps_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_steps_proto_rawDesc), len(file_reliant_v1_gtm_steps_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      3,
 			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,

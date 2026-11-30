@@ -6,6 +6,7 @@ package reliant.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_steps.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
