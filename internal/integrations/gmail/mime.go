@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Message is an outgoing email, before it is RFC 2822 encoded.
@@ -253,12 +255,23 @@ func ParseFrom(s string) (*mail.Address, error) {
 const maxDisplayName = 100
 
 // checkDisplayName refuses a From display name that could pass for another
-// sender or hide what it says: one that carries an address of its own
-// ("PayPal <security@paypal.com>" <alias@example.com>), so "@", "<" and ">"
-// are refused; one with control or format characters (Unicode Cc and Cf,
-// which include the bidi overrides U+202A–U+202E and isolates U+2066–U+2069,
-// the marks U+200E/U+200F and zero-width characters), which can reorder or
-// hide text; and one longer than maxDisplayName.
+// sender or hide what it says:
+//
+//   - one that carries an address of its own
+//     ("PayPal <security@paypal.com>" <alias@example.com>): "@", "<" and ">"
+//     are refused after NFKC normalization, which folds the fullwidth and
+//     small forms (＠ ＜ ＞ ﹫ ﹤ ﹥) onto them, and so are the angle-bracket
+//     lookalikes NFKC leaves alone (angleLookalikes);
+//   - one with control or format characters (Unicode Cc and Cf: the bidi
+//     overrides U+202A–U+202E and isolates U+2066–U+2069, the marks
+//     U+200E/U+200F, zero-width characters), line or paragraph separators
+//     (Zl, Zp), or characters that render as nothing (blankRunes, variation
+//     selectors), which can reorder, break or hide text;
+//   - one that renders blank: nothing is left once its spaces are removed;
+//   - one longer than maxDisplayName.
+//
+// Only the check uses the normalized form; a name that passes is written as
+// given.
 func checkDisplayName(name string) error {
 	if !utf8.ValidString(name) {
 		return fmt.Errorf("from: the display name is not valid UTF-8")
@@ -266,13 +279,53 @@ func checkDisplayName(name string) error {
 	if utf8.RuneCountInString(name) > maxDisplayName {
 		return fmt.Errorf("from: the display name is longer than %d characters", maxDisplayName)
 	}
-	if strings.ContainsAny(name, "@<>") {
-		return fmt.Errorf("from: the display name may not contain @, < or >")
+	// Both forms: NFKC folds some lookalikes onto others (U+2329 onto
+	// U+3008), and a name that passes is written unnormalized.
+	nfkc := norm.NFKC.String(name)
+	if strings.ContainsAny(nfkc, "@<>") || strings.ContainsFunc(nfkc, angleLookalike) || strings.ContainsFunc(name, angleLookalike) {
+		return fmt.Errorf("from: the display name may not contain @, < or > or a character that looks like one")
 	}
-	if strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) >= 0 {
-		return fmt.Errorf("from: the display name has a control or invisible formatting character")
+	if strings.ContainsFunc(name, invisible) {
+		return fmt.Errorf("from: the display name has a control, line-breaking or invisible character")
+	}
+	if name != "" && strings.TrimFunc(name, func(r rune) bool { return unicode.In(r, unicode.Z) }) == "" {
+		return fmt.Errorf("from: the display name is blank")
 	}
 	return nil
+}
+
+// angleLookalike reports the angle brackets NFKC does not fold onto < or >.
+func angleLookalike(r rune) bool {
+	switch r {
+	case '‹', '›', // U+2039, U+203A single guillemets
+		'«', '»', // U+00AB, U+00BB
+		'⟨', '⟩', '⟪', '⟫', // U+27E8–U+27EB mathematical angle brackets
+		'〈', '〉', '《', '》', // U+3008–U+300B CJK angle brackets
+		'\u2329', '\u232a', // U+2329, U+232A (NFKC folds them onto U+3008/U+3009)
+		'❬', '❭', '❮', '❯', '❰', '❱', // U+276C–U+2771 ornamental
+		'⧼', '⧽', // U+29FC, U+29FD curved angle brackets
+		'⦑', '⦒', // U+2991, U+2992 angle brackets with dot
+		'˂', '˃', // U+02C2, U+02C3 modifier arrowheads
+		'ᐸ', 'ᐳ': // U+1438, U+1433 Canadian syllabics
+		return true
+	}
+	return false
+}
+
+// invisible reports a character that reorders, breaks or hides text: Cc,
+// Cf, Zl and Zp, the Hangul and Braille blanks, the combining grapheme
+// joiner and the variation selectors.
+func invisible(r rune) bool {
+	switch {
+	case unicode.IsControl(r), unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp):
+		return true
+	case r == 0x3164, r == 0xFFA0, r == 0x115F, r == 0x1160, // Hangul fillers
+		r == 0x2800,                                              // Braille blank
+		r == 0x034F,                                              // combining grapheme joiner
+		r >= 0xFE00 && r <= 0xFE0F, r >= 0xE0100 && r <= 0xE01EF: // variation selectors
+		return true
+	}
+	return false
 }
 
 // unquoted is s without its quoted strings, so a ";" inside a quoted display

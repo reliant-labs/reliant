@@ -62,6 +62,7 @@ func TestThreadGetFull(t *testing.T) {
 	assert.NotContains(t, reply, "text")
 	assert.Equal(t, "<p>I am away until Monday.</p>", reply["html"], "HTML stands in for a missing text part")
 	assert.EqualValues(t, 0, res.Data["messages_omitted"])
+	assert.EqualValues(t, 0, res.Data["drafts_omitted"])
 
 	r := f.requests()
 	require.Len(t, r, 1)
@@ -199,4 +200,60 @@ func TestBodyCapsAcceptAnInt(t *testing.T) {
 	require.False(t, res.IsError, res.Content)
 	assert.Equal(t, "Shall we m", res.Data["text"])
 	assert.Equal(t, true, res.Data["truncated"])
+}
+
+// Gmail's order is not trusted: messages are sorted by internalDate, so the
+// 50-message cut and the body budget really keep the newest.
+func TestThreadGetSortsByReceivedTime(t *testing.T) {
+	f := newFakeGmail(t)
+	// The fake answers in id order; the dates run the other way.
+	for i, id := range []string{"18d3a001", "18d3a002", "18d3a003"} {
+		f.addMessage(id, "18d3aaaa", []string{"INBOX"}, map[string]string{"Subject": id},
+			map[string]any{"mimeType": "text/plain", "body": map[string]any{"data": b64url("body " + id)}})
+		f.mu.Lock()
+		f.messages[id]["internalDate"] = fmt.Sprintf("%d", 1791000300000-int64(i)*100000)
+		f.mu.Unlock()
+	}
+	res := f.run("thread.get", map[string]any{"id": "18d3aaaa", "max_total_chars": 13.0})
+	require.False(t, res.IsError, res.Content)
+	msgs := res.Data["messages"].([]any)
+	require.Len(t, msgs, 3)
+	assert.Equal(t, "18d3a003", msgs[0].(map[string]any)["id"])
+	assert.Equal(t, "18d3a002", msgs[1].(map[string]any)["id"])
+	assert.Equal(t, "18d3a001", msgs[2].(map[string]any)["id"])
+	assert.Equal(t, "body 18d3a001", msgs[2].(map[string]any)["text"], "the newest gets the budget")
+	assert.Equal(t, "", msgs[0].(map[string]any)["text"])
+
+	// The cut keeps the newest by date, not the last in Gmail's answer.
+	g := newFakeGmail(t)
+	for i := 0; i < 55; i++ {
+		id := fmt.Sprintf("18d4%04x", i)
+		g.addMessage(id, "18d4aaaa", []string{"INBOX"}, map[string]string{"Subject": "s"}, nil)
+		g.mu.Lock()
+		g.messages[id]["internalDate"] = fmt.Sprintf("%d", 1791000000000+int64(55-i)*1000)
+		g.mu.Unlock()
+	}
+	res = g.run("thread.get", map[string]any{"id": "18d4aaaa", "format": "metadata"})
+	require.False(t, res.IsError, res.Content)
+	msgs = res.Data["messages"].([]any)
+	require.Len(t, msgs, 50)
+	assert.EqualValues(t, 5, res.Data["messages_omitted"])
+	assert.Equal(t, "18d40031", msgs[0].(map[string]any)["id"], "the oldest kept is the 50th newest")
+	assert.Equal(t, "18d40000", msgs[49].(map[string]any)["id"], "the newest is last")
+}
+
+// An unsent draft in the thread is not a message anyone received.
+func TestThreadGetSkipsDrafts(t *testing.T) {
+	f := withThread(newFakeGmail(t))
+	f.addMessage("18d0a003", "18d0a001", []string{"DRAFT"}, map[string]string{"Subject": "Re: Café plans"},
+		map[string]any{"mimeType": "text/plain", "body": map[string]any{"data": b64url("half-written reply")}})
+	res := f.run("thread.get", map[string]any{"id": "18d0a001"})
+	require.False(t, res.IsError, res.Content)
+	msgs := res.Data["messages"].([]any)
+	require.Len(t, msgs, 2)
+	for _, m := range msgs {
+		assert.NotEqual(t, "18d0a003", m.(map[string]any)["id"])
+	}
+	assert.EqualValues(t, 1, res.Data["drafts_omitted"])
+	assert.EqualValues(t, 0, res.Data["messages_omitted"])
 }

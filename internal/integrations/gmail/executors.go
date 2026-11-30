@@ -3,6 +3,7 @@
 package gmail
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"mime"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -322,6 +324,25 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 	if err := c.do(ctx, "GET", "/threads/"+url.PathEscape(id), q, nil, &t); err != nil {
 		return asResult(err)
 	}
+	// Drafts are not part of the conversation anyone received: leave them
+	// out, and count them.
+	kept := t.Messages[:0]
+	drafts := 0
+	for _, m := range t.Messages {
+		if slices.Contains(m.LabelIDs, "DRAFT") {
+			drafts++
+			continue
+		}
+		kept = append(kept, m)
+	}
+	t.Messages = kept
+	// Oldest first by when Gmail received each message, whatever order the
+	// API answered in, so "the newest" below really is. Stable: messages
+	// with the same (or no) internalDate keep Gmail's order, and one without
+	// a date sorts first.
+	slices.SortStableFunc(t.Messages, func(a, b apiMessage) int {
+		return cmp.Compare(receivedMillis(a.InternalDate), receivedMillis(b.InternalDate))
+	})
 	// Keep the newest maxThreadMessages: a long thread's latest messages are
 	// the ones a reply check reads.
 	omitted := 0
@@ -356,8 +377,18 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 		messages[i] = data
 	}
 	return &httpaction.Result{StatusCode: 200, Data: map[string]any{
-		"id": t.ID, "messages": messages, "messages_omitted": omitted,
+		"id": t.ID, "messages": messages, "messages_omitted": omitted, "drafts_omitted": drafts,
 	}}, nil
+}
+
+// receivedMillis is Gmail's internalDate (ms since the epoch, as a string),
+// or 0 when it is absent or not a number.
+func receivedMillis(ms string) int64 {
+	n, err := strconv.ParseInt(ms, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 const (

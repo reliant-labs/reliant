@@ -442,9 +442,10 @@ actions:
     display_name: Get email thread
     summary: Read a whole conversation — every message's headers and (by default) body text.
     description: >-
-      Read a thread by id (a message's thread_id), oldest message first; a
-      thread of more than 50 messages returns the newest 50 and counts the
-      rest in messages_omitted. Each message carries Get email's header
+      Read a thread by id (a message's thread_id), oldest message first by
+      when Gmail received each one. Drafts are left out and counted in
+      drafts_omitted. A thread of more than 50 messages returns the newest
+      50 and counts the rest in messages_omitted. Each message carries Get email's header
       fields: id, thread_id, from, to, cc, subject, date, message_id (its
       Message-ID header, what a reply's in_reply_to takes), references,
       label_ids and snippet; plus in_reply_to, and auto_submitted and
@@ -503,9 +504,10 @@ actions:
         properties:
           id: { type: string, description: The thread id. }
           messages_omitted: { type: integer, description: How many of the thread's oldest messages were left out (only the newest 50 are returned). }
+          drafts_omitted: { type: integer, description: How many unsent drafts in the thread were left out. }
           messages:
             type: array
-            description: The thread's messages, oldest first.
+            description: The thread's messages without its drafts, oldest first by when Gmail received them.
             items:
               type: object
               properties:
