@@ -271,7 +271,9 @@ type ClaimFinding struct {
 	// ClaimID and ClaimText are the registry claim it matched, if any.
 	ClaimID   string
 	ClaimText string
-	// Reason says why a matched claim does not vouch for it.
+	// Reason says why a matched claim does not vouch for it (MATCHED_UNVERIFIED),
+	// or, on UNMATCHED_RISKY, "ambiguous negation" when whether the text
+	// negates the mention cannot be decided (claimcheck.Reason*).
 	Reason string
 	// Blocking is true for every kind but MATCHED_VERIFIED.
 	Blocking bool

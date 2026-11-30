@@ -159,12 +159,15 @@ describe("ItemDialog", () => {
       findings: [
         { mention: "your own machine", blocking: false, claimText: "Runs on the user's machine" },
         { mention: "SOC 2", blocking: true, reason: "unverified" },
+        { mention: "free", blocking: true, reason: "ambiguous negation" },
       ],
       blocking: true,
     }));
     renderGtm(<ItemDialog item={post} onClose={() => {}} />, { ...reads, "GtmService.CheckClaims": check });
-    expect(await screen.findByText("· 1 blocking")).toBeInTheDocument();
+    expect(await screen.findByText("· 2 blocking")).toBeInTheDocument();
     expect(screen.getByText("SOC 2")).toBeInTheDocument();
+    // The reason shows as written, so it is plain words.
+    expect(screen.getByText(": ambiguous negation")).toBeInTheDocument();
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, text: post.bodyMd }));
   });
 

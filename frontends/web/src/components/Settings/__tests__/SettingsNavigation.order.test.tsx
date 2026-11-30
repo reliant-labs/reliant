@@ -31,6 +31,7 @@ describe("SettingsNavigation order", () => {
       "machines",
       "projects",
       "appearance",
+      "navigation",
       "chat-editor",
       "notifications",
       "shortcuts",

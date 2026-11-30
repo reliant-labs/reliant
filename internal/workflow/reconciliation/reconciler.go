@@ -96,6 +96,7 @@ import (
 // at ERROR (each an issue in forge's ClickStack).
 type Reconciler struct {
 	repo       ReconcilerStore
+	messages   handlers.TransitionMessageWriter
 	runEvents  runevents.Store
 	chats      Chats
 	pending    PendingApprovals
@@ -518,6 +519,14 @@ func DefaultConfig() *ReconcilerConfig {
 // built by hand by the api server's NewWorkflowReconciler provider.
 func New(deps Deps) *Reconciler {
 	repo, tempClient, config := deps.Store, deps.Temporal, deps.Config
+	messages := deps.Messages
+	if messages == nil {
+		// Preserve callers that supplied message persistence through Store.
+		messages, _ = repo.(handlers.TransitionMessageWriter)
+		if messages == nil {
+			messages = unavailableMessageWriter{}
+		}
+	}
 	chats := deps.Chats
 	def := DefaultConfig()
 	if config == nil {
@@ -583,6 +592,7 @@ func New(deps Deps) *Reconciler {
 		clock:                   time.Now,
 		stallObservations:       make(map[string]*stallObservation),
 		repo:                    repo,
+		messages:                messages,
 		runEvents:               deps.RunEvents,
 		chats:                   chats,
 		pending:                 deps.PendingApprovals,
@@ -610,6 +620,14 @@ func New(deps Deps) *Reconciler {
 		stopPolling:             make(chan struct{}),
 		pollDone:                make(chan struct{}),
 	}
+}
+
+// unavailableMessageWriter keeps recovery notes best-effort when neither a
+// writer nor a legacy message-capable store was supplied.
+type unavailableMessageWriter struct{}
+
+func (unavailableMessageWriter) SaveMessageToThread(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error) {
+	return nil, errors.New("reconciler message writer is not configured")
 }
 
 // chatOwnerOf reads a chat's user off chats.
@@ -1454,7 +1472,7 @@ func (r *Reconciler) reconcileWorkflow(ctx context.Context, wf *db.Workflow, pol
 			// Tell the user what happened and how to continue. Accurate
 			// because SendMessage starts the next run in resume-at-position
 			// mode for failed/terminated predecessors.
-			if _, err := r.repo.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), progressStallChatMessage, &wf.ID, nil, nil); err != nil {
+			if _, err := r.messages.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), progressStallChatMessage, &wf.ID, nil, nil); err != nil {
 				logging.WarnContext(ctx, "[Reconciler] Failed to add progress-stall message to chat",
 					"error", err,
 					"workflowID", wf.ID,
@@ -1648,7 +1666,7 @@ func (r *Reconciler) recoverWedgedWorkflow(ctx context.Context, wf *db.Workflow,
 	if r.continueAfterEnd(ctx, wf) {
 		note = recoveredContinuingChatMessage
 	}
-	if _, err := r.repo.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), note, &wf.ID, nil, nil); err != nil {
+	if _, err := r.messages.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), note, &wf.ID, nil, nil); err != nil {
 		logging.WarnContext(ctx, "[Reconciler] Failed to add wedge interruption message to chat",
 			"error", err,
 			"workflowID", wf.ID,
@@ -1757,7 +1775,7 @@ func (r *Reconciler) transitionChatOnCompletion(ctx context.Context, wf *db.Work
 		return
 	}
 	if to != "" {
-		handlers.EmitTransitionMessage(ctx, r.repo, wf.ChatID, wf.Thread, wf.ID, to)
+		handlers.EmitTransitionMessage(ctx, r.messages, wf.ChatID, wf.Thread, wf.ID, to)
 	}
 }
 
@@ -3181,7 +3199,7 @@ func (r *Reconciler) addWorkflowErrorMessage(ctx context.Context, wf *db.Workflo
 	)
 
 	// Use SaveMessageToThread which handles creating message + content block atomically
-	_, err := r.repo.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), errorText, &wf.ID, nil, nil)
+	_, err := r.messages.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), errorText, &wf.ID, nil, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create error message: %w", err)
 	}

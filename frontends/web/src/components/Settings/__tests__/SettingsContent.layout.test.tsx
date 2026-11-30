@@ -12,6 +12,7 @@ import { SETTINGS_SECTION_IDS, type SettingsSection } from "../../../routeSchema
 vi.mock("../AISettings", () => ({ AISettings: () => <div data-testid="section">ai</div> }));
 vi.mock("../AboutSection", () => ({ AboutSection: () => <div data-testid="section">about</div> }));
 vi.mock("../DeveloperSettings", () => ({ DeveloperSettings: () => <div data-testid="section">developer</div> }));
+vi.mock("../NavigationScopeSettings", () => ({ NavigationScopeSettings: () => <div data-testid="section">navigation</div> }));
 vi.mock("../AppearanceSettings", () => ({ AppearanceSettings: () => <div data-testid="section">appearance</div> }));
 vi.mock("../ChatEditorSettings", () => ({ ChatEditorSettings: () => <div data-testid="section">chat-editor</div> }));
 vi.mock("../KeyboardShortcutsSettings", () => ({ KeyboardShortcutsSettings: () => <div data-testid="section">shortcuts</div> }));

@@ -95,7 +95,7 @@ export function IdeaDetailView() {
           <Card>
             <CardHeader title="Why" />
             <CardBody>
-              <p className="whitespace-pre-wrap text-sm text-ink">{why || "No rationale given."}</p>
+              <p className="whitespace-pre-wrap text-sm text-ink">{why.trim() || "No rationale given."}</p>
             </CardBody>
           </Card>
           <DraftCard key={`${idea.id}@${idea.revision}`} idea={idea} />

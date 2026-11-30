@@ -93,6 +93,12 @@ type Spec struct {
 	// Ignored for an existing chat, whose tag was fixed at creation.
 	AppName *string
 
+	// ProjectGroupID records the project group a new chat was started on
+	// (core.Chat.ProjectGroupID), for display; the caller already resolved
+	// the group's members into ProjectID and OnChatCreated. Ignored for an
+	// existing chat.
+	ProjectGroupID *string
+
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.
 	ChatID string

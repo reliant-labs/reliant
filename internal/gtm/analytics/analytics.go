@@ -184,7 +184,7 @@ func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) 
 				if inv, ok := c.envs.(EnvInvalidator); ok {
 					inv.Invalidate(orgID, q.Environment, q.ProjectID)
 				}
-				return gtm.AnalyticsResult{}, envNotQueryable(q.Environment)
+				return gtm.AnalyticsResult{}, ErrEnvNotQueryable(q.Environment)
 			}
 		}
 		return gtm.AnalyticsResult{}, mapped

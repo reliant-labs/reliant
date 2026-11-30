@@ -22,9 +22,22 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/messageproto"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
+
+// ProjectGroupReader reads the project group a chat is started on
+// (StartChatRequest.project_group_id). store.ProjectGroupExtStore satisfies it.
+type ProjectGroupReader interface {
+	GetProjectGroup(ctx context.Context, id string) (*core.ProjectGroup, error)
+}
+
+// GroupMembers resolves a group's members for the caller.
+// projectgroups.Resolver satisfies it.
+type GroupMembers interface {
+	Resolve(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string][]projectgroups.Member, error)
+}
 
 // OrgResolver answers the org questions of chat rpcs. *orgs.Resolver is one.
 type OrgResolver interface {

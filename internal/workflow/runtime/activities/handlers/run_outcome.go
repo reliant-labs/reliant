@@ -21,6 +21,15 @@ import (
 // share.
 const runStartSkew = 5 * time.Second
 
+// runOutcomeReadBudget bounds resolveRunOutcome's read of the node attempts.
+// It runs on the WorkflowStatus attempt's own context, ahead of the status
+// write, so an unbounded read that ran out the attempt's deadline (30s for a
+// terminal status) failed the write behind it with "transaction begin failed:
+// context deadline exceeded" and every retry repeated it. The verdict is
+// secondary to the status write: past this budget the run is judged as any
+// failed read is.
+const runOutcomeReadBudget = 5 * time.Second
+
 // runOutcome is how an ending run ended for whoever judges whether it worked
 // (core.Workflow.RunOutcome, reliant#2753), and, for a handled failure, the
 // node whose failure the run went on past.
@@ -41,6 +50,7 @@ type runOutcome struct {
 //     never read, nor an attempt recorded with no run id. Only a run with
 //     no id (a workflow that predates it) falls back to the attempts
 //     recorded since it began.
+//   - completed into a declared outcome: skipped -> skipped
 //   - completed otherwise -> succeeded
 //
 // Anything else (started, paused, cancelled) has no outcome. A failed read of
@@ -53,12 +63,18 @@ func (a *WorkflowStatusActivity) resolveRunOutcome(ctx context.Context, input Wo
 		return runOutcome{outcome: core.RunOutcomeFailed}
 	case input.Status != "completed":
 		return runOutcome{}
+	case input.Outcome == model.OutcomeSkipped:
+		// Declared, so it wins over a node failure the run went on past, as
+		// a declared failure does: the workflow said it did not do its work.
+		return runOutcome{outcome: core.RunOutcomeSkipped}
 	}
 	var since time.Time
 	if input.RunStartedAtMs > 0 {
 		since = time.UnixMilli(input.RunStartedAtMs).Add(-runStartSkew)
 	}
-	handled, err := a.runs.FirstHandledNodeFailure(ctx, input.WorkflowID, input.RunID, since)
+	readCtx, cancel := context.WithTimeout(ctx, runOutcomeReadBudget)
+	defer cancel()
+	handled, err := a.runs.FirstHandledNodeFailure(readCtx, input.WorkflowID, input.RunID, since)
 	if err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Could not read the run's node attempts; judging it succeeded",
 			"workflow_id", input.WorkflowID, "error", err)

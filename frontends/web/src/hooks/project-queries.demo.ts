@@ -23,6 +23,10 @@ export const createProjectFromRepo: typeof Real.createProjectFromRepo = async ()
 
 export const getCachedProjects: typeof Real.getCachedProjects = () => [];
 
+// No Reliant session in the demo: what reads Reliant data behind one (the
+// project groups a new chat lists, hooks/project-group-queries.ts) asks nothing.
+export const useHasSession: typeof Real.useHasSession = () => false;
+
 // services/projects/catalog.ts maps a server's project rows with it; the demo
 // asks no server for any (hooks/project-catalog-queries.demo.ts), so a call
 // here is a demo importer reaching for Reliant data.
