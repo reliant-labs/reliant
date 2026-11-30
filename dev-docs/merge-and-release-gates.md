@@ -741,10 +741,10 @@ workflow merges directly. `merge-queue.yml` and the other `merge_group` jobs rem
 but never fire. The rollback, in control-plane `docs/pipeline/merge-on-pass.md`, is `merge_mode: queue` plus
 restoring the ruleset.
 
-What stays useful from the queue's design: the five-minute budget for the affected tier, the phases of
-`scripts/merge-gate.sh`, `task ci:golangci`, `scripts/vitest-shard.sh`, `task test:flake` and
-`task ci:repo-checks`, all of which `check.sh` or a local run still call. The sub-sections below describe
-them as the queue ran them; read "the queue" there as "the PR check".
+The sub-sections below preserve the queue's historical design, including its flags, merge-group bases
+and jobs beside the gate. They do not describe today's PR check, even where scripts remain available
+for local use. For the current PR-check phases, see the opening "How a reliant PR lands today" summary;
+control-plane's `scripts/pr/check.sh` is the implementation, not these retired queue instructions.
 
 ### golangci-lint (was: in the queue; owner, 2026-11-08)
 
