@@ -395,12 +395,12 @@ async function start(): Promise<boolean> {
 
   // The landing site's rid / utm_* handoff, held since boot: by now the router and
   // the sign-in have replaced the URL it arrived on (landingAttribution.ts). Handed
-  // to the runtime only with analytics consent, as the landing site gave it only
-  // with that consent, and dropped without it. It stays held until the runtime is
+  // to the runtime only with analytics consent (the demo's notice, not the sample
+  // user's settings), and dropped without it. It stays held until the runtime is
   // running, so a failed start leaves it for the next page load's attempt.
   const handoff = readLandingAttribution();
   if (handoff) {
-    if (privacyConsent().analyticsEnabled) {
+    if (config.analytics === "full" || privacyConsent().analyticsEnabled) {
       enableAttribution({ search: handoff });
     } else {
       dropLandingAttribution();
