@@ -48,7 +48,7 @@ func addOrgProviderAccountThrough(t *testing.T, api *configv1.ApiServerConfig) e
 // RELIANT_ORGS_PROVIDER_ACCOUNTS_ENABLED, `server api` loads its
 // ApiServerConfig from it, and app.NewOrgProviderAccount (what
 // newOrgProviderAccount calls) builds the service with the gate it reads. At
-// the schema default, and in this repo's dev and demo envs, the gate is off and
+// the schema default, and in this repo's dev env, the gate is off and
 // an org admin's add is refused; set, it is admitted. The service tests set
 // Deps.OrgRollout directly, so without this a flipped default, a dropped
 // env-map entry or a dropped wiring would go unseen.
@@ -66,7 +66,6 @@ func TestOrgProviderAccountsGateReachesTheService(t *testing.T) {
 	}{
 		{"gate_default", "false", false},
 		{"dev_api", "false", false},
-		{"demo_api", "false", false},
 		{"gate_on", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
@@ -117,7 +116,7 @@ func TestOrgProviderAccountsGateIsOffByDefault(t *testing.T) {
 
 // TestOrgProviderWorkspaceSeatsGateReachesTheConfig pins the later of the two
 // gates, orgs.provider_workspace_seats_enabled, the same way: off at the schema
-// default, in dev and demo, and even where org accounts are on; set, it loads
+// default, in dev, and even where org accounts are on; set, it loads
 // on. Binding a workspace and attributing a seat read nothing else.
 func TestOrgProviderWorkspaceSeatsGateReachesTheConfig(t *testing.T) {
 	testkit.Slow(t, "evaluates deploy/kcl through `forge env kcl eval`",
@@ -132,7 +131,6 @@ func TestOrgProviderWorkspaceSeatsGateReachesTheConfig(t *testing.T) {
 	}{
 		{"gate_default", "false"},
 		{"dev_api", "false"},
-		{"demo_api", "false"},
 		{"gate_on", "false"},
 		{"seats_on", "true"},
 	} {

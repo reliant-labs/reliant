@@ -1,15 +1,12 @@
 {
   "input": {
     "Frontends": [
-      "forge-demo",
       "web"
     ],
     "FrontendServices": [
-      "reliant-forge-demo",
       "reliant-web"
     ],
     "HostedStaticFrontends": [
-      "forge-demo",
       "web"
     ],
     "HasDatabase": true,
@@ -1218,7 +1215,7 @@
         {
           "id": "traffic",
           "title": "Traffic",
-          "description": "Every request the CDN served for forge-demo, web, cache hits and agents included, from its request logs (Reliant hosting only)."
+          "description": "Every request the CDN served for web, cache hits and agents included, from its request logs (Reliant hosting only)."
         },
         {
           "id": "bots",
@@ -1228,7 +1225,7 @@
       ],
       "id": "frontend",
       "title": "reliant: frontend",
-      "description": "Browser errors, page loads, web vitals and API calls from the HyperDX browser SDK (service.name reliant-forge-demo, reliant-web). Panels follow HyperDX's Browser RUM template: a browser span carries the rum.sessionId resource attribute.",
+      "description": "Browser errors, page loads, web vitals and API calls from the HyperDX browser SDK (service.name reliant-web). Panels follow HyperDX's Browser RUM template: a browser span carries the rum.sessionId resource attribute.",
       "group": "product",
       "tags": [
         "browser"
@@ -1268,7 +1265,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1311,7 +1307,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1341,7 +1336,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1379,7 +1373,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1421,7 +1414,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1458,7 +1450,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1481,7 +1472,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1512,7 +1502,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1552,7 +1541,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1592,7 +1580,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1631,7 +1618,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1671,7 +1657,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1764,7 +1749,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1801,7 +1785,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1860,7 +1843,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1909,7 +1891,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1963,7 +1944,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
@@ -1997,7 +1977,6 @@
               "field": "service.name",
               "op": "in",
               "values": [
-                "reliant-forge-demo",
                 "reliant-web"
               ]
             },
