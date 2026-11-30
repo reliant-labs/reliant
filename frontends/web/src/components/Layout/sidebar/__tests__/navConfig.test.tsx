@@ -100,8 +100,8 @@ describe("the hybrid nav's shape", () => {
     expect(hybridNav.footer.find((item) => item.id === "settings")?.kind).toBe("row");
   });
 
-  it("drills in only for Agents, GTM and Observability", () => {
-    expect(drillInIds(hybridNav)).toEqual(["agents", "gtm", "observability"]);
+  it("drills in only for Agents, Observability and GTM", () => {
+    expect(drillInIds(hybridNav)).toEqual(["agents", "observability", "gtm"]);
   });
 
   it("lists Dashboards once, and Inbox once at the top level and once in Agents", () => {
@@ -434,10 +434,13 @@ describe("GTM ›, gated per org", () => {
     expect(topIds(ctxAt(inboxPath(), { features: { gtm: false } }))).not.toContain("gtm");
   });
 
-  it("sits right after Agents when shown, and drills into its six pages", () => {
+  it("sits below Security, right before Configure, when shown, and drills into its six pages", () => {
     const ctx = ctxAt(inboxPath(), on);
     const ids = topIds(ctx);
-    expect(ids.indexOf("gtm")).toBe(ids.indexOf("agents") + 1);
+    expect(ids.indexOf("gtm")).toBeGreaterThan(ids.indexOf("auth"));
+    expect(ids.indexOf("gtm")).toBe(ids.indexOf("configure") - 1);
+    const order = hybridNav.items.map((item) => item.id);
+    expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
     expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
     expect(hrefOf(gtm, ctx)).toBe(gtmPath("ideas"));
