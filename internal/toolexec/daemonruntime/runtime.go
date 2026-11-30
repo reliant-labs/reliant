@@ -1833,15 +1833,13 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 	ctx = daemonpolicy.NewContext(ctx, policy)
 
-	ctx, releaseRecovery, admissionErr := beginRecoveryCommand(ctx, req.CommandType, req.Payload)
-	if admissionErr != nil {
-		d.sendCommandFailure(s, req, admissionErr)
-		return
-	}
-	defer releaseRecovery()
-
 	// What became of a tool call is the daemon's own bookkeeping, not the
-	// disk's, so it is answered even while the guard below refuses work.
+	// disk's, so it is answered even while the guards below refuse work:
+	// recovery admission included. tool.status names no path, so admitted
+	// like any unscoped command it was refused while ANY worktree on the
+	// machine finalized a recovery, and the worker read the refusal as "the
+	// daemon no longer knows the request": a deploy that was still running
+	// was recorded as lost (prod 2026-11-30, rc-train v1.40.0-rc.3).
 	if req.CommandType == toolexec.ToolStatusCommand {
 		payload, err := d.handleToolStatus(req.Payload)
 		if err != nil {
@@ -1860,6 +1858,13 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		}
 		return
 	}
+
+	ctx, releaseRecovery, admissionErr := beginRecoveryCommand(ctx, req.CommandType, req.Payload)
+	if admissionErr != nil {
+		d.sendCommandFailure(s, req, admissionErr)
+		return
+	}
+	defer releaseRecovery()
 
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
