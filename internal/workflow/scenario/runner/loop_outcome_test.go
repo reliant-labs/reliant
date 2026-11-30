@@ -348,6 +348,55 @@ func TestLoopDeclaredFailure_PropagatedFailureALoopContinuesPastIsRecorded(t *te
 	}
 }
 
+// Handler loops inherit the handler's fail-fast controller, even when nested
+// inside a sequential loop. Their declarations must neither record another
+// handled failure nor stop the handler before its final notification.
+func TestLoopDeclaredFailure_HandlerLoopDeclaresNothing(t *testing.T) {
+	for _, parallel := range []bool{false, true} {
+		for _, propagate := range []bool{false, true} {
+			t.Run(fmt.Sprintf("parallel=%t/propagate=%t", parallel, propagate), func(t *testing.T) {
+				src := loopOutcomeYAML(threeItems, "    propagate_outcome: true\n    on_failure: fail_fast\n")
+				src = strings.Replace(src, "on_failure:\n  entry: [note]\n", fmt.Sprintf(`on_failure:
+  entry: [handler_loop]
+  edges:
+    - from: handler_loop
+      default: note
+  nodes:
+    - id: handler_loop
+      type: loop
+      while: "iter.iteration < 1"
+      items: "{{ ['one'] }}"
+      inline:
+        entry: [inner_loop]
+        nodes:
+          - id: inner_loop
+            type: loop
+            while: "iter.iteration < 1"
+            items: "{{ ['one'] }}"
+            parallel: %t
+            propagate_outcome: %t
+            on_failure: fail_fast
+            inline:
+              entry: [blocked]
+              nodes:
+                - id: blocked
+                  type: save_message
+                  outcome: failure
+                  args: {role: assistant, content: "handler body ran"}
+`, parallel, propagate), 1)
+				// The replacement supplied the handler's nodes key.
+				src = strings.Replace(src, "  nodes:\n    - id: note", "    - id: note", 1)
+				run := runLoopOutcome(t, src, nil)
+				require.Equal(t, "error", run.res.Execution.Outcome, "the original failure stands")
+				texts := savedTexts(run.res)
+				assert.GreaterOrEqual(t, indexContaining(texts, "handler body ran"), 0, "%q", texts)
+				assert.GreaterOrEqual(t, indexContaining(texts, "parent handler: each.blocked node_error 2"), 0, "%q", texts)
+				assert.Empty(t, run.recorded, "handler declarations are not handled failures")
+			})
+		}
+	}
+}
+
 func TestLoopDeclaredFailure_PropagatedContinuePreservesLegacyOutcome(t *testing.T) {
 	run := runLoopOutcome(t, loopOutcomeYAML(threeItems, "    parallel: true\n    propagate_outcome: true\n    on_failure: continue\n"), map[string]versionOverride{
 		"loop-declared-failure-record": {max: 1, returns: workflow.DefaultVersion},
