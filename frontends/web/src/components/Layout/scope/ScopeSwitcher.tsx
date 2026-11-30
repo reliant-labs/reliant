@@ -16,7 +16,7 @@
  *               or listed when the person asked (Settings → Navigation & scope)
  *   Tags        every tag with its count: the projects carrying it
  *
- * Keys: type to search (every project, folded or not); ↑ ↓ move; ↵ opens;
+ * Keys (the Switch Project shortcut opens it): type to search (every project, folded or not); ↑ ↓ move; ↵ opens;
  * ⇧↵ on a project adds it to the projects in view; ⌫ in an empty search zooms
  * out a level; Escape closes.
  *
@@ -31,6 +31,7 @@ import { createPortal } from "react-dom";
 import { useModalDialog } from "@/components/forge-ui/modal";
 import { useProjectTagCounts } from "@/hooks/project-group-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
+import { useShortcutLabel } from "@/store/shortcutsStore";
 import { foldUngrouped, groupNamesOf, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
@@ -160,6 +161,8 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const { prefs } = useSidebarProjectPrefs();
   const now = useScopeNow();
   const actions = useScopeActions(pathname, onPicked);
+  // The Switch Project shortcut (the registry's, so a remap shows), which opens this panel over the page.
+  const shortcut = useShortcutLabel("switchProject");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const ownInputRef = useRef<HTMLInputElement | null>(null);
@@ -435,7 +438,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           autoComplete="off"
           spellCheck={false}
         />
-        <Kbd>⌘K</Kbd>
+        {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </div>
       <div ref={scrollRef} id={listId} role="listbox" aria-label="Scopes" className="max-h-[min(42rem,74vh)] overflow-y-auto overscroll-contain p-1">
         {loading ? (
