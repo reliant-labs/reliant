@@ -7,7 +7,8 @@ touched nothing else.
 
 | Project | Viewport | Surfaces |
 |---|---|---|
-| `desktop-dark` | 1440×900, dark | home + sidebar, chat (simplified and detailed), app overview, app code card, observability errors, environment, the project selector, the scope switcher, a group as the scope, Projects, a project's page, billing, usage, Organization GitHub |
+| `desktop-dark` | 1440×900, dark | home + sidebar, chat (simplified and detailed), app overview, app code card, observability errors, environment, the project selector, the scope switcher, a group as the scope, a new chat on a group, Projects, a project's page, billing, usage, Organization GitHub |
+
 | `desktop-light` | 1440×900, light | the same |
 | `mobile-dark` | 390×844, dark, touch | chat list, chat, app overview, app code card, observability errors, environment, the project selector (the console's app switcher), Projects, a project's page |
 
@@ -27,13 +28,15 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `chat-no-failed-send` | the chat stream without the client-only failed send (the phone's chat screen) |
 | `project-selector` | two pins in `sidebar.projects` (they also move the sidebar, so only these surfaces see them) |
 | `project-groups` | ten projects in three groups (Platform, Mobile by tag rule, Web), tagged, each with its services (scope switcher, breadcrumb, group editor) |
+| `project-groups-new-chat` | the same, as a new chat sees it: every project checked out on the cloud machine, each project's main workspace in the chat list, and a group the editor creates answered and listed |
 | `project-groups-default-scope` | the same, with "Always open in" set to a project (Settings → Navigation & scope) |
 | `projects-page` | the pins, plus a second app with no code here (`ledger-worker`) |
 | `app-code-card` | shop deployed from two repositories, also held by a fork and a teammate's project |
 | `setup-guide-expanded`, `setup-guide-collapsed` | the Setup Guide shown, six of eight done (saved settings) |
 | `project-pickers` | both projects on the cloud machine, and the ListChats/StartChat requests noted for `mobile-project-pickers.visual.ts` (StartChat still refused) |
 | `empty-reads` | every page: a read no fixture answers gets the empty response, as a quiet backend would |
-| `chat-attached-projects` | the fixture chat with docs attached beside shop (the composer's project chips) |
+| `chat-attached-projects` | the fixture chat with docs attached beside shop before groups (the composer's read-only scope line) |
+| `chat-scope` | project groups Platform, Web and Mobile, four more projects, and the fixture chat started on Platform (the new chat's scope picker, a group chat's composer) |
 | `new-chat-installs` | where Alex's projects are checked out, for the phone's new chat |
 | `chat-agents` | a chat opened by URL, never listed: one turn that starts twelve sub-agents (8 done, 3 running, 1 failed) |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |

@@ -3,7 +3,8 @@ import { createClient } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
-import { ProjectGroupService } from "@/gen/reliant/v1/project_group_pb";
+import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
+import { ProjectGroupMembership, ProjectGroupService } from "@/gen/reliant/v1/project_group_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
@@ -26,5 +27,22 @@ describe("the project-groups overlay (fixtures)", () => {
     expect(groups.groups[1].memberProjectIds).toEqual(["grp-proj-taskapp", "grp-proj-taskapp-2"]);
     const tags = await projects.listProjectTags({});
     expect(tags.tags.find((t) => t.tag === "team:platform")?.projectCount).toBe(3);
+  });
+
+  it("answers a new chat: every project checked out, and a group the editor creates is listed", async () => {
+    const pack = defineFixturePack({ name: "test", extends: [shopAppPack({ now: demoNow() }), SHOP_OVERLAYS["project-groups-new-chat"]()] });
+    const transport = createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE });
+    const installs = await createClient(ProjectService, transport).listProjectDaemons({});
+    expect(installs.projectDaemons.map((row) => row.projectId)).toContain("grp-proj-forge");
+    const groups = createClient(ProjectGroupService, transport);
+    const created = await groups.createProjectGroup({
+      name: "Payments",
+      visibility: ResourceVisibility.PRIVATE,
+      membership: ProjectGroupMembership.EXPLICIT,
+      memberProjectIds: ["grp-proj-reliant", "grp-proj-growth"],
+    });
+    expect(created.group?.memberProjectIds).toEqual(["grp-proj-reliant", "grp-proj-growth"]);
+    const listed = await groups.listProjectGroups({});
+    expect(listed.groups.map((g) => g.name)).toEqual(["Platform", "Mobile", "Web", "Payments"]);
   });
 });
