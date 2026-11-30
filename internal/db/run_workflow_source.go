@@ -26,13 +26,13 @@ const (
 )
 
 // RunWorkflowSource is where a run's definitions come from (#1829 stage 1c),
-// recorded by the run's root load: the catalog it pinned, which every later
-// load of the run (children, presets, loop bodies, a restart) reads. A root
-// load that carries the run's pin (a continue-as-new successor, a restart
-// from a checkpoint) records the same source again, which changes nothing; a
-// successor that starts the definitions afresh (a late wake) pins anew and
-// records its own. It is a copy of what the pin names, so it outlives the
-// pinned snapshot.
+// as the run's root load describes it and its "started" status records it:
+// the catalog the load pinned, which every later load of the run (children,
+// presets, loop bodies, a restart) reads. A root load that carries the run's
+// pin (a continue-as-new successor, a restart from a checkpoint) records the
+// same source again, which changes nothing; a successor that starts the
+// definitions afresh (a late wake) pins anew and records its own. It is a
+// copy of what the pin names, so it outlives the pinned snapshot.
 //
 // Later sources (a git commit, a published version) are new kinds; a reader
 // that does not know a kind still reads its pin and root.

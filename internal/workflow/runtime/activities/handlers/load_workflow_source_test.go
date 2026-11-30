@@ -14,11 +14,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
-// A run's root load records on the run where its definitions come from: the
+// A run records where its definitions come from: its root load describes the
 // catalog it pinned, whose machine that is, and the definition its root ref
-// resolved to (#1829 stage 1c). A child load records nothing; a successor's
-// root load that carries the run's pin leaves the record as it is, however
-// the machine's files moved on; one that pins anew records the new catalog.
+// resolved to, and its "started" status records that on the run's row
+// (#1829 stage 1c). A child load describes nothing; a successor's root load
+// that carries the run's pin records the same source however the machine's
+// files moved on; one that pins anew records the new catalog.
 func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T) {
 	t.Parallel()
 
@@ -52,25 +53,41 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	}
 	original := push("v1")
 
-	newRun := func(chat *db.Chat, ref string) string {
+	newChat := func(daemonID *string) string {
 		t.Helper()
-		require.NoError(t, repo.CreateChat(ctx, chat))
-		runID := uuid.NewString()
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
-			ID: runID, ChatID: chat.ID, WorkflowName: ref, Thread: runID, Status: db.Active(), CreatedAt: now,
+		chatID := "chat-" + uuid.NewString()
+		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+			ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
+			State: db.ChatStateIdle, ActiveDaemonID: daemonID,
+			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		return runID
+		return chatID
 	}
-	chatID := "chat-" + uuid.NewString()
-	runID := newRun(&db.Chat{
-		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
-		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
-		CreatedAt: now, UpdatedAt: now, LastActive: now,
-	}, "release")
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(repo))
+	// start is a run's root load and its "started" status, as the runtime
+	// sends them (DynamicWorkflow, STEP 5 and STEP 6.5).
+	start := func(chatID, runID, ref, pin string) *LoadWorkflowOutput {
+		t.Helper()
+		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})
+		require.NoError(t, err)
+		_, err = statuses.Execute(ctx, WorkflowStatusInput{
+			ChatID: chatID, WorkflowID: runID, WorkflowName: ref, Status: "started", Thread: runID,
+			WorkflowSource: out.WorkflowSource,
+		})
+		require.NoError(t, err)
+		return out
+	}
+	recorded := func(runID string) *db.RunWorkflowSource {
+		t.Helper()
+		got, err := repo.GetRunWorkflowSource(ctx, runID)
+		require.NoError(t, err)
+		return got
+	}
 
-	root, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release", WorkflowID: runID})
-	require.NoError(t, err)
+	chatID := newChat(&cicd)
+	runID := uuid.NewString()
+	root := start(chatID, runID, "release", "")
 	want := &db.RunWorkflowSource{
 		Kind: db.RunSourceMachine, CatalogPin: root.CatalogPin, DaemonID: cicd,
 		Root: db.RunRootDefinition{
@@ -78,57 +95,38 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 			ContentHash: config.DefinitionHash([]byte(original)),
 		},
 	}
-	got, err := repo.GetRunWorkflowSource(ctx, runID)
-	require.NoError(t, err)
-	assert.Equal(t, want, got)
+	assert.Equal(t, want, root.WorkflowSource)
+	assert.Equal(t, want, recorded(runID), "a new run records its source on the row \"started\" creates")
 
-	// A child load records nothing, and a successor's root load carrying the
-	// run's pin records the source the run started with, after a push.
-	_, err = activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "step", CatalogPin: root.CatalogPin})
+	// A child load describes nothing, and a successor's root load carrying
+	// the run's pin records the source the run started with, after a push.
+	child, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "step", CatalogPin: root.CatalogPin})
 	require.NoError(t, err)
+	assert.Nil(t, child.WorkflowSource)
 	push("v2")
-	_, err = activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release", WorkflowID: runID, CatalogPin: root.CatalogPin})
-	require.NoError(t, err)
-	got, err = repo.GetRunWorkflowSource(ctx, runID)
-	require.NoError(t, err)
-	assert.Equal(t, want, got, "the pinned successor executes, and records, what the run started with")
+	start(chatID, runID, "release", root.CatalogPin)
+	assert.Equal(t, want, recorded(runID), "the pinned successor executes, and records, what the run started with")
 
-	// A successor that starts afresh (a late wake) pins the current catalog
-	// and records it.
-	fresh, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release", WorkflowID: runID})
-	require.NoError(t, err)
+	// A successor that starts afresh (a late wake, the chat's next turn)
+	// pins the current catalog and records it.
+	fresh := start(chatID, runID, "release", "")
 	require.NotEqual(t, root.CatalogPin, fresh.CatalogPin)
-	got, err = repo.GetRunWorkflowSource(ctx, runID)
-	require.NoError(t, err)
+	got := recorded(runID)
 	assert.Equal(t, fresh.CatalogPin, got.CatalogPin)
 	assert.Equal(t, fresh.ProjectDefinition.ContentHash, got.Root.ContentHash)
 
-	// A run with no machine resolves the union of every machine's catalog;
-	// a builtin root says so.
-	unionChat := "chat-" + uuid.NewString()
-	unionRun := newRun(&db.Chat{
-		ID: unionChat, UserID: userID, ProjectID: projectID, Title: "run",
-		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
-	}, "builtin://agent")
-	builtin, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: unionChat, WorkflowName: "builtin://agent", WorkflowID: unionRun})
-	require.NoError(t, err)
-	got, err = repo.GetRunWorkflowSource(ctx, unionRun)
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	assert.Equal(t, db.RunSourceUnion, got.Kind)
-	assert.Equal(t, builtin.CatalogPin, got.CatalogPin)
-	assert.Empty(t, got.DaemonID)
-	assert.Equal(t, db.RunRootDefinition{Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML)}, got.Root)
+	// A run with no machine resolves the union of every machine's catalog,
+	// and a builtin root says so.
+	unionRun := uuid.NewString()
+	builtin := start(newChat(nil), unionRun, "builtin://agent", "")
+	assert.Equal(t, &db.RunWorkflowSource{
+		Kind: db.RunSourceUnion, CatalogPin: builtin.CatalogPin,
+		Root: db.RunRootDefinition{Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML)},
+	}, recorded(unionRun))
 
-	// A run that recorded nothing reads as nil, and a load naming a run with
-	// no row still loads: the record is provenance, never a gate.
-	unrecorded := newRun(&db.Chat{
-		ID: "chat-" + uuid.NewString(), UserID: userID, ProjectID: projectID, Title: "run",
-		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
-	}, "release")
-	got, err = repo.GetRunWorkflowSource(ctx, unrecorded)
+	// A "started" from a workflow that predates the source records nothing.
+	oldRun := uuid.NewString()
+	_, err = statuses.Execute(ctx, WorkflowStatusInput{ChatID: chatID, WorkflowID: oldRun, WorkflowName: "release", Status: "started", Thread: oldRun})
 	require.NoError(t, err)
-	assert.Nil(t, got)
-	_, err = activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release", WorkflowID: uuid.NewString()})
-	require.NoError(t, err)
+	assert.Nil(t, recorded(oldRun))
 }

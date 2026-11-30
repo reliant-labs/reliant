@@ -48,6 +48,11 @@ type LoadWorkflowOutput struct {
 	// ProjectDefinition attests to the original bytes from which this load
 	// parsed the workflow, not the re-marshaled YAML used by the evaluator.
 	ProjectDefinition *types.ProjectDefinition `json:"project_definition,omitempty"`
+	// WorkflowSource is where the run's definitions come from, from a root
+	// load (LoadWorkflowInput.Root): the runtime records it on the run with
+	// its "started" status (WorkflowStatusInput.WorkflowSource). nil from any
+	// other load, or when it could not be described.
+	WorkflowSource *db.RunWorkflowSource `json:"workflow_source,omitempty"`
 	// OrgID is the org of the run's chat, as the worker stamps it on every
 	// span of the run (the run-scope interceptor's chat-owner lookup): the
 	// workflow names its own span with it (runtime.nameRunOrg), which it
@@ -139,10 +144,6 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		return nil, fmt.Errorf("workflow tree validation failed for %s:\n%s", input.WorkflowName, validationResult.Error())
 	}
 
-	if input.WorkflowID != "" {
-		a.recordWorkflowSource(ctx, input, wfCtx, loaded)
-	}
-
 	// Convert proto to JSON
 	jsonData, err := protojson.Marshal(loaded.Workflow)
 	if err != nil {
@@ -153,14 +154,26 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		}
 	}
 
-	return &LoadWorkflowOutput{
+	out := &LoadWorkflowOutput{
 		YAML:              yamlData,
 		WorkflowJSON:      jsonData,
 		HasTemplates:      loaded.HasTemplates,
 		CatalogPin:        wfCtx.catalogPin,
 		ProjectDefinition: loaded.ProjectDefinition,
 		OrgID:             telemetry.RunScopeFromContext(ctx).OrgID,
-	}, nil
+	}
+	if input.Root {
+		// Provenance, not resolution, which the pin already governs: a
+		// source that cannot be described is logged and the run goes on.
+		src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
+		if err != nil {
+			logging.WarnContext(ctx, "could not describe the run's workflow source; its loads still read the pinned catalog",
+				"workflow", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+		} else {
+			out.WorkflowSource = &src
+		}
+	}
+	return out, nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the
@@ -182,29 +195,9 @@ func (a *LoadWorkflowActivity) pinCatalog(ctx context.Context, wfCtx *workflowCo
 	return nil
 }
 
-// recordWorkflowSource records on the run where its definitions come from
-// (db.RunWorkflowSource): the catalog its root load pinned, whose machine and
-// git state, and the definition the root ref resolved to. A successor's root
-// load that carries the run's pin records the same source again; one that
-// pinned anew (a late wake) records its own. The record is provenance, not
-// resolution, which the pin already governs, so a failure to record is
-// logged and never fails the run.
-func (a *LoadWorkflowActivity) recordWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) {
-	recorder, ok := a.repo.(RunSourceRecorder)
-	if !ok {
-		return
-	}
-	src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
-	if err == nil {
-		_, err = recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src)
-	}
-	if err != nil {
-		logging.WarnContext(ctx, "could not record the run's workflow source; its loads still read the pinned catalog",
-			"workflow_id", input.WorkflowID, "workflow", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
-	}
-}
-
-// describeWorkflowSource is a root load's db.RunWorkflowSource.
+// describeWorkflowSource is a root load's db.RunWorkflowSource: the catalog
+// it pinned, whose machine and git state that is, and the definition the root
+// ref resolved to.
 func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (db.RunWorkflowSource, error) {
 	src := db.RunWorkflowSource{
 		Kind: db.RunSourceNone,
