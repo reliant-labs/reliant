@@ -140,6 +140,26 @@ func TestRecreate_MovesAParkedCheckoutBack(t *testing.T) {
 // ef9e81b4). Not parallel: the dispatcher admits on the daemon's one gate,
 // which an unknown-scope admission of another test would make refuse the lease.
 func TestRecreate_SettlesASweepParkedCheckoutUnderItsOwnAdmission(t *testing.T) {
+	r, err := sharedWorktreeReclaimer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// This tests admission, not host process inspection. An unrelated process
+	// with an unreadable cwd would otherwise fail closed and block recovery.
+	prevProcessUse, prevCwds := r.ProcessUse, r.Cwds
+	r.ProcessUse = func(context.Context, []string) error { return nil }
+	r.Cwds = func(context.Context) ([]string, error) { return nil, nil }
+	t.Cleanup(func() { r.ProcessUse, r.Cwds = prevProcessUse, prevCwds })
+	recoveryAdmissions.mu.Lock()
+	prevInspect := recoveryAdmissions.processUse
+	recoveryAdmissions.processUse = func(context.Context, []string) error { return nil }
+	recoveryAdmissions.mu.Unlock()
+	t.Cleanup(func() {
+		recoveryAdmissions.mu.Lock()
+		recoveryAdmissions.processUse = prevInspect
+		recoveryAdmissions.mu.Unlock()
+	})
+
 	for _, command := range []string{"worktree.recreate", toolexec.WorkspaceEnsureCommand} {
 		t.Run(command, func(t *testing.T) {
 			base := t.TempDir()
