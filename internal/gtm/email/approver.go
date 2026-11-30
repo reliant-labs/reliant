@@ -102,9 +102,10 @@ func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest
 // re-reads the item and applies Prepare's checks again (a SENT item is
 // gtm.ErrAlreadySent, so a second send is refused), resolves the sender
 // again, and refuses with ErrCardStale unless the approved hash is the
-// CardHash of both as they are now: an email that changed, or a sender that
-// did (another default connection, a reconnect to another Google account, a
-// channel re-pointed to another connection), voids the card.
+// CardHash of both as they are now: an email that changed, a renderer that
+// did (RenderVersion), or a sender that did (another default connection, a
+// reconnect to another Google account, a channel re-pointed to another
+// connection), voids the card.
 //
 // Last it sends through gtm.Service.SendItemEmail with the item part of the
 // APPROVED hash (not one recomputed here), so the service's own

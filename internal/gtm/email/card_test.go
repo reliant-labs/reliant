@@ -32,16 +32,17 @@ func approvedEmail() gtm.Item {
 	}
 }
 
-// The card hash is the item's gtm.ApprovalHash, ".", and the sender's hash:
+// The card hash is the item's gtm.ApprovalHash, ".", and the delivery hash:
 // 129 characters, within the service's 200 (it is given the 64-character
-// item part only). The sender part is pinned to a value Python's hashlib
-// computes over the same length-prefixed fields.
+// item part only). The delivery part is pinned to a value Python's hashlib
+// computes over the same length-prefixed fields ("gtm-delivery-v2",
+// "gtm-render-v1", connection id, address).
 func TestCardHash_BindsTheEmailAndTheSender(t *testing.T) {
 	h := email.CardHash(approvedEmail(), founder)
 	item, sender, ok := strings.Cut(h, ".")
 	require.True(t, ok)
 	assert.Equal(t, gtm.ApprovalHash(approvedEmail()), item)
-	assert.Equal(t, "ebdbeaddcc8a660e884a171ae0ebbe04c7a0edd79a1855087534b550af071794", sender)
+	assert.Equal(t, "c3cc8d0093f2a1a6bff86000490b09a81701130e3c7801c33b08250571a1bb5b", sender)
 	assert.Len(t, h, 129)
 
 	assert.NotEqual(t, h, email.CardHash(approvedEmail(), email.Account{ConnectionID: "conn-other", Address: founder.Address}))
@@ -50,6 +51,21 @@ func TestCardHash_BindsTheEmailAndTheSender(t *testing.T) {
 	assert.NotEqual(t,
 		email.CardHash(approvedEmail(), email.Account{ConnectionID: "conn-a", Address: "b@example.com"}),
 		email.CardHash(approvedEmail(), email.Account{ConnectionID: "conn-ab", Address: "@example.com"}))
+}
+
+// The renderer's version is in the hash: a card approved under another
+// version is stale, and a version change changes nothing else about it.
+func TestCardHash_BindsTheRenderVersion(t *testing.T) {
+	assert.Equal(t, "gtm-render-v1", email.RenderVersion)
+	current := email.CardHash(approvedEmail(), founder)
+	_, delivery, ok := strings.Cut(current, ".")
+	require.True(t, ok)
+	assert.Equal(t, delivery, email.DeliveryHashFor(email.RenderVersion, founder))
+	next := email.DeliveryHashFor("gtm-render-v2", founder)
+	assert.NotEqual(t, delivery, next, "a renderer change voids the approvals made under the old one")
+	assert.Len(t, next, 64)
+	// The item part is the same: only the delivery part moves.
+	assert.Equal(t, gtm.ApprovalHash(approvedEmail()), strings.TrimSuffix(current, "."+delivery))
 }
 
 // The card's item part is the canonical gtm.ApprovalHash, the one
@@ -136,7 +152,7 @@ func TestBuildCard_ShowsWhatIsSent(t *testing.T) {
 	assert.Equal(t, []string{"To", "Subject", "From", "Approval needed"}, p.order)
 	assert.Equal(t, "ann@example.com, bo@example.com", p.rows["To"])
 	assert.Equal(t, "Launch week", p.rows["Subject"])
-	assert.Equal(t, []string{"│ Hi,", "│", "│ We **shipped** it."}, p.notes)
+	assert.Equal(t, []string{"│ Hi,", "│", "│ We shipped it."}, p.notes, "the body as its plain-text part")
 	assert.Equal(t, []string{
 		"Operation: send_gtm_email",
 		"Item: item-1",
@@ -165,6 +181,56 @@ func TestBuildCard_ShowsWhatIsSent(t *testing.T) {
 	card, err = email.BuildCard(one, nil, founder)
 	require.NoError(t, err)
 	assert.Equal(t, "Send email “Launch week” to 1 recipient?", parseCard(card.Title).lead)
+}
+
+// The card shows the body as its plain-text part: each link is "text
+// (address)", so the owner reads every address the HTML part will make
+// clickable, and no markdown syntax is left to be read as something else.
+func TestBuildCard_ShowsTheLinksTheEmailWillCarry(t *testing.T) {
+	it := approvedEmail()
+	it.BodyMD = "See the [demo](https://example.com/demo) or **write** <ann@example.com>."
+	card, err := email.BuildCard(it, nil, founder)
+	require.NoError(t, err)
+	p := parseCard(card.Title)
+	assert.Equal(t, []string{"│ See the demo (https://example.com/demo) or write ann@example.com."}, p.notes)
+	assert.Contains(t, card.Title, "as an HTML message with the plain-text version shown here")
+	assert.Equal(t, email.CardHash(it, founder), card.Hash)
+}
+
+// A link that goes out as plain text, and an image, are said so on the card.
+func TestBuildCard_SaysWhenALinkOrImageIsNotSentAsOne(t *testing.T) {
+	it := approvedEmail()
+	it.BodyMD = "Click [here](javascript:alert(1)) or ![logo](https://example.com/logo.png)."
+	card, err := email.BuildCard(it, nil, founder)
+	require.NoError(t, err)
+	p := parseCard(card.Title)
+	require.Len(t, p.notes, 2)
+	assert.Equal(t, "2 links or images in the body are not sent as links: only http, https and mailto addresses are, and no images. Their text is sent, without the addresses.", p.notes[0])
+	assert.Equal(t, "│ Click here or logo.", p.notes[1])
+	assert.NotContains(t, card.Title, "javascript:")
+
+	it.BodyMD = "Click [here](javascript:alert(1))."
+	card, err = email.BuildCard(it, nil, founder)
+	require.NoError(t, err)
+	assert.Contains(t, parseCard(card.Title).notes[0], "1 link or image in the body is not sent as a link")
+}
+
+// A body that cannot be rendered into an email is no card.
+func TestBuildCard_RefusesABodyThatCannotBeRendered(t *testing.T) {
+	for name, body := range map[string]string{
+		"only an image": "![](https://example.com/logo.png)",
+		"too deep":      strings.Repeat("> ", 500) + "x",
+		"not utf-8":     "bad \xff byte",
+	} {
+		t.Run(name, func(t *testing.T) {
+			it := approvedEmail()
+			it.BodyMD = body
+			_, err := email.BuildCard(it, nil, founder)
+			var verr *gtm.ValidationError
+			require.ErrorAs(t, err, &verr)
+			assert.Equal(t, "body_md", verr.Field)
+		})
+	}
 }
 
 // A body cannot forge a row or the technical details: every body line is
