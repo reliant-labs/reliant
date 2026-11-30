@@ -48,7 +48,7 @@ func newAttendedSendFixture(t *testing.T, wakeErr error) (*Service, *wakeRecordi
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 	pinned := "daemon-pinned"
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, fx.chatID, &pinned))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), fx.chatID, &pinned))
 
 	auth.SetUserJWT("test-user", "user-jwt")
 	t.Cleanup(func() { auth.SetUserJWT("test-user", "") })

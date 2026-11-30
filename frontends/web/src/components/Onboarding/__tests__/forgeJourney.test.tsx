@@ -285,6 +285,26 @@ describe("the forge journey", () => {
       }
     });
 
+    it("walks the fixture world's own app in fixture mode (the hosted preview), its ids as the pack shows them, with no sample row", () => {
+      setRuntimeConfig({ FIXTURES_SCENARIO: "shop" });
+      resetShellForTests("reliant");
+      signIn();
+      expect(step("fg-intro").route?.path).toBe("/forge/p/shop");
+      expect(step("fg-trace").route?.path).toBe("/forge/p/shop/observability");
+      expect(step("fg-trace").target).toContain(`[data-trace-id='${DEMO_TRACE_ID}']`);
+      for (const [id, path] of [
+        ["fg-deployments", "/forge/p/shop/releases"],
+        ["fg-analytics", "/forge/p/shop/analytics"],
+        ["fg-tests", "/forge/p/shop/tests"],
+        ["fg-configure", "/forge/p/shop/secrets"],
+      ] as const) {
+        expect(step(id).route?.path, id).toBe(path);
+      }
+      // shop is already in the switcher: the tour adds no "shop (sample)" beside it.
+      forgeJourney.onLiveChange?.(true);
+      expect(useSampleTour.getState().active).toBe(false);
+    });
+
     it("spotlights the shell nav's own anchors: the main nav, then each section's group", () => {
       expect(step("fg-nav").target).toBe("[data-tour='forge-console-nav']");
       expect(step("fg-deployments").target).toBe("[data-tour='nav-deployments']");

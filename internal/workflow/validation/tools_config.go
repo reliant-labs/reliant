@@ -171,7 +171,9 @@ func toolFilterTagError(entry string) error {
 	if !isTag {
 		return nil
 	}
-	if slices.Contains(toolcatalog.Tags(), tag) {
+	// A feature-gated tag is valid (an entitled owner's workflow names it)
+	// but never listed among the known tags below.
+	if slices.Contains(toolcatalog.Tags(), tag) || toolcatalog.FeatureGatedTag(tag) {
 		return nil
 	}
 	return fmt.Errorf("tool tag %q is not in the tool-tag vocabulary, so this entry matches no tool and contributes nothing to the filter (known tags: %s)", tag, strings.Join(toolcatalog.Tags(), ", "))

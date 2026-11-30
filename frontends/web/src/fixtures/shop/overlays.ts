@@ -20,6 +20,7 @@ import type { AnyServiceDefaults } from "@reliantlabs/forge-web-runtime/mock-tra
 
 import { ChatService, ListChatsRequestSchema, StartChatRequestSchema, type ListChatsRequest, type StartChatRequest } from "@/gen/reliant/v1/chat_pb";
 import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
+import { GtmService } from "@/gen/reliant/v1/gtm_pb";
 import { ListProjectsWithAppsResponseSchema, ProjectInstallState, ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService, type ListSettingsResponse } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
@@ -31,6 +32,7 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import catalogJson from "./data/catalog.json?raw";
 import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
+import { gtmAccess } from "./handlers/reliant/gtm";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -342,6 +344,12 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-pickers": projectPickers,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
+  /**
+   * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtm.ts gtmAccess).
+   * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
+   * harness names it on every page, so the GTM surfaces stay covered.
+   */
+  "early-access": () => defineFixturePack({ name: "early-access", scenario: serve(GtmService, { getGtmAccess: gtmAccess(true) }) }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */
   [PENDING_LIST_CHATS]: () =>
     defineFixturePack({ name: PENDING_LIST_CHATS, routes: (router) => router.service(ChatService, { listChats: (_req, ctx) => pending(ctx.signal) }) }),

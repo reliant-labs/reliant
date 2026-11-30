@@ -25,9 +25,12 @@ import { create, isMessage, type DescMessage, type DescMethod, type DescService,
 
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
+import { FIXTURE_APP } from "@/components/Forge/Sample/sampleApp";
+
 import { DEMO_ORG } from "../shopStory";
 
-export const DEMO_PROJECT = "shop";
+/** The pack's app, by default: the fixture world's (sampleApp.ts FIXTURE_APP), which the forge tour walks in fixture mode. */
+export const DEMO_PROJECT = FIXTURE_APP;
 
 export const DEMO_ENVS = [
   { id: "env-dev", name: "dev" },

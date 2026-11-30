@@ -56,7 +56,7 @@ func (f *chatCheckoutFixture) machine(t *testing.T, id, checkout string) {
 
 func (f *chatCheckoutFixture) pin(t *testing.T, id string) {
 	t.Helper()
-	require.NoError(t, f.h.Repo().UpdateChatActiveDaemon(context.Background(), f.chat, &id))
+	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), f.h.Repo().ORM(), f.chat, &id))
 }
 
 // run executes one bash call as an in-flight run whose path was computed on
@@ -265,7 +265,7 @@ func TestThreadBoundToTheMainRowRunsInTheMachinesOwnCheckout(t *testing.T) {
 	const cloudCheckout = "/srv/b/p"
 	f.installOn(t, "daemon-b", cloudCheckout)
 	pinned := "daemon-b"
-	require.NoError(t, f.repo.UpdateChatActiveDaemon(ctx, f.chatID, &pinned))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, f.repo.ORM(), f.chatID, &pinned))
 	now := time.Now().UTC()
 	mainRow := &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: "/home/u/projects/p", Branch: "main", BaseBranch: "main",
