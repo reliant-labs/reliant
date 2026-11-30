@@ -26,7 +26,7 @@ import EmptyState from "@/components/forge-ui/empty_state";
 import KanbanBoard, { type KanbanColumn } from "@/components/forge-ui/kanban_board";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
-import { GtmItemStatus, type GtmCampaign, type GtmChannel, type GtmItem, type GtmStrategy } from "@/gen/reliant/v1/gtm_pb";
+import { GtmCampaignStatus, GtmItemStatus, type GtmCampaign, type GtmChannel, type GtmItem, type GtmStrategy } from "@/gen/reliant/v1/gtm_pb";
 import { useGetCampaign, useListCampaigns, useListItems, useListStrategies, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { toast } from "@/lib/toast-manager";
 
@@ -37,7 +37,7 @@ import { AssetPanel } from "../shared/Assets";
 import { ClaimCheck, ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { canApprove, isEmailItem } from "../shared/lifecycle";
 import { PersonActionDialog, PersonOnlyTag } from "../shared/PersonAction";
-import { CAMPAIGN_STATUS, formatAndChannel, formatDay, formatLabel, formatWhen, isItemOut, tsMs } from "../shared/ui";
+import { CAMPAIGN_STATUS, CategoryIcon, formatAndChannel, formatDay, formatLabel, formatWhen, isItemOut, tsMs } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
 import { CampaignForm } from "./CampaignForm";
 import { CoveragePanel } from "./Coverage";
@@ -167,7 +167,20 @@ export function CampaignsView() {
   const truncated = [itemsQ.data, campaignsQ.data].some((r) => !!r?.nextPageToken);
   const header = (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <PageHeader title="Campaigns" meta={<span>Each campaign's plan, what covers it, and its posts and emails by stage.</span>} className="" />
+      <PageHeader
+        title="Campaigns"
+        meta={
+          <>
+            <span>Each campaign's plan, what covers it, and its posts and emails by stage.</span>
+            {campaignsQ.isSuccess && campaigns.length > 0 && (
+              <span className="tabular-nums">
+                {campaigns.filter((c) => c.status === GtmCampaignStatus.ACTIVE).length} active of {campaigns.length}
+              </span>
+            )}
+          </>
+        }
+        className=""
+      />
       <div className="flex flex-wrap gap-2">
         <AskAgentButton slug="campaigns" prompt={CAMPAIGNS_ASK_PROMPT} />
         <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => setEditing(NEW)} aria-haspopup="dialog">
@@ -206,7 +219,7 @@ export function CampaignsView() {
     return (
       <>
         {header}
-        <EmptyState title="No campaigns yet" description="Create one, or ask the agent to plan one in a chat; it saves campaigns here." />
+        <EmptyState title="No campaigns yet" description="A campaign is a burst of posts and emails toward a goal, with or without a strategy behind it. Create one, or ask the agent to plan one." actionLabel="New campaign" onAction={() => setEditing(NEW)} />
         {form}
       </>
     );
@@ -290,7 +303,7 @@ function CampaignCard({
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={`rounded-lg border bg-surface p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+      className={`rounded-lg border bg-surface p-4 text-left transition-colors hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
         selected ? "border-ink/40 ring-1 ring-ink/20" : "border-border hover:border-border-strong"
       }`}
     >
@@ -298,7 +311,14 @@ function CampaignCard({
         <span className="text-sm font-semibold text-ink">{campaign.name}</span>
         {status && <Badge label={status.label} variant={status.variant} size="sm" />}
       </span>
-      {strategy && <span className="mt-0.5 block text-xs text-ink-muted">Strategy: {strategy.name}</span>}
+      {strategy && (
+        <span className="mt-2 flex">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface-sunken px-1.5 py-0.5 text-xs text-ink" data-testid="gtm-campaign-strategy">
+            <CategoryIcon category={strategy.category} size="sm" />
+            <span className="truncate">{strategy.name}</span>
+          </span>
+        </span>
+      )}
       {campaign.goal && <span className="mt-1 block text-sm text-ink-muted">{campaign.goal}</span>}
       <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
         {(campaign.periodStart || campaign.periodEnd) && (

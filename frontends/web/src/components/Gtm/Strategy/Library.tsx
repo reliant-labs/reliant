@@ -14,26 +14,26 @@
  * last answer stays on screen while the next is read. When the org has no
  * business type or models yet, a hint links to Positioning.
  *
- * An entry opens in a dialog (`?entry=<key>`, gtmLibraryPath). "Use this
- * strategy" (UseLibraryStrategy) makes a PROPOSED strategy from it, and
- * optionally a first DRAFT campaign planned on the org's channels that fit.
+ * An entry opens in a dialog (`?entry=<key>`, gtmLibraryPath). "Add as
+ * strategy" (AddFromLibrary.tsx, UseLibraryStrategy) makes a PROPOSED
+ * strategy from it, tailored, and optionally a first DRAFT campaign planned on
+ * the org's channels that fit; an entry the org already has a strategy from
+ * reads "Added" and opens it instead.
  */
 
 import { Code } from "@connectrpc/connect";
-import { Info, Plus } from "lucide-react";
+import { Info } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import EmptyState from "@/components/forge-ui/empty_state";
 import { filterChipClass, FilterSearch } from "@/components/forge-ui/filter_bar";
-import Input from "@/components/forge-ui/input";
 import Link from "@/components/forge-ui/link";
 import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
-import ToggleSwitch from "@/components/forge-ui/toggle_switch";
 import { GtmBusinessType, type GtmStrategyLibraryEntry } from "@/gen/reliant/v1/gtm_pb";
-import { useGetPositioning, useGetStrategyLibraryEntry, useListStrategyLibraryInfinite, useUseLibraryStrategy } from "@/hooks/gtm-service-hooks_gen";
+import { useGetPositioning, useGetStrategyLibraryEntry, useListStrategyLibraryInfinite } from "@/hooks/gtm-service-hooks_gen";
 import { keepPreviousInOrg } from "@/lib/orgScope";
 import { gtmPath } from "@/lib/paths";
 
@@ -44,6 +44,8 @@ import {
   BUSINESS_TYPES,
   businessModelLabel,
   businessTypeLabel,
+  CARD,
+  CategoryLabel,
   categoryLabel,
   Fields,
   LIBRARY_COSTS,
@@ -53,7 +55,7 @@ import {
   STRATEGY_CATEGORIES,
   vocabLabel,
 } from "../shared/ui";
-import { useGtmWriteError } from "../shared/writes";
+import { AddAsStrategyButton, AddFromLibraryDialog, useAddedFromLibrary } from "./AddFromLibrary";
 import { useLibraryFilters, useStrategyNav, type LibraryFilterChange, type LibraryFilters } from "./nav";
 
 const LIBRARY_PAGE = 50;
@@ -198,6 +200,7 @@ export function LibraryView({
   }, [urlQuery]);
   const query = urlQuery.trim();
   const [using, setUsing] = useState<GtmStrategyLibraryEntry | null>(null);
+  const added = useAddedFromLibrary();
 
   const positioningQ = useGetPositioning({ orgId }, { enabled: !!orgId });
   const profile = positioningQ.data?.positioning;
@@ -227,7 +230,6 @@ export function LibraryView({
 
   return (
     <div className="space-y-4" data-testid="gtm-library">
-      <p className="text-sm text-ink-muted">Plays to start a strategy from. Each is a starting point to tailor to your business, not a script.</p>
       <FitsToggle fits={fits} onChange={(v) => set({ fits: v })} />
       {noProfile && (
         <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-muted px-3 py-2 text-sm text-ink-muted" data-testid="gtm-library-profile-hint">
@@ -235,7 +237,7 @@ export function LibraryView({
           <span>
             Your business type and models are not set, so every entry counts as a fit.{" "}
             <Link href={gtmPath("positioning")} className="font-medium text-ink underline underline-offset-2">
-              Set them on Positioning
+              Set your business type in Positioning to see what fits
             </Link>
             .
           </span>
@@ -299,7 +301,7 @@ export function LibraryView({
           <ul className="grid gap-3 md:grid-cols-2">
             {entries.map((e) => (
               <li key={e.key}>
-                <LibraryCard entry={e} onOpen={() => onOpenEntry(e.key)} onUse={() => setUsing(e)} />
+                <LibraryCard entry={e} addedId={added.get(e.key)} onOpen={() => onOpenEntry(e.key)} onUse={() => setUsing(e)} onOpenStrategy={onStarted} />
               </li>
             ))}
           </ul>
@@ -317,25 +319,32 @@ export function LibraryView({
           )}
         </>
       )}
-      {entryKey && <EntryDialog entryKey={entryKey} onClose={onCloseEntry} onUse={(e) => setUsing(e)} />}
-      {using && <UseStrategyDialog entry={using} onClose={() => setUsing(null)} onStarted={onStarted} />}
+      {entryKey && <EntryDialog entryKey={entryKey} addedId={(key) => added.get(key)} onClose={onCloseEntry} onUse={(e) => setUsing(e)} onOpenStrategy={onStarted} />}
+      {using && <AddFromLibraryDialog entry={using} onClose={() => setUsing(null)} onAdded={onStarted} />}
     </div>
   );
 }
 
-function LibraryCard({ entry, onOpen, onUse }: { entry: GtmStrategyLibraryEntry; onOpen: () => void; onUse: () => void }) {
+function LibraryCard({
+  entry,
+  addedId,
+  onOpen,
+  onUse,
+  onOpenStrategy,
+}: {
+  entry: GtmStrategyLibraryEntry;
+  addedId: string | undefined;
+  onOpen: () => void;
+  onUse: () => void;
+  onOpenStrategy: (strategyId: string) => void;
+}) {
   return (
-    <article className="flex h-full flex-col rounded-lg border border-border bg-surface p-4" aria-label={entry.name}>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-        <span>{categoryLabel(entry.category)}</span>
-        {entry.objective && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>{vocabLabel(LIBRARY_OBJECTIVES, entry.objective)}</span>
-          </>
-        )}
+    <article className={CARD} aria-label={entry.name}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CategoryLabel category={entry.category} />
+        {entry.objective && <span className="text-xs text-ink-muted">{vocabLabel(LIBRARY_OBJECTIVES, entry.objective)}</span>}
       </div>
-      <h3 className="mt-1 text-sm font-semibold text-ink">{entry.name}</h3>
+      <h3 className="mt-2 text-base font-semibold text-ink">{entry.name}</h3>
       {entry.summaryMd && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-ink-muted">{entry.summaryMd}</p>}
       <div className="mt-3 flex flex-wrap gap-1.5">
         {entryFacets(entry).map((t) => (
@@ -347,16 +356,26 @@ function LibraryCard({ entry, onOpen, onUse }: { entry: GtmStrategyLibraryEntry;
         <Button variant="ghost" size="sm" onClick={onOpen} aria-haspopup="dialog" aria-label={`Details: ${entry.name}`}>
           Details
         </Button>
-        <Button variant="outline" size="sm" leftIcon={<Plus />} onClick={onUse} aria-haspopup="dialog" aria-label={`Use this strategy: ${entry.name}`}>
-          Use this strategy
-        </Button>
+        <AddAsStrategyButton entry={entry} addedId={addedId} onAdd={onUse} onOpen={onOpenStrategy} />
       </div>
     </article>
   );
 }
 
 /** One entry, whole (GetStrategyLibraryEntry): what it is, why it works, the questions that tailor it, its suggested workflow. */
-function EntryDialog({ entryKey, onClose, onUse }: { entryKey: string; onClose: () => void; onUse: (entry: GtmStrategyLibraryEntry) => void }) {
+function EntryDialog({
+  entryKey,
+  addedId,
+  onClose,
+  onUse,
+  onOpenStrategy,
+}: {
+  entryKey: string;
+  addedId: (key: string) => string | undefined;
+  onClose: () => void;
+  onUse: (entry: GtmStrategyLibraryEntry) => void;
+  onOpenStrategy: (strategyId: string) => void;
+}) {
   const orgId = useGtmOrgId();
   const q = useGetStrategyLibraryEntry({ orgId, key: entryKey }, { enabled: !!orgId });
   const entry = q.data?.entry;
@@ -373,11 +392,7 @@ function EntryDialog({ entryKey, onClose, onUse }: { entryKey: string; onClose: 
           <Button variant="secondary" size="sm" onClick={onClose}>
             Close
           </Button>
-          {entry && (
-            <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => onUse(entry)} aria-haspopup="dialog">
-              Use this strategy
-            </Button>
-          )}
+          {entry && <AddAsStrategyButton entry={entry} addedId={addedId(entry.key)} onAdd={() => onUse(entry)} onOpen={onOpenStrategy} />}
         </div>
       }
     >
@@ -421,69 +436,6 @@ function EntryDialog({ entryKey, onClose, onUse }: { entryKey: string; onClose: 
             <SuggestedWorkflow text={entry.suggestedWorkflowMd} />
           </>
         )}
-      </div>
-    </Modal>
-  );
-}
-
-/** "Use this strategy": a PROPOSED strategy from the entry, and optionally a first DRAFT campaign. */
-function UseStrategyDialog({ entry, onClose, onStarted }: { entry: GtmStrategyLibraryEntry; onClose: () => void; onStarted: (strategyId: string) => void }) {
-  const orgId = useGtmOrgId();
-  const [withCampaign, setWithCampaign] = useState(true);
-  const [campaignName, setCampaignName] = useState(entry.name);
-  const onError = useGtmWriteError();
-  const use = useUseLibraryStrategy({
-    onSuccess: (r) => {
-      onClose();
-      if (r.strategy) onStarted(r.strategy.id);
-    },
-    onError,
-  });
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      size="md"
-      sheetOnMobile
-      title="Use this strategy"
-      description={entry.name}
-      footer={
-        <div className="flex w-full justify-end gap-2">
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={use.isPending}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            loading={use.isPending}
-            disabled={withCampaign && !campaignName.trim()}
-            onClick={() => use.mutate({ orgId, libraryKey: entry.key, createFirstCampaign: withCampaign, ...(withCampaign ? { campaignName: campaignName.trim() } : {}) })}
-          >
-            Create strategy
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-4 text-sm" data-testid="gtm-use-strategy-dialog">
-        <Fields
-          fields={[
-            { label: "Category", value: categoryLabel(entry.category) },
-            ...(entry.kpis.length ? [{ label: "Target", value: entry.kpis.join(", ") }] : []),
-          ]}
-        />
-        <div className="rounded-lg border border-border p-3">
-          <ToggleSwitch checked={withCampaign} onChange={setWithCampaign} label="Also create a first campaign" />
-          {withCampaign && (
-            <div className="mt-3 space-y-2">
-              <label htmlFor="gtm-first-campaign" className="block font-medium text-ink">
-                Campaign name
-              </label>
-              <Input id="gtm-first-campaign" value={campaignName} onChange={(e) => setCampaignName(e.target.value)} />
-              <p className="text-xs text-ink-muted">It is planned on your active channels that fit this entry.</p>
-            </div>
-          )}
-        </div>
-        <p className="text-xs text-ink-muted">The strategy starts as a proposal and the campaign as a draft. Nothing is published or sent.</p>
       </div>
     </Modal>
   );

@@ -31,6 +31,7 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import catalogJson from "./data/catalog.json?raw";
 import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
+import { gtmHandlers } from "./handlers/reliant/gtm";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -340,6 +341,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "sandboxes-dashboard": () => defineFixturePack({ name: "sandboxes-dashboard", scenario: sandboxesHandlers }),
   /** The phone's project pickers: both projects on the cloud machine, ListChats and StartChat requests noted, StartChat still refused. */
   "project-pickers": projectPickers,
+  /** GTM before the first strategy: Strategies' first run (the library strip), campaigns with no strategy. */
+  "gtm-first-run": () => defineFixturePack({ name: "gtm-first-run", scenario: gtmHandlers({ firstRun: true }) }),
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */

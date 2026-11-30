@@ -1,48 +1,74 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The suggested workflow: "Create this workflow" copies the description and
- * opens the workflow builder's New workflow (it takes no description to
- * prefill), creating nothing itself; the guide opens in a new tab.
+ * The suggested workflow: "Create this workflow" opens a regular chat with a
+ * prompt waiting, unsent, that has the agent build the workflow with
+ * create_workflow as the person's own draft, never enabled; it says
+ * "Drafting your workflow…". GTM creates nothing itself. The guide opens in
+ * a new tab.
  */
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AUTOMATE_GUIDE_URL, SuggestedWorkflow, WORKFLOW_COPIED, WORKFLOW_COPY_FAILED } from "../SuggestedWorkflow";
+import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
+import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
+import { useComposerHandoffStore } from "@/store/composerHandoffStore";
+import { openNewChat } from "@/store/openChat";
+
+import { AUTOMATE_GUIDE_URL, SuggestedWorkflow, WORKFLOW_DRAFTING } from "../SuggestedWorkflow";
 import { renderGtm } from "./gtmHarness";
 
-const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("@/lib/toast-manager", () => ({ toast: toasts }));
-
-const writeText = vi.fn(async () => {});
-Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+const started = vi.hoisted(() => ({ calls: [] as unknown[] }));
+vi.mock("../../../Forge/Observability/AskReliant/startAskReliantChat", () => ({
+  startAskReliantChat: async (args: unknown) => {
+    started.calls.push(args);
+    return { worktreeId: "wt-1" };
+  },
+}));
+vi.mock("@/store/projectStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/store/projectStore")>();
+  return { ...actual, useProjectStore: Object.assign(() => null, { getState: () => ({ currentProject: { id: "p1", name: "site" } }) }) };
+});
+vi.mock("@/store/openChat", () => ({ openNewChat: vi.fn(async () => {}) }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  started.calls = [];
+  useComposerHandoffStore.setState({ pending: null });
 });
 
+const TEXT = "Every Monday, draft a recap of last week's posts.";
+const onMachine = {
+  "DaemonRegistryService.ListDaemons": { response: { daemons: [{ daemonId: "d1", status: DaemonStatus.ACTIVE }] } },
+  "ProjectService.ListProjectDaemons": { response: { projectDaemons: [{ projectId: "p1", daemonId: "d1", installState: ProjectInstallState.INSTALLED }] } },
+};
+const noMachine = { "DaemonRegistryService.ListDaemons": { response: { daemons: [] } }, "ProjectService.ListProjectDaemons": { response: { projectDaemons: [] } } };
+
 describe("SuggestedWorkflow", () => {
-  it("copies the description and opens New workflow, calling no GTM write", async () => {
-    const { router } = renderGtm(<SuggestedWorkflow text={"Every Monday, draft a recap of last week's posts."} />, {}, { path: "/gtm/strategy", routePath: "/gtm/strategy" });
+  it("opens a chat with the create_workflow draft prompt waiting, unsent, and says it is drafting", async () => {
+    renderGtm(<SuggestedWorkflow text={TEXT} />, onMachine, { path: "/gtm/strategy" });
     fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Every Monday, draft a recap of last week's posts."));
-    expect(toasts.success).toHaveBeenCalledWith(WORKFLOW_COPIED);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/workflow/new"));
+    await waitFor(() => expect(started.calls).toHaveLength(1));
+    const args = started.calls[0] as { prompt: string; send: boolean };
+    expect(args.send).toBe(false);
+    expect(args.prompt).toContain("Load the workflow-builder skill");
+    expect(args.prompt).toContain("create_workflow");
+    expect(args.prompt).toContain("never enable it");
+    expect(args.prompt).toContain(TEXT);
+    await waitFor(() => expect(toasts.info).toHaveBeenCalledWith(WORKFLOW_DRAFTING));
   });
 
-  it("stays when the copy fails: the text is selected, with a link to New workflow", async () => {
-    writeText.mockRejectedValueOnce(new Error("denied"));
-    const { router } = renderGtm(<SuggestedWorkflow text="Draft a weekly recap." />, {}, { path: "/gtm/strategy", routePath: "/gtm/strategy" });
+  it("with no machine, hands the same prompt to a new chat: a user workflow needs none", async () => {
+    renderGtm(<SuggestedWorkflow text={TEXT} />, noMachine, { path: "/gtm/strategy" });
     fireEvent.click(await screen.findByRole("button", { name: "Create this workflow" }));
-    await waitFor(() => expect(toasts.warning).toHaveBeenCalledWith(WORKFLOW_COPY_FAILED));
-    expect(toasts.success).not.toHaveBeenCalled();
-    expect(router.state.location.pathname).toBe("/gtm/strategy");
-    // The text is selected (its whole node) and focused, ready to copy by hand.
-    expect(window.getSelection()?.getRangeAt(0).toString()).toBe("Draft a weekly recap.");
-    expect(screen.getByTestId("gtm-suggested-workflow-text")).toHaveFocus();
-    expect(screen.getByRole("link", { name: "Open New workflow" })).toHaveAttribute("href", "/workflow/new");
+    await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "p1" }));
+    expect(useComposerHandoffStore.getState().pending?.text).toContain("create_workflow");
+    expect(toasts.info).toHaveBeenCalledWith(WORKFLOW_DRAFTING);
+    expect(started.calls).toHaveLength(0);
   });
 
   it("links the guide in a new tab, without an opener", async () => {

@@ -235,6 +235,10 @@ const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmOverviewPage = lazyRoute(
+  () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmSettingsPage = lazyRoute(
+  () => import('./components/Gtm/Settings/SettingsPage'), 'GtmSettingsPage')
 const UsageBillingPage = lazyRoute(
   () => import('./components/Usage/UsageBillingPage'), 'UsageBillingPage')
 const ConnectorsPage = lazyRoute(
@@ -1031,15 +1035,15 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: strategy (with its library, `?view=library`), campaigns, the
-  // calendar, channels, positioning and facts. Each page
-  // asks the org gate itself (components/Gtm/shared/GtmShell.tsx); `/gtm`
-  // opens Strategy. Ideas are folded into strategies: the old Ideas URLs
-  // open Strategy too.
+  // GTM: the Overview (`/gtm`), strategies (with the strategy library,
+  // `?view=library`), campaigns, the calendar, channels, positioning and
+  // facts, and settings. Each page asks the org gate itself
+  // (components/Gtm/shared/GtmShell.tsx). Ideas are folded into strategies:
+  // the old Ideas URLs open Strategies.
   const gtmIndexRoute = createRoute({
     getParentRoute: authParent,
     path: '/gtm',
-    component: () => <Navigate to={gtmPath('strategy')} replace />,
+    component: GtmOverviewPage,
   })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
@@ -1048,7 +1052,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute] as const
+  const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmSettingsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;

@@ -70,7 +70,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
 
@@ -543,11 +543,14 @@ function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
   return { kind: "row", id: `gtm-${page}`, label, flatIcon: icon(Icon), href: () => gtmPath(page), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath(page)) };
 }
 
+/** The strategy library is Strategies' library view (`/gtm/strategy?view=library`), with a row of its own. */
+const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && ctx.search.view === "library";
+
 /**
- * GTM › — a drill-in like Agents: Strategy, Campaigns, Calendar,
- * Channels, Positioning & facts. Org-gated: shown only when the server says the org may see it
- * (`ctx.features.gtm`, components/Gtm/shared/access.ts); hidden while that
- * answer is missing.
+ * GTM › — a drill-in like Agents: Overview, Strategies, Strategy library,
+ * Campaigns, Calendar, Channels, Positioning & facts, Settings. Org-gated:
+ * shown only when the server says the org may see it (`ctx.features.gtm`,
+ * components/Gtm/shared/access.ts); hidden while that answer is missing.
  */
 export const gtmArea: NavArea = {
   kind: "area",
@@ -555,14 +558,18 @@ export const gtmArea: NavArea = {
   label: "GTM",
   icon: icon(Megaphone),
   match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath()),
-  href: () => gtmPath("strategy"),
+  href: () => gtmPath(),
   available: (ctx) => ctx.features?.gtm === true,
   children: [
-    gtmRow("strategy", "Strategy", Compass),
+    { kind: "row", id: "gtm-overview", label: "Overview", flatIcon: icon(LayoutDashboard), href: () => gtmPath(), match: (ctx) => isAt(ctx.pathname, gtmPath()) },
+    // Strategies stays dark on the library: that row is lit instead.
+    { ...gtmRow("strategy", "Strategies", Compass), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
+    { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
+    gtmRow("settings", "Settings", Settings),
   ],
 };
 

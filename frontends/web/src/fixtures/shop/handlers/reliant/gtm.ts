@@ -266,10 +266,19 @@ function checkTransition(format: GtmItemFormat, from: GtmItemStatus, to: GtmItem
 
 const contentOf = (i: GtmItem) => JSON.stringify([i.format, i.title, i.bodyMd, i.channelId, i.emailSubject, i.emailTo]);
 
-export function gtmHandlers() {
+/**
+ * `firstRun`: the org has no strategy yet (the gtm-first-run overlay): its
+ * campaigns stand on their own, and everything else is the sample.
+ */
+export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   let data: ReturnType<typeof gtmSampleData> | null = null;
   let seq = 0;
-  const state = () => (data ??= gtmSampleData(demoNow()));
+  const sample = (now: number) => {
+    const d = gtmSampleData(now);
+    if (!firstRun) return d;
+    return { ...d, strategies: [], campaigns: d.campaigns.map((c) => create(GtmCampaignSchema, { ...c, strategyId: "" })) };
+  };
+  const state = () => (data ??= sample(demoNow()));
   const nowTs = () => timestampFromMs(demoNow());
   const nextId = (prefix: string) => `${prefix}-new-${++seq}`;
 

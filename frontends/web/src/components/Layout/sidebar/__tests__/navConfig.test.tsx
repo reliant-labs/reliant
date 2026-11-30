@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 
-import { gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
+import { gtmLibraryPath, gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
 
 import { getVisibleSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME } from "../../../Settings/SettingsNavigation";
 
@@ -434,7 +434,7 @@ describe("GTM ›, gated per org", () => {
     expect(topIds(ctxAt(inboxPath(), { features: { gtm: false } }))).not.toContain("gtm");
   });
 
-  it("sits below Security, right before Configure, when shown, and drills into its six pages", () => {
+  it("sits below Security, right before Configure, when shown, and drills into its pages", () => {
     const ctx = ctxAt(inboxPath(), on);
     const ids = topIds(ctx);
     expect(ids.indexOf("gtm")).toBeGreaterThan(ids.indexOf("auth"));
@@ -442,8 +442,23 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
-    expect(hrefOf(gtm, ctx)).toBe(gtmPath("strategy"));
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning", "gtm-settings"]);
+    const labelOf = (id: string) => {
+      const row = childrenOf(gtm, ctx).find((item) => item.id === id);
+      return row?.kind === "row" && row.label;
+    };
+    expect(["gtm-overview", "gtm-strategy", "gtm-library", "gtm-settings"].map(labelOf)).toEqual(["Overview", "Strategies", "Strategy library", "Settings"]);
+    expect(hrefOf(gtm, ctx)).toBe(gtmPath());
+    expect(hrefOf(childrenOf(gtm, ctx).find((item) => item.id === "gtm-library")!, ctx)).toBe(gtmLibraryPath());
+  });
+
+  it("lights one row: Overview only on /gtm itself, and the library rather than Strategies on its view", () => {
+    const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
+    const lit = (href: string) => childrenOf(gtm, ctxAt(href, on)).filter((item) => isCurrent(item, ctxAt(href, on))).map((item) => item.id);
+    expect(lit(gtmPath())).toEqual(["gtm-overview"]);
+    expect(lit(gtmPath("strategy"))).toEqual(["gtm-strategy"]);
+    expect(lit(gtmLibraryPath())).toEqual(["gtm-library"]);
+    expect(lit(gtmPath("settings"))).toEqual(["gtm-settings"]);
   });
 
   it("is the area on its pages", () => {

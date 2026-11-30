@@ -1,13 +1,17 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * GTM › Strategy over GtmService (a mock transport): the org's strategies,
- * one strategy with its campaigns and a person's status moves on the
- * revision on screen, a new strategy. The library: Fits my business by
+ * GTM › Strategies over GtmService (a mock transport): the org's strategies
+ * by status tab, with rejected and archived behind a toggle; each card's
+ * source, play, evidence and tailoring, and a person's moves on the revision
+ * on screen; one strategy with its campaigns, its tailor answers (an unsaved
+ * answer survives a revision bump), a new strategy; and the first run, the
+ * library's twelve plays to add from. The library: Fits my business by
  * default with Show all beside it, the filters sent to ListStrategyLibrary,
  * the hint to set the business profile, an entry's detail (why it works,
- * tailor questions, suggested workflow), and "Use this strategy" with an
- * optional first campaign. The library entries here are made-up.
+ * tailor questions, suggested workflow), and "Add as strategy" with its
+ * tailor answers and an optional first campaign, never twice. The library
+ * entries here are made-up.
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -19,21 +23,26 @@ import {
   GtmBusinessModel,
   GtmBusinessType,
   GtmCampaignSchema,
+  GtmEvidenceSchema,
   GtmPositioningSchema,
   GtmStrategyCategory,
   GtmStrategyLibraryEntrySchema,
   GtmStrategySchema,
+  GtmStrategySource,
   GtmStrategyStatus,
+  GtmTailorAnswerSchema,
   type ListStrategyLibraryRequest,
   type UpdateStrategyRequest,
   type UseLibraryStrategyRequest,
 } from "@/gen/reliant/v1/gtm_pb";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
+import { FIRST_RUN_SIZE, TAILOR_ANSWER_MAX } from "../AddFromLibrary";
 import { entryFacets, entryFits } from "../Library";
+import { strategyTabOf } from "../Strategies";
 import { StrategyView } from "../StrategyPage";
 
-const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("@/lib/toast-manager", () => ({ toast: toasts }));
 
 afterEach(() => {
@@ -53,7 +62,20 @@ const active = create(GtmStrategySchema, {
   category: GtmStrategyCategory.LAUNCHES_PR,
   revision: 4,
 });
-const draft = create(GtmStrategySchema, { id: "str-2", orgId: TEST_ORG, name: "Office hours", status: GtmStrategyStatus.PROPOSED, revision: 1 });
+const draft = create(GtmStrategySchema, {
+  id: "str-2",
+  orgId: TEST_ORG,
+  name: "Office hours",
+  status: GtmStrategyStatus.PROPOSED,
+  source: GtmStrategySource.AGENT,
+  category: GtmStrategyCategory.COMMUNITY_EVENTS,
+  libraryKey: "sample-local-meetup",
+  evidence: [create(GtmEvidenceSchema, { title: "Docs visits (sample)", url: "https://analytics.example/r/1" })],
+  tailorAnswers: [create(GtmTailorAnswerSchema, { question: "Where do your users gather?", answer: "Two coworking spaces." })],
+  suggestedWorkflowMd: "Each month, draft the invitation for a person to approve.",
+  revision: 1,
+});
+const rejected = create(GtmStrategySchema, { id: "str-3", orgId: TEST_ORG, name: "Billboards", status: GtmStrategyStatus.REJECTED, source: GtmStrategySource.HUMAN, revision: 2 });
 const campaign = create(GtmCampaignSchema, { id: "cmp-1", orgId: TEST_ORG, strategyId: "str-1", name: "Sites launch" });
 
 const shipDaily = create(GtmStrategyLibraryEntrySchema, {
@@ -83,7 +105,7 @@ const meetup = create(GtmStrategyLibraryEntrySchema, {
 });
 
 const reads = {
-  "GtmService.ListStrategies": { response: { strategies: [draft, active] } },
+  "GtmService.ListStrategies": { response: { strategies: [draft, active, rejected] } },
   "GtmService.GetStrategy": { response: { strategy: active, campaigns: [campaign] } },
   "GtmService.ListStrategyLibrary": { response: { entries: [shipDaily, meetup] } },
   "GtmService.GetPositioning": { response: { positioning: create(GtmPositioningSchema, { orgId: TEST_ORG, businessType: GtmBusinessType.B2B_SAAS, revision: 1 }) } },
@@ -92,14 +114,53 @@ const reads = {
 
 const at = (search = "") => ({ path: `/gtm/strategy${search}`, routePath: "/gtm/strategy" });
 
-describe("Your strategies", () => {
-  it("lists them, active first", async () => {
+describe("Strategies", () => {
+  it("opens on Proposed while proposals wait, counts each tab, and moves between them on the URL", async () => {
+    expect(strategyTabOf(undefined, [draft, active])).toBe("proposed");
+    expect(strategyTabOf(undefined, [active])).toBe("active");
+    expect(strategyTabOf("done", [draft])).toBe("done");
+    const { router } = renderGtm(<StrategyView />, reads, at());
+    const list = await screen.findByTestId("gtm-strategies");
+    expect(await within(list).findByRole("article", { name: "Office hours" })).toBeInTheDocument();
+    expect(within(list).queryByRole("article", { name: "Developer-led growth" })).not.toBeInTheDocument();
+    expect(within(list).getByRole("tab", { name: /Proposed/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(within(list).getByRole("tab", { name: /Active/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual(expect.objectContaining({ tab: "active" })));
+    expect(await within(list).findByRole("article", { name: "Developer-led growth" })).toBeInTheDocument();
+    expect(within(list).getByText("Target: 500 weekly active teams")).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("tab", { name: /Done/ }));
+    expect(await within(list).findByTestId("gtm-strategies-tab-empty")).toBeInTheDocument();
+  });
+
+  it("keeps rejected and archived strategies behind a toggle", async () => {
     renderGtm(<StrategyView />, reads, at());
     const list = await screen.findByTestId("gtm-strategies");
-    await waitFor(() => expect(within(list).getAllByRole("button", { name: /Developer-led growth|Office hours/ })).toHaveLength(2));
-    const names = within(list).getAllByRole("button", { name: /Developer-led growth|Office hours/ }).map((b) => b.textContent);
-    expect(names[0]).toContain("Developer-led growth");
-    expect(within(list).getByText("Target: 500 weekly active teams")).toBeInTheDocument();
+    await within(list).findByRole("article", { name: "Office hours" });
+    expect(within(list).queryByRole("article", { name: "Billboards" })).not.toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("switch", { name: /Show rejected & archived \(1\)/ }));
+    expect(await within(list).findByRole("article", { name: "Billboards" })).toBeInTheDocument();
+  });
+
+  it("shows a card's source, the play it came from, its evidence and tailoring", async () => {
+    renderGtm(<StrategyView />, { ...reads, "GtmService.GetStrategyLibraryEntry": { response: { entry: meetup } } }, at());
+    const card = await screen.findByRole("article", { name: "Office hours" });
+    expect(within(card).getByText("Agent")).toBeInTheDocument();
+    expect(within(card).getByText("Community & events")).toBeInTheDocument();
+    expect(await within(card).findByRole("link", { name: "Host a local meetup" })).toHaveAttribute("href", "/gtm/strategy?view=library&entry=sample-local-meetup");
+    expect(within(card).getByRole("link", { name: /Docs visits \(sample\)/ })).toHaveAttribute("href", "https://analytics.example/r/1");
+    expect(within(card).getByText("Two coworking spaces.")).toBeInTheDocument();
+    expect(within(within(card).getByTestId("gtm-suggested-workflow")).getByRole("button", { name: "Create this workflow" })).toBeInTheDocument();
+  });
+
+  it("lets a person activate or reject a proposal from its card, on the revision on screen", async () => {
+    const update = vi.fn(() => ({ strategy: { ...draft, status: GtmStrategyStatus.ACTIVE, revision: 2 } }));
+    renderGtm(<StrategyView />, { ...reads, "GtmService.UpdateStrategy": update }, at());
+    const card = await screen.findByRole("article", { name: "Office hours" });
+    expect(within(card).queryByRole("button", { name: "Mark done: Office hours" })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Activate: Office hours" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "str-2", expectedRevision: 1, status: GtmStrategyStatus.ACTIVE })));
+    fireEvent.click(within(card).getByRole("button", { name: "Reject: Office hours" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: "str-2", status: GtmStrategyStatus.REJECTED })));
   });
 
   it("shows one strategy with its campaigns, and a person's status moves on the revision on screen", async () => {
@@ -108,11 +169,59 @@ describe("Your strategies", () => {
     const detail = await screen.findByTestId("gtm-strategy-detail");
     expect(within(detail).getByRole("link", { name: "Sites launch" })).toBeInTheDocument();
     const status = within(detail).getByTestId("gtm-strategy-status");
-    expect(within(status).queryByRole("button", { name: "Make active" })).not.toBeInTheDocument();
-    expect(within(status).getByText("Only a person")).toBeInTheDocument();
-    fireEvent.click(within(status).getByRole("button", { name: "Mark done" }));
+    expect(within(status).queryByRole("button", { name: /^Activate/ })).not.toBeInTheDocument();
+    expect(within(detail).getByText("Only a person")).toBeInTheDocument();
+    fireEvent.click(within(status).getByRole("button", { name: "Mark done: Developer-led growth" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "str-1", expectedRevision: 4, status: GtmStrategyStatus.DONE }));
+  });
+
+  it("asks the play's tailor questions, keeps an unsaved answer through a revision bump, and saves on the current revision", async () => {
+    let server = create(GtmStrategySchema, { ...draft, revision: 1 });
+    const update = vi.fn((req: unknown) => {
+      const r = req as UpdateStrategyRequest;
+      if (r.status) {
+        // Someone else's move: a new revision, with another answer changed.
+        server = create(GtmStrategySchema, {
+          ...server,
+          status: r.status,
+          revision: 2,
+          tailorAnswers: [create(GtmTailorAnswerSchema, { question: "Where do your users gather?", answer: "Three coworking spaces." })],
+        });
+      } else server = create(GtmStrategySchema, { ...server, revision: server.revision + 1 });
+      return { strategy: server };
+    });
+    const meetupQs = create(GtmStrategyLibraryEntrySchema, { ...meetup, tailorQuestions: ["Where do your users gather?", "Who would speak?"] });
+    renderGtm(
+      <StrategyView />,
+      { ...reads, "GtmService.GetStrategy": () => ({ strategy: server, campaigns: [] }), "GtmService.GetStrategyLibraryEntry": { response: { entry: meetupQs } }, "GtmService.UpdateStrategy": update },
+      at("?strategy=str-2"),
+    );
+    const tailor = await screen.findByTestId("gtm-strategy-tailor");
+    const speak = await within(tailor).findByLabelText("Who would speak?");
+    expect(speak).toHaveAttribute("maxLength", String(TAILOR_ANSWER_MAX));
+    const save = within(tailor).getByRole("button", { name: "Save answers" });
+    expect(save).toBeDisabled();
+    fireEvent.change(speak, { target: { value: "  Our founder.  " } });
+    expect(save).toBeEnabled();
+    // A status move bumps the revision; the typed answer stays, the other box follows the server.
+    fireEvent.click(within(screen.getByTestId("gtm-strategy-status")).getByRole("button", { name: "Activate: Office hours" }));
+    await waitFor(() => expect(within(tailor).getByLabelText("Where do your users gather?")).toHaveValue("Three coworking spaces."));
+    expect(within(tailor).getByLabelText("Who would speak?")).toHaveValue("  Our founder.  ");
+    fireEvent.click(within(tailor).getByRole("button", { name: "Save answers" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1]![0]).toEqual(
+      expect.objectContaining({
+        id: "str-2",
+        expectedRevision: 2,
+        tailorAnswers: expect.objectContaining({
+          answers: [
+            expect.objectContaining({ question: "Where do your users gather?", answer: "Three coworking spaces." }),
+            expect.objectContaining({ question: "Who would speak?", answer: "Our founder." }),
+          ],
+        }),
+      }),
+    );
   });
 
   it("after a conflict, edits the strategy as it is now: only what changed, on the current revision", async () => {
@@ -153,7 +262,7 @@ describe("Your strategies", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("writes a new strategy, a draft", async () => {
+  it("writes a new strategy, a proposal", async () => {
     const createS = vi.fn(() => ({ strategy: { ...draft, id: "str-9" } }));
     renderGtm(<StrategyView />, { ...reads, "GtmService.CreateStrategy": createS }, at());
     fireEvent.click(await screen.findByRole("button", { name: "New strategy" }));
@@ -163,6 +272,52 @@ describe("Your strategies", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create strategy" }));
     await waitFor(() => expect(createS).toHaveBeenCalled());
     expect(createS).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, name: "Partner launch", category: GtmStrategyCategory.PARTNERSHIPS_DISTRIBUTION }));
+  });
+});
+
+describe("the first run", () => {
+  const twelve = Array.from({ length: FIRST_RUN_SIZE }, (_, i) =>
+    create(GtmStrategyLibraryEntrySchema, { key: `play-${i + 1}`, name: `Play ${i + 1}`, category: GtmStrategyCategory.LAUNCHES_PR, summaryMd: `Why play ${i + 1} works.`, tailorQuestions: ["Who is it for?", "When?"] }),
+  );
+  const empty = { ...reads, "GtmService.ListStrategies": { response: { strategies: [] } } };
+
+  it("offers twelve library plays that fit, Ask the agent, New strategy, and the whole library", async () => {
+    const lib = vi.fn(() => ({ entries: twelve }));
+    renderGtm(<StrategyView />, { ...empty, "GtmService.ListStrategyLibrary": lib }, at());
+    const first = await screen.findByTestId("gtm-strategies-first-run");
+    expect(await within(first).findAllByTestId("gtm-library-strip-card")).toHaveLength(FIRST_RUN_SIZE);
+    expect(lib).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, diverse: true, fitsMyBusiness: true, pageSize: FIRST_RUN_SIZE }));
+    expect(within(first).getByRole("button", { name: "Ask the agent" })).toBeInTheDocument();
+    expect(within(first).getByRole("button", { name: "New strategy" })).toBeInTheDocument();
+    expect(within(first).getByRole("link", { name: "Browse the strategy library" })).toHaveAttribute("href", "/gtm/strategy?view=library");
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  });
+
+  it("adds a play as a strategy, with only the answered tailor questions, and opens it", async () => {
+    const use = vi.fn(() => ({ strategy: { ...draft, id: "str-new", source: GtmStrategySource.HUMAN } }));
+    const { router } = renderGtm(<StrategyView />, { ...empty, "GtmService.ListStrategyLibrary": { response: { entries: twelve } }, "GtmService.UseLibraryStrategy": use }, at());
+    fireEvent.click(await screen.findByRole("button", { name: "Add as strategy: Play 3" }));
+    const dialog = await screen.findByTestId("gtm-add-from-library");
+    const who = within(dialog).getByLabelText("Who is it for?");
+    expect(who).toHaveAttribute("maxLength", String(TAILOR_ANSWER_MAX));
+    fireEvent.change(who, { target: { value: " Home brewers. " } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add as strategy" }));
+    await waitFor(() => expect(use).toHaveBeenCalled());
+    const req = (use.mock.calls[0] as unknown[])[0] as UseLibraryStrategyRequest;
+    expect(req).toEqual(expect.objectContaining({ orgId: TEST_ORG, libraryKey: "play-3", createFirstCampaign: false }));
+    expect(req.tailorAnswers).toEqual([expect.objectContaining({ question: "Who is it for?", answer: "Home brewers." })]);
+    await waitFor(() => expect(router.state.location.search).toEqual(expect.objectContaining({ strategy: "str-new" })));
+  });
+
+  it("says when the library cannot be read, with a retry", async () => {
+    const lib = vi.fn(() => {
+      throw new ConnectError("down", Code.Unavailable);
+    });
+    renderGtm(<StrategyView />, { ...empty, "GtmService.ListStrategyLibrary": lib }, at());
+    const strip = await screen.findByTestId("gtm-library-strip");
+    expect(await within(strip).findByRole("alert")).toHaveTextContent("The library could not be read.");
+    fireEvent.click(within(strip).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(lib).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -257,8 +412,7 @@ describe("the library", () => {
     expect(within(lib).getByRole("radio", { name: "Show all" })).toHaveAttribute("aria-checked", "true");
     expect(within(lib).getByRole("button", { name: "Community & events", pressed: true })).toBeInTheDocument();
     expect(within(lib).getByPlaceholderText("Search the library")).toHaveValue("meetup");
-    fireEvent.click(screen.getByRole("tab", { name: "Your strategies" }));
-    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(router.state.location.search).toEqual(expect.objectContaining({ view: "library", q: "meetup" }));
   });
 
   it("hints at Positioning when the business type and models are not set", async () => {
@@ -268,7 +422,7 @@ describe("the library", () => {
       at("?view=library"),
     );
     const hint = await screen.findByTestId("gtm-library-profile-hint");
-    expect(within(hint).getByRole("link", { name: "Set them on Positioning" })).toHaveAttribute("href", "/gtm/positioning");
+    expect(within(hint).getByRole("link", { name: "Set your business type in Positioning to see what fits" })).toHaveAttribute("href", "/gtm/positioning");
     cleanup();
     renderGtm(<StrategyView />, reads, at("?view=library"));
     await screen.findByRole("heading", { name: "Ship something daily" });
@@ -307,30 +461,43 @@ describe("the library", () => {
     expect(await screen.findByText('The library no longer has "sample-gone".')).toBeInTheDocument();
   });
 
-  it("uses a strategy, with a first campaign, and opens it", async () => {
+  it("adds an entry as a strategy, with a first campaign, and opens it", async () => {
     const use = vi.fn(() => ({ strategy: { ...draft, id: "str-new" } }));
     const { router } = renderGtm(<StrategyView />, { ...reads, "GtmService.UseLibraryStrategy": use }, at("?view=library"));
-    fireEvent.click(await screen.findByRole("button", { name: "Use this strategy: Ship something daily" }));
-    const dialog = await screen.findByTestId("gtm-use-strategy-dialog");
+    fireEvent.click(await screen.findByRole("button", { name: "Add as strategy: Ship something daily" }));
+    const dialog = await screen.findByTestId("gtm-add-from-library");
+    expect(within(dialog).getByLabelText("What five small things could ship this month?")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("switch"));
     fireEvent.change(within(dialog).getByLabelText("Campaign name"), { target: { value: "Ship daily, March" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create strategy" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add as strategy" }));
     await waitFor(() => expect(use).toHaveBeenCalled());
     const req = (use.mock.calls[0] as unknown[])[0] as UseLibraryStrategyRequest;
-    expect(req).toEqual(expect.objectContaining({ orgId: TEST_ORG, libraryKey: "sample-ship-daily", createFirstCampaign: true, campaignName: "Ship daily, March" }));
+    expect(req).toEqual(expect.objectContaining({ orgId: TEST_ORG, libraryKey: "sample-ship-daily", createFirstCampaign: true, campaignName: "Ship daily, March", tailorAnswers: [] }));
     await waitFor(() => expect(router.state.location.search).toEqual(expect.objectContaining({ strategy: "str-new" })));
   });
 
-  it("uses a strategy without a campaign", async () => {
+  it("adds an entry without a campaign by default", async () => {
     const use = vi.fn(() => ({ strategy: { ...draft, id: "str-new" } }));
-    renderGtm(<StrategyView />, { ...reads, "GtmService.UseLibraryStrategy": use }, at("?view=library"));
-    fireEvent.click(await screen.findByRole("button", { name: "Use this strategy: Host a local meetup" }));
-    const dialog = await screen.findByTestId("gtm-use-strategy-dialog");
-    fireEvent.click(within(dialog).getByRole("switch"));
-    fireEvent.click(screen.getByRole("button", { name: "Create strategy" }));
+    renderGtm(<StrategyView />, { ...reads, "GtmService.ListStrategies": { response: { strategies: [active] } }, "GtmService.UseLibraryStrategy": use }, at("?view=library"));
+    fireEvent.click(await screen.findByRole("button", { name: "Add as strategy: Host a local meetup" }));
+    await screen.findByTestId("gtm-add-from-library");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add as strategy" }));
     await waitFor(() => expect(use).toHaveBeenCalled());
     const req = (use.mock.calls[0] as unknown[])[0] as UseLibraryStrategyRequest;
     expect(req.createFirstCampaign).toBe(false);
     expect(req.campaignName).toBeUndefined();
+  });
+
+  it("never adds an entry twice: one the org already has a strategy from reads Added and opens it", async () => {
+    const use = vi.fn();
+    const { router } = renderGtm(<StrategyView />, { ...reads, "GtmService.UseLibraryStrategy": use }, at("?view=library"));
+    // "Office hours" came from the meetup entry.
+    const card = await screen.findByRole("article", { name: "Host a local meetup" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Added: Host a local meetup. Open the strategy" })).toBeInTheDocument());
+    expect(within(card).queryByRole("button", { name: /^Add as strategy/ })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: /^Added/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual(expect.objectContaining({ strategy: "str-2" })));
+    expect(use).not.toHaveBeenCalled();
   });
 
   it("offers more when the service has another page, and keeps what it read when that fails", async () => {

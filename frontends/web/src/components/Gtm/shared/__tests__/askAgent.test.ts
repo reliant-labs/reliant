@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 
-import { askWorkspaceName, CALENDAR_ASK_PROMPT, CAMPAIGNS_ASK_PROMPT, draftPositioningPrompt, gtmChatRoute, POSITIONING_ASK_PROMPT, type GtmChatRoute, type GtmChatRouteInput } from "../askAgent";
+import { askWorkspaceName, STRATEGIES_ASK_PROMPT, workflowDraftPrompt, CALENDAR_ASK_PROMPT, CAMPAIGNS_ASK_PROMPT, draftPositioningPrompt, gtmChatRoute, POSITIONING_ASK_PROMPT, type GtmChatRoute, type GtmChatRouteInput } from "../askAgent";
 
 const online = { daemonId: "d1", status: DaemonStatus.ACTIVE };
 const asleep = { daemonId: "d1", status: DaemonStatus.SUSPENDED };
@@ -96,13 +96,33 @@ describe("the pages' prompts", () => {
     expectPositioningGuard(POSITIONING_ASK_PROMPT);
   });
 
-  it("name the tools each page's work needs, and leave ideas and strategies out", () => {
+  it("name the tools each page's work needs, and never the retired idea tools", () => {
     expect(CAMPAIGNS_ASK_PROMPT).toContain("list_gtm_campaigns");
     expect(CAMPAIGNS_ASK_PROMPT).toContain("save_gtm_item");
     expect(CALENDAR_ASK_PROMPT).toContain("list_gtm_calendar");
     expect(CALENDAR_ASK_PROMPT).toContain("scheduled_at");
     for (const prompt of [POSITIONING_ASK_PROMPT, CAMPAIGNS_ASK_PROMPT, CALENDAR_ASK_PROMPT, ...ROUTES.map(draftPositioningPrompt)]) {
-      expect(prompt).not.toMatch(/gtm_idea|gtm_strateg/);
+      expect(prompt).not.toMatch(/gtm_idea/);
     }
+  });
+});
+
+describe("STRATEGIES_ASK_PROMPT", () => {
+  it("proposes from the library across categories, tailored, and leaves every decision to a person", () => {
+    for (const part of ["list_gtm_strategy_library with diverse=true", "at least 4 categories", "save_gtm_strategy", "from_library_key", "tailor_answers", "PROPOSED", "a person's call", "list_gtm_strategies"]) {
+      expect(STRATEGIES_ASK_PROMPT).toContain(part);
+    }
+    expect(STRATEGIES_ASK_PROMPT).not.toMatch(/gtm_idea/);
+  });
+});
+
+describe("workflowDraftPrompt", () => {
+  it("builds the person's own workflow with create_workflow, left a draft and never enabled", () => {
+    const prompt = workflowDraftPrompt("  Every Monday, draft a recap of last week's posts.  ");
+    expect(prompt).toContain("Load the workflow-builder skill");
+    expect(prompt).toContain("my own user workflow with create_workflow");
+    expect(prompt).toContain("Leave it as a draft: never enable it");
+    expect(prompt).toContain("needs no repository or machine");
+    expect(prompt.endsWith("Every Monday, draft a recap of last week's posts.")).toBe(true);
   });
 });

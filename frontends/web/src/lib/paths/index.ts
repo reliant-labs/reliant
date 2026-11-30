@@ -147,10 +147,10 @@ export function inboxPath(ctx?: PathContext): string {
   return withOrg("/inbox", ctx);
 }
 
-/** A GTM page (components/Gtm): Strategy, Campaigns, Calendar, Channels, Positioning & facts. */
-export type GtmPage = "strategy" | "campaigns" | "calendar" | "channels" | "positioning";
+/** A GTM page (components/Gtm): Strategies (with the strategy library), Campaigns, Calendar, Channels, Positioning & facts, Settings. */
+export type GtmPage = "strategy" | "campaigns" | "calendar" | "channels" | "positioning" | "settings";
 
-/** The GTM area (`/gtm` opens Strategy); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
+/** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
   return withOrg(page ? `/gtm/${page}` : "/gtm", ctx);
 }

@@ -232,13 +232,16 @@ describe("gapGroups", () => {
 });
 
 describe("creating and editing a campaign", () => {
-  it("creates one under a strategy, with its planned channels and formats", async () => {
+  it("creates one under a strategy the person picks, with its planned channels and formats", async () => {
     const createC = vi.fn((req: unknown) => ({ campaign: { ...campaign, id: "cmp-9", name: (req as CreateCampaignRequest).name } }));
     renderGtm(<CampaignsView />, { ...reads(), "GtmService.CreateCampaign": createC }, { path: "/gtm/campaigns" });
     fireEvent.click(await screen.findByRole("button", { name: "New campaign" }));
     const form = await screen.findByTestId("gtm-campaign-form");
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Flows launch" } });
     await waitFor(() => expect(within(form).getByRole("option", { name: "Developer-led growth" })).toBeInTheDocument());
+    // Nothing is picked for the person: a new campaign starts with no strategy.
+    expect(within(form).getByLabelText("Strategy")).toHaveValue("");
+    fireEvent.change(within(form).getByLabelText("Strategy"), { target: { value: "str-1" } });
     fireEvent.click(within(form).getByLabelText("Reddit"));
     fireEvent.click(within(form).getByLabelText("Video"));
     fireEvent.click(screen.getByRole("button", { name: "Create campaign" }));
@@ -257,9 +260,60 @@ describe("creating and editing a campaign", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(updateC).toHaveBeenCalled());
     const req = (updateC.mock.calls[0] as unknown[])[0] as UpdateCampaignRequest;
-    expect(req).toEqual(expect.objectContaining({ orgId: TEST_ORG, id: "cmp-1", expectedRevision: 1, strategyId: "str-1" }));
+    expect(req).toEqual(expect.objectContaining({ orgId: TEST_ORG, id: "cmp-1", expectedRevision: 1 }));
+    // The strategy did not change, so it is not sent.
+    expect(req.strategyId).toBeUndefined();
     expect(req.plannedChannelIds?.ids).toEqual(["ch-blog"]);
     expect(req.plannedFormats?.formats).toEqual([GtmItemFormat.LONG_POST]);
+  });
+
+  it("creates a campaign with no strategy, even when the org has none", async () => {
+    const createC = vi.fn((req: unknown) => ({ campaign: { ...other, id: "cmp-9", name: (req as CreateCampaignRequest).name } }));
+    renderGtm(<CampaignsView />, { ...reads(), "GtmService.ListStrategies": { response: { strategies: [] } }, "GtmService.CreateCampaign": createC }, { path: "/gtm/campaigns" });
+    fireEvent.click(await screen.findByRole("button", { name: "New campaign" }));
+    const form = await screen.findByTestId("gtm-campaign-form");
+    expect(within(form).getByRole("option", { name: "No strategy" })).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Spring sale" } });
+    const createButton = screen.getByRole("button", { name: "Create campaign" });
+    expect(createButton).toBeEnabled();
+    fireEvent.click(createButton);
+    await waitFor(() => expect(createC).toHaveBeenCalled());
+    expect(createC).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, name: "Spring sale", strategyId: "" }));
+  });
+
+  it("keeps a campaign with no strategy unattached on save: never the first strategy", async () => {
+    const loose = create(GtmCampaignSchema, { ...campaign, strategyId: "" });
+    const updateC = vi.fn(() => ({ campaign: loose }));
+    renderGtm(<CampaignsView />, { ...reads(), "GtmService.ListCampaigns": { response: { campaigns: [loose] } }, "GtmService.GetCampaign": { response: { campaign: loose, coverage } }, "GtmService.UpdateCampaign": updateC }, { path: "/gtm/campaigns" });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Sites launch" }));
+    const form = await screen.findByTestId("gtm-campaign-form");
+    await waitFor(() => expect(within(form).getByRole("option", { name: "Developer-led growth" })).toBeInTheDocument());
+    expect(within(form).getByLabelText("Strategy")).toHaveValue("");
+    fireEvent.change(within(form).getByLabelText("Goal"), { target: { value: "250 sites" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateC).toHaveBeenCalled());
+    const req = (updateC.mock.calls[0] as unknown[])[0] as UpdateCampaignRequest;
+    expect(req.strategyId).toBeUndefined();
+    expect(req.goal).toBe("250 sites");
+  });
+
+  it("unlinks a campaign from its strategy only when the person picks No strategy", async () => {
+    const updateC = vi.fn(() => ({ campaign }));
+    renderGtm(<CampaignsView />, { ...reads(), "GtmService.UpdateCampaign": updateC }, { path: "/gtm/campaigns" });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Sites launch" }));
+    const form = await screen.findByTestId("gtm-campaign-form");
+    expect(within(form).getByLabelText("Strategy")).toHaveValue("str-1");
+    fireEvent.change(within(form).getByLabelText("Strategy"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateC).toHaveBeenCalled());
+    expect(((updateC.mock.calls[0] as unknown[])[0] as UpdateCampaignRequest).strategyId).toBe("");
+  });
+
+  it("shows the strategy on a campaign's card when it has one", async () => {
+    renderGtm(<CampaignsView />, reads(), { path: "/gtm/campaigns" });
+    const card = await screen.findByRole("button", { name: /Sites launch/, pressed: true });
+    expect(await within(card).findByTestId("gtm-campaign-strategy")).toHaveTextContent("Developer-led growth");
+    expect(within(screen.getByRole("button", { name: /Newsletter/ })).queryByTestId("gtm-campaign-strategy")).not.toBeInTheDocument();
   });
 
   it("after a conflict, edits the campaign as it is now, on its current revision", async () => {

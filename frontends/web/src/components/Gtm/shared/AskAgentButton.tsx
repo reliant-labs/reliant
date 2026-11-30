@@ -72,10 +72,13 @@ export interface AskAgentButtonProps {
   /** The prompt, or one built for where the chat starts. */
   prompt: string | ((route: GtmChatRoute) => string);
   icon?: ReactNode;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "outline";
+  size?: "xs" | "sm";
+  /** Said once the chat opens with the prompt waiting (a workspace or the new chat). */
+  startedToast?: string;
 }
 
-export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFor, icon = <Sparkles />, variant = "secondary" }: AskAgentButtonProps) {
+export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFor, icon = <Sparkles />, variant = "secondary", size = "sm", startedToast }: AskAgentButtonProps) {
   const queryClient = useQueryClient();
   const router = useRouter({ warn: false });
   const { mode } = useAskAgentMode();
@@ -139,6 +142,7 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
               worktreeId = id;
             },
           });
+          if (startedToast) toast.info(startedToast);
           return;
         } catch (error) {
           // The new-chat view can still start it, on whichever machine it picks.
@@ -151,6 +155,7 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
       }
       const opened = await openInNewChat(project, build(route === "workspace" ? "new_chat" : route));
       if (!opened) offerCopy("start_failed");
+      else if (startedToast) toast.info(startedToast);
     } finally {
       setStarting(false);
     }
@@ -158,7 +163,7 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
 
   return (
     <>
-      <Button variant={variant} size="sm" leftIcon={icon} onClick={() => void ask()} loading={starting}>
+      <Button variant={variant} size={size} leftIcon={icon} onClick={() => void ask()} loading={starting}>
         {label}
       </Button>
       {copying && <CopyPromptDialog slug={slug} title={label} reason={copying.reason} initialPrompt={copying.prompt} onClose={() => setCopying(null)} />}
