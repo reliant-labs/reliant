@@ -8,8 +8,9 @@ import { MlEarlyAccessService, MlReleaseVerdict, MlSubjectKind, type GetMlInfere
 import { answerMl } from "@/fixtures/shop/handlers/ml";
 import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { REVISIONS, SERVICES } from "@/fixtures/shop/model/ml/world";
+import { subjectAlertLabels } from "@/services/controlPlane/ml/telemetry";
 
-import { armDeltaLabel, armMetricRows, armVerdict, byKey, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, relDelta, servicesKpis, sloTone } from "../inferenceModel";
+import { armDeltaLabel, armMetricRows, armVerdict, byKey, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
 
 const NOW = Date.UTC(2026, 10, 26, 15, 30);
 const method = (name: string) => MlEarlyAccessService.methods.find((m) => m.localName === name)!;
@@ -17,6 +18,21 @@ const ask = <T>(name: string, req: object) => answerMl(method(name), { orgId: "o
 const prod = () => ask<GetMlInferenceServiceResponse>("getMlInferenceService", { serviceId: SERVICES.prod.id });
 
 describe("inferenceModel", () => {
+  it("only includes serving alerts rooted at the current org's known services", () => {
+    const { services } = ask<ListMlInferenceServicesResponse>("listMlInferenceServices", {});
+    const serviceIds = new Set(services.map((s) => s.id));
+    for (const kind of [MlSubjectKind.INFERENCE_SERVICE, MlSubjectKind.REVISION, MlSubjectKind.REPLICA]) {
+      const suffix = kind === MlSubjectKind.INFERENCE_SERVICE ? "" : "/child";
+      const local = subjectAlertLabels({ kind, id: `${SERVICES.prod.id}${suffix}` });
+      const foreign = subjectAlertLabels({ kind, id: `other-org-service${suffix}` });
+      expect(servingAlertBelongsToServices(local, serviceIds)).toBe(true);
+      expect(servingAlertBelongsToServices(foreign, serviceIds)).toBe(false);
+      expect(servingAlertBelongsToServices(local, new Set())).toBe(false);
+    }
+    expect(servingAlertBelongsToServices({}, serviceIds)).toBe(false);
+    expect(servingAlertBelongsToServices(subjectAlertLabels({ kind: MlSubjectKind.RUN, id: SERVICES.prod.id }), serviceIds)).toBe(false);
+  });
+
   it("servicesKpis: total rps, the worst SLO and TTFT, blended $/1M and GPU-weighted busy", () => {
     const { services } = ask<ListMlInferenceServicesResponse>("listMlInferenceServices", {});
     const k = servicesKpis(services);

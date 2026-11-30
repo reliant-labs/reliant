@@ -9,6 +9,7 @@
 
 import {
   MlCollection,
+  MlSubjectKind,
   type MlArmMetric,
   type MlChangesComparison,
   type MlInferenceService,
@@ -17,10 +18,27 @@ import {
   type MlSliDelta,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
+import { subjectOfAlertLabels } from "@/services/controlPlane/ml/telemetry";
+
 import type { HeatmapRow, MlTone } from "../kit";
 import { has } from "../kit/format";
 
 // ── Services list ─────────────────────────────────────────────────────────────
+
+/** Revision and replica subject IDs are rooted at their owning service ID. */
+export function servingAlertBelongsToServices(labels: Readonly<Record<string, string>>, serviceIds: ReadonlySet<string>): boolean {
+  const subject = subjectOfAlertLabels(labels);
+  if (!subject) return false;
+  switch (subject.kind) {
+    case MlSubjectKind.INFERENCE_SERVICE:
+      return serviceIds.has(subject.id);
+    case MlSubjectKind.REVISION:
+    case MlSubjectKind.REPLICA:
+      return serviceIds.has(subject.id.split("/")[0]);
+    default:
+      return false;
+  }
+}
 
 export interface ServicesKpis {
   services: number;

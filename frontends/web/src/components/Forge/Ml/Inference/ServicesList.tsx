@@ -8,8 +8,6 @@
 
 import { MlSubjectKind, type MlEvent, type MlInferenceService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
-import { subjectOfAlertLabels } from "@/services/controlPlane/ml/telemetry";
-
 import { MlFrame, MlRead } from "../MlParts";
 import {
   Chip,
@@ -38,7 +36,7 @@ import {
   verdictOf,
   type MlColumn,
 } from "../kit";
-import { kvTone, servicesKpis, sloTone } from "./inferenceModel";
+import { kvTone, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
 
 const SERVING_KINDS = new Set([MlSubjectKind.INFERENCE_SERVICE, MlSubjectKind.REVISION, MlSubjectKind.REPLICA]);
 const isServing = (kind: MlSubjectKind | undefined) => kind !== undefined && SERVING_KINDS.has(kind);
@@ -154,7 +152,7 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
         <MlTable columns={columns} rows={services} rowKey={(s) => s.id} rowHref={(s) => mlHref("inference", [s.id])} testId="ml-inference-services-table" />
       </Panel>
       <Grid cols={2}>
-        <ServingAlerts />
+        <ServingAlerts services={services} />
         <ServingEvents />
       </Grid>
     </div>
@@ -170,13 +168,14 @@ function NaCell({ value, format, why }: { value: number; format: (v: number) => 
   );
 }
 
-function ServingAlerts() {
+function ServingAlerts({ services }: { services: readonly MlInferenceService[] }) {
   const alerts = useMlAlerts(ORG_SUBJECT);
+  const serviceIds = new Set(services.map((s) => s.id));
   return (
     <Panel title="Alerts on serving" note="Firing and pending; a regression halts promotion and notifies — Reliant never rolls back on its own" flush>
       <MlRead query={alerts} what="alerts">
         {(data) => {
-          const rows = data.alerts.filter((a) => isServing(subjectOfAlertLabels(a.labels)?.kind));
+          const rows = data.alerts.filter((a) => servingAlertBelongsToServices(a.labels, serviceIds));
           return <MlAlertsTable alerts={rows} now={Date.now()} showSubject empty={<EmptyNote>Nothing firing on serving.</EmptyNote>} />;
         }}
       </MlRead>
