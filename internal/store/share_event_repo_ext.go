@@ -240,14 +240,10 @@ type ProjectCandidates struct {
 	AnyTag []string
 }
 
-// projectCandidatesLimit bounds a candidates read: a group or tag list over
-// an org larger than this is resolved over its most recently active
-// projects.
-const projectCandidatesLimit = 2000
-
-// ListTaggedProjectCandidates lists f's candidates that carry a tag (any of
-// f.AnyTag when set), by name. A visibility predicate: the caller decides
-// each row (authz.ReadProjectAccess).
+// ListTaggedProjectCandidates lists all of f's candidates that carry a tag
+// (any of f.AnyTag when set), most recently active first. A visibility
+// predicate: the caller decides each row (authz.ReadProjectAccess). No limit:
+// tag-rule membership and tag counts must cover the complete matching set.
 func ListTaggedProjectCandidates(ctx context.Context, db orm.Context, f ProjectCandidates) ([]*core.Project, error) {
 	if f.ViewerUserID == "" {
 		return []*core.Project{}, nil
@@ -267,7 +263,7 @@ func ListTaggedProjectCandidates(ctx context.Context, db orm.Context, f ProjectC
 	} else {
 		q = q.Where("cardinality(tags) > 0")
 	}
-	if err := q.OrderExpr("last_active DESC, id").Limit(projectCandidatesLimit).Scan(ctx); err != nil {
+	if err := q.OrderExpr("last_active DESC, id").Scan(ctx); err != nil {
 		return nil, fmt.Errorf("list tagged projects: %w", err)
 	}
 	out := make([]*core.Project, len(rows))

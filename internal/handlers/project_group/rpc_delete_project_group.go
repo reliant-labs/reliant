@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -27,11 +28,27 @@ func (s *Service) DeleteProjectGroup(
 	if err := authz.ProjectGroupEditDenial(ctx, userID, g); err != nil {
 		return nil, refusal(ctx, err)
 	}
-	if err := s.deps.Groups.RemoveProjectGroup(ctx, g.ID); err != nil {
-		if errors.Is(err, store.ErrProjectGroupNotFound) {
-			return nil, svcerr.NotFound("project group")
+	// Like an update, deletion must not act on an authorization snapshot
+	// another editor changed. Keep the admin lookup outside the row lock.
+	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		locked, err := s.visibleGroup(ctx, userID, g.ID, s.deps.Groups.LockProjectGroup)
+		if err != nil {
+			return err
 		}
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to delete the project group"))
+		if locked.CreatedBy != g.CreatedBy || orgOf(locked.OrgID) != orgOf(g.OrgID) ||
+			authz.ProjectGroupVisibility(locked) != authz.ProjectGroupVisibility(g) {
+			return svcerr.Aborted("the group changed while you were deleting it; try again")
+		}
+		if err := s.deps.Groups.RemoveProjectGroup(ctx, g.ID); err != nil {
+			if errors.Is(err, store.ErrProjectGroupNotFound) {
+				return svcerr.NotFound("project group")
+			}
+			return svcerr.WrapOr(err, svcerr.Internal("failed to delete the project group"))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return connect.NewResponse(&pb.DeleteProjectGroupResponse{}), nil
 }

@@ -8,11 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
@@ -193,6 +196,51 @@ func TestProjectGroupTagRuleResolvesPerViewer(t *testing.T) {
 	assert.Equal(t, []string{f.ProjectID}, got.Group.GetMemberProjectIds())
 }
 
+func TestProjectGroupTagRulesIncludeAllCandidatesAndAreIndependent(t *testing.T) {
+	e := newGroupEnv(t)
+	f := e.f
+	// One set-based insert exceeds the former 2,000-candidate cap without
+	// thousands of individual round trips. All these projects precede Other.
+	_, err := f.Repo.ORM().Bun().NewRaw(`
+		INSERT INTO projects (id, user_id, org_id, name, path, created_at, updated_at, last_active, tags)
+		SELECT 'tagged-' || n, ?, ?, 'Tagged ' || n, '/tagged/' || n,
+		       NOW() - INTERVAL '1 day', NOW(), NOW() - INTERVAL '1 day', ARRAY['team:large']
+		FROM generate_series(1, 2001) AS n`, f.OwnerID, viewertest.OrgID).Exec(context.Background())
+	require.NoError(t, err)
+	createRule := func(name, tag string) *pb.ProjectGroup {
+		t.Helper()
+		g, err := e.create(f.Owner, &pb.CreateProjectGroupRequest{
+			Name: name, Visibility: private,
+			Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE,
+			TagRule:    []string{tag},
+		})
+		require.NoError(t, err)
+		return g
+	}
+	g := createRule("Large", "team:large")
+	require.Len(t, g.GetMemberProjectIds(), 2001)
+	before := e.list(t, f.Owner)[g.GetId()]
+	require.NotNil(t, before)
+	assert.Equal(t, g.GetMemberProjectIds(), before.GetMemberProjectIds())
+
+	otherID := e.project(t, f.OwnerID, "Other", "team:other")
+	other := createRule("Other", "team:other")
+	listed := e.list(t, f.Owner)
+	require.NotNil(t, listed[g.GetId()])
+	assert.Equal(t, before.GetMemberProjectIds(), listed[g.GetId()].GetMemberProjectIds())
+	assert.Equal(t, int32(2001), listed[g.GetId()].GetMemberCount())
+	require.NotNil(t, listed[other.GetId()])
+	assert.Equal(t, []string{otherID}, listed[other.GetId()].GetMemberProjectIds())
+	got, err := e.get(f.Owner, g.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, got.Group.GetMemberProjectIds(), listed[g.GetId()].GetMemberProjectIds())
+
+	resolver := projectgroups.Resolver{ByID: store.NewProjectExtStore(f.Repo.ORM()), Tagged: store.NewShareEventExtStore(f.Repo.ORM())}
+	counts, err := resolver.TagCounts(f.Owner, f.OwnerID, viewertest.OrgID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []projectgroups.TagCount{{Tag: "team:large", Count: 2001}, {Tag: "team:other", Count: 1}}, counts)
+}
+
 // An explicit group keeps its order; an edit replaces the list, and never
 // drops a member the editor cannot see.
 func TestProjectGroupExplicitOrderAndUnseenMembers(t *testing.T) {
@@ -291,6 +339,64 @@ func TestProjectGroupEditPermissions(t *testing.T) {
 		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 		require.NoError(t, del(f.Admin, g.GetId()))
 	})
+}
+
+// pausedGroupTx stops after authorization but before the transaction reads.
+// The real transaction and row lock still run against the fixture database.
+type pausedGroupTx struct {
+	TxRunner
+	entered chan struct{}
+	resume  chan struct{}
+}
+
+func (p pausedGroupTx) RunTx(ctx context.Context, policy orm.TxPolicy, fn func(context.Context) error) error {
+	close(p.entered)
+	select {
+	case <-p.resume:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return p.TxRunner.RunTx(ctx, policy, fn)
+}
+
+type groupAdmin struct{ authz.Membership }
+
+func (groupAdmin) RoleFresh(context.Context, string, string) (string, bool, error) {
+	return "admin", true, nil
+}
+
+func TestProjectGroupDeleteRejectsConcurrentPrivatization(t *testing.T) {
+	e := newGroupEnv(t)
+	f := e.f
+	g, err := e.create(f.Admin, explicit("Team", orgWide, f.ProjectID))
+	require.NoError(t, err)
+
+	paused := pausedGroupTx{TxRunner: f.Repo.ORM(), entered: make(chan struct{}), resume: make(chan struct{})}
+	deleting := *e.svc
+	deleting.deps.Tx = paused
+	ctx, cancel := context.WithCancel(f.Admin)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := deleting.DeleteProjectGroup(ctx, connect.NewRequest(&pb.DeleteProjectGroupRequest{GroupId: g.GetId()}))
+		done <- err
+	}()
+	testkit.Receive(t, "delete has authorized the org group", paused.entered)
+
+	// A second admin takes ownership while A's authorized delete is pending.
+	other := f.ContextWith(f.OwnerID, groupAdmin{f.Membership})
+	_, err = e.svc.UpdateProjectGroup(other, connect.NewRequest(&pb.UpdateProjectGroupRequest{
+		GroupId: g.GetId(), Visibility: ptr.Of(private),
+	}))
+	require.NoError(t, err)
+	close(paused.resume)
+	err = testkit.Receive(t, "pending delete finishes", done)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+	kept, err := e.get(other, g.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, f.OwnerID, kept.Group.GetCreatedByUserId())
+	assert.Equal(t, private, kept.Group.GetVisibility())
 }
 
 func TestProjectGroupValidation(t *testing.T) {
