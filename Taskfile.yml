@@ -566,9 +566,10 @@ tasks:
     # (deps:web, build:web, test:web, lint:web, fmt:web) do not go through it,
     # because their bodies differ from forge's on purpose (a frozen lockfile,
     # the test-capture record, eslint --fix), so it is only useful called
-    # directly, and SCRIPT is required. And `sort -u`: the deprecated demo env
-    # declares a second frontend (forge-demo) at frontends/web, which forge
-    # lists once per name, so without it SCRIPT would run there twice.
+    # directly, and SCRIPT is required. And `sort -u`: forge lists a
+    # frontend directory once per frontend NAME declared at it, so two envs
+    # declaring differently named frontends at one path would otherwise run
+    # SCRIPT there twice.
     # Electron is not a forge frontend and is not listed.
     desc: "Run SCRIPT in every frontend forge lists, $PM naming its package manager (task frontends SCRIPT='$PM outdated')"
     requires:
@@ -714,7 +715,7 @@ tasks:
     vars:
       BASE: '{{.BASE | default "origin/main"}}'
     env:
-      # forge-demo-env.test.mjs evaluates deploy/kcl/demo with the pinned forge.
+      # forge-release-cli.test.mjs runs the pinned forge.
       FORGE_CMD: '{{.FORGE}}'
     cmds:
       - .githooks/check-binary-files.sh --range {{.BASE}} HEAD

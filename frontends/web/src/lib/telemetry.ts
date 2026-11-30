@@ -170,15 +170,16 @@ export const FORGE_SHELL_SERVICE_NAME = "forge-web";
  * The service.name the public demo reports (lib/shell.ts `demo`): its
  * anonymous visitors must not move forge-web's error rate or funnels, and
  * `product_events` is keyed by ServiceName, so no new column is needed.
- * It is forge's derivation for the demo's own frontend (`<project>-<frontend>`,
- * reliant's `forge-demo` in deploy/kcl/demo), the name its generated dashboard
- * and alert defaults filter on (deploy/observability/).
+ * It began as forge's derivation for reliant's `forge-demo` frontend
+ * (`<project>-<frontend>`); control-plane's prod `forge-demo` states it as its
+ * `telemetry.service_name` (deploy/kcl/lib/reliant_web.k), the name its
+ * generated dashboard and alert defaults filter on (deploy/observability/).
  */
 export const DEMO_SHELL_SERVICE_NAME = "reliant-forge-demo";
 
 /**
- * The forge demo's own build (demo.html) is the `forge-demo` frontend of the
- * `demo` env: its source maps are filed under that name, not reliant-web's.
+ * The forge demo's own build (demo.html) is the `forge-demo` frontend: its
+ * source maps are filed under that name, not reliant-web's.
  */
 export const DEMO_FRONTEND = "forge-demo";
 export const DESKTOP_FRONTEND = "desktop";
