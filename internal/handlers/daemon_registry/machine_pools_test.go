@@ -2,6 +2,7 @@ package daemon_registry_test
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	daemon_registry "github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func TestSetMachineLabels(t *testing.T) {
@@ -240,7 +242,10 @@ func TestPutMachinePoolReservedSlots(t *testing.T) {
 			return []*core.MachinePool{stored["pipeline"]}, nil
 		},
 	}
-	svc := daemon_registry.NewTestDaemonRegistry(t, daemon_registry.WithDaemonRegistryDeps(daemon_registry.Deps{Repo: &daemon_registry.MockRepository{}, Pools: pools}))
+	svc := daemon_registry.NewTestDaemonRegistry(t, daemon_registry.WithDaemonRegistryDeps(daemon_registry.Deps{
+		Logger: slog.New(slog.DiscardHandler), Config: &config.Config{}, Mirror: &daemon_registry.MockMirror{},
+		Repo: &daemon_registry.MockRepository{}, Pools: pools,
+	}))
 	put := func(spec *pb.MachinePoolSpec) (*pb.MachinePoolSpec, error) {
 		spec.Name = "pipeline"
 		resp, err := svc.PutMachinePool(personContext(t), connect.NewRequest(&pb.PutMachinePoolRequest{Pool: spec}))
