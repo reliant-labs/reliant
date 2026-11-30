@@ -2,9 +2,10 @@
 
 /** The Inference view-models over the fixture world's answers. */
 
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
-import { MlEarlyAccessService, MlReleaseVerdict, MlSubjectKind, type GetMlInferenceServiceResponse, type ListMlInferenceServicesResponse } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlEarlyAccessService, MlReleaseVerdict, MlSeriesSchema, MlSubjectKind, type GetMlInferenceServiceResponse, type ListMlInferenceServicesResponse } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { answerMl } from "@/fixtures/shop/handlers/ml";
 import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { REVISIONS, SERVICES } from "@/fixtures/shop/model/ml/world";
@@ -77,6 +78,23 @@ describe("inferenceModel", () => {
     expect(rows.find((r) => r.label === "vllm-1")?.tone).toBe("warning");
     // vllm-2 was scaled down for part of the day: those cells are "no sample".
     expect(rows.find((r) => r.label === "vllm-2")!.cells.some((c) => c === null)).toBe(true);
+  });
+
+  it("heatmapRows aligns replica timestamps before averaging buckets", () => {
+    const series = [
+      create(MlSeriesSchema, { group: "empty" }),
+      create(MlSeriesSchema, { group: "reference", x: [300, 600, 900, 1200, 1500, 1800, 2100], y: [1, 2, 3, 4, 5, 6, 7] }),
+      create(MlSeriesSchema, { group: "shifted", x: [1200, 1500, 1800, 2100, 2400], y: [4, 5, 6, 7, 100] }),
+      create(MlSeriesSchema, { group: "sparse", x: [0, 300, 900, 1800, 2100], y: [100, 1, 3, 6, NaN] }),
+    ];
+    const { rows, columns } = heatmapRows(series, 3);
+    expect(columns).toEqual([300, 1200, 2100].map((x) => new Date(x * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })));
+    expect(rows.map((r) => r.cells)).toEqual([
+      [null, null, null],
+      [2, 5, 7],
+      [null, 5, 7],
+      [2, 6, null],
+    ]);
   });
 
   it("notApplicable names why the reranker has no TTFT", async () => {

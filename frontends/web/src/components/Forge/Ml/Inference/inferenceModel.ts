@@ -171,7 +171,7 @@ export function heatmapRows(series: readonly MlSeries[], bucket = 3, hrefOf?: (s
     id: s.subject?.id || s.group,
     label: s.group || s.subject?.label || s.key,
     cells: Array.from({ length: cols }, (_, c) => {
-      const vals = s.y.slice(c * bucket, (c + 1) * bucket).filter(Number.isFinite);
+      const vals = first.x.slice(c * bucket, (c + 1) * bucket).map((x) => s.y[s.x.indexOf(x)]).filter(Number.isFinite);
       return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
     }),
     tone: hot?.(s) ? ("warning" as const) : undefined,
