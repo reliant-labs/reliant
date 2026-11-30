@@ -46,6 +46,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/netports"
+	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
 	"github.com/reliant-labs/reliant/internal/proctree"
 	"github.com/reliant-labs/reliant/internal/repo"
@@ -317,7 +318,7 @@ type Guards struct {
 	// heavyjob.DefaultCommands; empty declares nothing heavy by pattern.
 	HeavyCommands []string
 	// HeavyShare is the CPUs each slotted command may use; zero derives
-	// it from the slot pool (heavyjob.DefaultShare).
+	// it from the slot pool (forge's hostslot.DefaultShare).
 	HeavyShare int
 	// HeavyCPUWeight is the cpu.weight each slotted command's cgroup is
 	// lowered to; zero is heavyjob.DefaultCPUWeight, 100 or more is none.
@@ -499,12 +500,19 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// Scratch directories and idle worktrees' node_modules, on its own
 	// schedule; mode auto runs it where the storage reaper runs.
 	go runIdleReclaim(ctx, opts.IdleReclaim, opts.StorageReaper.Enabled, opts.WorktreeReclaim.Mode)
+	// pnpm's stores, kept at the mode this daemon's installs hard-link
+	// (internal/pnpmstore): one install under a narrower umask otherwise
+	// makes every later one copy those packages.
+	go pnpmstore.Run(ctx, pnpmStoreRoots()...)
 	// The disk guard reclaims with the same pass, at once, when a volume
 	// crosses its reclaim threshold — where the routine runs at all: a
 	// person's own machine is left alone unless they enabled it.
 	if opts.StorageReaper.Enabled {
 		client.diskGuard.Register(client.diskWatcher)
 	}
+	// Its refusal also says what the worktree sweep and the idle reclaim,
+	// which own the checkouts and scratch directories, did last.
+	client.diskGuard.SetStatus(diskGuardCleanupStatus)
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)

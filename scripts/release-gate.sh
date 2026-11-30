@@ -11,7 +11,10 @@
 #       what it judges. Holds one host heavy slot for the whole run. A sha with
 #       a green full record is not re-run unless --force (a hotfix gate's PASS
 #       is not one: `run` runs the whole gate over it). RG_ONLY=<step,...> runs a
-#       subset and is never recorded.
+#       subset and is never recorded; npm, every other step's dependency, always
+#       joins it.
+#   release-gate.sh steps [--part <part>]
+#       Print the steps `run` would execute (RG_ONLY applied), one per line.
 #   release-gate.sh check [<rev>]
 #       Is <rev> (default HEAD) release-ready? exit 0 green | 1 red | 3 no
 #       record. A green on a first-parent ancestor (at most 50 back) also
@@ -21,6 +24,10 @@
 #   release-gate.sh latest [<ref>]
 #       Print the newest green-recorded sha on <ref>'s first-parent history
 #       (default origin/main); exit 3 when there is none in the last 200.
+#   release-gate.sh coverage [<ref>]
+#       Print the Go coverage percentage of the newest record on <ref>'s
+#       first-parent history (default origin/main) that measured one; exit 3
+#       when none of the last 200 did. `task coverage:raise-floor` reads it.
 #   release-gate.sh show <rev>
 #       Print <rev>'s record.
 #   release-gate.sh hotfix --base <base> <rev>
@@ -73,15 +80,31 @@
 #   demo-size    task demo:bundle-size (the forge demo bundle against
 #                frontends/web/scripts/demo/bundle-budget.json; it gates here
 #                only, a pull request pastes its --report-only table)
-#   typecheck    frontends/web's `npm run typecheck` (tsc -b, tests included)
+#   typecheck    frontends/web's `npm run typecheck` (tsgo -b, tests included)
 #   vet          go vet ./...
 #   test-go      task test -- <packages>  (Go -race -count=1 without -short:
-#                every slow test; ./..., or this shard's packages)
+#                every slow test; ./..., or this shard's packages). A package
+#                scripts/go-test-budgets.txt gives a budget runs alone under
+#                it. A package that times out is named as a host/budget
+#                failure (the step's reason, the record's go_timeouts) and
+#                rerun once, alone; the step passes when timeouts were its
+#                only failures and every rerun passed (go_reruns)
 #   test-web     task test:web  (every vitest file)
 #   test-electron task test:electron
 #   integration  task test:integration  (packages with integration-tagged
 #                tests: none today, so it runs nothing and passes)
 #   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server)
+#   coverage     total Go statement coverage of the run, held to the floor in
+#                coverage-floor.txt (scripts/coverage-floor.sh check): the union
+#                of every Go lane's cover profile (test-go's unit, integration,
+#                e2e), a block covered when any lane hit it, generated code
+#                excluded. A parted run computes it at assemble, from the
+#                profile each part leaves beside its part record
+#                (<sha>.part-<part>[-<I>of<N>].cover.out); a go part without
+#                one fails it closed. `task coverage:raise-floor` moves the
+#                floor up to the newest record's number. UNJUDGED, never
+#                FAIL, when a package timed out (go_timeouts): its profile
+#                is missing, so there is no whole run to hold to the floor.
 #
 # Parts (run --part; CI runs each as its own job, so the gate's wall time is
 # the slowest part, not the sum: ~70 min serial on one runner, 2026-10-30):
@@ -115,7 +138,7 @@
 #   FORGE_BIN          a prebuilt forge (must be the pin; check-forge-generate.sh refuses otherwise)
 set -uo pipefail
 
-STEPS=(npm generate docs lint build webbuild demo-size typecheck vet test-go test-web test-electron integration e2e)
+STEPS=(npm generate docs lint build webbuild demo-size typecheck vet test-go test-web test-electron integration e2e coverage)
 PARTS=(static lint go web)
 declare -A PART_STEPS=(
   [static]="npm generate docs build webbuild demo-size typecheck vet"
@@ -284,8 +307,60 @@ cmd_latest() {
   return 3
 }
 
+# cmd_coverage [<ref>]: the newest measured coverage on <ref>'s first parents.
+cmd_coverage() {
+  local ref sha p
+  ref=${1:-origin/main}
+  [ "$ref" = origin/main ] && { git fetch -q origin main 2>/dev/null || true; }
+  fetch_notes
+  local -A have; local x; while read -r x; do have[$x]=1; done < <(recorded)
+  for sha in $(git rev-list --first-parent -n 200 "$(resolve "$ref")"); do
+    [ -n "${have[$sha]:-}" ] || continue
+    p=$(record_of "$sha" | jq -r '.coverage.percent // empty' 2>/dev/null | tail -1)
+    [ -n "$p" ] || continue
+    echo "release-gate: $(git rev-parse --short "$sha")'s record measured ${p}% Go coverage" >&2
+    echo "$p"; return 0
+  done
+  echo "release-gate: no record in the last 200 commits of $ref measured Go coverage" >&2
+  return 3
+}
+
+# selected_steps prints, one per line, the steps a run executes: its part's,
+# the hotfix gate's, or every step, narrowed to RG_ONLY. npm is the dependency
+# of every other step (each part starts with it, PART_STEPS): the private
+# checkout has no node_modules of its own, so a step selected without it failed
+# as a red ("dependencies are not installed", typecheck rc 127; obs 84bc5326).
+# So it joins any RG_ONLY. A name that is no step is refused: it used to run
+# nothing and report the run green.
+selected_steps() {
+  local part=$1 hbase=$2 s
+  local -a steps
+  if [ -n "$part" ]; then read -r -a steps <<<"${PART_STEPS[$part]}"; else steps=("${STEPS[@]}"); fi
+  [ -z "$hbase" ] || steps=("${HOTFIX_STEPS[@]}")
+  if [ -z "${RG_ONLY:-}" ]; then
+    printf '%s\n' "${steps[@]}"
+    return 0
+  fi
+  for s in ${RG_ONLY//,/ }; do
+    [[ " ${steps[*]} " == *" $s "* ]] || die "RG_ONLY names '$s', which is not a step (${steps[*]})"
+  done
+  for s in "${steps[@]}"; do
+    if [ "$s" = npm ] || [[ ",$RG_ONLY," == *",$s,"* ]]; then echo "$s"; fi
+  done
+}
+
+# release-gate.sh steps [--part <part>]: print what `run` would execute.
+cmd_steps() {
+  local part=""
+  if [ "${1:-}" = --part ]; then
+    part=${2:-}
+    [ -n "${PART_STEPS[$part]:-}" ] || die "unknown part '$part' (${!PART_STEPS[*]})"
+  fi
+  selected_steps "$part" ""
+}
+
 cmd_run() {
-  local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase=""
+  local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase="" res reason
   while [ $# -gt 0 ]; do
     case "$1" in
       --force) force=1; shift ;;
@@ -303,6 +378,8 @@ cmd_run() {
     [[ "$shard" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] || die "--shard must be I/N with 1 <= I <= N (got '$shard')"
     [ "$part" = go ] || die "only --part go is sharded"
   fi
+  local selected
+  selected=$(selected_steps "$part" "$hbase") || exit 2
   rev=${1:-}
   if [ -z "$rev" ]; then git fetch -q origin main || die "cannot fetch origin main"; rev=origin/main; fi
   sha=$(resolve "$rev")
@@ -347,8 +424,7 @@ cmd_run() {
   echo "release-gate: $(git log --oneline -1 "$sha" | cut -c1-100)"
   echo "release-gate: private checkout $snap, logs $L (queued ${slot_wait}s for a heavy slot)"
   steps_json="[]"
-  if [ -n "$part" ]; then read -r -a steps <<<"${PART_STEPS[$part]}"; else steps=("${STEPS[@]}"); fi
-  [ -z "$hbase" ] || steps=("${HOTFIX_STEPS[@]}")
+  mapfile -t steps <<<"$selected"
   # The test steps record into ONE run of forge's test record in the private
   # checkout (.forge/tests/runs/<id>/: test-go as lane unit, test-web as
   # frontend, integration, e2e; scripts/test-capture.sh). The record never
@@ -360,14 +436,23 @@ cmd_run() {
     [ -z "$test_run" ] || echo "release-gate: test lanes record into $test_run"
   fi
   for step in "${steps[@]}"; do
-    if [ -n "${RG_ONLY:-}" ] && ! echo ",$RG_ONLY," | grep -q ",$step,"; then continue; fi
     s=$(date +%s)
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
     (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && run_step "$step") >"$L/$step.log" 2>&1
     rc=$?; e=$(date +%s)
-    [ "$rc" = 0 ] || fail=1
-    echo "release-gate: $step $([ "$rc" = 0 ] && echo PASS || echo "FAIL (rc $rc; $L/$step.log)") in $((e - s))s"
-    steps_json=$(jq -c --arg n "$step" --arg r "$([ "$rc" = 0 ] && echo PASS || echo FAIL)" --argjson s $((e - s)) '. + [{name: $n, result: $r, seconds: $s}]' <<<"$steps_json")
+    # A step's result: PASS, FAIL, or (the coverage step, exit 3) UNJUDGED:
+    # a Go package timed out, so the floor had no whole run to judge. Not
+    # PASS, so the record is red, but the red is test-go's timeout, never a
+    # coverage drop (control-plane's rc.sh names only FAIL steps as causes).
+    res=FAIL reason=""
+    [ "$rc" = 0 ] && res=PASS
+    [ "$step" = coverage ] && [ "$rc" = 3 ] && res=UNJUDGED reason="a Go package timed out: no whole run to judge"
+    [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
+    [ "$res" = PASS ] || fail=1
+    echo "release-gate: $step $([ "$res" = PASS ] && echo PASS || echo "$res (rc $rc; $L/$step.log)")${reason:+: $reason} in $((e - s))s"
+    # What failed, in this log too (a CI job log shows only this output).
+    [ "$res" = PASS ] || grep -E '^(--- FAIL|FAIL[[:space:]]|panic: test timed out|test-go: |coverage: )' "$L/$step.log" 2>/dev/null | head -40 | sed 's/^/  /'
+    steps_json=$(jq -c --arg n "$step" --arg r "$res" --arg why "$reason" --argjson s $((e - s)) '. + [{name: $n, result: $r, seconds: $s} + (if $why != "" then {reason: $why} else {} end)]' <<<"$steps_json")
   done
   e=$(date +%s)
   # What the next run's go shards balance on (go_shard_packages), and which
@@ -375,6 +460,18 @@ cmd_run() {
   local go_extra='{}'
   if [ -f "$L/test-go.log" ]; then
     go_extra=$(go_package_seconds <"$L/test-go.log" | jq -c --arg split "$(cat "$L/go-split" 2>/dev/null)" '{go_seconds: .} + (if $split != "" then {go_split: $split} else {} end)')
+  fi
+  # test_go's timeouts (packages still timed out after their one rerun) and
+  # reruns: assemble reads go_timeouts to leave the coverage floor unjudged.
+  if [ -s "$L/go-timeouts" ]; then
+    go_extra=$(jq -c --rawfile t "$L/go-timeouts" '. + {go_timeouts: ($t | split("\n") | map(select(. != "")))}' <<<"$go_extra")
+  fi
+  if [ -s "$L/go-reruns" ]; then
+    go_extra=$(jq -c --slurpfile r "$L/go-reruns" '. + {go_reruns: $r[0]}' <<<"$go_extra")
+  fi
+  # The coverage step's measurement (run_step coverage), for `release-gate.sh coverage`.
+  if [ -s "$L/coverage.json" ]; then
+    go_extra=$(jq -c --slurpfile c "$L/coverage.json" '. + {coverage: $c[0]}' <<<"$go_extra")
   fi
   json=$(jq -cn --arg sha "$sha" --arg r "$([ "$fail" = 0 ] && echo PASS || echo FAIL)" --argjson steps "$steps_json" --argjson go "$go_extra" \
     --arg started "$(date -u -d "@$t0" +%Y-%m-%dT%H:%M:%SZ)" --arg finished "$(date -u -d "@$e" +%Y-%m-%dT%H:%M:%SZ)" \
@@ -388,8 +485,10 @@ cmd_run() {
     echo
     echo "| step | result | seconds |"
     echo "|---|---|---|"
-    jq -r '.steps[] | "| \(.name) | \(.result) | \(.seconds) |"' <<<"$json"
+    jq -r '.steps[] | "| \(.name) | \(.result)\(if .reason then ": " + .reason else "" end) | \(.seconds) |"' <<<"$json"
     echo
+    jq -r 'select(.coverage) | "coverage: \(.coverage.percent)% of Go statements (floor \(.coverage.floor)%)\n"' <<<"$json"
+    jq -r 'select(.go_reruns) | "reruns (a timed-out package, once): \(.go_reruns | to_entries | map("\(.key) \(.value)") | join(", "))\n"' <<<"$json"
     echo "wall: $((e - t0))s after ${slot_wait}s queued for a heavy slot; forge $(jq -r .forge <<<"$json")"
   } )
   echo; echo "$md"
@@ -398,6 +497,19 @@ cmd_run() {
     local pf="$records/$sha.part-$part${shard:+-${shard%/*}of${shard#*/}}.json"
     jq -c --arg part "$part" --arg shard "$shard" '. + {part: $part, shard: $shard}' <<<"$json" >"$pf"
     echo "release-gate: part record $pf (not a release record: \`$0 assemble\` composes the parts)"
+    # The part's Go cover profiles, unioned into one file beside the part
+    # record, for assemble's coverage step. Never a stale one: an earlier run
+    # of this part's file goes first, so a part that recorded none leaves none.
+    rm -f "${pf%.json}.cover.out"
+    local -a profiles=()
+    [ -z "$test_run" ] || mapfile -t profiles < <(ls "$test_run"/*/cover.out 2>/dev/null)
+    if [ "${#profiles[@]}" -gt 0 ]; then
+      if (cd "$snap" && bash scripts/coverage-floor.sh merge "${profiles[@]}") >"${pf%.json}.cover.out"; then
+        echo "release-gate: Go cover profile ${pf%.json}.cover.out (${#profiles[@]} lane(s))"
+      else
+        rm -f "${pf%.json}.cover.out"; echo "release-gate: WARNING: could not merge this part's cover profiles" >&2
+      fi
+    fi
     return "$fail"
   fi
   echo "$json" >"$records/$sha.json"; echo "$md" >"$records/$sha.md"
@@ -436,25 +548,70 @@ cmd_assemble() {
   # some package may have run in no shard. Fail closed rather than record it.
   [ "$(jq '[.[] | select(.part == "go") | .go_split // ""] | unique | length <= 1' <<<"$parts")" = true ] \
     || die "the go shards split the packages on different timings ($(jq -r '[.[] | select(.part == "go") | "\(.shard): \(.go_split // "none")"] | join(", ")' <<<"$parts")); nothing recorded"
+  # The coverage step (header): the union of the Go cover profiles the parts
+  # left beside their records, judged against <sha>'s own floor. Fails closed:
+  # a go part or shard with no profile measured nothing for its packages.
+  local f c cov_result=FAIL cov_json=null cov_s cov_missing="" cov_tmp
+  local -a profiles=()
+  cov_s=$(date +%s)
+  for f in "$@"; do
+    c="${f%.json}.cover.out"
+    if [ -s "$c" ]; then
+      profiles+=("$c")
+    elif [ "$(jq -r .part "$f")" = go ]; then
+      cov_missing+=" go$(jq -r 'if .shard != "" then " " + .shard else "" end' "$f")"
+    fi
+  done
+  cov_tmp=$(mktemp -d)
+  echo "release-gate: coverage (${#profiles[@]} part profile(s))"
+  # A go part whose package timed out (go_timeouts, test_go) left a partial
+  # profile: the floor is unjudged, never a drop. The record is red anyway,
+  # on test-go, which names the timeout.
+  local timeouts
+  timeouts=$(jq -r '[.[] | .go_timeouts // [] | .[]] | unique | join(",")' <<<"$parts")
+  if [ -n "$timeouts" ]; then
+    cov_result=UNJUDGED
+    echo "coverage: UNJUDGED: $timeouts timed out in test-go, so the run measured no coverage for it; the floor judges a complete run only (the failure is test-go's timeout, a host/budget failure, not a coverage drop)"
+    [ "${#profiles[@]}" -eq 0 ] || echo "coverage: (for reference, the partial union: $(bash scripts/coverage-floor.sh measure "${profiles[@]}" 2>&1))"
+  elif [ -n "$cov_missing" ]; then
+    echo "coverage: FAIL: no Go cover profile beside the part record of:$cov_missing (a part leaves <part record>.cover.out when its test lanes recorded; FORGE_TESTS=off or a failed \`forge test begin\` records none)"
+  elif [ "${#profiles[@]}" -eq 0 ]; then
+    echo "coverage: FAIL: no part left a Go cover profile"
+  elif ! git show "$sha:coverage-floor.txt" >"$cov_tmp/floor" 2>/dev/null; then
+    echo "coverage: FAIL: $(git rev-parse --short "$sha") has no coverage-floor.txt"
+  elif COVERAGE_FLOOR_FILE="$cov_tmp/floor" COVERAGE_FLOOR_NAME=coverage-floor.txt \
+    bash scripts/coverage-floor.sh check --json-out "$cov_tmp/coverage.json" "${profiles[@]}"; then
+    cov_result=PASS
+  fi
+  [ -s "$cov_tmp/coverage.json" ] && cov_json=$(cat "$cov_tmp/coverage.json")
+  rm -rf "$cov_tmp"
   json=$(jq -c --argjson steps "$(printf '%s\n' "${STEPS[@]}" | jq -R . | jq -s .)" \
     --arg forge "$(git show "$sha:forge.yaml" 2>/dev/null | sed -n 's/^forge_version:[[:space:]]*//p' | head -1)" \
-    --arg by "$(git config user.email || whoami)" '
+    --arg by "$(git config user.email || whoami)" \
+    --argjson covstep "$(jq -cn --arg r "$cov_result" --argjson s $(($(date +%s) - cov_s)) '{name: "coverage", result: $r, seconds: $s} + (if $r == "UNJUDGED" then {reason: "a Go package timed out: no whole run to judge"} else {} end)')" \
+    --argjson coverage "$cov_json" '
     . as $parts
-    | ([$parts[].steps[]] | group_by(.name) | map({key: .[0].name, value: .}) | from_entries) as $ran
+    | ([$parts[].steps[], $covstep] | group_by(.name) | map({key: .[0].name, value: .}) | from_entries) as $ran
     | ($steps - ($ran | keys)) as $missing
     | if ($missing | length) > 0 then error("steps no part ran: \($missing | join(", "))") else . end
     | ([$parts[].started] | min) as $started | ([$parts[].finished] | max) as $finished
     | {sha: $parts[0].sha,
-       result: (if all($parts[].steps[]; .result == "PASS") then "PASS" else "FAIL" end),
+       result: (if all($parts[].steps[], $covstep; .result == "PASS") then "PASS" else "FAIL" end),
        started: $started, finished: $finished,
        seconds: (($finished | fromdate) - ($started | fromdate)),
        slot_wait_seconds: ([$parts[].slot_wait_seconds] | max),
        forge: $forge, host: ([$parts[].host] | unique | join(",")), by: $by,
        parts: [$parts[] | {part, shard, seconds, result}],
        go_seconds: ([$parts[].go_seconds // {}] | add),
+       # A step FAILs when any part failed it; else it is PASS only when
+       # every part passed it, and otherwise what they said (UNJUDGED).
        steps: [$steps[] as $n | $ran[$n] | {name: $n,
-         result: (if all(.[]; .result == "PASS") then "PASS" else "FAIL" end),
-         seconds: ([.[].seconds] | max)}]}' <<<"$parts") || die "cannot assemble the parts (above)"
+         result: ([.[].result] | if all(. == "PASS") then "PASS" elif any(. == "FAIL") then "FAIL" else map(select(. != "PASS"))[0] end),
+         seconds: ([.[].seconds] | max)}
+         + ([.[].reason // empty] | unique | if length > 0 then {reason: join("; ")} else {} end)]}
+      + (if $coverage then {coverage: $coverage} else {} end)
+      + ([$parts[].go_timeouts // [] | .[]] | unique | if length > 0 then {go_timeouts: .} else {} end)
+      + ([$parts[].go_reruns // {}] | add | if length > 0 then {go_reruns: .} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
   md=$( {
     echo "### release-gate: $(git rev-parse --short "$sha") $([ "$(jq -r .result <<<"$json")" = PASS ] && echo PASSED || echo FAILED) (assembled from $(jq '.parts | length' <<<"$json") parallel parts)"
     echo
@@ -464,8 +621,10 @@ cmd_assemble() {
     echo
     echo "| step | result | seconds (slowest part) |"
     echo "|---|---|---|"
-    jq -r '.steps[] | "| \(.name) | \(.result) | \(.seconds) |"' <<<"$json"
+    jq -r '.steps[] | "| \(.name) | \(.result)\(if .reason then ": " + .reason else "" end) | \(.seconds) |"' <<<"$json"
     echo
+    jq -r 'select(.coverage) | "coverage: \(.coverage.percent)% of Go statements (floor \(.coverage.floor)%)\n"' <<<"$json"
+    jq -r 'select(.go_reruns) | "reruns (a timed-out package, once): \(.go_reruns | to_entries | map("\(.key) \(.value)") | join(", "))\n"' <<<"$json"
     echo "wall: $(jq -r .seconds <<<"$json")s from the first part's start to the last's finish; forge $(jq -r .forge <<<"$json")"
   } )
   echo "$md"
@@ -517,23 +676,25 @@ go_timings() {
   cat scripts/release-gate-go-timings.json 2>/dev/null || echo '{}'
 }
 
-# go_shard_packages: with RG_GO_SHARD=I/N, this shard's packages (1-based I)
-# of those with test files, longest-processing-time first on go_timings'
-# `go test -race` package seconds (a package with no entry weighs the
-# median); ties break on the path, so every shard given the same timings
-# computes the same split. It writes the timings' digest to $L/go-split for
-# assemble to compare across shards. Without RG_GO_SHARD, ./... .
+# go_shard_packages: with RG_GO_SHARD=I/N, this shard's packages (1-based I),
+# longest-processing-time first on go_timings' `go test -race` package
+# seconds (a package with no entry weighs the median); ties break on the path,
+# so every shard given the same timings computes the same split. Packages with
+# no test files are split too, at weight 1 (their compile): `go test -cover`
+# reports them at 0%, as ./... does, so a sharded run's coverage counts the
+# same statements as an unsharded one. It writes the timings' digest to $L/go-split
+# for assemble to compare across shards. Without RG_GO_SHARD, ./... .
 go_shard_packages() {
   [ -n "${RG_GO_SHARD:-}" ] || { echo ./...; return; }
   local i=${RG_GO_SHARD%/*} n=${RG_GO_SHARD#*/} timings
   timings=$(go_timings)
   [ -z "${L:-}" ] || jq -cS . <<<"$timings" | sha256sum | cut -c1-16 >"$L/go-split"
-  go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... \
+  go list -f '{{.ImportPath}} {{if or .TestGoFiles .XTestGoFiles}}1{{else}}0{{end}}' ./... \
     | jq -rRn --argjson w "$timings" --argjson i "$((i - 1))" --argjson n "$n" '
-      [inputs | select(length > 0)] as $pkgs
+      [inputs | select(length > 0) | split(" ") | {p: .[0], t: (.[1] == "1")}] as $pkgs
       | ([$w[]] | sort) as $known
       | (if ($known | length) > 0 then $known[($known | length) / 2 | floor] else 1 end) as $median
-      | [$pkgs[] | {p: ., s: ($w[.] // $median)}]
+      | [$pkgs[] | {p: .p, s: (if .t then ($w[.p] // $median) else 1 end)}]
       | sort_by(-.s, .p)
       | reduce .[] as $x ({load: [range($n) | 0], of: {}};
           (.load | to_entries | min_by(.value) | .key) as $k
@@ -608,19 +769,131 @@ run_step() {
       [ -n "${pkgs// /}" ] || { echo "test-go: shard $RG_GO_SHARD is empty; lower the shard count"; return 1; }
       echo "test-go${RG_GO_SHARD:+ shard $RG_GO_SHARD}: $(wc -w <<<"$pkgs") package pattern(s)"
       pinned_forge_bin || { echo "test-go: could not build the pinned forge (go.mod's github.com/reliant-labs/forge/cmd/forge)"; return 1; }
-      # -vet=off (GO_TEST_VET, Taskfile.yml): the vet step's `vet.sh ./...`
-      # vets every root-module package these test, test files included, and a
-      # record needs every step. A hotfix gate has no vet step, but its merge
-      # step's vet phase covers every package with a changed .go file. Not
-      # integration or e2e: their build tags select files ./... never vets.
       # shellcheck disable=SC2086 # one word per package
-      GO_TEST_VET=${GO_TEST_VET--vet=off} task test -- $pkgs ;;
+      test_go $pkgs ;;
     test-web) task test:web ;;
     test-electron) task test:electron ;;
     integration) task test:integration ;;
     e2e) task test:e2e ;;
+    coverage)
+      # Every Go lane this run recorded (scripts/test-capture.sh: test-go's
+      # unit, integration, e2e), unioned and held to the floor (header).
+      local -a profiles=()
+      # A package that timed out wrote no profile: the union is partial, and
+      # the floor judges only a whole run. Unjudged (exit 3), never a drop;
+      # the red is test-go's, which names the package (test_go).
+      if [ -s "$L/go-timeouts" ]; then
+        echo "coverage: UNJUDGED: $(paste -sd, "$L/go-timeouts") timed out in test-go, so this run measured no coverage for it; the floor judges a complete run only (the failure is test-go's timeout, a host/budget failure, not a coverage drop)"
+        return 3
+      fi
+      [ -z "${test_run:-}" ] || mapfile -t profiles < <(ls "$test_run"/*/cover.out 2>/dev/null)
+      if [ "${#profiles[@]}" -eq 0 ]; then
+        echo "coverage: no Go cover profile in this run's test record${test_run:+ ($test_run)}: the test lanes ran unrecorded (FORGE_TESTS=off, or \`forge test begin\` failed), so nothing was measured"
+        return 1
+      fi
+      bash scripts/coverage-floor.sh check --json-out "$L/coverage.json" "${profiles[@]}" ;;
     *) echo "unknown step $1"; return 2 ;;
   esac
+}
+
+# go_budgets: "<import path> <seconds>" for every package
+# scripts/go-test-budgets.txt declares a budget of its own.
+go_budgets() {
+  [ -f scripts/go-test-budgets.txt ] || return 0
+  awk '!/^[[:space:]]*(#|$)/ && NF >= 2 && $2 ~ /^[1-9][0-9]*$/ { print $1, $2 }' scripts/go-test-budgets.txt
+}
+
+# lane_packages <jq filter> <lane dir>...: the packages the lanes' raw
+# `go test -json` streams (<lane>/results.json, forge test capture) select.
+lane_packages() {
+  local filter=$1 d; shift
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    jq -rR "fromjson? | select(type == \"object\") | $filter | .Package // empty" "$d/results.json" 2>/dev/null
+  done | sort -u
+}
+# A package whose test binary hit -timeout (Go prints this, then the goroutines).
+timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | startswith("panic: test timed out after")))' "$@"; }
+# A package that failed (a test, its binary, its build).
+failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
+
+# go_test_lane <lane> <timeout or ""> <package>...: `task test` into lane
+# <lane> of this run's test record. -vet=off (GO_TEST_VET, Taskfile.yml): the
+# vet step's `vet.sh ./...` vets every root-module package these test, test
+# files included, and a record needs every step. A hotfix gate has no vet
+# step, but its merge step's vet phase covers every package with a changed
+# .go file. Not integration or e2e: their build tags select files ./...
+# never vets. A <timeout> after `--` overrides the task's -timeout 300s.
+go_test_lane() {
+  local lane=$1 to=$2; shift 2
+  GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE="$lane" -- ${to:+-timeout "$to"} "$@"
+}
+
+# test_go <package>...: the test-go step.
+#   1. A package scripts/go-test-budgets.txt gives a budget runs alone under
+#      it; the rest run together under task test's 300s. The global budget
+#      never moves for one package.
+#   2. A package that TIMED OUT is a host/budget failure, not a test failure:
+#      it is named as one, written to $L/go-timeouts (the record's
+#      go_timeouts; the coverage step is then unjudged, never a drop), and
+#      rerun ONCE, alone, under its budget. When every failure of the step was
+#      a timeout and every rerun passed, the step passes; the record keeps
+#      what was rerun (go_reruns). A real failure is never rerun.
+# Without a test record (FORGE_TESTS=off) there is no event stream to tell a
+# timeout from a failure, so a failure stays a failure.
+test_go() {
+  local p s i=0 rc=0 rest=() resolved
+  local -A budget=()
+  local -a alone=() lanes=()
+  while read -r p s; do budget[$p]=$s; done < <(go_budgets)
+  if [ "${#budget[@]}" -gt 0 ] && resolved=$(go list "$@" 2>/dev/null); then
+    for p in $resolved; do
+      if [ -n "${budget[$p]:-}" ]; then alone+=("$p"); else rest+=("$p"); fi
+    done
+  fi
+  # Nothing budgeted in this shard: the patterns exactly as given (go list
+  # failing included: go test reports the error itself).
+  [ "${#alone[@]}" -gt 0 ] || rest=("$@")
+  if [ "${#rest[@]}" -gt 0 ]; then
+    go_test_lane unit "" "${rest[@]}" || rc=1
+    lanes+=(unit)
+  fi
+  for p in "${alone[@]}"; do
+    i=$((i + 1))
+    echo "test-go: $p runs alone under its declared ${budget[$p]}s budget (scripts/go-test-budgets.txt)"
+    go_test_lane "unit-budget-$i" "${budget[$p]}s" "$p" || rc=1
+    lanes+=("unit-budget-$i")
+  done
+  [ "$rc" != 0 ] || return 0
+  [ -n "${FORGE_TEST_RUN:-}" ] || return 1
+  local -a dirs=() timed=() failed=() unexplained=()
+  for p in "${lanes[@]}"; do dirs+=("$FORGE_TEST_RUN/$p"); done
+  mapfile -t timed < <(timed_out_packages "${dirs[@]}")
+  [ "${#timed[@]}" -gt 0 ] || return 1
+  mapfile -t failed < <(failed_packages "${dirs[@]}")
+  mapfile -t unexplained < <(comm -23 <(printf '%s\n' "${failed[@]}") <(printf '%s\n' "${timed[@]}") | grep -v '^$')
+  echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
+  local reruns='{}' r to left=()
+  i=0
+  for p in "${timed[@]}"; do
+    i=$((i + 1)); to="${budget[$p]:-300}s"
+    echo "test-go: rerunning $p once, alone, under ${to}"
+    if go_test_lane "unit-rerun-$i" "$to" "$p"; then
+      r=PASS; echo "test-go: $p passed its one rerun"
+    elif [ -n "$(timed_out_packages "$FORGE_TEST_RUN/unit-rerun-$i")" ]; then
+      r=TIMEOUT; left+=("$p"); echo "test-go: $p timed out again on its rerun: give it a budget in scripts/go-test-budgets.txt or make it fast"
+    else
+      r=FAIL; unexplained+=("$p"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
+    fi
+    reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
+  done
+  echo "$reruns" >"$L/go-reruns"
+  [ "${#left[@]}" -eq 0 ] || printf '%s\n' "${left[@]}" >"$L/go-timeouts"
+  if [ "${#unexplained[@]}" -gt 0 ]; then
+    echo "test-go: FAILED (not a timeout): ${unexplained[*]}"
+    return 1
+  fi
+  [ "${#left[@]}" -eq 0 ]
 }
 
 # pinned_forge_bin builds the forge go.mod pins ONCE, before the Go tests, and
@@ -640,8 +913,10 @@ pinned_forge_bin() {
 sub=${1:-}; [ $# -gt 0 ] && shift
 case "$sub" in
   run) cmd_run "$@" ;;
+  steps) cmd_steps "$@" ;;
   check) cmd_check "$@" ;;
   latest) cmd_latest "$@" ;;
+  coverage) cmd_coverage "$@" ;;
   show) record_of "$(resolve "${1:-HEAD}")" | jq . ;;
   assemble) cmd_assemble "$@" ;;
   hotfix)
@@ -650,5 +925,5 @@ case "$sub" in
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
-  *) die "unknown command '$sub' (run, check, latest, show, assemble, go-timings-source, go-timings, hotfix)" ;;
+  *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac

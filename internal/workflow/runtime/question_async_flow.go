@@ -1,0 +1,145 @@
+// Copyright (c) 2025 Reliant Labs
+package runtime
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
+)
+
+// An async ask_question node (async: true) asks without waiting: the
+// QuestionAsync activity posts the question to the run owner's Inbox (or, by
+// key, finds the one a previous run posted, or withdraws it) and the node
+// completes at once with the question's state. It runs in an unattended run
+// too — that is its point: a trigger-started automation asks a person and a
+// later run reads the answer by key. The answer is recorded on the question
+// and messaged to no thread. See handlers/question_async.go.
+
+// askQuestionAsyncChangeID gates the async path. A history recorded before it
+// (by a build that did not know async, and so took the blocking path or, in
+// an unattended run, auto-resolved) has no marker and replays that path.
+const askQuestionAsyncChangeID = "ask-question-async"
+
+// askQuestionAsyncVersion is the version that takes the async path.
+const askQuestionAsyncVersion workflow.Version = 1
+
+// The modes and key bound of an async ask_question (handlers' AsyncQuestionMode*,
+// which this package cannot import).
+const (
+	askQuestionModeAsk      = "ask"
+	askQuestionModeGet      = "get"
+	askQuestionModeWithdraw = "withdraw"
+	askQuestionMaxKeyLen    = 256
+)
+
+// askQuestionIsAsync reports whether this run takes an async ask_question's
+// async path. Reached only for a node with async: true.
+func askQuestionIsAsync(ctx workflow.Context) bool {
+	return workflow.GetVersion(ctx, askQuestionAsyncChangeID, workflow.DefaultVersion, askQuestionAsyncVersion) >= askQuestionAsyncVersion
+}
+
+// validateAskQuestionAsync checks the evaluated mode and key, which a
+// template may have produced; validation judges only literals.
+func validateAskQuestionAsync(mode, key string) error {
+	switch mode {
+	case "", askQuestionModeAsk:
+	case askQuestionModeGet, askQuestionModeWithdraw:
+		if key == "" {
+			return fmt.Errorf("ask_question mode %s needs a key", mode)
+		}
+	default:
+		return fmt.Errorf("ask_question mode %q is not one of ask, get, withdraw", mode)
+	}
+	if len(key) > askQuestionMaxKeyLen {
+		return fmt.Errorf("ask_question key is %d characters; at most %d", len(key), askQuestionMaxKeyLen)
+	}
+	return nil
+}
+
+// askQuestionAsyncState is the QuestionAsync activity's output.
+type askQuestionAsyncState struct {
+	QuestionID   string `json:"question_id"`
+	Status       string `json:"status"`
+	ResponseData string `json:"response_data"`
+	AnsweredBy   string `json:"answered_by"`
+	AnsweredAt   string `json:"answered_at"`
+}
+
+func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (map[string]interface{}, error) {
+	if err := validateAskQuestionAsync(input.Mode, input.Key); err != nil {
+		return nil, err
+	}
+	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: humanWaitCreateMaxAttempts},
+	})
+	var state askQuestionAsyncState
+	if err := workflow.ExecuteActivity(actCtx, "QuestionAsync", map[string]interface{}{
+		"chat_id":              input.ChatID,
+		"workflow_id":          input.WorkflowID,
+		"temporal_workflow_id": workflow.GetInfo(ctx).WorkflowExecution.ID,
+		"thread_id":            input.ThreadID,
+		"step_id":              input.StepID,
+		"loop_node_id":         input.LoopNodeID,
+		"loop_iteration":       input.LoopIteration,
+		"node_path":            input.NodePath,
+		"metadata":             input.Metadata,
+		"key":                  input.Key,
+		"mode":                 input.Mode,
+		"withdraw_reason":      input.WithdrawReason,
+	}).Get(ctx, &state); err != nil {
+		return nil, fmt.Errorf("QuestionAsync failed: %w", err)
+	}
+	input.Logger.Info("[AskQuestion] Async question",
+		"stepID", input.StepID, "questionID", state.QuestionID, "status", state.Status, "mode", input.Mode)
+	return asyncQuestionOutput(state), nil
+}
+
+// asyncQuestionOutput is the node's output for state. An answered question's
+// has_feedback and response are what the blocking path's parseQuestionResponse
+// makes of the same answer; selected and response_data carry the rest of it.
+func asyncQuestionOutput(state askQuestionAsyncState) map[string]interface{} {
+	out := map[string]interface{}{
+		"has_feedback":  false,
+		"response":      "",
+		"question_id":   state.QuestionID,
+		"status":        state.Status,
+		"answered_by":   state.AnsweredBy,
+		"answered_at":   state.AnsweredAt,
+		"selected":      []interface{}{},
+		"response_data": "",
+	}
+	if state.Status != "answered" {
+		return out
+	}
+	for k, v := range parseQuestionResponse(state.ResponseData) {
+		out[k] = v
+	}
+	out["response_data"] = state.ResponseData
+	out["selected"] = selectedOptions(state.ResponseData)
+	return out
+}
+
+// selectedOptions is the option labels picked for the first question of a
+// ResolveQuestion answer, "Continue" (no answer) left out: the labels
+// parseQuestionResponse's response loses when the person also typed text.
+func selectedOptions(responseData string) []interface{} {
+	selected := []interface{}{}
+	var answer struct {
+		Answers []struct {
+			Selected []string `json:"selected"`
+		} `json:"answers"`
+	}
+	if json.Unmarshal([]byte(responseData), &answer) != nil || len(answer.Answers) == 0 {
+		return selected
+	}
+	for _, s := range answer.Answers[0].Selected {
+		if s != "" && s != "Continue" {
+			selected = append(selected, s)
+		}
+	}
+	return selected
+}

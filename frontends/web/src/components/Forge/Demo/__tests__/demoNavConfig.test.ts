@@ -103,6 +103,15 @@ describe("demoNav", () => {
     expect(demoNav.sectionPages).toBeUndefined();
   });
 
+  it("leaves GTM out, even where its gate would say yes", () => {
+    // GTM is not in the public demo until the owner enables it. Its own gate
+    // (ctx.features.gtm, GetGtmAccess) is not enough: the demo's fixtures may
+    // answer GetGtmAccess as enabled. The app's nav does draw it.
+    const ctx: NavCtx = { ...ctxAt(consolePath(APP, { kind: "overview" })), features: { gtm: true } };
+    expect([...flattenIds(demoNav.items, ctx), ...flattenIds(demoNav.footer, ctx)]).not.toContain("gtm");
+    expect(flattenIds(hybridNav.items, ctx)).toContain("gtm");
+  });
+
   it("has no row for a page the demo does not serve", () => {
     const rows: NavItem[] = [];
     const walk = (items: readonly NavItem[], ctx: NavCtx) =>

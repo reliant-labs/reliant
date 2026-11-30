@@ -64,13 +64,18 @@ type fakeExecutor struct {
 	// block, when set, holds the call until it is closed, whatever its ctx
 	// says: a request that outlives its deadline.
 	block chan struct{}
+	// entered, when set, is closed once the call has started.
+	entered chan struct{}
 }
 
 func (e *fakeExecutor) send(_ context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
 	e.mu.Lock()
 	e.calls = append(e.calls, call)
-	block := e.block
+	block, entered := e.block, e.entered
 	e.mu.Unlock()
+	if entered != nil {
+		close(entered)
+	}
 	if block != nil {
 		<-block
 	}
@@ -97,9 +102,15 @@ type fakeRuns struct {
 	err        error
 	// block, when set, holds the lookup until it is closed.
 	block chan struct{}
+	// entered, when set, is closed once the first lookup has started.
+	entered     chan struct{}
+	enteredOnce sync.Once
 }
 
 func (r *fakeRuns) OwnerOf(_ context.Context, runID string) (string, error) {
+	if r.entered != nil {
+		r.enteredOnce.Do(func() { close(r.entered) })
+	}
 	if r.block != nil {
 		<-r.block
 	}
@@ -149,7 +160,7 @@ var testRun = gtm.EmailRun{RunID: "run-1", NodeID: "node-1", ToolCallID: "call-1
 var testMessage = gtm.EmailMessage{
 	To:      []string{"ann@example.com", "bo@example.com"},
 	Subject: "Launch week",
-	BodyMD:  "Hi,\n\nWe **shipped** it.\n",
+	BodyMD:  "Hi,\n\nWe **shipped** it.",
 }
 
 func TestGmailSend_SendsAsTheRunsOwner(t *testing.T) {
@@ -332,34 +343,67 @@ func TestGmailSend_FailsClosedUnlessTheRunIsTheActors(t *testing.T) {
 
 // Send returns by its deadline (the gtm.Email contract). A request still
 // running then is abandoned and in doubt; one never started is not sent.
+// Each case cancels only once Send has reached the stage it names (the
+// fakes signal entry), so the order does not depend on scheduling; the
+// outer timeout only guards against a deadlock.
 func TestGmailSend_ReturnsByTheDeadline(t *testing.T) {
+	sendAsync := func(ctx context.Context, g email.Service) <-chan error {
+		done := make(chan error, 1)
+		go func() {
+			_, err := g.Send(ctx, agent, testRun, testMessage)
+			done <- err
+		}()
+		return done
+	}
+	waitFor := func(t *testing.T, ch <-chan struct{}, what string) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("Send never reached %s", what)
+		}
+	}
+	result := func(t *testing.T, done <-chan error) error {
+		t.Helper()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(10 * time.Second):
+			t.Fatal("Send did not return after its context was cancelled")
+			return nil
+		}
+	}
+
 	t.Run("request outlives the deadline", func(t *testing.T) {
-		exec := &fakeExecutor{block: make(chan struct{})}
+		exec := &fakeExecutor{block: make(chan struct{}), entered: make(chan struct{})}
 		defer close(exec.block)
 		g := newGmail(t, &fakeSource{}, exec)
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		start := time.Now()
-		_, err := g.Send(ctx, agent, testRun, testMessage)
+		done := sendAsync(ctx, g)
+		waitFor(t, exec.entered, "the executor")
+		cancel()
+		err := result(t, done)
 		require.Error(t, err)
-		assert.Less(t, time.Since(start), 5*time.Second)
 		assert.NotErrorIs(t, err, gtm.ErrEmailNotSent, "the request may have been delivered")
 		assert.Equal(t, 1, exec.count())
 	})
 	t.Run("deadline before the request", func(t *testing.T) {
 		runs := ownRuns()
 		runs.block = make(chan struct{})
+		runs.entered = make(chan struct{})
 		defer close(runs.block)
 		exec := &fakeExecutor{}
 		g := newGmailRuns(t, &fakeSource{}, exec, runs)
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		start := time.Now()
-		_, err := g.Send(ctx, agent, testRun, testMessage)
+		done := sendAsync(ctx, g)
+		waitFor(t, runs.entered, "the run lookup")
+		cancel()
+		err := result(t, done)
 		require.Error(t, err)
-		assert.Less(t, time.Since(start), 5*time.Second)
 		assert.ErrorIs(t, err, gtm.ErrEmailNotSent, "nothing was posted")
 		assert.Zero(t, exec.count())
 	})
@@ -367,11 +411,11 @@ func TestGmailSend_ReturnsByTheDeadline(t *testing.T) {
 
 func TestNewGmail_RequiresARunnerCredentialsAndRuns(t *testing.T) {
 	runner := httpaction.NewRunner(netguard.New())
-	_, err := email.NewGmail(email.Deps{Runner: runner, Runs: ownRuns()})
+	_, err := email.NewGmail(email.Deps{Runner: runner, Credentials: nil, Runs: ownRuns()})
 	require.Error(t, err, "no credential source: no Gmail")
-	_, err = email.NewGmail(email.Deps{Credentials: &fakeSource{}, Runs: ownRuns()})
+	_, err = email.NewGmail(email.Deps{Runner: nil, Credentials: &fakeSource{}, Runs: ownRuns()})
 	require.Error(t, err, "no runner: no Gmail")
-	_, err = email.NewGmail(email.Deps{Runner: runner, Credentials: &fakeSource{}})
+	_, err = email.NewGmail(email.Deps{Runner: runner, Credentials: &fakeSource{}, Runs: nil})
 	require.Error(t, err, "no run records: no Gmail")
 
 	var zero *email.Gmail

@@ -8,6 +8,10 @@
       "reliant-forge-demo",
       "reliant-web"
     ],
+    "HostedStaticFrontends": [
+      "forge-demo",
+      "web"
+    ],
     "HasDatabase": true,
     "Funnels": []
   },
@@ -1210,6 +1214,18 @@
       ]
     },
     {
+      "sections": [
+        {
+          "id": "traffic",
+          "title": "Traffic",
+          "description": "Every request the CDN served for forge-demo, web, cache hits and agents included, from its request logs (Reliant hosting only)."
+        },
+        {
+          "id": "bots",
+          "title": "Bots \u0026 agents",
+          "description": "Which crawlers and AI agents read the site, whether their requests came from the operator's published ranges, and what they fetched."
+        }
+      ],
       "id": "frontend",
       "title": "reliant: frontend",
       "description": "Browser errors, page loads, web vitals and API calls from the HyperDX browser SDK (service.name reliant-forge-demo, reliant-web). Panels follow HyperDX's Browser RUM template: a browser span carries the rum.sessionId resource attribute.",
@@ -2008,6 +2024,126 @@
           ],
           "width": 24,
           "height": 9
+        },
+        {
+          "section": "traffic",
+          "id": "edge-summary",
+          "title": "Edge requests",
+          "description": "Requests, cache-hit ratio, 4xx, 5xx and bytes across the env's sites, each request counted by its sample weight.",
+          "kind": "sql",
+          "sql": "SELECT sum(SampleWeight) AS \"Requests\",\n       round(sumIf(SampleWeight, CacheStatus = 'hit') / greatest(sum(SampleWeight), 1), 4) AS \"Cache hit ratio\",\n       sumIf(SampleWeight, Status \u003e= 400 AND Status \u003c 500) AS \"4xx\",\n       sumIf(SampleWeight, Status \u003e= 500) AS \"5xx\",\n       sum(Bytes * SampleWeight) AS \"Bytes\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}",
+          "width": 24,
+          "height": 4
+        },
+        {
+          "section": "traffic",
+          "id": "edge-by-class",
+          "title": "Requests by class",
+          "description": "Requests over time, one line per user-agent class (browser, search_crawler, ai_crawler, ai_search, ai_user, tool, monitor, other_bot, unknown).",
+          "kind": "sql",
+          "sql": "SELECT toStartOfInterval(Timestamp, toIntervalSecond({step:UInt32})) AS t, UaClass AS \"Class\", sum(SampleWeight) AS \"Requests\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\nGROUP BY t, \"Class\" ORDER BY t, \"Class\"",
+          "unit": "count",
+          "width": 24,
+          "height": 7
+        },
+        {
+          "section": "traffic",
+          "id": "edge-top-pages",
+          "title": "Top pages",
+          "description": "The most requested pages, split into humans (browsers), agents (AI search and assistant fetches, tools) and crawlers (search and AI crawlers, monitors, other bots). Unknown user agents count in requests only.",
+          "kind": "sql",
+          "sql": "SELECT Path AS key, sum(SampleWeight) AS requests, sumIf(SampleWeight, UaClass IN ('browser')) AS humans, sumIf(SampleWeight, UaClass IN ('ai_search', 'ai_user', 'tool')) AS agents, sumIf(SampleWeight, UaClass IN ('search_crawler', 'ai_crawler', 'other_bot', 'monitor')) AS crawlers, sum(Bytes * SampleWeight) AS bytes\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND ContentKind = 'page'\nGROUP BY key ORDER BY requests DESC, key LIMIT 20",
+          "unit": "count",
+          "width": 24,
+          "height": 8
+        },
+        {
+          "section": "traffic",
+          "id": "edge-404s",
+          "title": "404s: scanner probes and real",
+          "description": "Not-found responses over time. Scanner probes are requests for secrets and exploits any host gets (.env, .git, /@fs/, /proc/, wp-, .php, keys); real ones are broken links worth fixing.",
+          "kind": "sql",
+          "sql": "SELECT toStartOfInterval(Timestamp, toIntervalSecond({step:UInt32})) AS t,\n       if(match(Path, '(?i)(\\\\.env|/\\\\.git|/\\\\.aws|/\\\\.ssh|/\\\\.docker|/\\\\.netlify|/\\\\.dev\\\\.vars|/\\\\.zshrc|/\\\\.bashrc|/@fs/|/proc/|/wp-|/wordpress|/phpmyadmin|/cgi-bin|\\\\.php$|server\\\\.key|credentials|\\\\.(pem|bak|sql)$)'), 'scanner probes', 'real') AS \"Kind\", sum(SampleWeight) AS \"404s\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND Status = 404\nGROUP BY t, \"Kind\" ORDER BY t, \"Kind\"",
+          "unit": "count",
+          "width": 12,
+          "height": 7
+        },
+        {
+          "section": "traffic",
+          "id": "edge-top-404s",
+          "title": "Top 404 paths",
+          "description": "The most requested missing paths, each marked scanner or real.",
+          "kind": "sql",
+          "sql": "SELECT Path AS \"Path\", if(match(Path, '(?i)(\\\\.env|/\\\\.git|/\\\\.aws|/\\\\.ssh|/\\\\.docker|/\\\\.netlify|/\\\\.dev\\\\.vars|/\\\\.zshrc|/\\\\.bashrc|/@fs/|/proc/|/wp-|/wordpress|/phpmyadmin|/cgi-bin|\\\\.php$|server\\\\.key|credentials|\\\\.(pem|bak|sql)$)'), 'scanner', 'real') AS \"Kind\",\n       sum(SampleWeight) AS \"404s\", uniqExact(Agent) AS \"Agents\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND Status = 404\nGROUP BY \"Path\", \"Kind\" ORDER BY \"404s\" DESC, \"Path\" LIMIT 20",
+          "unit": "count",
+          "width": 12,
+          "height": 7
+        },
+        {
+          "section": "traffic",
+          "id": "edge-cache-hit",
+          "title": "Cache-hit ratio",
+          "description": "The share of requests the CDN answered from its cache.",
+          "kind": "sql",
+          "sql": "SELECT toStartOfInterval(Timestamp, toIntervalSecond({step:UInt32})) AS t,\n       round(sumIf(SampleWeight, CacheStatus = 'hit') / greatest(sum(SampleWeight), 1), 4) AS \"Cache hit ratio\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\nGROUP BY t ORDER BY t",
+          "unit": "percent",
+          "width": 12,
+          "height": 7
+        },
+        {
+          "section": "traffic",
+          "id": "edge-bytes",
+          "title": "Bytes served",
+          "description": "Response bytes over time, by audience.",
+          "kind": "sql",
+          "sql": "SELECT toStartOfInterval(Timestamp, toIntervalSecond({step:UInt32})) AS t, multiIf(UaClass IN ('browser'), 'humans', UaClass IN ('ai_search', 'ai_user', 'tool'), 'agents', UaClass IN ('search_crawler', 'ai_crawler', 'other_bot', 'monitor'), 'crawlers', 'unknown') AS \"Audience\",\n       sum(Bytes * SampleWeight) AS \"Bytes\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\nGROUP BY t, \"Audience\" ORDER BY t, \"Audience\"",
+          "unit": "bytes",
+          "width": 12,
+          "height": 7
+        },
+        {
+          "section": "bots",
+          "id": "bots-by-agent",
+          "title": "Requests by agent",
+          "description": "Each known agent with its operator and class; a request from outside the operator's published IP ranges is its own row, verified no. .md and llms.txt count its fetches of Markdown twins and llms.txt.",
+          "kind": "sql",
+          "sql": "SELECT Agent AS agent, AgentOperator AS operator, UaClass AS class, if(AgentVerified, 'yes', 'no') AS verified,\n       sum(SampleWeight) AS requests,\n       sumIf(SampleWeight, ContentKind = 'markdown') AS markdown,\n       sumIf(SampleWeight, ContentKind = 'llms') AS llms_txt,\n       arrayElement(topKWeighted(1)(Path, SampleWeight), 1) AS top_page\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND UaClass != 'browser'\n  AND Agent != ''\nGROUP BY agent, operator, class, verified ORDER BY requests DESC, agent, operator, class, verified LIMIT 20",
+          "unit": "count",
+          "width": 24,
+          "height": 8
+        },
+        {
+          "section": "bots",
+          "id": "bots-verified",
+          "title": "Verified and claimed",
+          "description": "Requests per agent name: verified came from the operator's published ranges; claimed only is the user agent with nothing behind it, the shape of a spoofed probe.",
+          "kind": "sql",
+          "sql": "SELECT Agent AS \"Agent\", sumIf(SampleWeight, AgentVerified) AS \"Verified\", sumIf(SampleWeight, NOT AgentVerified) AS \"Claimed only\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND Agent != ''\nGROUP BY \"Agent\" ORDER BY \"Verified\" + \"Claimed only\" DESC, \"Agent\" LIMIT 20",
+          "unit": "count",
+          "width": 12,
+          "height": 8
+        },
+        {
+          "section": "bots",
+          "id": "bots-discovery",
+          "title": "llms.txt, .md twins and robots.txt",
+          "description": "Which agents fetched the files written for them.",
+          "kind": "sql",
+          "sql": "SELECT Agent AS \"Agent\", any(AgentOperator) AS \"Operator\",\n       sumIf(SampleWeight, ContentKind = 'llms') AS \"llms.txt\",\n       sumIf(SampleWeight, ContentKind = 'markdown') AS \".md\",\n       sumIf(SampleWeight, ContentKind = 'robots') AS \"robots.txt\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND Agent != ''\n  AND ContentKind IN ('llms', 'markdown', 'robots')\nGROUP BY \"Agent\" ORDER BY \"llms.txt\" + \".md\" + \"robots.txt\" DESC, \"Agent\" LIMIT 20",
+          "unit": "count",
+          "width": 12,
+          "height": 8
+        },
+        {
+          "section": "bots",
+          "id": "bots-top-pages",
+          "title": "Top pages per agent",
+          "description": "Each agent's three most requested pages, the busiest agents first.",
+          "kind": "sql",
+          "sql": "SELECT Agent AS \"Agent\", Path AS \"Page\", sum(SampleWeight) AS \"Requests\"\nFROM edge_requests\nWHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))\n  AND Timestamp \u003e= {from:DateTime64(9)} AND Timestamp \u003c {to:DateTime64(9)}\n  AND Agent != ''\nGROUP BY \"Agent\", \"Page\"\nORDER BY sum(\"Requests\") OVER (PARTITION BY \"Agent\") DESC, \"Agent\", \"Requests\" DESC, \"Page\"\nLIMIT 3 BY \"Agent\"\nLIMIT 60",
+          "unit": "count",
+          "width": 24,
+          "height": 8
         }
       ]
     },

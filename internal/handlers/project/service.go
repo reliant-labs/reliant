@@ -82,6 +82,9 @@ type Deps struct {
 	// Shared lists what others shared with the caller's org for
 	// ListProjectsWithApps (SharedProjects).
 	Shared SharedProjects
+	// Merges folds one of the caller's projects into another, and previews
+	// it (ProjectMerges).
+	Merges ProjectMerges
 	// Moves starts a move's saga (orgmove.ProjectOrgMoveWorkflow). Nil — no
 	// Temporal — refuses MoveProjectToOrg.
 	// forge:optional-dep
@@ -150,6 +153,9 @@ func (d Deps) validateDeps() error {
 	if d.Shared == nil {
 		return fmt.Errorf("project: Deps.Shared is required")
 	}
+	if d.Merges == nil {
+		return fmt.Errorf("project: Deps.Merges is required")
+	}
 	return nil
 }
 
@@ -164,6 +170,9 @@ type Service struct {
 	// purges tracks the immediate purges whose batches run after their
 	// request returned (rpc_purge_project_now.go startPurge).
 	purges sync.WaitGroup
+	// checkoutFacts tracks what attaches learn from their checkouts after
+	// their response (rpc_attach_project_to_daemon.go learnCheckoutFacts).
+	checkoutFacts sync.WaitGroup
 	// scheduleRetries retries the trigger schedules a delete, restore or
 	// purge could not converge (trigger_schedule_retry.go).
 	scheduleRetries scheduleRetries

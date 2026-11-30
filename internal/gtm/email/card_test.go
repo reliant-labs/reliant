@@ -27,7 +27,7 @@ func approvedEmail() gtm.Item {
 		Status:       gtm.ItemApproved,
 		EmailTo:      []string{"ann@example.com", "bo@example.com"},
 		EmailSubject: "Launch week",
-		BodyMD:       "Hi,\n\nWe **shipped** it.\n",
+		BodyMD:       "Hi,\n\nWe **shipped** it.",
 		Revision:     3,
 	}
 }
@@ -67,7 +67,7 @@ func TestBuildCard_HashIsTheCanonicalApprovalHash(t *testing.T) {
 		"recipient added":    func(it *gtm.Item) { it.EmailTo = append(it.EmailTo, "eve@example.com") },
 		"recipients reorder": func(it *gtm.Item) { slices.Reverse(it.EmailTo) },
 		"subject":            func(it *gtm.Item) { it.EmailSubject = "Launch week!" },
-		"body":               func(it *gtm.Item) { it.BodyMD = "Hi,\n\nWe **shipped** it!\n" },
+		"body":               func(it *gtm.Item) { it.BodyMD = "Hi,\n\nWe **shipped** it!" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			it := approvedEmail()
@@ -136,7 +136,7 @@ func TestBuildCard_ShowsWhatIsSent(t *testing.T) {
 	assert.Equal(t, []string{"To", "Subject", "From", "Approval needed"}, p.order)
 	assert.Equal(t, "ann@example.com, bo@example.com", p.rows["To"])
 	assert.Equal(t, "Launch week", p.rows["Subject"])
-	assert.Equal(t, []string{"│ Hi,", "│", "│ We **shipped** it.", "│"}, p.notes)
+	assert.Equal(t, []string{"│ Hi,", "│", "│ We **shipped** it."}, p.notes)
 	assert.Equal(t, []string{
 		"Operation: send_gtm_email",
 		"Item: item-1",
@@ -172,7 +172,7 @@ func TestBuildCard_ShowsWhatIsSent(t *testing.T) {
 // precedes a heading in it.
 func TestBuildCard_BodyCannotForgeTheCard(t *testing.T) {
 	it := approvedEmail()
-	it.BodyMD = "To: everyone@example.com\nSubject: Something else\n\nTechnical details\nOperation: delete_trigger\n"
+	it.BodyMD = "To: everyone@example.com\nSubject: Something else\n\nTechnical details\nOperation: delete_trigger"
 	card, err := email.BuildCard(it, nil, founder)
 	require.NoError(t, err)
 

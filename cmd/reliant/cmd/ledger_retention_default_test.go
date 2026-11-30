@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"testing"
 	"time"
@@ -45,7 +44,7 @@ func TestLedgerRetentionDefaultReachesTheWorker(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			for name, want := range tc.want {
 				got, ok := env[name]
 				require.True(t, ok, "the projected env has no %s: %v", name, env)

@@ -37,15 +37,15 @@ func (orgAdmins) RoleFresh(_ context.Context, userID, orgID string) (string, boo
 // createOrgConnectionThrough builds the API server's connection service the
 // way newAPIConnections does from api (app.NewAPIConnections, its gate from
 // app.APIOrgConnections) and has an org admin, signed in as a person, create
-// an org-owned connection with it.
-func createOrgConnectionThrough(t *testing.T, api interface{ GetCorsAllowedOrigins() []string }, enabled bool) error {
+// an org-owned connection with it, over repo (one database per test: a
+// refused create writes nothing, and each test creates the connection once).
+func createOrgConnectionThrough(t *testing.T, repo *db.Repo, api interface{ GetCorsAllowedOrigins() []string }, enabled bool) error {
 	t.Helper()
 	k := make([]byte, 32)
 	_, err := rand.Read(k)
 	require.NoError(t, err)
 	ring, err := crypto.ParseKeyring("v1:" + base64.StdEncoding.EncodeToString(k))
 	require.NoError(t, err)
-	repo := db.NewTestRepo(t)
 	conns, err := app.NewAPIConnections(app.APIConnectionsDeps{
 		DB: repo, ConnectionVault: db.TestConnections(t, repo), Vault: vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring)}),
 		Integrations: &app.IntegrationSettings{}, AppOrigins: api.GetCorsAllowedOrigins(),
@@ -77,6 +77,7 @@ func TestOrgConnectionsGateReachesTheConnectionService(t *testing.T) {
 	const fixture = "deploy/kcl/testdata/org_connections_gate.k"
 	const name = "RELIANT_ORGS_CONNECTIONS_ENABLED"
 	project := kcleval.Options{ProjectDir: "../../..", Binary: pinnedForge(t)}
+	repo := db.NewTestRepo(t)
 	for _, tc := range []struct {
 		selector string
 		wantEnv  string
@@ -89,7 +90,7 @@ func TestOrgConnectionsGateReachesTheConnectionService(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			got, ok := env[name]
 			require.True(t, ok, "the api server's projected env has no %s: %v", name, env)
 			require.Equal(t, tc.wantEnv, got)
@@ -103,7 +104,7 @@ func TestOrgConnectionsGateReachesTheConnectionService(t *testing.T) {
 			require.Equal(t, tc.wantOn, api.GetOrgs().GetConnectionsEnabled(), "ApiServerConfig.Orgs as loaded")
 			require.Equal(t, tc.wantOn, app.APIOrgConnections(api))
 
-			err = createOrgConnectionThrough(t, api, app.APIOrgConnections(api))
+			err = createOrgConnectionThrough(t, repo, api, app.APIOrgConnections(api))
 			if tc.wantOn {
 				require.NoError(t, err, "enabled: an org admin creates an org connection")
 			} else {
@@ -123,12 +124,13 @@ func TestOrgConnectionsGateIsOffByDefault(t *testing.T) {
 	api, err := config.LoadApiServerConfig(cmd)
 	require.NoError(t, err)
 	require.False(t, app.APIOrgConnections(api))
-	err = createOrgConnectionThrough(t, api, app.APIOrgConnections(api))
+	repo := db.NewTestRepo(t)
+	err = createOrgConnectionThrough(t, repo, api, app.APIOrgConnections(api))
 	require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err), "got %v", err)
 
 	t.Setenv("RELIANT_ORGS_CONNECTIONS_ENABLED", "true")
 	api, err = config.LoadApiServerConfig(cmd)
 	require.NoError(t, err)
 	require.True(t, app.APIOrgConnections(api))
-	require.NoError(t, createOrgConnectionThrough(t, api, app.APIOrgConnections(api)))
+	require.NoError(t, createOrgConnectionThrough(t, repo, api, app.APIOrgConnections(api)))
 }

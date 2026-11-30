@@ -27,6 +27,7 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"blocking":  {},
 			"questions": {},
+			"task":      {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1577,6 +1578,7 @@ var generatedToolParams = map[string]ToolParams{
 	"start_run": {
 		Bindable: map[string]struct{}{
 			"inputs":     {},
+			"machine_id": {},
 			"message":    {},
 			"presets":    {},
 			"project_id": {},

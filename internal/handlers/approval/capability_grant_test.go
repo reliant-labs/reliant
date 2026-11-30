@@ -35,7 +35,7 @@ func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
 	// connection: the mocks fail any call that reaches them.
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, Grants: g,
 	}))
 	return svc, repo, g

@@ -340,7 +340,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge machine storage status`](#reliant-forge-machine-storage-status) | Report physical host capacity, Docker usage and node cleanup settings |
 | [`reliant forge machine storage worktrees`](#reliant-forge-machine-storage-worktrees) | Preview idle, clean, pushed worktrees of a repo; --apply removes them |
 | [`reliant forge machine tools`](#reliant-forge-machine-tools) | Manage developer tooling forge depends on (proto plugins, linters, etc.) |
-| [`reliant forge machine tools install`](#reliant-forge-machine-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype) |
+| [`reliant forge machine tools install`](#reliant-forge-machine-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype, kcl) |
 | [`reliant forge machine tools pins`](#reliant-forge-machine-tools-pins) | Print the tool versions this forge pins (golangci-lint, buf, …), for CI to read |
 | [`reliant forge mcp`](#reliant-forge-mcp) | Run forge as an MCP server on stdio, so any agent harness can drive it |
 | [`reliant forge merge-driver`](#reliant-forge-merge-driver) | Install or check the git merge driver for forge-generated files in this checkout |
@@ -394,6 +394,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs tokens rotate`](#reliant-forge-obs-tokens-rotate) | Mint a replacement; the old token keeps working for --grace |
 | [`reliant forge obs trace`](#reliant-forge-obs-trace) | One trace as a tree, with its errors and logs |
 | [`reliant forge obs traces`](#reliant-forge-obs-traces) | Find traces: the slowest, the failing, by route |
+| [`reliant forge obs traffic`](#reliant-forge-obs-traffic) | Edge traffic of a hosted static site: pages, statuses, bots and AI agents |
 | [`reliant forge obs users`](#reliant-forge-obs-users) | Users of the app: active, new and returning, from its product events |
 | [`reliant forge obs workloads`](#reliant-forge-obs-workloads) | Restarts, crash loops, last termination reasons and failing jobs, per workload |
 | [`reliant forge package`](#reliant-forge-package) | Manage internal packages |
@@ -482,6 +483,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge secret migrate`](#reliant-forge-secret-migrate) | Convert a legacy .env secrets file into the YAML store |
 | [`reliant forge secret set`](#reliant-forge-secret-set) | Add or replace one secret value (read from stdin) |
 | [`reliant forge secret unset`](#reliant-forge-secret-unset) | Remove one secret from the store |
+| [`reliant forge site`](#reliant-forge-site) | Static sites: audit a build or a live URL for SEO and accessibility |
+| [`reliant forge site audit`](#reliant-forge-site-audit) | Audit a static site's SEO and accessibility: a build directory, the project's site, or a live URL |
 | [`reliant forge skill`](#reliant-forge-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge skill list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge skill load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
@@ -524,7 +527,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge test run`](#reliant-forge-test-run) | Run the project's own Taskfile lanes (`task <lane>`) as one recorded run; never runs `go test` itself |
 | [`reliant forge test runs`](#reliant-forge-test-runs) | List the recorded test runs, newest first (runs nothing) |
 | [`reliant forge tools`](#reliant-forge-tools) | Manage developer tooling forge depends on (proto plugins, linters, etc.) |
-| [`reliant forge tools install`](#reliant-forge-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype) |
+| [`reliant forge tools install`](#reliant-forge-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype, kcl) |
 | [`reliant forge tools pins`](#reliant-forge-tools-pins) | Print the tool versions this forge pins (golangci-lint, buf, …), for CI to read |
 | [`reliant forge ui`](#reliant-forge-ui) | Frontend tooling: the component library and frontend source maps |
 | [`reliant forge ui component`](#reliant-forge-ui-component) | Manage UI components from the component library |
@@ -988,8 +991,9 @@ reliant chat list [flags]
 Run a chat's tools on another of your machines
 
 Pins a chat to one of your machines, named by id or by name, as the machine
-picker in the chat header does. Its next turn runs there. --clear removes the
-pin, so the chat follows your default machine again.
+picker in the chat header does. Its next turn runs there, a run in progress
+included; a command already running finishes where it started. --clear
+removes the pin, so the chat follows your default machine again.
 
 The machine must be yours and, when the project tracks where it is installed,
 have the project. A chat in a branch workspace cannot leave the machine that
@@ -1533,6 +1537,7 @@ reliant forge
 | [`report-bug`](#reliant-forge-report-bug) | Report a defect in forge itself to the Reliant engineering team |
 | [`scaffold`](#reliant-forge-scaffold) | Scaffold code: bare, everything the protos imply; with a noun, exactly one thing |
 | [`secret`](#reliant-forge-secret) | Manage an environment's secret store (local file or hosted control plane) |
+| [`site`](#reliant-forge-site) | Static sites: audit a build or a live URL for SEO and accessibility |
 | [`skill`](#reliant-forge-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`slot`](#reliant-forge-slot) | Queue heavy work behind host-wide slots: at most N heavy jobs at once on this machine |
 | [`start`](#reliant-forge-start) | Print where to start: deploy the app in this directory, or create one (no account needed) |
@@ -1927,10 +1932,28 @@ deletion stopped; one stopped before it stays stopped.
 To keep the app's name and releases and still stop every charge, use
 `forge app teardown`.
 
-Deleting an app, and cancelling that, needs an org owner or admin signed in as
-a person, with a live step-up on every protected environment of the app; the
-control plane's refusal is printed as it is sent. A control plane that predates
-app deletion is reported as such, and nothing is changed.
+Deleting an app, and cancelling that, needs an org owner or admin acting as
+themselves — your own sign-in (`reliant auth login`, or `forge login` for
+standalone forge), not an org automation token — and a step-up: proof that a
+person is at the keyboard. When the control plane asks for one, forge has it
+email you a one-time code and asks for the code here. With no terminal (or
+CI=1) that run says where the code went and exits 9; re-run with it:
+
+  forge app delete --yes                 emails a code, exits 9
+  forge app delete --yes --code-stdin < /secure/code   redeems it and schedules deletion
+  forge app delete --cancel --code-stdin < /secure/code   the same for a cancel
+
+Supply the emailed code as one line through a pipe or an owner-readable file
+(shown as /secure/code above), then remove that file. Never put the code in a
+shell command: --code remains compatible but exposes it in history and process
+arguments. --code-stdin reserves stdin for the code; deletion also needs --yes.
+
+--yes skips only the typed-name prompt, never the code. A step-up stays live
+for a few minutes (the control plane says until when), so a re-run inside it
+sends no new code. Each protected environment of the app needs its own step-up
+as well, in the Reliant web app. The control plane's refusal is printed as it is
+sent. A control plane that predates app deletion, or the app step-up, is
+reported as such, and nothing is changed.
 
 ```
 reliant forge app delete [--cancel | --status] [flags]
@@ -1942,10 +1965,12 @@ reliant forge app delete [--cancel | --status] [flags]
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--cancel` | `bool` | - | Cancel the app's scheduled deletion (until its purge starts) |
+| `--code` | `string` | - | The emailed one-time step-up code (prefer --code-stdin to keep it out of history and process arguments) |
+| `--code-stdin` | `bool` | - | Read the emailed one-time step-up code from stdin (requires --yes unless cancelling) |
 | `--endpoint` | `string` | - | Control plane holding the app: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud; https, or http to localhost only (default: the one this project is bound to) |
 | `--status` | `bool` | - | Show the app's scheduled deletion, if any, and change nothing |
 | `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
-| `--yes` | `bool` | - | Confirm without the typed-name prompt (required when non-interactive) |
+| `--yes` | `bool` | - | Confirm without the typed-name prompt (required when non-interactive); never skips the step-up code |
 
 ---
 
@@ -3570,6 +3595,7 @@ reliant forge cloud identity import <env> --file users.jsonl [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--batch` | `int` | `500` | Rows per import call (1-500) |
 | `--dry-run` | `bool` | - | Validate and resolve every row; write nothing |
+| `--expect-host-issuer` | `string` | - | Refuse unless the import targets this exact host-run issuer URL; never fall back to hosted import |
 | `--file` | `string` | - | The users to import: JSONL (version 1) or CSV with a header row |
 | `--identity` | `string` | - | The managed identity to act on, by ManagedIdentity.name (default: the env's only identity; required when it declares several) |
 | `--json` | `bool` | - | Emit machine-readable JSON (never credentials) |
@@ -11847,8 +11873,12 @@ What it writes, in order:
     workflows, seed data
 then go mod tidy, goimports, and a validating go build of the whole tree.
 A failed build rolls back every file the run wrote; --keep-on-build-failure
-keeps them past a failed build or post generate hook, for a migration that
-ports hand-written code after generating.
+keeps them past a failed build, a go mod tidy that cannot resolve an import,
+or a failed post generate hook, for a migration that ports hand-written code
+after generating. Compile errors the run did not cause — in packages it did
+not write, failing the same way against the tree as it was before the run
+(another agent's half-edited package) — fail nothing: the run keeps its files,
+names them, and exits 0 (--strict fails on them).
 
 Hand-written code is never overwritten. Files that are yours from birth
 (handlers' rpc_<name>.go, internal/app/providers.go, compose.go) are written
@@ -11916,7 +11946,7 @@ reliant forge generate [flags]
 | `--force-cleanup` | `bool` | - | Also delete stale generated files that carry hand-edits. Generate always deletes the stale files nobody edited; without this flag it lists the edited ones and keeps them. |
 | `--heal` | `bool` | - | Overwrite on-disk content that matches a PRIOR forge render (an older vintage) with the current template. OFF by default: such content is byte-indistinguishable from a deliberate edit, so forge leaves it untouched and tells you how to proceed rather than silently reverting your work. Pass --heal to advance every such file to the current templates. |
 | `--help-dev` | `bool` | - | List maintainer/debug flags hidden from --help |
-| `--keep-on-build-failure` | `bool` | - | Keep the generated files when the project does not compile yet, instead of rolling the tree back. For a migration whose hand-written code is ported after generating (connect-go v2, say): a failed compile check or post generate hook (forge.yaml generate.hooks) no longer rolls back, every step and hook still runs, each failure's output is printed, and the run exits non-zero and is not recorded as verified, so the next plain 'forge generate' checks the tree again. A failed input hook still rolls back: later steps project from its output. |
+| `--keep-on-build-failure` | `bool` | - | Keep the generated files when the project does not compile yet, instead of rolling the tree back. For a migration whose hand-written code is ported after generating (connect-go v2, say): a failed compile check, a go mod tidy that cannot resolve an import, or a failed post generate hook (forge.yaml generate.hooks) no longer rolls back, every step and hook still runs, each failure's output is printed, and the run exits non-zero and is not recorded as verified, so the next plain 'forge generate' checks the tree again. A failed input hook still rolls back: later steps project from its output. |
 | `--no-cache` | `bool` | - | Run every step even when nothing changed since a full run verified this tree (a no-op generate otherwise skips in about a second; see the 'Skipping' section above). FORGE_GENERATE_NO_CACHE=1 does the same. |
 | `--verbose`, `-v` | `bool` | - | Also print routine lines: one per gate-off skipped step ('⏩ skipped: <step name> (<reason>)') and which pinned build each codegen tool resolved to ('📌 <tool> resolved to <version>'). Default prints progress and what needs action only. |
 | `--watch`, `-w` | `bool` | - | Watch for changes and regenerate |
@@ -12442,6 +12472,15 @@ Examples:
                                  # when build.outDir is not the public_dir or
                                  # base misses the base_path. Any other
                                  # frontend: a "not applicable" line
+  forge lint --seo               # For each Next.js or Vite site an env
+                                 # publishes statically: judge its built
+                                 # pages (else the head its source declares)
+                                 # with site insights' raw-HTML rules. FAIL
+                                 # on a missing title, a canonical to another
+                                 # host or a stray noindex (warn-first); WARN
+                                 # on missing descriptions, Open Graph tags,
+                                 # alt text. Any other frontend: a "not
+                                 # applicable" line
   forge lint --tracing           # Report where a request's trace is cut (a
                                  # log call that drops the ctx in scope, a
                                  # raw *http.Client or sql.Open, a contract
@@ -12496,6 +12535,14 @@ An off lane does not run and is never silently missing: it is listed as
 "off (forge.yaml lint.lanes)" in the report and the verdict. Naming the lane
 on the command line (forge lint --migration-safety) still runs it.
 
+THE FRONTEND LINT LANE REMEMBERS ITS PASSES. A frontend whose lint inputs (its
+source and configs, package.json and lockfile, the installed dependencies, the
+forge, node and npm binaries) are byte-identical to the ones its last pass
+judged is not linted again: the lane prints "unchanged since its last pass,
+cached pass" and the verdict names it. Only passes are recorded
+(.forge/lint-cache.json); a failure always runs again. --no-cache,
+FORGE_LINT_NO_CACHE=1 or a CI environment (CI set) runs it every time.
+
 Additional maintainer/debug flags exist (forge-repo internals, wiring
 audits, suggest-* helpers); run 'forge lint --help-dev' to list them.
 
@@ -12540,6 +12587,7 @@ reliant forge lint [paths...] [flags]
 | `--install` | `bool` | - | Install a frontend's missing dependencies (and refresh a node_modules older than its lockfile) with its own package manager, frozen to the lockfile, before the frontend lanes run. Off by default: lint never mutates the checkout, and a frontend with no node_modules is a lane that could NOT run, named in the verdict with its install command. The install's output goes to stderr, and nowhere under --quiet unless it fails |
 | `--json` | `bool` | - | Output findings as JSON (see lint_json.go header for the schema; exit code matches text mode) |
 | `--migration-safety` | `bool` | - | Run SQL migration safety checks |
+| `--no-cache` | `bool` | - | Run the frontend lint lane (npm run lint) even when the frontend's lint inputs are byte-identical to the ones its last pass judged; without it that lane reports "unchanged since its last pass, cached pass". Also FORGE_LINT_NO_CACHE=1; a CI environment (CI set) always runs it |
 | `--no-fix` | `bool` | - | Same as --check: write nothing, print the diff each fix would apply, and fail if any is pending |
 | `--optional-deps-guard` | `bool` | - | Flag unguarded derefs of // forge:optional-dep Deps fields (warnings by default, lint.rules forge-optional-deps-guard: error gates them; suppress a confirmed-safe site with // forge:optional-checked on the deref line) |
 | `--proto-format` | `bool` | - | Fail on a .proto that buf format would rewrite — the scaffolded pre-commit buf-format hook's own check (buf format -d over the buf workspace), so lint and the commit hook cannot disagree. Runs in every forge lint; with --fix, writes buf's output |
@@ -12549,6 +12597,7 @@ reliant forge lint [paths...] [flags]
 | `--read-only-fields` | `bool` | - | Flag a forge:read-only field whose column nothing populates — no non-generated Go file assigns it, no meaningful DEFAULT, not GENERATED — so every row ships as the type's zero with no error anywhere. FAILS the build, except while the service still holds forge-scaffolded unwired rpc stubs (then a warning naming them) |
 | `--scope` | `stringSlice` | `[]` | Report only findings in files under `PATH` (repeatable or comma-separated, project-relative). Go linters run on PATH's packages only; file-anchored linters report only findings under PATH; whole-project linters (frontend lint, graph, component-drift, config-reach) cannot be scoped, are skipped, and are named in the verdict. A path in one half of a service (internal/handlers/<svc>, proto/services/<svc>) also reports the findings in its other half, and the verdict counts the errors left outside the scope. With --fix, only files under PATH are rewritten |
 | `--secrets` | `bool` | - | Judge the platform secrets model per env, with file:line: no ClusterSecretStore/ClusterExternalSecret/PushSecret, ExternalSecret policy (Orphan or Merge, Retain, namespaced store, explicit keys), every Secret a workload reads is produced by exactly one declaration that lists the key, an immutable store name is pinned at 1, an out_of_band_reason that explains, no reasonless OpenBao wildcard read, and (warning) an OpenBao escrowed inside its own cluster. FAILS the build on an error; every message names its escape |
+| `--seo` | `bool` | - | For each Next.js or Vite frontend an env publishes as a static site (forge.OnHosted / OnBucket / OnFirebase), run site insights' raw-HTML SEO rules (pkg/siteaudit) over its built public_dir, or, when it is not built, over the head its source declares (index.html, or the Next.js root layout's metadata). FAILS on error findings (a missing title, a canonical to another host, noindex where the site should be indexed; warn-first until the next minor); WARNS on the rest, each with its fix. Every other frontend gets an explicit "not applicable" line. The full audit (robots.txt, sitemaps, broken links, rendered DOM, accessibility) is forge site audit |
 | `--show-suppressed` | `bool` | - | List every suppression the project declares, with file:line, what it covers and the stated reason: forge.yaml lint.rules (off/warn) and contracts.exclude, //forge:exclude-contract markers, forge:lint-disable* and nolint directives, and the migration and optional-dep pragmas. Read-only: runs no linter and exits 0; combines with --json and --scope |
 | `--skip-frontends` | `bool` | - | Skip the whole frontend lane (eslint/stylelint + TypeScript typecheck + static-export) for a backend-only gate that needs no Node toolchain |
 | `--slow-tests` | `bool` | - | Fail on a Go test that does slow work without being marked slow — execs go/forge/kcl/node/npm/git/docker/…, drives containers, or dials an external host, with no testkit.Slow(t, why) or testing.Short() guard on its path — so it runs in the blocking -short tier, and a file its child process reads is invisible to the test cache |
@@ -13343,6 +13392,11 @@ lock those), so a one-minute command never waits behind hour-long jobs. R defaul
 max(1, N/4) (none when N is 1); FORGE_HEAVY_EXPRESS_SLOTS=<r> overrides it, at most N-1.
 FORGE_SLOT_LANE=express (or `forge slot run --lane express`) picks the express lane.
 
+A holder's commands run on a CPU share, not the whole machine: GOMAXPROCS (which also sets
+`go build`/`go test`'s -p) of min(CPUs, max(2, min(3·CPUs/(2·busy), memory GiB/(2.5·busy))))
+for the busy holders when the slot is taken, so one alone keeps the machine. A command that sets
+its own GOMAXPROCS keeps it. FORGE_HEAVY_SHARE=<n> fixes the share; =off exports none.
+
 `forge generate`, `forge lint` and the heavy checks of `forge ci gate` take a slot on
 their own. Anything running inside a slot passes it to its children (FORGE_SLOT_HELD),
 so a nested heavy command never waits on its own parent.
@@ -13619,8 +13673,8 @@ Subcommands:
             versions this project's go.mod resolves, and check that every
             frontend declares its TypeScript plugin. Name a tool to install
             just it — including the lint tools 'forge lint' gates with
-            (golangci-lint, buf), at forge's pins, and syft and grype,
-            from sha256-verified release binaries.
+            (golangci-lint, buf), at forge's pins, and syft, grype and
+            kcl, from sha256-verified release binaries.
   pins      Print the tool versions this forge pins, for CI to read.
 
 Forge scaffolds buf.gen.yaml with 'local:' plugins by default so that
@@ -13635,7 +13689,7 @@ reliant forge machine tools [flags]
 
 | Command | Description |
 |---------|-------------|
-| [`install`](#reliant-forge-machine-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype) |
+| [`install`](#reliant-forge-machine-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype, kcl) |
 | [`pins`](#reliant-forge-machine-tools-pins) | Print the tool versions this forge pins (golangci-lint, buf, …), for CI to read |
 
 **Flags:**
@@ -13648,7 +13702,7 @@ reliant forge machine tools [flags]
 
 #### reliant forge machine tools install
 
-Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype)
+Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype, kcl)
 
 Install the codegen tools forge needs on PATH for the default
 local:-plugin buf.gen.yaml workflow, plus goimports, which formats every Go
@@ -13679,6 +13733,14 @@ about to go offline or an image that bakes them in. FORGE_TOOLS_MIRROR
 downloads them from a mirror of github.com (the checksum is still checked).
 A platform with no published binary builds them with 'go install'.
 
+kcl, the KCL CLI, installs the same way, at the release of the KCL runtime
+forge renders with (`forge tools pins kcl`). forge itself never runs it
+— it renders through that embedded runtime — so it is never fetched on first
+use: install it for a CI step or script that shells out to `kcl`, and
+run it from the path this prints. kcl links a prebuilt native runtime, so a
+platform its release does not publish (darwin, linux and windows on amd64
+and arm64) cannot have it.
+
 By default, tools already present on PATH are skipped — golangci-lint only
 when it is forge's pin built with a new-enough Go. Use --force to re-install
 them.
@@ -13698,6 +13760,7 @@ Examples:
   forge tools install golangci-lint
   forge tools install golangci-lint buf
   forge tools install syft grype
+  forge tools install kcl
 
 ```
 reliant forge machine tools install [tool...] [flags]
@@ -13734,10 +13797,11 @@ buf is that version, the one `forge generate` and `forge ci gate` run.
 syft (SBOM generation) and grype (vulnerability scanning) are installed from
 their upstream release archives, each verified against a sha256 compiled into
 this forge, into forge's tool cache ($FORGE_TOOLS_CACHE/release) on first use
-or by `forge tools install syft grype`.
+or by `forge tools install syft grype`; kcl, the KCL CLI, the same way
+by `forge tools install kcl`.
 
 --archives prints, as JSON, the release archives of the tools forge
-installs as binaries (syft, grype): per platform, the archive's name, URL
+installs as binaries (syft, grype, kcl): per platform, the archive's name, URL
 and sha256, and the sha256 of the executable inside it — the same data the public Go package
 github.com/reliant-labs/forge/pkg/toolpins exports, for a Dockerfile or a CI
 step that installs the same binary forge pins. --json keeps its shape, a
@@ -13758,7 +13822,7 @@ reliant forge machine tools pins [tool] [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--archives` | `bool` | - | Print the release archives (name, URL, sha256 per platform) of the binary tools, syft and grype, as JSON |
+| `--archives` | `bool` | - | Print the release archives (name, URL, sha256 per platform) of the binary tools, syft, grype and kcl, as JSON |
 | `--json` | `bool` | - | Print a JSON object of tool → version |
 
 ---
@@ -13854,7 +13918,9 @@ conflicting on them. The driver lives in the clone's git config
 (merge.forge-generated.*, and routes in info/attributes when the project
 commits none), which every worktree of the clone shares.
 
-install wires this forge into the checkout (even under FORGE_NO_MERGE_DRIVER=1)
+install wires this forge into the checkout (even under FORGE_NO_MERGE_DRIVER=1),
+removes the stale per-worktree driver entries an older forge left in any
+worktree's config.worktree (they shadow the shared command there),
 and fails if the checkout still cannot merge forge's files. Run it once per
 clone, and again after a pin bump if check says so. check reports the same
 without changing anything.
@@ -13971,6 +14037,7 @@ reliant forge obs [flags]
 | [`tokens`](#reliant-forge-obs-tokens) | List, create, rotate and revoke an env's telemetry ingest tokens |
 | [`trace`](#reliant-forge-obs-trace) | One trace as a tree, with its errors and logs |
 | [`traces`](#reliant-forge-obs-traces) | Find traces: the slowest, the failing, by route |
+| [`traffic`](#reliant-forge-obs-traffic) | Edge traffic of a hosted static site: pages, statuses, bots and AI agents |
 | [`users`](#reliant-forge-obs-users) | Users of the app: active, new and returning, from its product events |
 | [`workloads`](#reliant-forge-obs-workloads) | Restarts, crash loops, last termination reasons and failing jobs, per workload |
 
@@ -17366,6 +17433,12 @@ writes, DDL, SETTINGS, FORMAT, system tables or table functions), read-only,
 with a 30s timeout and a row cap (--limit). A refused statement exits 1 with
 the reason.
 
+The tables are the env's telemetry: otel_logs, otel_traces, the otel_metrics_*
+tables and, on a hosted env, the platform's own (product_events, rum_sessions,
+error_events, and, for a hosted static site, edge_requests and its daily rollup
+edge_requests_1d: CDN request logs, counted with sum(SampleWeight) /
+sum(Requests); see obs traffic).
+
 --panel FILE is one dashboard panel as JSON (the panels[] element of a
 dashboards/*.json; kinds line, number, table, bar, heatmap, sql) flattened to a
 table. Panels over the hosted platform's own tables (issues, sessions, funnel)
@@ -18326,6 +18399,119 @@ reliant forge obs traces [env] [flags]
 | `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
 | `--since` | `duration` | `1h0m0s` | how far back to read (ignored with --from) |
 | `--slow` | `bool` | - | slowest first |
+| `--to` | `string` | - | range end, RFC 3339 (default now) |
+| `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
+
+---
+
+#### reliant forge obs traffic
+
+Edge traffic of a hosted static site: pages, statuses, bots and AI agents
+
+Read what the CDN in front of the env's hosted static site served, from its
+request logs: every request, cache hits and AI agents included, which the
+browser SDK never sees. [env] defaults to dev; --since defaults to 24h.
+
+The default read is the totals per site (requests, cache-hit ratio, 4xx, 5xx,
+bytes) and the top pages, split into humans (browsers), agents (AI search and
+assistant fetches, tools) and crawlers (search and AI crawlers, monitors, other
+bots). A request of an unknown user agent counts in REQUESTS only.
+
+  cli forge obs traffic prod --since 7d
+  cli forge obs traffic prod --by agent --class ai
+  cli forge obs traffic prod --by status --site web --json
+  cli forge obs traffic prod --by referrer --class human
+
+--by page|status|agent|referrer|country groups the table instead. --by agent
+lists each agent's operator, class and whether the request came from the
+operator's published IP ranges (VERIFIED): a "no" row is a request that only
+claimed the agent's user agent. .md and LLMS.TXT count its fetches of Markdown
+twins and llms.txt.
+
+--class narrows to a user-agent class (browser, search_crawler, ai_crawler,
+ai_search, ai_user, tool, monitor, other_bot, unknown) or a group: human, agent,
+crawler, ai (the three ai_ classes), bot (every class but browser and unknown).
+--site narrows to one frontend.
+
+Edge request logs exist only on Reliant hosting, where the platform's CDN
+writes them; a local env answers "could not look". Counts are weighted by each
+row's sample weight, so they stay true when ingest is degraded under a quota.
+A range of a week or more reads the daily rollup (whole UTC days) where it
+answers the question. Edge logs carry no visitor identity: unique visitors
+stay the browser SDK's number (`cli forge obs users`).
+
+JSON schema forge.obs.traffic/v1. --fields takes dotted paths of:
+  agents
+  agents.agent
+  agents.class
+  agents.llms_txt
+  agents.markdown
+  agents.operator
+  agents.requests
+  agents.top_page
+  agents.verified
+  by
+  class
+  query_mode
+  rows
+  rows.agents
+  rows.bytes
+  rows.crawlers
+  rows.humans
+  rows.key
+  rows.requests
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.instance
+  scope.instance.id
+  scope.instance.label
+  scope.instance.user
+  scope.services
+  scope.to
+  site
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+  table
+  totals
+  totals.bytes
+  totals.cache_hit_ratio
+  totals.requests
+  totals.site
+  totals.status_4xx
+  totals.status_5xx
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs traffic [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-instances` | `bool` | - | read every dev instance of the env, not only this checkout's |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--by` | `string` | - | group the table by page, status, agent, referrer or country (default: totals and top pages) |
+| `--class` | `string` | - | only this user-agent class or group (agent, ai, bot, crawler, human, browser, search_crawler, ai_crawler, ai_search, ai_user, tool, monitor, other_bot, unknown) |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it (a starting point for obs query --sql) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--filter` | `stringArray` | `[]` | attribute predicate key=value or key!=value (repeatable): an allowlisted key, or any attribute as span.attr.<k> (traces), log.attr.<k> (logs) or resource.attr.<k> |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--instance` | `string` | - | read this dev `instance` of a hosted-dev env: its id (scope.instance.id, the control plane's) or its label (alice/fix-login, or the branch alone) as forge env up recorded it on this machine (default: this checkout's) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--limit` | `int` | `20` | most items to return |
+| `--print-sql` | `bool` | - | alias of --explain |
+| `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
+| `--since` | `duration` | `24h0m0s` | how far back to read (ignored with --from) |
+| `--site` | `string` | - | only this frontend |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
 | `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
 
@@ -19680,6 +19866,7 @@ Example:
   cd my-django-app && forge project new --in-place --kind app --name shop     # adopt an app in any language
   forge project new --in-place --mod github.com/example/my-project
   forge project new --in-place --name my-project --mod github.com/example/my-project
+  forge project new --in-place --name my-project --service orders --dry-run   # list what it would write, keep and run
 
 With --in-place and no name, the project is named after the DIRECTORY. That
 name becomes cmd/<name>/, the binary, the image and the deploy manifests, so
@@ -19722,7 +19909,7 @@ reliant forge project new [project-name] --mod [module-path] [flags]
 | `--claimable` | `bool` | - | Scaffold prod for an ANONYMOUS deploy: forge env deploy prod --claimable then publishes with no account and prints a claim link. prod declares control_plane = forge.ControlPlane {claimable = True} and sizes its hosted services and jobs to the claimable plan (125m / 128 MiB, request and limit) instead of the billed shape band. A static site needs nothing extra |
 | `--connect` | `string` | - | connect-go major of a service project: v2 (default; connectrpc.com/connect/v2) or v1 (connectrpc.com/connect). Chooses what go.mod requires; from then on forge generate reads the major from go.mod (a direct require of connectrpc.com/connect/v2 is v2). With --in-place and no --connect, the existing go.mod's major is kept |
 | `--disable` | `stringSlice` | `[]` | Features to leave out of the scaffold (comma-separated): orm, codegen, migrations, ci, build, deploy, contracts, frontend, observability, hot_reload. Each is pinned off in forge.yaml's features: block (orm, which has no key, only steers this scaffold). |
-| `--dry-run` | `bool` | - | With --kind app or --kind site: print what was detected and every file it would write, and write nothing |
+| `--dry-run` | `bool` | - | Print the plan and write nothing. --kind app and --kind site print what was detected and every file with its content; a service, cli or library project lists every file it would write, keep or (--force) replace, and the steps a real run takes after |
 | `--force` | `bool` | - | With --in-place: scaffold over an existing forge.yaml, and REPLACE every pre-existing file the scaffold writes (README.md, go.mod, Taskfile.yml, …) with forge's version. Without it, existing files are kept and listed. .gitignore is always merged, never replaced |
 | `--forge-root` | `string` | - | The forge checkout --link-forge bridges to (also: FORGE_ROOT). Default: the checkout this binary was built from, else the go.mod replace it embeds forge through, else the checkout it sits or was started in |
 | `--frontend` | `stringSlice` | `[]` | Name(s) of Next.js frontends (can be repeated or comma-separated). With --kind site: the one name the site's frontend is declared under (default web) |
@@ -22628,6 +22815,90 @@ reliant forge secret unset --env <environment> <KEY> [flags]
 
 ---
 
+### reliant forge site
+
+Static sites: audit a build or a live URL for SEO and accessibility
+
+Static sites: the commands that judge a site as search engines, link
+previews and assistive technology see it.
+
+  forge site audit              audit the project's built site (or a directory, or a URL)
+
+```
+reliant forge site [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`audit`](#reliant-forge-site-audit) | Audit a static site's SEO and accessibility: a build directory, the project's site, or a live URL |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge site audit
+
+Audit a static site's SEO and accessibility: a build directory, the project's site, or a live URL
+
+Audit a static site's SEO and accessibility with the rules Reliant's site
+insights run after every promotion (pkg/siteaudit): titles, descriptions,
+canonicals, social cards, indexing, robots.txt, sitemaps, broken links,
+structured data, image alt text, and with --browser the rendered DOM and an
+axe-core accessibility pass. Every finding names its fix. Scores are
+Lighthouse-compatible (Lighthouse's SEO and accessibility audits and weights),
+not Lighthouse itself.
+
+What it audits:
+
+  forge site audit              the project's site frontend, as built: its
+                                public_dir as the env declares it (--env,
+                                default prod); run 'npm run build' first
+  forge site audit out/         a build directory, served in-process the way
+                                Reliant hosting serves it
+  forge site audit https://example.com
+                                a live site, fetched over the network: public
+                                addresses only, no redirect followed implicitly,
+                                external links checked (capped)
+
+A build's canonical and og:url name the host it was built for, so a directory
+is audited as that host: --site-url, else the host its home page's canonical
+(or og:url) names, else http://localhost.
+
+--browser renders each page in a Chrome or Chromium already installed on this
+machine ($CHROME_PATH, else PATH); forge never downloads one. Accessibility is
+scored when axe-core is installed (npm i -D axe-core in the site), else the
+report says it was not evaluated.
+
+--json prints the report document, {rules_version, site, routes[], findings[]}
+(stable: fields are only ever added).
+
+Exit codes: 0 no error-severity finding; 1 one or more error findings; 2 the
+audit could not run (nothing built, a refused URL, the site unreachable).
+
+```
+reliant forge site audit [<dir>|<url>] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--browser` | `bool` | - | render pages in a local Chrome (and run axe-core when installed) |
+| `--env` | `string` | - | env whose public_dir and base_path locate the project's build (default: prod, else the first env) |
+| `--frontend` | `string` | - | the site frontend to audit, when the project has several |
+| `--json` | `bool` | - | print the report document as JSON |
+| `--max-pages` | `int` | `100` | the most pages to crawl |
+| `--site-url` | `string` | - | the URL a build directory is audited as (default: the host its canonical names) |
+
+---
+
 ### reliant forge skill
 
 Manage Forge skills — conventions and playbooks for LLM agents
@@ -22752,6 +23023,11 @@ waiters go before bulk ones, and the top R slots are reserved for them (bulk hol
 lock those), so a one-minute command never waits behind hour-long jobs. R defaults to
 max(1, N/4) (none when N is 1); FORGE_HEAVY_EXPRESS_SLOTS=<r> overrides it, at most N-1.
 FORGE_SLOT_LANE=express (or `forge slot run --lane express`) picks the express lane.
+
+A holder's commands run on a CPU share, not the whole machine: GOMAXPROCS (which also sets
+`go build`/`go test`'s -p) of min(CPUs, max(2, min(3·CPUs/(2·busy), memory GiB/(2.5·busy))))
+for the busy holders when the slot is taken, so one alone keeps the machine. A command that sets
+its own GOMAXPROCS keeps it. FORGE_HEAVY_SHARE=<n> fixes the share; =off exports none.
 
 `forge generate`, `forge lint` and the heavy checks of `forge ci gate` take a slot on
 their own. Anything running inside a slot passes it to its children (FORGE_SLOT_HELD),
@@ -23248,8 +23524,18 @@ disk or a bad --lane is a warning on stderr; the command runs regardless.
 Without --run, FORGE_TEST_RUN is the run, else a new one is begun. With
 FORGE_TESTS=off the command runs and nothing is recorded.
 
+--no-record runs and prints the command the same way and records nothing (no
+run, no lane; --lane is not needed): the inner loop, `task test:short`, which
+re-runs on every edit and whose results no report should count.
+
+However it is run, a rendered stream ends with one line counting the tests
+that skipped, and how many of them are testkit.Slow tests, which skip under
+-short and run in the full tier. `go test` without -v prints a skipped test
+nowhere, so without it a package whose slow tests all skipped shows the same
+"ok" as one where they passed.
+
 ```
-reliant forge test capture --run <dir> --lane <name> [--results <file>] -- <command> [args...] [flags]
+reliant forge test capture (--run <dir> --lane <name> [--results <file>] | --no-record) -- <command> [args...] [flags]
 ```
 
 **Flags:**
@@ -23258,6 +23544,7 @@ reliant forge test capture --run <dir> --lane <name> [--results <file>] -- <comm
 |------|------|---------|-------------|
 | `--format` | `string` | - | Format of --results: go-json, junit or vitest (default: detected) |
 | `--lane` | `string` | - | Lane name: letters, digits, '-' and '_' (e.g. unit, integration, web) |
+| `--no-record` | `bool` | - | Run and print the command, record nothing (the inner loop: task test:short) |
 | `--render` | `string` | `auto` | How a go test -json stream is printed: auto (verbose when the command passes -v), text, verbose or raw |
 | `--results` | `string` | - | Report file the command writes (JUnit XML, Vitest JSON), copied into the lane after it exits |
 | `--run` | `string` | - | Run directory to record into (default: $FORGE_TEST_RUN, else a new run) |
@@ -23825,8 +24112,8 @@ Subcommands:
             versions this project's go.mod resolves, and check that every
             frontend declares its TypeScript plugin. Name a tool to install
             just it — including the lint tools 'forge lint' gates with
-            (golangci-lint, buf), at forge's pins, and syft and grype,
-            from sha256-verified release binaries.
+            (golangci-lint, buf), at forge's pins, and syft, grype and
+            kcl, from sha256-verified release binaries.
   pins      Print the tool versions this forge pins, for CI to read.
 
 Forge scaffolds buf.gen.yaml with 'local:' plugins by default so that
@@ -23841,7 +24128,7 @@ reliant forge tools [flags]
 
 | Command | Description |
 |---------|-------------|
-| [`install`](#reliant-forge-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype) |
+| [`install`](#reliant-forge-tools-install) | Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype, kcl) |
 | [`pins`](#reliant-forge-tools-pins) | Print the tool versions this forge pins (golangci-lint, buf, …), for CI to read |
 
 **Flags:**
@@ -23854,7 +24141,7 @@ reliant forge tools [flags]
 
 #### reliant forge tools install
 
-Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype)
+Install codegen tools (protoc-gen-go, protoc-gen-connect-go, goimports), or the named tools (golangci-lint, buf, syft, grype, kcl)
 
 Install the codegen tools forge needs on PATH for the default
 local:-plugin buf.gen.yaml workflow, plus goimports, which formats every Go
@@ -23885,6 +24172,14 @@ about to go offline or an image that bakes them in. FORGE_TOOLS_MIRROR
 downloads them from a mirror of github.com (the checksum is still checked).
 A platform with no published binary builds them with 'go install'.
 
+kcl, the KCL CLI, installs the same way, at the release of the KCL runtime
+forge renders with (`forge tools pins kcl`). forge itself never runs it
+— it renders through that embedded runtime — so it is never fetched on first
+use: install it for a CI step or script that shells out to `kcl`, and
+run it from the path this prints. kcl links a prebuilt native runtime, so a
+platform its release does not publish (darwin, linux and windows on amd64
+and arm64) cannot have it.
+
 By default, tools already present on PATH are skipped — golangci-lint only
 when it is forge's pin built with a new-enough Go. Use --force to re-install
 them.
@@ -23904,6 +24199,7 @@ Examples:
   forge tools install golangci-lint
   forge tools install golangci-lint buf
   forge tools install syft grype
+  forge tools install kcl
 
 ```
 reliant forge tools install [tool...] [flags]
@@ -23940,10 +24236,11 @@ buf is that version, the one `forge generate` and `forge ci gate` run.
 syft (SBOM generation) and grype (vulnerability scanning) are installed from
 their upstream release archives, each verified against a sha256 compiled into
 this forge, into forge's tool cache ($FORGE_TOOLS_CACHE/release) on first use
-or by `forge tools install syft grype`.
+or by `forge tools install syft grype`; kcl, the KCL CLI, the same way
+by `forge tools install kcl`.
 
 --archives prints, as JSON, the release archives of the tools forge
-installs as binaries (syft, grype): per platform, the archive's name, URL
+installs as binaries (syft, grype, kcl): per platform, the archive's name, URL
 and sha256, and the sha256 of the executable inside it — the same data the public Go package
 github.com/reliant-labs/forge/pkg/toolpins exports, for a Dockerfile or a CI
 step that installs the same binary forge pins. --json keeps its shape, a
@@ -23964,7 +24261,7 @@ reliant forge tools pins [tool] [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--archives` | `bool` | - | Print the release archives (name, URL, sha256 per platform) of the binary tools, syft and grype, as JSON |
+| `--archives` | `bool` | - | Print the release archives (name, URL, sha256 per platform) of the binary tools, syft, grype and kcl, as JSON |
 | `--json` | `bool` | - | Print a JSON object of tool → version |
 
 ---
@@ -24786,7 +25083,7 @@ reliant github gh [flags] -- <gh arguments>
 | `--as` | `string` | `app` | Who to act as: app (the Reliant bot, reliant-labs[bot]) or user (you) |
 | `--daemon-account` | `string` | - | Use this daemon account at --daemon-server |
 | `--daemon-server` | `string` | - | Use the session of the daemon at this server |
-| `--permission` | `stringArray` | `[]` | Narrow the bot token: name=level, name one of issues, pull_requests, contents, actions, checks and level read or write; repeatable (default: issues, pull_requests and contents at write) |
+| `--permission` | `stringArray` | `[]` | Narrow the bot token: name=level, name one of issues, pull_requests, contents, actions, checks, workflows and level read or write; repeatable (default: issues, pull_requests and contents at write) |
 | `--repo` | `string` | - | The one repository the bot token is scoped to, as owner/name (required with --as app) |
 
 ---
@@ -24905,7 +25202,7 @@ reliant github token [flags]
 | `--daemon-account` | `string` | - | Use this daemon account at --daemon-server |
 | `--daemon-server` | `string` | - | Use the session of the daemon at this server |
 | `--json` | `bool` | - | Print the token with who it speaks as, its repository and its expiry |
-| `--permission` | `stringArray` | `[]` | Narrow the bot token: name=level, name one of issues, pull_requests, contents, actions, checks and level read or write; repeatable (default: issues, pull_requests and contents at write) |
+| `--permission` | `stringArray` | `[]` | Narrow the bot token: name=level, name one of issues, pull_requests, contents, actions, checks, workflows and level read or write; repeatable (default: issues, pull_requests and contents at write) |
 | `--repo` | `string` | - | The one repository the bot token is scoped to, as owner/name (required with --as app) |
 
 ---
@@ -26115,6 +26412,11 @@ The daemon frees the disk of directories nobody is using, in two places:
   it holds work that exists nowhere else. A .keep file at the top of a scratch
   directory keeps it and everything in it.
 
+  Daemon work that has shown no activity for 48h (a command that never
+  returned, a background process or terminal of a chat whose run is stuck
+  "running") no longer keeps a directory that is otherwise unused; a live
+  process with its cwd or a file in it still does.
+
   Linked worktrees under ~/.reliant/worktrees that are kept for another
   reason (uncommitted or unpushed work, a chat still bound to them): after 72h
   unused, their git-ignored node_modules are removed. Nothing else in them is
@@ -26126,8 +26428,9 @@ removed gets a note saying so; reinstall with the project's package manager.
 RELIANT_IDLE_RECLAIM sets the mode: auto (the default: it runs wherever the
 storage reaper runs, RELIANT_STORAGE_REAPER), on, dry-run or off. The
 thresholds are RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE,
-RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE and
-RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE.
+RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE,
+RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE and
+RELIANT_IDLE_RECLAIM_STALE_WORK.
 
 ```
 reliant storage idle
@@ -26455,6 +26758,7 @@ reliant trigger list [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | `bool` | - | List triggers across every project |
+| `--json` | `bool` | - | Write the trigger list as protobuf JSON (snake_case fields) |
 | `--project-id` | `string` | - | List one project's triggers |
 
 ---

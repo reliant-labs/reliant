@@ -473,9 +473,17 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 	// Serializable snapshot + dependency locks bind all app re-resolutions
 	// to the approved dependency set. A row revision
 	// check alone does not protect mutable workflows, presets or connections.
+	// Deleting and pausing read none of those, and run lock-based at READ
+	// COMMITTED instead (activationTxPolicy).
 	var result tools.TriggerSummary
 	var effects *activationEffects
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	// Preparing refreshes the owner's provider access, and so does the app
+	// RPC it then calls (CreateTrigger, UpdateTrigger, SetTriggerEnabled):
+	// one refresh per activation is as fresh as it needs, so the RPC reuses
+	// the first, and so do the transaction's retries.
+	ctx = withAccessRefreshMemo(ctx)
+	ownRow := ownRowOperation(operation)
+	err := s.deps.Repo.RunTx(ctx, activationTxPolicy(operation), func(txCtx context.Context) error {
 		project := p.ProjectID
 		if p.TriggerID != "" {
 			existing, err := s.ownedTrigger(context.WithValue(txCtx, auth.UserIDContextKey, user), p.TriggerID)
@@ -488,6 +496,14 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 		}
 		if err := s.deps.TriggerWrites.LockActivationDependencies(txCtx, user, project); err != nil {
 			return svcerr.Wrap(err)
+		}
+		if ownRow && p.TriggerID != "" {
+			// After the dependency locks, in the order every trigger writer
+			// takes them (projects, then the trigger row). A missing
+			// trigger_id is refused by prepareAgentActivation below.
+			if err := s.deps.Triggers.LockTrigger(txCtx, p.TriggerID); err != nil {
+				return triggerDBError("lock trigger", err)
+			}
 		}
 		effects = &activationEffects{}
 		txCtx = context.WithValue(txCtx, activationEffectsKey{}, effects)
@@ -504,6 +520,45 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 		}
 	}
 	return result, nil
+}
+
+// ownRowOperation reports whether operation decides on the activation's own
+// row alone: deleting and pausing need ownership, not setup
+// (prepareAgentActivationDecided), so their card covers the saved row and the
+// name of its machine, never the workflow, presets or connections an edit
+// re-resolves.
+func ownRowOperation(operation string) bool {
+	return operation == tools.ToolDeleteTrigger || operation == tools.ToolPauseTrigger
+}
+
+// activationTxPolicy is the isolation ManageActivation applies operation at.
+//
+// Creating, updating and enabling re-resolve a dependency closure (workflow
+// drafts, presets, connections, settings) that the card's hash binds, and run
+// SERIALIZABLE so the closure they read is the one they commit against.
+//
+// Deleting and pausing run at READ COMMITTED. One turn makes many of them at
+// once, each on a different activation of one owner (prod chat 4d6e6e12 made
+// 14 delete_trigger calls), and under SERIALIZABLE the overlapping reads of
+// the owner's rows and the deletes' cascades aborted each other with 40001
+// for all seven attempts. Snapshot isolation buys them nothing, because every
+// input of their decision is row-locked before it is read:
+//   - the dependency rows by LockActivationDependencies (FOR SHARE, so
+//     concurrent activations of one owner never wait on each other);
+//   - the activation's row by LockTrigger (FOR UPDATE), taken before the
+//     card's hash is recomputed. Each statement after it sees the latest
+//     committed row, which no one can change until this commits: a card
+//     approved for a revision that has since changed fails the hash check,
+//     and none can change between the check and the delete or pause.
+//
+// Different activations take different trigger locks, so parallel deletes
+// and pauses never wait on, or abort, each other. The full attempt budget
+// keeps the Repo ladder for a deadlock (40P01).
+func activationTxPolicy(operation string) orm.TxPolicy {
+	if ownRowOperation(operation) {
+		return orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	}
+	return orm.Serializable
 }
 
 func (s *Service) manageActivationAtomic(ctx context.Context, user, operation string, p tools.ActivationParams, approvedHash string) (tools.TriggerSummary, error) {

@@ -39,7 +39,7 @@ Neither gate keeps a second copy of it.
 | Tier | Command | What it runs | When |
 |---|---|---|---|
 | **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of **every test package** (`testbuild`); golangci-lint over the packages with a changed `.go` file, findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's whole-project `--graph --closed-sets --proto-format` lanes on every diff (`projectlint`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; the forge demo bundle's build when the diff reaches its import graph; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | before **every merge**. The merge queue runs it on the squash it is about to land |
-| **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint` (golangci over the whole module, buf, the whole-project lanes, the frontends), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, the forge demo bundle's size budget (`task demo:bundle-size`), `go vet ./...`, `task test` as three steps (Go `-race -count=1` without `-short`, so every slow test runs, then web and electron in full), `task test:integration` and `task test:e2e`. CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
+| **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint` (golangci over the whole module, buf, the whole-project lanes, the frontends), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, the forge demo bundle's size budget (`task demo:bundle-size`), `go vet ./...`, `task test` as three steps (Go `-race -count=1` without `-short`, so every slow test runs, then web and electron in full), `task test:integration`, `task test:e2e`, and the Go coverage floor over their union (`coverage`, below). CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
 
 ## The merge gate
 
@@ -192,8 +192,10 @@ The phases:
      hook always executes: pins alone cannot identify installed plugin/runtime
      bytes, so its former generated-output result cache is not reused.
    - **typecheck** is `scripts/web-typecheck.sh`: frontends/web's
-     `npm run typecheck -- --force` (`tsc -b --force`, which
-     includes `tsconfig.test.json`, so test files are type-checked). It runs
+     `npm run typecheck -- --force` (`tsgo -b --force`, TypeScript 7's native
+     compiler, at GOMAXPROCS a quarter of the gate's CPUs; it includes
+     `tsconfig.test.json`, so test files are type-checked; `npm run
+     typecheck:tsc` is the same check on tsc 5.8). It runs
      when the plan selects the web lane or the diff touches anything under
      `frontends/web/`, or when a regenerate rewrote a web file. The web test lane cannot stand in for it: vitest strips types
      without checking them, and a changed module no test imports selects no
@@ -318,10 +320,16 @@ unless the verdict is `OK`.
 Every Go command, test binary, golangci-lint and vitest sizes itself to the
 whole machine, and the gate runs up to six of them at once inside one slot
 of eight: on 2026-10-26 the host ran at a load of ~150 on 32 cores, and
-every phase, `tsc` included, was starved. The gate now takes the cores the
-host has free, but never less than half the machine (16 on that host; a
-floor of twice a slot's share, 8, starved lint's contract lane), as
-`MG_CPUS`, and splits it: the test phase gets half (`go test -p`,
+every phase, `tsc` included, was starved. The gate now takes a share of the
+machine for the heavy-slot holders running when it starts, itself included:
+forge's `hostslot.DefaultShare`, `min(CPUs, max(2, min(3·CPUs/(2·busy),
+GiB/(2.5·busy))))`, so a gate alone keeps the machine and one of four on 48
+CPUs gets 12. (It replaced a floor of half the machine, under which three
+gates on 48 CPUs each took 24.) A positive `GOMAXPROCS` already in the
+environment (a newer forge's slot holder, or the daemon's heavy-command
+wrapper, exported the share) wins over the formula, and a cgroup `cpu.max`
+shrinks the machine it is a share of. The gate prints the budget and its
+source, then splits it: the test phase gets half (`go test -p`,
 `GOMAXPROCS`) and a quarter for vitest's workers, the build, lint and a
 generator running beside the others a quarter each. A generator that runs
 first and alone (a dirty tree) gets all of it. `MG_CPUS=<n>` overrides the
@@ -429,6 +437,50 @@ slow tests and the race detector (`task test`), golangci-lint and buf lint
 (the unscoped `forge lint`), link errors (`go build ./...`), deferred Go
 packages and vitest files (`task test` runs every one), and the whole
 `forge generate` where the merge gate ran only the generate hooks.
+
+### The Go coverage floor (owner, 2026-11-26)
+
+The release gate's `coverage` step holds total Go statement coverage to the floor
+in `coverage-floor.txt`, which only goes up. There is no push to write tests: the
+floor stops coverage from sliding. It **gates releases only**, never the merge
+gate. The step unions every Go cover profile of the run: the unit lane of each go
+shard, plus integration and e2e. A block counts as covered when any `go test`
+invocation hit it. Packages with no test files count at 0%, because the go shards
+split them too. Generated code (`gen/`, `testdata/`, `*_gen.go`, `*.pb.go`) is left
+out, as forge's coverage report leaves it out (`scripts/coverage-floor.sh`, the
+same file as control-plane's). In CI each part leaves its unioned profile beside
+its part record (`<part record>.cover.out`), and `assemble` judges the union. A go
+part with no profile fails the step: an unmeasured shard cannot pass. The record
+carries the number (`.coverage`). To raise the floor, run
+`task coverage:raise-floor`. It reads the newest record's number
+(`release-gate.sh coverage`), subtracts 0.5 points of headroom for noise, and
+writes the result only if it is higher than the current floor. To lower the
+floor, run `scripts/coverage-floor.sh raise --to <percent> --lower --reason
+"<why>"`, which records the reason in the file. Give the same reason in the
+commit.
+
+### Package timeouts and per-package budgets (2026-11-29)
+
+`task test` gives each package's test binary 300s (`-timeout 300s`). A
+package that hits it wrote no cover profile, so on v1.39.0-rc.1 the release
+gate reported a coverage drop beside the real cause, `cmd/reliant/cmd`
+timing out on a loaded runner. Now `test-go` (`test_go` in
+`scripts/release-gate.sh`) reads each lane's `go test -json` stream and:
+
+- names a timed-out package as a **host/budget failure**, not a test failure
+  (the step's `reason`, the record's `go_timeouts`);
+- reruns it **once**, alone, under its budget. When every failure of the step
+  was a timeout and every rerun passed, the step passes, and the record keeps
+  what was rerun (`go_reruns`). A real failure is never rerun;
+- leaves the `coverage` step **UNJUDGED** while any package is still timed
+  out: the profiles are partial, so there is no whole run to hold to the
+  floor. The record is red on `test-go`, never on a coverage drop.
+
+A package that really needs more than 300s declares its own budget in
+`scripts/go-test-budgets.txt` (import path, seconds, why), and `test-go` runs
+it alone under that `-timeout` (`task test TEST_LANE=<lane> -- -timeout <s>s
+<pkg>`). The global budget never moves for one package. A budget is not a
+fix: its entry names the measurement and the work making the package fast.
 
 ### The demo bundle's size budget (owner, 2026-11-24)
 
@@ -570,7 +622,8 @@ one table.
   A release cut on another machine finds this one.
 
 A record names its steps, their seconds, the forge pin and the host. A run of
-only some steps (`RG_ONLY=lint,test`) is never recorded.
+only some steps (`RG_ONLY=lint,test-go`; `npm` always joins it, and a name
+that is no step is refused) is never recorded.
 
 **The release cut.** A release has three steps:
 

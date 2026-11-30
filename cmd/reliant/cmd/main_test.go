@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"flag"
 	"os"
 	"testing"
 )
@@ -15,6 +16,9 @@ import (
 // The instance settings go too: in a pod DAEMON_DATA_DIR names the live
 // daemon's own data directory, and a daemon command a test runs without an
 // explicit --data-dir must never land on it.
+//
+// Outside -short it starts evaluating this package's KCL fixtures in the
+// background (prewarmKCLFixtures, kcl_eval_cache_test.go).
 func TestMain(m *testing.M) {
 	for _, name := range []string{
 		"RELIANT_DAEMON_TYPE",
@@ -24,5 +28,13 @@ func TestMain(m *testing.M) {
 	} {
 		os.Unsetenv(name)
 	}
-	os.Exit(m.Run())
+	flag.Parse()
+	if !testing.Short() {
+		prewarmKCLFixtures()
+	}
+	code := m.Run()
+	if pinnedForgeBuild.dir != "" {
+		_ = os.RemoveAll(pinnedForgeBuild.dir)
+	}
+	os.Exit(code)
 }
