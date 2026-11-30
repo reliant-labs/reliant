@@ -23,7 +23,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -114,7 +113,7 @@ type Catalog struct {
 // caller never publishes a partial catalog as if it were the whole one. A
 // file that disappears between discovery and indexing is left out.
 func Read(ctx context.Context, sources []Source) (*Catalog, error) {
-	layouts := make([]*workflowref.Layout, len(sources))
+	read := make([]readSource, len(sources))
 	for i, src := range sources {
 		layout := workflowref.NewLayout(nil)
 		if src.Workflows != nil {
@@ -123,17 +122,27 @@ func Read(ctx context.Context, sources []Source) (*Catalog, error) {
 				return nil, fmt.Errorf("read workflows of %s: %w", sourceName(src.Repo), err)
 			}
 		}
-		layouts[i] = layout
+		read[i] = readSource{Source: src, layout: layout}
 	}
+	return index(read), nil
+}
+
+// readSource is a source with its workflows directory read.
+type readSource struct {
+	Source
+	layout *workflowref.Layout
+}
+
+func index(sources []readSource) *Catalog {
 	catalog := &Catalog{}
-	for i, src := range sources {
-		catalog.Workflows = append(catalog.Workflows, workflows(src, layouts[i])...)
+	for _, src := range sources {
+		catalog.Workflows = append(catalog.Workflows, workflows(src)...)
 	}
 	for _, src := range sources {
-		catalog.Presets = append(catalog.Presets, presets(src)...)
+		catalog.Presets = append(catalog.Presets, presets(src.Source)...)
 	}
-	catalog.Scenarios = scenarios(sources, layouts)
-	return catalog, nil
+	catalog.Scenarios = scenarios(sources)
+	return catalog
 }
 
 func sourceName(repo string) string {
@@ -143,9 +152,9 @@ func sourceName(repo string) string {
 	return repo
 }
 
-func workflows(src Source, layout *workflowref.Layout) []Workflow {
+func workflows(src readSource) []Workflow {
 	var out []Workflow
-	for _, e := range layout.Workflows.Entries() {
+	for _, e := range src.layout.Workflows.Entries() {
 		st, err := fs.Stat(src.Workflows, e.Path)
 		if err != nil {
 			continue
@@ -205,7 +214,7 @@ func presets(src Source) []Preset {
 // scenarios lists the scenarios under the address of their workflow, which
 // is resolved across every source: a cross-repo collision must not attach one
 // repo's scenarios to another's.
-func scenarios(sources []Source, layouts []*workflowref.Layout) []Scenario {
+func scenarios(sources []readSource) []Scenario {
 	if len(sources) == 0 {
 		return nil
 	}
@@ -214,10 +223,10 @@ func scenarios(sources []Source, layouts []*workflowref.Layout) []Scenario {
 	for i, src := range sources {
 		fsByRepo[src.Repo] = src.Workflows
 		if i > 0 {
-			repos[src.Repo] = layouts[i]
+			repos[src.Repo] = src.layout
 		}
 	}
-	merged := workflowref.MergeLayouts(layouts[0], repos)
+	merged := workflowref.MergeLayouts(sources[0].layout, repos)
 	out := make([]Scenario, 0, len(merged.Scenarios))
 	for _, sc := range merged.Scenarios {
 		fsys := fsByRepo[sc.Repo]
@@ -258,14 +267,10 @@ func ContentHash(content []byte) string {
 // projectPath; "" and "." are the root and are skipped). Nested repos are
 // read in path order after the root.
 //
-// Each repository's workflows are confined to it (os.Root), including when
-// its .reliant/workflows is itself a symlink, as the CLI reads them
-// (workflowref.ReadSourceLayout). Presets are read through the directory as
-// it is.
-func ReadDir(ctx context.Context, projectPath string, repos []string) (catalog *Catalog, err error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+// Each repository's workflows are read confined to it, as the CLI reads them
+// (workflowref.ReadSourceLayout), including when its .reliant/workflows is
+// itself a symlink. Presets are read through the directory as it is.
+func ReadDir(ctx context.Context, projectPath string, repos []string) (*Catalog, error) {
 	names := []string{""}
 	sorted := append([]string(nil), repos...)
 	sort.Strings(sorted)
@@ -276,39 +281,25 @@ func ReadDir(ctx context.Context, projectPath string, repos []string) (catalog *
 		}
 		names = append(names, rel)
 	}
-	var closers []*os.Root
-	defer func() {
-		for _, r := range closers {
-			if closeErr := r.Close(); closeErr != nil {
-				err = errors.Join(err, fmt.Errorf("close workflow source: %w", closeErr))
-				catalog = nil
-			}
-		}
-	}()
-	sources := make([]Source, 0, len(names))
+	sources := make([]readSource, 0, len(names))
 	for _, repo := range names {
 		repoDir := filepath.Join(projectPath, filepath.FromSlash(repo))
-		root, err := os.OpenRoot(repoDir)
+		layout, err := workflowref.ReadSourceLayout(ctx, repoDir)
 		if err != nil {
 			return nil, fmt.Errorf("read workflows in %s: %w", repoDir, err)
 		}
-		closers = append(closers, root)
-		src := Source{
-			Repo:    repo,
-			Presets: os.DirFS(filepath.Join(repoDir, filepath.FromSlash(PresetsDir))),
-		}
-		workflowsRoot, err := root.OpenRoot(workflowref.Dir)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return nil, fmt.Errorf("read workflows in %s: open workflows in %s: %w", repoDir, repoDir, err)
-		default:
-			closers = append(closers, workflowsRoot)
-			src.Workflows = workflowsRoot.FS()
-		}
-		sources = append(sources, src)
+		sources = append(sources, readSource{
+			Source: Source{
+				Repo: repo,
+				// Only stat through this: the files were read confined,
+				// and a layout holds no symlinks.
+				Workflows: os.DirFS(filepath.Join(repoDir, filepath.FromSlash(workflowref.Dir))),
+				Presets:   os.DirFS(filepath.Join(repoDir, filepath.FromSlash(PresetsDir))),
+			},
+			layout: layout,
+		})
 	}
-	return Read(ctx, sources)
+	return index(sources), nil
 }
 
 // StoredWorkflows is the catalog's workflows as the server stores them.
