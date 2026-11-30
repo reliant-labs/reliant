@@ -12,7 +12,7 @@ test('New workspace matches every selector, including after the controls wrap', 
   await page.getByRole('link', { name: 'New chat', exact: true }).click();
   const controls = page.locator('[data-onboarding="workspace-buttons"]');
   await expect(controls.getByRole('button', { name: 'New workspace', exact: true })).toBeVisible();
-  await expect(controls.getByTestId('new-chat-project-chip')).toBeVisible();
+  await expect(controls.getByTestId('new-chat-scope-chip')).toBeVisible();
   await expect(controls.getByTestId('machine-picker')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
@@ -20,10 +20,9 @@ test('New workspace matches every selector, including after the controls wrap', 
     // The pane can be split or resized independently of the viewport. Bound
     // just its controls to exercise wrapping without switching to mobile UI.
     await controls.evaluate((el, value) => { el.style.width = `${value}px`; }, width);
-    // Attached-project actions are compact secondary controls, not selectors.
-    // Keep checking all four original controls against New workspace's height.
-    await expect(controls.getByTestId('chat-project-add')).toBeVisible();
-    const geometry = await controls.evaluate((el) => Array.from(el.querySelectorAll('button:not([data-testid="chat-project-add"])')).map((button) => {
+    // The scope selector replaces the project picker and attachment action.
+    // Check every selector against New workspace's height.
+    const geometry = await controls.evaluate((el) => Array.from(el.querySelectorAll('button')).map((button) => {
       const rect = button.getBoundingClientRect();
       return { label: button.textContent, height: rect.height, top: rect.top };
     }));
@@ -58,7 +57,12 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     await expect(page.getByRole('tooltip', { name: /Toggle File Browser/ })).toHaveCount(0);
     const sidebar = page.locator('[data-onboarding="right-sidebar"]');
     const tabs = sidebar.getByRole('tab');
-    await expect(tabs).toHaveCount(electron ? 5 : 4);
+    // Trace is restored by this PR; Browser remains Electron-only.
+    await expect(tabs).toHaveCount(electron ? 6 : 5);
+    await expect(sidebar.getByRole('tab', { name: 'Trace', exact: true })).toBeVisible();
+    for (const name of ['Files', 'Changes', 'Processes', 'Tasks']) {
+      await expect(sidebar.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) })).toBeVisible();
+    }
     await expect(sidebar.getByRole('tab', { name: 'Browser' })).toHaveCount(electron ? 1 : 0);
     const terminal = sidebar.getByRole('button', { name: /^(Show|Hide) Terminal$/ });
     await expect(terminal).toBeVisible();
@@ -83,7 +87,9 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     });
     expect(geometry.width).toBeGreaterThanOrEqual(width - 2);
     expect(geometry.width).toBeLessThanOrEqual(width);
-    expect(geometry.controls).toHaveLength(electron ? 6 : 5);
+    // Include Trace in the edge, icon and hit-target checks at both widths.
+    expect(geometry.controls).toHaveLength(electron ? 7 : 6);
+    expect(geometry.controls.map((control) => control.label)).toContain('Trace');
     for (const control of geometry.controls) {
       expect(control.left, `${control.label}: left edge`).toBeGreaterThanOrEqual(0);
       expect(control.right, `${control.label}: right edge`).toBeLessThanOrEqual(geometry.width);

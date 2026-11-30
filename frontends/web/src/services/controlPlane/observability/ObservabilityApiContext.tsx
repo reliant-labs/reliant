@@ -216,13 +216,19 @@ export function ObservabilityApiProvider({ api, children }: { api: Observability
 
 /**
  * The ObservabilityService reads the views make through its generated hooks
- * (hooks/controlplane/observability-service-hooks_gen.ts), which call the
+ * (hooks/controlplane/observability-service-hooks_gen.ts; the paged logs and
+ * traces reads over its client, as scopedClient resolves it), which call the
  * QueryClient's transport: a TransportScope's, else the app's. The context does
  * not hand them out. They stay on ObservabilityApi only as the model-level
  * contract the shop fixture pack and test fakes implement; its wire handlers
  * (fixtures/shop/handlers/observability.ts) serve them to the hooks.
  */
 export type GeneratedObservabilityReads =
+  | "searchLogs"
+  | "listTraces"
+  | "queryPanel"
+  | "getServiceGraph"
+  | "getServiceGraphCatalog"
   | "getServiceOverview"
   | "getTrace"
   | "getFlamegraph"
@@ -235,6 +241,15 @@ export type GeneratedObservabilityReads =
   | "getWorkload"
   | "getReleaseHealth"
   | "listFrontendReplay";
+
+/**
+ * DeliveryInsightsService (the release ledger, DORA) and ActivityService (the
+ * activity feed) run on their generated hooks too (hooks/observability-queries.ts
+ * useReleases/useDoraMetrics/useActivity). They stay on ObservabilityApi as the
+ * model-level contract; fixtures/shop/handlers/delivery.ts and activity.ts
+ * serve them to the hooks.
+ */
+export type GeneratedDeliveryActivityReads = "listReleases" | "getDoraMetrics" | "listActivity";
 
 /**
  * RumService's reads: the list, a session and its timeline on its generated
@@ -305,7 +320,7 @@ export type GeneratedIssuesCalls =
   | "linkIssueChat";
 
 /** What a view may call through the context: everything but the calls on generated hooks. */
-export type ObservabilityContextApi = Omit<ObservabilityApi, GeneratedObservabilityReads | GeneratedRumReads | GeneratedDashboardCalls | GeneratedAlertingCalls | GeneratedIssuesCalls>;
+export type ObservabilityContextApi = Omit<ObservabilityApi, GeneratedObservabilityReads | GeneratedDeliveryActivityReads | GeneratedRumReads | GeneratedDashboardCalls | GeneratedAlertingCalls | GeneratedIssuesCalls>;
 
 /** The provided api, else the real client on the nearest TransportScope's transport, else on the app's. */
 export function useObservabilityApi(): ObservabilityContextApi {

@@ -257,6 +257,29 @@ func TestToolStatusCommandAnswersAndResendsAHeldResult(t *testing.T) {
 	require.Empty(t, resent)
 }
 
+// tool.status is answered while a worktree recovery finalizes anywhere on the
+// machine. It names no path, so recovery admission refused it like any
+// unscoped command, and the worker read the refusal as a lost request: a
+// running prod deploy was recorded failed (2026-11-30, rc-train).
+func TestToolStatusCommandIsAnsweredDuringARecoveryFinalization(t *testing.T) {
+	// The machine-wide gate's lease, without the in-use check the real
+	// finalization makes first (it reads every process on the host).
+	lease, err := recoveryAdmissions.acquireFor([]string{t.TempDir()}, time.Time{}, nil)
+	require.NoError(t, err)
+	defer lease.Release()
+	_, release, err := beginRecoveryCommand(context.Background(), "repo.discover", []byte(`{}`))
+	if err == nil {
+		release()
+	}
+	require.ErrorIs(t, err, toolexec.ErrRecoveryFinalizing, "the lease refuses unscoped work")
+
+	d := newTestDaemonClient("d-status-recovery", "u-status-recovery")
+	s := useTestSession(d, 16)
+	d.results.start("runstep-deploy")
+	state, _ := toolState(t, d, s, "runstep-deploy")
+	require.Equal(t, toolexec.ToolRequestRunning, state)
+}
+
 // The heartbeat carries the daemon's count of executing tool calls, so the
 // replica a call outlived its stream onto still keeps the machine awake.
 func TestHeartbeatCarriesToolCallsInFlight(t *testing.T) {

@@ -45,10 +45,14 @@
         "DaemonStatePublisher",
         "Daemonmirror",
         "Database",
+        "FeatureGate",
         "FileSystem",
         "Forge",
         "GitHubAccess",
         "GitHubAccessLoop",
+        "GtmAssetSweep",
+        "GtmAssets",
+        "GtmDomain",
         "HTTPRoutes",
         "Inbox",
         "InputOptions",
@@ -553,6 +557,8 @@
         "Daemonmirror",
         "Database",
         "DebugServer",
+        "FeatureGate",
+        "GtmAssets",
         "IntegrationSettings",
         "IntegrationsWriteledger",
         "LedgerRetention",
@@ -593,6 +599,7 @@
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
+        "WorkerGtmDomain",
         "WorkerIntegrationCredentials",
         "WorkerRun",
         "WorkerToolsFactory",
@@ -3101,7 +3108,8 @@
             "RUN_OUTCOME_UNSPECIFIED",
             "RUN_OUTCOME_SUCCEEDED",
             "RUN_OUTCOME_FAILED",
-            "RUN_OUTCOME_FAILURE_HANDLED"
+            "RUN_OUTCOME_FAILURE_HANDLED",
+            "RUN_OUTCOME_SKIPPED"
           ],
           "reliant.v1.TriggerEventKind": [
             "TRIGGER_EVENT_KIND_UNSPECIFIED",
@@ -3177,7 +3185,8 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.TriggerEventKind": [
             0,
@@ -15274,6 +15283,36 @@
       "proto_file": "reliant/v1/filesystem.proto",
       "methods": [
         {
+          "id": "reliant.v1.FileSystemService/AbortFileUpload",
+          "name": "AbortFileUpload",
+          "input": "reliant.v1.AbortFileUploadRequest",
+          "output": "reliant.v1.AbortFileUploadResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.FileSystemService/BeginFileUpload",
+          "name": "BeginFileUpload",
+          "input": "reliant.v1.BeginFileUploadRequest",
+          "output": "reliant.v1.BeginFileUploadResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.FileSystemService/CommitFileUpload",
+          "name": "CommitFileUpload",
+          "input": "reliant.v1.CommitFileUploadRequest",
+          "output": "reliant.v1.CommitFileUploadResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.FileSystemService/CopyFile",
           "name": "CopyFile",
           "input": "reliant.v1.CopyFileRequest",
@@ -15374,6 +15413,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.FileSystemService/GetFileUploadStatus",
+          "name": "GetFileUploadStatus",
+          "input": "reliant.v1.GetFileUploadStatusRequest",
+          "output": "reliant.v1.GetFileUploadStatusResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.FileSystemService/ListDirectory",
           "name": "ListDirectory",
           "input": "reliant.v1.ListDirectoryRequest",
@@ -15418,6 +15467,16 @@
           "name": "SearchFiles",
           "input": "reliant.v1.SearchFilesRequest",
           "output": "reliant.v1.SearchFilesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.FileSystemService/UploadFileChunk",
+          "name": "UploadFileChunk",
+          "input": "reliant.v1.UploadFileChunkRequest",
+          "output": "reliant.v1.UploadFileChunkResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -15682,6 +15741,100 @@
             }
           },
           {
+            "Name": "BeginFileUpload",
+            "InputType": "BeginFileUploadRequest",
+            "OutputType": "BeginFileUploadResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.BeginFileUploadRequest",
+            "OutputTypeFQ": "reliant.v1.BeginFileUploadResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "file upload through the daemon: git records the file once it is committed"
+            }
+          },
+          {
+            "Name": "UploadFileChunk",
+            "InputType": "UploadFileChunkRequest",
+            "OutputType": "UploadFileChunkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UploadFileChunkRequest",
+            "OutputTypeFQ": "reliant.v1.UploadFileChunkResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "file upload through the daemon: one piece of a staged file, high-volume and not yet in the workspace"
+            }
+          },
+          {
+            "Name": "CommitFileUpload",
+            "InputType": "CommitFileUploadRequest",
+            "OutputType": "CommitFileUploadResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CommitFileUploadRequest",
+            "OutputTypeFQ": "reliant.v1.CommitFileUploadResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "file upload through the daemon: git records the file once it is committed"
+            }
+          },
+          {
+            "Name": "AbortFileUpload",
+            "InputType": "AbortFileUploadRequest",
+            "OutputType": "AbortFileUploadResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AbortFileUploadRequest",
+            "OutputTypeFQ": "reliant.v1.AbortFileUploadResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "file upload through the daemon: discards staged bytes that never reached the workspace"
+            }
+          },
+          {
+            "Name": "GetFileUploadStatus",
+            "InputType": "GetFileUploadStatusRequest",
+            "OutputType": "GetFileUploadStatusResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetFileUploadStatusRequest",
+            "OutputTypeFQ": "reliant.v1.GetFileUploadStatusResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "Activity": {
+              "Mutating": false
+            }
+          },
+          {
             "Name": "ListMachineDirectory",
             "InputType": "ListMachineDirectoryRequest",
             "OutputType": "ListMachineDirectoryResponse",
@@ -15703,6 +15856,132 @@
         "ProtoFile": "reliant/v1/filesystem.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
+          "AbortFileUploadRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "upload_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AbortFileUploadResponse": null,
+          "BeginFileUploadRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "directory",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "filename",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "size",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "on_conflict",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "BeginFileUploadResponse": [
+            {
+              "Name": "upload_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "chunk_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "path",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "max_size",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "CommitFileUploadRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "upload_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "on_conflict",
+              "ProtoType": "enum",
+              "IsOptional": true
+            }
+          ],
+          "CommitFileUploadResponse": [
+            {
+              "Name": "path",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "size",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "CopyFileRequest": [
             {
               "Name": "project_id",
@@ -16066,6 +16345,45 @@
               "IsOptional": false
             }
           ],
+          "GetFileUploadStatusRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "upload_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetFileUploadStatusResponse": [
+            {
+              "Name": "exists",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "bytes_received",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "size",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
           "ListDirectoryRequest": [
             {
               "Name": "path",
@@ -16309,10 +16627,166 @@
               "ProtoType": "bool",
               "IsOptional": false
             }
+          ],
+          "UploadFileChunkRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "upload_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "offset",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "data",
+              "ProtoType": "bytes",
+              "IsOptional": false
+            }
+          ],
+          "UploadFileChunkResponse": [
+            {
+              "Name": "bytes_received",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "committed_path",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
           ]
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.AbortFileUploadRequest": [
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "upload_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.AbortFileUploadResponse": [],
+          "reliant.v1.BeginFileUploadRequest": [
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "directory",
+              "kind": "string"
+            },
+            {
+              "name": "filename",
+              "kind": "string"
+            },
+            {
+              "name": "size",
+              "kind": "int64"
+            },
+            {
+              "name": "on_conflict",
+              "kind": "enum",
+              "type_name": "reliant.v1.UploadConflictPolicy"
+            }
+          ],
+          "reliant.v1.BeginFileUploadResponse": [
+            {
+              "name": "upload_id",
+              "kind": "string"
+            },
+            {
+              "name": "chunk_size",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "max_size",
+              "kind": "int64"
+            }
+          ],
+          "reliant.v1.CommitFileUploadRequest": [
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "upload_id",
+              "kind": "string"
+            },
+            {
+              "name": "on_conflict",
+              "kind": "enum",
+              "type_name": "reliant.v1.UploadConflictPolicy",
+              "optional": true
+            }
+          ],
+          "reliant.v1.CommitFileUploadResponse": [
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "size",
+              "kind": "int64"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.CopyFileRequest": [
             {
               "name": "project_id",
@@ -16763,6 +17237,40 @@
               "kind": "int32"
             }
           ],
+          "reliant.v1.GetFileUploadStatusRequest": [
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "upload_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetFileUploadStatusResponse": [
+            {
+              "name": "exists",
+              "kind": "bool"
+            },
+            {
+              "name": "bytes_received",
+              "kind": "int64"
+            },
+            {
+              "name": "size",
+              "kind": "int64"
+            }
+          ],
           "reliant.v1.ListDirectoryRequest": [
             {
               "name": "path",
@@ -17071,9 +17579,54 @@
               "type_name": "reliant.v1.SearchMatch",
               "repeated": true
             }
+          ],
+          "reliant.v1.UploadFileChunkRequest": [
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "upload_id",
+              "kind": "string"
+            },
+            {
+              "name": "offset",
+              "kind": "int64"
+            },
+            {
+              "name": "data",
+              "kind": "bytes"
+            }
+          ],
+          "reliant.v1.UploadFileChunkResponse": [
+            {
+              "name": "bytes_received",
+              "kind": "int64"
+            },
+            {
+              "name": "committed_path",
+              "kind": "string",
+              "optional": true
+            }
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.AbortFileUploadRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.AbortFileUploadResponse": "reliant/v1/filesystem.proto",
+          "reliant.v1.BeginFileUploadRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.BeginFileUploadResponse": "reliant/v1/filesystem.proto",
+          "reliant.v1.CommitFileUploadRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.CommitFileUploadResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.CopyFileRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.CopyFileResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.CreateDirectoryRequest": "reliant/v1/filesystem.proto",
@@ -17098,6 +17651,8 @@
           "reliant.v1.GetFilePreviewResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.GetFileTreeRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.GetFileTreeResponse": "reliant/v1/filesystem.proto",
+          "reliant.v1.GetFileUploadStatusRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.GetFileUploadStatusResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.ListDirectoryRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.ListDirectoryResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.ListMachineDirectoryRequest": "reliant/v1/filesystem.proto",
@@ -17111,7 +17666,9 @@
           "reliant.v1.SearchFilesRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.SearchFilesResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.SearchMatch": "reliant/v1/filesystem.proto",
-          "reliant.v1.SearchResult": "reliant/v1/filesystem.proto"
+          "reliant.v1.SearchResult": "reliant/v1/filesystem.proto",
+          "reliant.v1.UploadFileChunkRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.UploadFileChunkResponse": "reliant/v1/filesystem.proto"
         },
         "Enums": {
           "reliant.v1.FileNodeSymlinkStatus": [
@@ -17134,6 +17691,12 @@
             "FILE_VIEWER_KIND_AUDIO",
             "FILE_VIEWER_KIND_VIDEO",
             "FILE_VIEWER_KIND_BINARY"
+          ],
+          "reliant.v1.UploadConflictPolicy": [
+            "UPLOAD_CONFLICT_POLICY_UNSPECIFIED",
+            "UPLOAD_CONFLICT_POLICY_FAIL",
+            "UPLOAD_CONFLICT_POLICY_OVERWRITE",
+            "UPLOAD_CONFLICT_POLICY_RENAME"
           ]
         },
         "EnumNumbers": {
@@ -17157,6 +17720,12 @@
             4,
             5,
             6
+          ],
+          "reliant.v1.UploadConflictPolicy": [
+            0,
+            1,
+            2,
+            3
           ]
         },
         "EnumGoRefs": {
@@ -17171,6 +17740,10 @@
           "reliant.v1.FileViewerKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "FileViewerKind"
+          },
+          "reliant.v1.UploadConflictPolicy": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "UploadConflictPolicy"
           }
         }
       }
@@ -24550,6 +25123,11 @@
               "Name": "org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "categories",
+              "ProtoType": "[]enum",
+              "IsOptional": false
             }
           ],
           "ListInboxResponse": [
@@ -24576,6 +25154,16 @@
             },
             {
               "Name": "other_projects_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "housekeeping_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "habitual_count",
               "ProtoType": "int32",
               "IsOptional": false
             }
@@ -24964,6 +25552,15 @@
               "kind": "string"
             },
             {
+              "name": "category",
+              "kind": "enum",
+              "type_name": "reliant.v1.InboxCategory"
+            },
+            {
+              "name": "habitual",
+              "kind": "bool"
+            },
+            {
               "name": "approval",
               "kind": "message",
               "type_name": "reliant.v1.InboxApproval",
@@ -25266,6 +25863,12 @@
               "name": "org_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "categories",
+              "kind": "enum",
+              "type_name": "reliant.v1.InboxCategory",
+              "repeated": true
             }
           ],
           "reliant.v1.ListInboxResponse": [
@@ -25289,6 +25892,14 @@
             },
             {
               "name": "other_projects_count",
+              "kind": "int32"
+            },
+            {
+              "name": "housekeeping_count",
+              "kind": "int32"
+            },
+            {
+              "name": "habitual_count",
               "kind": "int32"
             }
           ],
@@ -25626,6 +26237,13 @@
             "DISK_GUARD_STATE_RECLAIMING",
             "DISK_GUARD_STATE_REFUSING_HEAVY"
           ],
+          "reliant.v1.InboxCategory": [
+            "INBOX_CATEGORY_UNSPECIFIED",
+            "INBOX_CATEGORY_NEEDS_YOU",
+            "INBOX_CATEGORY_ALERT",
+            "INBOX_CATEGORY_AUTOMATION",
+            "INBOX_CATEGORY_HOUSEKEEPING"
+          ],
           "reliant.v1.InboxItemKind": [
             "INBOX_ITEM_KIND_UNSPECIFIED",
             "INBOX_ITEM_KIND_APPROVAL",
@@ -25633,6 +26251,7 @@
             "INBOX_ITEM_KIND_WAITING_FOR_MACHINE",
             "INBOX_ITEM_KIND_AUTOMATION_FAILING",
             "INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED",
+            "INBOX_ITEM_KIND_RUN_FINISHED",
             "INBOX_ITEM_KIND_STORAGE",
             "INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP",
             "INBOX_ITEM_KIND_RECOVERY",
@@ -25671,6 +26290,13 @@
             1,
             2
           ],
+          "reliant.v1.InboxCategory": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.InboxItemKind": [
             0,
             1,
@@ -25678,6 +26304,7 @@
             3,
             4,
             5,
+            6,
             7,
             8,
             9,
@@ -25712,6 +26339,10 @@
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DiskGuardState"
+          },
+          "reliant.v1.InboxCategory": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "InboxCategory"
           },
           "reliant.v1.InboxItemKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -33352,6 +33983,11 @@
               "optional": true
             },
             {
+              "name": "remote_key",
+              "kind": "string",
+              "optional": true
+            },
+            {
               "name": "tags",
               "kind": "string",
               "repeated": true
@@ -33771,6 +34407,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ProjectService/MergeProjects",
+          "name": "MergeProjects",
+          "input": "reliant.v1.MergeProjectsRequest",
+          "output": "reliant.v1.MergeProjectsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ProjectService/MoveProjectToOrg",
           "name": "MoveProjectToOrg",
           "input": "reliant.v1.MoveProjectToOrgRequest",
@@ -33785,6 +34431,16 @@
           "name": "PreviewProjectMachineMove",
           "input": "reliant.v1.PreviewProjectMachineMoveRequest",
           "output": "reliant.v1.PreviewProjectMachineMoveResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectService/PreviewProjectMerge",
+          "name": "PreviewProjectMerge",
+          "input": "reliant.v1.PreviewProjectMergeRequest",
+          "output": "reliant.v1.PreviewProjectMergeResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -34576,6 +35232,45 @@
             }
           },
           {
+            "Name": "PreviewProjectMerge",
+            "InputType": "PreviewProjectMergeRequest",
+            "OutputType": "PreviewProjectMergeResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.PreviewProjectMergeRequest",
+            "OutputTypeFQ": "reliant.v1.PreviewProjectMergeResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "Activity": {
+              "Mutating": false
+            }
+          },
+          {
+            "Name": "MergeProjects",
+            "InputType": "MergeProjectsRequest",
+            "OutputType": "MergeProjectsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.MergeProjectsRequest",
+            "OutputTypeFQ": "reliant.v1.MergeProjectsResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "merge",
+              "TargetKind": "project",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
             "Name": "PreviewProjectMachineMove",
             "InputType": "PreviewProjectMachineMoveRequest",
             "OutputType": "PreviewProjectMachineMoveResponse",
@@ -35339,6 +36034,32 @@
               "MessageType": "reliant.v1.ProjectDaemon"
             }
           ],
+          "MergeProjectsRequest": [
+            {
+              "Name": "source_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "target_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "MergeProjectsResponse": [
+            {
+              "Name": "project",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Project"
+            },
+            {
+              "Name": "counts",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectMergeCounts"
+            }
+          ],
           "MoveProjectToOrgRequest": [
             {
               "Name": "project_id",
@@ -35418,6 +36139,32 @@
               "Name": "path",
               "ProtoType": "string",
               "IsOptional": false
+            }
+          ],
+          "PreviewProjectMergeRequest": [
+            {
+              "Name": "source_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "target_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PreviewProjectMergeResponse": [
+            {
+              "Name": "counts",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectMergeCounts"
+            },
+            {
+              "Name": "blockers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectMergeBlocker"
             }
           ],
           "PreviewProjectOrgMoveRequest": [
@@ -36448,6 +37195,34 @@
               "type_name": "reliant.v1.ProjectDaemon"
             }
           ],
+          "reliant.v1.MergeProjectsRequest": [
+            {
+              "name": "source_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "target_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.MergeProjectsResponse": [
+            {
+              "name": "project",
+              "kind": "message",
+              "type_name": "reliant.v1.Project"
+            },
+            {
+              "name": "counts",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectMergeCounts"
+            }
+          ],
           "reliant.v1.MoveProjectToOrgRequest": [
             {
               "name": "project_id",
@@ -36535,6 +37310,35 @@
             {
               "name": "path",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.PreviewProjectMergeRequest": [
+            {
+              "name": "source_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "target_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.PreviewProjectMergeResponse": [
+            {
+              "name": "counts",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectMergeCounts"
+            },
+            {
+              "name": "blockers",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectMergeBlocker",
+              "repeated": true
             }
           ],
           "reliant.v1.PreviewProjectOrgMoveRequest": [
@@ -36661,6 +37465,11 @@
             },
             {
               "name": "purge_started_at",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "remote_key",
               "kind": "string",
               "optional": true
             },
@@ -36881,6 +37690,55 @@
             {
               "name": "message",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.ProjectMergeBlocker": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectMergeBlockerKind"
+            },
+            {
+              "name": "message",
+              "kind": "string"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ProjectMergeCounts": [
+            {
+              "name": "chats",
+              "kind": "int32"
+            },
+            {
+              "name": "worktrees",
+              "kind": "int32"
+            },
+            {
+              "name": "checkouts",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectCheckout",
+              "repeated": true
+            },
+            {
+              "name": "triggers",
+              "kind": "int32"
+            },
+            {
+              "name": "repos",
+              "kind": "int32"
+            },
+            {
+              "name": "other_rows",
+              "kind": "int32"
             }
           ],
           "reliant.v1.ProjectOrgMove": [
@@ -37421,10 +38279,14 @@
           "reliant.v1.ListRepositoriesForDaemonResponse": "reliant/v1/project.proto",
           "reliant.v1.MarkProjectInstalledRequest": "reliant/v1/project.proto",
           "reliant.v1.MarkProjectInstalledResponse": "reliant/v1/project.proto",
+          "reliant.v1.MergeProjectsRequest": "reliant/v1/project.proto",
+          "reliant.v1.MergeProjectsResponse": "reliant/v1/project.proto",
           "reliant.v1.MoveProjectToOrgRequest": "reliant/v1/project.proto",
           "reliant.v1.MoveProjectToOrgResponse": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectMachineMoveRequest": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectMachineMoveResponse": "reliant/v1/project.proto",
+          "reliant.v1.PreviewProjectMergeRequest": "reliant/v1/project.proto",
+          "reliant.v1.PreviewProjectMergeResponse": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectOrgMoveRequest": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectOrgMoveResponse": "reliant/v1/project.proto",
           "reliant.v1.Project": "reliant/v1/project.proto",
@@ -37437,6 +38299,8 @@
           "reliant.v1.ProjectMachineMoveWorkspace": "reliant/v1/project.proto",
           "reliant.v1.ProjectMachineMoveWorktree": "reliant/v1/project.proto",
           "reliant.v1.ProjectMachineRemoval": "reliant/v1/project.proto",
+          "reliant.v1.ProjectMergeBlocker": "reliant/v1/project.proto",
+          "reliant.v1.ProjectMergeCounts": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMove": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveBlockedChat": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveBlockers": "reliant/v1/project.proto",
@@ -37519,6 +38383,11 @@
             "PROJECT_MACHINE_REMOVAL_STATUS_OFFLINE",
             "PROJECT_MACHINE_REMOVAL_STATUS_FAILED"
           ],
+          "reliant.v1.ProjectMergeBlockerKind": [
+            "PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED",
+            "PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK",
+            "PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE"
+          ],
           "reliant.v1.ProjectOrgMoveState": [
             "PROJECT_ORG_MOVE_STATE_UNSPECIFIED",
             "PROJECT_ORG_MOVE_STATE_PREPARING",
@@ -37584,6 +38453,11 @@
             2,
             3
           ],
+          "reliant.v1.ProjectMergeBlockerKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ProjectOrgMoveState": [
             0,
             1,
@@ -37627,6 +38501,10 @@
           "reliant.v1.ProjectMachineRemovalStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ProjectMachineRemovalStatus"
+          },
+          "reliant.v1.ProjectMergeBlockerKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ProjectMergeBlockerKind"
           },
           "reliant.v1.ProjectOrgMoveState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -41029,7 +41907,8 @@
             "RUN_OUTCOME_UNSPECIFIED",
             "RUN_OUTCOME_SUCCEEDED",
             "RUN_OUTCOME_FAILED",
-            "RUN_OUTCOME_FAILURE_HANDLED"
+            "RUN_OUTCOME_FAILURE_HANDLED",
+            "RUN_OUTCOME_SKIPPED"
           ],
           "reliant.v1.UnlaunchedTriggerEventOutcome": [
             "UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED",
@@ -41090,7 +41969,8 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.UnlaunchedTriggerEventOutcome": [
             0,
@@ -43267,6 +44147,16 @@
               "Name": "hidden_preset_slugs",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "inbox_show_housekeeping",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "inbox_show_every_automation_failure",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "GetPrivacySettingsRequest": null,
@@ -43814,6 +44704,16 @@
               "Name": "hide_builtin_presets",
               "ProtoType": "bool",
               "IsOptional": true
+            },
+            {
+              "Name": "inbox_show_housekeeping",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "inbox_show_every_automation_failure",
+              "ProtoType": "bool",
+              "IsOptional": true
             }
           ],
           "UpdatePreferencesResponse": [
@@ -44311,6 +45211,14 @@
               "name": "hidden_preset_slugs",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "inbox_show_housekeeping",
+              "kind": "bool"
+            },
+            {
+              "name": "inbox_show_every_automation_failure",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GetPrivacySettingsRequest": [],
@@ -45149,6 +46057,16 @@
             },
             {
               "name": "hide_builtin_presets",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "inbox_show_housekeeping",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "inbox_show_every_automation_failure",
               "kind": "bool",
               "optional": true
             }
@@ -46576,6 +47494,11 @@
             },
             {
               "name": "purge_started_at",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "remote_key",
               "kind": "string",
               "optional": true
             },
@@ -55588,7 +56511,8 @@
             "RUN_OUTCOME_UNSPECIFIED",
             "RUN_OUTCOME_SUCCEEDED",
             "RUN_OUTCOME_FAILED",
-            "RUN_OUTCOME_FAILURE_HANDLED"
+            "RUN_OUTCOME_FAILURE_HANDLED",
+            "RUN_OUTCOME_SKIPPED"
           ],
           "reliant.v1.TriggerEventKind": [
             "TRIGGER_EVENT_KIND_UNSPECIFIED",
@@ -55674,7 +56598,8 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.TriggerEventKind": [
             0,
@@ -59687,6 +60612,11 @@
             {
               "name": "spawn_depth_exhausted",
               "kind": "bool"
+            },
+            {
+              "name": "entitled_features",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -64372,6 +65302,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "FeatureGate",
+      "name": "FeatureGate",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewFeatureGate"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "FileSystem",
       "name": "FileSystem",
       "kind": "component",
@@ -64427,6 +65369,42 @@
       "source": {
         "path": "internal/app/providers_api.go",
         "symbol": "NewGitHubAccessLoop"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "GtmAssetSweep",
+      "name": "GtmAssetSweep",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.GtmAssetSweep",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewGtmAssetSweep"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "GtmAssets",
+      "name": "GtmAssets",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.GtmAssets",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewGtmAssets"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "GtmDomain",
+      "name": "GtmDomain",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.GtmDomain",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewGtmDomain"
       },
       "methods": [],
       "implementation_candidates": []
@@ -65909,6 +66887,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "WorkerGtmDomain",
+      "name": "WorkerGtmDomain",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.WorkerGtmDomain",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewWorkerGtmDomain"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "WorkerIntegrationCredentials",
       "name": "WorkerIntegrationCredentials",
       "kind": "provider",
@@ -66220,6 +67210,19 @@
     },
     {
       "consumer": "Approval",
+      "field": "Approvals",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Approvals",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Chats",
       "methods": [],
@@ -66361,6 +67364,19 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Catalog",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
       ],
       "resolution": "composition_expression"
     },
@@ -67331,6 +68347,32 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "GtmDomain",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GtmDomain",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "HTTPRoutes",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/connectorgrant.Store",
@@ -67477,6 +68519,19 @@
       ],
       "providers": [
         "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "Preferences",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Preferences",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -68455,6 +69510,15 @@
       "candidates": [
         "Database"
       ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
+      "field": "Merges",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectMerges",
+      "methods": [],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -69597,6 +70661,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "SvcGtm",
+      "field": "Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.ServiceService",
+      "methods": [],
+      "candidates": [
+        "GtmDomain",
+        "WorkerGtmDomain"
+      ],
+      "providers": [
+        "GtmDomain"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "System",
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/system.Pinger",
@@ -69703,6 +70781,19 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
       ],
       "resolution": "composition_expression"
     },
@@ -70119,6 +71210,19 @@
     },
     {
       "consumer": "Trigger",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
       "field": "Intake",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.EventIntake",
       "methods": [],
@@ -70490,6 +71594,45 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "WorkerGtmDomain",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerGtmDomain",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerGtmDomain",
+      "field": "WriteLedger",
+      "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
+      "methods": [],
+      "candidates": [
+        "IntegrationsWriteledger"
+      ],
+      "providers": [
+        "IntegrationsWriteledger"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WorkerIntegrationCredentials",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
@@ -70626,6 +71769,19 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerTrigger",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
       ],
       "resolution": "composition_expression"
     },
@@ -70768,6 +71924,20 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "Messages",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
@@ -71342,6 +72512,14 @@
     {
       "code": "binding_unresolved",
       "component": "Project.Machines",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.Merges",
       "source": {
         "path": "internal/handlers/project/service.go",
         "symbol": "New"

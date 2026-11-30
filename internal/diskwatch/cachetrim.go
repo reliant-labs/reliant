@@ -242,7 +242,7 @@ func (w *Watcher) TrimCaches(ctx context.Context, urgent bool) TrimResult {
 	res := TrimResult{Caches: w.trimNativeCaches(ctx, urgent, urgent, trigger)}
 	// The caches the daemon alone creates (owncaches.go): they log their own.
 	w.pruneOwnCaches(ctx, urgent, trigger)
-	res.Reaper = w.reaperPass(ctx, w.reaperPolicyPath(w.reaperConfig()), trigger)
+	res.Reaper = w.reaperPass(ctx, w.reaperPolicyPath(w.reaperConfig()), trigger, urgent)
 	return res
 }
 

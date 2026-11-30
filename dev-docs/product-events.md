@@ -296,6 +296,31 @@ item's stable id), `step_name`, `steps_completed` and `total_steps`:
 - `checklist_step_clicked`: each click on an item in the guide (where it
   leads, not that it was done).
 
+## Feedback on agent replies (`ai_feedback`)
+
+Each finished answer in a chat has a thumbs up and a thumbs down beside copy
+and branch (the actions sheet on a phone):
+`frontends/web/src/components/Chat/messageFeedback.ts`, through `trackEvent`.
+The event and its props are forge's contract (`pkg/observe/genai/scores.go`),
+not reliant's: **control-plane's scores views materialise every
+`product.ai_feedback` into a `user_feedback` score** (source `user_feedback`,
+author the event's user, type `boolean`), read back through control-plane's
+`ScoresService.ListScores` (the trace view's GenAI lens does not show them yet).
+
+| prop | value |
+| --- | --- |
+| `conversation_id` | the reply's chat id: the `gen_ai.conversation.id` every GenAI span of the run that wrote it carries (sub-agents are threads of the same chat; a branch's inherited messages keep the parent's chat id) |
+| `value` | `1` up, `0` down |
+| `score_id` | the message id. The stored score id is derived from it, the score name and the user, so choosing the other thumb replaces the score instead of adding one |
+| `message_id`, `thread_id` | the reply and its thread, kept as score attributes |
+
+No text is sent: the contract has no comment prop. The web knows no trace or
+span id for a message, so the score targets the conversation, and the lens
+joins it to the run by `conversation_id`. Choosing the thumb already chosen
+sends nothing; the choice is held for the page's lifetime only (no read of past
+ratings). Like every web event it is gated by the analytics toggle, dev mode
+and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
+
 ## Claim funnel (the `/claim` page)
 
 A claimable deploy is handed to a human as `…/claim#rcl_<token>`

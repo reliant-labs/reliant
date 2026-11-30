@@ -67,9 +67,10 @@ type WorkflowStatusInput struct {
 	// workflow declared no outcome, and the stored value is left untouched —
 	// absence is not failure.
 	Outcome string `json:"outcome,omitempty"`
-	// OutcomeNode is the top-level node that declared a failure Outcome. Its
-	// newest attempt is marked failed (MarkDeclaredFailureNode), so the run's
-	// diagnostics name where it ended instead of finding no failed node.
+	// OutcomeNode is the top-level node that declared a failure (or skipped)
+	// Outcome. A failure's newest attempt is marked failed
+	// (MarkDeclaredFailureNode), so the run's diagnostics name where it ended
+	// instead of finding no failed node; a skip's is left alone.
 	OutcomeNode string `json:"outcome_node,omitempty"`
 	// RunStartedAtMs is when the run began (unix ms), on a "completed"
 	// status: its outcome is judged from the node attempts since then
@@ -116,11 +117,12 @@ type WorkflowStatusOutput struct {
 // WorkflowStatusActivity implements TypedActivity[WorkflowStatusInput, WorkflowStatusOutput]
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
-	repo      WorkflowStatusStore
-	triggers  StatusTriggers
-	runs      RunRecords
-	workflows WorkflowRuns
-	attention AttentionRecorder
+	repo         WorkflowStatusStore
+	machinePause MachinePause
+	triggers     StatusTriggers
+	runs         RunRecords
+	workflows    WorkflowRuns
+	attention    AttentionRecorder
 	// runEvents records the terminal run event (deps.RunEvents).
 	runEvents runevents.Store
 	// updates announces the run's change to the chat's clients (deps.Updates).
@@ -139,15 +141,16 @@ type WorkflowStatusActivity struct {
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
-		repo:       deps.Repo,
-		triggers:   deps.Triggers,
-		runs:       deps.Runs,
-		workflows:  deps.Workflows,
-		attention:  deps.Attention,
-		runEvents:  deps.RunEvents,
-		updates:    deps.Updates,
-		pauser:     deps.Pauser,
-		trackerFor: analytics.ForUser,
+		repo:         deps.Repo,
+		machinePause: deps.MachinePause,
+		triggers:     deps.Triggers,
+		runs:         deps.Runs,
+		workflows:    deps.Workflows,
+		attention:    deps.Attention,
+		runEvents:    deps.RunEvents,
+		updates:      deps.Updates,
+		pauser:       deps.Pauser,
+		trackerFor:   analytics.ForUser,
 	}
 }
 
@@ -386,6 +389,8 @@ func (a *WorkflowStatusActivity) completionNotifies(ctx context.Context, input W
 // between), the Inbox item for that automation just counts one more, and a
 // second OS notification would be the "hourly job pages you 24 times a day"
 // problem. The first failure of a streak notifies; a success ends the streak.
+// A streak that begins within triggers.QuietWindow of the trigger's previous
+// failure does not notify either: the automation flaps, and it was reported.
 // Interactive chats, agent-started runs and every run a person's reply started
 // — in any chat — always notify: the streak is the trigger's, and a person's
 // turn is not part of it (recordLaunchRunStatus keeps it out of the firings).
@@ -407,7 +412,22 @@ func (a *WorkflowStatusActivity) failureNotifies(ctx context.Context, input Work
 		return true
 	}
 	prior, found := triggers.PriorFailureStreak(firings[triggerID], input.ChatID)
-	return !found || prior.Count == 0
+	if !found {
+		return true
+	}
+	if prior.Count > 0 {
+		return false
+	}
+	// The first failure of a streak notifies only when the automation was
+	// healthy before it: one that flaps begins a new streak every success,
+	// and has already been reported within the QuietWindow (triggers.Habitual).
+	start := triggers.FiringOf(firings[triggerID], input.ChatID).Event.OccurredAt
+	last, err := a.repo.PriorTriggerFailures(ctx, chat.UserID, []string{triggerID}, []time.Time{start}, triggers.QuietWindow)
+	if err != nil || len(last) != 1 {
+		logging.WarnContext(ctx, "[WorkflowStatus] Could not read the trigger's prior failures; notifying", "chat_id", input.ChatID, "error", err)
+		return true
+	}
+	return !triggers.Habitual(start, last[0])
 }
 
 // recordLaunchRunStatus writes how the chat's launch run ended onto its launch
@@ -428,6 +448,9 @@ func (a *WorkflowStatusActivity) recordLaunchRunStatus(ctx context.Context, inpu
 	// recording "completed" here called a run that never did its job a success.
 	case input.Status == "completed" && input.Outcome == model.OutcomeFailure:
 		status = core.TriggerRunFailed
+	// A declared skip (Node.outcome: skipped) completed too: the run chose not
+	// to do its work, which is not a failure. run_outcome "skipped", written
+	// below, is what tells trigger health it was not a success either.
 	case input.Status == "completed":
 		status = core.TriggerRunCompleted
 	case input.Status == "failed":
@@ -704,10 +727,10 @@ func (a *WorkflowStatusActivity) trackPausedForMachine(ctx context.Context, inpu
 	paused := input.Status == "paused" && input.PausedForMachine
 	// Only a root run's report may clear the mark; a nested workflow's status
 	// says nothing about whether the chat's root run is still parked.
-	if input.ChatID == "" || (!paused && input.ParentWorkflowID != "") {
+	if input.ChatID == "" || (!paused && input.ParentWorkflowID != "") || a.machinePause == nil {
 		return
 	}
-	if _, err := a.repo.SetChatPausedForMachine(ctx, input.ChatID, paused); err != nil {
+	if _, err := a.machinePause.SetChatPausedForMachine(ctx, input.ChatID, paused); err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to record whether the chat is paused for its machine",
 			"chatID", input.ChatID, "workflowID", input.WorkflowID, "paused", paused, "error", err)
 	}

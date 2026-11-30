@@ -316,7 +316,7 @@ export function NewChatView({
   const resolvedMachine = resolveChatMachine({
     choice: effectiveChoice,
     fallback: defaultMachine ?? DEFAULT_MACHINE,
-    workspaceDaemonId: workspaceMachine(selectedWorkspace, machineIds),
+    workspaceDaemonId: onGroup ? undefined : workspaceMachine(selectedWorkspace, machineIds),
   });
   const machine = resolvedMachine.value;
   const noMachine = machine === NO_MACHINE;
@@ -352,7 +352,9 @@ export function NewChatView({
     : [];
   const groupLabel = onGroup ? groupCheckoutLabel(groupMembersOnMachine) : null;
   const groupBlock = onGroup
-    ? noMachine
+    ? groupProjects.length > 11
+      ? "A group chat supports at most 11 projects; choose a smaller group."
+      : noMachine
       ? "A group chat needs a machine: its projects are checked out side by side on one."
       : // Until the list answers, nothing is known to hold it.
         draftGroup && groupLabel?.blocked

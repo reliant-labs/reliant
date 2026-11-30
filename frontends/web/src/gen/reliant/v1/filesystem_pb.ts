@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/filesystem.proto.
  */
 export const file_reliant_v1_filesystem: GenFile = /*@__PURE__*/
-  fileDesc("ChtyZWxpYW50L3YxL2ZpbGVzeXN0ZW0ucHJvdG8SCnJlbGlhbnQudjEitwIKCEZpbGVOb2RlEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRImCgR0eXBlGAMgASgOMhgucmVsaWFudC52MS5GaWxlTm9kZVR5cGUSJgoIY2hpbGRyZW4YBCADKAsyFC5yZWxpYW50LnYxLkZpbGVOb2RlEhEKBHNpemUYBSABKANIAIgBARIVCghtb2RpZmllZBgGIAEoCUgBiAEBEhQKDGhhc19jaGlsZHJlbhgHIAEoCBIbCg5zeW1saW5rX3RhcmdldBgIIAEoCUgCiAEBEjkKDnN5bWxpbmtfc3RhdHVzGAkgASgOMiEucmVsaWFudC52MS5GaWxlTm9kZVN5bWxpbmtTdGF0dXNCBwoFX3NpemVCCwoJX21vZGlmaWVkQhEKD19zeW1saW5rX3RhcmdldCKHAQoMRmlsZU1ldGFkYXRhEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRzaXplGAMgASgDEhAKCG1vZGlmaWVkGAQgASgJEiYKBHR5cGUYBSABKA4yGC5yZWxpYW50LnYxLkZpbGVOb2RlVHlwZRITCgtwZXJtaXNzaW9ucxgGIAEoCSK5AQoPRmlsZVByZXZpZXdJbmZvEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRzaXplGAMgASgDEhAKCG1vZGlmaWVkGAQgASgJEi8KC3ZpZXdlcl9raW5kGAUgASgOMhoucmVsaWFudC52MS5GaWxlVmlld2VyS2luZBIRCgltaW1lX3R5cGUYBiABKAkSEQoJaXNfYmluYXJ5GAcgASgIEhMKC2lzX2VkaXRhYmxlGAggASgIIqYBChJHZXRGaWxlVHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhMKC3Nob3dfaGlkZGVuGAMgASgIEhgKC3dvcmt0cmVlX2lkGAQgASgJSACIAQESFAoHY2hhdF9pZBgFIAEoCUgBiAEBEg0KBWRlcHRoGAYgASgFQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJhChNHZXRGaWxlVHJlZVJlc3BvbnNlEiMKBWZpbGVzGAEgAygLMhQucmVsaWFudC52MS5GaWxlTm9kZRIRCgl0cnVuY2F0ZWQYAiABKAgSEgoKbm9kZV9jb3VudBgDIAEoBSLHAQoWUHJvamVjdENoZWNrb3V0TWlzc2luZxISCgpwcm9qZWN0X2lkGAEgASgJEhEKCWRhZW1vbl9pZBgCIAEoCRIMCgRwYXRoGAMgASgJEi8KBXN0YXRlGAQgASgOMiAucmVsaWFudC52MS5Qcm9qZWN0Q2hlY2tvdXRTdGF0ZRIVCg1pbnN0YWxsX2Vycm9yGAUgASgJEhIKCnJlbW90ZV91cmwYBiABKAkSHAoUYXZhaWxhYmxlX2RhZW1vbl9pZHMYByADKAkihQEKFUdldEZpbGVDb250ZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIikKFkdldEZpbGVDb250ZW50UmVzcG9uc2USDwoHY29udGVudBgBIAEoCSKXAQoWU2F2ZUZpbGVDb250ZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHY29udGVudBgDIAEoCRIYCgt3b3JrdHJlZV9pZBgEIAEoCUgAiAEBEhQKB2NoYXRfaWQYBSABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiKgoXU2F2ZUZpbGVDb250ZW50UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCSKGAQoWR2V0RmlsZU1ldGFkYXRhUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIkUKF0dldEZpbGVNZXRhZGF0YVJlc3BvbnNlEioKCG1ldGFkYXRhGAEgASgLMhgucmVsaWFudC52MS5GaWxlTWV0YWRhdGEiiQEKGUdldEZpbGVQcmV2aWV3SW5mb1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJHChpHZXRGaWxlUHJldmlld0luZm9SZXNwb25zZRIpCgRpbmZvGAEgASgLMhsucmVsaWFudC52MS5GaWxlUHJldmlld0luZm8iwgEKGUNyZWF0ZUZpbGVPckZvbGRlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEiYKBHR5cGUYAyABKA4yGC5yZWxpYW50LnYxLkZpbGVOb2RlVHlwZRIPCgdjb250ZW50GAQgASgJEhgKC3dvcmt0cmVlX2lkGAUgASgJSACIAQESFAoHY2hhdF9pZBgGIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCI7ChpDcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEgwKBHBhdGgYAiABKAkiiQEKGURlbGV0ZUZpbGVPckZvbGRlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCItChpEZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIqABCg9Db3B5RmlsZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRITCgtzb3VyY2VfcGF0aBgCIAEoCRIYChBkZXN0aW5hdGlvbl9wYXRoGAMgASgJEhgKC3dvcmt0cmVlX2lkGAQgASgJSACIAQESFAoHY2hhdF9pZBgFIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCI4ChBDb3B5RmlsZVJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSEwoLZGVzdGluYXRpb24YAiABKAki0wIKElNlYXJjaEZpbGVzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg0KBXF1ZXJ5GAIgASgJEhEKBHBhdGgYAyABKAlIAIgBARIYCgt3b3JrdHJlZV9pZBgEIAEoCUgBiAEBEhQKB2NoYXRfaWQYBSABKAlIAogBARIZCgxmaWxlX3BhdHRlcm4YBiABKAlIA4gBARIbCg5jYXNlX3NlbnNpdGl2ZRgHIAEoCEgEiAEBEhgKC21heF9yZXN1bHRzGAggASgFSAWIAQESGgoNY29udGV4dF9saW5lcxgJIAEoBUgGiAEBQgcKBV9wYXRoQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZEIPCg1fZmlsZV9wYXR0ZXJuQhEKD19jYXNlX3NlbnNpdGl2ZUIOCgxfbWF4X3Jlc3VsdHNCEAoOX2NvbnRleHRfbGluZXMiagoTU2VhcmNoRmlsZXNSZXNwb25zZRIpCgdyZXN1bHRzGAEgAygLMhgucmVsaWFudC52MS5TZWFyY2hSZXN1bHQSFQoNdG90YWxfbWF0Y2hlcxgCIAEoBRIRCgl0cnVuY2F0ZWQYAyABKAgiRgoMU2VhcmNoUmVzdWx0EgwKBHBhdGgYASABKAkSKAoHbWF0Y2hlcxgCIAMoCzIXLnJlbGlhbnQudjEuU2VhcmNoTWF0Y2gijwEKC1NlYXJjaE1hdGNoEhMKC2xpbmVfbnVtYmVyGAEgASgFEhQKDGxpbmVfY29udGVudBgCIAEoCRITCgttYXRjaF9zdGFydBgDIAEoBRIRCgltYXRjaF9lbmQYBCABKAUSFgoOY29udGV4dF9iZWZvcmUYBSADKAkSFQoNY29udGV4dF9hZnRlchgGIAMoCSKuAgoVUmVwbGFjZUluRmlsZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEwoLc2VhcmNoX3RleHQYAiABKAkSFAoMcmVwbGFjZV90ZXh0GAMgASgJEhEKBHBhdGgYBCABKAlIAIgBARIYCgt3b3JrdHJlZV9pZBgFIAEoCUgBiAEBEhQKB2NoYXRfaWQYBiABKAlIAogBARIZCgxmaWxlX3BhdHRlcm4YByABKAlIA4gBARIbCg5jYXNlX3NlbnNpdGl2ZRgIIAEoCEgEiAEBEhIKCmZpbGVfcGF0aHMYCSADKAlCBwoFX3BhdGhCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkQg8KDV9maWxlX3BhdHRlcm5CEQoPX2Nhc2Vfc2Vuc2l0aXZlIngKFlJlcGxhY2VJbkZpbGVzUmVzcG9uc2USKgoHcmVzdWx0cxgBIAMoCzIZLnJlbGlhbnQudjEuUmVwbGFjZVJlc3VsdBIaChJ0b3RhbF9yZXBsYWNlbWVudHMYAiABKAUSFgoOZmlsZXNfbW9kaWZpZWQYAyABKAUiUwoNUmVwbGFjZVJlc3VsdBIMCgRwYXRoGAEgASgJEhQKDHJlcGxhY2VtZW50cxgCIAEoBRIPCgdzdWNjZXNzGAMgASgIEg0KBWVycm9yGAQgASgJIlgKFExpc3REaXJlY3RvcnlSZXF1ZXN0EhEKBHBhdGgYASABKAlIAIgBARIWCglkYWVtb25faWQYAiABKAlIAYgBAUIHCgVfcGF0aEIMCgpfZGFlbW9uX2lkIngKFUxpc3REaXJlY3RvcnlSZXNwb25zZRIMCgRwYXRoGAEgASgJEisKB2VudHJpZXMYAiADKAsyGi5yZWxpYW50LnYxLkRpcmVjdG9yeUVudHJ5EhYKCWRhZW1vbl9pZBgDIAEoCUgAiAEBQgwKCl9kYWVtb25faWQiaQoORGlyZWN0b3J5RW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEhQKDGlzX2RpcmVjdG9yeRgDIAEoCBIRCglpc19oaWRkZW4YBCABKAgSEgoKaXNfc3ltbGluaxgFIAEoCCJMChZDcmVhdGVEaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoJZGFlbW9uX2lkGAIgASgJSACIAQFCDAoKX2RhZW1vbl9pZCJNChdDcmVhdGVEaXJlY3RvcnlSZXNwb25zZRIMCgRwYXRoGAEgASgJEhYKCWRhZW1vbl9pZBgCIAEoCUgAiAEBQgwKCl9kYWVtb25faWQihQEKFUdldEZpbGVQcmV2aWV3UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIl8KFkdldEZpbGVQcmV2aWV3UmVzcG9uc2USDwoHY29udGVudBgBIAEoDBIUCgxjb250ZW50X3R5cGUYAiABKAkSEAoIZmlsZW5hbWUYAyABKAkSDAoEc2l6ZRgEIAEoAyKDAQoTRG93bmxvYWRGaWxlUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIl0KFERvd25sb2FkRmlsZVJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAwSFAoMY29udGVudF90eXBlGAIgASgJEhAKCGZpbGVuYW1lGAMgASgJEgwKBHNpemUYBCABKAMimQEKG0xpc3RNYWNoaW5lRGlyZWN0b3J5UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKBHBhdGgYBCABKAlIAogBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWRCBwoFX3BhdGginQEKHExpc3RNYWNoaW5lRGlyZWN0b3J5UmVzcG9uc2USDAoEcGF0aBgBIAEoCRIyCgdlbnRyaWVzGAIgAygLMiEucmVsaWFudC52MS5NYWNoaW5lRGlyZWN0b3J5RW50cnkSEAoIaG9tZV9kaXIYAyABKAkSFgoOd29ya3NwYWNlX3Jvb3QYBCABKAkSEQoJdHJ1bmNhdGVkGAUgASgIIn0KFU1hY2hpbmVEaXJlY3RvcnlFbnRyeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSFAoMaXNfZGlyZWN0b3J5GAMgASgIEhIKCmlzX3N5bWxpbmsYBCABKAgSDAoEc2l6ZRgFIAEoAxIQCghtb2RpZmllZBgGIAEoCSplCgxGaWxlTm9kZVR5cGUSHgoaRklMRV9OT0RFX1RZUEVfVU5TUEVDSUZJRUQQABIXChNGSUxFX05PREVfVFlQRV9GSUxFEAESHAoYRklMRV9OT0RFX1RZUEVfRElSRUNUT1JZEAIq1QEKFUZpbGVOb2RlU3ltbGlua1N0YXR1cxIoCiRGSUxFX05PREVfU1lNTElOS19TVEFUVVNfVU5TUEVDSUZJRUQQABIlCiFGSUxFX05PREVfU1lNTElOS19TVEFUVVNfUkVTT0xWRUQQARIjCh9GSUxFX05PREVfU1lNTElOS19TVEFUVVNfQlJPS0VOEAISIQodRklMRV9OT0RFX1NZTUxJTktfU1RBVFVTX0xPT1AQAxIjCh9GSUxFX05PREVfU1lNTElOS19TVEFUVVNfREVOSUVEEAQq2AEKDkZpbGVWaWV3ZXJLaW5kEiAKHEZJTEVfVklFV0VSX0tJTkRfVU5TUEVDSUZJRUQQABIZChVGSUxFX1ZJRVdFUl9LSU5EX1RFWFQQARIaChZGSUxFX1ZJRVdFUl9LSU5EX0lNQUdFEAISGAoURklMRV9WSUVXRVJfS0lORF9QREYQAxIaChZGSUxFX1ZJRVdFUl9LSU5EX0FVRElPEAQSGgoWRklMRV9WSUVXRVJfS0lORF9WSURFTxAFEhsKF0ZJTEVfVklFV0VSX0tJTkRfQklOQVJZEAYqrgEKFFByb2plY3RDaGVja291dFN0YXRlEiYKIlBST0pFQ1RfQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5QUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0NMT05JTkcQARInCiNQUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0NMT05FX0ZBSUxFRBACEiEKHVBST0pFQ1RfQ0hFQ0tPVVRfU1RBVEVfQUJTRU5UEAMypQ8KEUZpbGVTeXN0ZW1TZXJ2aWNlElAKC0dldEZpbGVUcmVlEh4ucmVsaWFudC52MS5HZXRGaWxlVHJlZVJlcXVlc3QaHy5yZWxpYW50LnYxLkdldEZpbGVUcmVlUmVzcG9uc2UiABJZCg5HZXRGaWxlQ29udGVudBIhLnJlbGlhbnQudjEuR2V0RmlsZUNvbnRlbnRSZXF1ZXN0GiIucmVsaWFudC52MS5HZXRGaWxlQ29udGVudFJlc3BvbnNlIgASvAEKD1NhdmVGaWxlQ29udGVudBIiLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVxdWVzdBojLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVzcG9uc2UiYKK7GFw6WjpYZmlsZSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgZmlsZSBjaGFuZ2VzLCBhbmQgZWRpdG9yIHNhdmVzIGFyZSBoaWdoLXZvbHVtZRJcCg9HZXRGaWxlTWV0YWRhdGESIi5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlcXVlc3QaIy5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlc3BvbnNlIgASZQoSR2V0RmlsZVByZXZpZXdJbmZvEiUucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXF1ZXN0GiYucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXNwb25zZSIAElkKDkdldEZpbGVQcmV2aWV3EiEucmVsaWFudC52MS5HZXRGaWxlUHJldmlld1JlcXVlc3QaIi5yZWxpYW50LnYxLkdldEZpbGVQcmV2aWV3UmVzcG9uc2UiABK6AQoSQ3JlYXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBK9AQoSRGVsZXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZSJYorsYVDpSOlBmaWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgcmVtb3ZhbCBvbmNlIGl0IGlzIGNvbW1pdHRlZBKcAQoIQ29weUZpbGUSGy5yZWxpYW50LnYxLkNvcHlGaWxlUmVxdWVzdBocLnJlbGlhbnQudjEuQ29weUZpbGVSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgY29weSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJQCgtTZWFyY2hGaWxlcxIeLnJlbGlhbnQudjEuU2VhcmNoRmlsZXNSZXF1ZXN0Gh8ucmVsaWFudC52MS5TZWFyY2hGaWxlc1Jlc3BvbnNlIgAStgEKDlJlcGxhY2VJbkZpbGVzEiEucmVsaWFudC52MS5SZXBsYWNlSW5GaWxlc1JlcXVlc3QaIi5yZWxpYW50LnYxLlJlcGxhY2VJbkZpbGVzUmVzcG9uc2UiXaK7GFk6VzpVYnVsayBmaWxlIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyBlYWNoIGNoYW5nZWQgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJWCg1MaXN0RGlyZWN0b3J5EiAucmVsaWFudC52MS5MaXN0RGlyZWN0b3J5UmVxdWVzdBohLnJlbGlhbnQudjEuTGlzdERpcmVjdG9yeVJlc3BvbnNlIgASvAEKD0NyZWF0ZURpcmVjdG9yeRIiLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVxdWVzdBojLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVzcG9uc2UiYKK7GFw6WjpYZmlsZXN5c3RlbSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogYW4gZW1wdHkgZGlyZWN0b3J5IGlzIG5vdCBldmVuIHNvbWV0aGluZyBnaXQgcmVjb3JkcxJWCgxEb3dubG9hZEZpbGUSHy5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlcXVlc3QaIC5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlc3BvbnNlIgOQAgESbgoUTGlzdE1hY2hpbmVEaXJlY3RvcnkSJy5yZWxpYW50LnYxLkxpc3RNYWNoaW5lRGlyZWN0b3J5UmVxdWVzdBooLnJlbGlhbnQudjEuTGlzdE1hY2hpbmVEaXJlY3RvcnlSZXNwb25zZSIDkAIBQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_forge_v1_forge]);
+  fileDesc("ChtyZWxpYW50L3YxL2ZpbGVzeXN0ZW0ucHJvdG8SCnJlbGlhbnQudjEitwIKCEZpbGVOb2RlEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRImCgR0eXBlGAMgASgOMhgucmVsaWFudC52MS5GaWxlTm9kZVR5cGUSJgoIY2hpbGRyZW4YBCADKAsyFC5yZWxpYW50LnYxLkZpbGVOb2RlEhEKBHNpemUYBSABKANIAIgBARIVCghtb2RpZmllZBgGIAEoCUgBiAEBEhQKDGhhc19jaGlsZHJlbhgHIAEoCBIbCg5zeW1saW5rX3RhcmdldBgIIAEoCUgCiAEBEjkKDnN5bWxpbmtfc3RhdHVzGAkgASgOMiEucmVsaWFudC52MS5GaWxlTm9kZVN5bWxpbmtTdGF0dXNCBwoFX3NpemVCCwoJX21vZGlmaWVkQhEKD19zeW1saW5rX3RhcmdldCKHAQoMRmlsZU1ldGFkYXRhEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRzaXplGAMgASgDEhAKCG1vZGlmaWVkGAQgASgJEiYKBHR5cGUYBSABKA4yGC5yZWxpYW50LnYxLkZpbGVOb2RlVHlwZRITCgtwZXJtaXNzaW9ucxgGIAEoCSK5AQoPRmlsZVByZXZpZXdJbmZvEgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRzaXplGAMgASgDEhAKCG1vZGlmaWVkGAQgASgJEi8KC3ZpZXdlcl9raW5kGAUgASgOMhoucmVsaWFudC52MS5GaWxlVmlld2VyS2luZBIRCgltaW1lX3R5cGUYBiABKAkSEQoJaXNfYmluYXJ5GAcgASgIEhMKC2lzX2VkaXRhYmxlGAggASgIIqYBChJHZXRGaWxlVHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhMKC3Nob3dfaGlkZGVuGAMgASgIEhgKC3dvcmt0cmVlX2lkGAQgASgJSACIAQESFAoHY2hhdF9pZBgFIAEoCUgBiAEBEg0KBWRlcHRoGAYgASgFQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJhChNHZXRGaWxlVHJlZVJlc3BvbnNlEiMKBWZpbGVzGAEgAygLMhQucmVsaWFudC52MS5GaWxlTm9kZRIRCgl0cnVuY2F0ZWQYAiABKAgSEgoKbm9kZV9jb3VudBgDIAEoBSLHAQoWUHJvamVjdENoZWNrb3V0TWlzc2luZxISCgpwcm9qZWN0X2lkGAEgASgJEhEKCWRhZW1vbl9pZBgCIAEoCRIMCgRwYXRoGAMgASgJEi8KBXN0YXRlGAQgASgOMiAucmVsaWFudC52MS5Qcm9qZWN0Q2hlY2tvdXRTdGF0ZRIVCg1pbnN0YWxsX2Vycm9yGAUgASgJEhIKCnJlbW90ZV91cmwYBiABKAkSHAoUYXZhaWxhYmxlX2RhZW1vbl9pZHMYByADKAkihQEKFUdldEZpbGVDb250ZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIikKFkdldEZpbGVDb250ZW50UmVzcG9uc2USDwoHY29udGVudBgBIAEoCSKXAQoWU2F2ZUZpbGVDb250ZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHY29udGVudBgDIAEoCRIYCgt3b3JrdHJlZV9pZBgEIAEoCUgAiAEBEhQKB2NoYXRfaWQYBSABKAlIAYgBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiKgoXU2F2ZUZpbGVDb250ZW50UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCSKGAQoWR2V0RmlsZU1ldGFkYXRhUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIkUKF0dldEZpbGVNZXRhZGF0YVJlc3BvbnNlEioKCG1ldGFkYXRhGAEgASgLMhgucmVsaWFudC52MS5GaWxlTWV0YWRhdGEiiQEKGUdldEZpbGVQcmV2aWV3SW5mb1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJHChpHZXRGaWxlUHJldmlld0luZm9SZXNwb25zZRIpCgRpbmZvGAEgASgLMhsucmVsaWFudC52MS5GaWxlUHJldmlld0luZm8iwgEKGUNyZWF0ZUZpbGVPckZvbGRlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEiYKBHR5cGUYAyABKA4yGC5yZWxpYW50LnYxLkZpbGVOb2RlVHlwZRIPCgdjb250ZW50GAQgASgJEhgKC3dvcmt0cmVlX2lkGAUgASgJSACIAQESFAoHY2hhdF9pZBgGIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCI7ChpDcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEgwKBHBhdGgYAiABKAkiiQEKGURlbGV0ZUZpbGVPckZvbGRlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEhgKC3dvcmt0cmVlX2lkGAMgASgJSACIAQESFAoHY2hhdF9pZBgEIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCItChpEZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIqABCg9Db3B5RmlsZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRITCgtzb3VyY2VfcGF0aBgCIAEoCRIYChBkZXN0aW5hdGlvbl9wYXRoGAMgASgJEhgKC3dvcmt0cmVlX2lkGAQgASgJSACIAQESFAoHY2hhdF9pZBgFIAEoCUgBiAEBQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCI4ChBDb3B5RmlsZVJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSEwoLZGVzdGluYXRpb24YAiABKAki0wIKElNlYXJjaEZpbGVzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg0KBXF1ZXJ5GAIgASgJEhEKBHBhdGgYAyABKAlIAIgBARIYCgt3b3JrdHJlZV9pZBgEIAEoCUgBiAEBEhQKB2NoYXRfaWQYBSABKAlIAogBARIZCgxmaWxlX3BhdHRlcm4YBiABKAlIA4gBARIbCg5jYXNlX3NlbnNpdGl2ZRgHIAEoCEgEiAEBEhgKC21heF9yZXN1bHRzGAggASgFSAWIAQESGgoNY29udGV4dF9saW5lcxgJIAEoBUgGiAEBQgcKBV9wYXRoQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZEIPCg1fZmlsZV9wYXR0ZXJuQhEKD19jYXNlX3NlbnNpdGl2ZUIOCgxfbWF4X3Jlc3VsdHNCEAoOX2NvbnRleHRfbGluZXMiagoTU2VhcmNoRmlsZXNSZXNwb25zZRIpCgdyZXN1bHRzGAEgAygLMhgucmVsaWFudC52MS5TZWFyY2hSZXN1bHQSFQoNdG90YWxfbWF0Y2hlcxgCIAEoBRIRCgl0cnVuY2F0ZWQYAyABKAgiRgoMU2VhcmNoUmVzdWx0EgwKBHBhdGgYASABKAkSKAoHbWF0Y2hlcxgCIAMoCzIXLnJlbGlhbnQudjEuU2VhcmNoTWF0Y2gijwEKC1NlYXJjaE1hdGNoEhMKC2xpbmVfbnVtYmVyGAEgASgFEhQKDGxpbmVfY29udGVudBgCIAEoCRITCgttYXRjaF9zdGFydBgDIAEoBRIRCgltYXRjaF9lbmQYBCABKAUSFgoOY29udGV4dF9iZWZvcmUYBSADKAkSFQoNY29udGV4dF9hZnRlchgGIAMoCSKuAgoVUmVwbGFjZUluRmlsZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEwoLc2VhcmNoX3RleHQYAiABKAkSFAoMcmVwbGFjZV90ZXh0GAMgASgJEhEKBHBhdGgYBCABKAlIAIgBARIYCgt3b3JrdHJlZV9pZBgFIAEoCUgBiAEBEhQKB2NoYXRfaWQYBiABKAlIAogBARIZCgxmaWxlX3BhdHRlcm4YByABKAlIA4gBARIbCg5jYXNlX3NlbnNpdGl2ZRgIIAEoCEgEiAEBEhIKCmZpbGVfcGF0aHMYCSADKAlCBwoFX3BhdGhCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkQg8KDV9maWxlX3BhdHRlcm5CEQoPX2Nhc2Vfc2Vuc2l0aXZlIngKFlJlcGxhY2VJbkZpbGVzUmVzcG9uc2USKgoHcmVzdWx0cxgBIAMoCzIZLnJlbGlhbnQudjEuUmVwbGFjZVJlc3VsdBIaChJ0b3RhbF9yZXBsYWNlbWVudHMYAiABKAUSFgoOZmlsZXNfbW9kaWZpZWQYAyABKAUiUwoNUmVwbGFjZVJlc3VsdBIMCgRwYXRoGAEgASgJEhQKDHJlcGxhY2VtZW50cxgCIAEoBRIPCgdzdWNjZXNzGAMgASgIEg0KBWVycm9yGAQgASgJIlgKFExpc3REaXJlY3RvcnlSZXF1ZXN0EhEKBHBhdGgYASABKAlIAIgBARIWCglkYWVtb25faWQYAiABKAlIAYgBAUIHCgVfcGF0aEIMCgpfZGFlbW9uX2lkIngKFUxpc3REaXJlY3RvcnlSZXNwb25zZRIMCgRwYXRoGAEgASgJEisKB2VudHJpZXMYAiADKAsyGi5yZWxpYW50LnYxLkRpcmVjdG9yeUVudHJ5EhYKCWRhZW1vbl9pZBgDIAEoCUgAiAEBQgwKCl9kYWVtb25faWQiaQoORGlyZWN0b3J5RW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEhQKDGlzX2RpcmVjdG9yeRgDIAEoCBIRCglpc19oaWRkZW4YBCABKAgSEgoKaXNfc3ltbGluaxgFIAEoCCJMChZDcmVhdGVEaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoJZGFlbW9uX2lkGAIgASgJSACIAQFCDAoKX2RhZW1vbl9pZCJNChdDcmVhdGVEaXJlY3RvcnlSZXNwb25zZRIMCgRwYXRoGAEgASgJEhYKCWRhZW1vbl9pZBgCIAEoCUgAiAEBQgwKCl9kYWVtb25faWQihQEKFUdldEZpbGVQcmV2aWV3UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIl8KFkdldEZpbGVQcmV2aWV3UmVzcG9uc2USDwoHY29udGVudBgBIAEoDBIUCgxjb250ZW50X3R5cGUYAiABKAkSEAoIZmlsZW5hbWUYAyABKAkSDAoEc2l6ZRgEIAEoAyKDAQoTRG93bmxvYWRGaWxlUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoLd29ya3RyZWVfaWQYAyABKAlIAIgBARIUCgdjaGF0X2lkGAQgASgJSAGIAQFCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkIl0KFERvd25sb2FkRmlsZVJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAwSFAoMY29udGVudF90eXBlGAIgASgJEhAKCGZpbGVuYW1lGAMgASgJEgwKBHNpemUYBCABKAMi4gEKFkJlZ2luRmlsZVVwbG9hZFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIYCgt3b3JrdHJlZV9pZBgCIAEoCUgAiAEBEhQKB2NoYXRfaWQYAyABKAlIAYgBARIRCglkaXJlY3RvcnkYBCABKAkSEAoIZmlsZW5hbWUYBSABKAkSDAoEc2l6ZRgGIAEoAxI1Cgtvbl9jb25mbGljdBgHIAEoDjIgLnJlbGlhbnQudjEuVXBsb2FkQ29uZmxpY3RQb2xpY3lCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkImAKF0JlZ2luRmlsZVVwbG9hZFJlc3BvbnNlEhEKCXVwbG9hZF9pZBgBIAEoCRISCgpjaHVua19zaXplGAIgASgFEgwKBHBhdGgYAyABKAkSEAoIbWF4X3NpemUYBCABKAMiqQEKFlVwbG9hZEZpbGVDaHVua1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIYCgt3b3JrdHJlZV9pZBgCIAEoCUgAiAEBEhQKB2NoYXRfaWQYAyABKAlIAYgBARIRCgl1cGxvYWRfaWQYBCABKAkSDgoGb2Zmc2V0GAUgASgDEgwKBGRhdGEYBiABKAxCDgoMX3dvcmt0cmVlX2lkQgoKCF9jaGF0X2lkImEKF1VwbG9hZEZpbGVDaHVua1Jlc3BvbnNlEhYKDmJ5dGVzX3JlY2VpdmVkGAEgASgDEhsKDmNvbW1pdHRlZF9wYXRoGAIgASgJSACIAQFCEQoPX2NvbW1pdHRlZF9wYXRoItgBChdDb21taXRGaWxlVXBsb2FkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKCXVwbG9hZF9pZBgEIAEoCRI6Cgtvbl9jb25mbGljdBgFIAEoDjIgLnJlbGlhbnQudjEuVXBsb2FkQ29uZmxpY3RQb2xpY3lIAogBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWRCDgoMX29uX2NvbmZsaWN0IkcKGENvbW1pdEZpbGVVcGxvYWRSZXNwb25zZRIMCgRwYXRoGAEgASgJEgwKBHNpemUYAiABKAMSDwoHY3JlYXRlZBgDIAEoCCKLAQoWQWJvcnRGaWxlVXBsb2FkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKCXVwbG9hZF9pZBgEIAEoCUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWQiGQoXQWJvcnRGaWxlVXBsb2FkUmVzcG9uc2UijwEKGkdldEZpbGVVcGxvYWRTdGF0dXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSGAoLd29ya3RyZWVfaWQYAiABKAlIAIgBARIUCgdjaGF0X2lkGAMgASgJSAGIAQESEQoJdXBsb2FkX2lkGAQgASgJQg4KDF93b3JrdHJlZV9pZEIKCghfY2hhdF9pZCJTChtHZXRGaWxlVXBsb2FkU3RhdHVzUmVzcG9uc2USDgoGZXhpc3RzGAEgASgIEhYKDmJ5dGVzX3JlY2VpdmVkGAIgASgDEgwKBHNpemUYAyABKAMimQEKG0xpc3RNYWNoaW5lRGlyZWN0b3J5UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEhgKC3dvcmt0cmVlX2lkGAIgASgJSACIAQESFAoHY2hhdF9pZBgDIAEoCUgBiAEBEhEKBHBhdGgYBCABKAlIAogBAUIOCgxfd29ya3RyZWVfaWRCCgoIX2NoYXRfaWRCBwoFX3BhdGginQEKHExpc3RNYWNoaW5lRGlyZWN0b3J5UmVzcG9uc2USDAoEcGF0aBgBIAEoCRIyCgdlbnRyaWVzGAIgAygLMiEucmVsaWFudC52MS5NYWNoaW5lRGlyZWN0b3J5RW50cnkSEAoIaG9tZV9kaXIYAyABKAkSFgoOd29ya3NwYWNlX3Jvb3QYBCABKAkSEQoJdHJ1bmNhdGVkGAUgASgIIn0KFU1hY2hpbmVEaXJlY3RvcnlFbnRyeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSFAoMaXNfZGlyZWN0b3J5GAMgASgIEhIKCmlzX3N5bWxpbmsYBCABKAgSDAoEc2l6ZRgFIAEoAxIQCghtb2RpZmllZBgGIAEoCSplCgxGaWxlTm9kZVR5cGUSHgoaRklMRV9OT0RFX1RZUEVfVU5TUEVDSUZJRUQQABIXChNGSUxFX05PREVfVFlQRV9GSUxFEAESHAoYRklMRV9OT0RFX1RZUEVfRElSRUNUT1JZEAIq1QEKFUZpbGVOb2RlU3ltbGlua1N0YXR1cxIoCiRGSUxFX05PREVfU1lNTElOS19TVEFUVVNfVU5TUEVDSUZJRUQQABIlCiFGSUxFX05PREVfU1lNTElOS19TVEFUVVNfUkVTT0xWRUQQARIjCh9GSUxFX05PREVfU1lNTElOS19TVEFUVVNfQlJPS0VOEAISIQodRklMRV9OT0RFX1NZTUxJTktfU1RBVFVTX0xPT1AQAxIjCh9GSUxFX05PREVfU1lNTElOS19TVEFUVVNfREVOSUVEEAQq2AEKDkZpbGVWaWV3ZXJLaW5kEiAKHEZJTEVfVklFV0VSX0tJTkRfVU5TUEVDSUZJRUQQABIZChVGSUxFX1ZJRVdFUl9LSU5EX1RFWFQQARIaChZGSUxFX1ZJRVdFUl9LSU5EX0lNQUdFEAISGAoURklMRV9WSUVXRVJfS0lORF9QREYQAxIaChZGSUxFX1ZJRVdFUl9LSU5EX0FVRElPEAQSGgoWRklMRV9WSUVXRVJfS0lORF9WSURFTxAFEhsKF0ZJTEVfVklFV0VSX0tJTkRfQklOQVJZEAYqrgEKFFByb2plY3RDaGVja291dFN0YXRlEiYKIlBST0pFQ1RfQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5QUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0NMT05JTkcQARInCiNQUk9KRUNUX0NIRUNLT1VUX1NUQVRFX0NMT05FX0ZBSUxFRBACEiEKHVBST0pFQ1RfQ0hFQ0tPVVRfU1RBVEVfQUJTRU5UEAMqqAEKFFVwbG9hZENvbmZsaWN0UG9saWN5EiYKIlVQTE9BRF9DT05GTElDVF9QT0xJQ1lfVU5TUEVDSUZJRUQQABIfChtVUExPQURfQ09ORkxJQ1RfUE9MSUNZX0ZBSUwQARIkCiBVUExPQURfQ09ORkxJQ1RfUE9MSUNZX09WRVJXUklURRACEiEKHVVQTE9BRF9DT05GTElDVF9QT0xJQ1lfUkVOQU1FEAMy/RUKEUZpbGVTeXN0ZW1TZXJ2aWNlElAKC0dldEZpbGVUcmVlEh4ucmVsaWFudC52MS5HZXRGaWxlVHJlZVJlcXVlc3QaHy5yZWxpYW50LnYxLkdldEZpbGVUcmVlUmVzcG9uc2UiABJZCg5HZXRGaWxlQ29udGVudBIhLnJlbGlhbnQudjEuR2V0RmlsZUNvbnRlbnRSZXF1ZXN0GiIucmVsaWFudC52MS5HZXRGaWxlQ29udGVudFJlc3BvbnNlIgASvAEKD1NhdmVGaWxlQ29udGVudBIiLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVxdWVzdBojLnJlbGlhbnQudjEuU2F2ZUZpbGVDb250ZW50UmVzcG9uc2UiYKK7GFw6WjpYZmlsZSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgZmlsZSBjaGFuZ2VzLCBhbmQgZWRpdG9yIHNhdmVzIGFyZSBoaWdoLXZvbHVtZRJcCg9HZXRGaWxlTWV0YWRhdGESIi5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlcXVlc3QaIy5yZWxpYW50LnYxLkdldEZpbGVNZXRhZGF0YVJlc3BvbnNlIgASZQoSR2V0RmlsZVByZXZpZXdJbmZvEiUucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXF1ZXN0GiYucmVsaWFudC52MS5HZXRGaWxlUHJldmlld0luZm9SZXNwb25zZSIAElkKDkdldEZpbGVQcmV2aWV3EiEucmVsaWFudC52MS5HZXRGaWxlUHJldmlld1JlcXVlc3QaIi5yZWxpYW50LnYxLkdldEZpbGVQcmV2aWV3UmVzcG9uc2UiABK6AQoSQ3JlYXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5DcmVhdGVGaWxlT3JGb2xkZXJSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBK9AQoSRGVsZXRlRmlsZU9yRm9sZGVyEiUucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXF1ZXN0GiYucmVsaWFudC52MS5EZWxldGVGaWxlT3JGb2xkZXJSZXNwb25zZSJYorsYVDpSOlBmaWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgcmVtb3ZhbCBvbmNlIGl0IGlzIGNvbW1pdHRlZBKcAQoIQ29weUZpbGUSGy5yZWxpYW50LnYxLkNvcHlGaWxlUmVxdWVzdBocLnJlbGlhbnQudjEuQ29weUZpbGVSZXNwb25zZSJVorsYUTpPOk1maWxlc3lzdGVtIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgY29weSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJQCgtTZWFyY2hGaWxlcxIeLnJlbGlhbnQudjEuU2VhcmNoRmlsZXNSZXF1ZXN0Gh8ucmVsaWFudC52MS5TZWFyY2hGaWxlc1Jlc3BvbnNlIgAStgEKDlJlcGxhY2VJbkZpbGVzEiEucmVsaWFudC52MS5SZXBsYWNlSW5GaWxlc1JlcXVlc3QaIi5yZWxpYW50LnYxLlJlcGxhY2VJbkZpbGVzUmVzcG9uc2UiXaK7GFk6VzpVYnVsayBmaWxlIGVkaXQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyBlYWNoIGNoYW5nZWQgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBJWCg1MaXN0RGlyZWN0b3J5EiAucmVsaWFudC52MS5MaXN0RGlyZWN0b3J5UmVxdWVzdBohLnJlbGlhbnQudjEuTGlzdERpcmVjdG9yeVJlc3BvbnNlIgASvAEKD0NyZWF0ZURpcmVjdG9yeRIiLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVxdWVzdBojLnJlbGlhbnQudjEuQ3JlYXRlRGlyZWN0b3J5UmVzcG9uc2UiYKK7GFw6WjpYZmlsZXN5c3RlbSBlZGl0IHRocm91Z2ggdGhlIGRhZW1vbjogYW4gZW1wdHkgZGlyZWN0b3J5IGlzIG5vdCBldmVuIHNvbWV0aGluZyBnaXQgcmVjb3JkcxJWCgxEb3dubG9hZEZpbGUSHy5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlcXVlc3QaIC5yZWxpYW50LnYxLkRvd25sb2FkRmlsZVJlc3BvbnNlIgOQAgESrQEKD0JlZ2luRmlsZVVwbG9hZBIiLnJlbGlhbnQudjEuQmVnaW5GaWxlVXBsb2FkUmVxdWVzdBojLnJlbGlhbnQudjEuQmVnaW5GaWxlVXBsb2FkUmVzcG9uc2UiUaK7GE06SzpJZmlsZSB1cGxvYWQgdGhyb3VnaCB0aGUgZGFlbW9uOiBnaXQgcmVjb3JkcyB0aGUgZmlsZSBvbmNlIGl0IGlzIGNvbW1pdHRlZBLIAQoPVXBsb2FkRmlsZUNodW5rEiIucmVsaWFudC52MS5VcGxvYWRGaWxlQ2h1bmtSZXF1ZXN0GiMucmVsaWFudC52MS5VcGxvYWRGaWxlQ2h1bmtSZXNwb25zZSJsorsYaDpmOmRmaWxlIHVwbG9hZCB0aHJvdWdoIHRoZSBkYWVtb246IG9uZSBwaWVjZSBvZiBhIHN0YWdlZCBmaWxlLCBoaWdoLXZvbHVtZSBhbmQgbm90IHlldCBpbiB0aGUgd29ya3NwYWNlErABChBDb21taXRGaWxlVXBsb2FkEiMucmVsaWFudC52MS5Db21taXRGaWxlVXBsb2FkUmVxdWVzdBokLnJlbGlhbnQudjEuQ29tbWl0RmlsZVVwbG9hZFJlc3BvbnNlIlGiuxhNOks6SWZpbGUgdXBsb2FkIHRocm91Z2ggdGhlIGRhZW1vbjogZ2l0IHJlY29yZHMgdGhlIGZpbGUgb25jZSBpdCBpcyBjb21taXR0ZWQSugEKD0Fib3J0RmlsZVVwbG9hZBIiLnJlbGlhbnQudjEuQWJvcnRGaWxlVXBsb2FkUmVxdWVzdBojLnJlbGlhbnQudjEuQWJvcnRGaWxlVXBsb2FkUmVzcG9uc2UiXqK7GFo6WDpWZmlsZSB1cGxvYWQgdGhyb3VnaCB0aGUgZGFlbW9uOiBkaXNjYXJkcyBzdGFnZWQgYnl0ZXMgdGhhdCBuZXZlciByZWFjaGVkIHRoZSB3b3Jrc3BhY2USawoTR2V0RmlsZVVwbG9hZFN0YXR1cxImLnJlbGlhbnQudjEuR2V0RmlsZVVwbG9hZFN0YXR1c1JlcXVlc3QaJy5yZWxpYW50LnYxLkdldEZpbGVVcGxvYWRTdGF0dXNSZXNwb25zZSIDkAIBEm4KFExpc3RNYWNoaW5lRGlyZWN0b3J5EicucmVsaWFudC52MS5MaXN0TWFjaGluZURpcmVjdG9yeVJlcXVlc3QaKC5yZWxpYW50LnYxLkxpc3RNYWNoaW5lRGlyZWN0b3J5UmVzcG9uc2UiA5ACAUI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_forge_v1_forge]);
 
 /**
  * FileNode represents a file or directory in the tree
@@ -1345,6 +1345,361 @@ export const DownloadFileResponseSchema: GenMessage<DownloadFileResponse> = /*@_
   messageDesc(file_reliant_v1_filesystem, 35);
 
 /**
+ * @generated from message reliant.v1.BeginFileUploadRequest
+ */
+export type BeginFileUploadRequest = Message<"reliant.v1.BeginFileUploadRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: optional string worktree_id = 2;
+   */
+  worktreeId?: string | undefined;
+
+  /**
+   * @generated from field: optional string chat_id = 3;
+   */
+  chatId?: string | undefined;
+
+  /**
+   * The workspace-relative folder to upload into; "" or "/" is the workspace
+   * root. It must stay inside the workspace and outside .git.
+   *
+   * @generated from field: string directory = 4;
+   */
+  directory: string;
+
+  /**
+   * The file's base name: no path separators, no "." or "..".
+   *
+   * @generated from field: string filename = 5;
+   */
+  filename: string;
+
+  /**
+   * The file's total size in bytes. It must not exceed the server's limit
+   * (BeginFileUploadResponse.max_size; 2 GiB by default).
+   *
+   * @generated from field: int64 size = 6;
+   */
+  size: bigint;
+
+  /**
+   * @generated from field: reliant.v1.UploadConflictPolicy on_conflict = 7;
+   */
+  onConflict: UploadConflictPolicy;
+};
+
+/**
+ * Describes the message reliant.v1.BeginFileUploadRequest.
+ * Use `create(BeginFileUploadRequestSchema)` to create a new message.
+ */
+export const BeginFileUploadRequestSchema: GenMessage<BeginFileUploadRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 36);
+
+/**
+ * @generated from message reliant.v1.BeginFileUploadResponse
+ */
+export type BeginFileUploadResponse = Message<"reliant.v1.BeginFileUploadResponse"> & {
+  /**
+   * The session, opaque to the client; every later call names it.
+   *
+   * @generated from field: string upload_id = 1;
+   */
+  uploadId: string;
+
+  /**
+   * How many bytes each UploadFileChunk should carry (the last one may carry
+   * fewer). A machine that predates staged uploads takes a small file in a
+   * single chunk, and then chunk_size is the whole file.
+   *
+   * @generated from field: int32 chunk_size = 2;
+   */
+  chunkSize: number;
+
+  /**
+   * The workspace-relative path the file is headed for. With the RENAME
+   * policy the final path is decided at commit (CommitFileUploadResponse.path).
+   *
+   * @generated from field: string path = 3;
+   */
+  path: string;
+
+  /**
+   * The largest file this server accepts, in bytes.
+   *
+   * @generated from field: int64 max_size = 4;
+   */
+  maxSize: bigint;
+};
+
+/**
+ * Describes the message reliant.v1.BeginFileUploadResponse.
+ * Use `create(BeginFileUploadResponseSchema)` to create a new message.
+ */
+export const BeginFileUploadResponseSchema: GenMessage<BeginFileUploadResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 37);
+
+/**
+ * @generated from message reliant.v1.UploadFileChunkRequest
+ */
+export type UploadFileChunkRequest = Message<"reliant.v1.UploadFileChunkRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: optional string worktree_id = 2;
+   */
+  worktreeId?: string | undefined;
+
+  /**
+   * @generated from field: optional string chat_id = 3;
+   */
+  chatId?: string | undefined;
+
+  /**
+   * @generated from field: string upload_id = 4;
+   */
+  uploadId: string;
+
+  /**
+   * Where data starts in the file. It must not be beyond the bytes received
+   * so far (a gap is refused with FAILED_PRECONDITION); re-sending a piece
+   * that already arrived is harmless.
+   *
+   * @generated from field: int64 offset = 5;
+   */
+  offset: bigint;
+
+  /**
+   * @generated from field: bytes data = 6;
+   */
+  data: Uint8Array;
+};
+
+/**
+ * Describes the message reliant.v1.UploadFileChunkRequest.
+ * Use `create(UploadFileChunkRequestSchema)` to create a new message.
+ */
+export const UploadFileChunkRequestSchema: GenMessage<UploadFileChunkRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 38);
+
+/**
+ * @generated from message reliant.v1.UploadFileChunkResponse
+ */
+export type UploadFileChunkResponse = Message<"reliant.v1.UploadFileChunkResponse"> & {
+  /**
+   * How many bytes of the file have arrived, contiguously from the start.
+   *
+   * @generated from field: int64 bytes_received = 1;
+   */
+  bytesReceived: bigint;
+
+  /**
+   * Set when this chunk itself placed the file: a machine that predates
+   * staged uploads takes a small file in one chunk and writes it at once.
+   * The upload is then complete and needs no CommitFileUpload.
+   *
+   * @generated from field: optional string committed_path = 2;
+   */
+  committedPath?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.UploadFileChunkResponse.
+ * Use `create(UploadFileChunkResponseSchema)` to create a new message.
+ */
+export const UploadFileChunkResponseSchema: GenMessage<UploadFileChunkResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 39);
+
+/**
+ * @generated from message reliant.v1.CommitFileUploadRequest
+ */
+export type CommitFileUploadRequest = Message<"reliant.v1.CommitFileUploadRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: optional string worktree_id = 2;
+   */
+  worktreeId?: string | undefined;
+
+  /**
+   * @generated from field: optional string chat_id = 3;
+   */
+  chatId?: string | undefined;
+
+  /**
+   * @generated from field: string upload_id = 4;
+   */
+  uploadId: string;
+
+  /**
+   * Overrides the policy BeginFileUpload named: after a commit refused with
+   * ALREADY_EXISTS, the client commits again with OVERWRITE or RENAME
+   * without re-sending the bytes.
+   *
+   * @generated from field: optional reliant.v1.UploadConflictPolicy on_conflict = 5;
+   */
+  onConflict?: UploadConflictPolicy | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.CommitFileUploadRequest.
+ * Use `create(CommitFileUploadRequestSchema)` to create a new message.
+ */
+export const CommitFileUploadRequestSchema: GenMessage<CommitFileUploadRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 40);
+
+/**
+ * @generated from message reliant.v1.CommitFileUploadResponse
+ */
+export type CommitFileUploadResponse = Message<"reliant.v1.CommitFileUploadResponse"> & {
+  /**
+   * The workspace-relative path the file now has.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: int64 size = 2;
+   */
+  size: bigint;
+
+  /**
+   * False when the upload replaced an existing file (OVERWRITE).
+   *
+   * @generated from field: bool created = 3;
+   */
+  created: boolean;
+};
+
+/**
+ * Describes the message reliant.v1.CommitFileUploadResponse.
+ * Use `create(CommitFileUploadResponseSchema)` to create a new message.
+ */
+export const CommitFileUploadResponseSchema: GenMessage<CommitFileUploadResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 41);
+
+/**
+ * @generated from message reliant.v1.AbortFileUploadRequest
+ */
+export type AbortFileUploadRequest = Message<"reliant.v1.AbortFileUploadRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: optional string worktree_id = 2;
+   */
+  worktreeId?: string | undefined;
+
+  /**
+   * @generated from field: optional string chat_id = 3;
+   */
+  chatId?: string | undefined;
+
+  /**
+   * @generated from field: string upload_id = 4;
+   */
+  uploadId: string;
+};
+
+/**
+ * Describes the message reliant.v1.AbortFileUploadRequest.
+ * Use `create(AbortFileUploadRequestSchema)` to create a new message.
+ */
+export const AbortFileUploadRequestSchema: GenMessage<AbortFileUploadRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 42);
+
+/**
+ * @generated from message reliant.v1.AbortFileUploadResponse
+ */
+export type AbortFileUploadResponse = Message<"reliant.v1.AbortFileUploadResponse"> & {
+};
+
+/**
+ * Describes the message reliant.v1.AbortFileUploadResponse.
+ * Use `create(AbortFileUploadResponseSchema)` to create a new message.
+ */
+export const AbortFileUploadResponseSchema: GenMessage<AbortFileUploadResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 43);
+
+/**
+ * @generated from message reliant.v1.GetFileUploadStatusRequest
+ */
+export type GetFileUploadStatusRequest = Message<"reliant.v1.GetFileUploadStatusRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: optional string worktree_id = 2;
+   */
+  worktreeId?: string | undefined;
+
+  /**
+   * @generated from field: optional string chat_id = 3;
+   */
+  chatId?: string | undefined;
+
+  /**
+   * @generated from field: string upload_id = 4;
+   */
+  uploadId: string;
+};
+
+/**
+ * Describes the message reliant.v1.GetFileUploadStatusRequest.
+ * Use `create(GetFileUploadStatusRequestSchema)` to create a new message.
+ */
+export const GetFileUploadStatusRequestSchema: GenMessage<GetFileUploadStatusRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 44);
+
+/**
+ * @generated from message reliant.v1.GetFileUploadStatusResponse
+ */
+export type GetFileUploadStatusResponse = Message<"reliant.v1.GetFileUploadStatusResponse"> & {
+  /**
+   * False when the machine has no such session (it was committed, aborted,
+   * or swept as stale): the client starts over with BeginFileUpload.
+   *
+   * @generated from field: bool exists = 1;
+   */
+  exists: boolean;
+
+  /**
+   * How many bytes have arrived, contiguously from the start.
+   *
+   * @generated from field: int64 bytes_received = 2;
+   */
+  bytesReceived: bigint;
+
+  /**
+   * The total size the session was opened with.
+   *
+   * @generated from field: int64 size = 3;
+   */
+  size: bigint;
+};
+
+/**
+ * Describes the message reliant.v1.GetFileUploadStatusResponse.
+ * Use `create(GetFileUploadStatusResponseSchema)` to create a new message.
+ */
+export const GetFileUploadStatusResponseSchema: GenMessage<GetFileUploadStatusResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_filesystem, 45);
+
+/**
  * @generated from message reliant.v1.ListMachineDirectoryRequest
  */
 export type ListMachineDirectoryRequest = Message<"reliant.v1.ListMachineDirectoryRequest"> & {
@@ -1381,7 +1736,7 @@ export type ListMachineDirectoryRequest = Message<"reliant.v1.ListMachineDirecto
  * Use `create(ListMachineDirectoryRequestSchema)` to create a new message.
  */
 export const ListMachineDirectoryRequestSchema: GenMessage<ListMachineDirectoryRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_filesystem, 36);
+  messageDesc(file_reliant_v1_filesystem, 46);
 
 /**
  * @generated from message reliant.v1.ListMachineDirectoryResponse
@@ -1432,7 +1787,7 @@ export type ListMachineDirectoryResponse = Message<"reliant.v1.ListMachineDirect
  * Use `create(ListMachineDirectoryResponseSchema)` to create a new message.
  */
 export const ListMachineDirectoryResponseSchema: GenMessage<ListMachineDirectoryResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_filesystem, 37);
+  messageDesc(file_reliant_v1_filesystem, 47);
 
 /**
  * @generated from message reliant.v1.MachineDirectoryEntry
@@ -1480,7 +1835,7 @@ export type MachineDirectoryEntry = Message<"reliant.v1.MachineDirectoryEntry"> 
  * Use `create(MachineDirectoryEntrySchema)` to create a new message.
  */
 export const MachineDirectoryEntrySchema: GenMessage<MachineDirectoryEntry> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_filesystem, 38);
+  messageDesc(file_reliant_v1_filesystem, 48);
 
 /**
  * FileNodeType distinguishes files from directories
@@ -1649,6 +2004,49 @@ export const ProjectCheckoutStateSchema: GenEnum<ProjectCheckoutState> = /*@__PU
   enumDesc(file_reliant_v1_filesystem, 3);
 
 /**
+ * UploadConflictPolicy says what a committed upload does when a file already
+ * exists at its destination.
+ *
+ * @generated from enum reliant.v1.UploadConflictPolicy
+ */
+export enum UploadConflictPolicy {
+  /**
+   * The same as FAIL.
+   *
+   * @generated from enum value: UPLOAD_CONFLICT_POLICY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Refuse with code ALREADY_EXISTS and leave the existing file untouched.
+   *
+   * @generated from enum value: UPLOAD_CONFLICT_POLICY_FAIL = 1;
+   */
+  FAIL = 1,
+
+  /**
+   * Replace the existing file.
+   *
+   * @generated from enum value: UPLOAD_CONFLICT_POLICY_OVERWRITE = 2;
+   */
+  OVERWRITE = 2,
+
+  /**
+   * Keep both: the upload takes the first free name of the form
+   * "report (1).xlsx", "report (2).xlsx", ...
+   *
+   * @generated from enum value: UPLOAD_CONFLICT_POLICY_RENAME = 3;
+   */
+  RENAME = 3,
+}
+
+/**
+ * Describes the enum reliant.v1.UploadConflictPolicy.
+ */
+export const UploadConflictPolicySchema: GenEnum<UploadConflictPolicy> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_filesystem, 4);
+
+/**
  * FileSystemService handles file system operations within projects
  *
  * @generated from service reliant.v1.FileSystemService
@@ -1808,6 +2206,62 @@ export const FileSystemService: GenService<{
     methodKind: "unary";
     input: typeof DownloadFileRequestSchema;
     output: typeof DownloadFileResponseSchema;
+  },
+  /**
+   * BeginFileUpload opens an upload session. With the FAIL conflict policy
+   * (the default) a file already at the destination is refused up front with
+   * code ALREADY_EXISTS, so the client can ask the user to replace it, keep
+   * both, or cancel before any bytes are sent.
+   *
+   * @generated from rpc reliant.v1.FileSystemService.BeginFileUpload
+   */
+  beginFileUpload: {
+    methodKind: "unary";
+    input: typeof BeginFileUploadRequestSchema;
+    output: typeof BeginFileUploadResponseSchema;
+  },
+  /**
+   * UploadFileChunk writes one piece of an upload at its offset.
+   *
+   * @generated from rpc reliant.v1.FileSystemService.UploadFileChunk
+   */
+  uploadFileChunk: {
+    methodKind: "unary";
+    input: typeof UploadFileChunkRequestSchema;
+    output: typeof UploadFileChunkResponseSchema;
+  },
+  /**
+   * CommitFileUpload verifies the upload is complete and moves it into place.
+   * With the FAIL policy a file that appeared at the destination meanwhile is
+   * refused with code ALREADY_EXISTS, and the staged upload is kept, so the
+   * client can commit again under another policy.
+   *
+   * @generated from rpc reliant.v1.FileSystemService.CommitFileUpload
+   */
+  commitFileUpload: {
+    methodKind: "unary";
+    input: typeof CommitFileUploadRequestSchema;
+    output: typeof CommitFileUploadResponseSchema;
+  },
+  /**
+   * AbortFileUpload discards an upload session and its staged bytes.
+   *
+   * @generated from rpc reliant.v1.FileSystemService.AbortFileUpload
+   */
+  abortFileUpload: {
+    methodKind: "unary";
+    input: typeof AbortFileUploadRequestSchema;
+    output: typeof AbortFileUploadResponseSchema;
+  },
+  /**
+   * GetFileUploadStatus reports how many bytes of an upload have arrived.
+   *
+   * @generated from rpc reliant.v1.FileSystemService.GetFileUploadStatus
+   */
+  getFileUploadStatus: {
+    methodKind: "unary";
+    input: typeof GetFileUploadStatusRequestSchema;
+    output: typeof GetFileUploadStatusResponseSchema;
   },
   /**
    * ListMachineDirectory lists a directory ANYWHERE on the machine that holds

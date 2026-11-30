@@ -18,6 +18,7 @@ const selectChat = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
 const mocks = vi.hoisted(() => ({
   shellGroupId: null as string | null,
+  workspaceDaemonId: undefined as string | undefined,
   groups: [] as unknown[],
   groupsAvailable: true,
   projects: [] as Array<{ id: string; name: string; path: string; remote_url?: string }>,
@@ -67,7 +68,7 @@ vi.mock("../../../store/chatStore", () => ({
 vi.mock("../../../store/worktreeStore", () => ({
   useWorktreeStore: storeMock(() => ({
     currentWorktree: { id: "w-main", branch: "main", name: "main", is_main: true },
-    worktrees: [{ id: "w-main", branch: "main", name: "main", is_main: true }],
+    worktrees: [{ id: "w-main", branch: "main", name: "main", is_main: !mocks.workspaceDaemonId, daemon_id: mocks.workspaceDaemonId }],
     switchWorktreeContext: vi.fn(),
     loadWorktrees: vi.fn(),
   })),
@@ -78,7 +79,7 @@ vi.mock("../../../hooks/worktree-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../hooks/worktree-queries")>()),
   ...(await import("../../../test/worktreeQueriesMock")).worktreeQueriesMock(() => ({
     currentWorktree: { id: "w-main", branch: "main", name: "main", is_main: true },
-    worktrees: [{ id: "w-main", branch: "main", name: "main", is_main: true }],
+    worktrees: [{ id: "w-main", branch: "main", name: "main", is_main: !mocks.workspaceDaemonId, daemon_id: mocks.workspaceDaemonId }],
     switchWorktreeContext: vi.fn(),
     loadWorktrees: vi.fn(),
   })),
@@ -99,7 +100,7 @@ vi.mock("../../../store/chatParamsStore", () => ({
   useChatParamsStore: storeMock(() => ({ transferTempToChat: vi.fn() })),
 }));
 vi.mock("@/hooks/useDaemonStatus", () => ({
-  useDaemonStatus: () => ({ activeDaemon: laptop, daemons: [laptop], loading: false, answered: true, refresh: vi.fn() }),
+  useDaemonStatus: () => ({ activeDaemon: laptop, daemons: [laptop, { daemonId: "d-old-branch", hostname: "old-branch", status: 1 }], loading: false, answered: true, refresh: vi.fn() }),
 }));
 vi.mock("@/hooks/useDaemonWait", () => ({
   useDaemonWait: () => ({ state: null, retryNow: vi.fn() }),
@@ -173,6 +174,7 @@ beforeEach(() => {
   startChat.mockResolvedValue({ id: "chat-new" });
   resetNewChatScopeForTests();
   mocks.shellGroupId = null;
+  mocks.workspaceDaemonId = undefined;
   mocks.groupsAvailable = true;
   useGroupEditorStore.setState({ target: null });
   mocks.projects = [
@@ -258,6 +260,8 @@ describe("NewChatView: what a new chat starts on", () => {
   });
 
   it("starts on a group picked in the chip, cloning its missing members onto the machine first", async () => {
+    // A workspace left over from the project must not lock a group to its machine.
+    mocks.workspaceDaemonId = "d-old-branch";
     mocks.createProjectFromRepo.mockImplementation(async () => {
       mocks.installs = mocks.installs.map((row) => (row.project_id === "p4" ? { ...row, install_state: INSTALLED } : row));
       return { queued: true };
@@ -272,8 +276,25 @@ describe("NewChatView: what a new chat starts on", () => {
       expect.objectContaining({ cloneUrl: "https://github.com/acme/lp", daemonId: "d-laptop", name: "landing-page" }),
     );
     expect(sent()?.about).toEqual({ projectGroupId: "g-web" });
+    expect(sent()?.machine.daemonId).toBe("d-laptop");
+    expect(sent()?.worktreeId).toBeUndefined();
     // The group went with that chat: the next one starts from the shell's scope.
     expect(screen.getByTestId("new-chat-scope-chip")).toHaveAttribute("data-scope", "project");
+  });
+
+  it("refuses more than 11 owned members before cloning and explains the picker limit", async () => {
+    mocks.projects = Array.from({ length: 12 }, (_, i) => ({
+      id: `large-${i}`, name: `project-${i}`, path: `/w/${i}`, remote_url: `https://github.com/acme/repo-${i}`,
+    }));
+    mocks.groups = [group("g-large", "Large", mocks.projects.map((p) => p.id))];
+    mocks.shellGroupId = "g-large";
+    render(<NewChatView tabId="t1" showProjectChip />);
+    await openPicker();
+    expect(screen.getByTestId("scope-group-g-large")).toBeDisabled();
+    expect(screen.getByTestId("scope-group-label-g-large")).toHaveTextContent("At most 11 projects per chat");
+    await send();
+    expect(mocks.createProjectFromRepo).not.toHaveBeenCalled();
+    expect(startChat).not.toHaveBeenCalled();
   });
 
   it("hands the message back when a member's clone fails", async () => {

@@ -82,7 +82,9 @@ export function scopeGroupRows(options: {
   const { groups, projects, installs, daemonId, noMachine } = options;
   return groups.map((group) => {
     const members = groupMembers(group, projects).map((p) => ({ ...p, checkout: memberCheckout(installs, p, daemonId) }));
-    const label: CheckoutLabel = noMachine
+    const label: CheckoutLabel = members.length > 11
+      ? { text: "At most 11 projects per chat", tone: "muted", blocked: true }
+      : noMachine
       ? { text: "Needs a machine", tone: "muted", blocked: true }
       : groupCheckoutLabel(members);
     return { group, members, label };

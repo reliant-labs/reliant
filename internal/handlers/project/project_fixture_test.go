@@ -16,7 +16,7 @@ import (
 // (which fills Logger and Config).
 func newProjectService(t *testing.T, repo Repository, router Router) *Service {
 	t.Helper()
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Router: router})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: repo, Projects: projectaccesstest.For(repo), Router: router})))
 	// What an attach learns after its response must finish before the
 	// test's database goes away.
 	t.Cleanup(svc.WaitForCheckoutFacts)

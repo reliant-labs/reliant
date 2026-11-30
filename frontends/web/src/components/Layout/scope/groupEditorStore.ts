@@ -31,6 +31,7 @@ export function closeGroupEditor(): void {
   useGroupEditorStore.setState({ target: null });
 }
 
+
 /** Answer "+ New group" requests from surfaces that do not own the editor; returns the unlisten. */
 export function listenForGroupEditorRequests(): () => void {
   if (typeof window === "undefined") return () => {};

@@ -3,7 +3,7 @@ import type { Chat } from "../api/client";
 import type { Chat as ProtoChat, ChatSelection, ListArchivedChatsResponse } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { getOrgScope, orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
-import { chatListScope, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
+import { chatListScope, EMPTY_CHAT_SCOPE, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
 import { queryClient } from "../lib/query-client";
 import { chatServiceKeys, chatServiceQueries } from "./chat-service-hooks_gen";
 import type { StartChatRequest, UpdateChatRequest } from "../types/api";
@@ -327,7 +327,9 @@ export function useChatList(projectId?: string) {
     withOrgFailure(
       {
         queryKey: chatKeys.list(projectId, org.orgId),
-        queryFn: ({ signal }: { signal: AbortSignal }) => chatActions.listChats(projectId, { signal, orgId: org.orgId }),
+        queryFn: ({ signal }: { signal: AbortSignal }) => projectId === EMPTY_CHAT_SCOPE
+          ? Promise.resolve({ chats: [], mainWorktrees: [], total: 0, lastUserUpdateSequence: 0 })
+          : chatActions.listChats(projectId, { signal, orgId: org.orgId }),
         enabled: !!projectId && orgQueryEnabled(org),
         select: (data: ChatListEnvelope) => data.chats,
       },
@@ -352,18 +354,22 @@ export function useChatListWithWorkspaces(
 ) {
   const org = useOrgScope();
   // One key per set of projects, whatever order they were picked in.
-  const listScope = chatListScope(scope);
+  const empty = scope === EMPTY_CHAT_SCOPE || (Array.isArray(scope) && scope.length === 0);
+  const listScope = empty ? EMPTY_CHAT_SCOPE : chatListScope(scope);
+  const emptyEnvelope: ChatListEnvelope = { chats: [], mainWorktrees: [], total: 0, lastUserUpdateSequence: 0 };
   return useQuery(
     withOrgFailure(
       {
         queryKey: chatKeys.list(listScope, org.orgId),
         queryFn: ({ signal }: { signal: AbortSignal }): Promise<ChatListEnvelope> => {
+          if (empty) return Promise.resolve(emptyEnvelope);
           const ids = projectIdsOfScope(listScope);
           return ids.length > 1
             ? chatActions.listChatsOfProjects(ids, { signal, orgId: org.orgId })
             : chatActions.listChats(ids[0], { signal, orgId: org.orgId });
         },
-        enabled: (options.enabled ?? true) && orgQueryEnabled(org),
+        initialData: empty ? emptyEnvelope : undefined,
+        enabled: !empty && (options.enabled ?? true) && orgQueryEnabled(org),
       },
       org,
     ),

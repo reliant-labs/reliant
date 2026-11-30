@@ -127,6 +127,20 @@ func TestStartChatOnGroupSnapshotsTheMembers(t *testing.T) {
 	assert.Equal(t, g.group.ID, *chat.ProjectGroupID, "the chat still names the group it was started on")
 }
 
+func TestStartChatOnGroupCapacity(t *testing.T) {
+	g := newGroupStartEnv(t)
+	for len(g.group.MemberIDs) < core.MaxChatProjects+2 {
+		id, _ := newInvariantTestProject(t, g.ctx, g.repo, true)
+		g.group.MemberIDs = append(g.group.MemberIDs, id)
+	}
+	require.NoError(t, store.ReplaceProjectGroup(g.ctx, g.repo.ORM(), g.group))
+	_, err := g.startOnGroup(t, nil)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeResourceExhausted, svcerr.Code(err))
+	assert.Contains(t, err.Error(), "at most 11 projects")
+	assert.Empty(t, g.temporal.inputs, "an oversized group launches nothing")
+}
+
 func TestStartChatOnGroupRefusals(t *testing.T) {
 	g := newGroupStartEnv(t)
 	for name, tc := range map[string]struct {

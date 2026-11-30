@@ -1,0 +1,17 @@
+version: "v1.43.0"
+date: "2026-11-30"
+title: "2 new features and 2 other changes"
+summary: "Every pull request merged since v1.42.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "projects: project groups and tags; start a chat on a group"
+        description: "[#4062](https://github.com/reliant-labs/reliant/pull/4062)"
+      - title: "inbox: prioritize questions and quiet recurring automation failures"
+        description: "[#3754](https://github.com/reliant-labs/reliant/pull/3754)"
+  - title: "Changed"
+    items:
+      - title: "orgs: skip lazy backfill locks when nothing needs stamping"
+        description: "[#3757](https://github.com/reliant-labs/reliant/pull/3757)"
+      - title: "daemonruntime: request housekeeping in inbox approval proof"
+        description: "[#4085](https://github.com/reliant-labs/reliant/pull/4085)"
