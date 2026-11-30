@@ -120,6 +120,11 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/LinkCampaignWorkflow",
+  "reliant.v1.GtmService/UnlinkCampaignWorkflow",
+  "reliant.v1.GtmService/ListWorkflowTemplates",
+  "reliant.v1.GtmService/GetWorkflowTemplate",
+  "reliant.v1.GtmService/UpsertWorkflowTemplate",
 ] as const;
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
@@ -375,6 +380,33 @@ export function gtmHandlers() {
 
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
+
+    // The preview has no saved workflow catalog or template executor. Reads
+    // are empty; writes must never pretend to link or save a real workflow.
+    listCampaignWorkflows: (req) => {
+      campaign(req.orgId, req.campaignId);
+      return { workflows: [] };
+    },
+    linkCampaignWorkflow: (req) => {
+      campaign(req.orgId, req.campaignId);
+      throw new ConnectError("saved workflows are not configured in the preview", Code.Unavailable);
+    },
+    unlinkCampaignWorkflow: (req) => {
+      campaign(req.orgId, req.campaignId);
+      return {};
+    },
+    listWorkflowTemplates: (req) => {
+      org(req.orgId);
+      return { templates: [] };
+    },
+    getWorkflowTemplate: (req) => {
+      org(req.orgId);
+      throw notFound("workflow template");
+    },
+    upsertWorkflowTemplate: (req) => {
+      org(req.orgId);
+      throw new ConnectError("workflow templates are not configured in the preview", Code.Unavailable);
+    },
 
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {

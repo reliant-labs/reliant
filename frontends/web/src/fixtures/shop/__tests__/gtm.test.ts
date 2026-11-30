@@ -759,10 +759,27 @@ describe("the writes", () => {
     expect((await rejection(client.getAsset({ ...org, id: "gtm-asset-hn-hero" }))).code).toBe(Code.NotFound);
   });
 
+  it("has no workflow catalog: empty reads, idempotent unlink and explicit unavailable writes", async () => {
+    const client = gtmClient();
+    const campaignId = (await client.listCampaigns(org)).campaigns[0]!.id;
+    expect((await client.listCampaignWorkflows({ ...org, campaignId })).workflows).toEqual([]);
+    await client.unlinkCampaignWorkflow({ ...org, campaignId, workflowId: "missing" });
+    expect((await rejection(client.linkCampaignWorkflow({ ...org, campaignId, workflowId: "missing" }))).code).toBe(Code.Unavailable);
+    expect((await client.listWorkflowTemplates(org)).templates).toEqual([]);
+    expect((await rejection(client.getWorkflowTemplate({ ...org, key: "missing" }))).code).toBe(Code.NotFound);
+    expect((await rejection(client.upsertWorkflowTemplate(org))).code).toBe(Code.Unavailable);
+  });
+
   it("answers every GtmService rpc, and refuses every one for another org but GetGtmAccess", async () => {
     const client = gtmClient();
     const other = { orgId: "org-someone-else" };
     const calls: Record<string, () => Promise<unknown>> = {
+      listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
+      unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
+      listWorkflowTemplates: () => client.listWorkflowTemplates(other),
+      getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "x" }),
+      upsertWorkflowTemplate: () => client.upsertWorkflowTemplate(other),
       listStrategies: () => client.listStrategies(other), getStrategy: () => client.getStrategy({ ...other, id: "x" }), listChannels: () => client.listChannels(other),
       getChannel: () => client.getChannel({ ...other, id: "x" }), listAssets: () => client.listAssets({ ...other, itemId: "x" }), getAsset: () => client.getAsset({ ...other, id: "x" }),
       getAssetDownload: () => client.getAssetDownload({ ...other, assetId: "x" }), listStrategyLibrary: () => client.listStrategyLibrary(other),
@@ -776,8 +793,8 @@ describe("the writes", () => {
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs.
-    expect(GtmService.methods.length).toBe(37);
+    // Includes the six campaign-workflow and template rpcs.
+    expect(GtmService.methods.length).toBe(43);
   });
 
   it("does not bump the revision when SetIdeaStatus names the status the idea already has", async () => {

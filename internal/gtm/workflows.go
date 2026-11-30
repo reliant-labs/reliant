@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"gopkg.in/yaml.v3"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -351,7 +352,7 @@ func (s *service) describeWorkflows(ctx context.Context, actor Actor, links []Ca
 		}
 		for i := range links {
 			act := acts[links[i].WorkflowID]
-			if links[i].WorkflowOwnerID != actor.UserID {
+			if !authz.CanAccessPersonal(actor.UserID, links[i].WorkflowOwnerID) {
 				// A teammate sees the state, never the run (gap d).
 				act.LastRunChatID = ""
 			}
@@ -396,7 +397,7 @@ func (s *service) LinkCampaignWorkflow(ctx context.Context, actor Actor, in Link
 	// nothing.
 	assign := info.OrgID == ""
 	switch {
-	case assign && info.OwnerID != actor.UserID:
+	case assign && !authz.CanAccessPersonal(actor.UserID, info.OwnerID):
 		return LinkCampaignWorkflowResult{}, &LinkError{Field: "workflow_id", ID: in.WorkflowID}
 	case !assign && info.OrgID != actor.OrgID:
 		return LinkCampaignWorkflowResult{}, ErrWorkflowOtherOrg

@@ -270,6 +270,7 @@ var shareGuard = struct {
 	},
 	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/"},
 	viewerReadSites: map[string]string{
+		"internal/app/providers_gtm_workflows.go":                      "gtmWorkflowCatalog.Get: workflowInfo exposes only id, name, slug, owner, org and completion, never definition, source or version; providers_gtm_workflows_test.go covers owner, shared viewer and denied private reads",
 		"internal/handlers/chat/rpc_get_chat.go":                       "GetChat (chatproto.ForViewer)",
 		"internal/handlers/chat/rpc_list_chat_plans.go":                "ListChatPlans",
 		"internal/handlers/chat/rpc_list_messages.go":                  "ListMessages (messageproto.ElideForViewer)",
