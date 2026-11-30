@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -47,6 +48,9 @@ type harness struct {
 func requireSafeRemoval(t *testing.T) {
 	t.Helper()
 	if err := worktreereclaim.HostLacksSafeRemoval(); err != nil {
+		if !errors.Is(err, syscall.ENOSYS) {
+			t.Fatalf("safe-removal probe failed: %v", err)
+		}
 		t.Skipf("host lacks openat2 (ENOSYS): %v; safe removal holds everything on this host, and this test expects a removal", err)
 	}
 }

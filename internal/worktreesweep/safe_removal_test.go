@@ -1,6 +1,8 @@
 package worktreesweep
 
 import (
+	"errors"
+	"syscall"
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
@@ -13,6 +15,9 @@ import (
 func requireSafeRemoval(t *testing.T) {
 	t.Helper()
 	if err := worktreereclaim.HostLacksSafeRemoval(); err != nil {
+		if !errors.Is(err, syscall.ENOSYS) {
+			t.Fatalf("safe-removal probe failed: %v", err)
+		}
 		t.Skipf("host lacks openat2 (ENOSYS): %v; safe removal holds everything on this host, and this test expects a removal", err)
 	}
 }

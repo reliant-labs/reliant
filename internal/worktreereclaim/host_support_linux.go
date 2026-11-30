@@ -17,7 +17,8 @@ import (
 // setup failures also return an error, since support could not be established.
 // When a required syscall is unavailable, the reaper fails closed: every
 // inspection errors and every worktree is held, never deleted.
-// Tests that expect a removal skip on probe errors. The probe runs once per process.
+// Tests that expect a removal skip only on errors matching unix.ENOSYS;
+// all other probe errors must fail the test. The probe runs once per process.
 func HostLacksSafeRemoval() error { return safeRemovalProbe() }
 
 var safeRemovalProbe = sync.OnceValue(func() error {
