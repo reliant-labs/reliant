@@ -285,6 +285,11 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	if input.Outcome != "" {
 		updateData["outcome"] = input.Outcome
 	}
+	// A "started" that resumes a self-paused run says so: the run event log
+	// records it as run.resumed rather than a second run.started.
+	if input.Resumed {
+		updateData["resumed"] = true
+	}
 
 	// Marshal update data
 	updateDataJSON, err := json.Marshal(updateData)

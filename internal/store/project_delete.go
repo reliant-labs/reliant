@@ -146,6 +146,9 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	{"questions", `DELETE FROM questions WHERE chat_id = ANY(?0)`},
 	{"chat_updates", `DELETE FROM chat_updates WHERE chat_id = ANY(?0)`},
 	{"chat_update_heads", `DELETE FROM chat_update_heads WHERE chat_id = ANY(?0)`},
+	// The run event log projected from chat_updates, and its per-run counters.
+	{"run_event_log", `DELETE FROM run_event_log WHERE chat_id = ANY(?0)`},
+	{"run_event_log_counters", `DELETE FROM run_event_log_counters WHERE chat_id = ANY(?0)`},
 	// The chats' tool calls' usage records (tool_call_usage): a project's
 	// deletion takes them, as an account's does (accountpurge).
 	{"tool_call_usage", `DELETE FROM tool_call_usage WHERE chat_id = ANY(?0)`},
@@ -366,6 +369,10 @@ var flatThinSteps = []struct{ name, sql string }{
 	{"chat_updates", `
 		DELETE FROM chat_updates WHERE id IN (
 			SELECT id FROM chat_updates WHERE chat_id IN (` + projectChatIDs + `) LIMIT ?1)`},
+	// One row per mapped chat update: it grows with the ledger.
+	{"run_event_log", `
+		DELETE FROM run_event_log WHERE (run_id, seq) IN (
+			SELECT run_id, seq FROM run_event_log WHERE chat_id IN (` + projectChatIDs + `) LIMIT ?1)`},
 	{"user_updates", `
 		DELETE FROM user_updates WHERE id IN (
 			SELECT id FROM user_updates WHERE chat_id IN (` + projectChatIDs + `) LIMIT ?1)`},
