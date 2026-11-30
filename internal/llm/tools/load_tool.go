@@ -102,13 +102,10 @@ func capabilitiesFor(rctx *rctx.ToolContext) *Capabilities {
 // list is built, so it is neither loaded nor named among the refusals: to
 // this caller it does not exist.
 func (t *loadToolTool) loadTag(rctx *rctx.ToolContext, caps *Capabilities, tag string) ToolResponse {
-	if _, known := TagDescriptions[ToolTag(tag)]; !known {
-		known := make([]string, 0, len(TagDescriptions))
-		for k := range TagDescriptions {
-			known = append(known, string(k))
-		}
-		sort.Strings(known)
-		return NewTextErrorResponse(fmt.Sprintf("Unknown tag '%s'. Known tags: %s.", tag, strings.Join(known, ", ")))
+	// A tag whose every tool is hidden from this caller (tag:gtm, not
+	// entitled) is unknown to it, and absent from the tags it is told of.
+	if _, known := TagDescriptions[ToolTag(tag)]; !known || caps.HidesTag(ToolTag(tag)) {
+		return NewTextErrorResponse(fmt.Sprintf("Unknown tag '%s'. Known tags: %s.", tag, strings.Join(caps.KnownTags(), ", ")))
 	}
 
 	var loaded, already, refused, names []string
