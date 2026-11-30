@@ -168,7 +168,7 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
 		if err != nil {
 			logging.WarnContext(ctx, "could not describe the run's workflow source; its loads still read the pinned catalog",
-				"workflow", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+				"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
 		} else {
 			out.WorkflowSource = &src
 		}
