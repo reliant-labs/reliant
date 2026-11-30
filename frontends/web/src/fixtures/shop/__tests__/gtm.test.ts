@@ -34,8 +34,9 @@ import {
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
 
-import { createFixtureTransport } from "../../transport";
+import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
+import { SHOP_OVERLAYS } from "../overlays";
 import { GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
 import { GTM_ANSWERS } from "../handlers/reliant/gtm";
@@ -79,10 +80,15 @@ describe("the GTM sample pack", () => {
     expect([...GTM_ANSWERS].sort()).toEqual(writes.sort());
   });
 
-  it("enables GTM for the shop user's org only", async () => {
+  it("keeps GTM, an early-access area, off in the shop world; the early-access overlay enables it for the shop user's org only", async () => {
     const client = gtmClient();
-    expect((await client.getGtmAccess(org)).enabled).toBe(true);
-    expect((await client.getGtmAccess({ orgId: "org-someone-else" })).enabled).toBe(false);
+    expect((await client.getGtmAccess(org)).enabled).toBe(false);
+    const pack = defineFixturePack({ name: "shop+early-access", extends: [shopAppPack({ now: NOW }), SHOP_OVERLAYS["early-access"]()] });
+    const granted = createClient(GtmService, createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
+    expect((await granted.getGtmAccess(org)).enabled).toBe(true);
+    expect((await granted.getGtmAccess({ orgId: "org-someone-else" })).enabled).toBe(false);
+    // The rows are there either way: the gate is GetGtmAccess's alone.
+    expect((await client.listIdeas(org)).ideas.length).toBeGreaterThan(0);
     expect((await rejection(client.listIdeas({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
   });
 

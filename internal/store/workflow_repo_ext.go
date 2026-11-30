@@ -32,8 +32,9 @@ import (
 // aborts the surrounding transaction the way a duplicate-key violation
 // (SQLSTATE 25P02) would.
 //
-// It writes the columns a new run has: the outcome, the worker stamps and
-// the failed-start stamp start NULL whatever w carries.
+// It writes the columns a new run has: the outcome, the worker stamps, the
+// failed-start stamp and the workflow source (RecordWorkflowSource) start
+// NULL whatever w carries.
 func InsertWorkflowIfAbsent(ctx context.Context, db orm.Context, w *core.Workflow) error {
 	state := w.Status.State
 	row := &Workflow{
@@ -51,7 +52,7 @@ func InsertWorkflowIfAbsent(ctx context.Context, db orm.Context, w *core.Workflo
 		OwnerUserID:     w.OwnerUserID,
 	}
 	_, err := db.Bun().NewInsert().Model(row).
-		ExcludeColumn(WorkflowFieldOutcome, WorkflowFieldWorkerStartedAt, WorkflowFieldWorkerStoppedAt, WorkflowFieldStartFailedAt, WorkflowFieldFailureDetail, WorkflowFieldRunOutcome).
+		ExcludeColumn(WorkflowFieldOutcome, WorkflowFieldWorkerStartedAt, WorkflowFieldWorkerStoppedAt, WorkflowFieldStartFailedAt, WorkflowFieldFailureDetail, WorkflowFieldRunOutcome, WorkflowFieldWorkflowSourceJSON).
 		On("CONFLICT (id) DO NOTHING").
 		Returning("NULL").
 		Exec(ctx)
@@ -121,7 +122,9 @@ func ListWorkflowsByStatus(ctx context.Context, db orm.Context, status core.Work
 
 func selectWorkflows(ctx context.Context, db orm.Context, apply func(*bun.SelectQuery) *bun.SelectQuery) ([]*core.Workflow, error) {
 	var rows []*Workflow
-	if err := apply(db.Bun().NewSelect().Model(&rows)).Scan(ctx); err != nil {
+	// The workflow source is read on its own (GetWorkflowSourceJSON), never
+	// with a list.
+	if err := apply(db.Bun().NewSelect().Model(&rows).ExcludeColumn(WorkflowFieldWorkflowSourceJSON)).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]*core.Workflow, len(rows))
@@ -579,6 +582,36 @@ func ResumeWorkflowsByChat(ctx context.Context, db orm.Context, chatID string) e
 		Where("stop_reason = ?", core.StopReasonPaused).
 		Exec(ctx)
 	return err
+}
+
+// RecordWorkflowSource stores where a run's definitions come from (the
+// db.RunWorkflowSource JSON). changed is false when the run already recorded
+// exactly this, or has no row.
+func RecordWorkflowSource(ctx context.Context, db orm.Context, id, sourceJSON string) (changed bool, err error) {
+	res, err := db.Bun().NewUpdate().Model((*Workflow)(nil)).
+		Set("workflow_source_json = ?", sourceJSON).
+		Where("id = ?", id).
+		Where("workflow_source_json IS DISTINCT FROM ?", sourceJSON).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// GetWorkflowSourceJSON is the workflow source a run recorded, nil when it
+// recorded none; a run that does not exist is a not-found error.
+func GetWorkflowSourceJSON(ctx context.Context, db orm.Context, id string) (*string, error) {
+	row := new(Workflow)
+	err := db.Bun().NewSelect().Model(row).Column(WorkflowFieldWorkflowSourceJSON).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("workflow"), id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return row.WorkflowSourceJSON, nil
 }
 
 func workflowToCore(row *Workflow) *core.Workflow {

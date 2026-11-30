@@ -266,7 +266,7 @@ func TestCallLLM_ConnectingAMachineGivesTheNextTurnTheFullToolSet(t *testing.T) 
 	assert.Contains(t, before, tools.ToolRequestMachine)
 
 	daemonID := "daemon-connected"
-	require.NoError(t, f.h.Repo().UpdateChatActiveDaemon(context.Background(), f.chat.ID, &daemonID))
+	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), f.h.Repo().ORM(), f.chat.ID, &daemonID))
 
 	after := f.offeredTools(t, preloaded, nil)
 	assert.Contains(t, after, tools.ShellToolName, "the next turn has the machine's tools")

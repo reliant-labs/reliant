@@ -280,7 +280,10 @@ const (
 	TagMCP       ToolTag = "mcp"       // All MCP tools
 	TagMedia     ToolTag = "media"     // Media generation (images, and later audio/video)
 	TagRuns      ToolTag = "runs"      // Start and manage other top-level runs the user owns
-	TagGTM       ToolTag = "gtm"       // GTM tools (feature-gated: only for callers entitled to GTM)
+	// TagGTM marks every GTM tool (feature_gated.go). Like its tools it is
+	// feature-gated: to a caller not entitled to GTM it is not a tag at all
+	// (Capabilities.HidesTag), so it is never listed among the known tags.
+	TagGTM ToolTag = "gtm"
 	// TagIntegration (integration_tools.go) marks tools generated from integration manifests.
 
 	// Curated — a product's editorial bundles. Namespaced so no bundle can
@@ -311,8 +314,8 @@ var TagDescriptions = map[ToolTag]string{
 	TagMCP:         "Every tool from the chat's connected MCP servers",
 	TagMedia:       "Media generation (images, and later audio/video)",
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
+	TagGTM:         "The go-to-market workspace: ideas, strategies, campaigns, calendar, channels, positioning, claims, analytics and email",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
-	TagGTM:         "GTM tools: ideas, campaigns, calendar, channels, positioning and facts (only for orgs entitled to GTM)",
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
 	TagCodingPlan:    "Tools the coding agent's plan mode starts with",
@@ -692,28 +695,29 @@ func GetToolRegistry() []ToolDefinition {
 		// agent for the chat's user (gtm_tools.go). Every one is
 		// feature-gated (feature_gated.go): to a caller not entitled to GTM
 		// it does not exist. Server-placed, so they work in no-machine runs.
-		// No GTM tag: the reads carry TagReadOnly only, and the saves write
-		// drafts that never leave Reliant. send_gtm_email needs the owner's
-		// card for every send and is withheld unattended (unattended.go).
-		{ToolListGtmIdeas, (*ToolsFactory).ListGtmIdeas, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmIdea, (*ToolsFactory).SaveGtmIdea, nil, PlacementServer, false},
-		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, nil, PlacementServer, false},
-		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolListGtmCampaigns, (*ToolsFactory).ListGtmCampaigns, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmCampaign, (*ToolsFactory).SaveGtmCampaign, nil, PlacementServer, false},
-		{ToolListGtmCalendar, (*ToolsFactory).ListGtmCalendar, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmItem, (*ToolsFactory).SaveGtmItem, nil, PlacementServer, false},
-		{ToolListGtmChannels, (*ToolsFactory).ListGtmChannels, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, nil, PlacementServer, false},
-		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// Each carries TagGTM (tag:gtm loads them all, for an entitled caller
+		// only); the reads also carry TagReadOnly. send_gtm_email needs the
+		// owner's card for every send and is withheld unattended
+		// (unattended.go).
+		{ToolListGtmIdeas, (*ToolsFactory).ListGtmIdeas, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmIdea, (*ToolsFactory).SaveGtmIdea, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolListGtmCampaigns, (*ToolsFactory).ListGtmCampaigns, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmCampaign, (*ToolsFactory).SaveGtmCampaign, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmCalendar, (*ToolsFactory).ListGtmCalendar, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmItem, (*ToolsFactory).SaveGtmItem, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmChannels, (*ToolsFactory).ListGtmChannels, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmPositioning, (*ToolsFactory).SaveGtmPositioning, []ToolTag{TagGTM}, PlacementServer, false},
-		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagReadOnly, TagGTM}, PlacementServer, false},
+		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
-		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, nil, PlacementServer, false},
-		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, nil, PlacementServer, false},
+		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

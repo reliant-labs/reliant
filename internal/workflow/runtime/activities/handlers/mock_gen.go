@@ -8576,6 +8576,55 @@ func (m *MockLoadPresetParamsStore) GetPinnedProjectCatalogCalls() []MockLoadPre
 // Compile-time check.
 var _ LoadPresetParamsStore = (*MockLoadPresetParamsStore)(nil)
 
+// forge:section MockRunSourceRecorder
+// forge:hash=7950723988f506dc7624af3d2e3ea8ce6590bd38d975c1a484144f8db95524e8
+
+// MockRunSourceRecorder is a test mock for the RunSourceRecorder interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRunSourceRecorder.<Method>Func not set" error.
+type MockRunSourceRecorder struct {
+	contractkit.Recorder
+	RecordRunWorkflowSourceFunc func(context.Context, string, db.RunWorkflowSource) (bool, error)
+}
+
+// RecordRunWorkflowSource records the call and delegates to RecordRunWorkflowSourceFunc when set.
+func (m *MockRunSourceRecorder) RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (bool, error) {
+	m.Recorder.Record("RecordRunWorkflowSource", ctx, workflowID, src)
+	if m.RecordRunWorkflowSourceFunc != nil {
+		return m.RecordRunWorkflowSourceFunc(ctx, workflowID, src)
+	}
+	return false, contractkit.MockNotSet("MockRunSourceRecorder", "RecordRunWorkflowSource")
+}
+
+// MockRunSourceRecorderRecordRunWorkflowSourceCall is one recorded call of MockRunSourceRecorder.RecordRunWorkflowSource, one
+// field per parameter.
+type MockRunSourceRecorderRecordRunWorkflowSourceCall struct {
+	Ctx        context.Context
+	WorkflowID string
+	Src        db.RunWorkflowSource
+}
+
+// RecordRunWorkflowSourceCalls returns every recorded RecordRunWorkflowSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordRunWorkflowSource").
+func (m *MockRunSourceRecorder) RecordRunWorkflowSourceCalls() []MockRunSourceRecorderRecordRunWorkflowSourceCall {
+	var out []MockRunSourceRecorderRecordRunWorkflowSourceCall
+	for _, c := range m.Recorder.Calls("RecordRunWorkflowSource") {
+		var r MockRunSourceRecorderRecordRunWorkflowSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		r.Src, _ = c.Args[2].(db.RunWorkflowSource)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ RunSourceRecorder = (*MockRunSourceRecorder)(nil)
+
 // forge:section MockLoadWorkflowStore
 // forge:hash=31a946a713ef23e8c647fff6b9bd4a4d4b4e3177d5035fe05b4fa6aa62f703e1
 

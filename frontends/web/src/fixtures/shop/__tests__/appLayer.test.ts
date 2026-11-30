@@ -34,6 +34,7 @@ import { GtmService } from "@/gen/reliant/v1/gtm_pb";
 import { InboxCategory, InboxItemKind, InboxService } from "@/gen/reliant/v1/inbox_pb";
 import { MCPService } from "@/gen/reliant/v1/mcp_pb";
 import { PresetService } from "@/gen/reliant/v1/preset_pb";
+import { ProjectGroupService } from "@/gen/reliant/v1/project_group_pb";
 import { ListProjectsWithAppsResponseSchema, ProjectService } from "@/gen/reliant/v1/project_pb";
 import { ProviderAccountService } from "@/gen/reliant/v1/provider_account_pb";
 import { QuestionService } from "@/gen/reliant/v1/question_pb";
@@ -68,7 +69,7 @@ const SERVICES: DescService[] = [
   ApprovalService, AttachmentService, CatalogService, ChatService, DaemonRegistryService, ForgeService, MCPService, ProjectService, QuestionService, RunService,
   SettingsService, StreamingService, TriggerService, WorkflowService, WorktreeService, BillingService, UserService, ObservabilityBillingService,
   BackgroundService, ConnectorService, InboxService, PresetService, ProviderAccountService, SharingService, SystemService, GtmService,
-  DaemonService, LLMGatewayService, OrganizationService, GitCredentialService,
+  DaemonService, LLMGatewayService, OrganizationService, GitCredentialService, ProjectGroupService,
 ];
 const METHODS = new Map<string, DescMethod>(SERVICES.flatMap((s) => s.methods.map((m) => [`${s.typeName}/${m.name}`, m] as const)));
 
@@ -78,7 +79,7 @@ const RELIANT_KEYS = [
   "CatalogService/ListModels", "CatalogService/SearchCatalog", "ChatService/GetChat", "ChatService/GetWorkflowExecutions", "ChatService/ListArchivedChats",
   "ChatService/ListChatProjects", "ChatService/ListChats", "ChatService/ListMessages", "ChatService/ListQueuedAgentMessages", "ConnectorService/ListConnectors",
   "DaemonRegistryService/ListDaemons", "InboxService/ListInbox", "PresetService/GetDefaultPresetsBatch", "PresetService/ListPresetsForWorkflow",
-  "ProjectService/ListProjectDaemons", "ProviderAccountService/GetChatProviderAccount", "ProviderAccountService/ListProviderAccounts",
+  "ProjectGroupService/ListProjectGroups", "ProjectService/ListProjectDaemons", "ProviderAccountService/GetChatProviderAccount", "ProviderAccountService/ListProviderAccounts",
   "SettingsService/GetPreferences", "SettingsService/GetShortcuts", "SharingService/ListSharedChats", "StreamingService/StreamOrgUpdates",
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
   "QuestionService/ListAsyncQuestions", "QuestionService/ListPendingQuestions", "RunService/LastRunPerWorkflow", "RunService/ListRuns",
@@ -90,12 +91,13 @@ const RELIANT_KEYS = [
 const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`);
 const CONTROL_PLANE_KEYS = [
   ...["GetCurrentUserBillingEmail", "GetCurrentUserComputeEligibility", "GetCurrentUserComputeSubscription", "GetCurrentUserComputeUsage",
-    "GetCurrentUserReliantOverview", "GetCurrentUserSubscription", "GetCurrentUserWalletOverview", "GetProjectCost", "GetStorageUsage",
-    "ListCurrentUserInvoices", "ListOrganizationUsage", "ListPlans"].map((m) => `controlplane.v1.BillingService/${m}`),
+    "GetCurrentUserReliantOverview", "GetCurrentUserSubscription", "GetCurrentUserUsageBilling", "GetCurrentUserWalletAutoRecharge", "GetCurrentUserWalletOverview",
+    "GetProjectCost", "GetStorageUsage", "ListCurrentUserInvoices", "ListOrganizationUsage", "ListPlans"].map((m) => `controlplane.v1.BillingService/${m}`),
   "controlplane.v1.UserService/GetCurrentUser",
   "controlplane.v1.OrganizationService/ListMembers",
   "controlplane.v1.LLMGatewayService/GetLLMSpend",
   "controlplane.v1.DaemonService/GetDaemon",
+  "observability_billing.v1.ObservabilityBillingService/GetObservabilityLimits",
   "observability_billing.v1.ObservabilityBillingService/GetObservabilityUsage",
   "controlplane.v1.GitCredentialService/GetGitCredential",
   "controlplane.v1.OrganizationService/ListGitHubAppInstallations",
@@ -145,7 +147,7 @@ describe("the app layer", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
     expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(49);
+    expect(RELIANT_KEYS).toHaveLength(50);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {

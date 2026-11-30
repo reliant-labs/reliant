@@ -1,7 +1,7 @@
 -- forge:backward-compatible — widens two CHECKs (a superset of the old values), adds NOT NULL columns with constant defaults to gtm_claims and gtm_positioning, and adds a new table; the previous release never names the new columns or the table, never writes the new values, and its inserts get the defaults.
 
 -- Migration: gtm_sourced_facts_positioning_revisions
--- Created: 2026-11-30T16:10:00Z
+-- Created: 2026-11-30T19:45:00Z
 --
 -- Agents may now propose GTM facts and write the positioning (the
 -- save_gtm_fact and save_gtm_positioning tools), so both record who acted,
