@@ -575,20 +575,19 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		return paths
 	}
-	if name == gitpublish.CommandPrepare || name == gitpublish.CommandPush {
-		// A publish runs git in the checkout it names and writes there and
-		// into that checkout's git directories (a linked worktree's own and
-		// the repository's common one, which lives in another checkout), so
-		// it is scoped to all three. Unscoped, a publish was refused for as
-		// long as the reclaim sweep finalized ANY worktree on the machine:
+	if field, ok := singleCheckoutCommandField[name]; ok {
+		// It runs git (or gh) in the one checkout it names and writes there
+		// and into that checkout's git directories (a linked worktree's own
+		// and the repository's common one, which lives in another checkout),
+		// so it is scoped to all three. Unscoped, a publish was refused for
+		// as long as the reclaim sweep finalized ANY worktree on the machine:
 		// ~7h of pr-workflow publishes on a pool member after a daemon
 		// restart (prod 2026-11-29). A checkout whose git directories cannot
 		// be told stays unknown.
-		var req struct {
-			Worktree string `json:"worktree"`
-		}
-		if json.Unmarshal(payload, &req) == nil {
-			return gitCheckoutScope(req.Worktree)
+		var req map[string]json.RawMessage
+		var checkout string
+		if json.Unmarshal(payload, &req) == nil && json.Unmarshal(req[field], &checkout) == nil {
+			return gitCheckoutScope(checkout)
 		}
 		return nil
 	}
@@ -616,11 +615,14 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 			}
 		}
 	}
-	if name == "repo.discover" {
-		// repo.discover reads under its path only. An empty path or an
-		// unparsable payload stays unknown, which is refused during any
-		// lease. Without this scope a reclaim sweep refused every connect-time
-		// discover on the machine, whatever path it named.
+	switch name {
+	case "repo.discover", "project.check_git", "project.check_init_status", "project.init_files":
+		// These read (repo.discover, check_git, check_init_status) or write
+		// (init_files: reliant.md and .reliant/) under their path only. An
+		// empty path or an unparsable payload stays unknown, which is
+		// refused during any lease. Without this scope a reclaim sweep
+		// refused every connect-time discover on the machine, whatever path
+		// it named.
 		var req struct {
 			Path string `json:"path"`
 		}
@@ -629,6 +631,33 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 	}
 	return paths
+}
+
+// singleCheckoutCommandField names the commands that run git (or gh) in
+// exactly one checkout, and the payload field that names it. Each is admitted
+// by gitCheckoutScope of that checkout, so a recovery lease elsewhere on the
+// machine does not refuse it. A command that touches several checkouts, or
+// deletes one (git.remove, git.reclone), is not here and stays unknown.
+var singleCheckoutCommandField = map[string]string{
+	gitpublish.CommandPrepare:     "worktree",
+	gitpublish.CommandPush:        "worktree",
+	"git.pull":                    "path",
+	"project.git_info":            "path",
+	"project.git_branches":        "path",
+	"project.git_changes":         "path",
+	"worktree.git_status":         "worktree_path",
+	"worktree.git_changes":        "worktree_path",
+	"worktree.git_commits":        "worktree_path",
+	"worktree.stage":              "worktree_path",
+	"worktree.unstage":            "worktree_path",
+	"worktree.commit":             "worktree_path",
+	"worktree.push":               "worktree_path",
+	"worktree.pull":               "worktree_path",
+	"worktree.revert":             "worktree_path",
+	"worktree.get_pr":             "worktree_path",
+	"worktree.create_pr":          "worktree_path",
+	"worktree.get_default_branch": "repo_path",
+	"worktree.delete_branch":      "project_path",
 }
 
 // gitCheckoutScope is the complete path scope of git work in the checkout at
