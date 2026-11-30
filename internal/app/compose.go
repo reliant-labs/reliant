@@ -1052,6 +1052,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Queued:     g.QueuedDeliverer(),
 		Router:     g.APIDaemonRouter(),
 		DB:         g.Database(),
+		Messages:   g.Messagewrite(),
 		Activity:   g.DaemonStatePublisher(),
 		Reconciler: g.ServerProcessConfig.GetReconciler(),
 		Runs:       g.RunLifecycle(),
