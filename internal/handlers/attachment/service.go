@@ -29,7 +29,7 @@ type Deps struct {
 	// API is the API server's config: max_upload_size (MAX_UPLOAD_SIZE) is
 	// the largest upload accepted, in bytes. Nil, or a zero size, takes the
 	// default, 10 MB.
-	//forge:optional-dep
+	// forge:optional-dep
 	API *config.ApiServerConfig
 }
 

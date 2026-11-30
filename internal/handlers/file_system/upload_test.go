@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -108,7 +109,7 @@ func newUploadEnv(t *testing.T) uploadEnv {
 
 func (e uploadEnv) service(t *testing.T, router *uploadRouter, api *config.ApiServerConfig) *Service {
 	t.Helper()
-	return NewTestFileSystem(t, WithFileSystemDeps(Deps{Router: router, Repo: e.repo, Placement: e.repo, API: api}))
+	return NewTestFileSystem(t, WithFileSystemDeps(Deps{Logger: slog.Default(), Config: config.Defaults(), Router: router, Repo: e.repo, Placement: e.repo, API: api}))
 }
 
 func TestBeginFileUpload_OpensASessionOnTheMachine(t *testing.T) {
