@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -219,9 +220,25 @@ func gtmErrorText(err error, notFound string) string {
 	case errors.As(err, &personOnly):
 		return "Only a person can " + personOnly.Action + ", in the GTM pages of the Reliant web app; tell the user what you would like them to do"
 	}
-	// Every other domain error carries a fixed message written for the
-	// caller; anything else is reduced to what a client may read.
-	return svcerr.ToConnect(err).Message()
+	// Only return the known sentinel's fixed message, never a wrapper's
+	// text: dependencies may wrap domain errors with internal details.
+	for _, safe := range []error{
+		gtm.ErrInvalidArgument, gtm.ErrRevisionConflict, gtm.ErrPersonOnly, gtm.ErrLinkNotFound,
+		gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
+		gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
+		gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
+		gtm.ErrClaimExists, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+		gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
+		gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
+		gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
+		gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
+	} {
+		if errors.Is(err, safe) {
+			return svcerr.ToConnect(safe).Message()
+		}
+	}
+	logging.Error("GTM tool service failed", "error", fmt.Errorf("GTM operation: %w", err))
+	return svcerr.InternalMessage
 }
 
 func gtmNotFound(entity, id, lister string) string {

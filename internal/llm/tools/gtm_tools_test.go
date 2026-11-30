@@ -24,6 +24,26 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
+func TestGTMErrorTextHidesInternalDetails(t *testing.T) {
+	const detail = "dial tcp db-primary.internal:5432: password=secret"
+	for _, err := range []error{
+		errors.New(detail),
+		fmt.Errorf("store query: %w", errors.New(detail)),
+		svcerr.Internal(detail),
+		svcerr.Unavailable(detail),
+	} {
+		assert.Equal(t, svcerr.InternalMessage, gtmErrorText(err, "Not found."))
+		resp := gtmFailure(err, "Not found.", true)
+		assert.True(t, resp.IsError)
+		assert.NotContains(t, resp.Content, detail)
+		assert.True(t, strings.HasSuffix(resp.Content, "Nothing was saved."))
+	}
+	for _, safe := range []error{gtm.ErrNotApproved, gtm.ErrAnalyticsUnavailable, gtm.ErrAssetQuota, gtm.ErrSentUnrecorded} {
+		assert.Equal(t, svcerr.ToConnect(safe).Message(), gtmErrorText(fmt.Errorf("%s: %w", detail, safe), "Not found."))
+	}
+	assert.Equal(t, "Not found.", gtmErrorText(fmt.Errorf("%s: %w", detail, gtm.ErrNotFound), "Not found."))
+}
+
 // Tenant zero is the allowlisted org of every GTM test and fixture.
 const (
 	gtmTestOrg   = "55949942-3ee9-4cfc-bb7c-817bdba75186"
