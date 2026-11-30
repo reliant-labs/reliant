@@ -11,8 +11,9 @@
  *              This is the deploy's word, not a live health check.
  *   status     the operator's ManagedDatabase phase is not exposed by any RPC:
  *              coming soon.
- *   backups    the operator backs up, but nothing lists backups or the last
- *              one: coming soon.
+ *   backups    GetManagedDatabase's backup report (Backups/): the restorable
+ *              window, the next and recent base backups, archiving. Coming
+ *              soon from a control plane that does not answer it.
  *   CPU, memory  the CNPG instances' figures WHEN ListWorkloads reports a
  *              workload named for the database (CNPG names its cluster, and
  *              labels its pods, with the database's name). Otherwise coming
@@ -38,6 +39,9 @@ import { formatBytes, formatCores } from "../Observability/format";
 import { UPlotChart } from "../Observability/charts/UPlotChart";
 import { useAppLiveState, useWorkloadUsage } from "../LiveState/useAppLiveState";
 import { containerFigures, databasesOf, verdictStatus } from "../Services/servicesModel";
+import { BackupsPanel } from "./Backups/BackupsPanel";
+import { BackupsSummary } from "./Backups/BackupsSummary";
+import { useDatabaseBackups } from "./Backups/useDatabaseBackups";
 
 const RANGE: RangePreset = "24h";
 
@@ -106,6 +110,8 @@ export function DatabaseHome() {
 }
 
 function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry; orgId: string | null; app: string; tablesHref: string | null }) {
+  const backups = useDatabaseBackups({ orgId, project: app, environment: entry.envName, database: entry.name });
+  const unreported = ["live status", ...(backups.state === "ready" ? [] : ["backups"]), "size", "connections"];
   return (
     <div className="rounded-xl border border-border bg-surface p-4" data-testid={`data-database-${entry.envName}-${entry.name}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -128,7 +134,7 @@ function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry;
           <ComingSoon />
         </Fact>
         <Fact label="Backups">
-          <ComingSoon />
+          <BackupsSummary backups={backups} />
         </Fact>
         {entry.instances ? (
           <InstanceFigures workload={entry.instances} envId={entry.envId} orgId={orgId} app={app} />
@@ -146,8 +152,9 @@ function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry;
       <p className="mt-4 text-meta text-ink-muted">
         {entry.instances
           ? `CPU and memory are the database instances' busiest container, over the ${RANGE_LABELS[RANGE].toLowerCase()}.`
-          : "The platform does not report this database's live status, backups, size, connections or CPU and memory yet. They will show here once it does."}
+          : `The platform does not report this database's ${unreported.join(", ")} or CPU and memory yet. They will show here once it does.`}
       </p>
+      {backups.state === "ready" && <BackupsPanel view={backups.view} />}
     </div>
   );
 }
