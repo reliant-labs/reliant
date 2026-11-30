@@ -495,25 +495,49 @@ export function usePanelQuery(
   options: PanelQueryOptions = {}
 ) {
   const api = useObservabilityApi();
-  const queryKey = obsKeys.panel(scope, range, panel, services, groupBy, options.offsetKey ?? "");
-  const enabled = !!scope && panelRunsQuery(panel.kind) && (options.enabled ?? true);
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => {
+  const read = panelQuery(api, { scope, range, panel, services, groupBy, options });
+  const query = useQuery(read);
+  // Nor does the quota slow or stop a postgres panel's refresh.
+  usePolled(read.queryKey, options.refetchInterval ?? false, read.enabled, panel.kind !== "postgres");
+  return query;
+}
+
+/** One panel read of usePanelQueries: usePanelQuery's arguments, by name. */
+export interface PanelRead {
+  scope: ObsScope | null;
+  range: RangePreset;
+  panel: Panel;
+  services?: string[];
+  groupBy?: string[];
+  options?: PanelQueryOptions;
+}
+
+/** The query usePanelQuery and usePanelQueries run for one panel read: the same key, so they share the cache. */
+function panelQuery(api: ObservabilityContextApi, { scope, range, panel, services = [], groupBy = [], options = {} }: PanelRead) {
+  return {
+    queryKey: obsKeys.panel(scope, range, panel, services, groupBy, options.offsetKey ?? ""),
+    queryFn: ({ signal }: { signal: AbortSignal }) => {
       const offset = options.offsetMs?.() ?? 0;
       const window = resolveWindow(readRange(range, panelRead(panel)), Date.now() - offset);
       // A postgres panel reads the environment's own database (AppDatabaseService), not ClickHouse: the telemetry quota does not apply to it.
       if (panel.kind === "postgres") return queryPostgresPanel(api, scope as ObsScope, window, panel, signal);
       return api.queryPanel({ ...(scope as ObsScope), window, panel, services, stepSeconds: 0, groupBy, dashboardId: options.dashboardId }, { signal });
     },
-    enabled,
+    enabled: !!scope && panelRunsQuery(panel.kind) && (options.enabled ?? true),
     staleTime: 30_000,
     retry: obsRetry,
     retryDelay: obsRetryDelay,
-  });
-  // Nor does the quota slow or stop a postgres panel's refresh.
-  usePolled(queryKey, options.refetchInterval ?? false, enabled, panel.kind !== "postgres");
-  return query;
+  };
+}
+
+/**
+ * Several panel reads at once, one result per read in order: usePanelQuery
+ * for a list whose length is data (one read per project of an aggregate
+ * page). Each waits its turn in the read scheduler like any panel. None polls.
+ */
+export function usePanelQueries(reads: readonly PanelRead[]) {
+  const api = useObservabilityApi();
+  return useQueries({ queries: reads.map((read) => panelQuery(api, read)) });
 }
 
 /**

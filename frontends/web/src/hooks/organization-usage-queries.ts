@@ -18,7 +18,8 @@
  * (lib/transportScope.tsx).
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import type { Transport } from "@connectrpc/connect";
 
 import { transport as appTransport } from "@/lib/connect";
 import { logger } from "@/lib/logger";
@@ -104,11 +105,26 @@ export function useOrganizationCostSummary(orgId: string | null) {
 /** One project's hosting cost this month (BillingService.GetProjectCost): the project shell's Usage page. */
 export function useProjectCost(orgId: string | null | undefined, projectId: string | null | undefined) {
   const transport = useTransport(appTransport);
-  return useQuery({
+  return useQuery(projectCostQuery(transport, orgId, projectId));
+}
+
+/**
+ * Several projects' hosting cost this month, one GetProjectCost each, in the
+ * order asked (a null entry reads nothing): useProjectCost for a list whose
+ * length is data (the Overview of several projects).
+ */
+export function useProjectCosts(orgId: string | null | undefined, projectIds: readonly (string | null)[]) {
+  const transport = useTransport(appTransport);
+  return useQueries({ queries: projectIds.map((projectId) => projectCostQuery(transport, orgId, projectId)) });
+}
+
+/** The query useProjectCost and useProjectCosts run: one key, one cache entry. */
+function projectCostQuery(transport: Transport, orgId: string | null | undefined, projectId: string | null | undefined) {
+  return {
     queryKey: organizationUsageKeys.projectCost(orgId ?? "", projectId ?? ""),
     queryFn: () => getProjectCost(orgId as string, projectId as string, undefined, transport),
     enabled: !!orgId && !!projectId,
     staleTime: 60_000,
     retry: false,
-  });
+  };
 }
