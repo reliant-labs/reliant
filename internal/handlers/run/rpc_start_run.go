@@ -80,6 +80,10 @@ func (s *Service) startIdempotent(
 	if key == "" {
 		return nil, svcerr.InvalidArgument("idempotency_key must not be empty")
 	}
+	if s.deps.StartKeys == nil {
+		// Never start it unkeyed: the caller asked for a promise.
+		return nil, svcerr.Unimplemented("idempotency_key is not supported by this server")
+	}
 	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, msg)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to claim the idempotency key"))

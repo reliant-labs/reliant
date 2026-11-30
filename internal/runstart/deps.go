@@ -24,8 +24,10 @@ type Deps struct {
 	Store Store
 	// Now is the clock the lease and the 24-hour window are measured on.
 	// Nil is time.Now.
+	// forge:optional-dep
 	Now func() time.Time
 	// NewGeneration mints a key's generation when it (re)binds. Nil is a
 	// random UUID.
+	// forge:optional-dep
 	NewGeneration func() string
 }

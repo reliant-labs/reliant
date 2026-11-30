@@ -39,7 +39,9 @@ type Deps struct {
 	// diverge.
 	Chats Chat
 	// StartKeys holds the idempotency keys StartRun is named with
-	// (internal/runstart).
+	// (internal/runstart). Both roots wire it; nil refuses a StartRun that
+	// names a key with UNIMPLEMENTED, never starts it unkeyed.
+	// forge:optional-dep
 	StartKeys StartKeys
 	// Orgs says which organization a create acts in and verifies the org a
 	// list names (internal/orgs). Nil, or a nil *orgs.Resolver, is a
@@ -69,9 +71,6 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("run: Deps.Chats is required")
-	}
-	if d.StartKeys == nil {
-		return fmt.Errorf("run: Deps.StartKeys is required")
 	}
 	if d.ChatRows == nil {
 		return fmt.Errorf("run: Deps.ChatRows is required")

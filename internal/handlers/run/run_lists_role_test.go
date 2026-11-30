@@ -20,7 +20,6 @@ func TestDepsRefuseAMissingRunLists(t *testing.T) {
 	full := Deps{
 		Logger: slog.Default(), Config: &config.Config{}, Repo: &MockRepository{}, RunLists: &MockRunLists{},
 		Workflows: &MockWorkflowLoader{}, ChatRows: &MockChatRows{}, ChatViews: &MockChatViews{}, Chats: &MockChat{},
-		StartKeys: &MockStartKeys{},
 	}
 	require.NoError(t, full.validateDeps())
 
@@ -28,9 +27,7 @@ func TestDepsRefuseAMissingRunLists(t *testing.T) {
 	missing.RunLists = nil
 	require.ErrorContains(t, missing.validateDeps(), "Deps.RunLists is required")
 
-	// StartRun's idempotency keys (internal/runstart) are required too.
-	var _ StartKeys = runstart.New(runstart.Deps{})
-	missing = full
-	missing.StartKeys = nil
-	require.ErrorContains(t, missing.validateDeps(), "Deps.StartKeys is required")
+	// StartRun's idempotency keys (internal/runstart) are what both roots
+	// wire.
+	var _ StartKeys = runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(nil)})
 }

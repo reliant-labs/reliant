@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -17,6 +18,7 @@ import (
 	run "github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // startFixture is a StartRun whose key store answers claim, over a caller who
@@ -52,6 +54,8 @@ func newStartFixture(t *testing.T, claim store.RunStartKeyClaim, startErr error,
 	}
 	runID := "run-1"
 	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{
+		Logger: testkit.Logger(t), Config: &config.Config{},
+		RunLists: &run.MockRunLists{}, ChatRows: &run.MockChatRows{},
 		Repo: &run.MockRepository{ListProjectsFunc: func(context.Context, db.ProjectFilters) ([]*db.Project, error) {
 			return []*db.Project{{ID: "proj-1", UserID: "test-user"}}, nil
 		}},
@@ -220,6 +224,21 @@ func TestStartRun_AStartedRunNotReadBackStaysBound(t *testing.T) {
 	require.Len(t, completes, 1)
 	require.Equal(t, "run-1", completes[0].RunID)
 	require.Empty(t, f.keys.ReleaseRunStartKeyCalls())
+}
+
+// A server built without the keys refuses a keyed start rather than start it
+// with no promise behind the key.
+func TestStartRun_KeyWithoutKeysIsUnimplemented(t *testing.T) {
+	t.Parallel()
+	chats := &run.MockChat{}
+	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{
+		Logger: testkit.Logger(t), Config: &config.Config{}, Repo: &run.MockRepository{}, RunLists: &run.MockRunLists{},
+		Workflows: &run.MockWorkflowLoader{}, ChatRows: &run.MockChatRows{}, ChatViews: &run.MockChatViews{}, Chats: chats,
+	}))
+
+	_, err := svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.Equal(t, connect.CodeUnimplemented, svcerr.Code(err))
+	require.Empty(t, chats.StartChatCalls())
 }
 
 func TestStartRun_EmptyKeyIsInvalid(t *testing.T) {
