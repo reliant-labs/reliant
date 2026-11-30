@@ -10,13 +10,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Boxes, Workflow } from "lucide-react";
+import { Boxes, Compass, Workflow } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { readLandingJourney } from "../../lib/landingAttribution";
 import { availableJourneys, resolveTour } from "./journeys/registry";
 import { parseTourParam, type JourneyId, type JourneySource } from "./tourParam";
 
-const ICONS: Record<JourneyId, typeof Boxes> = { forge: Boxes, workflows: Workflow };
+const ICONS: Record<JourneyId, typeof Boxes> = { demo: Compass, forge: Boxes, workflows: Workflow };
 
 interface JourneyPickerProps {
   source: "onboarding" | "menu";
