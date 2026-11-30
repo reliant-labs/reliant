@@ -116,6 +116,18 @@ describe("the aggregate Releases", () => {
     expect(within(timeline).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.queryByText("Not ours")).toBeNull();
     expect(screen.queryByTestId("releases-aggregate-more")).toBeNull();
+    expect(screen.getByTestId("releases-aggregate-incomplete")).toHaveTextContent("Older selected-project releases may be missing");
+  });
+
+  it("does not claim an empty timeline when a bounded legacy page has only unrelated releases", async () => {
+    const list = vi.fn(() => ({
+      releases: Array.from({ length: 50 }, (_, i) => release(`other-${i}`, "other", `v${i}`, 1, "Not ours")),
+    }));
+    renderPage(list);
+    expect(await screen.findByTestId("releases-aggregate-incomplete")).toHaveTextContent("update the server");
+    expect(screen.queryByTestId("releases-aggregate-empty")).toBeNull();
+    expect(screen.queryByTestId("releases-aggregate-more")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it("skips unrelated cursor pages before showing a selected release", async () => {

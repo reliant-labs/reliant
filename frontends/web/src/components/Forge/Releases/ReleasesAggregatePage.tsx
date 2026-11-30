@@ -89,6 +89,8 @@ export function ReleasesAggregatePage({ page, apps, mode }: AggregatePageProps) 
           <ListNote testId="releases-aggregate-searching">No selected-project releases in the pages checked so far. Continue to check older releases.</ListNote>
           <LoadMore hasMore={!!timeline.hasNextPage} loading={timeline.isFetchingNextPage} failed={timeline.isFetchNextPageError} onLoad={() => void timeline.fetchNextPage()} noun="releases" testId="releases-aggregate-more" />
         </>
+      ) : rows.length === 0 && timeline.data.pages.some((p) => p.incomplete) ? (
+        <ListNote testId="releases-aggregate-incomplete">The server returned no continuation cursor. Older selected-project releases may be missing; update the server to load the complete timeline.</ListNote>
       ) : rows.length === 0 ? (
         <StateFrame testId="releases-aggregate-empty" icon={<TagIcon className="h-4 w-4" />} title="No releases cut yet">
           <p>None of these projects has cut a release. Select one project to see how to cut its first.</p>
@@ -106,14 +108,18 @@ export function ReleasesAggregatePage({ page, apps, mode }: AggregatePageProps) 
           rowTestId={(release) => `releases-aggregate-row-${release.id || release.version}`}
           testId="releases-aggregate-list"
           footer={
-            <LoadMore
-              hasMore={!!timeline.hasNextPage}
-              loading={timeline.isFetchingNextPage}
-              failed={timeline.isFetchNextPageError}
-              onLoad={() => void timeline.fetchNextPage()}
-              noun="releases"
-              testId="releases-aggregate-more"
-            />
+            timeline.data.pages.some((p) => p.incomplete) ? (
+              <ListNote testId="releases-aggregate-incomplete">The server returned no continuation cursor. Older selected-project releases may be missing; update the server to load the complete timeline.</ListNote>
+            ) : (
+              <LoadMore
+                hasMore={!!timeline.hasNextPage}
+                loading={timeline.isFetchingNextPage}
+                failed={timeline.isFetchNextPageError}
+                onLoad={() => void timeline.fetchNextPage()}
+                noun="releases"
+                testId="releases-aggregate-more"
+              />
+            )
           }
         />
       )}

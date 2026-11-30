@@ -263,10 +263,11 @@ export function usePromotionBundle(environmentId: string | null, bundleId: strin
 /** ListReleases names at most this many projects in one timeline. */
 export const RELEASES_MAX_PROJECTS = 50;
 
-/** One page of the merged timeline: its releases, and the cursor of the next (empty: the last page). */
+/** One page of the merged timeline. No next cursor ends paging, but incomplete means completeness is unproven. */
 export interface ReleasesAcrossPage {
   releases: ReleaseRecord[];
   next: string;
+  incomplete?: boolean;
 }
 
 /**
@@ -277,8 +278,10 @@ export interface ReleasesAcrossPage {
  * releases (project "") come once, whatever is named.
  *
  * A server from before #4015 ignores both fields it does not know: it answers
- * every project's newest releases with no cursor, so the timeline is one page,
- * and each page is held to the projects named (and "") before returning it.
+ * every project's newest releases with no cursor. Without a cursor we cannot
+ * distinguish that bounded legacy response from a complete filtered timeline,
+ * so a selected-project read stays explicitly incomplete until paging proves
+ * continuation support. Each page is held to the projects named (and "").
  * Servers that page but ignore projects are scanned up to ten pages per
  * operation; an unmatched batch with a cursor remains explicitly continuable.
  * More than one read names is `tooMany`, and
@@ -308,7 +311,7 @@ export function useReleasesAcross(projects: readonly string[] | "all" | null) {
             const releases = (res.releases ?? []).map(toReleaseRecord).filter((release) => release.version !== "" && (keep === null || keep.has(release.project)));
             const next = res.nextBeforeReleaseId ?? "";
             if (next && next === cursor) throw new Error("The release cursor did not advance. Try again later.");
-            if (releases.length > 0 || !next) return { releases, next };
+            if (releases.length > 0 || !next) return { releases, next, incomplete: keep !== null && !cursor && !next };
             cursor = next;
           }
           return { releases: [], next: cursor };
