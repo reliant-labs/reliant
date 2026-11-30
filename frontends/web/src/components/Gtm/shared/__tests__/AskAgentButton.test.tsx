@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
+import { logger } from "@/lib/logger";
 import { toast } from "@/lib/toast-manager";
 import { openAddProject } from "@/store/addProjectDialogStore";
 import { useComposerHandoffStore } from "@/store/composerHandoffStore";
@@ -34,12 +35,15 @@ const state = vi.hoisted(() => ({
   projects: [] as { id: string; name: string }[] | Error,
 }));
 vi.mock("../../../Forge/Observability/AskReliant/startAskReliantChat", () => ({
-  startAskReliantChat: async (args: unknown) => {
+  startAskReliantChat: async (args: { onWorktreeCreated?: (id: string) => void }) => {
     state.started.push(args);
+    // The workspace exists before the step that fails.
+    args.onWorktreeCreated?.("wt-1");
     if (state.startFails) throw new Error("the machine refused the workspace");
     return { worktreeId: "wt-1" };
   },
 }));
+vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("@/store/projectStore", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/store/projectStore")>();
   return { ...actual, useProjectStore: Object.assign(() => null, { getState: () => ({ currentProject: state.current }) }) };
@@ -117,6 +121,8 @@ describe("AskAgentButton", () => {
     expect(state.started).toHaveLength(1);
     expect(useComposerHandoffStore.getState().pending?.text).toBe("prompt for new_chat");
     expect(toast.error).not.toHaveBeenCalled();
+    // The workspace made before the failure is named in the log, so it can be found.
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("could not start an ask on a workspace"), expect.objectContaining({ projectId: "p1", worktreeId: "wt-1" }));
   });
 
   it("falls back to the prompt to copy when the new chat cannot open either, and withdraws the handoff", async () => {
@@ -130,6 +136,19 @@ describe("AskAgentButton", () => {
     expect(screen.queryByRole("button", { name: "Add a project" })).not.toBeInTheDocument();
     expect(useComposerHandoffStore.getState().pending).toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("withdraws only its own offer when the new chat cannot open: an offer made since is left in place", async () => {
+    state.current = project;
+    vi.mocked(openNewChat).mockImplementationOnce(async () => {
+      // Another screen offers its own prompt while this open is in flight.
+      useComposerHandoffStore.getState().offer({ projectId: "p1", worktreeId: "w2", text: "someone else's" });
+      throw new Error("project unavailable");
+    });
+    renderGtm(<AskAgentButton slug="positioning" prompt={byRoute} />, noMachines);
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the agent" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't open the chat.");
+    expect(useComposerHandoffStore.getState().pending?.text).toBe("someone else's");
   });
 
   it("with no project, offers the prompt to copy and Add a project, and selects the prompt when the clipboard refuses", async () => {

@@ -86,14 +86,17 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
 
   /** The project's new chat with the prompt in its composer; false when it could not open. */
   async function openInNewChat(project: Project, prompt: string): Promise<boolean> {
-    useComposerHandoffStore.getState().offer({ projectId: project.id, worktreeId: "", text: prompt });
+    const handoff = useComposerHandoffStore.getState();
+    handoff.offer({ projectId: project.id, worktreeId: "", text: prompt });
+    const offerId = useComposerHandoffStore.getState().pending?.id;
     try {
       await openNewChat({ projectId: project.id });
       return true;
     } catch (error) {
       logger.warn("[GTM] could not open a new chat for an ask", { projectId: project.id, error });
-      // Withdraw the offer: no later new chat should pick up a prompt the person never saw land.
-      useComposerHandoffStore.setState({ pending: null });
+      // Withdraw this click's offer, and only it: no later new chat should pick
+      // up a prompt the person never saw land, and an offer made since is not ours.
+      useComposerHandoffStore.setState((state) => (state.pending?.id === offerId ? { pending: null } : state));
       return false;
     }
   }
@@ -124,6 +127,7 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
       const [daemons, installs] = await Promise.all([readDaemons(queryClient), readInstalls(queryClient)]);
       const route = gtmChatRoute({ handoff: false, projectId: project.id, daemons, installs });
       if (route === "workspace") {
+        let worktreeId: string | undefined;
         try {
           await startAskReliantChat({
             project,
@@ -131,11 +135,18 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
             workspaceName: askWorkspaceName(slug),
             send: false,
             openProject: (projectId) => void router?.navigate({ to: projectChatsPath(projectId), search: {} }),
+            onWorktreeCreated: (id) => {
+              worktreeId = id;
+            },
           });
           return;
         } catch (error) {
-          // The workspace could not be made: the new-chat view can still start it, on whichever machine it picks.
-          logger.warn("[GTM] could not start an ask on a workspace; opening a new chat instead", { projectId: project.id, error });
+          // The new-chat view can still start it, on whichever machine it picks.
+          // A workspace made before the failure is left in place, not deleted:
+          // deleteWorktree archives with its own toasts and a chat reload, and
+          // may wake the machine, which is no fallback. Its id is logged so it
+          // can be found (it is named ask-gtm-<slug>-…).
+          logger.warn("[GTM] could not start an ask on a workspace; opening a new chat instead", { projectId: project.id, worktreeId, error });
         }
       }
       const opened = await openInNewChat(project, build(route === "workspace" ? "new_chat" : route));

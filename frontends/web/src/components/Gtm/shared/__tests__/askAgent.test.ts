@@ -51,7 +51,9 @@ function expectPositioningGuard(prompt: string) {
   expect(prompt).toContain("read the current positioning and its revision history (get_gtm_positioning)");
   expect(prompt).toContain("A field that is empty you may draft with save_gtm_positioning, and a field an agent drafted you may refine.");
   expect(prompt).toContain("A field a person wrote you must not replace: propose the change here in the chat as a before and after, ask, and save it only once the person says yes in this chat.");
-  expect(prompt).toContain("Every save is recorded with a diff and can be restored in one click.");
+  expect(prompt).toContain("If you cannot tell who wrote a field, treat it as written by a person.");
+  // Overwriting must not sound safe: there is no one-click restore to promise.
+  expect(prompt).not.toMatch(/restore|recorded with a diff/i);
 }
 
 describe("draftPositioningPrompt", () => {
