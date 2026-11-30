@@ -75,6 +75,22 @@ else
   diff_args=(--cached)
   blob_rev() { printf ':%s' "$1"; }
   where="the staged change"
+  # A merge commit stages everything the merged branch brought in, and each of
+  # those files costs this guard two git processes: merging origin/main into a
+  # branch staged 1779 files and held the commit ~2 minutes (obs dfb92980). A
+  # file whose staged content is exactly the merged branch's was judged by that
+  # branch's own gate (forge.yaml's no-binaries check runs --range on every
+  # change), so the merge is judged against it: what this branch carries and
+  # the conflict resolutions, as .githooks/fmt-staged.sh formats them. A binary
+  # this branch added still differs from the merged branch, so it is still
+  # caught. An octopus merge (several MERGE_HEADs) keeps the whole staged set.
+  merge_head_file="$(git rev-parse --git-path MERGE_HEAD)"
+  if [ -f "${merge_head_file}" ] && [ "$(grep -c . "${merge_head_file}")" = 1 ]; then
+    merge_head="$(head -n 1 "${merge_head_file}")"
+    git rev-parse --verify --quiet "${merge_head}^{commit}" > /dev/null || die "cannot resolve MERGE_HEAD ${merge_head}"
+    diff_args=(--cached "${merge_head}")
+    where="the staged merge, against the merged branch ${merge_head:0:12}"
+  fi
 fi
 
 allow=()
