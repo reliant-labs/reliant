@@ -40,48 +40,44 @@ Reliant is a **multi-tenant distributed system** with three server roles — **A
 
 Every log — backend, browser console, Electron — is under `.forge/logs/dev/` of the checkout that ran `forge env up dev`: `./.forge/logs/dev/` for this checkout's stack, `../control-plane/.forge/logs/dev/` for control-plane's (`reliant-temporal-worker.log` = tool execution / call_llm / spawns, `reliant-api-server.log` = RPC handlers, `frontend_web.log` / `frontend_reliant-web.log` = UI `[browser:<level>]` lines). Never add another log location. Load the `dev-logs` skill before debugging: full file map, DB queries, and how to prove a sink is live before trusting a zero-hit grep. `./.reliant/tools/log-search.sh` greps them.
 
-## Merging to main: GitHub's native merge queue
+## Merging to main: the `pr` workflow merges, you open the PR and stop
 
-Two local gates (`dev-docs/merge-and-release-gates.md`): the **merge gate**, `task ci:merge` (`scripts/merge-gate.sh`: affected tests `-short` with direct importers, and transitive ones when they add at most 20 packages, `go build`, a compile of every test package, scoped `forge lint` plus its whole-project graph/closed-sets/proto-format lanes, generate/docs checks when their inputs changed), before you ask for a merge; the **release gate**, `task release:gate`, before every release.
+Two local gates (`dev-docs/merge-and-release-gates.md`): the **merge gate**, `task ci:merge` (`scripts/merge-gate.sh`: affected tests `-short` with direct importers, and transitive ones when they add at most 20 packages, `go build`, a compile of every test package, scoped `forge lint` plus its whole-project graph/closed-sets/proto-format lanes, generate/docs checks when their inputs changed), which is an affected-only local check and the engine whose phases the PR check calls; and the **release gate**, `task release:gate`, before every release.
 
-`main` merges only through GitHub's merge queue (ruleset "main: CI result +
-merge queue"; never bypass it, no `--admin`). It requires the `CI result` check,
-which CI (`.github/workflows/ci.yml`) runs on the queue's own merge group, so the
-commit that lands is the commit that was tested. **Review first:** a PR push runs
-nothing heavy (`CI result` is green on the PR in about a minute); the merge gate
-runs once, in the queue, after `pr-review` passes the PR; the full suite runs on
-main after the merge and gates the release, never the merge. Label a PR `ci:run`
-(then push) to run the merge gate on it before review. **Approval is a check,
-never a label** (owner, 2026-11-20): merging requires the required checks (`CI
-result`, `Reliant review`); the `review:*` and `merge:*` labels are markers only,
-and no label turns a check green.
+**There is no GitHub merge queue** (removed 2026-11-28), no self-hosted GitHub runner and no `merge_group` run. `main`'s ruleset
+requires one check, `Reliant review` (the review marker on the exact head; `hold` or `needs:human` turns it red). A PR is landed by control-plane's
+**`pr` workflow** (`.reliant/workflows/pr.yaml`, `docs/pr-pipeline.md`, "How a change lands"):
+`scripts/pr/check.sh` runs on **your head merged onto current main** (formatting, `go vet`, this repo's golangci, lint and
+projectlint phases, generate/docs drift, `go test -short` over the changed packages, the web gate's `tsc -b`, vitest files, demo bundle and
+release build its plan selects, and the slow and script-reader tests the diff reaches), then the head is reviewed, a fixer repairs a
+failure (3 rounds), and on a pass **the Reliant bot squash-merges it directly**. The full suite runs on main after the merge and
+gates the release, never the merge. **Approval is a check, never a label** (owner, 2026-11-20): the `review:*` labels are markers
+only, and a label grants authority (`release:asap`, `merge:priority`, `main-red:fix`) only when the bot or the owner applied it.
+While a `main-red: reliant` issue is open, only a trusted fix or revert merges; your passed PR is held (`red:held`) and merges
+within one reconcile pass of the issue closing, with no re-review. A label `ci:run` (then push) runs the fast tier in GitHub Actions on the PR if you want it.
 
 **GitHub identity (owner, 2026-10-30):** implementation is yours: commit, push
 and open PRs as the user, with plain `git` and `gh`. Every review, label, comment
-on someone else's PR, enqueue and merge is the Reliant bot's (`reliant-labs[bot]`):
+on someone else's PR and merge is the Reliant bot's (`reliant-labs[bot]`):
 run it through `reliant github gh --repo <owner/name> -- <gh args>`, or take a
 one-hour token scoped to that repository from `reliant github token --as app
 --repo <owner/name>`. Never review, label or merge as the owner's account
 (`reliant-01`): its ruleset bypass is the owner's alone. Fall back to the user
 only where the bot cannot act at all, and say so.
 
-**Never enqueue a PR yourself: no `gh pr merge`, `--auto` included, and no
-queue label.** Open the PR **non-draft** when it is ready (a draft is never
-reviewed), report its URL and stop. The `pr-review` workflow reviews the exact
-head; on a pass it adds `review:passed` + `merge:queue` and enqueues it
-(`gh pr merge --auto --match-head-commit`). `CI result` is green on a PR within
-a minute, so auto-merge armed before the review puts the unreviewed head
-straight into the queue, where the review marker check
-(`scripts/ci-review-marker.sh`) fails it and every group behind it. On
-`review:changes` or `merge:failed`, fix and push: every push is reviewed again
-(pr-fix takes over a PR nobody is fixing). `hold` keeps a PR out of both
-queues. Design: control-plane `docs/pr-pipeline.md`. There is no waiver and no
-local merge script any more (`merge_queue3.sh` and `merge_gate_waive.sh` are
-retired).
+**Never merge a PR yourself: no `gh pr merge`, `--auto` included, no `--admin`, and no
+label.** Open the PR **non-draft** when it is ready (a draft is never
+reviewed), report its URL and stop. On `review:changes` the workflow's fixer
+fixes and pushes; every push is checked and reviewed again. `hold` keeps a PR out of
+the pipeline, `needs:human` hands it to the owner as an inbox question. Design: control-plane
+`docs/pr-pipeline.md`. `scripts/fastlane.sh` (control-plane) is the owner's emergency path, not a
+way to skip the pipeline.
 
 **Releases are control-plane's `rc-train` workflow's, never a chat's.** It cuts
-a release candidate when a main moved and 2h passed, or right after a PR
-labelled **`release:asap`** merges: add that label to ship sooner.
+a release candidate hourly from green mains, or right after a PR
+labelled **`release:asap`** merges (add that label to ship sooner; it counts only
+from the bot or the owner), holds new cuts until the previous set is promoted, and merges
+reliant's own `chore: release` version-bump PR itself.
 
 ## Forge: always the newest
 
@@ -107,7 +103,7 @@ task test:affected                          # diff vs merge-base with origin/mai
 task test:affected:plan                     # same decision, nothing run
 task test:affected LANES=go                 # one lane; TEST_BASE=<rev> moves the base, TEST_FULL=1 runs all
 task test:short -- ./internal/<pkg>/...     # one package by hand: -short, cached, no -race
-task ci:merge                               # the merge gate, before you hand a branch to the queue
+task ci:merge                               # the merge gate (local; the PR check reuses its phases)
 ```
 
 `go.mod`, `package.json`, `Taskfile.yml`, config, or a path nothing claims runs the whole
@@ -120,14 +116,16 @@ Never run the unscoped `npx vitest` for a quick check: ~750 files, minutes under
   `task test -- ./internal/<pkg>/...` (no `-short`, `-race`) once at the end;
   never the unscoped `task test` as a quick check (the whole module, web and
   electron).
-- **Two gate tiers.** The merge gate (and the merge queue's CI) runs only what the diff
+- **Two gate tiers.** The merge gate (and the `pr` workflow's check, which reuses its phases) runs only what the diff
   reaches, `-short`: direct importers, plus the transitive ones when they add at
   most 20 packages, and it compiles every test package. The release gate on main runs
   everything in full: `-race`, every slow test, integration, e2e. So a slow
   test, or a package two imports away from a hub you changed, runs only there: when
   you touch code one covers, run its package with `task test -- ./<pkg>/...`.
-  New and changed tests run 3x (`task test:flake`): a NEW test that fails on a
-  repeat does not merge. A red main opens a `ci:main-red` issue. Details:
+  New and changed tests run 3x in `task test:flake` (run it yourself for a new test; the PR
+  check records the changed packages' tests for flake scoring). A red main opens a
+  `main-red: reliant` issue in control-plane that stops the line until it is fixed or reverted
+  (`gate-health.yml` also keeps a `ci:main-red` issue here). Details:
   `dev-docs/merge-and-release-gates.md`.
 - **Flaky = delete immediately; rewrite as a new deterministic test if it's
   worth having** (owner, 2026-11-01: "a flaky test is a broken test, and is
