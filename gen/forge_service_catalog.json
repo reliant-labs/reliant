@@ -70149,6 +70149,20 @@
     },
     {
       "consumer": "WorkflowReconciler",
+      "field": "Messages",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
       "field": "Queued",
       "interface": "github.com/reliant-labs/reliant/internal/queueddelivery.Service",
       "methods": [],
