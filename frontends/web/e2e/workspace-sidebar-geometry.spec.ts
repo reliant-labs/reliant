@@ -58,7 +58,11 @@ for (const { width, electron } of [200, 240].flatMap((width) =>
     await expect(page.getByRole('tooltip', { name: /Toggle File Browser/ })).toHaveCount(0);
     const sidebar = page.locator('[data-onboarding="right-sidebar"]');
     const tabs = sidebar.getByRole('tab');
+    // Trace was reverted (#4076); Browser remains Electron-only.
     await expect(tabs).toHaveCount(electron ? 5 : 4);
+    for (const name of ['Files', 'Changes', 'Processes', 'Tasks']) {
+      await expect(sidebar.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) })).toBeVisible();
+    }
     await expect(sidebar.getByRole('tab', { name: 'Browser' })).toHaveCount(electron ? 1 : 0);
     const terminal = sidebar.getByRole('button', { name: /^(Show|Hide) Terminal$/ });
     await expect(terminal).toBeVisible();

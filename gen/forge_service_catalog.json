@@ -33081,6 +33081,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ProjectService/MergeProjects",
+          "name": "MergeProjects",
+          "input": "reliant.v1.MergeProjectsRequest",
+          "output": "reliant.v1.MergeProjectsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ProjectService/MoveProjectToOrg",
           "name": "MoveProjectToOrg",
           "input": "reliant.v1.MoveProjectToOrgRequest",
@@ -33095,6 +33105,16 @@
           "name": "PreviewProjectMachineMove",
           "input": "reliant.v1.PreviewProjectMachineMoveRequest",
           "output": "reliant.v1.PreviewProjectMachineMoveResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ProjectService/PreviewProjectMerge",
+          "name": "PreviewProjectMerge",
+          "input": "reliant.v1.PreviewProjectMergeRequest",
+          "output": "reliant.v1.PreviewProjectMergeResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -33876,6 +33896,45 @@
             }
           },
           {
+            "Name": "PreviewProjectMerge",
+            "InputType": "PreviewProjectMergeRequest",
+            "OutputType": "PreviewProjectMergeResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.PreviewProjectMergeRequest",
+            "OutputTypeFQ": "reliant.v1.PreviewProjectMergeResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "Activity": {
+              "Mutating": false
+            }
+          },
+          {
+            "Name": "MergeProjects",
+            "InputType": "MergeProjectsRequest",
+            "OutputType": "MergeProjectsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.MergeProjectsRequest",
+            "OutputTypeFQ": "reliant.v1.MergeProjectsResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "merge",
+              "TargetKind": "project",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
             "Name": "PreviewProjectMachineMove",
             "InputType": "PreviewProjectMachineMoveRequest",
             "OutputType": "PreviewProjectMachineMoveResponse",
@@ -34583,6 +34642,32 @@
               "MessageType": "reliant.v1.ProjectDaemon"
             }
           ],
+          "MergeProjectsRequest": [
+            {
+              "Name": "source_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "target_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "MergeProjectsResponse": [
+            {
+              "Name": "project",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Project"
+            },
+            {
+              "Name": "counts",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectMergeCounts"
+            }
+          ],
           "MoveProjectToOrgRequest": [
             {
               "Name": "project_id",
@@ -34662,6 +34747,32 @@
               "Name": "path",
               "ProtoType": "string",
               "IsOptional": false
+            }
+          ],
+          "PreviewProjectMergeRequest": [
+            {
+              "Name": "source_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "target_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PreviewProjectMergeResponse": [
+            {
+              "Name": "counts",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectMergeCounts"
+            },
+            {
+              "Name": "blockers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectMergeBlocker"
             }
           ],
           "PreviewProjectOrgMoveRequest": [
@@ -35658,6 +35769,34 @@
               "type_name": "reliant.v1.ProjectDaemon"
             }
           ],
+          "reliant.v1.MergeProjectsRequest": [
+            {
+              "name": "source_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "target_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.MergeProjectsResponse": [
+            {
+              "name": "project",
+              "kind": "message",
+              "type_name": "reliant.v1.Project"
+            },
+            {
+              "name": "counts",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectMergeCounts"
+            }
+          ],
           "reliant.v1.MoveProjectToOrgRequest": [
             {
               "name": "project_id",
@@ -35745,6 +35884,35 @@
             {
               "name": "path",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.PreviewProjectMergeRequest": [
+            {
+              "name": "source_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "target_project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.PreviewProjectMergeResponse": [
+            {
+              "name": "counts",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectMergeCounts"
+            },
+            {
+              "name": "blockers",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectMergeBlocker",
+              "repeated": true
             }
           ],
           "reliant.v1.PreviewProjectOrgMoveRequest": [
@@ -35871,6 +36039,11 @@
             },
             {
               "name": "purge_started_at",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "remote_key",
               "kind": "string",
               "optional": true
             }
@@ -36086,6 +36259,55 @@
             {
               "name": "message",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.ProjectMergeBlocker": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectMergeBlockerKind"
+            },
+            {
+              "name": "message",
+              "kind": "string"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ProjectMergeCounts": [
+            {
+              "name": "chats",
+              "kind": "int32"
+            },
+            {
+              "name": "worktrees",
+              "kind": "int32"
+            },
+            {
+              "name": "checkouts",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectCheckout",
+              "repeated": true
+            },
+            {
+              "name": "triggers",
+              "kind": "int32"
+            },
+            {
+              "name": "repos",
+              "kind": "int32"
+            },
+            {
+              "name": "other_rows",
+              "kind": "int32"
             }
           ],
           "reliant.v1.ProjectOrgMove": [
@@ -36593,10 +36815,14 @@
           "reliant.v1.ListRepositoriesForDaemonResponse": "reliant/v1/project.proto",
           "reliant.v1.MarkProjectInstalledRequest": "reliant/v1/project.proto",
           "reliant.v1.MarkProjectInstalledResponse": "reliant/v1/project.proto",
+          "reliant.v1.MergeProjectsRequest": "reliant/v1/project.proto",
+          "reliant.v1.MergeProjectsResponse": "reliant/v1/project.proto",
           "reliant.v1.MoveProjectToOrgRequest": "reliant/v1/project.proto",
           "reliant.v1.MoveProjectToOrgResponse": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectMachineMoveRequest": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectMachineMoveResponse": "reliant/v1/project.proto",
+          "reliant.v1.PreviewProjectMergeRequest": "reliant/v1/project.proto",
+          "reliant.v1.PreviewProjectMergeResponse": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectOrgMoveRequest": "reliant/v1/project.proto",
           "reliant.v1.PreviewProjectOrgMoveResponse": "reliant/v1/project.proto",
           "reliant.v1.Project": "reliant/v1/project.proto",
@@ -36609,6 +36835,8 @@
           "reliant.v1.ProjectMachineMoveWorkspace": "reliant/v1/project.proto",
           "reliant.v1.ProjectMachineMoveWorktree": "reliant/v1/project.proto",
           "reliant.v1.ProjectMachineRemoval": "reliant/v1/project.proto",
+          "reliant.v1.ProjectMergeBlocker": "reliant/v1/project.proto",
+          "reliant.v1.ProjectMergeCounts": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMove": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveBlockedChat": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveBlockers": "reliant/v1/project.proto",
@@ -36688,6 +36916,11 @@
             "PROJECT_MACHINE_REMOVAL_STATUS_OFFLINE",
             "PROJECT_MACHINE_REMOVAL_STATUS_FAILED"
           ],
+          "reliant.v1.ProjectMergeBlockerKind": [
+            "PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED",
+            "PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK",
+            "PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE"
+          ],
           "reliant.v1.ProjectOrgMoveState": [
             "PROJECT_ORG_MOVE_STATE_UNSPECIFIED",
             "PROJECT_ORG_MOVE_STATE_PREPARING",
@@ -36753,6 +36986,11 @@
             2,
             3
           ],
+          "reliant.v1.ProjectMergeBlockerKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ProjectOrgMoveState": [
             0,
             1,
@@ -36796,6 +37034,10 @@
           "reliant.v1.ProjectMachineRemovalStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ProjectMachineRemovalStatus"
+          },
+          "reliant.v1.ProjectMergeBlockerKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ProjectMergeBlockerKind"
           },
           "reliant.v1.ProjectOrgMoveState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -45740,6 +45982,11 @@
             },
             {
               "name": "purge_started_at",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "remote_key",
               "kind": "string",
               "optional": true
             }
@@ -58846,6 +59093,11 @@
             {
               "name": "spawn_depth_exhausted",
               "kind": "bool"
+            },
+            {
+              "name": "entitled_features",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -65367,6 +65619,19 @@
     },
     {
       "consumer": "Approval",
+      "field": "Approvals",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Approvals",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Chats",
       "methods": [],
@@ -65510,6 +65775,15 @@
         "APIDaemonRouter"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Catalog",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Catalog",
@@ -67587,6 +67861,15 @@
     },
     {
       "consumer": "Project",
+      "field": "Merges",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectMerges",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
       "field": "MoveFacts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.MoveFacts",
       "methods": [],
@@ -68158,7 +68441,9 @@
       "field": "RunLists",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.RunLists",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -68659,6 +68944,15 @@
         "UserUpdateHub"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SvcGtm",
+      "field": "Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.ServiceService",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "System",
@@ -69183,6 +69477,15 @@
     },
     {
       "consumer": "Trigger",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Trigger",
       "field": "Intake",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.EventIntake",
       "methods": [],
@@ -69695,6 +69998,15 @@
     },
     {
       "consumer": "WorkerTrigger",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "WorkerTrigger",
       "field": "Owners",
       "interface": "github.com/reliant-labs/reliant/internal/triggerowner.Service",
       "methods": [],
@@ -69832,6 +70144,20 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "Messages",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
@@ -70157,6 +70483,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Catalog.Gate",
+      "source": {
+        "path": "internal/handlers/catalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "ChatTrace.Spans",
       "source": {
         "path": "internal/handlers/chat_trace/service.go",
@@ -70405,6 +70739,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Project.Merges",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Project.ProjectConfigs",
       "source": {
         "path": "internal/handlers/project/service.go",
@@ -70517,6 +70859,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "SvcGtm.Service",
+      "source": {
+        "path": "internal/handlers/gtm/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Task.Chats",
       "source": {
         "path": "internal/handlers/task/service.go",
@@ -70598,6 +70948,14 @@
     {
       "code": "binding_unresolved",
       "component": "Trigger.Fires",
+      "source": {
+        "path": "internal/handlers/trigger/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Trigger.Gate",
       "source": {
         "path": "internal/handlers/trigger/service.go",
         "symbol": "New"
@@ -70713,6 +71071,14 @@
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewWorkerToolsFactory"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "WorkerTrigger.Gate",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWorkerTrigger"
       }
     },
     {

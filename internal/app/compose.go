@@ -374,6 +374,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
 		Orgs:               g.OrgResolver(),
+		Gate:               nil, // optional — no provider
 	})
 }
 
@@ -595,6 +596,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		AutomationKeys:  g.CredentialsAutomationtokens(),
 		Owners:          g.Triggerowner(),
+		Gate:            nil, // optional — no provider
 	})
 }
 
@@ -1046,6 +1048,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Queued:     g.QueuedDeliverer(),
 		Router:     g.APIDaemonRouter(),
 		DB:         g.Database(),
+		Messages:   g.Messagewrite(),
 		Activity:   g.DaemonStatePublisher(),
 		Reconciler: g.ServerProcessConfig.GetReconciler(),
 		Runs:       g.RunLifecycle(),
@@ -1160,6 +1163,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        g.Database(),
+		Approvals:   store.NewApprovalExtStore(g.Database().ORM()),
 		Chats:       store.NewChatExtStore(g.Database().ORM()),
 		Signals:     g.PauseService(),
 		Connections: g.APIConnections().Service,
@@ -1331,6 +1335,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		OrgGitHubApps: apps,
 		// Binding is off until every replica and the rollback target honour it.
 		OrgRollout: TriggerOrgRollout(g.ApiServerConfig),
+		Gate:       nil, // optional — no provider
 	})
 }
 
@@ -1536,6 +1541,7 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Detachments:    store.NewProjectDaemonDetachmentExtStore(o),
 		Ledger:         store.NewProjectOrgMoveExtStore(o),
 		Shared:         store.NewShareEventExtStore(o),
+		Merges:         store.NewProjectMergeExtStore(o),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		ControlPlane:   g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
@@ -2208,7 +2214,8 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 // newSvcGtm constructs the gtm handler (internal/handlers/gtm).
 func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Service: nil, // optional — no provider
 	})
 }

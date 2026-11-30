@@ -6,10 +6,12 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 
 	file_system "github.com/reliant-labs/reliant/internal/handlers/file_system"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The download served from the owning machine, its cap and its refusals are
@@ -17,7 +19,7 @@ import (
 func TestDownloadFile_Generated(t *testing.T) {
 	t.Parallel()
 
-	svc := file_system.NewTestFileSystem(t, file_system.WithFileSystemDeps(file_system.Deps{Placement: previewNoProjectRepo{}}))
+	svc := file_system.NewTestFileSystem(t, file_system.WithFileSystemDeps(file_system.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Router: &file_system.MockRouter{}, Repo: &file_system.MockRepository{}, Placement: previewNoProjectRepo{}}))
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.DownloadFileRequest, pb.DownloadFileResponse]{
 		{

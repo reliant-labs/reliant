@@ -1472,3 +1472,85 @@ func TestMissingRowsReadLikeRefusals(t *testing.T) {
 		})
 	}
 }
+
+// An email-type item's subject and body are stored as sending will send
+// them (NormalizeEmailText: the Gmail executor trims both), on create and on
+// every update, so the stored, hashed, carded and sent bytes are one.
+func TestEmailTextIsNormalizedOnWrite(t *testing.T) {
+	const ws = " \t\r\n\u00a0\u3000"
+	t.Run("create", func(t *testing.T) {
+		f := newFixture(t)
+		for _, format := range []ItemFormat{FormatEmail, FormatColdOutreach} {
+			it, err := f.svc.CreateItem(ctx(), person, CreateItemInput{
+				Format: format, Title: "Launch mail", EmailTo: []string{"a@example.com"},
+				EmailSubject: "  News  ", BodyMD: ws + "Hello,\n\n  indented line  \nbye" + ws,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "News", it.EmailSubject, format)
+			assert.Equal(t, "Hello,\n\n  indented line  \nbye", it.BodyMD, "only the ends are trimmed: %s", format)
+			stored, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+			require.NoError(t, err)
+			assert.Equal(t, it.BodyMD, stored.BodyMD)
+		}
+		post, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "Post", BodyMD: "# Post\n"})
+		require.NoError(t, err)
+		assert.Equal(t, "# Post\n", post.BodyMD, "a post's body is not email text")
+	})
+	t.Run("update", func(t *testing.T) {
+		f := newFixture(t)
+		it := f.emailItem(t, ItemDraft)
+		it, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision,
+			EmailSubject: ptr(" Re-launch\u00a0"), BodyMD: ptr("\nHello again\n\n")})
+		require.NoError(t, err)
+		assert.Equal(t, "Re-launch", it.EmailSubject)
+		assert.Equal(t, "Hello again", it.BodyMD)
+
+		// A post that becomes an email has its kept body normalized.
+		post, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "Post", BodyMD: "Body\n"})
+		require.NoError(t, err)
+		post, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: post.ID, ExpectedRevision: post.Revision,
+			Format: ptr(FormatEmail), EmailTo: ptr([]string{"a@example.com"}), EmailSubject: ptr("Subject ")})
+		require.NoError(t, err)
+		assert.Equal(t, "Body", post.BodyMD)
+		assert.Equal(t, "Subject", post.EmailSubject)
+	})
+	t.Run("an untrimmed row from before is trimmed by any save, which needs a new approval", func(t *testing.T) {
+		f := newFixture(t)
+		it := f.emailItem(t, ItemApproved)
+		f.store.items[it.ID].BodyMd = "Hello\n"
+		got, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, ScheduledAt: &t0})
+		require.NoError(t, err)
+		assert.Equal(t, "Hello", got.BodyMD)
+		assert.Equal(t, ItemReview, got.Status, "a content change drops an approved email to review")
+	})
+}
+
+// A stored subject or body that sending would change (a row written by a
+// path that skipped the normalization) is refused before the hold and the
+// send: nothing goes out, and the item is left exactly as it was.
+func TestSendRefusesEmailTextSendingWouldChange(t *testing.T) {
+	for name, mut := range map[string]func(*store.GtmItem){
+		"subject leading space": func(r *store.GtmItem) { r.EmailSubject = " News" },
+		"subject trailing nbsp": func(r *store.GtmItem) { r.EmailSubject = "News\u00a0" },
+		"body trailing newline": func(r *store.GtmItem) { r.BodyMd = "Hello\n" },
+		"body leading space":    func(r *store.GtmItem) { r.BodyMd = " Hello" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			it := f.emailItem(t, ItemApproved)
+			mut(f.store.items[it.ID])
+			stored, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+			require.NoError(t, err)
+			before := *f.store.items[it.ID]
+
+			_, err = f.svc.SendItemEmail(ctx(), agent, f.send(stored))
+			require.ErrorIs(t, err, ErrEmailNotNormalized)
+			assert.Zero(t, f.email.CallCount("Send"), "nothing is sent")
+			after := *f.store.items[it.ID]
+			assert.Equal(t, before.ApprovalHash, after.ApprovalHash, "no hold is taken")
+			assert.Empty(t, after.ApprovalHash)
+			assert.Equal(t, before.Revision, after.Revision)
+			assert.Equal(t, string(ItemApproved), after.Status)
+		})
+	}
+}

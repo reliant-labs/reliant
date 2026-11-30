@@ -871,17 +871,23 @@ func (r *Repo) CreateApproval(ctx context.Context, approval *Approval) error {
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
-// GetApproval retrieves an approval by ID
+// GetApproval retrieves an approval by ID.
+//
+// Deprecated: use store.GetApproval with r.ORM().
 func (r *Repo) GetApproval(ctx context.Context, id string) (*Approval, error) {
 	return store.GetApproval(ctx, r.ORM(), id)
 }
 
-// ListPendingApprovalsByChat retrieves all pending approvals for a chat
+// ListPendingApprovalsByChat retrieves all pending approvals for a chat.
+//
+// Deprecated: use store.ListPendingApprovalsByChat with r.ORM().
 func (r *Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListPendingApprovalsByChat(ctx, r.ORM(), chatID)
 }
 
-// ListApprovalsByChat retrieves all approvals for a chat (including resolved)
+// ListApprovalsByChat retrieves all approvals for a chat (including resolved).
+//
+// Deprecated: use store.ListApprovalsByChat with r.ORM().
 func (r *Repo) ListApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListApprovalsByChat(ctx, r.ORM(), chatID)
 }
@@ -899,7 +905,7 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	}
 
 	// Look up the approval to get chatID for activity emission
-	approval, err := r.GetApproval(ctx, id)
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
 	if err != nil {
 		return err
 	}
