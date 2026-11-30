@@ -315,7 +315,14 @@ export interface MlEventsOptions {
   enabled?: boolean;
 }
 
-/** The ML events on `subject` (and, for the org, every ML event), newest first. */
+/**
+ * The ML events on `subject` (and, for the org, every ML event), newest first.
+ * Tenant scope is the read's: the scope names the gate's orgId, and
+ * control-plane answers SearchLogs from that org's own store only, after a
+ * membership check (obsread Admit + ConnFor(orgID)); no other org's records
+ * are reachable, so there is no org label to filter on here
+ * (__tests__/tenantScope.test.tsx pins the orgId on the wire).
+ */
 export function useMlEvents(subject: SubjectRef, opts: MlEventsOptions = {}): MlQuery<{ events: MlEvent[] }> {
   const scope = useMlScope(subject, "logs");
   const query = eventQuery(opts.kinds);
@@ -327,7 +334,12 @@ export function useMlEvents(subject: SubjectRef, opts: MlEventsOptions = {}): Ml
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 
-/** The org's pending and firing alerts on `subject` (the org: every ML alert), by their labels. */
+/**
+ * The org's pending and firing alerts on `subject` (the org: every ML alert), by their labels.
+ * ListAlerts is asked for the gate's orgId and answers that org's alert
+ * instances only (control-plane gates membership, then LoadOwner(orgId));
+ * the label filter here narrows to ML subjects, it is not the tenant boundary.
+ */
 export function useMlAlerts(subject: SubjectRef): MlQuery<{ alerts: AlertInstance[] }> {
   const { orgId } = useMlGate();
   const read = useAlerts(orgId);
