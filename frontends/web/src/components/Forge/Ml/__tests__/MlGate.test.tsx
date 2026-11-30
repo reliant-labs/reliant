@@ -10,7 +10,7 @@
  *   - an entitled org whose ML read answers FEATURE_NOT_ENTITLED (a
  *     revocation since) gets the access page, not an error;
  *   - that refusal is the org's alone, and lifts when the entitlement
- *     changes (granted again) or a request answers "already enabled";
+ *     changes (granted again) or an accepted request refreshes access;
  *   - a request made for one org never shows on another org's access page;
  *   - an entitled org on a control plane without the data gets the calm
  *     empty state, never invented rows.
@@ -208,6 +208,33 @@ describe("the ML gate", () => {
     switchOrg("org-b");
     expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
     expect(screen.queryByTestId("ml-access-page")).toBeNull();
+  });
+
+  it.each([false, true])("re-evaluates a refused read after an accepted request (still refused: %s)", async (stillRefused) => {
+    const server = { refuse: true };
+    const recorded = { ...ENABLED, requestedAtMs: Date.UTC(2026, 10, 25) };
+    const mlApi = api({
+      entitlement: ENABLED,
+      read: vi.fn(async () => (server.refuse ? { kind: "not-entitled" as const } : NO_DATA)) as unknown as MlApi["read"],
+      requestOrgEntitlement: vi.fn(async () => ({ entitlement: recorded, alreadyRequested: false, alreadyEnabled: false })),
+    });
+    const { client } = renderGate(mlApi, "setup");
+    expect(await screen.findByTestId("ml-access-page")).toBeInTheDocument();
+    await waitFor(() => expect(mlApi.getMyOrgEntitlements).toHaveBeenCalledTimes(2));
+
+    server.refuse = stillRefused;
+    fireEvent.click(screen.getByTestId("ml-access-request"));
+    await waitFor(() => expect(mlApi.getMyOrgEntitlements).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mlApi.read).toHaveBeenCalledTimes(2));
+    // The refreshed grant is unchanged; recovery must not depend on a new timestamp.
+    expect(client.getQueryData(mlKeys.entitlements("org-1"))).toEqual([ENABLED]);
+    if (stillRefused) {
+      expect(await screen.findByTestId("ml-access-page")).toBeInTheDocument();
+      expect(screen.queryByTestId("ml-no-data")).toBeNull();
+    } else {
+      expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
+      expect(screen.queryByTestId("ml-access-page")).toBeNull();
+    }
   });
 
   it("opens the pages when a request answers already enabled", async () => {

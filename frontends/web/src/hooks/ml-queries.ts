@@ -76,8 +76,8 @@ export function mlEntitlementOf(features: OrgEntitlement[]): OrgEntitlement {
 /**
  * Request access to ML. The server records it once per org; its answer
  * replaces the cached entitlement, so the page shows "Requested on …" from
- * what the server stored. An org that turns out to have it already re-reads
- * the entitlement, and the pages open.
+ * what the server stored. Every accepted request re-reads the entitlement
+ * before the gate re-evaluates access.
  */
 export function useRequestMlAccess(orgId: string | null) {
   const api = useMlApi();
@@ -90,7 +90,7 @@ export function useRequestMlAccess(orgId: string | null) {
       if (!orgId) return;
       const key = mlKeys.entitlements(orgId);
       qc.setQueryData<OrgEntitlement[]>(key, (prev = []) => [...prev.filter((f) => f.feature !== ML_FEATURE), result.entitlement]);
-      if (result.alreadyEnabled) void qc.invalidateQueries({ queryKey: mlKeys.all(orgId) });
+      return qc.invalidateQueries({ queryKey: result.alreadyEnabled ? mlKeys.all(orgId) : key });
     },
   });
 }

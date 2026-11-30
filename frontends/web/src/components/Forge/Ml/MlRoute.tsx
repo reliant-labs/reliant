@@ -11,8 +11,8 @@
  *
  * A refused read latches the access page for ITS org only, until the
  * entitlement changes: a re-read that says disabled (the cache agrees now,
- * so a later grant opens the pages), a new grant, or a request for access
- * the server answers "already enabled". A re-read that still says enabled
+ * so a later grant opens the pages), a new grant, or a recorded request for
+ * access followed by an entitlement refresh. A re-read that still says enabled
  * under the same grant keeps the latch, so a server whose entitlement and
  * ML reads disagree shows the access page instead of re-reading in a loop.
  *
@@ -110,7 +110,7 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
     else if (entitlement.error || (ml && refusalSettled(refusal, ml))) recover(refusal.orgId);
   }, [refusal, orgId, ml, entitlement.error, recover]);
   const refused = refusal !== null && refusal.orgId === orgId;
-  const onAlreadyEnabled = useCallback(() => {
+  const onRequestRecorded = useCallback(() => {
     if (orgId) recover(orgId);
   }, [orgId, recover]);
   const gate = useMemo<MlGate | null>(() => (orgId ? { orgId, reportNotEntitled } : null), [orgId, reportNotEntitled]);
@@ -151,7 +151,7 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
   }
   if (requestViaEmail || refused || !ml?.enabled) {
     // Keyed by org: a request made for one org never shows, or disables the button, for another.
-    return <MlAccessPage key={orgId} orgId={orgId} entitlement={requestViaEmail ? null : ml} requestViaEmail={requestViaEmail} view={view} source={refused ? "refused" : "entitlement"} onAlreadyEnabled={onAlreadyEnabled} />;
+    return <MlAccessPage key={orgId} orgId={orgId} entitlement={requestViaEmail ? null : ml} requestViaEmail={requestViaEmail} view={view} source={refused ? "refused" : "entitlement"} onRequestRecorded={onRequestRecorded} />;
   }
   return (
     <MlGateContext.Provider value={gate}>

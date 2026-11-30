@@ -59,15 +59,15 @@ export interface MlAccessPageProps {
   view: MlView;
   /** Why the page is shown: the entitlement says so, or an ML read refused (a revocation since). */
   source: "entitlement" | "refused";
-  /** The server answered the request "already enabled": the gate opens the pages. */
-  onAlreadyEnabled?: () => void;
+  /** A request was recorded: the gate refreshes access and re-evaluates any refused read. */
+  onRequestRecorded?: () => void;
 }
 
 /**
  * The request's state belongs to `orgId`: the gate keys this page by org, so a
  * request made for one org never answers for the next.
  */
-export function MlAccessPage({ orgId, entitlement, requestViaEmail = false, view, source, onAlreadyEnabled }: MlAccessPageProps) {
+export function MlAccessPage({ orgId, entitlement, requestViaEmail = false, view, source, onRequestRecorded }: MlAccessPageProps) {
   const request = useRequestMlAccess(orgId);
   const requestedAtMs = request.data?.entitlement.requestedAtMs ?? entitlement?.requestedAtMs ?? null;
   const requested = requestedAtMs !== null;
@@ -110,7 +110,7 @@ export function MlAccessPage({ orgId, entitlement, requestViaEmail = false, view
           <Button
             variant="primary"
             href={requestViaEmail ? mlSupportMailto(orgId) : undefined}
-            onClick={requestViaEmail ? undefined : () => request.mutate(undefined, { onSuccess: (result) => result.alreadyEnabled && onAlreadyEnabled?.() })}
+            onClick={requestViaEmail ? undefined : () => request.mutate(undefined, { onSuccess: () => onRequestRecorded?.() })}
             loading={request.isPending}
             disabled={requested || request.data?.alreadyEnabled === true}
             data-testid="ml-access-request"
