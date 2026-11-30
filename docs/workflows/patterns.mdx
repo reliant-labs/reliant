@@ -694,9 +694,27 @@ What reaches the parent then depends on how the child failed:
   propagate_outcome: true   # release's outcome: failure fails this run too
 ```
 
-Only a child started by a `workflow:` node with a `ref:` is covered. An `inline:` body is part of the run that embeds it, and a loop's body runs through its loop: for either, a declared failure is neither recorded nor propagated.
+An `inline:` body is part of the run that embeds it, not a child run: its declared failure is neither recorded nor propagated.
 
-**Make failures reach it.** A path that ends normally after a "blocked" or "could not finish" message is a success to the platform: it is auto-archived and never reaches the handler. Give that terminal node `outcome: failure`, in the graph the run starts, or in a child whose `workflow:` node sets `propagate_outcome: true` (above).
+**A loop's body** follows the same rule, one iteration at a time: an iteration's verdict is the last one a node of that iteration's body declared.
+
+- **By default** an iteration that ends on a declared `outcome: failure` does not stop the loop. Its `while`, `items` and outputs are unchanged, but the declaring node is recorded as a failed attempt of that iteration, so a run that then completes ends `failure_handled`, naming it (`each.blocked`).
+- **`propagate_outcome: true`** on the loop node fails the iteration, as an unhandled error would. Both sequential and parallel loops judge the failed iteration by their `on_failure` policy: `fail_fast` and `fail_all` fail the loop, and under `continue` (the default) the loop goes on and the failure is recorded as a handled one. When the loop fails, the parent's handler runs with `failure.node_path` naming the declaring node and `failure.attempt` its iteration, and `tolerate_failure: true` on the loop tolerates it.
+
+```yaml
+- id: each
+  type: loop
+  items: "{{ inputs.repos }}"
+  while: "iter.iteration < size(inputs.repos)"
+  propagate_outcome: true   # an iteration's outcome: failure fails the loop
+  inline:
+    entry: [check]
+    nodes: [...]
+```
+
+Only a body's own nodes count: a ref'd `workflow:` node or a nested loop inside the body judges its own body, by the rules above, and an `inline:` body inside it declares nothing.
+
+**Make failures reach it.** A path that ends normally after a "blocked" or "could not finish" message is a success to the platform: it is auto-archived and never reaches the handler. Give that terminal node `outcome: failure`, in the graph the run starts, or in a child or loop body whose `workflow:` or loop node sets `propagate_outcome: true` (above).
 
 **A stand-down is not a failure.** A run that chose not to do its work this time, for a reason that clears on its own (its environment is unhealthy, another run holds the work), and will be asked again, routes to a node with `outcome: skipped`. The handler does not run, nothing notifies, no Inbox item appears, and the automation's failure streak neither ends nor grows; three skips in a row read Degraded.
 
