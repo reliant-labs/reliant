@@ -70,3 +70,21 @@ func TestWorkflowOutcomeAndHealthLabels(t *testing.T) {
 	assert.Equal(t, "needs setup", triggerHealthLabel(&reliantv1.Trigger{Health: &reliantv1.TriggerHealth{Status: reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_NEEDS_SETUP}}))
 	assert.Equal(t, "-", triggerHealthLabel(&reliantv1.Trigger{}))
 }
+
+// --placement-priority is sent only when passed: without it an existing
+// activation keeps its own (EnableWorkflowRequest.placement_priority unset).
+func TestActivatePlacementPriority(t *testing.T) {
+	f := &activateFlags{workflow: "main-red-fix", projectID: "p", noMachine: true}
+	c, err := f.resolve(context.Background(), newTriggerActivateCmd(), nil)
+	require.NoError(t, err)
+	assert.Nil(t, f.enableRequest(c).PlacementPriority, "no flag keeps the stored priority")
+
+	cmd := newTriggerActivateCmd()
+	require.NoError(t, cmd.Flags().Set("placement-priority", "10"))
+	f = &activateFlags{workflow: "main-red-fix", projectID: "p", noMachine: true}
+	c, err = f.resolve(context.Background(), cmd, nil)
+	require.NoError(t, err)
+	req := f.enableRequest(c)
+	require.NotNil(t, req.PlacementPriority)
+	assert.Equal(t, int32(10), req.GetPlacementPriority())
+}

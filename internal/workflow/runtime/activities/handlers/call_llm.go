@@ -1914,11 +1914,12 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// instead of looking like the agent simply chose to load the same skills by
 	// hand.
 	requestedSkills := model.CelStringListValue(args.GetSkills())
-	// In a forge project, an agent that preloads skills also gets forge's own
-	// start-here skill — see withForgeStartHere for the rule and why.
+	// In a forge project, an agent that preloads skills and writes files also
+	// gets forge's own start-here skill — see withForgeStartHere for the rule
+	// and why.
 	var harnessSkills []string
 	if projectCfg != nil {
-		requestedSkills, harnessSkills = withForgeStartHere(requestedSkills, projectCfg.Skills)
+		requestedSkills, harnessSkills = withForgeStartHere(requestedSkills, projectCfg.Skills, offersFileWrites(availableTools))
 	}
 	if len(requestedSkills) > 0 {
 		seededMsgs, injectedSkills, oversizedSkills, missingSkills := buildSeededSkillMessages(projectCfg, requestedSkills)
@@ -3118,13 +3119,7 @@ A sub-agent sees ONLY its prompt — not this conversation, and not the images o
 Available presets:
 %s
 
-Parameters:
-- preset: REQUIRED - Name of the preset to use for the spawned workflow
-- prompt: REQUIRED - Detailed task description for the spawned workflow
-- title: Optional - Human-readable title for the spawned thread (defaults to preset name)
-- agent_id: Optional - Agent ID to resume existing conversation
-- worktree: Optional - name of a worktree created with the worktree tool; the sub-agent works in that workspace (its own branch) instead of yours
-- providers: Optional - which providers the sub-agent runs on and what it does when they are rate-limited: {"prefer": ["codex", "claude:work@acme.com"], "on_limit": "wait" | "fallback", "fallback": "<model>@<driver>"}. Omit it and the sub-agent follows the chat's own provider policy (a chat pinned to one provider keeps its sub-agents on it, and waits out a limit unless the user chose to fall back). Use it only when this one task should run elsewhere`, spawnNestingNote(config.SpawnerDepth), presetList)
+Omit providers and the sub-agent follows the chat's own provider policy (a chat pinned to one provider keeps its sub-agents on it, and waits out a limit unless the user chose to fall back); set it only when this one task should run elsewhere.`, spawnNestingNote(config.SpawnerDepth), presetList)
 
 	return tools.NewSchemaOnlyTool(
 		"spawn",

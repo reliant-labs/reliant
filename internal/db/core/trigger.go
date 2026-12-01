@@ -306,6 +306,11 @@ type Trigger struct {
 	MachinePoolID string
 	// MachinePoolName is MachinePoolID's name, joined in by reads.
 	MachinePoolName string
+	// PlacementPriority orders this activation's runs against every other
+	// run waiting for the same machine pool (higher first), over the
+	// workflow's placement.priority. Nil: the workflow's (0 when it declares
+	// none).
+	PlacementPriority *int32
 	// CatalogDaemonID is not stored. For a pool-bound trigger the fire paths
 	// set it to a member on the pool's agreed catalog, so the declaration,
 	// filter, inputs and concurrency are read from the catalog its runs are
@@ -589,6 +594,11 @@ type TriggerEvent struct {
 	// event enrolls: waiting events are admitted highest first, then by
 	// CapacityOrder. Nil is 0.
 	CapacityPriority *int64
+	// PlacementPriority is the placement priority this firing was resolved
+	// to, once: a FireTrigger request's own at creation, else the
+	// trigger's, else the workflow's placement.priority. Nil until the
+	// firing first needed it.
+	PlacementPriority *int32
 	// RunStatus is how the run this firing launched ended — one of the
 	// TriggerRun* values — recorded when that run, the one the trigger itself
 	// fired, reaches a terminal status. Empty while it is still going, and for

@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
@@ -157,6 +158,7 @@ func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowP
 	draft := &db.WorkflowDraft{
 		ID:         draftID,
 		UserID:     userID,
+		OrgID:      workflowChatOrg(ctx, t.repo, userID),
 		Name:       workflowName,
 		Slug:       slug,
 		Definition: definition,
@@ -185,6 +187,25 @@ func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowP
 	), status)
 
 	return WithResponseMetadata(NewTextResponse(responseText), result), nil
+}
+
+// workflowChatOrg is the org a workflow the agent creates belongs to: the
+// calling chat's, as WorkflowService.CreateWorkflowDraft gives one its acting
+// org, once userID is verified a live member of it. It fails closed to nil
+// (no org, as before): no chat, a chat with no org, or a membership that
+// does not say yes.
+func workflowChatOrg(ctx *rctx.ToolContext, chats runCallerStore, userID string) *string {
+	if ctx.ChatID == "" {
+		return nil
+	}
+	chat, err := chats.GetChat(ctx, ctx.ChatID)
+	if err != nil || chat == nil || chat.OrgID == nil || *chat.OrgID == "" {
+		return nil
+	}
+	if authz.OrgMemberDenial(ctx, userID, *chat.OrgID) != nil {
+		return nil
+	}
+	return chat.OrgID
 }
 
 // =============================================================================

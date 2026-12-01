@@ -335,7 +335,7 @@ func (s *Service) RotateWebhookToken(
 
 // fireInbound is "run now" for an inbound trigger: a manual event with an
 // empty payload except the marker, recorded and launched like any delivery.
-func (s *Service) fireInbound(ctx context.Context, trigger *core.Trigger) (string, error) {
+func (s *Service) fireInbound(ctx context.Context, trigger *core.Trigger, placementPriority *int32) (string, error) {
 	if s.deps.Intake == nil {
 		return "", inboundUnavailable(string(trigger.Kind))
 	}
@@ -346,7 +346,8 @@ func (s *Service) fireInbound(ctx context.Context, trigger *core.Trigger) (strin
 		Payload:   map[string]any{"manual": true, "requested_by": requester},
 		// "Run now" is sent by the signed-in person who pressed it, not by
 		// the trigger's source.
-		Sender: &core.TriggerSender{Kind: core.TriggerSenderKindUser, ID: requester, Verified: true},
+		Sender:            &core.TriggerSender{Kind: core.TriggerSenderKindUser, ID: requester, Verified: true},
+		PlacementPriority: placementPriority,
 	}, triggers.AcceptOptions{Manual: true})
 	if err != nil {
 		return "", svcerr.WrapOr(err, svcerr.Unavailable("record fire failed"))

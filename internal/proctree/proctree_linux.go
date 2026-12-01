@@ -40,7 +40,7 @@ const commandsName = "commands"
 // New builds a limiter for this process: thread limits sized to this machine
 // (Size), and the delegated cgroup subtree when there is one.
 func New(cfg Config) *Limiter {
-	l := &Limiter{}
+	l := &Limiter{goTrees: newGoTreePolicy(cfg)}
 	var rl unix.Rlimit
 	nproc := 0
 	// RLIMIT_NPROC does not apply to root.

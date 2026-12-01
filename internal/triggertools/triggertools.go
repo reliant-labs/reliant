@@ -147,6 +147,7 @@ func summarize(tr *reliantv1.Trigger) tools.TriggerSummary {
 		NoMachine:          tr.GetNoMachine(),
 		MachinePoolID:      tr.GetMachinePoolId(),
 		MachinePoolName:    tr.GetMachinePoolName(),
+		PlacementPriority:  tr.PlacementPriority,
 		ConnectionID:       tr.GetConnectionId(),
 		WebhookURL:         tr.GetWebhookUrl(),
 		NextFireAt:         tr.GetNextFireAt(),

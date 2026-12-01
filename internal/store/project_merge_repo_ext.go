@@ -212,6 +212,12 @@ var projectMergeColumns = []projectMergeColumn{
 		run: mergeProjectTriggers,
 	},
 	{
+		table: "machine_pool_waiters", column: "project_id", policy: projectMergeMove,
+		why: "A waiter is a firing of a trigger, or a run of a chat, that moved: it keeps its place in its " +
+			"pool's queue (the pool is the owner's, not the project's) and is placed for the target.",
+		steps: []string{projectMergeMoveStep("machine_pool_waiters")}, other: true,
+	},
+	{
 		table: "workflow_catalog_snapshots", column: "project_id", policy: projectMergeMove,
 		why:   "Runs of the moved chats pin these snapshots; no key includes the project.",
 		steps: []string{projectMergeMoveStep("workflow_catalog_snapshots")}, other: true,
