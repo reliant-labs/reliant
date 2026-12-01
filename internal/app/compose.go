@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
+	"github.com/reliant-labs/reliant/internal/webhookout"
 
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -116,6 +117,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/providerusage"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -137,6 +139,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/vault"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
+	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
@@ -695,6 +699,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Pipeline:         g.ServerProcessConfig.GetPipeline(),
 		Recorder:         g.AccountRecorder(),
 		DB:               g.Database(),
+		Vault:            g.Vault(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
@@ -713,6 +718,13 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 
 func (g *Graph) newWorkflowEventRelay() (*workflowevent.Relay, error) {
 	return NewWorkflowEventRelay(WorkflowEventRelayDeps{
+		Temporal: g.TemporalClient(),
+		DB:       g.Database(),
+	})
+}
+
+func (g *Graph) newWebhookRelay() (*webhookdelivery.Relay, error) {
+	return NewWebhookRelay(WebhookRelayDeps{
 		Temporal: g.TemporalClient(),
 		DB:       g.Database(),
 	})
@@ -2330,4 +2342,41 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 		return nil, err
 	}
 	return runlog.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newWebhookout constructs the webhookout package (internal/webhookout): the
+// management of Reliant Engine's webhook endpoints, their secrets and their
+// delivery log. An endpoint URL is checked against the guard delivery dials
+// through (netguard's hosted policy, as http/request@1's guard is, whatever
+// allow_private_egress says). Principals is left nil until service-account
+// credentials land (reliant #4100): until then only an org's owners and
+// admins manage its endpoints.
+func (g *Graph) newWebhookout() (webhookout.Service, error) {
+	orm := g.Database().ORM()
+	svc, err := webhookout.New(webhookout.Deps{
+		Endpoints:  store.NewWebhookEndpointExtStore(orm),
+		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
+		Deliveries: store.NewWebhookDeliveryExtStore(orm),
+		Attempts:   store.NewWebhookDeliveryAttemptExtStore(orm),
+		Vault:      g.Vault(),
+		Starter:    webhookdelivery.Starter{Client: g.TemporalClient().Client, TaskQueue: v2workflow.SharedTaskQueue},
+		URLs:       netguard.Policy{},
+		Principals: nil, // optional — no provider
+		Now:        nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return webhookout.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newWebhookoutSender constructs the webhookout/sender package (internal/webhookout/sender).
+func (g *Graph) newWebhookoutSender() (sender.Service, error) {
+	svc, err := sender.New(sender.Deps{
+		Guard: nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sender.NewServiceWithForgeMiddleware(svc), nil
 }

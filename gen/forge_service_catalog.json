@@ -596,6 +596,7 @@
         "Triggerowner",
         "UserUpdateHub",
         "Vault",
+        "WebhookRelay",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -67367,6 +67368,92 @@
       "implementation_candidates": []
     },
     {
+      "id": "WebhookRelay",
+      "name": "WebhookRelay",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/webhookout/delivery.Relay",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWebhookRelay"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Webhookout",
+      "name": "Webhookout",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/webhookout.Service",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout.MockService",
+          "source": {
+            "path": "internal/webhookout/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout.forgeMiddlewareService",
+          "source": {
+            "path": "internal/webhookout/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout.service",
+          "source": {
+            "path": "internal/webhookout/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "WebhookoutSender",
+      "name": "WebhookoutSender",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "source": {
+        "path": "internal/webhookout/sender/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.MockService",
+          "source": {
+            "path": "internal/webhookout/sender/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.forgeMiddlewareService",
+          "source": {
+            "path": "internal/webhookout/sender/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.service",
+          "source": {
+            "path": "internal/webhookout/sender/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "WorkerCatalogSearch",
       "name": "WorkerCatalogSearch",
       "kind": "provider",
@@ -71396,6 +71483,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "WriteLedger",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
       "methods": [],
@@ -72088,6 +72188,93 @@
       "consumer": "Vault",
       "field": "Ctx",
       "interface": "context.Context",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Attempts",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Attempts",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Deliveries",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Deliveries",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Endpoints",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Endpoints",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Principals",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Principals",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Secrets",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Secrets",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Starter",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Starter",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "TemporalClient"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "URLs",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.URLChecker",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Sealer",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WebhookoutSender",
+      "field": "Guard",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Dialer",
       "methods": [],
       "candidates": [],
       "providers": [],
@@ -73408,6 +73595,62 @@
       "source": {
         "path": "internal/app/providers.go",
         "symbol": "NewVault"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Attempts",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Deliveries",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Endpoints",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Principals",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Secrets",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.URLs",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "WebhookoutSender.Guard",
+      "source": {
+        "path": "internal/webhookout/sender/service.go",
+        "symbol": "New"
       }
     },
     {
