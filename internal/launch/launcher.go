@@ -409,7 +409,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// Explicit attended runs (CLI and Run now) use the same immutable
 	// snapshot for admission, their recorded provenance, and execution.
 	// An ordinary chat's selection and continuation semantics are unchanged.
-	if ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun {
+	// A launch already pinned to a published workflow version
+	// (db.PublishedCatalogPin) keeps that version: it IS the definition.
+	if (ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun) && !db.IsPublishedPin(spec.CatalogPin) {
 		pin, definition, err := l.pinAttendedDefinition(ctx, chat, workflowName)
 		if err != nil {
 			return nil, err

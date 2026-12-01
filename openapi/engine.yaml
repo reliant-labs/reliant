@@ -9,504 +9,6 @@ info:
     Authenticate with your app's API key: `Authorization: Bearer rlat_...`.
   version: v1
 paths:
-  /engine/v1/approvals/{approvalId}:decide:
-    post:
-      tags:
-        - reliant.engine.v1.EngineApprovalService
-      summary: |-
-        Decide approves or denies one pending approval, as the end user of the
-         caller's session token.
-      description: |-
-        It is safe to retry: deciding an approval again the same way (the same
-         decision and comment) answers with the recorded decision and `replayed`
-         set. Deciding it differently, or deciding one that was decided
-         otherwise (it expired, its run ended), is FAILED_PRECONDITION with
-         reason `approval_not_pending`. The same idempotency_key with a different
-         request is ALREADY_EXISTS, reason `idempotency_key_reused`.
-
-         forge:custom — decides an approval through the shared approval seam
-      operationId: reliant.engine.v1.EngineApprovalService.Decide
-      parameters:
-        - name: approvalId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: approval_id
-            maxLength: 64
-            minLength: 1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                decision:
-                  not:
-                    enum:
-                      - DECISION_UNSPECIFIED
-                  title: decision
-                  $ref: '#/components/schemas/reliant.engine.v1.Decision'
-                comment:
-                  type:
-                    - string
-                    - "null"
-                  title: comment
-                  maxLength: 2000
-                  description: |-
-                    Comment is the end user's reason, recorded with the decision. A denial's
-                     comment is what the run's agent is told.
-                idempotencyKey:
-                  type:
-                    - string
-                    - "null"
-                  title: idempotency_key
-                  maxLength: 255
-                  minLength: 1
-                  description: |-
-                    IdempotencyKey names this decision for a retry: the same key with a
-                     different request is refused (ALREADY_EXISTS, idempotency_key_reused).
-              title: DecideRequest
-              additionalProperties: false
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.DecideResponse'
-  /engine/v1/end-users:
-    get:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: ListEndUsers
-      description: |-
-        ListEndUsers lists the key's organization's end users, by external_id.
-         forge:custom — pages the app key's organization's end users by external id
-      operationId: reliant.engine.v1.EngineEndUserService.ListEndUsers
-      parameters:
-        - name: pageSize
-          in: query
-          description: At most 200; 0 is 50.
-          schema:
-            type: integer
-            title: page_size
-            maximum: 200
-            minimum: 0
-            format: int32
-        - name: pageToken
-          in: query
-          description: The next_page_token of the previous page; empty for the first.
-          schema:
-            type: string
-            title: page_token
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.ListEndUsersResponse'
-    post:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: UpsertEndUser
-      description: |-
-        UpsertEndUser creates the end user with this external_id in the key's
-         organization, or replaces its display_name and metadata with the
-         request's (unset clears them). Calling it again with the same request
-         changes nothing. A run naming an end user that does not exist yet creates
-         it too, with no display name or metadata.
-         forge:custom — creates or replaces an end user of the app key's organization
-      operationId: reliant.engine.v1.EngineEndUserService.UpsertEndUser
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/reliant.engine.v1.UpsertEndUserRequest'
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.UpsertEndUserResponse'
-  /engine/v1/end-users/{endUserId}:
-    get:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: GetEndUser
-      description: |-
-        GetEndUser returns one end user of the key's organization, by id or by
-         external_id. Any other is NOT_FOUND.
-         forge:custom — reads an end user of the app key's organization by id or external id
-      operationId: reliant.engine.v1.EngineEndUserService.GetEndUser
-      parameters:
-        - name: endUserId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: end_user_id
-            maxLength: 128
-            minLength: 1
-        - name: externalId
-          in: query
-          schema:
-            type: string
-            title: external_id
-            maxLength: 256
-            minLength: 1
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.GetEndUserResponse'
-    delete:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: DeleteEndUser
-      description: |-
-        DeleteEndUser deletes an end user: its session tokens stop working at
-         once, its chats and runs keep running as the app's but no longer name it,
-         and its stored data is destroyed. A missing end user is NOT_FOUND.
-         forge:custom — revokes the end user's session tokens, then deletes it and its attribution
-      operationId: reliant.engine.v1.EngineEndUserService.DeleteEndUser
-      parameters:
-        - name: endUserId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: end_user_id
-            maxLength: 128
-            minLength: 1
-        - name: externalId
-          in: query
-          schema:
-            type: string
-            title: external_id
-            maxLength: 256
-            minLength: 1
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
-  /engine/v1/end-users/{endUserId}/session-tokens:
-    post:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: CreateSessionToken
-      description: |-
-        CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
-         token bound to one end user of the key's organization, for at most an
-         hour, carrying a subset of the end-user session scopes (`runs:read`,
-         `approvals:decide`, `questions:answer`). It reaches only that end user's
-         runs, and it can never mint, exchange or widen a token itself. Revoking
-         the app key, or deleting the end user, ends it. `runs:read` needs the app
-         key to hold `runs:read`. The secret is returned exactly once.
-         forge:custom — exchanges the app key for an attenuated token bound to one end user
-      operationId: reliant.engine.v1.EngineEndUserService.CreateSessionToken
-      parameters:
-        - name: endUserId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: end_user_id
-            maxLength: 128
-            minLength: 1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              not:
-                anyOf:
-                  - required:
-                      - endUserId
-                      - externalId
-                  - not:
-                      anyOf:
-                        - required:
-                            - endUserId
-                        - required:
-                            - externalId
-              properties:
-                externalId:
-                  type: string
-                  title: external_id
-                  maxLength: 256
-                  minLength: 1
-                scopes:
-                  type: array
-                  items:
-                    type: string
-                    enum:
-                      - runs:read
-                      - approvals:decide
-                      - questions:answer
-                  title: scopes
-                  maxItems: 3
-                  minItems: 1
-                  uniqueItems: true
-                  description: |-
-                    A non-empty subset of `runs:read`, `approvals:decide` and
-                     `questions:answer`.
-                ttl:
-                  title: ttl
-                  description: |
-                    How long the token lives: 1s to 1h. Unset is 1h.
-                    duration.gte = 1s
-                    duration.lte = 3600s
-                  $ref: '#/components/schemas/google.protobuf.Duration'
-              title: CreateSessionTokenRequest
-              additionalProperties: false
-              description: Exactly one of `endUserId`, `externalId` must be set.
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenResponse'
-  /engine/v1/end-users:lookup:
-    get:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: GetEndUser
-      description: |-
-        GetEndUser returns one end user of the key's organization, by id or by
-         external_id. Any other is NOT_FOUND.
-         forge:custom — reads an end user of the app key's organization by id or external id
-      operationId: reliant.engine.v1.EngineEndUserService.GetEndUser2
-      parameters:
-        - name: endUserId
-          in: query
-          schema:
-            type: string
-            title: end_user_id
-            maxLength: 128
-            minLength: 1
-        - name: externalId
-          in: query
-          schema:
-            type: string
-            title: external_id
-            maxLength: 256
-            minLength: 1
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.GetEndUserResponse'
-    delete:
-      tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: DeleteEndUser
-      description: |-
-        DeleteEndUser deletes an end user: its session tokens stop working at
-         once, its chats and runs keep running as the app's but no longer name it,
-         and its stored data is destroyed. A missing end user is NOT_FOUND.
-         forge:custom — revokes the end user's session tokens, then deletes it and its attribution
-      operationId: reliant.engine.v1.EngineEndUserService.DeleteEndUser2
-      parameters:
-        - name: endUserId
-          in: query
-          schema:
-            type: string
-            title: end_user_id
-            maxLength: 128
-            minLength: 1
-        - name: externalId
-          in: query
-          schema:
-            type: string
-            title: external_id
-            maxLength: 256
-            minLength: 1
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
-  /engine/v1/pending:
-    get:
-      tags:
-        - reliant.engine.v1.EngineApprovalService
-      summary: |-
-        ListPending lists the approvals and questions the caller's runs are
-         waiting on, oldest first, paged by page_token.
-      description: forge:custom — a projection over approvals and questions, not an entity table
-      operationId: reliant.engine.v1.EngineApprovalService.ListPending
-      parameters:
-        - name: endUser
-          in: query
-          description: |-
-            EndUser narrows the list to one end user's runs (the app's own id for
-             them). An end-user session token always lists only its own.
-          schema:
-            type: string
-            title: end_user
-            maxLength: 255
-            minLength: 1
-        - name: runId
-          in: query
-          description: RunId narrows the list to one run.
-          schema:
-            type: string
-            title: run_id
-            maxLength: 64
-            minLength: 1
-        - name: pageSize
-          in: query
-          description: 'PageSize is the most items to return: 50 when unset, at most 200.'
-          schema:
-            type: integer
-            title: page_size
-            maximum: 200
-            minimum: 0
-            format: int32
-        - name: pageToken
-          in: query
-          description: |-
-            PageToken continues a list from the previous response's
-             next_page_token.
-          schema:
-            type: string
-            title: page_token
-            maxLength: 512
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.ListPendingResponse'
-  /engine/v1/questions/{questionId}:answer:
-    post:
-      tags:
-        - reliant.engine.v1.EngineApprovalService
-      summary: |-
-        Answer answers one pending question, as the end user of the caller's
-         session token. Answering it again with the same response answers with
-         the recorded answer and `replayed` set; a different response to an
-         answered question is FAILED_PRECONDITION, reason `question_not_pending`.
-      description: forge:custom — answers a question through the shared question seam
-      operationId: reliant.engine.v1.EngineApprovalService.Answer
-      parameters:
-        - name: questionId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: question_id
-            maxLength: 64
-            minLength: 1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                response:
-                  title: response
-                  description: |-
-                    Response is the answer: for an ask_user question,
-                     {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
-                     or {"reply": "..."} for a free-form reply.
-                  $ref: '#/components/schemas/google.protobuf.Struct'
-                idempotencyKey:
-                  type:
-                    - string
-                    - "null"
-                  title: idempotency_key
-                  maxLength: 255
-                  minLength: 1
-              title: AnswerRequest
-              required:
-                - response
-              additionalProperties: false
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.AnswerResponse'
   /engine/v1/runs:
     get:
       tags:
@@ -672,26 +174,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
-  /engine/v1/session-tokens:
+  /engine/v1/workflows:
+    get:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: |-
+        ListWorkflows lists the org's published workflows by name, paged by
+         page_token.
+      description: forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
+      operationId: reliant.engine.v1.EngineWorkflowService.ListWorkflows
+      parameters:
+        - name: pageSize
+          in: query
+          description: 'PageSize is the most workflows to return: 50 when unset, at most 200.'
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: PageToken is a previous response's next_page_token.
+          schema:
+            type: string
+            title: page_token
+            maxLength: 1024
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListWorkflowsResponse'
     post:
       tags:
-        - reliant.engine.v1.EngineEndUserService
-      summary: CreateSessionToken
+        - reliant.engine.v1.EngineWorkflowService
+      summary: |-
+        PublishWorkflow publishes a bundle as the next version of its root
+         workflow, and returns it.
       description: |-
-        CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
-         token bound to one end user of the key's organization, for at most an
-         hour, carrying a subset of the end-user session scopes (`runs:read`,
-         `approvals:decide`, `questions:answer`). It reaches only that end user's
-         runs, and it can never mint, exchange or widen a token itself. Revoking
-         the app key, or deleting the end user, ends it. `runs:read` needs the app
-         key to hold `runs:read`. The secret is returned exactly once.
-         forge:custom — exchanges the app key for an attenuated token bound to one end user
-      operationId: reliant.engine.v1.EngineEndUserService.CreateSessionToken2
+        It returns an existing version instead, with created false, when:
+           - idempotency_key was used within the last 24 hours with the same
+             bundle (a retry): nothing changes;
+           - version names an existing version with exactly this bundle;
+           - no version is named and the bundle is exactly the newest version's
+             (and that version is not deprecated): promote labels still move.
+
+         It is refused with INVALID_ARGUMENT (reason workflow_invalid) for a
+         bundle that fails the gate, ALREADY_EXISTS for a version that exists with
+         other content (reason workflow_version_exists) or an idempotency key
+         reused for another bundle (reason idempotency_key_reused),
+         FAILED_PRECONDITION for a version that is not the next one (reason
+         workflow_version_out_of_order), and RESOURCE_EXHAUSTED past a limit
+         (reason workflow_catalog_limit).
+      operationId: reliant.engine.v1.EngineWorkflowService.PublishWorkflow
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenRequest'
+              $ref: '#/components/schemas/reliant.engine.v1.PublishWorkflowRequest'
         required: true
       responses:
         default:
@@ -705,7 +253,194 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenResponse'
+                $ref: '#/components/schemas/reliant.engine.v1.PublishWorkflowResponse'
+  /engine/v1/workflows/{name}:
+    get:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: |-
+        GetWorkflow returns one version of a published workflow with its bundle:
+         the version named, the one a label points at, or (neither) the one a bare
+         name runs.
+      description: forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
+      operationId: reliant.engine.v1.EngineWorkflowService.GetWorkflow
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+            maxLength: 64
+            minLength: 1
+        - name: version
+          in: query
+          schema:
+            type: integer
+            title: version
+            minimum: 1
+            format: int32
+        - name: label
+          in: query
+          schema:
+            type: string
+            title: label
+            maxLength: 64
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetWorkflowResponse'
+  /engine/v1/workflows/{name}/versions/{version}:deprecate:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: DeprecateWorkflowVersion
+      description: |-
+        DeprecateWorkflowVersion deprecates a version: a bare name no longer
+         runs it, and no label can be moved to it. It still runs when named
+         ("triage@v3") or through a label already pointing at it, and every run
+         pinned to it keeps running. Deprecating a deprecated version changes
+         nothing.
+      operationId: reliant.engine.v1.EngineWorkflowService.DeprecateWorkflowVersion
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+            maxLength: 64
+            minLength: 1
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            title: version
+            minimum: 1
+            format: int32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  title: reason
+                  maxLength: 1024
+              title: DeprecateWorkflowVersionRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeprecateWorkflowVersionResponse'
+  /engine/v1/workflows/{name}/versions/{version}:promote:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: PromoteWorkflowVersion
+      description: |-
+        PromoteWorkflowVersion points a label (such as "prod") at a version,
+         moving it from the version it pointed at: "triage@prod" then runs it.
+         Runs already started keep the version they started with.
+      operationId: reliant.engine.v1.EngineWorkflowService.PromoteWorkflowVersion
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+            maxLength: 64
+            minLength: 1
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            title: version
+            minimum: 1
+            format: int32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  title: label
+                  maxLength: 64
+                  minLength: 1
+                  description: |-
+                    Label is the label to point at the version: lowercase, starting with a
+                     letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
+              title: PromoteWorkflowVersionRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.PromoteWorkflowVersionResponse'
+  /engine/v1/workflows:validate:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: ValidateWorkflow
+      description: |-
+        ValidateWorkflow runs the publish gate over a bundle without publishing
+         it. A bundle the gate refuses is a response with valid false and its
+         problems, not an error.
+      operationId: reliant.engine.v1.EngineWorkflowService.ValidateWorkflow
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.ValidateWorkflowRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ValidateWorkflowResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -782,10 +517,6 @@ components:
           description: A URL/resource name that uniquely identifies the type of the serialized message.
       additionalProperties: true
       description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
-    google.protobuf.Duration:
-      type: string
-      pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
-      description: A signed duration in seconds, with up to nine fractional digits and an `s` suffix (for example, `3s` or `-0.001s`).
     google.protobuf.ListValue:
       type: array
       items:
@@ -833,75 +564,6 @@ components:
             $ref: '#/components/schemas/google.protobuf.Any'
           description: A list of messages that carry the error details.
       description: The Status type defines a logical error model suitable for gRPC and REST APIs.
-    reliant.engine.v1.AnswerRequest:
-      type: object
-      properties:
-        questionId:
-          type: string
-          title: question_id
-          maxLength: 64
-          minLength: 1
-        response:
-          title: response
-          description: |-
-            Response is the answer: for an ask_user question,
-             {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
-             or {"reply": "..."} for a free-form reply.
-          $ref: '#/components/schemas/google.protobuf.Struct'
-        idempotencyKey:
-          type:
-            - string
-            - "null"
-          title: idempotency_key
-          maxLength: 255
-          minLength: 1
-      title: AnswerRequest
-      required:
-        - response
-      additionalProperties: false
-    reliant.engine.v1.AnswerResponse:
-      type: object
-      properties:
-        questionId:
-          type: string
-          title: question_id
-        answerTime:
-          title: answer_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        replayed:
-          type: boolean
-          title: replayed
-          description: |-
-            Replayed is set when the question was already answered with this
-             response and nothing changed.
-      title: AnswerResponse
-      additionalProperties: false
-    reliant.engine.v1.ApprovalDecision:
-      type: object
-      properties:
-        approvalId:
-          type: string
-          title: approval_id
-        decision:
-          title: decision
-          $ref: '#/components/schemas/reliant.engine.v1.Decision'
-        comment:
-          type: string
-          title: comment
-        decideTime:
-          title: decide_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: ApprovalDecision
-      additionalProperties: false
-      description: ApprovalDecision is a recorded decision.
-    reliant.engine.v1.ApprovalKind:
-      type: string
-      title: ApprovalKind
-      enum:
-        - APPROVAL_KIND_UNSPECIFIED
-        - APPROVAL_KIND_WORKFLOW_STEP
-        - APPROVAL_KIND_TOOL_CALL
-      description: ApprovalKind is what an approval asks about.
     reliant.engine.v1.CancelRunRequest:
       type: object
       properties:
@@ -950,259 +612,32 @@ components:
         Compute says where a run's tools execute (D7).
 
         At most one of `noMachine`, `daemonId` may be set.
-    reliant.engine.v1.CreateSessionTokenRequest:
-      type: object
-      not:
-        anyOf:
-          - required:
-              - endUserId
-              - externalId
-          - not:
-              anyOf:
-                - required:
-                    - endUserId
-                - required:
-                    - externalId
-      properties:
-        endUserId:
-          type: string
-          title: end_user_id
-          maxLength: 128
-          minLength: 1
-        externalId:
-          type: string
-          title: external_id
-          maxLength: 256
-          minLength: 1
-        scopes:
-          type: array
-          items:
-            type: string
-            enum:
-              - runs:read
-              - approvals:decide
-              - questions:answer
-          title: scopes
-          maxItems: 3
-          minItems: 1
-          uniqueItems: true
-          description: |-
-            A non-empty subset of `runs:read`, `approvals:decide` and
-             `questions:answer`.
-        ttl:
-          title: ttl
-          description: |
-            How long the token lives: 1s to 1h. Unset is 1h.
-            duration.gte = 1s
-            duration.lte = 3600s
-          $ref: '#/components/schemas/google.protobuf.Duration'
-      title: CreateSessionTokenRequest
-      additionalProperties: false
-      description: Exactly one of `endUserId`, `externalId` must be set.
-    reliant.engine.v1.CreateSessionTokenResponse:
+    reliant.engine.v1.DeprecateWorkflowVersionRequest:
       type: object
       properties:
-        token:
+        name:
           type: string
-          title: token
-          description: token is the `rlat_` secret, returned exactly once.
-        expiresAt:
-          title: expires_at
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        scopes:
-          type: array
-          items:
-            type: string
-          title: scopes
-          description: The scopes the token carries.
-        endUserId:
-          type: string
-          title: end_user_id
-        tokenId:
-          type: string
-          title: token_id
-          description: token_id identifies the token without its secret.
-      title: CreateSessionTokenResponse
-      additionalProperties: false
-    reliant.engine.v1.DecideRequest:
-      type: object
-      properties:
-        approvalId:
-          type: string
-          title: approval_id
+          title: name
           maxLength: 64
           minLength: 1
-        decision:
-          not:
-            enum:
-              - DECISION_UNSPECIFIED
-          title: decision
-          $ref: '#/components/schemas/reliant.engine.v1.Decision'
-        comment:
-          type:
-            - string
-            - "null"
-          title: comment
-          maxLength: 2000
-          description: |-
-            Comment is the end user's reason, recorded with the decision. A denial's
-             comment is what the run's agent is told.
-        idempotencyKey:
-          type:
-            - string
-            - "null"
-          title: idempotency_key
-          maxLength: 255
-          minLength: 1
-          description: |-
-            IdempotencyKey names this decision for a retry: the same key with a
-             different request is refused (ALREADY_EXISTS, idempotency_key_reused).
-      title: DecideRequest
+        version:
+          type: integer
+          title: version
+          minimum: 1
+          format: int32
+        reason:
+          type: string
+          title: reason
+          maxLength: 1024
+      title: DeprecateWorkflowVersionRequest
       additionalProperties: false
-    reliant.engine.v1.DecideResponse:
+    reliant.engine.v1.DeprecateWorkflowVersionResponse:
       type: object
       properties:
-        decision:
-          title: decision
-          $ref: '#/components/schemas/reliant.engine.v1.ApprovalDecision'
-        replayed:
-          type: boolean
-          title: replayed
-          description: |-
-            Replayed is set when the approval was already decided this way and
-             nothing changed.
-      title: DecideResponse
-      additionalProperties: false
-    reliant.engine.v1.Decider:
-      type: string
-      title: Decider
-      enum:
-        - DECIDER_UNSPECIFIED
-        - DECIDER_END_USER
-        - DECIDER_ORG_MEMBER
-      description: |-
-        Decider is who may decide an approval (the run's workflow's
-         `approval.decider`).
-    reliant.engine.v1.Decision:
-      type: string
-      title: Decision
-      enum:
-        - DECISION_UNSPECIFIED
-        - DECISION_APPROVE
-        - DECISION_DENY
-      description: Decision is what an end user decided about an approval.
-    reliant.engine.v1.DeleteEndUserRequest:
-      type: object
-      not:
-        anyOf:
-          - required:
-              - endUserId
-              - externalId
-          - not:
-              anyOf:
-                - required:
-                    - endUserId
-                - required:
-                    - externalId
-      properties:
-        endUserId:
-          type: string
-          title: end_user_id
-          maxLength: 128
-          minLength: 1
-        externalId:
-          type: string
-          title: external_id
-          maxLength: 256
-          minLength: 1
-      title: DeleteEndUserRequest
-      additionalProperties: false
-      description: Exactly one of `endUserId`, `externalId` must be set.
-    reliant.engine.v1.DeleteEndUserResponse:
-      type: object
-      properties:
-        endUserId:
-          type: string
-          title: end_user_id
-          description: The deleted end user's id.
-        revokedTokens:
-          type: string
-          title: revoked_tokens
-          format: int64
-          description: How many live session tokens were revoked.
-      title: DeleteEndUserResponse
-      additionalProperties: false
-    reliant.engine.v1.EndUser:
-      type: object
-      properties:
-        id:
-          type: string
-          title: id
-          description: 'id is Reliant''s id for the end user: what a run and a session token name.'
-        externalId:
-          type: string
-          title: external_id
-          description: |-
-            external_id is the customer's own id for the end user, unique in the
-             organization.
-        displayName:
-          type:
-            - string
-            - "null"
-          title: display_name
-        metadata:
-          type: object
-          title: metadata
-          additionalProperties:
-            type: string
-            title: value
-          description: |-
-            metadata is the customer's own tags (plan, region, ...): at most 16 keys,
-             each key and value at most 256 characters. It is never a security
-             boundary.
-        createdAt:
-          title: created_at
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        updatedAt:
-          title: updated_at
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: EndUser
-      additionalProperties: false
-      description: EndUser is one of an app's end users.
-    reliant.engine.v1.GetEndUserRequest:
-      type: object
-      not:
-        anyOf:
-          - required:
-              - endUserId
-              - externalId
-          - not:
-              anyOf:
-                - required:
-                    - endUserId
-                - required:
-                    - externalId
-      properties:
-        endUserId:
-          type: string
-          title: end_user_id
-          maxLength: 128
-          minLength: 1
-        externalId:
-          type: string
-          title: external_id
-          maxLength: 256
-          minLength: 1
-      title: GetEndUserRequest
-      additionalProperties: false
-      description: Exactly one of `endUserId`, `externalId` must be set.
-    reliant.engine.v1.GetEndUserResponse:
-      type: object
-      properties:
-        endUser:
-          title: end_user
-          $ref: '#/components/schemas/reliant.engine.v1.EndUser'
-      title: GetEndUserResponse
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+      title: DeprecateWorkflowVersionResponse
       additionalProperties: false
     reliant.engine.v1.GetRunRequest:
       type: object
@@ -1221,6 +656,48 @@ components:
           $ref: '#/components/schemas/reliant.engine.v1.Run'
       title: GetRunResponse
       additionalProperties: false
+    reliant.engine.v1.GetWorkflowRequest:
+      type: object
+      not:
+        required:
+          - version
+          - label
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+          minLength: 1
+        version:
+          type: integer
+          title: version
+          minimum: 1
+          format: int32
+        label:
+          type: string
+          title: label
+          maxLength: 64
+          minLength: 1
+      title: GetWorkflowRequest
+      additionalProperties: false
+      description: At most one of `version`, `label` may be set.
+    reliant.engine.v1.GetWorkflowResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        bundle:
+          title: bundle
+          description: Bundle is the version's files, as they were published.
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
+        latestVersion:
+          type: integer
+          title: latest_version
+          format: int32
+          description: LatestVersion is the workflow's newest version number.
+      title: GetWorkflowResponse
+      additionalProperties: false
     reliant.engine.v1.Heartbeat:
       type: object
       properties:
@@ -1236,87 +713,6 @@ components:
       description: |-
         Heartbeat is sent while no event arrives, so a reader (and every proxy
          between) can tell an idle stream from a dead one.
-    reliant.engine.v1.ListEndUsersRequest:
-      type: object
-      properties:
-        pageSize:
-          type: integer
-          title: page_size
-          maximum: 200
-          minimum: 0
-          format: int32
-          description: At most 200; 0 is 50.
-        pageToken:
-          type: string
-          title: page_token
-          description: The next_page_token of the previous page; empty for the first.
-      title: ListEndUsersRequest
-      additionalProperties: false
-    reliant.engine.v1.ListEndUsersResponse:
-      type: object
-      properties:
-        endUsers:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.EndUser'
-          title: end_users
-        nextPageToken:
-          type: string
-          title: next_page_token
-          description: Empty on the last page.
-      title: ListEndUsersResponse
-      additionalProperties: false
-    reliant.engine.v1.ListPendingRequest:
-      type: object
-      properties:
-        endUser:
-          type:
-            - string
-            - "null"
-          title: end_user
-          maxLength: 255
-          minLength: 1
-          description: |-
-            EndUser narrows the list to one end user's runs (the app's own id for
-             them). An end-user session token always lists only its own.
-        runId:
-          type:
-            - string
-            - "null"
-          title: run_id
-          maxLength: 64
-          minLength: 1
-          description: RunId narrows the list to one run.
-        pageSize:
-          type: integer
-          title: page_size
-          maximum: 200
-          minimum: 0
-          format: int32
-          description: 'PageSize is the most items to return: 50 when unset, at most 200.'
-        pageToken:
-          type: string
-          title: page_token
-          maxLength: 512
-          description: |-
-            PageToken continues a list from the previous response's
-             next_page_token.
-      title: ListPendingRequest
-      additionalProperties: false
-    reliant.engine.v1.ListPendingResponse:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.PendingItem'
-          title: items
-        nextPageToken:
-          type: string
-          title: next_page_token
-          description: NextPageToken continues the list; "" on the last page.
-      title: ListPendingResponse
-      additionalProperties: false
     reliant.engine.v1.ListRunsRequest:
       type: object
       properties:
@@ -1377,94 +773,176 @@ components:
           description: NextPageToken fetches the next page. Empty on the last.
       title: ListRunsResponse
       additionalProperties: false
-    reliant.engine.v1.PendingApproval:
+    reliant.engine.v1.ListWorkflowsRequest:
       type: object
       properties:
-        approvalId:
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most workflows to return: 50 when unset, at most 200.'
+        pageToken:
           type: string
-          title: approval_id
-        runId:
-          type: string
-          title: run_id
-          description: RunId is the Engine run (EngineRunService) it belongs to.
-        endUser:
-          type: string
-          title: end_user
-          description: EndUser is the app's own id for the run's end user; "" for none.
-        title:
-          type: string
-          title: title
-        kind:
-          title: kind
-          $ref: '#/components/schemas/reliant.engine.v1.ApprovalKind'
-        decider:
-          title: decider
-          $ref: '#/components/schemas/reliant.engine.v1.Decider'
-        batchId:
-          type: string
-          title: batch_id
-          description: |-
-            BatchId is shared by the approvals one step raised together; "" when it
-             was raised on its own. Each is still decided on its own.
-        createTime:
-          title: create_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: PendingApproval
+          title: page_token
+          maxLength: 1024
+          description: PageToken is a previous response's next_page_token.
+      title: ListWorkflowsRequest
       additionalProperties: false
-      description: PendingApproval is an approval a run is waiting on.
-    reliant.engine.v1.PendingItem:
+    reliant.engine.v1.ListWorkflowsResponse:
       type: object
-      not:
-        required:
-          - approval
-          - question
       properties:
-        approval:
-          title: approval
-          $ref: '#/components/schemas/reliant.engine.v1.PendingApproval'
-        question:
-          title: question
-          $ref: '#/components/schemas/reliant.engine.v1.PendingQuestion'
-      title: PendingItem
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.PublishedWorkflow'
+          title: workflows
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken fetches the next page. Empty on the last.
+      title: ListWorkflowsResponse
       additionalProperties: false
-      description: |-
-        PendingItem is one thing a run is waiting on.
-
-        At most one of `approval`, `question` may be set.
-    reliant.engine.v1.PendingQuestion:
+    reliant.engine.v1.PromoteWorkflowVersionRequest:
       type: object
       properties:
-        questionId:
+        name:
           type: string
-          title: question_id
-        runId:
+          title: name
+          maxLength: 64
+          minLength: 1
+        version:
+          type: integer
+          title: version
+          minimum: 1
+          format: int32
+        label:
           type: string
-          title: run_id
-        endUser:
-          type: string
-          title: end_user
-        nodeId:
-          type: string
-          title: node_id
-          description: NodeId is the workflow step that asked it.
-        details:
-          title: details
+          title: label
+          maxLength: 64
+          minLength: 1
           description: |-
-            Details is the question as it was asked (an ask_user call's questions
-             and their options).
-          $ref: '#/components/schemas/google.protobuf.Struct'
-        async:
+            Label is the label to point at the version: lowercase, starting with a
+             letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
+      title: PromoteWorkflowVersionRequest
+      additionalProperties: false
+    reliant.engine.v1.PromoteWorkflowVersionResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        previousVersion:
+          type: integer
+          title: previous_version
+          format: int32
+          description: |-
+            PreviousVersion is the version the label pointed at before; 0 when it
+             is new.
+      title: PromoteWorkflowVersionResponse
+      additionalProperties: false
+    reliant.engine.v1.PublishWorkflowRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+          description: |-
+            Name names the bundle's root workflow (its name:). It may be left empty
+             when the bundle holds one workflow.
+        bundle:
+          title: bundle
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+          description: |-
+            IdempotencyKey makes the publish safe to retry: for 24 hours, the same
+             key with the same bundle returns the version the first call published,
+             and the same key with another bundle is refused with ALREADY_EXISTS
+             (reason idempotency_key_reused). Unset makes no promise.
+        version:
+          type:
+            - integer
+            - "null"
+          title: version
+          minimum: 1
+          format: int32
+          description: |-
+            Version, when set, is the version this publish must be: the next one
+             (refused if another publish took it first), or an existing one with
+             exactly this bundle (a no-op).
+        promote:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+            minLength: 1
+          title: promote
+          maxItems: 20
+          description: Promote names labels to point at the published version.
+        description:
+          type: string
+          title: description
+          maxLength: 1024
+      title: PublishWorkflowRequest
+      required:
+        - bundle
+      additionalProperties: false
+    reliant.engine.v1.PublishWorkflowResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        created:
           type: boolean
-          title: async
-          description: Async is set when the asker did not wait for the answer.
+          title: created
+          description: |-
+            Created is false when an existing version was returned (see
+             PublishWorkflow).
+      title: PublishWorkflowResponse
+      additionalProperties: false
+    reliant.engine.v1.PublishedWorkflow:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        latestVersion:
+          type: integer
+          title: latest_version
+          format: int32
+          description: LatestVersion is the newest version number, deprecated or not.
+        current:
+          title: current
+          description: |-
+            Current is the version a bare name runs: the newest that is not
+             deprecated. Unset when every version is deprecated.
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        labels:
+          type: object
+          title: labels
+          additionalProperties:
+            type: integer
+            title: value
+            format: int32
+          description: Labels maps each label to the version it points at.
         createTime:
           title: create_time
           $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: PendingQuestion
+        updateTime:
+          title: update_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PublishedWorkflow
       additionalProperties: false
-      description: |-
-        PendingQuestion is a question a run's agent asked and is waiting on (or,
-         when async, asked without waiting).
+      description: PublishedWorkflow is one workflow of the catalog.
     reliant.engine.v1.Run:
       type: object
       properties:
@@ -1680,100 +1158,151 @@ components:
       title: StreamRunEventsResponse
       additionalProperties: false
       description: At most one of `event`, `heartbeat` may be set.
-    reliant.engine.v1.UpsertEndUserRequest:
+    reliant.engine.v1.ValidateWorkflowRequest:
       type: object
       properties:
-        externalId:
+        name:
           type: string
-          title: external_id
-          maxLength: 256
-          minLength: 1
-        displayName:
-          type:
-            - string
-            - "null"
-          title: display_name
-          maxLength: 256
-          description: Unset clears it.
-        metadata:
-          type: object
-          title: metadata
-          maxProperties: 16
-          additionalProperties:
-            type: string
-            title: value
-            maxLength: 256
-          description: Replaces the end user's metadata; empty clears it.
-      title: UpsertEndUserRequest
+          title: name
+          maxLength: 64
+        bundle:
+          title: bundle
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
+      title: ValidateWorkflowRequest
+      required:
+        - bundle
       additionalProperties: false
-    reliant.engine.v1.UpsertEndUserResponse:
+    reliant.engine.v1.ValidateWorkflowResponse:
       type: object
       properties:
-        endUser:
-          title: end_user
-          $ref: '#/components/schemas/reliant.engine.v1.EndUser'
-        created:
+        valid:
           type: boolean
-          title: created
-          description: created is true when this call created the end user.
-      title: UpsertEndUserResponse
+          title: valid
+          description: Valid is true when PublishWorkflow would accept the bundle.
+        problems:
+          type: array
+          items:
+            type: string
+          title: problems
+          description: Problems are why it would be refused.
+        name:
+          type: string
+          title: name
+          description: Name is the name it would publish as.
+        bundleHash:
+          type: string
+          title: bundle_hash
+        requiresMachine:
+          type: array
+          items:
+            type: string
+          title: requires_machine
+        sizeBytes:
+          type: integer
+          title: size_bytes
+          format: int32
+      title: ValidateWorkflowResponse
       additionalProperties: false
+    reliant.engine.v1.WorkflowBundle:
+      type: object
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.WorkflowFile'
+          title: workflows
+          maxItems: 64
+        presets:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.WorkflowFile'
+          title: presets
+          maxItems: 64
+      title: WorkflowBundle
+      additionalProperties: false
+      description: |-
+        WorkflowBundle is what a version holds: the root workflow, the child
+         workflows it runs, and the presets it applies. A child is referenced by its
+         name: as in a project, and resolves within the bundle (or to a builtin).
+    reliant.engine.v1.WorkflowFile:
+      type: object
+      properties:
+        path:
+          type: string
+          title: path
+          maxLength: 512
+          minLength: 1
+          description: |-
+            Path is slash-separated and relative to the directory the file would sit
+             in in a project: .reliant/workflows for a workflow, which sits directly
+             in it ("triage.yaml"), and .reliant/presets for a preset.
+        content:
+          type: string
+          title: content
+          maxLength: 262144
+          description: Content is the file's YAML.
+      title: WorkflowFile
+      additionalProperties: false
+      description: WorkflowFile is one file of a bundle.
+    reliant.engine.v1.WorkflowVersion:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: 'Name is the workflow''s name in the catalog: the slug of its root''s name:.'
+        version:
+          type: integer
+          title: version
+          format: int32
+          description: 'Version is the version number: 1, 2, 3, ... per name.'
+        versionId:
+          type: string
+          title: version_id
+          description: VersionId identifies the version across names.
+        bundleHash:
+          type: string
+          title: bundle_hash
+          description: BundleHash is the sha256 (hex) of the bundle's files.
+        description:
+          type: string
+          title: description
+        labels:
+          type: array
+          items:
+            type: string
+          title: labels
+          description: Labels are the labels pointing at this version.
+        deprecated:
+          type: boolean
+          title: deprecated
+        deprecationReason:
+          type: string
+          title: deprecation_reason
+        deprecateTime:
+          title: deprecate_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        requiresMachine:
+          type: array
+          items:
+            type: string
+          title: requires_machine
+          description: |-
+            RequiresMachine is why a run of it needs a machine (a shell command, a
+             git worktree, ...): such a run needs Compute.daemon_id. Empty when it can
+             run with no machine.
+        sizeBytes:
+          type: integer
+          title: size_bytes
+          format: int32
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: WorkflowVersion
+      additionalProperties: false
+      description: WorkflowVersion is one immutable version of a published workflow.
 security: []
 tags:
-  - name: reliant.engine.v1.EngineApprovalService
-    description: |-
-      EngineApprovalService is Reliant Engine's human in the loop
-       (dev-docs/design/reliant-engine.md §4.4, D4): what an app's runs are
-       waiting on a person for (approvals and questions), and the end user's
-       answer to each, given inside the app's own product.
-
-       WHO MAY CALL WHAT:
-
-         - ListPending: the app key (a service-account key with no end-user
-           binding) lists its organization's pending items, narrowed to one end
-           user by `end_user`; an END-USER SESSION TOKEN lists only its own end
-           user's (its `end_user` filter, when set, must name that end user).
-         - Decide and Answer: an END-USER SESSION TOKEN only, and only for a run
-           bound to its own end user. The app key is ALWAYS refused (D4: an
-           automated credential never approves its own run), and so is a
-           person's session or access token: a person decides in the Reliant app
-           (reliant.v1 ApprovalService). The refusal is PERMISSION_DENIED with
-           reason `end_user_session_required`.
-
-       An item of another end user, of another organization, or of a run Engine
-       did not start is NOT_FOUND, never PERMISSION_DENIED, so its existence is
-       not disclosed. A run whose workflow declares `approval.decider:
-       org_member` is decided by a member of the organization in the Reliant app:
-       Decide refuses it with FAILED_PRECONDITION, reason
-       `org_member_decider_required`.
-
-       A decision resumes the run exactly as a decision in the Reliant app does,
-       and is audited as "end user U via app A".
-
-       The (buf.validate) rules state the contract; the user API chain does not
-       run them, so the service checks each one and answers INVALID_ARGUMENT.
-  - name: reliant.engine.v1.EngineEndUserService
-    description: |-
-      EngineEndUserService manages an app's END USERS (dev-docs/design/reliant-engine.md
-       §4.2, D3): the customer's own users, kept under the customer's
-       organization and keyed by the customer's own id for them (external_id). A
-       run started for an end user is attributed to them, and an END-USER SESSION
-       TOKEN (CreateSessionToken) reaches only that end user's runs. That token is
-       what a browser, an embedded component or a mobile app holds; the app key
-       never leaves the customer's backend.
-
-       Every rpc is the app key's alone: a service-account key with no end-user
-       binding (the customer's backend). A person's session or access token, and
-       an end-user session token, are refused PERMISSION_DENIED with reason
-       `app_key_required`. The organization is always the key's own, so an end
-       user of another organization is NOT_FOUND.
-
-       The (buf.validate) rules state the contract; the user API chain does not
-       run them (serverkit.NoValidate), so the service checks each one and answers
-       INVALID_ARGUMENT.
-
-       REST (/engine/v1/end-users): an end user is named by its id in the path, or
-       by external_id in the query (`:lookup`) or the body; Connect takes either.
   - name: reliant.engine.v1.EngineRunService
     description: |-
       EngineRunService starts a published workflow for one of the app's end users,
@@ -1781,3 +1310,21 @@ tags:
 
        The caller is the app: a service account's `rlat_` key, scoped to its org.
        It sees only the runs it started, in its own org.
+  - name: reliant.engine.v1.EngineWorkflowService
+    description: |-
+      EngineWorkflowService is the app's published workflow catalog
+       (dev-docs/design/reliant-engine.md §3.6, D6): workflows published by API,
+       each publish an immutable version, and each run pinned to one version.
+
+       A publish uploads a bundle: the root workflow (the same YAML as a project's
+       .reliant/workflows), the child workflows it runs and the presets it
+       applies. It is checked on arrival by the same static gate as enabling an
+       automation, plus the limits and rules for untrusted definitions (§8.2), and
+       stored as the workflow's next version (v1, v2, ...). A version never
+       changes. StartRun(workflow: "triage") runs the newest version that is not
+       deprecated; "triage@v3" runs that version; "triage@prod" runs the version
+       the label "prod" points at. The run keeps that version to the end, whatever
+       is published after it starts.
+
+       The caller is the app: a service account's `rlat_` key, acting in its org.
+       A workflow, version or label of another org is NOT_FOUND.

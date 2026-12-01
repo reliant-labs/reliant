@@ -85,6 +85,17 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineApprovalServiceListPendingProcedure: fat.ScopeRunsRead,
 	enginev1connect.EngineApprovalServiceDecideProcedure:      fat.ScopeApprovalsDecide,
 	enginev1connect.EngineApprovalServiceAnswerProcedure:      fat.ScopeQuestionsAnswer,
+
+	// Its published workflow catalog: reading what the app may run is
+	// runs:read; publishing, deprecating and promoting change what its runs
+	// and automations execute, which is triggers:manage (there is no
+	// narrower workflow scope yet).
+	enginev1connect.EngineWorkflowServiceListWorkflowsProcedure:            fat.ScopeRunsRead,
+	enginev1connect.EngineWorkflowServiceGetWorkflowProcedure:              fat.ScopeRunsRead,
+	enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure:         fat.ScopeRunsRead,
+	enginev1connect.EngineWorkflowServicePublishWorkflowProcedure:          fat.ScopeTriggersManage,
+	enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure: fat.ScopeTriggersManage,
+	enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure:   fat.ScopeTriggersManage,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

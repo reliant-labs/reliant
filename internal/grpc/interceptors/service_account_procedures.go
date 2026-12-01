@@ -74,6 +74,13 @@ var serviceAccountProcedures = map[string]bool{
 	// an end-user session's alone (endUserOnlyProcedures), admitted by its own
 	// allowlist (requireServiceAccountProcedure).
 	enginev1connect.EngineApprovalServiceListPendingProcedure: true,
+	// Its published workflow catalog: the app publishes what it runs.
+	enginev1connect.EngineWorkflowServicePublishWorkflowProcedure:          true,
+	enginev1connect.EngineWorkflowServiceListWorkflowsProcedure:            true,
+	enginev1connect.EngineWorkflowServiceGetWorkflowProcedure:              true,
+	enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure:         true,
+	enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure: true,
+	enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure:   true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside

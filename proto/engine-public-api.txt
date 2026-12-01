@@ -24,3 +24,5 @@ export   EngineEndUserService
 
 # --- Human in the loop: list what runs wait on; end users decide and answer. ---
 export   EngineApprovalService
+# --- Workflows: publish immutable versions, list, read, promote, deprecate. ---
+export   EngineWorkflowService

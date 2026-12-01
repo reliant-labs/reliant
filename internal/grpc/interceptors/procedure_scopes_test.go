@@ -100,6 +100,14 @@ var engineRows = []scopeRow{
 	{enginev1connect.EngineApprovalServiceListPendingProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineApprovalServiceDecideProcedure, fat.ScopeApprovalsDecide},
 	{enginev1connect.EngineApprovalServiceAnswerProcedure, fat.ScopeQuestionsAnswer},
+	// The published workflow catalog: reads are runs:read, changes to what
+	// runs are triggers:manage.
+	{enginev1connect.EngineWorkflowServiceListWorkflowsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServiceGetWorkflowProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServicePublishWorkflowProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure, fat.ScopeTriggersManage},
 }
 
 var inboxRows = []scopeRow{
@@ -342,8 +350,8 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for procedure, want := range engineEndUserScopes {
 		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
 	}
-	require.Len(t, procedureScopes, 33+len(engineEndUserScopes),
-		"an entry beyond the 33 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 39+len(engineEndUserScopes),
+		"an entry beyond the 39 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
@@ -358,8 +366,8 @@ var engineEndUserScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
 }
 
-// Every rpc of EngineRunService has a row, so a new one cannot ship without
-// a decision about its scope.
+// Every rpc of EngineRunService and EngineWorkflowService has a row, so a
+// new one cannot ship without a decision about its scope.
 func TestEngineTableCoversEveryRPC(t *testing.T) {
 	rows := map[string]bool{}
 	for _, row := range engineRows {
@@ -369,6 +377,7 @@ func TestEngineTableCoversEveryRPC(t *testing.T) {
 	for _, sd := range []protoreflect.ServiceDescriptor{
 		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
 		enginev1.File_reliant_engine_v1_approval_proto.Services().ByName("EngineApprovalService"),
+		enginev1.File_reliant_engine_v1_workflow_proto.Services().ByName("EngineWorkflowService"),
 	} {
 		require.NotNil(t, sd)
 		for i := 0; i < sd.Methods().Len(); i++ {

@@ -50,6 +50,7 @@
         "EngineEndUser",
         "EngineGate",
         "EngineRun",
+        "EngineWorkflow",
         "FeatureGate",
         "FileSystem",
         "Forge",
@@ -139,6 +140,7 @@
         "Vault",
         "Workflow",
         "WorkflowReconciler",
+        "Workflowcatalog",
         "Workflowdrafts",
         "Worktree",
         "WorktreeReclaim",
@@ -163,6 +165,13 @@
         {
           "component": "EngineRun",
           "service": "reliant.engine.v1.EngineRunService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "EngineWorkflow",
+          "service": "reliant.engine.v1.EngineWorkflowService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -2332,6 +2341,794 @@
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
             "GoName": "RunStatus"
           }
+        }
+      }
+    },
+    {
+      "name": "reliant.engine.v1.EngineWorkflowService",
+      "proto_file": "reliant/engine/v1/workflow.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineWorkflowService/DeprecateWorkflowVersion",
+          "name": "DeprecateWorkflowVersion",
+          "input": "reliant.engine.v1.DeprecateWorkflowVersionRequest",
+          "output": "reliant.engine.v1.DeprecateWorkflowVersionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWorkflowService/GetWorkflow",
+          "name": "GetWorkflow",
+          "input": "reliant.engine.v1.GetWorkflowRequest",
+          "output": "reliant.engine.v1.GetWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWorkflowService/ListWorkflows",
+          "name": "ListWorkflows",
+          "input": "reliant.engine.v1.ListWorkflowsRequest",
+          "output": "reliant.engine.v1.ListWorkflowsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWorkflowService/PromoteWorkflowVersion",
+          "name": "PromoteWorkflowVersion",
+          "input": "reliant.engine.v1.PromoteWorkflowVersionRequest",
+          "output": "reliant.engine.v1.PromoteWorkflowVersionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWorkflowService/PublishWorkflow",
+          "name": "PublishWorkflow",
+          "input": "reliant.engine.v1.PublishWorkflowRequest",
+          "output": "reliant.engine.v1.PublishWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWorkflowService/ValidateWorkflow",
+          "name": "ValidateWorkflow",
+          "input": "reliant.engine.v1.ValidateWorkflowRequest",
+          "output": "reliant.engine.v1.ValidateWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineWorkflowService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "PublishWorkflow",
+            "InputType": "PublishWorkflowRequest",
+            "OutputType": "PublishWorkflowResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.PublishWorkflowRequest",
+            "OutputTypeFQ": "reliant.engine.v1.PublishWorkflowResponse",
+            "InputProtoFile": "reliant/engine/v1/workflow.proto",
+            "OutputProtoFile": "reliant/engine/v1/workflow.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "publish",
+              "TargetKind": "workflow",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "PublishWorkflow publishes a bundle as the next version of its root\nworkflow, and returns it.\n\nIt returns an existing version instead, with created false, when:\n  - idempotency_key was used within the last 24 hours with the same\n    bundle (a retry): nothing changes;\n  - version names an existing version with exactly this bundle;\n  - no version is named and the bundle is exactly the newest version's\n    (and that version is not deprecated): promote labels still move.\n\nIt is refused with INVALID_ARGUMENT (reason workflow_invalid) for a\nbundle that fails the gate, ALREADY_EXISTS for a version that exists with\nother content (reason workflow_version_exists) or an idempotency key\nreused for another bundle (reason idempotency_key_reused),\nFAILED_PRECONDITION for a version that is not the next one (reason\nworkflow_version_out_of_order), and RESOURCE_EXHAUSTED past a limit\n(reason workflow_catalog_limit)."
+          },
+          {
+            "Name": "ListWorkflows",
+            "InputType": "ListWorkflowsRequest",
+            "OutputType": "ListWorkflowsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListWorkflowsRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListWorkflowsResponse",
+            "InputProtoFile": "reliant/engine/v1/workflow.proto",
+            "OutputProtoFile": "reliant/engine/v1/workflow.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListWorkflows lists the org's published workflows by name, paged by\npage_token."
+          },
+          {
+            "Name": "GetWorkflow",
+            "InputType": "GetWorkflowRequest",
+            "OutputType": "GetWorkflowResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetWorkflowRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetWorkflowResponse",
+            "InputProtoFile": "reliant/engine/v1/workflow.proto",
+            "OutputProtoFile": "reliant/engine/v1/workflow.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetWorkflow returns one version of a published workflow with its bundle:\nthe version named, the one a label points at, or (neither) the one a bare\nname runs."
+          },
+          {
+            "Name": "ValidateWorkflow",
+            "InputType": "ValidateWorkflowRequest",
+            "OutputType": "ValidateWorkflowResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ValidateWorkflowRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ValidateWorkflowResponse",
+            "InputProtoFile": "reliant/engine/v1/workflow.proto",
+            "OutputProtoFile": "reliant/engine/v1/workflow.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ValidateWorkflow runs the publish gate over a bundle without publishing\nit. A bundle the gate refuses is a response with valid false and its\nproblems, not an error."
+          },
+          {
+            "Name": "DeprecateWorkflowVersion",
+            "InputType": "DeprecateWorkflowVersionRequest",
+            "OutputType": "DeprecateWorkflowVersionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.DeprecateWorkflowVersionRequest",
+            "OutputTypeFQ": "reliant.engine.v1.DeprecateWorkflowVersionResponse",
+            "InputProtoFile": "reliant/engine/v1/workflow.proto",
+            "OutputProtoFile": "reliant/engine/v1/workflow.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "deprecate",
+              "TargetKind": "workflow",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeprecateWorkflowVersion deprecates a version: a bare name no longer\nruns it, and no label can be moved to it. It still runs when named\n(\"triage@v3\") or through a label already pointing at it, and every run\npinned to it keeps running. Deprecating a deprecated version changes\nnothing."
+          },
+          {
+            "Name": "PromoteWorkflowVersion",
+            "InputType": "PromoteWorkflowVersionRequest",
+            "OutputType": "PromoteWorkflowVersionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.PromoteWorkflowVersionRequest",
+            "OutputTypeFQ": "reliant.engine.v1.PromoteWorkflowVersionResponse",
+            "InputProtoFile": "reliant/engine/v1/workflow.proto",
+            "OutputProtoFile": "reliant/engine/v1/workflow.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "promote",
+              "TargetKind": "workflow",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "PromoteWorkflowVersion points a label (such as \"prod\") at a version,\nmoving it from the version it pointed at: \"triage@prod\" then runs it.\nRuns already started keep the version they started with."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/workflow.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "DeprecateWorkflowVersionRequest": [
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeprecateWorkflowVersionResponse": [
+            {
+              "Name": "version",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowVersion"
+            }
+          ],
+          "GetWorkflowRequest": [
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkflowResponse": [
+            {
+              "Name": "version",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "Name": "bundle",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowBundle"
+            },
+            {
+              "Name": "latest_version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkflowsRequest": [
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkflowsResponse": [
+            {
+              "Name": "workflows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.PublishedWorkflow"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PromoteWorkflowVersionRequest": [
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PromoteWorkflowVersionResponse": [
+            {
+              "Name": "version",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "Name": "previous_version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "PublishWorkflowRequest": [
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "bundle",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowBundle"
+            },
+            {
+              "Name": "idempotency_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "version",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
+              "Name": "promote",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PublishWorkflowResponse": [
+            {
+              "Name": "version",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ValidateWorkflowRequest": [
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "bundle",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WorkflowBundle"
+            }
+          ],
+          "ValidateWorkflowResponse": [
+            {
+              "Name": "valid",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "problems",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "bundle_hash",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "requires_machine",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "size_bytes",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.DeprecateWorkflowVersionRequest": [
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "version",
+              "kind": "int32",
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 1024
+              }
+            }
+          ],
+          "reliant.engine.v1.DeprecateWorkflowVersionResponse": [
+            {
+              "name": "version",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowVersion"
+            }
+          ],
+          "reliant.engine.v1.GetWorkflowRequest": [
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "version",
+              "kind": "int32",
+              "oneof": "selector",
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "oneof": "selector",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            }
+          ],
+          "reliant.engine.v1.GetWorkflowResponse": [
+            {
+              "name": "version",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "name": "bundle",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowBundle"
+            },
+            {
+              "name": "latest_version",
+              "kind": "int32"
+            }
+          ],
+          "reliant.engine.v1.ListWorkflowsRequest": [
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "validate": {
+                "max_len": 1024
+              }
+            }
+          ],
+          "reliant.engine.v1.ListWorkflowsResponse": [
+            {
+              "name": "workflows",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.PublishedWorkflow",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.PromoteWorkflowVersionRequest": [
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "version",
+              "kind": "int32",
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            }
+          ],
+          "reliant.engine.v1.PromoteWorkflowVersionResponse": [
+            {
+              "name": "version",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "name": "previous_version",
+              "kind": "int32"
+            }
+          ],
+          "reliant.engine.v1.PublishWorkflowRequest": [
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "bundle",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowBundle",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "idempotency_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            },
+            {
+              "name": "version",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "promote",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "validate": {
+                "max_len": 1024
+              }
+            }
+          ],
+          "reliant.engine.v1.PublishWorkflowResponse": [
+            {
+              "name": "version",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
+          "reliant.engine.v1.PublishedWorkflow": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "latest_version",
+              "kind": "int32"
+            },
+            {
+              "name": "current",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowVersion"
+            },
+            {
+              "name": "labels",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "int32"
+            },
+            {
+              "name": "create_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "update_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.ValidateWorkflowRequest": [
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "bundle",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowBundle",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.engine.v1.ValidateWorkflowResponse": [
+            {
+              "name": "valid",
+              "kind": "bool"
+            },
+            {
+              "name": "problems",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "bundle_hash",
+              "kind": "string"
+            },
+            {
+              "name": "requires_machine",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "size_bytes",
+              "kind": "int32"
+            }
+          ],
+          "reliant.engine.v1.WorkflowBundle": [
+            {
+              "name": "workflows",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowFile",
+              "repeated": true
+            },
+            {
+              "name": "presets",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WorkflowFile",
+              "repeated": true
+            }
+          ],
+          "reliant.engine.v1.WorkflowFile": [
+            {
+              "name": "path",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 512
+              }
+            },
+            {
+              "name": "content",
+              "kind": "string",
+              "validate": {
+                "max_len": 262144
+              }
+            }
+          ],
+          "reliant.engine.v1.WorkflowVersion": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "int32"
+            },
+            {
+              "name": "version_id",
+              "kind": "string"
+            },
+            {
+              "name": "bundle_hash",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "labels",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "deprecated",
+              "kind": "bool"
+            },
+            {
+              "name": "deprecation_reason",
+              "kind": "string"
+            },
+            {
+              "name": "deprecate_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "requires_machine",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "size_bytes",
+              "kind": "int32"
+            },
+            {
+              "name": "create_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.DeprecateWorkflowVersionRequest": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.DeprecateWorkflowVersionResponse": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.GetWorkflowRequest": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.GetWorkflowResponse": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.ListWorkflowsRequest": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.ListWorkflowsResponse": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.PromoteWorkflowVersionRequest": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.PromoteWorkflowVersionResponse": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.PublishWorkflowRequest": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.PublishWorkflowResponse": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.PublishedWorkflow": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.ValidateWorkflowRequest": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.ValidateWorkflowResponse": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.WorkflowBundle": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.WorkflowFile": "reliant/engine/v1/workflow.proto",
+          "reliant.engine.v1.WorkflowVersion": "reliant/engine/v1/workflow.proto"
         }
       }
     },
@@ -67608,6 +68405,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "EngineWorkflow",
+      "name": "EngineWorkflow",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Service",
+      "source": {
+        "path": "internal/handlers/engine_workflow/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "FeatureGate",
       "name": "FeatureGate",
       "kind": "provider",
@@ -69338,6 +70147,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Workflowcatalog",
+      "name": "Workflowcatalog",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcatalog.MockService",
+          "source": {
+            "path": "internal/workflowcatalog/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcatalog.forgeMiddlewareService",
+          "source": {
+            "path": "internal/workflowcatalog/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcatalog.service",
+          "source": {
+            "path": "internal/workflowcatalog/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Workflowdrafts",
       "name": "Workflowdrafts",
       "kind": "component",
@@ -70804,6 +71650,46 @@
       ],
       "providers": [
         "Run"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineWorkflow",
+      "field": "Catalog",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "methods": [],
+      "candidates": [
+        "Workflowcatalog"
+      ],
+      "providers": [
+        "Workflowcatalog"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineWorkflow",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "EngineGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineWorkflow",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.OrgResolver",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
       ],
       "resolution": "composition_expression"
     },
@@ -74572,6 +75458,58 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Workflowcatalog",
+      "field": "Labels",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Labels",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Orgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "Tx",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Transactor",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "Versions",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Versions",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "Workflows",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Workflows",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "Workflowdrafts",
       "field": "Drafts",
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.Drafts",
@@ -75500,6 +76438,38 @@
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewWorkerToolsFactory"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.Labels",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.Tx",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.Versions",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.Workflows",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
       }
     },
     {
