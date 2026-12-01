@@ -1,7 +1,7 @@
 -- forge:backward-compatible — three new tables, and on gtm_items one nullable column with a foreign key and a partial index that every existing row (contact_id NULL) meets; the previous release never names any of them, its inserts leave the column NULL, and its reads select named columns.
 
 -- Migration: gtm_prospects
--- Created: 2026-12-01T18:01:22Z
+-- Created: 2026-12-01T20:05:00Z
 --
 -- GTM prospects (GtmService ListAccounts and the rest,
 -- proto/reliant/v1/gtm_prospects.proto): the companies and people an org

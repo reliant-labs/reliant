@@ -116,6 +116,7 @@ var gtmToolNames = []string{
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
+	ToolGetGtmThread,
 }
 
 var gtmReadTools = map[string]bool{
@@ -125,6 +126,7 @@ var gtmReadTools = map[string]bool{
 	ToolGetGtmWorkflowTemplate: true,
 	ToolListGtmCampaignSteps:   true,
 	ToolGetGtmDraftingBrief:    true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
+	ToolGetGtmThread:     true,
 	ToolListGtmProspects: true,
 }
 
@@ -191,6 +193,7 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolSetGtmProspectStatus: NewSetGtmProspectStatusTool,
 		ToolGetGtmDraftingBrief:  NewGetGtmDraftingBriefTool, ToolGetGtmCampaignBrief: NewGetGtmCampaignBriefTool,
 		ToolListGtmAngles: NewListGtmAnglesTool, ToolSaveGtmAngle: NewSaveGtmAngleTool,
+		ToolGetGtmThread: NewGetGtmThreadTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

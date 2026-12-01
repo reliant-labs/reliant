@@ -9539,7 +9539,8 @@ func (x *Workflow) GetPlacement() *WorkflowPlacement {
 }
 
 // WorkflowPlacement is how a workflow's runs queue for a slot on a machine
-// pool. In YAML: `placement: {priority: <int or CEL>}`.
+// pool, and how they share its CPU once placed. In YAML:
+// `placement: {priority: <int or CEL>, cpu_weight: <int>}`, at least one.
 //
 // It is not concurrency.priority. concurrency.priority orders the waiting
 // firings of THIS workflow for its own concurrency cap; placement.priority
@@ -9554,7 +9555,18 @@ type WorkflowPlacement struct {
 	// 0". Higher places first; equal priorities place first come, first
 	// served. A trigger activation's placement_priority, and a manual fire's,
 	// override it. Unset, or an expression that fails to evaluate: 0.
-	Priority      string `protobuf:"bytes,1,opt,name=priority,proto3" json:"priority,omitempty"`
+	Priority string `protobuf:"bytes,1,opt,name=priority,proto3" json:"priority,omitempty"`
+	// CpuWeight is the Linux cgroup cpu.weight (1-10000; the kernel's default
+	// is 100) of every command this workflow's runs start on a machine: its
+	// run nodes', its agents' and its sub-agents' shell commands. It divides
+	// only CPU that commands contend for: on an idle machine every command
+	// gets all it asks for; on a saturated one a command at 600 gets six times
+	// the CPU of one at 100. It is the root workflow's: a workflow run by ref
+	// or spawned inside another run takes that run's weight. 0 (unset) leaves
+	// the default. Applied where the daemon gives each command a cgroup of its
+	// own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
+	// ignored.
+	CpuWeight     int32 `protobuf:"varint,2,opt,name=cpu_weight,json=cpuWeight,proto3" json:"cpu_weight,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9594,6 +9606,13 @@ func (x *WorkflowPlacement) GetPriority() string {
 		return x.Priority
 	}
 	return ""
+}
+
+func (x *WorkflowPlacement) GetCpuWeight() int32 {
+	if x != nil {
+		return x.CpuWeight
+	}
+	return 0
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted
@@ -11122,9 +11141,11 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aY\n" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.reliant.v1.SecretDeclarationR\x05value:\x028\x01\"/\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.reliant.v1.SecretDeclarationR\x05value:\x028\x01\"N\n" +
 	"\x11WorkflowPlacement\x12\x1a\n" +
-	"\bpriority\x18\x01 \x01(\tR\bpriority\"\x90\x01\n" +
+	"\bpriority\x18\x01 \x01(\tR\bpriority\x12\x1d\n" +
+	"\n" +
+	"cpu_weight\x18\x02 \x01(\x05R\tcpuWeight\"\x90\x01\n" +
 	"\rWorkflowCheck\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +

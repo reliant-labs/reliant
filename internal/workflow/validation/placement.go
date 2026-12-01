@@ -11,19 +11,28 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
-// validatePlacement checks placement.priority: an integer literal that fits
-// an int32, or a CEL expression over `trigger` yielding an integer (the same
-// language as concurrency.priority). The YAML parser checks the literal too;
-// this covers proto and builder callers.
+// validatePlacement checks placement: priority, when set, is an integer
+// literal that fits an int32 or a CEL expression over `trigger` yielding an
+// integer (the same language as concurrency.priority); cpu_weight, when set,
+// is within the kernel's cpu.weight range (1-10000); and at least one is set.
+// The YAML parser checks the literals too; this covers proto and builder
+// callers.
 func validatePlacement(wf *reliantv1.Workflow, result *Result) {
 	placement := wf.GetPlacement()
 	if placement == nil {
 		return
 	}
 	priority := strings.TrimSpace(placement.GetPriority())
+	if w := placement.GetCpuWeight(); w != 0 && (w < 1 || w > 10000) {
+		result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.cpu_weight",
+			fmt.Sprintf("cpu_weight %d is out of range (1 to 10000)", w),
+			"set cpu_weight to a cpu.weight from 1 to 10000 (the default is 100), or remove it")
+	}
 	if priority == "" {
-		result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.priority", "placement needs priority",
-			"set priority to an integer (e.g. 10) or a CEL expression over `trigger`, or remove placement")
+		if placement.GetCpuWeight() == 0 {
+			result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.priority", "placement needs priority, cpu_weight or both",
+				"set priority to an integer (e.g. 10) or a CEL expression over `trigger`, cpu_weight to 1-10000, or remove placement")
+		}
 		return
 	}
 	if n, err := strconv.ParseInt(priority, 10, 64); err == nil {

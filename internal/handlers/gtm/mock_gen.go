@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=537bde97629a4fd56396037c7b7ee4fc3f60d25214e5f02f75f28a24d1303400
+// forge:hash=1b292be274c38546a5c04a080e6ba591c48fee7c22ca8146b1c293a4d156a7e4
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -67,6 +67,8 @@ type MockServiceService struct {
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
 	ListGmailSendAsFunc            func(context.Context, gtm.Actor, gtm.ListGmailSendAsInput) (gtm.SendAsList, error)
+	GetItemThreadFunc              func(context.Context, gtm.Actor, gtm.GetItemThreadInput) (gtm.ItemThread, error)
+	DismissItemResponseFunc        func(context.Context, gtm.Actor, gtm.DismissItemResponseInput) (gtm.ThreadState, error)
 	CreateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
 	UpdateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
 	DeleteAutoRuleFunc             func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
@@ -469,6 +471,24 @@ func (m *MockServiceService) ListGmailSendAs(ctx context.Context, actor gtm.Acto
 		return m.ListGmailSendAsFunc(ctx, actor, in)
 	}
 	return *new(gtm.SendAsList), contractkit.MockNotSet("MockServiceService", "ListGmailSendAs")
+}
+
+// GetItemThread records the call and delegates to GetItemThreadFunc when set.
+func (m *MockServiceService) GetItemThread(ctx context.Context, actor gtm.Actor, in gtm.GetItemThreadInput) (gtm.ItemThread, error) {
+	m.Recorder.Record("GetItemThread", ctx, actor, in)
+	if m.GetItemThreadFunc != nil {
+		return m.GetItemThreadFunc(ctx, actor, in)
+	}
+	return *new(gtm.ItemThread), contractkit.MockNotSet("MockServiceService", "GetItemThread")
+}
+
+// DismissItemResponse records the call and delegates to DismissItemResponseFunc when set.
+func (m *MockServiceService) DismissItemResponse(ctx context.Context, actor gtm.Actor, in gtm.DismissItemResponseInput) (gtm.ThreadState, error) {
+	m.Recorder.Record("DismissItemResponse", ctx, actor, in)
+	if m.DismissItemResponseFunc != nil {
+		return m.DismissItemResponseFunc(ctx, actor, in)
+	}
+	return *new(gtm.ThreadState), contractkit.MockNotSet("MockServiceService", "DismissItemResponse")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
@@ -1718,6 +1738,50 @@ func (m *MockServiceService) ListGmailSendAsCalls() []MockServiceServiceListGmai
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.ListGmailSendAsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetItemThreadCall is one recorded call of MockServiceService.GetItemThread, one
+// field per parameter.
+type MockServiceServiceGetItemThreadCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetItemThreadInput
+}
+
+// GetItemThreadCalls returns every recorded GetItemThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetItemThread").
+func (m *MockServiceService) GetItemThreadCalls() []MockServiceServiceGetItemThreadCall {
+	var out []MockServiceServiceGetItemThreadCall
+	for _, c := range m.Recorder.Calls("GetItemThread") {
+		var r MockServiceServiceGetItemThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetItemThreadInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceDismissItemResponseCall is one recorded call of MockServiceService.DismissItemResponse, one
+// field per parameter.
+type MockServiceServiceDismissItemResponseCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.DismissItemResponseInput
+}
+
+// DismissItemResponseCalls returns every recorded DismissItemResponse call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DismissItemResponse").
+func (m *MockServiceService) DismissItemResponseCalls() []MockServiceServiceDismissItemResponseCall {
+	var out []MockServiceServiceDismissItemResponseCall
+	for _, c := range m.Recorder.Calls("DismissItemResponse") {
+		var r MockServiceServiceDismissItemResponseCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.DismissItemResponseInput)
 		out = append(out, r)
 	}
 	return out

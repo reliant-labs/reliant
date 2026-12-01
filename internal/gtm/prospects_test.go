@@ -610,7 +610,9 @@ func TestDeleteContactScrubsPausedAndReportsHeld(t *testing.T) {
 		require.NoError(t, err)
 		approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
 		require.NoError(t, err)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) { return "", errors.New("timeout") }
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, errors.New("timeout")
+		}
 		_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
 		require.ErrorIs(t, err, ErrSendInDoubt)
 		// Another of her items, not held, is scrubbed as before.

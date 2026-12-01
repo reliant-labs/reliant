@@ -27343,6 +27343,14 @@ reserved slots when it is at least the pool's --reserved-min-priority. It
 overrides the workflow's placement.priority; without the flag an existing
 activation keeps the one it has.
 
+--max-running, --max-running-per-key and --per-member give the activations
+their own concurrency caps over the workflow's concurrency block, each in its
+own capacity pool, separate from the pool the workflow's other activations
+share (key, waiting, priority and cancel_running stay the workflow's). Only
+the flags passed are sent: 0 clears that cap back to the workflow's, and an
+existing activation keeps each cap not named. To change only the caps of an
+existing activation, `reliant trigger update <activation> --max-running N`.
+
 A webhook trigger's URL and token are printed when its activation is created,
 once: store the token in the sender then. `reliant trigger rotate` issues a new
 one. A webhook that declares hmac: needs the secret its sender signs with:
@@ -27372,12 +27380,15 @@ reliant trigger activate [flags]
 | `--connection` | `stringArray` | `[]` | Connection an integration listens through, as integration=connection-id (default: your default connection) |
 | `--hmac-secret-file` | `stringArray` | `[]` | Signing secret of a webhook trigger that declares hmac:, as trigger=path (path - reads standard input); repeatable |
 | `--machine` | `string` | - | Machine the runs execute on, by daemon id or hostname (or --no-machine) |
+| `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
+| `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | Prompt for a declared trigger that has none (not needed when the workflow runs no agent) |
 | `--name-prefix` | `string` | - | Names new activations "<prefix> · <trigger>" (default: the workflow) |
 | `--no-machine` | `bool` | - | Run without a machine (workflows that only need the web and integrations) |
 | `--notify` | `bool` | - | Desktop notification when a run succeeds; never an Inbox item (failures always notify) |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
 | `--params-json` | `string` | - | Workflow inputs as one JSON object; --param entries win over its keys |
+| `--per-member` | `uint32` | `0` | This activation's own runs per machine pool member, over the workflow's concurrency.per_member (0: back to the workflow's; default: unchanged) |
 | `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged; the workflow's for a new activation) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
@@ -27405,10 +27416,13 @@ reliant trigger create [flags]
 | `--daemon` | `string` | - | Daemon the runs execute on, by id or hostname (required) |
 | `--disabled` | `bool` | - | Create the trigger paused |
 | `--interval` | `string` | - | Fire every interval, as a Go duration (e.g. 30m); at least 1m |
+| `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
+| `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | The prompt each run starts from (required) |
 | `--name` | `string` | - | Trigger name, unique per project (defaults to the workflow name) |
 | `--overlap` | `string` | - | What to do when the previous run is still going: skip (default) or allow |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
+| `--per-member` | `uint32` | `0` | This activation's own runs per machine pool member, over the workflow's concurrency.per_member (0: back to the workflow's; default: unchanged) |
 | `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
@@ -27588,9 +27602,20 @@ trigger's name and project, which are kept unless you pass --name or
 --project-id / --project.
 
 --org-accounts-only makes the trigger's runs spend only its organization's AI
-accounts, never your own. Given alone, it changes only that and keeps the rest
-of the stored definition. The CLI only tightens: letting an automation spend
+accounts, never your own. The CLI only tightens: letting an automation spend
 your own accounts is done in the app.
+
+--max-running, --max-running-per-key and --per-member give the trigger its own
+concurrency caps over its workflow's concurrency block, and its own capacity
+pool, separate from the one the workflow's other activations share. Each is
+sent only when passed: 0 clears that cap back to the workflow's, and an
+omitted one keeps its value. Its queued firings move to the new pool in order.
+
+Given alone, --org-accounts-only, --placement-priority and the concurrency
+flags change only what they name and keep the rest of the stored definition,
+for an activation of a workflow's declared trigger too:
+
+  reliant trigger update pr-forge --max-running 4
 
 ```
 reliant trigger update <id-or-name> [flags]
@@ -27605,11 +27630,14 @@ reliant trigger update <id-or-name> [flags]
 | `--daemon` | `string` | - | Daemon the runs execute on, by id or hostname (required) |
 | `--disabled` | `bool` | - | Pause the trigger (omit to leave its current state alone) |
 | `--interval` | `string` | - | Fire every interval, as a Go duration (e.g. 30m); at least 1m |
+| `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
+| `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | The prompt each run starts from (required) |
 | `--name` | `string` | - | Trigger name, unique per project (defaults to the workflow name) |
 | `--org-accounts-only` | `bool` | - | Run only on the trigger's organization's AI accounts, never your own (alone: changes only that) |
 | `--overlap` | `string` | - | What to do when the previous run is still going: skip (default) or allow |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
+| `--per-member` | `uint32` | `0` | This activation's own runs per machine pool member, over the workflow's concurrency.per_member (0: back to the workflow's; default: unchanged) |
 | `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |

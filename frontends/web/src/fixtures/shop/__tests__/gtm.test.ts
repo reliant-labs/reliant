@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
   GtmAssetStatus,
@@ -870,13 +871,33 @@ describe("the writes", () => {
       listAngles: () => client.listAngles(other), getAngle: () => client.getAngle({ ...other, id: "x" }), createAngle: () => client.createAngle({ ...other, key: "x", name: "x" }),
       updateAngle: () => client.updateAngle({ ...other, id: "x", expectedRevision: 1 }), getCampaignDefaultAngle: () => client.getCampaignDefaultAngle({ ...other, campaignId: "x" }),
       setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
+      // Outcomes (N1).
+      getItemThread: () => client.getItemThread({ ...other, itemId: "x" }), dismissItemResponse: () => client.dismissItemResponse({ ...other, itemId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; approvals added ten,
-    // N5 the seven campaign steps and templates rpcs, N3 nine voice rpcs,
-    // N6 six linked-workflow rpcs, wave 5 four positioning and first-party
-    // rpcs, N4 the eight prospects rpcs, and send-as aliases one.
-    expect(GtmService.methods.length).toBe(82);
+    // r4 dropped the five import, prune and audit rpcs; N5 added seven
+    // campaign steps and templates rpcs, N3 nine voice rpcs, N6 six linked-workflow rpcs,
+    // wave 5 the positioning's revisions and restore, and the first-party sources;
+    // approvals added ten, send-as aliases one, threads two, and N4 the
+    // eight prospects rpcs (gtm_prospects.proto).
+    expect(GtmService.methods.length).toBe(84);
+  });
+
+  it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {
+    const client = gtmClient();
+    const { items } = await client.listItems(org);
+    const sent = items.find((i) => i.status === GtmItemStatus.SENT);
+    expect(sent).toBeDefined();
+    const thread = await client.getItemThread({ ...org, itemId: sent!.id, refresh: true });
+    expect(thread.refreshed).toBe(false);
+    expect(thread.refreshNote).not.toBe("");
+    expect(thread.messages.map((m) => [m.direction, m.subject])).toEqual([[GtmEmailDirection.OUTBOUND, sent!.emailSubject]]);
+    const { state } = await client.dismissItemResponse({ ...org, itemId: sent!.id });
+    expect(state?.needsResponse).toBe(false);
+    expect(state?.responseDismissedBy).not.toBe("");
+    const draft = items.find((i) => i.status !== GtmItemStatus.SENT)!;
+    expect((await rejection(client.dismissItemResponse({ ...org, itemId: draft.id }))).code).toBe(Code.FailedPrecondition);
+    expect((await client.getItemThread({ ...org, itemId: draft.id })).messages).toHaveLength(0);
   });
 
   it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {

@@ -98,18 +98,48 @@ type TriggerSummary struct {
 	// PlacementPriority is the activation's own placement priority on its
 	// pool; nil when it uses the workflow's placement.priority.
 	PlacementPriority *int32
-	ConnectionID      string
-	WebhookURL        string
-	NextFireAt        string
-	Health            string
-	HealthDetail      string
-	Source            string // a one-line description of what fires it
-	Filter            string
+	// Concurrency is the activation's own caps over its workflow's
+	// concurrency block (each nil when not overridden); nil when it sets none
+	// and shares the workflow's pool.
+	Concurrency  *ActivationConcurrency
+	ConnectionID string
+	WebhookURL   string
+	NextFireAt   string
+	Health       string
+	HealthDetail string
+	Source       string // a one-line description of what fires it
+	Filter       string
 	// Definition is where its runs read the workflow from ("project workflow
 	// at control-plane/.reliant/workflows/release.yaml on machine cicd"), and
 	// DefinitionWarnings what about that the owner should act on.
 	Definition         string
 	DefinitionWarnings []string
+}
+
+// ActivationConcurrency is an activation's own caps over its workflow's
+// concurrency block (reliant.v1.TriggerConcurrency): each nil when the
+// activation does not override it.
+type ActivationConcurrency struct {
+	MaxRunning       *uint32
+	MaxRunningPerKey *uint32
+	PerMember        *uint32
+}
+
+// String is the overrides in YAML's words: "max_running 4, per_member 2".
+func (c *ActivationConcurrency) String() string {
+	if c == nil {
+		return ""
+	}
+	var parts []string
+	for _, f := range []struct {
+		name string
+		v    *uint32
+	}{{"max_running", c.MaxRunning}, {"max_running_per_key", c.MaxRunningPerKey}, {"per_member", c.PerMember}} {
+		if f.v != nil {
+			parts = append(parts, fmt.Sprintf("%s %d", f.name, *f.v))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // Placement says where the activation's runs execute, in one phrase:
@@ -305,6 +335,9 @@ func (l *listTriggersTool) Execute(rctx *rctx.ToolContext, params ListTriggersPa
 				state = "unknown"
 			}
 			fmt.Fprintf(&b, "  machine: %s (id %s), state %s\n", t.DaemonName, t.DaemonID, state)
+		}
+		if c := t.Concurrency.String(); c != "" {
+			fmt.Fprintf(&b, "  concurrency: %s (its own capacity pool; the rest from the workflow's concurrency block)\n", c)
 		}
 		fmt.Fprintf(&b, "  fires on: %s\n", t.Source)
 		if t.Definition != "" {
