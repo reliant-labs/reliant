@@ -83,6 +83,15 @@ func (f *fakeStore) sentItem(orgID, itemID string) *store.GtmItem {
 	return it
 }
 
+func (f *fakeStore) RecordSendConnection(_ context.Context, orgID, id, hash, conn string) error {
+	it := f.sentItem(orgID, id)
+	if it == nil || hash == "" || it.ApprovalHash != hash {
+		return ErrRevisionConflict
+	}
+	it.GmailConnectionID = conn
+	return nil
+}
+
 func (f *fakeStore) RecordThreadID(_ context.Context, orgID, itemID, threadID string) error {
 	if it := f.sentItem(orgID, itemID); it != nil && ItemStatus(it.Status) == ItemSent && it.GmailThreadID == "" {
 		it.GmailThreadID = threadID

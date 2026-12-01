@@ -64,6 +64,8 @@ func (m *sendRow) store() *gtm.MockStore {
 		InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 		// The send's thread row, stored with SENT.
 		PutEmailMessagesFunc: func(_ context.Context, rows []*store.GtmEmailMessage) (int, error) { return len(rows), nil },
+		// The connection the hold pins the send to.
+		RecordSendConnectionFunc: func(context.Context, string, string, string, string) error { return nil },
 		GetItemFunc: func(_ context.Context, org, id string) (*store.GtmItem, error) {
 			m.mu.Lock()
 			defer m.mu.Unlock()

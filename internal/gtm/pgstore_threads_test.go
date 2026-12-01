@@ -52,7 +52,7 @@ func TestPGStoreThreads(t *testing.T) {
 		return it
 	}
 	sendIn := func(it Item) SendItemEmailInput {
-		return SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1", SenderAddress: "Me@Reliant.test"}}
+		return SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1", ConnectionID: "conn-1", SenderAddress: "Me@Reliant.test"}}
 	}
 
 	var sent Item
@@ -72,6 +72,7 @@ func TestPGStoreThreads(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, string(ItemApproved), row.Status, "SENT rolled back with the thread row")
 		assert.Equal(t, ApprovalHash(it), row.ApprovalHash, "still held")
+		assert.Equal(t, "conn-1", row.GmailConnectionID, "the hold's connection, committed with the hold")
 		assert.Empty(t, row.GmailMessageID)
 		assert.Empty(t, row.GmailThreadID)
 		msgs, err := st.ListEmailMessages(ctx, orgB, it.ID, 0)
@@ -96,6 +97,7 @@ func TestPGStoreThreads(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, string(ItemSent), row.Status)
 		assert.Equal(t, "thread-1", row.GmailThreadID)
+		assert.Equal(t, "conn-1", row.GmailConnectionID, "the connection it went out on")
 		assert.False(t, row.NeedsResponse)
 		msgs, err := st.ListEmailMessages(ctx, orgB, sent.ID, 0)
 		require.NoError(t, err)
@@ -146,6 +148,14 @@ func TestPGStoreThreads(t *testing.T) {
 		_, err = st.PutEmailMessages(ctx, []*store.GtmEmailMessage{{ID: "m-long", OrgID: orgB, ItemID: sent.ID, GmailMessageID: "gmail-long",
 			Direction: string(EmailInbound), BodyText: &long, SentAt: at, IngestedVia: string(IngestedViaFetch)}})
 		assert.Error(t, err, "a body over 20000 characters")
+	})
+
+	t.Run("a send's connection is recorded only on the item held under that hash", func(t *testing.T) {
+		row, err := st.GetItem(ctx, orgB, sent.ID)
+		require.NoError(t, err)
+		assert.ErrorIs(t, st.RecordSendConnection(ctx, orgB, sent.ID, "other-hash", "conn-9"), ErrRevisionConflict)
+		assert.ErrorIs(t, st.RecordSendConnection(ctx, orgA, sent.ID, row.ApprovalHash, "conn-9"), ErrRevisionConflict, "another org's")
+		require.NoError(t, st.RecordSendConnection(ctx, orgB, sent.ID, row.ApprovalHash, "conn-1"))
 	})
 
 	t.Run("the reply state, the dismissal and the thread backfill", func(t *testing.T) {

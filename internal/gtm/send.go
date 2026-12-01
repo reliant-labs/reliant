@@ -102,7 +102,10 @@ type sendRecord struct {
 	// GmailThreadID is the thread the send went out in ("" when unknown:
 	// a person's resolve, or Gmail did not say).
 	GmailThreadID string
-	ApprovalHash  string
+	// GmailConnectionID is the connection it went out on ("" for the
+	// owner's default, or unknown).
+	GmailConnectionID string
+	ApprovalHash      string
 	// SentFrom is the mailbox's own address for a send with no alias ("":
 	// an alias send's is checkSentFrom's to record).
 	SentFrom string
@@ -139,6 +142,7 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	row.Status = string(ItemSent)
 	row.GmailMessageID = rec.GmailMessageID
 	row.GmailThreadID = rec.GmailThreadID
+	row.GmailConnectionID = rec.GmailConnectionID
 	row.SentAt = &now
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
@@ -331,7 +335,9 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 			}
 			return err
 		}
-		return nil
+		// The connection the send is pinned to, with the hold: SENT keeps
+		// it, and a person's resolve of a held send still knows it.
+		return s.store.RecordSendConnection(ctx, org, id, hash, run.ConnectionID)
 	})
 	if err != nil {
 		return Item{}, err
@@ -392,7 +398,9 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if run.From == "" {
 			from = strings.ToLower(run.SenderAddress)
 		}
-		out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: sentID, GmailThreadID: sent.ThreadID, ApprovalHash: hash, SentFrom: from})
+		out, err = s.markSent(ctx, actor, row, sendRecord{
+			GmailMessageID: sentID, GmailThreadID: sent.ThreadID, GmailConnectionID: run.ConnectionID, ApprovalHash: hash, SentFrom: from,
+		})
 		if err != nil {
 			return err
 		}
@@ -539,7 +547,9 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		}
 		unsettled := auto != nil && (AutoActionOutcome(auto.Outcome) == AutoOutcomePending || AutoActionOutcome(auto.Outcome) == AutoOutcomeInDoubt)
 		if in.GmailMessageID != nil {
-			if out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: *in.GmailMessageID, ApprovalHash: in.ApprovalHash}); err != nil {
+			// The connection the hold recorded, when it did.
+			rec := sendRecord{GmailMessageID: *in.GmailMessageID, GmailConnectionID: row.GmailConnectionID, ApprovalHash: in.ApprovalHash}
+			if out, err = s.markSent(ctx, actor, row, rec); err != nil {
 				return err
 			}
 			if unsettled {

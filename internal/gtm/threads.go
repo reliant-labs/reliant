@@ -109,9 +109,15 @@ func refreshesAsSender(row *store.GtmItem, actor Actor) bool {
 	return row.SentBy != "" && row.SentBy == actor.UserID
 }
 
-// threadConnection is the Gmail connection a send of row went out on: its
-// channel's, "" (the sender's default) for none.
+// threadConnection is the Gmail connection row's send went out on, as the
+// send recorded it; for an item sent before that was recorded, its
+// channel's connection as it is now, "" (the sender's default) for none.
+// Either way it is read as the sender's own (ForUser), which refuses a
+// connection that is no longer theirs.
 func (s *service) threadConnection(ctx context.Context, orgID string, row *store.GtmItem) string {
+	if row.GmailConnectionID != "" {
+		return row.GmailConnectionID
+	}
 	if row.ChannelID == nil {
 		return ""
 	}

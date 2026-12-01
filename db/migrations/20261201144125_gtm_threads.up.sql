@@ -23,6 +23,12 @@
 -- The Gmail thread a SENT email went out in ('' before the send, and for an
 -- item sent by a release that did not record it, until a view backfills it).
 ALTER TABLE gtm_items ADD COLUMN gmail_thread_id TEXT NOT NULL DEFAULT '';
+-- The Gmail connection the send went out on (the one the approver pinned
+-- it to), written when the send is held and kept with SENT: a refresh
+-- reads the thread through it, whatever the channel names now. '' for a
+-- send that named none, and for an item sent by a release that did not
+-- record it (a refresh then falls back to the channel's connection).
+ALTER TABLE gtm_items ADD COLUMN gmail_connection_id TEXT NOT NULL DEFAULT '';
 -- Whether the thread waits on us: its newest reply (not an auto-reply) is
 -- newer than our newest message and than a person's "no response needed".
 -- Recomputed from gtm_email_messages whenever messages are added.

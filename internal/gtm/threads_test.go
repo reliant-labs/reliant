@@ -320,3 +320,72 @@ func TestIsAutoReply(t *testing.T) {
 		assert.Equal(t, c.want, IsAutoReply(c.auto, c.prec, c.subject), "%q %q %q", c.auto, c.prec, c.subject)
 	}
 }
+
+// The send records the connection it went out on, and a refresh reads the
+// thread through it, whatever the channel names now; an item sent before
+// that was recorded falls back to the channel's connection as it is now.
+func TestGetItemThread_RefreshReadsTheSendsConnection(t *testing.T) {
+	f := newThreadFixture(t)
+	ch := f.aliasChannel(t, "conn-1", "")
+	it := f.channelMail(t, ch.ID)
+	sent, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
+	require.NoError(t, err)
+	assert.Equal(t, "conn-1", f.store.items[sent.ID].GmailConnectionID, "recorded with SENT")
+
+	// The channel is re-pointed at another mailbox after the send.
+	ch, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: ch.ID, ExpectedRevision: ch.Revision, ConnectionID: ptr("conn-2")})
+	require.NoError(t, err)
+
+	var conns []string
+	f.threads.GetThreadFunc = func(_ context.Context, userID, conn, _ string) (GmailThread, error) {
+		assert.Equal(t, "u-person", userID, "always the sender's own credential (ForUser)")
+		conns = append(conns, conn)
+		return GmailThread{}, nil
+	}
+	got, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: sent.ID, Refresh: true})
+	require.NoError(t, err)
+	assert.True(t, got.Refreshed)
+
+	// A legacy row: no connection recorded.
+	f.store.items[sent.ID].GmailConnectionID = ""
+	_, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: sent.ID, Refresh: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"conn-1", "conn-2"}, conns, "the send's connection; only a legacy row reads the channel's current one")
+}
+
+// The recorded connection is read as the sender's own: one they no longer
+// own is refused (ForUser), and the refresh is a note on the stored copy.
+func TestGetItemThread_AConnectionNoLongerTheSendersIsRefused(t *testing.T) {
+	f := newThreadFixture(t)
+	f.store.items[f.sent.ID].GmailConnectionID = "conn-gone"
+	f.threads.GetThreadFunc = func(_ context.Context, _, conn, _ string) (GmailThread, error) {
+		assert.Equal(t, "conn-gone", conn)
+		return GmailThread{}, ErrNoGmailAccount
+	}
+	got, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
+	require.NoError(t, err)
+	assert.False(t, got.Refreshed)
+	assert.Equal(t, noteGmailFailed, got.RefreshNote)
+	assert.Len(t, got.Messages, 1, "the stored copy, unchanged")
+}
+
+// A send held in doubt keeps the connection its hold recorded, and a
+// person's resolve records it with SENT.
+func TestResolveInDoubtSend_RecordsTheHoldsConnection(t *testing.T) {
+	f := newThreadFixture(t)
+	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{}, errors.New("gmail: 502")
+	}
+	it := f.emailItem(t, ItemApproved)
+	in := f.send(it)
+	in.Run.ConnectionID = "conn-7"
+	_, err := f.svc.SendItemEmail(ctx(), agent, in)
+	var doubt *SendInDoubtError
+	require.ErrorAs(t, err, &doubt)
+	assert.Equal(t, "conn-7", f.store.items[it.ID].GmailConnectionID, "recorded with the hold")
+
+	got, err := f.svc.ResolveInDoubtSend(ctx(), person, ResolveInDoubtSendInput{ItemID: it.ID, ApprovalHash: ApprovalHash(it), GmailMessageID: ptr("gmail-found")})
+	require.NoError(t, err)
+	assert.Equal(t, ItemSent, got.Status)
+	assert.Equal(t, "conn-7", f.store.items[it.ID].GmailConnectionID)
+}

@@ -597,6 +597,12 @@ type Store interface {
 	// becomes APPROVED and held under hash, its revision unchanged (the hash
 	// covers it). A row not in that state is ErrRevisionConflict.
 	AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
+	// RecordSendConnection writes the Gmail connection a held send goes out
+	// on (gmail_connection_id, "" for the owner's default) on the item held
+	// under hash, without moving its revision: the hold's transaction
+	// records it, and SENT keeps it. An item not held under hash is
+	// ErrRevisionConflict.
+	RecordSendConnection(ctx context.Context, orgID, id, hash, connectionID string) error
 
 	// GetAutoSettings returns orgID's approvals settings; an org with no row
 	// gets the defaults (not paused, DefaultAutoHourlyCap, DefaultAutoDailyCap).

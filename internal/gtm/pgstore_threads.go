@@ -58,6 +58,13 @@ func (p pgStore) ListEmailMessages(ctx context.Context, orgID, itemID string, li
 	return rows, nil
 }
 
+func (p pgStore) RecordSendConnection(ctx context.Context, orgID, id, hash, connectionID string) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_items SET gmail_connection_id = $1
+		WHERE org_id = $2 AND id = $3 AND approval_hash = $4 AND approval_hash <> ''`,
+		connectionID, orgID, id, hash)
+	return execUpdated(res, err, "record gtm item send connection")
+}
+
 func (p pgStore) RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error {
 	_, err := p.db.Exec(ctx, `UPDATE gtm_items SET gmail_thread_id = $1
 		WHERE org_id = $2 AND id = $3 AND status = $4 AND gmail_thread_id = ''`,

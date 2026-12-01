@@ -3477,7 +3477,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=8f68f807ad1ac6d4a13b2901233ff342f55097fbeb0e6e533065c150c092f70a
+// forge:hash=431691108f60f62ac62a837cd65616959b8349e863aa6fb2363e52a168f0b54b
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3502,6 +3502,7 @@ type MockStore struct {
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
 	ReleaseItemSendFunc               func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
 	AutoHoldItemSendFunc              func(context.Context, string, string, int32, string, time.Time) error
+	RecordSendConnectionFunc          func(context.Context, string, string, string, string) error
 	GetAutoSettingsFunc               func(context.Context, string) (*store.GtmAutoSetting, error)
 	LockAutoSettingsFunc              func(context.Context, string) (*store.GtmAutoSetting, error)
 	PutAutoSettingsFunc               func(context.Context, *store.GtmAutoSetting) error
@@ -3728,6 +3729,15 @@ func (m *MockStore) AutoHoldItemSend(ctx context.Context, orgID string, id strin
 		return m.AutoHoldItemSendFunc(ctx, orgID, id, revision, hash, at)
 	}
 	return contractkit.MockNotSet("MockStore", "AutoHoldItemSend")
+}
+
+// RecordSendConnection records the call and delegates to RecordSendConnectionFunc when set.
+func (m *MockStore) RecordSendConnection(ctx context.Context, orgID string, id string, hash string, connectionID string) error {
+	m.Recorder.Record("RecordSendConnection", ctx, orgID, id, hash, connectionID)
+	if m.RecordSendConnectionFunc != nil {
+		return m.RecordSendConnectionFunc(ctx, orgID, id, hash, connectionID)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordSendConnection")
 }
 
 // GetAutoSettings records the call and delegates to GetAutoSettingsFunc when set.
@@ -4943,6 +4953,32 @@ func (m *MockStore) AutoHoldItemSendCalls() []MockStoreAutoHoldItemSendCall {
 		r.Revision, _ = c.Args[3].(int32)
 		r.Hash, _ = c.Args[4].(string)
 		r.At, _ = c.Args[5].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordSendConnectionCall is one recorded call of MockStore.RecordSendConnection, one
+// field per parameter.
+type MockStoreRecordSendConnectionCall struct {
+	Ctx          context.Context
+	OrgID        string
+	ID           string
+	Hash         string
+	ConnectionID string
+}
+
+// RecordSendConnectionCalls returns every recorded RecordSendConnection call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordSendConnection").
+func (m *MockStore) RecordSendConnectionCalls() []MockStoreRecordSendConnectionCall {
+	var out []MockStoreRecordSendConnectionCall
+	for _, c := range m.Recorder.Calls("RecordSendConnection") {
+		var r MockStoreRecordSendConnectionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Hash, _ = c.Args[3].(string)
+		r.ConnectionID, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out
