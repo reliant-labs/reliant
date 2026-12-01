@@ -166,6 +166,26 @@ func TestPGStoreAuto(t *testing.T) {
 		}
 	})
 
+	t.Run("a rule updates over Postgres: its settings, revision and updated_at move", func(t *testing.T) {
+		svc := New(Deps{Store: st, Gate: allowGate(orgA), Clock: &MockClock{NowFunc: time.Now}})
+		rule, err := svc.CreateAutoRule(ctx, person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{
+			Name: "Update me", AllCampaigns: true, Formats: []ItemFormat{FormatEmail}, AllowedDomains: []string{"example.com"},
+			ConnectionID: "conn-1", SenderAddress: "me@reliant.test",
+		}})
+		require.NoError(t, err)
+		set := rule.AutoRuleSettings
+		set.Name, set.Enabled, set.HourlyCap = "Updated", true, 2
+		updated, err := svc.UpdateAutoRule(ctx, person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.NoError(t, err)
+		assert.Equal(t, rule.Revision+1, updated.Revision)
+		stored, err := st.GetAutoRule(ctx, orgA, rule.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"Updated", true, int32(2), rule.Revision + 1}, []any{stored.Name, stored.Enabled, stored.HourlyCap, stored.Revision})
+		assert.False(t, stored.UpdatedAt.Before(rule.UpdatedAt), "updated_at is stamped")
+		_, err = svc.UpdateAutoRule(ctx, person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.ErrorIs(t, err, ErrRevisionConflict, "a stale revision is refused")
+	})
+
 	t.Run("settings, suppressions and grants round-trip", func(t *testing.T) {
 		svc := New(Deps{Store: st, Gate: allowGate(orgA)})
 		set, err := svc.SetAutoRulesPaused(ctx, person, true)

@@ -572,8 +572,7 @@ func TestAutoRules_NeverCoverClaimsOrStrategies(t *testing.T) {
 	}})
 	require.NoError(t, err)
 
-	claim, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Deploys finish in 30 seconds"), Category: ptr(ClaimCapability),
-		SourceURL: ptr("https://docs.example/deploy")})
+	claim, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Deploys finish in 30 seconds"), Category: ptr(ClaimCapability), SourceURL: ptr("https://docs.example/deploy"), SourceKind: ptr(ClaimSourceDocs)})
 	require.NoError(t, err)
 	_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: claim.Claim.ID, ExpectedRevision: claim.Claim.Revision,
 		Status: ptr(ClaimVerified), SourceURL: ptr("https://docs.example/deploy"), SourceKind: ptr(ClaimSourceDocs)})
