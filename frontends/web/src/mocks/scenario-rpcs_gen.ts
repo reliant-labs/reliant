@@ -30,6 +30,12 @@ export type ScenarioRpcHandlers =
     "reliant.engine.v1.EngineRunService/CancelRun"?: (req: import("@/gen/reliant/engine/v1/run_pb").CancelRunRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/run_pb").CancelRunResponseSchema>>;
   }
 
+  // forge:section reliant.engine.v1.EngineUsageService
+  // forge:hash=18e38959a3c22562cad2642a9006ada3e6f6738acd528090cda4fbc11ec89470
+  & {
+    "reliant.engine.v1.EngineUsageService/GetUsage"?: (req: import("@/gen/reliant/engine/v1/usage_pb").GetUsageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/usage_pb").GetUsageResponseSchema>>;
+  }
+
   // forge:section reliant.v1.AccountService
   // forge:hash=337e45613653bce2f6ac01710a0388dbfd25301b4508af108b4f86ef21a45c45
   & {

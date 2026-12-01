@@ -4,6 +4,7 @@ package interceptors
 import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
@@ -32,6 +33,10 @@ import (
 // access token, approvals:decide included (auth.RequireApprovalDecider; owner
 // decision 2026-11-19: only a person's browser session decides an approval). CleanupStorage and ForgetStorageWorktree
 // (they manage a machine) need reliant:api.
+//
+// Engine's usage read (EngineUsageService GetUsage and ExportUsage) needs
+// billing:read, the scope that gates the org's spend; engineusage.Authorize
+// checks it again with the org grant (or, for a service account, alone).
 var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.RunServiceStartRunProcedure:           fat.ScopeRunsStart,
 	reliantv1connect.RunServiceGetRunProcedure:             fat.ScopeRunsRead,
@@ -62,6 +67,9 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ApprovalServiceDenyProcedure:         fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    fat.ScopeApprovalsDecide,
+
+	enginev1connect.EngineUsageServiceGetUsageProcedure:    fat.ScopeBillingRead,
+	enginev1connect.EngineUsageServiceExportUsageProcedure: fat.ScopeBillingRead,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

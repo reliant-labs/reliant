@@ -24,15 +24,16 @@ const ReasonNoOrg = "engine_usage_no_org"
 // Authorize resolves the org a usage read reads, ALWAYS from the caller and
 // never from the request, and admits the caller to it:
 //
-//   - a machine credential (an rlat_ access token, e.g. an Engine service
-//     account's key) reads the one org it is bound to, and must carry
-//     billing:read among its own scopes;
+//   - a machine credential (an rlat_ access token) reads the one org it is
+//     bound to, and must carry billing:read among its own scopes;
+//   - a service account's key (an Engine app, auth.IsServiceAccount) is
+//     admitted by that key scope alone: it has no org grants to ask;
 //   - a person signed in to the app reads their default org (orgs.Resolver
 //     DefaultOrg); any other software credential (the CLI login, an OAuth
 //     client) is refused;
-//   - either way the acting user must be a live member of that org holding
-//     billing:read there, asked of control-plane now (authz.RequireOrgScope),
-//     so a revoked grant stops the next read.
+//   - a person and any other machine credential must then be a live member
+//     of that org holding billing:read there, asked of control-plane now
+//     (authz.RequireOrgScope), so a revoked grant stops the next read.
 //
 // The errors are svcerr values with typed reasons; an outage is Unavailable
 // (fail closed). GetUsage and ExportUsage call it themselves, so a handler
@@ -50,6 +51,17 @@ func Authorize(ctx context.Context, callerOrgs CallerOrgs) (orgID string, err er
 		if p.OrgID == "" {
 			return "", svcerr.WithReason(svcerr.PermissionDenied(
 				"this credential is not bound to an organization; Engine usage is an organization's"), ReasonNoOrg)
+		}
+		if auth.IsServiceAccount(ctx) {
+			// An app's key: billing:read on the key is the whole grant (owner
+			// decision 2026-12-01). A service account holds no
+			// org_member_grants row; it is a member of exactly the one org
+			// its key is bound to, and control-plane's introspection already
+			// refuses a key whose account is deleted or whose org lost the
+			// service_accounts entitlement. What else billing:read could
+			// reach is closed by the interceptor's service-account
+			// allowlist, which names only GetUsage and ExportUsage.
+			return p.OrgID, nil
 		}
 		orgID = p.OrgID
 	} else {
