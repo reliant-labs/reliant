@@ -14,7 +14,8 @@
  */
 
 import { render, screen, waitFor } from "@testing-library/react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resetAttachmentBlobCache } from "../attachmentBlobCache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChatMessage } from "../ChatMessage";
 import {
@@ -188,6 +189,10 @@ afterAll(() => {
     value: originalRevokeObjectURL,
   });
 });
+
+// The attachment blob cache is page-wide: reset it so one test's load never
+// serves the next test, which would then skip the fetch it asserts on.
+afterEach(() => resetAttachmentBlobCache());
 
 describe("generated images in the chat transcript", () => {
   it("renders the generated image at a readable size in the message flow", async () => {

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAttachmentBlobCache } from "../attachmentBlobCache";
 import type { Attachment } from "../../../types/chat";
 import { MessageGeneratedImages } from "../MessageGeneratedImages";
 
@@ -58,6 +59,10 @@ function swipe(image: HTMLElement, from: [number, number], to: [number, number])
   fireEvent.touchStart(image, { touches: [{ clientX: from[0], clientY: from[1] }] });
   fireEvent.touchEnd(image, { changedTouches: [{ clientX: to[0], clientY: to[1] }], touches: [] });
 }
+
+// The attachment blob cache is page-wide: reset it so one test's load never
+// serves the next test, which would then skip the fetch it asserts on.
+afterEach(() => resetAttachmentBlobCache());
 
 describe("presented image viewer", () => {
   it("starts at the tapped image and navigates horizontally without dismissing the viewer", async () => {

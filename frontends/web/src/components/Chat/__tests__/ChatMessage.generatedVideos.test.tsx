@@ -6,6 +6,7 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAttachmentBlobCache } from "../attachmentBlobCache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChatMessage } from "../ChatMessage";
 import {
@@ -157,6 +158,10 @@ beforeAll(() => {
     value: vi.fn(),
   });
 });
+
+// The attachment blob cache is page-wide: reset it so one test's load never
+// serves the next test, which would then skip the fetch it asserts on.
+afterEach(() => resetAttachmentBlobCache());
 
 describe("generated videos in the chat transcript", () => {
   it("renders a <video> streaming from the Range content endpoint, not a blob", async () => {

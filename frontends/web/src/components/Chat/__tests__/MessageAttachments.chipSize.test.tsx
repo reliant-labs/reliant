@@ -12,10 +12,15 @@
  */
 
 import { render, screen, waitFor } from "@testing-library/react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resetAttachmentBlobCache } from "../attachmentBlobCache";
 import { MessageAttachments } from "../MessageAttachments";
 import { MessageGeneratedImages } from "../MessageGeneratedImages";
 import type { Attachment } from "../../../types/chat";
+
+// The blob cache is page-wide: without a reset, the first test's load serves
+// the next test, which then never reaches the fetch it asserts on.
+afterEach(() => resetAttachmentBlobCache());
 
 const getAttachmentAsBlob = vi.fn(
   async (_id: string) => new Blob(["png-bytes"], { type: "image/png" }),

@@ -26,6 +26,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { setTransport } from "../../../lib/connect";
 import { queryClient } from "../../../lib/query-client";
 import { mockTransport } from "../../../lib/test-utils";
+import { resetAttachmentBlobCache } from "../attachmentBlobCache";
 import { useAttachmentBlobUrls } from "../useAttachmentBlobUrls";
 
 // jsdom implements neither of these, and the hook's whole job is creating and
@@ -62,6 +63,7 @@ describe("useAttachmentBlobUrls with an unstable attachments array", () => {
   });
 
   afterEach(() => {
+    resetAttachmentBlobCache();
     queryClient.clear();
     setTransport(null);
   });
