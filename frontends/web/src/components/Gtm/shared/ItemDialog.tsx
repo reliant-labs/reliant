@@ -21,6 +21,12 @@
  *     person resolves it: it went out (its Gmail id), or it did not (the hold
  *     is released) — ResolveItemSend.
  * A SENT item is read-only.
+ *
+ * The dialog reads the item itself (GetItem, by id): a list row the caller
+ * hands in is only a seed for the first paint. So after an edit, an approval
+ * or a conflict's refetch the dialog shows the current content, status and
+ * revision, and the next save goes on that revision, even once the item has
+ * left the list it was opened from.
  */
 
 import { Code } from "@connectrpc/connect";
@@ -34,7 +40,7 @@ import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
 import { GtmChannelMode, GtmChannelStatus, GtmClaimFindingKind, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
-import { useCheckClaims, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
+import { useCheckClaims, useGetItem, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
 import { useGtmOrgId } from "./GtmShell";
@@ -43,9 +49,31 @@ import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } 
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { useGtmWriteError } from "./writes";
 
-export function ItemDialog({ item, onClose }: { item: GtmItem | null; onClose: () => void }) {
-  if (!item) return null;
-  return <OpenItemDialog key={item.id} item={item} onClose={onClose} />;
+/**
+ * `itemId` is the open item (null: closed); `item` is the caller's copy of
+ * it, if it has one, shown until GetItem answers. A caller with only an item
+ * (no id) passes `item` alone.
+ */
+export function ItemDialog({ itemId, item, onClose }: { itemId?: string | null; item?: GtmItem | null; onClose: () => void }) {
+  const id = itemId ?? item?.id ?? null;
+  if (!id) return null;
+  return <LiveItemDialog key={id} id={id} seed={item?.id === id ? item : undefined} onClose={onClose} />;
+}
+
+/** The item as GetItem has it now, or the seed while that read is in flight (whichever is the newer revision). */
+function LiveItemDialog({ id, seed, onClose }: { id: string; seed: GtmItem | undefined; onClose: () => void }) {
+  const orgId = useGtmOrgId();
+  const q = useGetItem({ orgId, id }, { enabled: !!orgId });
+  const fetched = q.data?.item;
+  const item = fetched && (!seed || fetched.revision >= seed.revision) ? fetched : seed;
+  if (!item) {
+    return (
+      <Modal open onClose={onClose} size="lg" sheetOnMobile title={q.isError ? "Item not found" : "Loading…"}>
+        {q.isError ? <p className="text-sm text-ink-muted">This item could not be read. It may have been deleted.</p> : <SkeletonLoader variant="card" count={1} />}
+      </Modal>
+    );
+  }
+  return <OpenItemDialog item={item} onClose={onClose} />;
 }
 
 /** The org's channels, for an item's channel name and mode (one cached read shared by every GTM page). */

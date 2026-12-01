@@ -12,10 +12,11 @@ import { pathToFileURL } from "node:url";
 
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { cleanup, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GtmCampaignSchema, GtmCampaignStatus, GtmItemFormat, GtmItemSchema, GtmItemStatus, GtmStrategySchema, GtmStrategySource, GtmStrategyStatus } from "@/gen/reliant/v1/gtm_pb";
+import { GtmCampaignSchema, GtmCampaignStatus, GtmItemFormat, GtmItemSchema, GtmItemStatus, GtmStrategySchema, GtmStrategySource, GtmStrategyStatus, type GtmItem, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
 import { countLabel, nextItems, OverviewView, overviewCounts, startOfWeek, weekOf } from "../OverviewPage";
@@ -86,6 +87,13 @@ describe("the overview's model", () => {
 });
 
 describe("OverviewView", () => {
+  // The page reads the clock (this week, what is next): pin it, so a run near midnight or a week's end reads the same.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+  });
+  afterEach(() => vi.useRealTimers());
+
   const proposal = create(GtmStrategySchema, { ...strategy("s1", GtmStrategyStatus.PROPOSED, "Host a tasting night"), source: GtmStrategySource.HUMAN });
   const reads = (strategies = [proposal, strategy("s2", GtmStrategyStatus.ACTIVE, "Subscriber growth")]) => ({
     "GtmService.ListStrategies": { response: { strategies } },
@@ -122,6 +130,64 @@ describe("OverviewView", () => {
     const counts = await screen.findByTestId("gtm-overview-counts");
     expect(within(counts).getByRole("link", { name: "Active campaigns: 1+" })).toBeInTheDocument();
     expect(within(counts).getByRole("link", { name: "In review: 1" })).toBeInTheDocument();
+  });
+
+  describe("the item drawer", () => {
+    const listed = create(GtmItemSchema, { ...item("r1", GtmItemStatus.REVIEW), title: "Launch thread", bodyMd: "Roasted to order.", revision: 1 });
+    /** The server's copy of r1, which UpdateItem moves; the review list keeps answering the row it first read. */
+    const serve = (server: { item: GtmItem }, update: (req: UpdateItemRequest) => GtmItem) => ({
+      ...reads(),
+      "GtmService.ListItems": (req: unknown) => ({ items: (req as { status?: GtmItemStatus }).status === GtmItemStatus.REVIEW ? [listed] : [] }),
+      "GtmService.GetItem": () => ({ item: server.item }),
+      "GtmService.UpdateItem": (req: unknown) => ({ item: (server.item = update(req as UpdateItemRequest)) }),
+      "GtmService.ListAssets": { response: { assets: [] } },
+      "GtmService.CheckClaims": { response: { findings: [] } },
+    });
+    /** Opens the editor unless it is open already (a conflict keeps it open, on the current revision), sets the title and saves. */
+    const editTitle = async (title: string) => {
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Edit" }) ?? screen.queryByLabelText("Title")).not.toBeNull());
+      const edit = screen.queryByRole("button", { name: "Edit" });
+      if (edit) fireEvent.click(edit);
+      fireEvent.change(await screen.findByLabelText("Title"), { target: { value: title } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    };
+
+    it("edits twice without closing: the second save goes on the revision the first one made, though the list is stale", async () => {
+      const server = { item: listed };
+      const update = vi.fn((req: UpdateItemRequest) => create(GtmItemSchema, { ...server.item, title: req.title ?? server.item.title, revision: server.item.revision + 1 }));
+      renderGtm(<OverviewView />, serve(server, update), { path: "/gtm" });
+      fireEvent.click(await within(await screen.findByTestId("gtm-overview-decisions")).findByRole("button", { name: "Launch thread" }));
+      await editTitle("Launch thread, take two");
+      await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Launch thread, take two"));
+      await editTitle("Launch thread, take three");
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+      expect(update.mock.calls.map(([req]) => req.expectedRevision)).toEqual([1, 2]);
+      await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Launch thread, take three"));
+    });
+
+    it("recovers from a conflict without closing: the drawer rereads the item and the next save goes on its revision", async () => {
+      // Someone else edited r1 after the list was read.
+      const theirs = create(GtmItemSchema, { ...listed, title: "Their title", revision: 2 });
+      const server = { item: theirs };
+      const update = vi.fn((req: UpdateItemRequest) => {
+        if (req.expectedRevision !== server.item.revision) throw new ConnectError("revision moved", Code.Aborted);
+        return create(GtmItemSchema, { ...server.item, title: req.title ?? server.item.title, revision: server.item.revision + 1 });
+      });
+      // GetItem answers the list's copy until the first save, as a cache would.
+      let first = true;
+      const handlers = serve(server, update);
+      renderGtm(<OverviewView />, { ...handlers, "GtmService.GetItem": () => ({ item: first ? listed : server.item }) }, { path: "/gtm" });
+      fireEvent.click(await within(await screen.findByTestId("gtm-overview-decisions")).findByRole("button", { name: "Launch thread" }));
+      await screen.findByRole("button", { name: "Edit" });
+      first = false;
+      await editTitle("My title");
+      // The conflict's refetch brings revision 2 into the open drawer.
+      await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Their title"));
+      await editTitle("My title");
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+      expect(update.mock.calls.map(([req]) => req.expectedRevision)).toEqual([1, 2]);
+      await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("My title"));
+    });
   });
 
   it("points a new org at Strategies", async () => {
