@@ -29,12 +29,21 @@ type Marker struct {
 // as a build failure (bug report 25c7c73a).
 const diagAtLineStart = `(?:^|"Output":")\s*`
 
+// diagPath is the source path a compiler prints before :line:col. A rooted
+// path (/, ~/, ./, ../ or a drive letter) is read up to the colon, so a
+// directory with a space or an apostrophe in its name still counts
+// ("/src/My Project/a.c:3:10: error: …"). An unrooted path is one token: it may
+// hold an apostrophe but no whitespace, because a line that starts with prose
+// ("FAIL: … got 'foo.go:42:1: undefined: bar'", "expected -> x.go:3:4: …") is
+// otherwise indistinguishable from a relative path with spaces in it.
+const diagPath = `(?:(?:/|~/|\.\.?/|[A-Za-z]:[\\/])[^":\n]*|[^\s'"][^\s"]*)`
+
 var compileMarkers = []struct {
 	kind string
 	re   *regexp.Regexp
 }{
 	{"Go build failure", regexp.MustCompile(`\[build failed\]|\[setup failed\]`)},
-	{"Go compile error", regexp.MustCompile(diagAtLineStart + `(?:vet: )?[^\s'"]*\.go:\d+:\d+: (undefined: |undefined \(type|cannot use |too many arguments|not enough arguments|missing return|declared and not used|"[^"]+" imported and not used|syntax error)`)},
+	{"Go compile error", regexp.MustCompile(diagAtLineStart + `(?:vet: )?` + diagPath + `\.go:\d+:\d+: (undefined: |undefined \(type|cannot use |too many arguments|not enough arguments|missing return|declared and not used|"[^"]+" imported and not used|syntax error)`)},
 	{"TypeScript compile error", regexp.MustCompile(`error TS\d+:`)},
 	{"module failed to load", regexp.MustCompile(`Failed to resolve import|Cannot find module|Failed to load url|does not provide an export named|is not exported by|ERR_MODULE_NOT_FOUND|Test suite failed to run|Transform failed`)},
 	{"Python import failure", regexp.MustCompile(`ModuleNotFoundError|ImportError: cannot import name|ERROR collecting|errors? during collection`)},
@@ -46,8 +55,8 @@ var compileMarkers = []struct {
 	// function call". Anchored on a source extension and line:col so a test
 	// that prints the word "error:" does not match. An Objective-C baseline
 	// with 12 such errors was reported as proven (bug report 9b88de9a).
-	{"C/C++/Objective-C compile error", regexp.MustCompile(diagAtLineStart + `[^\s'"]*\.(c|cc|cpp|cxx|h|hh|hpp|m|mm|x|xm|xmi):\d+:\d+: (fatal )?error: `)},
-	{"Swift compile error", regexp.MustCompile(diagAtLineStart + `[^\s'"]*\.swift:\d+:\d+: error: `)},
+	{"C/C++/Objective-C compile error", regexp.MustCompile(diagAtLineStart + diagPath + `\.(c|cc|cpp|cxx|h|hh|hpp|m|mm|x|xm|xmi):\d+:\d+: (fatal )?error: `)},
+	{"Swift compile error", regexp.MustCompile(diagAtLineStart + diagPath + `\.swift:\d+:\d+: error: `)},
 }
 
 // noTestsMarkers recognise a run that executed no test at all — usually a

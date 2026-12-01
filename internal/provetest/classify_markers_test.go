@@ -71,3 +71,42 @@ func TestCompileMarkersIgnoreDiagnosticsQuotedInAssertions(t *testing.T) {
 	classify(r)
 	assert.Equal(t, VerdictProven, r.Verdict)
 }
+
+// The line-start anchor must not cost a real diagnostic its path: a source
+// directory with a space or an apostrophe in its name is still a compiler
+// error, and a baseline that printed one did not compile (#4163 review B1).
+func TestCompileMarkersKeepPathsWithSpacesAndApostrophes(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		output string
+		kind   string
+	}{
+		"c path with a space":           {"/src/My Project/a.c:3:10: error: unknown type name 'foo'", "C/C++/Objective-C compile error"},
+		"c path with an apostrophe":     {"/src/Bob's App/a.c:3:10: error: unknown type name 'foo'", "C/C++/Objective-C compile error"},
+		"relative go path with a space": {"./My Pkg/calc_test.go:6:9: undefined: Mul", "Go compile error"},
+		"go path with an apostrophe":    {"/home/me/Bob's Code/calc_test.go:6:9: undefined: Mul", "Go compile error"},
+		"unrooted apostrophe token":     {"Bob's/calc_test.go:6:9: undefined: Mul", "Go compile error"},
+		"go -json with a space":         {`{"Action":"build-output","Output":"/src/My Project/x_test.go:6:9: undefined: Mul\n"}`, "Go compile error"},
+		"swift path with a space":       {"/Users/me/My App/Lock.swift:7:12: error: cannot find 'lock' in scope", "Swift compile error"},
+		"windows path with a space":     {`C:\src\My Project\a.cpp:3:10: error: boom`, "C/C++/Objective-C compile error"},
+		"rooted prose stops at a colon": {"/tmp/self-test.sh: line 4: got 'foo.go:42:1: undefined: bar'", ""},
+	} {
+		m := findCompileMarker(tc.output)
+		if tc.kind == "" {
+			assert.Nil(t, m, name)
+			continue
+		}
+		if assert.NotNil(t, m, name) {
+			assert.Equal(t, tc.kind, m.Kind, name)
+		}
+	}
+
+	for _, before := range []string{
+		"/src/My Project/a.c:3:10: error: unknown type name 'foo'",
+		"/src/Bob's App/a.c:3:10: error: unknown type name 'foo'",
+	} {
+		r := &Report{Before: &RunOutcome{ExitCode: 1, Output: before}, After: &RunOutcome{}}
+		classify(r)
+		assert.Equal(t, VerdictBaselineDoesNotCompile, r.Verdict, before)
+	}
+}
