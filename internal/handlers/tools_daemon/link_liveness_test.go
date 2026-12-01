@@ -335,6 +335,94 @@ func TestSendCommand_HeldUntilTheLinkAnswers(t *testing.T) {
 	require.Less(t, req.TimeoutMs, int32(5000), "the daemon gets the budget the hold left, not the whole of it")
 }
 
+// A proven link that has carried nothing inbound for longer than a heartbeat
+// interval has gone quiet (prod 2026-11-30: a laptop that slept again with its
+// stream still registered, and every worktree poll sent into it waited its
+// whole 30s). A command for it is held like one for an unproven link: answered
+// ErrDaemonReconnecting, unsent, if the daemon stays quiet past half its
+// budget, and sent the moment anything is read from the daemon again.
+func TestSendCommand_HeldWhileTheLinkIsQuiet(t *testing.T) {
+	svc, conn, link, _, _, _ := linkTestService(t)
+	_, err := svc.probeLink(context.Background(), conn)
+	require.NoError(t, err, "the link proves itself first")
+	<-conn.linkProven()
+
+	// A recent message: the proven link is not quiet, nothing is held.
+	svc.noteReceived(conn, time.Now().UTC())
+	resp, err := svc.sendCommandToConn(context.Background(), conn, &reliantv1.DaemonCommandRequest{
+		RequestId: uuid.NewString(), CommandType: "worktree.validate_path", TimeoutMs: 5000,
+	})
+	require.NoError(t, err)
+	require.True(t, resp.GetSuccess())
+
+	// Nothing read for longer than linkQuietAfter, and the link swallows
+	// what it is sent: the command is held and answered unsent.
+	svc.mu.Lock()
+	conn.lastReceived = time.Now().UTC().Add(-2 * linkQuietAfter)
+	svc.mu.Unlock()
+	link.setDead(true)
+	_, err = svc.sendCommandToConn(context.Background(), conn, &reliantv1.DaemonCommandRequest{
+		RequestId: uuid.NewString(), CommandType: "worktree.git_changes", TimeoutMs: 60,
+	})
+	require.True(t, toolexec.IsDaemonReconnecting(err), "got %v", err)
+	require.Equal(t, []string{toolexec.LinkProbeCommand, "worktree.validate_path"}, link.received(),
+		"a command for a quiet link is never sent into it")
+
+	// Held again; the daemon is heard from (a heartbeat read off the
+	// stream), and the command is sent then, with the budget it has left.
+	link.setDead(false)
+	req := &reliantv1.DaemonCommandRequest{RequestId: uuid.NewString(), CommandType: "worktree.git_changes", TimeoutMs: 5000}
+	type result struct {
+		resp *reliantv1.DaemonCommandResponse
+		err  error
+	}
+	got := make(chan result, 1)
+	go func() {
+		resp, err := svc.sendCommandToConn(context.Background(), conn, req)
+		got <- result{resp, err}
+	}()
+	// forge:lint-disable-next-line forge-test-fixed-sleep: asserting nothing happens — a command correctly held sends nothing, so there is no event to wait for
+	time.Sleep(50 * time.Millisecond)
+	require.Equal(t, []string{toolexec.LinkProbeCommand, "worktree.validate_path"}, link.received(),
+		"still held while the daemon is quiet")
+
+	svc.noteReceived(conn, time.Now().UTC())
+	select {
+	case r := <-got:
+		require.NoError(t, r.err)
+		require.True(t, r.resp.GetSuccess())
+	case <-time.After(5 * time.Second):
+		t.Fatal("the held command was not sent once the daemon was heard from")
+	}
+	require.Equal(t, []string{toolexec.LinkProbeCommand, "worktree.validate_path", "worktree.git_changes"}, link.received())
+	require.Less(t, req.TimeoutMs, int32(5000), "the daemon gets the budget the hold left, not the whole of it")
+}
+
+// A message read between a command registering for the next one and its read
+// of lastReceived is never missed: either the read sees it, or it releases
+// the registration.
+func TestQuietLinkHeard_MessageBetweenRegisterAndReadIsNotMissed(t *testing.T) {
+	svc := newTestService(&MockRepository{})
+	t.Cleanup(svc.Close)
+	conn := newTestConn("u", "d", nil)
+	conn.link = newLinkState(time.Now())
+	conn.lastReceived = time.Now().UTC().Add(-2 * linkQuietAfter)
+
+	heard := svc.quietLinkHeard(conn)
+	require.NotNil(t, heard, "a link silent past linkQuietAfter is quiet")
+	svc.noteReceived(conn, time.Now().UTC())
+	select {
+	case <-heard:
+	default:
+		t.Fatal("the message read after registering must release the waiter")
+	}
+	require.Nil(t, svc.quietLinkHeard(conn), "a link just heard from is not quiet")
+
+	noLink := newTestConn("u", "d2", nil)
+	noLink.lastReceived = time.Now().UTC().Add(-time.Hour)
+	require.Nil(t, svc.quietLinkHeard(noLink), "a connection without link state is never held")
+}
+
 // A connection assembled without link state (as most tests build one) reads
 // as proven: nothing holds its commands.
 func TestLinkProven_NilLinkStateReadsProven(t *testing.T) {
