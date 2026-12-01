@@ -585,6 +585,7 @@
         "RepoUpdateFeed",
         "RunLauncher",
         "RunLifecycle",
+        "RunRetention",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -66813,6 +66814,18 @@
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewRunLifecycle"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "RunRetention",
+      "name": "RunRetention",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.RunRetention",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewRunRetention"
       },
       "methods": [],
       "implementation_candidates": []

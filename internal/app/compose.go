@@ -785,6 +785,13 @@ func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	})
 }
 
+func (g *Graph) newRunRetention() (*RunRetention, error) {
+	return NewRunRetention(RunRetentionDeps{
+		DB:                   g.Database(),
+		RunEventLogRetention: g.WorkerConfig.GetRunEventLogRetention().AsDuration(),
+	})
+}
+
 // newDaemonRoutes constructs the daemon-audience route set (routes_gen.go).
 func (g *Graph) newDaemonRoutes() (*DaemonRoutes, error) {
 	return NewDaemonRoutes(DaemonRoutesDeps{

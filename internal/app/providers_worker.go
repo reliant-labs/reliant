@@ -1473,6 +1473,118 @@ func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
 	}
 }
 
+// runRetentionInterval is how often the run retention pass runs: like ledger
+// retention, each pass covers what aged out since the last.
+const runRetentionInterval = time.Hour
+
+// RunRetention deletes Reliant Engine's run rows past their retention
+// (internal/db/run_retention.go), hourly: the event logs of runs that
+// finished more than the run event log retention ago (worker config
+// run_event_log_retention; 0 turns it off) and the run-start idempotency keys
+// past their window (runstart.TTL). Every replica runs it: the work is
+// idempotent and skips what another replica is deleting.
+//
+// It is on by default, unlike ledger retention, which deletes the chat
+// ledger itself and so waits on a rollout and an environment's choice. The
+// run log is a projection of that ledger, the keys are dead past their
+// window, and neither has a reader of an older release to protect, so the
+// first pass runs at start.
+type RunRetention struct {
+	repo     *db.Repo
+	eventLog time.Duration
+	deleted  metric.Int64Counter
+
+	// batches sizes the pass's statements; a test shrinks them.
+	batches db.RunRetentionBatches
+	// tick and runPass are the hourly ticker's channel and pass; a test
+	// replaces them.
+	tick    func() (<-chan time.Time, func())
+	runPass func(ctx context.Context, now time.Time)
+}
+
+// RunRetentionDeps is the repository and the run event log's retention
+// period (0: the log is kept; the keys are pruned regardless).
+type RunRetentionDeps struct {
+	DB                   *db.Repo
+	RunEventLogRetention time.Duration
+}
+
+// NewRunRetention builds the run retention loop.
+//
+//forge:root-only worker
+func NewRunRetention(d RunRetentionDeps) (*RunRetention, error) {
+	deleted, err := otel.Meter("github.com/reliant-labs/reliant/internal/app/run_retention").Int64Counter(
+		"reliant.run_retention.rows_deleted",
+		metric.WithUnit("{row}"),
+		metric.WithDescription("Rows the run retention pass deleted, by table."))
+	// An instrument the SDK refuses still comes back usable (a no-op).
+	otel.Handle(err)
+	r := &RunRetention{
+		repo: d.DB, eventLog: d.RunEventLogRetention, deleted: deleted,
+		tick: func() (<-chan time.Time, func()) {
+			t := time.NewTicker(runRetentionInterval)
+			return t.C, t.Stop
+		},
+	}
+	r.runPass = r.pass
+	return r, nil
+}
+
+// Run runs a pass, then one an hour, until ctx ends.
+func (r *RunRetention) Run(ctx context.Context) error {
+	logging.InfoContext(ctx, "run retention: running", "interval", runRetentionInterval,
+		"run_event_log_retention", r.eventLog, "run_start_key_ttl", runstart.TTL)
+	tick, stop := r.tick()
+	defer stop()
+	for {
+		r.runPass(ctx, time.Now())
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick:
+		}
+	}
+}
+
+// pass is one retention pass at now. A failure is logged and retried by the
+// next pass: neither prune records anything, so what is left is still due.
+func (r *RunRetention) pass(ctx context.Context, now time.Time) {
+	{
+		cutoff := now.Add(-runstart.TTL)
+		var deleted int64
+		err := observe.RunRoot(ctx, "worker.run_retention.run_start_keys", func(ctx context.Context) error {
+			var err error
+			deleted, err = r.repo.PruneRunStartKeys(ctx, cutoff, now, r.batches, ledgerRetentionPause)
+			return err
+		})
+		r.deleted.Add(context.WithoutCancel(ctx), deleted, metric.WithAttributes(attribute.String("table", "run_start_idempotency_keys")))
+		attrs := []any{"deleted", deleted, "cutoff", cutoff}
+		switch {
+		case err != nil && ctx.Err() == nil:
+			logging.WarnContext(ctx, "run retention: pruning run start keys failed", append(attrs, "error", err)...)
+		case deleted > 0:
+			logging.InfoContext(ctx, "run retention: pruned run start keys", attrs...)
+		}
+	}
+	if r.eventLog > 0 {
+		cutoff := now.Add(-r.eventLog)
+		var res db.RunLogRetentionResult
+		err := observe.RunRoot(ctx, "worker.run_retention.run_event_log", func(ctx context.Context) error {
+			var err error
+			res, err = r.repo.PruneRunEventLogs(ctx, cutoff, r.batches, ledgerRetentionPause)
+			return err
+		})
+		r.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "run_event_log")))
+		attrs := []any{"runs", res.Runs, "deleted", res.Deleted, "cutoff", cutoff}
+		switch {
+		case err != nil && ctx.Err() == nil:
+			logging.WarnContext(ctx, "run retention: pruning run event logs failed", append(attrs, "error", err)...)
+		case res.Runs > 0:
+			logging.InfoContext(ctx, "run retention: pruned run event logs", attrs...)
+		}
+	}
+}
+
 // The project purge (internal/db/project_schedule.go): a deleted project is
 // hidden at once and purged once its restore window (core.ProjectDeleteWindow)
 // has passed. Every replica runs it: each project is claimed for
