@@ -251,6 +251,15 @@ every local test green. The gates and CI install with a plain frozen install
 for the same reason: an `npm ci || npm install` fallback repaired the drift on
 the runner and hid it.
 
+**Missing or stale `node_modules`.** Before any test, the runner installs
+`frontends/web` (when a web, web-demo or web-build step runs) and `electron`
+(when its lane runs) with a frozen `pnpm install`, when their
+`node_modules/.modules.yaml` is missing or older than `pnpm-lock.yaml`: the
+rule `scripts/merge-gate.sh` installs by, so the merge gate's run finds nothing
+to do (`tools/test-affected/nodedeps.go`). A fresh worktree otherwise failed
+the web lane with vite's `Could not resolve '@vitejs/plugin-react'` and named
+nothing about the install.
+
 ## How the selection works, and where it errs
 
 **Go.** `go list -test -json ./...` gives each package's test-binary
