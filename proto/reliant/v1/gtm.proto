@@ -1136,7 +1136,9 @@ message GtmChannel {
 message GtmChannelTypeList {
   repeated string types = 1 [(buf.validate.field).repeated = {
     max_items: 32
-    items: {string: {pattern: "^[a-z0-9-]{1,32}$"}}
+    items: {
+      string: {pattern: "^[a-z0-9-]{1,32}$"}
+    }
   }];
 }
 
@@ -1592,7 +1594,9 @@ message CreateChannelRequest {
   }];
   repeated string channel_types = 9 [(buf.validate.field).repeated = {
     max_items: 32
-    items: {string: {pattern: "^[a-z0-9-]{1,32}$"}}
+    items: {
+      string: {pattern: "^[a-z0-9-]{1,32}$"}
+    }
   }];
 }
 
