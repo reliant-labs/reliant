@@ -83,6 +83,12 @@ const (
 	// IdempotencyKeyInFlight: a StartRun whose idempotency_key names a start
 	// of the same request that is still in progress. Aborted; retry it.
 	IdempotencyKeyInFlight = "idempotency_key_in_flight"
+	// RateLimited: a service account's key, or its org's keys together, are
+	// at one of their run-start limits (internal/runlimit): runs started per
+	// minute, or runs pending or active at once. ResourceExhausted; nothing
+	// was started. RetryAfterHeader and a google.rpc.RetryInfo detail say
+	// when to retry.
+	RateLimited = "rate_limited"
 
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride
@@ -121,3 +127,8 @@ const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"
 // OriginalRunIDHeader is the error metadata an IdempotencyKeyReused refusal
 // carries: the id of the run the key is bound to.
 const OriginalRunIDHeader = "X-Reliant-Original-Run-Id"
+
+// RetryAfterHeader is the error metadata a RateLimited refusal carries: the
+// whole seconds to wait before retrying (RFC 9110 Retry-After, delay form).
+// The server's CORS policy already exposes it.
+const RetryAfterHeader = "Retry-After"

@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
@@ -52,6 +53,11 @@ func (s *Service) StartRun(
 // start runs whichever path the request takes. clientMessageID, when set, is
 // the client_message_id the start is delegated with; started is called with
 // the run's id as soon as it is known, before the run is read back.
+//
+// A service account's start is admitted by its run-start limits first
+// (internal/runlimit): over one it is refused before anything is delegated.
+// An admitted start binds its admission to the run it made, and gives it back
+// when it failed before it delegated.
 func (s *Service) start(
 	ctx context.Context,
 	userID string,
@@ -60,10 +66,46 @@ func (s *Service) start(
 	started func(runID string),
 	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
-	if msg.SessionId != "" {
-		return s.startInSession(ctx, userID, msg, clientMessageID, started, delegating...)
+	admission, err := s.admitStart(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return s.startWithNewSession(ctx, userID, msg, clientMessageID, started, delegating...)
+	bound := func(runID string) {
+		if err := admission.Bind(ctx, runID); err != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to bind a service account's run start to its run", "run_id", runID, "error", err)
+		}
+		started(runID)
+	}
+	delegated := false
+	notify := append(append([]func(){}, delegating...), func() { delegated = true })
+
+	var resp *connect.Response[reliantv1.StartRunResponse]
+	if msg.SessionId != "" {
+		resp, err = s.startInSession(ctx, userID, msg, clientMessageID, bound, notify...)
+	} else {
+		resp, err = s.startWithNewSession(ctx, userID, msg, clientMessageID, bound, notify...)
+	}
+	// As with the idempotency key: only a failure before delegation proves
+	// no run was started.
+	if err != nil && !delegated {
+		if relErr := admission.Release(ctx); relErr != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to release the run-start admission of a failed start", "error", relErr)
+		}
+	}
+	return resp, err
+}
+
+// admitStart admits a start by its caller's run-start limits. Only a service
+// account is limited; a server with no limiter refuses one rather than start
+// it unlimited.
+func (s *Service) admitStart(ctx context.Context) (*runlimit.Admission, error) {
+	if s.deps.StartLimits == nil {
+		if auth.IsServiceAccount(ctx) {
+			return nil, svcerr.Unimplemented("run starts by a service account are not supported by this server")
+		}
+		return nil, nil
+	}
+	return s.deps.StartLimits.Admit(ctx)
 }
 
 // startIdempotent is a start the caller named with an idempotency_key

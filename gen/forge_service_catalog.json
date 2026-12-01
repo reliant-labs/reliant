@@ -70191,6 +70191,17 @@
     },
     {
       "consumer": "Run",
+      "field": "StartLimits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/run.StartLimits",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Run",
       "field": "Workflows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.WorkflowLoader",
       "methods": [],

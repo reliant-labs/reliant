@@ -124,6 +124,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
+	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
@@ -1300,7 +1301,18 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
-		Orgs:      g.OrgResolver(),
+		// Read here, not in a provider, so the API root's config reach names
+		// them. Zero is runlimit's built-in default.
+		StartLimits: runlimit.New(runlimit.Deps{
+			Store: store.NewRunStartLimitExtStore(g.Database().ORM()),
+			Limits: store.RunStartLimits{
+				KeyStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountKeyStartsPerMinute()),
+				KeyMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountKeyMaxActiveRuns()),
+				OrgStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountOrgStartsPerMinute()),
+				OrgMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountOrgMaxActiveRuns()),
+			},
+		}),
+		Orgs: g.OrgResolver(),
 	})
 }
 
