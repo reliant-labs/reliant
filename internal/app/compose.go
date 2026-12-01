@@ -31,6 +31,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
+	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
@@ -71,6 +73,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
@@ -1160,6 +1163,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineWorkflow:        g.EngineWorkflow(),
 		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
 		EngineEndUser:         g.EngineEndUser(),
+		EngineUsage:           g.EngineUsage(),
 	})
 }
 
@@ -2486,4 +2490,45 @@ func (g *Graph) newEndusers() (endusers.Service, error) {
 	return endusers.NewServiceWithForgeMiddleware(endusers.NewInstrumented(endusers.Deps{Store: store.NewEngineEndUserExtStore(g.Database().ORM()),
 		NewID: func() string { return ulid.Make().String() }, // framework id generator
 	})), nil
+}
+
+// newEngineadmission constructs the engineadmission package
+// (internal/engineadmission): Engine's StartRun admission check, asked of
+// control-plane as the internal service.
+func (g *Graph) newEngineadmission() (engineadmission.Service, error) {
+	svc, err := engineadmission.New(engineadmission.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		ControlPlane: g.engineAdmitter(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineadmission.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineusage constructs the engineusage package (internal/engineusage):
+// Engine's usage read, control-plane's run-attributed figures (read as the
+// internal service; nil when self-hosted) named by this database's runs.
+func (g *Graph) newEngineusage() (engineusage.Service, error) {
+	svc, err := engineusage.New(engineusage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.InternalControlPlane().Client(),
+		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Orgs:   g.OrgResolver(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineusage.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineUsage constructs the engine-usage handler (internal/handlers/engine_usage).
+func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
+	return engine_usage.New(engine_usage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.Engineusage(),
+	})
 }

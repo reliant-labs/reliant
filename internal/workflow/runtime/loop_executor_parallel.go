@@ -611,6 +611,7 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 
 				if !tolerated {
 					inlineOutput = publishWorkflowNodeOutputs(gCtx, step.Node, inlineOutput)
+					reportNodeExecution(gCtx, iterExecContext, joinNodePath(e.nodePath(), step.Node.GetId()), model.NodeTypeWorkflow)
 				}
 				iterNodeOutputs[step.Node.GetId()] = inlineOutput
 
@@ -662,6 +663,8 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 					result.Error = fmt.Errorf("approval %s failed: %w", step.Node.GetId(), err)
 					return result
 				}
+				// Reported once resolved: the wait is never charged.
+				reportNodeExecution(gCtx, iterExecContext, exec.NodePath, model.NodeTypeApproval)
 				iterNodeOutputs[step.Node.GetId()] = approvalOutput
 				events = append(events, &core.WorkflowEvent{
 					ID:           fmt.Sprintf("ploop-%s-iter%d-approval-%s", e.loopID, index, step.Node.GetId()),

@@ -33,6 +33,10 @@ import (
 // access token, approvals:decide included (auth.RequireApprovalDecider; owner
 // decision 2026-11-19: only a person's browser session decides an approval). CleanupStorage and ForgetStorageWorktree
 // (they manage a machine) need reliant:api.
+//
+// Engine's usage read (EngineUsageService GetUsage and ExportUsage) needs
+// billing:read, the scope that gates the org's spend; engineusage.Authorize
+// checks it again with the org grant (or, for a service account, alone).
 var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.RunServiceStartRunProcedure:           fat.ScopeRunsStart,
 	reliantv1connect.RunServiceGetRunProcedure:             fat.ScopeRunsRead,
@@ -101,6 +105,8 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+	enginev1connect.EngineUsageServiceGetUsageProcedure:             fat.ScopeBillingRead,
+	enginev1connect.EngineUsageServiceExportUsageProcedure:          fat.ScopeBillingRead,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the
