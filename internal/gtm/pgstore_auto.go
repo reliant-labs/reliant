@@ -12,13 +12,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
+// autoRuleUpdateCols are the columns UpdateAutoRule writes. updated_at is
+// not one: the ORM stamps it on every write, and refuses it in a mask.
 var autoRuleUpdateCols = []string{
 	store.GtmAutoRuleFieldName, store.GtmAutoRuleFieldEnabled, store.GtmAutoRuleFieldAllCampaigns,
 	store.GtmAutoRuleFieldCampaignIds, store.GtmAutoRuleFieldFormats, store.GtmAutoRuleFieldAllowAnyRecipient,
 	store.GtmAutoRuleFieldAllowedDomains, store.GtmAutoRuleFieldAllowedAddresses, store.GtmAutoRuleFieldHourlyCap,
 	store.GtmAutoRuleFieldDailyCap, store.GtmAutoRuleFieldConnectionID, store.GtmAutoRuleFieldSenderAddress,
 	store.GtmAutoRuleFieldSendFromReview, store.GtmAutoRuleFieldUpdatedBy, store.GtmAutoRuleFieldRevision,
-	store.GtmAutoRuleFieldUpdatedAt,
 }
 
 func (p pgStore) AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error {
