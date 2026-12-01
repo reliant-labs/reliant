@@ -248,7 +248,7 @@ export function GtmCalendarView() {
           ) : null}
         </>
       )}
-      <ItemDialog item={items.find((i) => i.id === openId) ?? null} onClose={() => setOpenId(null)} />
+      <ItemDialog itemId={openId} item={items.find((i) => i.id === openId)} onClose={() => setOpenId(null)} />
     </>
   );
 }
