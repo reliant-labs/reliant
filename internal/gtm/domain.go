@@ -186,11 +186,19 @@ type Item struct {
 	// SentFrom is the address an email went out from, as Gmail recorded it;
 	// SentNote a warning about that send (Gmail sent it from the primary
 	// address, not the channel's alias). Both "" until SENT.
-	SentFrom  string
-	SentNote  string
-	Revision  int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	SentFrom string
+	SentNote string
+	// The reply state of a SENT email (ThreadState): its Gmail thread ("" until
+	// known), whether it waits on a response, the newest reply, and a
+	// person's "no response needed".
+	GmailThreadID       string
+	NeedsResponse       bool
+	LastInboundAt       *time.Time
+	ResponseDismissedAt *time.Time
+	ResponseDismissedBy string
+	Revision            int32
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".

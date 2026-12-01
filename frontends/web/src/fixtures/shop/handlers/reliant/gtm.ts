@@ -127,6 +127,13 @@ import {
   type GtmStyleGuide,
 } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
+  GtmEmailDirection,
+  GtmEmailIngestedVia,
+  GtmEmailMessageSchema,
+  GtmItemThreadStateSchema,
+  type GtmItemThreadState,
+} from "@/gen/reliant/v1/gtm_outcomes_pb";
+import {
   GtmCampaignWorkflowSchema,
   GtmWorkflowPurpose,
   GtmWorkflowTemplateSchema,
@@ -202,6 +209,9 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/CreateAngle",
   "reliant.v1.GtmService/UpdateAngle",
   "reliant.v1.GtmService/SetCampaignDefaultAngle",
+  // Outcomes (gtm_outcomes.proto): a refresh stores what it reads, so it counts as a write.
+  "reliant.v1.GtmService/GetItemThread",
+  "reliant.v1.GtmService/DismissItemResponse",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -448,6 +458,11 @@ const byCreated = <T extends { createdAt?: Timestamp }>(a: T, b: T) => ms(b.crea
 const isEmailType = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 /** A send started and its outcome is unknown: the item is frozen until a person resolves it. */
 const isHeld = (item: GtmItem) => item.approvalHash !== "" && item.status !== GtmItemStatus.SENT;
+/** A sent email's reply state, from its item (GetItemThread, DismissItemResponse). */
+const threadState = (i: GtmItem): GtmItemThreadState => create(GtmItemThreadStateSchema, {
+  itemId: i.id, gmailThreadId: i.gmailThreadId, needsResponse: i.needsResponse, lastInboundAt: i.lastInboundAt,
+  responseDismissedAt: i.responseDismissedAt, responseDismissedBy: i.responseDismissedBy, sentBy: i.sentBy,
+});
 const draftish = (s: GtmItemStatus) => s === GtmItemStatus.DRAFT || s === GtmItemStatus.REVIEW;
 const statusWord = (s: GtmItemStatus) => (GtmItemStatus[s] ?? "unknown").toLowerCase();
 
@@ -1298,6 +1313,29 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       return { item: put(state().items, next) };
     },
 
+    // ── Outcomes: a sent email's thread ──────────────────────────────────────
+    // The preview never reads Gmail: a sent email's thread is its own message,
+    // and a refresh says so.
+    getItemThread: (req) => {
+      const current = item(req.orgId, req.itemId);
+      const sent = current.status === GtmItemStatus.SENT;
+      const messages = sent
+        ? [create(GtmEmailMessageSchema, {
+          id: `${current.id}-out`, itemId: current.id, gmailMessageId: current.gmailMessageId, gmailThreadId: current.gmailThreadId,
+          direction: GtmEmailDirection.OUTBOUND, toAddrs: current.emailTo, subject: current.emailSubject, snippet: current.bodyMd.slice(0, 200),
+          bodyText: current.bodyMd, sentAt: current.sentAt, ingestedVia: GtmEmailIngestedVia.SEND,
+        })]
+        : [];
+      const canRefresh = sent && current.sentBy === GTM_SAMPLE_PERSON;
+      const refreshNote = !req.refresh ? "" : !sent ? "This email has not been sent, so it has no replies yet." : canRefresh ? "The preview does not read Gmail; this is the stored copy." : "Only the person who sent this email can check Gmail for its replies; this is the stored copy.";
+      return { state: threadState(current), messages, canRefresh, refreshed: false, refreshNote };
+    },
+    dismissItemResponse: (req) => {
+      const current = item(req.orgId, req.itemId);
+      if (current.status !== GtmItemStatus.SENT) throw precondition("the item is not a sent email, so it has no replies");
+      const next = create(GtmItemSchema, { ...current, needsResponse: false, responseDismissedAt: nowTs(), responseDismissedBy: GTM_SAMPLE_PERSON });
+      return { state: threadState(put(state().items, next)) };
+    },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),
     updatePositioning: (req) => {

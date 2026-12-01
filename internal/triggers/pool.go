@@ -12,7 +12,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
-	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
 // poolWaitingPrefix starts the reason a pool-bound fire records while no
@@ -107,12 +106,13 @@ func capacityLimit(ctx context.Context, placer Placer, t *core.Trigger, policy *
 		if placer == nil {
 			return 0, true, errNoPlacer
 		}
-		// The admission scope prepareCapacity counts slots in.
-		ref, err := workflowref.Parse(t.Workflow)
+		// The admission scope prepareCapacity counts slots in: an
+		// activation with its own pool counts its own held runs.
+		scope, err := capacityScope(t)
 		if err != nil {
 			return 0, true, err
 		}
-		limit, err = placer.Capacity(ctx, t.UserID, t.MachinePoolID, t.ProjectID, ref.Key(), policy.GetPerMember())
+		limit, err = placer.Capacity(ctx, t.UserID, t.MachinePoolID, t.ProjectID, scope.WorkflowRef, policy.GetPerMember())
 		if err != nil {
 			return 0, true, fmt.Errorf("pool capacity of trigger %s: %w", t.ID, err)
 		}

@@ -165,6 +165,10 @@ type CapacityStore interface {
 	// EnqueueTriggerCapacitySuperseding enrolls ev and returns the waiting
 	// events it superseded (`waiting: latest`), settled skipped.
 	EnqueueTriggerCapacitySuperseding(ctx context.Context, ev *core.TriggerEvent, scope store.TriggerCapacityScope) ([]*core.TriggerEvent, error)
+	// RescopeTriggerCapacityEvents moves a trigger's waiting firings from the
+	// pool they enrolled in to the one its runs count in now (an activation
+	// set or cleared its concurrency overrides), keeping their order.
+	RescopeTriggerCapacityEvents(ctx context.Context, triggerID string, from, to store.TriggerCapacityScope) (int, error)
 	CanLaunchTriggerCapacity(ctx context.Context, eventID string, scope store.TriggerCapacityScope, limits store.TriggerCapacityLimits) (bool, error)
 	// NextAdmissibleTriggerCapacityEvents is the event each placement
 	// target's queue admits next: one per machine pool the scope's runs are

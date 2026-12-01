@@ -563,9 +563,9 @@ func TestItemsOnChannels(t *testing.T) {
 func TestSendUsesTheChannelsConnection(t *testing.T) {
 	f := newFixture(t)
 	var runs []EmailRun
-	f.email.SendFunc = func(_ context.Context, _ Actor, run EmailRun, _ EmailMessage) (string, error) {
+	f.email.SendFunc = func(_ context.Context, _ Actor, run EmailRun, _ EmailMessage) (SendResult, error) {
 		runs = append(runs, run)
-		return "gmail-1", nil
+		return SendResult{MessageID: "gmail-1"}, nil
 	}
 	email := f.channel(t, "email")
 	_, err := f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: email.ID, ExpectedRevision: email.Revision, ConnectionID: ptr("conn-7")})

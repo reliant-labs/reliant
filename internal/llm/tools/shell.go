@@ -543,6 +543,9 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		ChatID:      chatID,
 		ThreadID:    rctx.Thread,
 		KeepAlive:   params.KeepAlive,
+		// The cpu.weight its run declared (placement.cpu_weight), for the
+		// command's cgroup. Server-built.
+		CPUWeight: rctx.CPUWeight,
 	}
 	req.WritableCheckouts, req.WritableCheckoutsScope = workflowWritableCheckouts(rctx, params)
 	if credentials == daemonpolicy.CredentialsNone {

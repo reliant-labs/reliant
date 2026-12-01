@@ -83,6 +83,7 @@ func ToProto(t *core.Trigger, nextFireAt *time.Time, firings []*core.TriggerEven
 		MachinePoolId:     t.MachinePoolID,
 		MachinePoolName:   t.MachinePoolName,
 		PlacementPriority: t.PlacementPriority,
+		Concurrency:       ConcurrencyToProto(t.Concurrency),
 		ActingIdentity:    ActingIdentityToProto(t.ActingIdentity),
 		// Always the stored value: a trigger with no stamp reads ANY.
 		UnattendedFunding: UnattendedFundingToProto(t.UnattendedFunding),

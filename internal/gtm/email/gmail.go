@@ -188,7 +188,7 @@ func NewGmail(deps Deps) (Service, error) {
 }
 
 // Send implements gtm.Email: it sends msg from actor's Gmail, for an email
-// of actor's run, and returns Gmail's message id.
+// of actor's run, and returns Gmail's message id and thread id.
 //
 // What is approved is the markdown, and the message is a deterministic,
 // versioned rendering of it (RenderBody, RenderVersion): a multipart/
@@ -227,50 +227,50 @@ func NewGmail(deps Deps) (Service, error) {
 // Send returns by ctx's deadline, as gtm.Email requires: a request still
 // running then is abandoned (its ctx is the caller's, so it is cancelled
 // with it) and reported as in doubt.
-func (g *Gmail) Send(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (string, error) {
+func (g *Gmail) Send(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (gtm.SendResult, error) {
 	if g == nil || g.runner == nil || g.creds == nil || g.runs == nil || g.catalog == nil {
-		return "", notSent(ErrNotConfigured)
+		return gtm.SendResult{}, notSent(ErrNotConfigured)
 	}
 	if strings.TrimSpace(run.RunID) == "" {
 		// The credential's owner is read from the run; without one there is
 		// nobody to send as.
-		return "", notSent(svcerr.InvalidArgument("an email is sent from a run, and none was named"))
+		return gtm.SendResult{}, notSent(svcerr.InvalidArgument("an email is sent from a run, and none was named"))
 	}
 	if err := checkMessage(msg); err != nil {
-		return "", notSent(err)
+		return gtm.SendResult{}, notSent(err)
 	}
 	action, err := g.catalog.Resolve(SendAction)
 	if err != nil {
-		return "", notSent(svcerr.WithCause(svcerr.Internal("the Gmail send action is missing from the catalog"), err))
+		return gtm.SendResult{}, notSent(svcerr.WithCause(svcerr.Internal("the Gmail send action is missing from the catalog"), err))
 	}
 	type outcome struct {
-		id  string
-		err error
+		sent gtm.SendResult
+		err  error
 	}
 	// stage decides, once, whether the request starts or the send is
 	// abandoned before it: whichever moves it off stagePending first wins.
 	var stage atomic.Int32
 	done := make(chan outcome, 1)
 	go func() {
-		id, err := g.deliver(ctx, actor, run, msg, action, &stage)
-		done <- outcome{id, err}
+		sent, err := g.deliver(ctx, actor, run, msg, action, &stage)
+		done <- outcome{sent, err}
 	}()
 	select {
 	case o := <-done:
-		return o.id, o.err
+		return o.sent, o.err
 	case <-ctx.Done():
 		// A send that finished as the deadline passed is reported as it
 		// finished, not as in doubt: both cases may be ready at once, and
 		// select picks one at random.
 		select {
 		case o := <-done:
-			return o.id, o.err
+			return o.sent, o.err
 		default:
 		}
 		if stage.CompareAndSwap(stagePending, stageAbandoned) {
-			return "", notSent(svcerr.WithCause(svcerr.DeadlineExceeded("the email send ran out of time before it started"), ctx.Err()))
+			return gtm.SendResult{}, notSent(svcerr.WithCause(svcerr.DeadlineExceeded("the email send ran out of time before it started"), ctx.Err()))
 		}
-		return "", fmt.Errorf("gmail send: abandoned at the deadline, the request may have been delivered: %w", ctx.Err())
+		return gtm.SendResult{}, fmt.Errorf("gmail send: abandoned at the deadline, the request may have been delivered: %w", ctx.Err())
 	}
 }
 
@@ -285,12 +285,12 @@ const (
 // deliver is Send past validation: the run's owner, then the request. It
 // moves stage to stagePosted just before the request may leave, unless Send
 // abandoned it first.
-func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage, action *catalog.Action, stage *atomic.Int32) (string, error) {
+func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage, action *catalog.Action, stage *atomic.Int32) (gtm.SendResult, error) {
 	if err := g.checkRunOwner(ctx, actor.UserID, actor.OrgID, run.RunID); err != nil {
-		return "", notSent(err)
+		return gtm.SendResult{}, notSent(err)
 	}
 	if err := ctx.Err(); err != nil {
-		return "", notSent(svcerr.WithCause(svcerr.DeadlineExceeded("the email send ran out of time before it started"), err))
+		return gtm.SendResult{}, notSent(svcerr.WithCause(svcerr.DeadlineExceeded("the email send ran out of time before it started"), err))
 	}
 	to := make([]any, len(msg.To))
 	for i, addr := range msg.To {
@@ -298,7 +298,7 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 	}
 	rendered, err := RenderBody(msg.BodyMD)
 	if err != nil {
-		return "", notSent(svcerr.WithCause(svcerr.InvalidArgument(err.Error()), err))
+		return gtm.SendResult{}, notSent(svcerr.WithCause(svcerr.InvalidArgument(err.Error()), err))
 	}
 	params := map[string]any{"to": to, "subject": msg.Subject, "text": rendered.Text, "html": rendered.HTML}
 	if msg.From != "" {
@@ -310,7 +310,7 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 		params[httpaction.ConnectionParam] = run.ConnectionID
 	}
 	if !stage.CompareAndSwap(stagePending, stagePosted) {
-		return "", notSent(svcerr.DeadlineExceeded("the email send ran out of time before it started"))
+		return gtm.SendResult{}, notSent(svcerr.DeadlineExceeded("the email send ran out of time before it started"))
 	}
 	res, err := g.runner.RunAuthenticated(ctx, action.Manifest, action.Spec, params, g.creds, httpaction.CallSite{
 		RunID: run.RunID, NodeID: run.NodeID, ToolCallID: run.ToolCallID,
@@ -320,36 +320,37 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 		if errors.As(err, &ce) {
 			switch ce.Code {
 			case httpaction.CodeFailedPrecondition, httpaction.CodeNeedsReauth, httpaction.CodeNotFound, httpaction.CodeInvalidArgument:
-				return "", notSent(svcerr.WithCause(fmt.Errorf("%w: %s", ErrNotConnected, ce.Message), err))
+				return gtm.SendResult{}, notSent(svcerr.WithCause(fmt.Errorf("%w: %s", ErrNotConnected, ce.Message), err))
 			}
-			return "", notSent(svcerr.WithCause(svcerr.Unavailable("could not resolve the Gmail connection: "+ce.Message), err))
+			return gtm.SendResult{}, notSent(svcerr.WithCause(svcerr.Unavailable("could not resolve the Gmail connection: "+ce.Message), err))
 		}
 		if fromNotSendable(err.Error()) {
 			// The executor's sendAs check refused the From before the
 			// message was posted.
-			return "", notSent(svcerr.WithCause(gtm.ErrFromNotSendable, err))
+			return gtm.SendResult{}, notSent(svcerr.WithCause(gtm.ErrFromNotSendable, err))
 		}
 		// Possibly after the request went out: in doubt.
-		return "", fmt.Errorf("gmail send: %w", err)
+		return gtm.SendResult{}, fmt.Errorf("gmail send: %w", err)
 	}
 	if res == nil {
-		return "", svcerr.Internal("the Gmail send returned no result")
+		return gtm.SendResult{}, svcerr.Internal("the Gmail send returned no result")
 	}
 	if res.IsError && fromNotSendable(res.Content) {
-		return "", notSent(svcerr.WithCause(gtm.ErrFromNotSendable, fmt.Errorf("gmail send: %s", clip(res.Content, maxErrorContent))))
+		return gtm.SendResult{}, notSent(svcerr.WithCause(gtm.ErrFromNotSendable, fmt.Errorf("gmail send: %s", clip(res.Content, maxErrorContent))))
 	}
 	if res.IsError {
 		failure := fmt.Errorf("gmail send: Gmail answered %d: %s", res.StatusCode, clip(res.Content, maxErrorContent))
 		if refused(res) {
-			return "", notSent(failure)
+			return gtm.SendResult{}, notSent(failure)
 		}
-		return "", failure
+		return gtm.SendResult{}, failure
 	}
 	id, _ := res.Data["id"].(string)
 	if id == "" {
-		return "", svcerr.Internal("the Gmail send returned no message id")
+		return gtm.SendResult{}, svcerr.Internal("the Gmail send returned no message id")
 	}
-	return id, nil
+	thread, _ := res.Data["thread_id"].(string)
+	return gtm.SendResult{MessageID: id, ThreadID: thread}, nil
 }
 
 // ErrNotRunOwner is a send whose run is not the acting user's, in the
