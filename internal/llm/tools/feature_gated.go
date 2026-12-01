@@ -50,6 +50,11 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolSaveGtmProspect:       featuregate.GTM,
 	ToolListGtmProspects:      featuregate.GTM,
 	ToolSetGtmProspectStatus:  featuregate.GTM,
+	// GTM voice (gtm_voice_tools.go).
+	ToolGetGtmDraftingBrief: featuregate.GTM,
+	ToolGetGtmCampaignBrief: featuregate.GTM,
+	ToolListGtmAngles:       featuregate.GTM,
+	ToolSaveGtmAngle:        featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

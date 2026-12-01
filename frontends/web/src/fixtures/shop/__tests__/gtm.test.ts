@@ -11,6 +11,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
+import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
   GtmAssetStatus,
   GtmAutoRuleKind,
@@ -806,13 +807,18 @@ describe("the writes", () => {
       addContactsToCampaign: () => client.addContactsToCampaign({ ...other, campaignId: "gtm-cmp-tasting-club", contactIds: ["gtm-contact-rosa"] }),
       setCampaignContactStatus: () => client.setCampaignContactStatus({ ...other, campaignId: "gtm-cmp-tasting-club", contactId: "gtm-contact-rosa", expectedRevision: 1, status: GtmProspectStatus.MEETING }),
       importContactsCSV: () => client.importContactsCSV({ ...other, csv: "email\nann@example.com" }),
+      // Voice and messaging (N3).
+      getStyleGuides: () => client.getStyleGuides(other), updateStyleGuide: () => client.updateStyleGuide({ ...other, scope: GtmStyleScope.ORG, guideMd: "x" }),
+      listAngles: () => client.listAngles(other), getAngle: () => client.getAngle({ ...other, id: "x" }), createAngle: () => client.createAngle({ ...other, key: "x", name: "x" }),
+      updateAngle: () => client.updateAngle({ ...other, id: "x", expectedRevision: 1 }), getCampaignDefaultAngle: () => client.getCampaignDefaultAngle({ ...other, campaignId: "x" }),
+      setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; approvals added ten;
     // N5 added the seven campaign steps and templates rpcs (gtm_steps.proto),
-    // N6 six linked-workflow rpcs, and N4 the eight prospects rpcs
-    // (gtm_prospects.proto).
-    expect(GtmService.methods.length).toBe(68);
+    // N3 nine voice rpcs, N6 six linked-workflow rpcs, and N4 the eight
+    // prospects rpcs (gtm_prospects.proto).
+    expect(GtmService.methods.length).toBe(77);
   });
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
@@ -1025,5 +1031,51 @@ describe("CheckClaims", () => {
     expect(res.blocking).toBe(true);
     expect(res.findings.some((f) => f.kind === GtmClaimFindingKind.MATCHED_UNVERIFIED && f.reason === "retired")).toBe(true);
     expect(res.findings.some((f) => f.kind === GtmClaimFindingKind.MATCHED_VERIFIED)).toBe(true);
+  });
+});
+
+describe("voice and messaging", () => {
+  it("keeps guides broadest first, angles by key, and briefs a draft from them", async () => {
+    const client = gtmClient();
+    const guides = (await client.getStyleGuides(org)).guides;
+    expect(guides.map((g) => g.scope)).toEqual([GtmStyleScope.ORG, GtmStyleScope.FORMAT]);
+    const blog = guides[1]!;
+    expect((await rejection(client.updateStyleGuide({ ...org, scope: blog.scope, scopeRef: blog.scopeRef, guideMd: "x" }))).code).toBe(Code.Aborted);
+    const edited = await client.updateStyleGuide({ ...org, scope: blog.scope, scopeRef: blog.scopeRef, expectedRevision: blog.revision, guideMd: "Short." });
+    expect([edited.created, edited.guide?.revision]).toEqual([false, 2]);
+    await client.updateStyleGuide({ ...org, scope: GtmStyleScope.CHANNEL, scopeRef: GTM_CHANNEL_IDS.x, guideMd: "Punchy." });
+
+    const draft = (await client.createAngle({ ...org, key: "a-gift", name: "A gift", keyPoints: ["Wrapped"] })).angle!;
+    expect(draft.status).toBe(GtmAngleStatus.DRAFT);
+    expect((await rejection(client.createAngle({ ...org, key: "a-gift", name: "Again" }))).code).toBe(Code.AlreadyExists);
+    expect((await rejection(client.createAngle({ ...org, key: "b", name: "B", claimIds: ["no-such-claim"] }))).code).toBe(Code.NotFound);
+    expect((await client.listAngles(org)).angles.map((a) => a.key)).toEqual(["a-gift", "small-batch"]);
+
+    // A DRAFT campaign (being set up) drafts under a DRAFT angle.
+    await client.setCampaignDefaultAngle({ ...org, campaignId: "gtm-cmp-tasting-club", angleId: draft.id });
+    expect((await client.getDraftingBrief({ ...org, campaignId: "gtm-cmp-tasting-club" })).brief?.angle?.id).toBe(draft.id);
+
+    const campaignId = "gtm-cmp-weekly-box";
+    const set = await client.setCampaignDefaultAngle({ ...org, campaignId, angleId: draft.id });
+    expect(set.revision).toBe(1);
+    expect((await rejection(client.setCampaignDefaultAngle({ ...org, campaignId, angleId: draft.id }))).code).toBe(Code.Aborted);
+    expect((await client.getCampaignDefaultAngle({ ...org, campaignId })).revision).toBe(1);
+
+    const brief = (await client.getDraftingBrief({ ...org, campaignId, channelId: GTM_CHANNEL_IDS.x, format: "GTM_ITEM_FORMAT_LONG_POST" })).brief!;
+    expect(brief.guides.map((g) => g.scope)).toEqual([GtmStyleScope.ORG, GtmStyleScope.CHANNEL, GtmStyleScope.FORMAT]);
+    expect(brief.note).toContain("data");
+    // The sample campaign is live: a DRAFT angle is left out, with the reason.
+    expect([brief.angle, brief.angleNote]).toEqual([undefined, expect.stringContaining("not active")]);
+    await client.updateAngle({ ...org, id: draft.id, expectedRevision: draft.revision, status: GtmAngleStatus.ACTIVE });
+    const live = (await client.getDraftingBrief({ ...org, campaignId })).brief!;
+    expect([live.angle?.id, live.angleFrom]).toEqual([draft.id, "campaign"]);
+    const cleared = await client.setCampaignDefaultAngle({ ...org, campaignId, expectedRevision: set.revision });
+    expect(cleared.revision).toBe(2);
+    expect((await client.getCampaignDefaultAngle({ ...org, campaignId })).angle).toBeUndefined();
+    expect((await client.getDraftingBrief({ ...org, campaignId })).brief?.angle).toBeUndefined();
+    const recreated = await client.setCampaignDefaultAngle({ ...org, campaignId, angleId: draft.id, expectedRevision: cleared.revision });
+    expect(recreated.revision).toBe(3);
+    expect((await rejection(client.setCampaignDefaultAngle({ ...org, campaignId, angleId: draft.id, expectedRevision: set.revision }))).code).toBe(Code.Aborted);
+    expect((await rejection(client.setCampaignDefaultAngle({ ...org, campaignId, expectedRevision: set.revision }))).code).toBe(Code.Aborted);
   });
 });

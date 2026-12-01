@@ -514,6 +514,25 @@ func selfAdmittedCommand(name string) bool {
 	}
 }
 
+// processRegistryReadCommand names the commands that only read the daemon's
+// in-memory background-process registry: its list, each process's status and
+// its captured output. They open no file and start nothing, so no worktree
+// finalization can conflict with them, and they need no admission. Admitted
+// with unknown scope like any unscoped command, they were refused while ANY
+// worktree on the machine finalized a recovery: 256 of 370 exec.bg_list
+// commands in prod over three days (2026-11-28 to 12-01), so the web's
+// process panel (BackgroundService/ListProcesses) mostly failed to load on a
+// machine whose reclaim sweep was busy. bg_kill and bg_touch act on
+// processes and stay admitted.
+func processRegistryReadCommand(name string) bool {
+	switch name {
+	case "exec.bg_list", "exec.bg_status", "exec.bg_output":
+		return true
+	default:
+		return false
+	}
+}
+
 // settlesOwnWorkspaceCommand names the commands whose handler, while admitted,
 // takes recovery leases of its own over the workspace it puts back:
 // worktree.ensure and worktree.recreate settle what an interrupted reclaim
@@ -545,7 +564,7 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 	if usesPathsCommand(name) {
 		noteWorktreeUse(string(payload))
 	}
-	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
+	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) {
 		return ctx, func() {}, nil
 	}
 	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload))

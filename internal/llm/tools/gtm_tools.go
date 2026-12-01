@@ -103,6 +103,13 @@ type GTMService interface {
 	ListContacts(ctx context.Context, actor gtm.Actor, in gtm.ListContactsInput) (gtm.ListContactsResult, error)
 	GetContact(ctx context.Context, actor gtm.Actor, in gtm.GetContactInput) (gtm.Contact, error)
 	SetCampaignContactStatus(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
+
+	// Voice: the briefs and angles (gtm_voice_tools.go).
+	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+	GetCampaignBrief(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignBriefInput) (gtm.CampaignBrief, error)
+	ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error)
+	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
+	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,

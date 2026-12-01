@@ -32,6 +32,8 @@ type fakeStore struct {
 	stepsS *fakeSteps
 	// pros holds the prospects tables (fake_store_prospects_test.go).
 	pros *fakeProspects
+	// voiceS holds the voice tables (fake_store_voice_test.go).
+	voiceS *fakeVoice
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

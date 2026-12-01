@@ -15,11 +15,9 @@ import (
 // list as each lands; TestGTMWorkflowTemplates_RequiredToolsExist fails on an
 // entry that is registered already.
 var pendingGTMTools = map[string]string{
-	"get_gtm_campaign_brief": "N3 voice, tone, angles, brief",
-	"get_gtm_drafting_brief": "N3 voice, tone, angles, brief",
-	"record_gtm_reply":       "N7 reply ingest",
-	"list_gtm_crm_outbox":    "N12 CRM outbox and mapping",
-	"ack_gtm_crm_sync":       "N12 CRM outbox and mapping",
+	"record_gtm_reply":    "N7 reply ingest",
+	"list_gtm_crm_outbox": "N12 CRM outbox and mapping",
+	"ack_gtm_crm_sync":    "N12 CRM outbox and mapping",
 }
 
 // Every tool a seeded template requires is registered, or named in
