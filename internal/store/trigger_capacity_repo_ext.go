@@ -19,8 +19,12 @@ import (
 // mutable activation rows. The caller supplies the resolved workflow ref, never
 // its display title. A deleted activation/chat cannot erase occupied capacity.
 type TriggerCapacityScope struct {
-	UserID      string
-	ProjectID   string
+	UserID    string
+	ProjectID string
+	// WorkflowRef names the pool within the owner's project
+	// (trigger_events.capacity_workflow_ref): the workflow ref (its Key) for
+	// the pool every activation of the workflow shares, or
+	// ActivationCapacityPool of it for an activation with its own caps.
 	WorkflowRef string
 }
 
@@ -28,19 +32,108 @@ func (s TriggerCapacityScope) valid() bool {
 	return s.UserID != "" && s.ProjectID != "" && s.WorkflowRef != ""
 }
 
+// activationPoolSeparator joins a workflow ref and an activation's id into the
+// name of the activation's own pool. A workflow ref's key is
+// `project://<slug>` or `builtin://<name>` (workflowref.Ref.Key), which never
+// holds it, so an activation pool never collides with a workflow's.
+const activationPoolSeparator = "#activation:"
+
+// ActivationCapacityPool is the TriggerCapacityScope.WorkflowRef of the pool
+// of one activation (triggerID) that overrides its workflow's caps
+// (core.Trigger.Concurrency): its runs count only against its own caps, never
+// against the workflow's shared pool or another activation's. Every capacity
+// query, the scope lock and the redriver key on the full value, so the pool is
+// separate without a column of its own.
+func ActivationCapacityPool(workflowRef, triggerID string) string {
+	return workflowRef + activationPoolSeparator + triggerID
+}
+
+// triggerCapacityLockKey is the advisory lock key of scope. JSON framing
+// prevents ambiguous concatenated scope components. Hash collisions only
+// serialize unrelated pools; correctness never uses the hash for identity.
+// Every query below compares all scope columns explicitly.
+func triggerCapacityLockKey(scope TriggerCapacityScope) (string, error) {
+	key, err := json.Marshal([]string{scope.UserID, scope.ProjectID, scope.WorkflowRef})
+	if err != nil {
+		return "", err
+	}
+	return "trigger-capacity:" + string(key), nil
+}
+
 func lockTriggerCapacity(ctx context.Context, db orm.Context, scope TriggerCapacityScope) error {
 	if !orm.InTx(ctx) {
 		return errors.New("trigger capacity requires the launch transaction")
 	}
-	// JSON framing prevents ambiguous concatenated scope components. Hash
-	// collisions only serialize unrelated pools; correctness never uses the hash
-	// for identity. Every query below compares all scope columns explicitly.
-	key, err := json.Marshal([]string{scope.UserID, scope.ProjectID, scope.WorkflowRef})
+	key, err := triggerCapacityLockKey(scope)
 	if err != nil {
 		return err
 	}
-	_, err = db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?::text, 0))`, "trigger-capacity:"+string(key)).Exec(ctx)
+	_, err = db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?::text, 0))`, key).Exec(ctx)
 	return err
+}
+
+// RescopeTriggerCapacityEvents moves every waiting firing of triggerID from
+// the pool from to the pool to, both of its owner and project: the pool its
+// activation's runs count in changed (its concurrency overrides were set or
+// cleared, or it names another workflow), and its queued firings follow it
+// rather than being dropped. Each keeps its capacity_order, key and priority,
+// so the moved firings keep their relative order, ahead of anything that
+// enrolled in to after them. Launched runs are never moved: each finishes
+// counted in the pool it launched in, so until they end both pools may run up
+// to their caps. moved is how many firings moved; a retry moves none.
+//
+// Under the trigger's FOR SHARE fence (a merge moving the trigger to another
+// project waits, or is seen and refused with ErrTriggerCapacityScopeMoved) and
+// both pools' scope locks, taken in lock-key order so two rescopes in opposite
+// directions cannot deadlock. A launch takes one scope lock, never two, so it
+// cannot form a cycle with this.
+func RescopeTriggerCapacityEvents(ctx context.Context, db orm.Context, triggerID string, from, to TriggerCapacityScope) (moved int, err error) {
+	if triggerID == "" || !from.valid() || !to.valid() || from.UserID != to.UserID || from.ProjectID != to.ProjectID {
+		return 0, errors.New("invalid trigger capacity rescope")
+	}
+	if from == to {
+		return 0, nil
+	}
+	fromKey, err := triggerCapacityLockKey(from)
+	if err != nil {
+		return 0, err
+	}
+	toKey, err := triggerCapacityLockKey(to)
+	if err != nil {
+		return 0, err
+	}
+	first, second := from, to
+	if toKey < fromKey {
+		first, second = to, from
+	}
+	err = db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := fenceTriggerCapacityScope(ctx, db, &core.TriggerEvent{TriggerID: &triggerID}, to); err != nil {
+			return err
+		}
+		if err := lockTriggerCapacity(ctx, db, first); err != nil {
+			return err
+		}
+		if err := lockTriggerCapacity(ctx, db, second); err != nil {
+			return err
+		}
+		res, err := db.Bun().NewRaw(`UPDATE trigger_events SET capacity_workflow_ref = ?
+WHERE trigger_id = ? AND user_id = ? AND capacity_project_id = ? AND capacity_workflow_ref = ?
+  AND capacity_order IS NOT NULL AND outcome = 'pending'`,
+			to.WorkflowRef, triggerID, from.UserID, from.ProjectID, from.WorkflowRef).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		moved = int(n)
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("move the waiting firings of trigger %s to its new capacity pool: %w", triggerID, err)
+	}
+	return moved, nil
 }
 
 // ErrTriggerCapacityScopeMoved refuses enrolling a firing in a capacity scope

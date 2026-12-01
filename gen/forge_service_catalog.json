@@ -2583,6 +2583,11 @@
               "optional": true
             },
             {
+              "name": "concurrency",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerConcurrency"
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -2731,6 +2736,23 @@
               "name": "capabilities_removed",
               "kind": "string",
               "repeated": true
+            }
+          ],
+          "reliant.v1.TriggerConcurrency": [
+            {
+              "name": "max_running",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "max_running_per_key",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "per_member",
+              "kind": "uint32",
+              "optional": true
             }
           ],
           "reliant.v1.TriggerDefinitionSource": [
@@ -3133,6 +3155,7 @@
           "reliant.v1.ScheduleSource": "reliant/v1/trigger.proto",
           "reliant.v1.Trigger": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerChange": "reliant/v1/trigger.proto",
+          "reliant.v1.TriggerConcurrency": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerDefinitionSource": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerEvent": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerEventDefinition": "reliant/v1/trigger.proto",
@@ -61605,6 +61628,12 @@
               "IsOptional": true
             },
             {
+              "Name": "concurrency",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.TriggerConcurrency"
+            },
+            {
               "Name": "connection_ids",
               "ProtoType": "message",
               "IsOptional": false
@@ -62080,6 +62109,11 @@
               "name": "placement_priority",
               "kind": "int32",
               "optional": true
+            },
+            {
+              "name": "concurrency",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerConcurrency"
             },
             {
               "name": "connection_ids",
@@ -62572,6 +62606,11 @@
               "optional": true
             },
             {
+              "name": "concurrency",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerConcurrency"
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -62722,6 +62761,23 @@
               "repeated": true
             }
           ],
+          "reliant.v1.TriggerConcurrency": [
+            {
+              "name": "max_running",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "max_running_per_key",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "per_member",
+              "kind": "uint32",
+              "optional": true
+            }
+          ],
           "reliant.v1.TriggerDefinition": [
             {
               "name": "name",
@@ -62778,6 +62834,11 @@
               "name": "placement_priority",
               "kind": "int32",
               "optional": true
+            },
+            {
+              "name": "concurrency",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerConcurrency"
             },
             {
               "name": "notify_on_complete",
@@ -63206,6 +63267,11 @@
               "optional": true
             },
             {
+              "name": "concurrency",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerConcurrency"
+            },
+            {
               "name": "connection_id",
               "kind": "string",
               "optional": true
@@ -63304,6 +63370,7 @@
           "reliant.v1.SetTriggerEnabledResponse": "reliant/v1/trigger.proto",
           "reliant.v1.Trigger": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerChange": "reliant/v1/trigger.proto",
+          "reliant.v1.TriggerConcurrency": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerDefinition": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerDefinitionSource": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerEvent": "reliant/v1/trigger.proto",

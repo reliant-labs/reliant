@@ -1942,7 +1942,7 @@ func (m *MockPollRepo) GetIntegrationAccessSubjectCalls() []MockPollRepoGetInteg
 var _ PollRepo = (*MockPollRepo)(nil)
 
 // forge:section MockFireRepo
-// forge:hash=fc3b496106a5f6df74beb966a7bc8d2cff216693b642141b00920389e8c30d26
+// forge:hash=31bbd745c6fa87e222db60d06e786e09ad0b1726beaf214f940f2a73557e896c
 
 // MockFireRepo is a test mock for the FireRepo interface.
 //
@@ -1967,6 +1967,7 @@ type MockFireRepo struct {
 	GetConnectionFunc                         func(context.Context, string, string) (*core.Connection, error)
 	GetIntegrationAccessSubjectFunc           func(context.Context, string, string, time.Time) (string, error)
 	EnqueueTriggerCapacitySupersedingFunc     func(context.Context, *core.TriggerEvent, store.TriggerCapacityScope) ([]*core.TriggerEvent, error)
+	RescopeTriggerCapacityEventsFunc          func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityScope) (int, error)
 	CanLaunchTriggerCapacityFunc              func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityLimits) (bool, error)
 	NextAdmissibleTriggerCapacityEventFunc    func(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) (*core.TriggerEvent, error)
 	BindTriggerCapacityExecutionFunc          func(context.Context, string, string, string) error
@@ -2108,6 +2109,15 @@ func (m *MockFireRepo) EnqueueTriggerCapacitySuperseding(ctx context.Context, ev
 		return m.EnqueueTriggerCapacitySupersedingFunc(ctx, ev, scope)
 	}
 	return nil, contractkit.MockNotSet("MockFireRepo", "EnqueueTriggerCapacitySuperseding")
+}
+
+// RescopeTriggerCapacityEvents records the call and delegates to RescopeTriggerCapacityEventsFunc when set.
+func (m *MockFireRepo) RescopeTriggerCapacityEvents(ctx context.Context, triggerID string, from store.TriggerCapacityScope, to store.TriggerCapacityScope) (int, error) {
+	m.Recorder.Record("RescopeTriggerCapacityEvents", ctx, triggerID, from, to)
+	if m.RescopeTriggerCapacityEventsFunc != nil {
+		return m.RescopeTriggerCapacityEventsFunc(ctx, triggerID, from, to)
+	}
+	return 0, contractkit.MockNotSet("MockFireRepo", "RescopeTriggerCapacityEvents")
 }
 
 // CanLaunchTriggerCapacity records the call and delegates to CanLaunchTriggerCapacityFunc when set.
@@ -2541,6 +2551,30 @@ func (m *MockFireRepo) EnqueueTriggerCapacitySupersedingCalls() []MockFireRepoEn
 	return out
 }
 
+// MockFireRepoRescopeTriggerCapacityEventsCall is one recorded call of MockFireRepo.RescopeTriggerCapacityEvents, one
+// field per parameter.
+type MockFireRepoRescopeTriggerCapacityEventsCall struct {
+	Ctx       context.Context
+	TriggerID string
+	From      store.TriggerCapacityScope
+	To        store.TriggerCapacityScope
+}
+
+// RescopeTriggerCapacityEventsCalls returns every recorded RescopeTriggerCapacityEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RescopeTriggerCapacityEvents").
+func (m *MockFireRepo) RescopeTriggerCapacityEventsCalls() []MockFireRepoRescopeTriggerCapacityEventsCall {
+	var out []MockFireRepoRescopeTriggerCapacityEventsCall
+	for _, c := range m.Recorder.Calls("RescopeTriggerCapacityEvents") {
+		var r MockFireRepoRescopeTriggerCapacityEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.TriggerID, _ = c.Args[1].(string)
+		r.From, _ = c.Args[2].(store.TriggerCapacityScope)
+		r.To, _ = c.Args[3].(store.TriggerCapacityScope)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockFireRepoCanLaunchTriggerCapacityCall is one recorded call of MockFireRepo.CanLaunchTriggerCapacity, one
 // field per parameter.
 type MockFireRepoCanLaunchTriggerCapacityCall struct {
@@ -2869,7 +2903,7 @@ func (m *MockFireRepo) SettleSupersededTriggerCapacityRunCalls() []MockFireRepoS
 var _ FireRepo = (*MockFireRepo)(nil)
 
 // forge:section MockEventFireRepo
-// forge:hash=409292f587859d1703bcdb8a3dc80ee5bea0d3443c15fcbaa005b536a86cfdf3
+// forge:hash=410eac475660c0921e50a25b0561fc67ebe229628a10b2ac3a5d9bd5bf91d5c8
 
 // MockEventFireRepo is a test mock for the EventFireRepo interface.
 //
@@ -2890,6 +2924,7 @@ type MockEventFireRepo struct {
 	GetConnectionFunc                         func(context.Context, string, string) (*core.Connection, error)
 	GetIntegrationAccessSubjectFunc           func(context.Context, string, string, time.Time) (string, error)
 	EnqueueTriggerCapacitySupersedingFunc     func(context.Context, *core.TriggerEvent, store.TriggerCapacityScope) ([]*core.TriggerEvent, error)
+	RescopeTriggerCapacityEventsFunc          func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityScope) (int, error)
 	CanLaunchTriggerCapacityFunc              func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityLimits) (bool, error)
 	NextAdmissibleTriggerCapacityEventFunc    func(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) (*core.TriggerEvent, error)
 	BindTriggerCapacityExecutionFunc          func(context.Context, string, string, string) error
@@ -2995,6 +3030,15 @@ func (m *MockEventFireRepo) EnqueueTriggerCapacitySuperseding(ctx context.Contex
 		return m.EnqueueTriggerCapacitySupersedingFunc(ctx, ev, scope)
 	}
 	return nil, contractkit.MockNotSet("MockEventFireRepo", "EnqueueTriggerCapacitySuperseding")
+}
+
+// RescopeTriggerCapacityEvents records the call and delegates to RescopeTriggerCapacityEventsFunc when set.
+func (m *MockEventFireRepo) RescopeTriggerCapacityEvents(ctx context.Context, triggerID string, from store.TriggerCapacityScope, to store.TriggerCapacityScope) (int, error) {
+	m.Recorder.Record("RescopeTriggerCapacityEvents", ctx, triggerID, from, to)
+	if m.RescopeTriggerCapacityEventsFunc != nil {
+		return m.RescopeTriggerCapacityEventsFunc(ctx, triggerID, from, to)
+	}
+	return 0, contractkit.MockNotSet("MockEventFireRepo", "RescopeTriggerCapacityEvents")
 }
 
 // CanLaunchTriggerCapacity records the call and delegates to CanLaunchTriggerCapacityFunc when set.
@@ -3352,6 +3396,30 @@ func (m *MockEventFireRepo) EnqueueTriggerCapacitySupersedingCalls() []MockEvent
 	return out
 }
 
+// MockEventFireRepoRescopeTriggerCapacityEventsCall is one recorded call of MockEventFireRepo.RescopeTriggerCapacityEvents, one
+// field per parameter.
+type MockEventFireRepoRescopeTriggerCapacityEventsCall struct {
+	Ctx       context.Context
+	TriggerID string
+	From      store.TriggerCapacityScope
+	To        store.TriggerCapacityScope
+}
+
+// RescopeTriggerCapacityEventsCalls returns every recorded RescopeTriggerCapacityEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RescopeTriggerCapacityEvents").
+func (m *MockEventFireRepo) RescopeTriggerCapacityEventsCalls() []MockEventFireRepoRescopeTriggerCapacityEventsCall {
+	var out []MockEventFireRepoRescopeTriggerCapacityEventsCall
+	for _, c := range m.Recorder.Calls("RescopeTriggerCapacityEvents") {
+		var r MockEventFireRepoRescopeTriggerCapacityEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.TriggerID, _ = c.Args[1].(string)
+		r.From, _ = c.Args[2].(store.TriggerCapacityScope)
+		r.To, _ = c.Args[3].(store.TriggerCapacityScope)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockEventFireRepoCanLaunchTriggerCapacityCall is one recorded call of MockEventFireRepo.CanLaunchTriggerCapacity, one
 // field per parameter.
 type MockEventFireRepoCanLaunchTriggerCapacityCall struct {
@@ -3680,7 +3748,7 @@ func (m *MockEventFireRepo) SettleSupersededTriggerCapacityRunCalls() []MockEven
 var _ EventFireRepo = (*MockEventFireRepo)(nil)
 
 // forge:section MockCapacityStore
-// forge:hash=986b56b60526eb8b2b7287669a75f880cb916172e5c3932d8bb748bd37a51aaf
+// forge:hash=ca37947ca87399db4c5e0248d043cd4740117d1808d86d0f8f6f5b3581839638
 
 // MockCapacityStore is a test mock for the CapacityStore interface.
 //
@@ -3692,6 +3760,7 @@ var _ EventFireRepo = (*MockEventFireRepo)(nil)
 type MockCapacityStore struct {
 	contractkit.Recorder
 	EnqueueTriggerCapacitySupersedingFunc     func(context.Context, *core.TriggerEvent, store.TriggerCapacityScope) ([]*core.TriggerEvent, error)
+	RescopeTriggerCapacityEventsFunc          func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityScope) (int, error)
 	CanLaunchTriggerCapacityFunc              func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityLimits) (bool, error)
 	NextAdmissibleTriggerCapacityEventFunc    func(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) (*core.TriggerEvent, error)
 	BindTriggerCapacityExecutionFunc          func(context.Context, string, string, string) error
@@ -3716,6 +3785,15 @@ func (m *MockCapacityStore) EnqueueTriggerCapacitySuperseding(ctx context.Contex
 		return m.EnqueueTriggerCapacitySupersedingFunc(ctx, ev, scope)
 	}
 	return nil, contractkit.MockNotSet("MockCapacityStore", "EnqueueTriggerCapacitySuperseding")
+}
+
+// RescopeTriggerCapacityEvents records the call and delegates to RescopeTriggerCapacityEventsFunc when set.
+func (m *MockCapacityStore) RescopeTriggerCapacityEvents(ctx context.Context, triggerID string, from store.TriggerCapacityScope, to store.TriggerCapacityScope) (int, error) {
+	m.Recorder.Record("RescopeTriggerCapacityEvents", ctx, triggerID, from, to)
+	if m.RescopeTriggerCapacityEventsFunc != nil {
+		return m.RescopeTriggerCapacityEventsFunc(ctx, triggerID, from, to)
+	}
+	return 0, contractkit.MockNotSet("MockCapacityStore", "RescopeTriggerCapacityEvents")
 }
 
 // CanLaunchTriggerCapacity records the call and delegates to CanLaunchTriggerCapacityFunc when set.
@@ -3870,6 +3948,30 @@ func (m *MockCapacityStore) EnqueueTriggerCapacitySupersedingCalls() []MockCapac
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Ev, _ = c.Args[1].(*core.TriggerEvent)
 		r.Scope, _ = c.Args[2].(store.TriggerCapacityScope)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCapacityStoreRescopeTriggerCapacityEventsCall is one recorded call of MockCapacityStore.RescopeTriggerCapacityEvents, one
+// field per parameter.
+type MockCapacityStoreRescopeTriggerCapacityEventsCall struct {
+	Ctx       context.Context
+	TriggerID string
+	From      store.TriggerCapacityScope
+	To        store.TriggerCapacityScope
+}
+
+// RescopeTriggerCapacityEventsCalls returns every recorded RescopeTriggerCapacityEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RescopeTriggerCapacityEvents").
+func (m *MockCapacityStore) RescopeTriggerCapacityEventsCalls() []MockCapacityStoreRescopeTriggerCapacityEventsCall {
+	var out []MockCapacityStoreRescopeTriggerCapacityEventsCall
+	for _, c := range m.Recorder.Calls("RescopeTriggerCapacityEvents") {
+		var r MockCapacityStoreRescopeTriggerCapacityEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.TriggerID, _ = c.Args[1].(string)
+		r.From, _ = c.Args[2].(store.TriggerCapacityScope)
+		r.To, _ = c.Args[3].(store.TriggerCapacityScope)
 		out = append(out, r)
 	}
 	return out
