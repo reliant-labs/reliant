@@ -24,6 +24,13 @@ import type { Plugin } from "vite";
  * then be proved inert by reading the bundle. App code is welcome; account
  * code is not. That line is DEMO_FORBIDDEN.
  *
+ * Nor GTM, in any form: it is early access, gated per org by the server, and
+ * the public demo is an org without it. Its pages, its generated service and
+ * hooks, and its sample data and handlers are DEMO_FORBIDDEN too, by path
+ * prefix, so a GTM file added later is covered when it is added. The demo
+ * answers GTM's access check "no" through twins (Gtm/shared/access.demo.ts,
+ * fixtures/shop/handlers/reliant/gtm.demo.ts).
+ *
  * So the build itself is the test. At generateBundle every module rollup put
  * in any chunk is checked against DEMO_FORBIDDEN; one match FAILS the build,
  * naming each import that crosses from allowed code into forbidden code, and
@@ -147,6 +154,18 @@ export const DEMO_FORBIDDEN: readonly DemoForbiddenRule[] = [
   { match: "src/components/Onboarding/OnboardingWizard.tsx", why: "Reliant onboarding" },
   { match: "src/components/Onboarding/OnboardingChecklist.tsx", why: "Reliant onboarding" },
   { match: "src/components/Onboarding/journeys/catalog.ts", why: "Reliant's journeys and end-of-tour hooks" },
+  // GTM (early access; the demo's org has none). Prefixes, not files: the
+  // pages and their routes, the generated service (gtm_pb, gtm_steps_pb, …)
+  // and hooks, and the shop pack's handlers, sample data, overlays and
+  // assets, each `gtm`-named file or directory under them.
+  { match: "src/components/Gtm/", why: "GTM (early access)" },
+  { match: "src/gtm", why: "GTM's routes (early access)" },
+  { match: "src/gen/reliant/v1/gtm", why: "GTM's generated service (early access)" },
+  { match: "src/hooks/gtm", why: "GTM's generated hooks (early access)" },
+  { match: "src/fixtures/shop/handlers/reliant/gtm", why: "GTM's fixtures (early access)" },
+  { match: "src/fixtures/shop/data/gtm", why: "GTM's fixtures (early access)" },
+  { match: "src/fixtures/shop/overlays/gtm", why: "GTM's fixtures (early access)" },
+  { match: "src/fixtures/shop/assets/gtm", why: "GTM's fixtures (early access)" },
 ];
 
 /** The rule `moduleId` breaks, if any. `root` is frontends/web. Virtual and non-file ids never match. */
@@ -260,7 +279,7 @@ export function demoBundleGuard(): Plugin {
         }
       }
       this.error(
-        `the forge demo bundle contains ${banned.size} sign-in or account modules (vite-plugin-demo-bundle.ts DEMO_FORBIDDEN). ` +
+        `the forge demo bundle contains ${banned.size} sign-in, account or GTM modules (vite-plugin-demo-bundle.ts DEMO_FORBIDDEN). ` +
           `They arrive through these imports; cut each from the demo's graph (read the session port, @/lib/session, ` +
           `if the importer only needs who is signed in; else give the importer, or a module above it, a .demo twin):\n` +
           `${[...crossings.keys()].map((c) => `  ${c}`).join("\n")}\n` +
