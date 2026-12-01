@@ -507,6 +507,13 @@ func RotateOrgReliantKeys(ctx context.Context, userID string) error {
 	return h.RotateOrgKeys(ctx, userID)
 }
 
+// ReliantKeyHealerInstalled reports whether a healer is installed, so a
+// legacy key is being replaced (by the hourly sweep, RunReliantKeySweeps, and
+// on its next use) rather than only reported. It heals nothing.
+func ReliantKeyHealerInstalled() bool {
+	return currentReliantKeyHealer() != nil
+}
+
 // HealReliantKey heals userID's key through the installed healer. configured
 // is false when no healer is installed.
 func HealReliantKey(ctx context.Context, userID string) (key string, configured bool, err error) {

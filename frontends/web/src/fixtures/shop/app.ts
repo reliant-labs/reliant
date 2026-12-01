@@ -35,7 +35,6 @@ import { ForgeService } from "@/gen/reliant/v1/forge_pb";
 import { GtmService } from "@/gen/reliant/v1/gtm_pb";
 import { MCPService } from "@/gen/reliant/v1/mcp_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
-import { SettingsService } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
 import { WorktreeService } from "@/gen/reliant/v1/worktree_pb";
 
@@ -62,9 +61,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  *                                  project-opened analytics event
  *   WorktreeService/ListWorktrees  creates the project's main worktree row
  *                                  when it has none
- *   SettingsService/GetConfigHealth
- *                                  replaces a stale legacy Reliant LLM key as
- *                                  it reads (drivers.HealReliantKey)
  *   GitCredentialService/GetGitCredential
  *                                  renews an expiring GitHub App user token
  *                                  and stores it as it reads
@@ -107,7 +103,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
 const APP_LAYER_READ_ANSWERS = [
   "reliant.v1.ProjectService/GetProject",
   "reliant.v1.WorktreeService/ListWorktrees",
-  "reliant.v1.SettingsService/GetConfigHealth",
   "reliant.v1.ForgeService/GetTopology",
   "reliant.v1.ForgeService/GetEnvStatus",
   "reliant.v1.ForgeService/GetEnvShape",
@@ -124,7 +119,7 @@ const APP_LAYER_READ_ANSWERS = [
 export const APP_LAYER_ANSWERS = [...APP_LAYER_READ_ANSWERS, ...GTM_ANSWERS] as const;
 
 /** The services APP_LAYER_ANSWERS names, so the transport checks each name against the proto. */
-const ANSWERED_SERVICES = [ProjectService, WorktreeService, SettingsService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, GtmService];
+const ANSWERED_SERVICES = [ProjectService, WorktreeService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, GtmService];
 
 /** The app layer's own answers, "pkg.Service/Method" keyed. */
 export function appLayerScenarioHandlers(): MockHandlers {
