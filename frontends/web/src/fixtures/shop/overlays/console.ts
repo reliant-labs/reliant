@@ -19,6 +19,7 @@ import { emptying, failing, refining } from "../../overlay";
 import type { FixturePack } from "../../transport";
 import { consoleScenarioHandlers } from "../handlers/console";
 import { DEMO_PROJECT } from "../handlers/scope";
+import { sleepOverlays } from "./sleep";
 import { demoNow, MINUTE } from "../shopStory";
 
 const deploy = DeployService.method;
@@ -61,4 +62,6 @@ export const consoleOverlays = {
   "daemon-offline": failing("console.daemon-offline", ForgeService, Code.Unavailable, "no daemon connected for user"),
   queued: queued(true),
   "queued-member": queued(false),
+  // staging asleep (scale-to-zero), and Wake now's answers (./sleep.ts).
+  ...sleepOverlays,
 } satisfies Record<string, FixturePack | readonly FixturePack[]>;

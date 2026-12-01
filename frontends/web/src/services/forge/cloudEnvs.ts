@@ -210,16 +210,14 @@ function observedStateOf(state: DeployObservedState | undefined): string {
   return (DeployObservedState[state] ?? "unknown").toLowerCase();
 }
 
-// DEPLOY_SUSPEND_REASON_CLAIMABLE_EXPIRED = 4 on the control plane. The vendored
-// proto (proto-vendor/controlplane) does not carry it until the next re-vendor, so
-// the wire value is named here; swap for DeploySuspendReason.CLAIMABLE_EXPIRED then.
-const CLAIMABLE_EXPIRED_WIRE_VALUE = 4;
-
 function suspendReasonOf(reason: DeploySuspendReason | undefined): string {
   if (reason === DeploySuspendReason.OWNER) return "owner";
   if (reason === DeploySuspendReason.NO_COMPUTE_PLAN) return "no_compute_plan";
   if (reason === DeploySuspendReason.BILLING_LAPSED) return "billing_lapsed";
-  if ((reason as number | undefined) === CLAIMABLE_EXPIRED_WIRE_VALUE) return "claimable_expired";
+  if (reason === DeploySuspendReason.CLAIMABLE_EXPIRED) return "claimable_expired";
+  // Scale-to-zero: the platform holds it at zero because nothing used it. Still
+  // observed SUSPENDED, so a client that predates the reason reads a stop.
+  if (reason === DeploySuspendReason.SLEEPING) return "sleeping";
   return "unspecified";
 }
 
@@ -377,6 +375,30 @@ function runStateEnum(state: RunStateRequest): DeployRunState {
  */
 export async function setEnvironmentRunState(transport: Transport, environmentId: string, state: RunStateRequest): Promise<void> {
   await client(transport).setEnvironmentRunState({ environmentId, runState: runStateEnum(state) });
+}
+
+/** What DeployService.WakeEnvironment recorded. */
+export interface WakeOutcome {
+  /** False when nothing in the environment was asleep or waking: the call changed nothing. */
+  sleeping: boolean;
+  /** Workloads this call moved from asleep to waking. */
+  woken: number;
+  /** Workloads already waking (a visitor's request, a deploy or another wake got there first). */
+  alreadyWaking: number;
+  /** The environment's databases and key-value stores were asleep too: about a minute, not seconds. */
+  data: boolean;
+}
+
+/**
+ * Wake every workload of an environment the platform put to sleep for
+ * inactivity. It only undoes sleep: an owner's stop, a billing hold or an
+ * expired unclaimed deploy is refused (FailedPrecondition, the hold named in
+ * the message) and nothing is written. It returns once the wake is recorded;
+ * GetStatus shows the workloads coming up.
+ */
+export async function wakeEnvironment(transport: Transport, environmentId: string): Promise<WakeOutcome> {
+  const res = await client(transport).wakeEnvironment({ environmentId });
+  return { sleeping: res.sleeping, woken: res.woken, alreadyWaking: res.alreadyWaking, data: res.data };
 }
 
 /**
