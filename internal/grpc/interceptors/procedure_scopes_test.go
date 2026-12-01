@@ -103,6 +103,14 @@ var engineRows = []scopeRow{
 	{enginev1connect.EngineWorkflowServicePublishWorkflowProcedure, fat.ScopeTriggersManage},
 	{enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure, fat.ScopeTriggersManage},
 	{enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure, fat.ScopeTriggersManage},
 }
 
 var inboxRows = []scopeRow{
@@ -342,11 +350,11 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
-	require.Len(t, procedureScopes, 36, "an entry beyond the 36 documented rpcs widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 44, "an entry beyond the 44 documented rpcs widens what a narrow token reaches")
 }
 
-// Every rpc of EngineRunService and EngineWorkflowService has a row, so a
-// new one cannot ship without a decision about its scope.
+// Every rpc of every Engine service has a row, so a new one cannot ship
+// without a decision about its scope.
 func TestEngineTableCoversEveryRPC(t *testing.T) {
 	rows := map[string]bool{}
 	for _, row := range engineRows {
@@ -356,6 +364,7 @@ func TestEngineTableCoversEveryRPC(t *testing.T) {
 	for _, sd := range []protoreflect.ServiceDescriptor{
 		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
 		enginev1.File_reliant_engine_v1_workflow_proto.Services().ByName("EngineWorkflowService"),
+		enginev1.File_reliant_engine_v1_webhook_proto.Services().ByName("EngineWebhookEndpointService"),
 	} {
 		require.NotNil(t, sd)
 		for i := 0; i < sd.Methods().Len(); i++ {

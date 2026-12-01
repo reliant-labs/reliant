@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
+	"github.com/reliant-labs/reliant/internal/webhookout"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -66,6 +67,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
@@ -119,6 +121,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/providerusage"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -141,6 +144,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/vault"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
+	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
@@ -699,6 +704,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Pipeline:         g.ServerProcessConfig.GetPipeline(),
 		Recorder:         g.AccountRecorder(),
 		DB:               g.Database(),
+		Vault:            g.Vault(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
@@ -717,6 +723,13 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 
 func (g *Graph) newWorkflowEventRelay() (*workflowevent.Relay, error) {
 	return NewWorkflowEventRelay(WorkflowEventRelayDeps{
+		Temporal: g.TemporalClient(),
+		DB:       g.Database(),
+	})
+}
+
+func (g *Graph) newWebhookRelay() (*webhookdelivery.Relay, error) {
+	return NewWebhookRelay(WebhookRelayDeps{
 		Temporal: g.TemporalClient(),
 		DB:       g.Database(),
 	})
@@ -1089,58 +1102,59 @@ func (g *Graph) newPayloadGC() (*PayloadGC, error) {
 // service the API listener mounts, with each one's mount options.
 func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 	return NewUserRoutes(UserRoutesDeps{
-		Account:            g.Account(),
-		Approval:           g.Approval(),
-		Attachment:         g.Attachment(),
-		Background:         g.Background(),
-		Connection:         g.Connection(),
-		Worktree:           g.Worktree(),
-		Chat:               g.Chat(),
-		Run:                g.Run(),
-		Trigger:            g.Trigger(),
-		Catalog:            g.Catalog(),
-		Connector:          g.Connector(),
-		Daemon:             g.Daemon(),
-		DaemonRegistry:     g.DaemonRegistry(),
-		FileSystem:         g.FileSystem(),
-		Forge:              g.Forge(),
-		Inbox:              g.Inbox(),
-		MCP:                g.MCP(),
-		Message:            g.Message(),
-		ModelEndpoint:      g.ModelEndpoint(),
-		PackageCommands:    g.PackageCommands(),
-		Task:               g.Task(),
-		Plan:               g.Plan(),
-		Preset:             g.Preset(),
-		Project:            g.Project(),
-		ProviderAccount:    g.ProviderAccount(),
-		Question:           g.Question(),
-		Repo:               g.Repo(),
-		Scenario:           g.Scenario(),
-		Settings:           g.Settings(),
-		Streaming:          g.Streaming(),
-		System:             g.System(),
-		Terminal:           g.Terminal(),
-		Token:              g.Token(),
-		ToolCall:           g.ToolCall(),
-		Workflow:           g.Workflow(),
-		Logger:             g.Log,
-		Options:            apiMountOptions(g.ApiServerConfig.GetDisableForgeApi()),
-		Usage:              g.Usage(),
-		WorktreeReclaim:    g.WorktreeReclaim(),
-		Sharing:            g.Sharing(),
-		AutomationTakeover: g.AutomationTakeover(),
-		OrgProviderAccount: g.OrgProviderAccount(),
-		OrgUsage:           g.OrgUsage(),
-		OrgPolicyImpact:    g.OrgPolicyImpact(),
-		CoverageSource:     g.CoverageSource(),
-		PullRequestRecord:  g.PullRequestRecord(),
-		ChatTrace:          g.ChatTrace(),
-		Pipeline:           g.Pipeline(),
-		SvcGtm:             g.SvcGtm(),
-		ProjectGroup:       g.ProjectGroup(),
-		EngineRun:          g.EngineRun(),
-		EngineWorkflow:     g.EngineWorkflow(),
+		Account:               g.Account(),
+		Approval:              g.Approval(),
+		Attachment:            g.Attachment(),
+		Background:            g.Background(),
+		Connection:            g.Connection(),
+		Worktree:              g.Worktree(),
+		Chat:                  g.Chat(),
+		Run:                   g.Run(),
+		Trigger:               g.Trigger(),
+		Catalog:               g.Catalog(),
+		Connector:             g.Connector(),
+		Daemon:                g.Daemon(),
+		DaemonRegistry:        g.DaemonRegistry(),
+		FileSystem:            g.FileSystem(),
+		Forge:                 g.Forge(),
+		Inbox:                 g.Inbox(),
+		MCP:                   g.MCP(),
+		Message:               g.Message(),
+		ModelEndpoint:         g.ModelEndpoint(),
+		PackageCommands:       g.PackageCommands(),
+		Task:                  g.Task(),
+		Plan:                  g.Plan(),
+		Preset:                g.Preset(),
+		Project:               g.Project(),
+		ProviderAccount:       g.ProviderAccount(),
+		Question:              g.Question(),
+		Repo:                  g.Repo(),
+		Scenario:              g.Scenario(),
+		Settings:              g.Settings(),
+		Streaming:             g.Streaming(),
+		System:                g.System(),
+		Terminal:              g.Terminal(),
+		Token:                 g.Token(),
+		ToolCall:              g.ToolCall(),
+		Workflow:              g.Workflow(),
+		Logger:                g.Log,
+		Options:               apiMountOptions(g.ApiServerConfig.GetDisableForgeApi()),
+		Usage:                 g.Usage(),
+		WorktreeReclaim:       g.WorktreeReclaim(),
+		Sharing:               g.Sharing(),
+		AutomationTakeover:    g.AutomationTakeover(),
+		OrgProviderAccount:    g.OrgProviderAccount(),
+		OrgUsage:              g.OrgUsage(),
+		OrgPolicyImpact:       g.OrgPolicyImpact(),
+		CoverageSource:        g.CoverageSource(),
+		PullRequestRecord:     g.PullRequestRecord(),
+		ChatTrace:             g.ChatTrace(),
+		Pipeline:              g.Pipeline(),
+		SvcGtm:                g.SvcGtm(),
+		ProjectGroup:          g.ProjectGroup(),
+		EngineRun:             g.EngineRun(),
+		EngineWorkflow:        g.EngineWorkflow(),
+		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
 	})
 }
 
@@ -2339,6 +2353,43 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 	return runlog.NewServiceWithForgeMiddleware(svc), nil
 }
 
+// newWebhookout constructs the webhookout package (internal/webhookout): the
+// management of Reliant Engine's webhook endpoints, their secrets and their
+// delivery log. An endpoint URL is checked against the guard delivery dials
+// through (netguard's hosted policy, as http/request@1's guard is, whatever
+// allow_private_egress says). Principals is auth's: an org's service account
+// (an Engine app key) manages its org's endpoints, as do its owners and
+// admins.
+func (g *Graph) newWebhookout() (webhookout.Service, error) {
+	orm := g.Database().ORM()
+	svc, err := webhookout.New(webhookout.Deps{
+		Endpoints:  store.NewWebhookEndpointExtStore(orm),
+		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
+		Deliveries: store.NewWebhookDeliveryExtStore(orm),
+		Attempts:   store.NewWebhookDeliveryAttemptExtStore(orm),
+		Vault:      g.Vault(),
+		Starter:    webhookdelivery.Starter{Client: g.TemporalClient().Client, TaskQueue: v2workflow.SharedTaskQueue},
+		URLs:       netguard.Policy{},
+		Principals: webhookout.AuthPrincipals{},
+		Now:        nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return webhookout.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newWebhookoutSender constructs the webhookout/sender package (internal/webhookout/sender).
+func (g *Graph) newWebhookoutSender() (sender.Service, error) {
+	svc, err := sender.New(sender.Deps{
+		Guard: nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sender.NewServiceWithForgeMiddleware(svc), nil
+}
+
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
@@ -2396,4 +2447,15 @@ func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 		return nil, err
 	}
 	return workflowcatalog.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineWebhookEndpoint constructs the engine-webhook-endpoint handler (internal/handlers/engine_webhook_endpoint).
+func (g *Graph) newEngineWebhookEndpoint() (*engine_webhook_endpoint.Service, error) {
+	return engine_webhook_endpoint.New(engine_webhook_endpoint.Deps{
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Webhooks: g.Webhookout(),
+		Orgs:     engineOrgs(g.OrgResolver()),
+		Gate:     g.EngineGate(),
+	})
 }

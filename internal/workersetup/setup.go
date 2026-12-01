@@ -39,6 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/version"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	v2activities "github.com/reliant-labs/reliant/internal/workflow/runtime/activities"
@@ -164,6 +165,11 @@ type Config struct {
 	// whether a user-supplied model endpoint may resolve to a private,
 	// loopback or link-local address. False is the default.
 	AllowPrivateEgress bool
+
+	// WebhookDeliveries are the webhook delivery workflow's activities
+	// (internal/webhookout/delivery); nil registers the workflow only.
+	WebhookDeliveries *webhookdelivery.Activities
+
 	// WriteLedger records the action node's mutating integration calls, so an
 	// event they cause can be attributed. nil records nothing.
 	WriteLedger writeledger.Service
@@ -499,6 +505,17 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database.ORM()), dispatcher).Dispatch,
 			activity.RegisterOptions{Name: workflowevent.DispatchActivityName},
 		)
+	}
+
+	// Reliant Engine's webhooks out: the delivery workflow is always
+	// registered; its activities need the stores, the vault and the guarded
+	// client (cfg.WebhookDeliveries).
+	w.RegisterWorkflowWithOptions(webhookdelivery.DeliveryWorkflow, workflow.RegisterOptions{
+		Name: webhookdelivery.WorkflowName,
+	})
+	if a := cfg.WebhookDeliveries; a != nil {
+		w.RegisterActivityWithOptions(a.Attempt, activity.RegisterOptions{Name: webhookdelivery.AttemptActivityName})
+		w.RegisterActivityWithOptions(a.Settle, activity.RegisterOptions{Name: webhookdelivery.SettleActivityName})
 	}
 
 	out := newWorker(w, fatal)
