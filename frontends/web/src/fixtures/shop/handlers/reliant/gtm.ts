@@ -88,8 +88,13 @@ import {
   type GtmStrategyLibraryEntry,
   type GtmTailorAnswer,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmCampaignStepKind, GtmCampaignStepSchema, GtmCampaignStepStatus, GtmCampaignTemplateSchema, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
+import { GtmCampaignWorkflowSchema, GtmWorkflowPurpose, GtmWorkflowTemplateSchema, GtmWorkflowTemplateSource } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
+import { stepFromTemplate } from "../../data/gtmCampaignWork";
+import { APP_USER } from "../../user";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
 
@@ -119,6 +124,17 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/UpsertCampaignTemplate",
+  "reliant.v1.GtmService/ApplyCampaignTemplate",
+  "reliant.v1.GtmService/UpdateCampaignStep",
+  "reliant.v1.GtmService/ReorderCampaignSteps",
+  "reliant.v1.GtmService/AddCampaignStep",
+  "reliant.v1.GtmService/LinkCampaignWorkflow",
+  "reliant.v1.GtmService/UnlinkCampaignWorkflow",
+  // Not declared NO_SIDE_EFFECTS in the proto (they seed the defaults), so the guard counts them as writes.
+  "reliant.v1.GtmService/ListWorkflowTemplates",
+  "reliant.v1.GtmService/GetWorkflowTemplate",
+  "reliant.v1.GtmService/UpsertWorkflowTemplate",
 ] as const;
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
@@ -302,6 +318,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   const find = <T extends { id: string }>(rows: T[], id: string, what: string): T => rows.find((r) => r.id === id) ?? (() => { throw notFound(what); })();
 
   const strategy = (orgId: string, id: string) => find(org(orgId).strategies, id, "strategy");
+  const stepsOf = (orgId: string, campaignId: string) => org(orgId).steps.filter((st) => st.campaignId === campaignId).sort((a, b) => a.position - b.position);
   const channel = (orgId: string, id: string) => find(org(orgId).channels, id, "channel");
   const campaign = (orgId: string, id: string) => find(org(orgId).campaigns, id, "campaign");
   const item = (orgId: string, id: string) => find(org(orgId).items, id, "item");
@@ -649,6 +666,9 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         periodEnd: req.clearPeriodEnd ? undefined : (req.periodEnd ?? current.periodEnd),
         status: req.status ?? current.status,
         strategyId: req.strategyId ?? current.strategyId,
+        ...(req.directionMd !== undefined && req.directionMd !== current.directionMd
+          ? { directionMd: req.directionMd, directionUpdatedBy: GTM_SAMPLE_PERSON, directionUpdatedByKind: GtmActorKind.PERSON, directionUpdatedAt: nowTs() }
+          : {}),
         plannedChannelIds: req.plannedChannelIds ? req.plannedChannelIds.ids : current.plannedChannelIds,
         plannedFormats: req.plannedFormats ? req.plannedFormats.formats : current.plannedFormats,
         revision: current.revision + 1,
@@ -817,6 +837,114 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     checkClaims: (req) => {
       const findings = checkClaims(req.text, org(req.orgId).claims, demoNow());
       return { findings, blocking: findings.some((f) => f.blocking) };
+    },
+
+    // ── Campaign steps and templates (gtm_steps.proto) ───────────────────────
+    listCampaignTemplates: (req) => ({ templates: [...org(req.orgId).campaignTemplates].sort((a, b) => a.key.localeCompare(b.key)) }),
+    upsertCampaignTemplate: (req) => {
+      const all = org(req.orgId);
+      const existing = all.campaignTemplates.find((t) => t.key === req.key);
+      checkRevision(req.key, req.expectedRevision, existing?.revision ?? 0);
+      const next = create(GtmCampaignTemplateSchema, {
+        ...(existing ?? { id: nextId("gtm-ctpl"), orgId: req.orgId, key: req.key, createdAt: nowTs(), createdBy: GTM_SAMPLE_PERSON }),
+        name: req.name, descriptionMd: req.descriptionMd, steps: req.steps, defaultFormats: req.defaultFormats,
+        source: GtmCampaignTemplateSource.PERSON, revision: (existing?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      put(all.campaignTemplates, next);
+      return { template: next, created: !existing };
+    },
+    applyCampaignTemplate: (req) => {
+      const all = org(req.orgId);
+      campaign(req.orgId, req.campaignId);
+      if (all.steps.some((st) => st.campaignId === req.campaignId)) throw precondition("the campaign already has steps");
+      const tpl = all.campaignTemplates.find((t) => t.key === req.templateKey);
+      if (!tpl) throw invalid("template_key", "the org has no template with this key");
+      const steps = tpl.steps.map((t, i) => stepFromTemplate(req.orgId, req.campaignId, nextId("gtm-step"), i, t, nowTs(), GTM_SAMPLE_PERSON));
+      all.steps.push(...steps);
+      return { steps };
+    },
+    listCampaignSteps: (req) => {
+      campaign(req.orgId, req.campaignId);
+      return { steps: stepsOf(req.orgId, req.campaignId) };
+    },
+    updateCampaignStep: (req) => {
+      const all = org(req.orgId);
+      const current = find(all.steps, req.id, "step");
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      const status = req.status ?? current.status;
+      const finished = status === GtmCampaignStepStatus.DONE;
+      const next = create(GtmCampaignStepSchema, {
+        ...current,
+        title: req.title ?? current.title, descriptionMd: req.descriptionMd ?? current.descriptionMd, kind: req.kind ?? current.kind, note: req.note ?? current.note, status,
+        doneBy: finished ? (current.status === GtmCampaignStepStatus.DONE ? current.doneBy : GTM_SAMPLE_PERSON) : "",
+        doneAt: finished ? (current.status === GtmCampaignStepStatus.DONE ? current.doneAt : nowTs()) : undefined,
+        revision: current.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      return { step: put(all.steps, next) };
+    },
+    reorderCampaignSteps: (req) => {
+      const all = org(req.orgId);
+      const current = stepsOf(req.orgId, req.campaignId);
+      if (req.steps.length !== current.length || new Set(req.steps.map((r) => r.id)).size !== current.length) throw invalid("steps", "every step of the campaign, each once");
+      req.steps.forEach((ref, position) => {
+        const st = current.find((c) => c.id === ref.id);
+        if (!st) throw invalid("steps", "a step of another campaign");
+        checkRevision(ref.id, ref.expectedRevision, st.revision);
+        put(all.steps, create(GtmCampaignStepSchema, { ...st, position, revision: st.revision + 1, updatedAt: nowTs() }));
+      });
+      return { steps: stepsOf(req.orgId, req.campaignId) };
+    },
+    addCampaignStep: (req) => {
+      const all = org(req.orgId);
+      campaign(req.orgId, req.campaignId);
+      const current = stepsOf(req.orgId, req.campaignId);
+      if (current.length >= 50) throw new ConnectError("at most 50 steps per campaign", Code.ResourceExhausted);
+      const step = stepFromTemplate(req.orgId, req.campaignId, nextId("gtm-step"), current.length, { title: req.title, descriptionMd: req.descriptionMd, kind: req.kind ?? GtmCampaignStepKind.CUSTOM }, nowTs(), GTM_SAMPLE_PERSON);
+      all.steps.push(step);
+      return { step };
+    },
+
+    // ── Linked workflows (gtm_workflows.proto) ───────────────────────────────
+    listCampaignWorkflows: (req) => {
+      campaign(req.orgId, req.campaignId);
+      return { workflows: org(req.orgId).workflows.filter((w) => w.campaignId === req.campaignId).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)) };
+    },
+    linkCampaignWorkflow: (req) => {
+      const all = org(req.orgId);
+      campaign(req.orgId, req.campaignId);
+      const existing = all.workflows.find((w) => w.campaignId === req.campaignId && w.workflowId === req.workflowId);
+      if (existing) return { workflow: existing, created: false };
+      const link = create(GtmCampaignWorkflowSchema, {
+        id: nextId("gtm-cwf"), orgId: req.orgId, campaignId: req.campaignId, workflowId: req.workflowId, workflowName: req.workflowId, workflowSlug: req.workflowId,
+        workflowOwnerId: APP_USER.id, purpose: req.purpose, label: req.label, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(),
+      });
+      all.workflows.push(link);
+      return { workflow: link, created: true };
+    },
+    unlinkCampaignWorkflow: (req) => {
+      const all = org(req.orgId);
+      const at = all.workflows.findIndex((w) => w.campaignId === req.campaignId && w.workflowId === req.workflowId);
+      if (at < 0) throw notFound("workflow link");
+      all.workflows.splice(at, 1);
+      return {};
+    },
+    listWorkflowTemplates: (req) => ({ templates: org(req.orgId).workflowTemplates.filter((t) => req.purpose === undefined || t.purpose === req.purpose) }),
+    getWorkflowTemplate: (req) => ({ template: org(req.orgId).workflowTemplates.find((t) => t.key === req.key) ?? (() => { throw notFound("workflow template"); })() }),
+    upsertWorkflowTemplate: (req) => {
+      const all = org(req.orgId);
+      const existing = req.id ? find(all.workflowTemplates, req.id, "workflow template") : undefined;
+      if (existing) checkRevision(req.id, req.expectedRevision, existing.revision);
+      const next = create(GtmWorkflowTemplateSchema, {
+        id: existing?.id ?? nextId("gtm-wtpl"), orgId: req.orgId, key: existing?.key ?? req.key, createdAt: existing?.createdAt ?? nowTs(),
+        available: existing?.available ?? true, missingTools: existing?.missingTools ?? [],
+        name: req.name ?? existing?.name ?? "", purpose: req.purpose ?? existing?.purpose ?? GtmWorkflowPurpose.OTHER, descriptionMd: req.descriptionMd ?? existing?.descriptionMd ?? "",
+        definition: req.definition ?? existing?.definition ?? "", needsMcp: req.needsMcp ?? existing?.needsMcp ?? false,
+        needsMachine: (req.needsMachine ?? existing?.needsMachine ?? false) || (req.needsMcp ?? false),
+        defaultMachinePoolId: req.defaultMachinePoolId ?? existing?.defaultMachinePoolId ?? "",
+        source: GtmWorkflowTemplateSource.PERSON, revision: (existing?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      put(all.workflowTemplates, next);
+      return { template: next, created: !existing };
     },
   });
 }

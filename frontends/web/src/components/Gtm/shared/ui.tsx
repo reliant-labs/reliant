@@ -46,6 +46,8 @@ import {
   GtmStrategyStatus,
   type GtmChannel,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmCampaignStepKind, GtmCampaignStepStatus } from "@/gen/reliant/v1/gtm_steps_pb";
+import { GtmWorkflowPurpose, GtmWorkflowRunState } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 // No "info": the forge-ui info variant is accent-on-accent-surface, and
 // Reliant's light accent is a near-white grey, so it does not read.
@@ -409,4 +411,62 @@ export function Fields({ fields, columns = 1 }: { fields: { label: string; value
       ))}
     </dl>
   );
+}
+
+// ── Campaign steps and linked workflows (gtm_steps.proto, gtm_workflows.proto) ──
+
+export const STEP_STATUS: Partial<Record<GtmCampaignStepStatus, Label>> = {
+  [GtmCampaignStepStatus.TODO]: { label: "To do", variant: "neutral" },
+  [GtmCampaignStepStatus.DOING]: { label: "In progress", variant: "warning" },
+  [GtmCampaignStepStatus.DONE]: { label: "Done", variant: "success" },
+  [GtmCampaignStepStatus.SKIPPED]: { label: "Skipped", variant: "neutral" },
+};
+
+export const STEP_KIND: Partial<Record<GtmCampaignStepKind, string>> = {
+  [GtmCampaignStepKind.FIND]: "Find",
+  [GtmCampaignStepKind.RESEARCH]: "Research",
+  [GtmCampaignStepKind.DRAFT]: "Draft",
+  [GtmCampaignStepKind.APPROVE]: "Approve",
+  [GtmCampaignStepKind.SEND]: "Send",
+  [GtmCampaignStepKind.FOLLOW_UP]: "Follow up",
+  [GtmCampaignStepKind.TRACK]: "Track",
+  [GtmCampaignStepKind.CRM]: "CRM",
+  [GtmCampaignStepKind.PUBLISH]: "Publish",
+  [GtmCampaignStepKind.LEARN]: "Learn",
+  [GtmCampaignStepKind.CUSTOM]: "Custom",
+};
+
+export function StepStatusBadge({ status }: { status: GtmCampaignStepStatus }) {
+  const s = STEP_STATUS[status] ?? UNKNOWN;
+  return <Badge label={s.label} variant={s.variant} size="sm" />;
+}
+
+export const WORKFLOW_PURPOSE: Partial<Record<GtmWorkflowPurpose, string>> = {
+  [GtmWorkflowPurpose.PROSPECT_FINDER]: "Prospect finder",
+  [GtmWorkflowPurpose.DRAFTER]: "Drafter",
+  [GtmWorkflowPurpose.REPLY_WATCHER]: "Reply watcher",
+  [GtmWorkflowPurpose.FOLLOW_UP_SENDER]: "Follow-up sender",
+  [GtmWorkflowPurpose.CRM_SYNC]: "CRM sync",
+  [GtmWorkflowPurpose.BLOG_PUBLISHER]: "Blog publisher",
+  [GtmWorkflowPurpose.OTHER]: "Other",
+};
+
+export const purposeLabel = (p: GtmWorkflowPurpose) => WORKFLOW_PURPOSE[p] ?? "Other";
+
+/** A purpose's enum name without its prefix (PROSPECT_FINDER), as link_gtm_workflow takes it. */
+export const purposeKey = (p: GtmWorkflowPurpose) => GtmWorkflowPurpose[p] ?? "OTHER";
+
+export const RUN_STATE: Partial<Record<GtmWorkflowRunState, Label>> = {
+  [GtmWorkflowRunState.PENDING]: { label: "Pending", variant: "neutral" },
+  [GtmWorkflowRunState.SKIPPED]: { label: "Skipped", variant: "neutral" },
+  [GtmWorkflowRunState.LAUNCH_FAILED]: { label: "Could not start", variant: "error" },
+  [GtmWorkflowRunState.RUNNING]: { label: "Running", variant: "warning" },
+  [GtmWorkflowRunState.SUCCEEDED]: { label: "Succeeded", variant: "success" },
+  [GtmWorkflowRunState.FAILED]: { label: "Failed", variant: "error" },
+  [GtmWorkflowRunState.CANCELLED]: { label: "Cancelled", variant: "neutral" },
+};
+
+export function RunStateBadge({ state }: { state: GtmWorkflowRunState }) {
+  const s = RUN_STATE[state];
+  return s ? <Badge label={s.label} variant={s.variant} size="sm" dot /> : null;
 }

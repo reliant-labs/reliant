@@ -20,7 +20,6 @@ var pendingGTMTools = map[string]string{
 	"list_gtm_prospects":       "N4 prospects",
 	"save_gtm_prospect":        "N4 prospects",
 	"set_gtm_prospect_status":  "N4 prospects",
-	"update_gtm_campaign_step": "N5 steps, templates, direction",
 	"record_gtm_reply":         "N7 reply ingest",
 	"list_gtm_crm_outbox":      "N12 CRM outbox and mapping",
 	"ack_gtm_crm_sync":         "N12 CRM outbox and mapping",

@@ -774,8 +774,8 @@ describe("the writes", () => {
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs.
-    expect(GtmService.methods.length).toBe(37);
+    // r4 dropped the five import, prune and audit rpcs; N5 added seven (steps and templates), N6 six (linked workflows).
+    expect(GtmService.methods.length).toBe(50);
   });
 
   it("caps GetCampaign's items at 200 and says when it cut them", async () => {

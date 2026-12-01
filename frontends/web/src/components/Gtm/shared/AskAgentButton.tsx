@@ -70,15 +70,14 @@ function readInstalls(queryClient: QueryClient): Promise<GtmChatRouteInput["inst
   return readOrUndefined(async () => (await queryClient.fetchQuery({ ...projectServiceQueries.listProjectDaemons({}), staleTime: FRESH_MS })).projectDaemons);
 }
 
-export interface AskAgentButtonProps {
-  label?: string;
+/** A prompt, or one built for where the chat starts. */
+export type AskPrompt = string | ((route: GtmChatRoute) => string);
+
+export interface AskAgentOptions {
   /** Names the workspace (`ask-gtm-<slug>-…`) and the copy dialog's input. */
   slug: string;
-  /** The prompt, or one built for where the chat starts. */
-  prompt: string | ((route: GtmChatRoute) => string);
-  icon?: ReactNode;
-  variant?: "primary" | "secondary" | "outline";
-  size?: "xs" | "sm";
+  /** The copy dialog's title. */
+  title: string;
   /** Said once the chat opens with the prompt waiting (a workspace or the new chat). */
   startedToast?: string;
   /**
@@ -88,14 +87,17 @@ export interface AskAgentButtonProps {
   preferWorkspace?: boolean;
 }
 
-export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFor, icon = <Sparkles />, variant = "secondary", size = "sm", startedToast, preferWorkspace = true }: AskAgentButtonProps) {
+/**
+ * The ask itself, for a caller that is not one button (a menu of prompts):
+ * `ask(prompt)` opens the chat, `starting` while it does, and `dialog` is the
+ * copy dialog to render when no chat could start.
+ */
+export function useAskAgent({ slug, title, startedToast, preferWorkspace = true }: AskAgentOptions) {
   const queryClient = useQueryClient();
   const router = useRouter({ warn: false });
   const { mode } = useAskAgentMode();
   const [starting, setStarting] = useState(false);
   const [copying, setCopying] = useState<{ reason: CopyReason; prompt: string } | null>(null);
-  const build = (route: GtmChatRoute) => (typeof promptFor === "string" ? promptFor : promptFor(route));
-  const offerCopy = (reason: CopyReason) => setCopying({ reason, prompt: build("copy") });
 
   /** The project's new chat with the prompt in its composer; false when it could not open. */
   async function openInNewChat(project: Project, prompt: string): Promise<boolean> {
@@ -114,7 +116,9 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
     }
   }
 
-  async function ask() {
+  async function ask(promptFor: AskPrompt) {
+    const build = (route: GtmChatRoute) => (typeof promptFor === "string" ? promptFor : promptFor(route));
+    const offerCopy = (reason: CopyReason) => setCopying({ reason, prompt: build("copy") });
     if (mode === "handoff") {
       offerCopy("handoff");
       return;
@@ -171,12 +175,27 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
     }
   }
 
+  const dialog = copying && <CopyPromptDialog slug={slug} title={title} reason={copying.reason} initialPrompt={copying.prompt} onClose={() => setCopying(null)} />;
+  return { ask, starting, dialog };
+}
+
+export interface AskAgentButtonProps extends Omit<AskAgentOptions, "title"> {
+  label?: string;
+  /** The prompt, or one built for where the chat starts. */
+  prompt: AskPrompt;
+  icon?: ReactNode;
+  variant?: "primary" | "secondary" | "outline";
+  size?: "xs" | "sm";
+}
+
+export function AskAgentButton({ label = "Ask the agent", prompt, icon = <Sparkles />, variant = "secondary", size = "sm", ...options }: AskAgentButtonProps) {
+  const { ask, starting, dialog } = useAskAgent({ ...options, title: label });
   return (
     <>
-      <Button variant={variant} size={size} leftIcon={icon} onClick={() => void ask()} loading={starting}>
+      <Button variant={variant} size={size} leftIcon={icon} onClick={() => void ask(prompt)} loading={starting}>
         {label}
       </Button>
-      {copying && <CopyPromptDialog slug={slug} title={label} reason={copying.reason} initialPrompt={copying.prompt} onClose={() => setCopying(null)} />}
+      {dialog}
     </>
   );
 }

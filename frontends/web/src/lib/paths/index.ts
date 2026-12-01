@@ -155,6 +155,11 @@ export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
   return withOrg(page ? `/gtm/${page}` : "/gtm", ctx);
 }
 
+/** One campaign's page (`/gtm/campaigns/<id>`), open on a tab when given (`?tab=workflows`). */
+export function gtmCampaignPath(campaignId: Segment, tab?: "overview" | "workflows", ctx?: PathContext): string {
+  return withSearch(withOrg(`/gtm/campaigns/${seg(campaignId)}`, ctx), { tab: tab && tab !== "overview" ? tab : undefined });
+}
+
 /** The strategy library (Strategy › Library), open on one entry when `entryKey` is given (`?entry=`). */
 export function gtmLibraryPath(entryKey?: string, ctx?: PathContext): string {
   return withSearch(gtmPath("strategy", ctx), { view: "library", entry: entryKey || undefined });

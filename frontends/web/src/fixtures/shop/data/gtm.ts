@@ -64,10 +64,14 @@ import {
   type GtmStrategy,
   type GtmStrategyLibraryEntry,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import type { GtmCampaignStep, GtmCampaignTemplate } from "@/gen/reliant/v1/gtm_steps_pb";
+import type { GtmCampaignWorkflow, GtmWorkflowTemplate } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 import { DEMO_ORG } from "../shopStory";
 import { GTM_BANK_SUBSET, type GtmBankEntry } from "./gtmLibrary.gen";
 import { APP_USER } from "../user";
+import { gtmCampaignTemplates, gtmSampleSteps, gtmSampleWorkflows, gtmWorkflowTemplates } from "./gtmCampaignWork";
 
 /** The person every "by a person" field names (a display name, so the pages read well). */
 export const GTM_SAMPLE_PERSON = APP_USER.name;
@@ -178,6 +182,11 @@ export interface GtmSampleData {
   library: readonly GtmStrategyLibraryEntry[];
   positioning: GtmPositioning;
   claims: GtmClaim[];
+  /** The campaigns' steps, campaign templates, linked workflows and workflow templates (gtmCampaignWork.ts). */
+  steps: GtmCampaignStep[];
+  campaignTemplates: GtmCampaignTemplate[];
+  workflows: GtmCampaignWorkflow[];
+  workflowTemplates: GtmWorkflowTemplate[];
 }
 
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -268,12 +277,16 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       goal: "500 new subscribers in the first 30 days (sample target)",
       periodStart: ts(at(-14)), periodEnd: ts(at(16)), status: GtmCampaignStatus.ACTIVE, revision: 2, createdAt: ts(at(-20)), updatedAt: ts(at(-14)),
       plannedChannelIds: [CH.blog, CH.hackerNews, CH.x, CH.linkedin, CH.reddit, CH.email], plannedFormats: [F.LONG_POST, F.SHORT_POST, F.EMAIL, F.VIDEO],
+      directionMd: "Focus on cafés with a filter bar first: lead with the roast date on every bag, offer a free tasting box, and never promise next-day delivery. Offices come after the first 20 cafés reply. (Sample direction.)",
+      directionUpdatedBy: GTM_SAMPLE_PERSON, directionUpdatedByKind: GtmActorKind.PERSON, directionUpdatedAt: ts(at(-3, 11)),
     }),
     create(GtmCampaignSchema, {
       id: GTM_CAMPAIGN_IDS.tastingClub, orgId: DEMO_ORG, strategyId: GTM_STRATEGY_IDS.subscriberLed, name: "Tasting Club: a new origin every month",
       goal: "150 Tasting Club members by the end of the quarter (sample target)",
       periodStart: ts(at(3)), periodEnd: ts(at(40)), status: GtmCampaignStatus.DRAFT, revision: 1, createdAt: ts(at(-8)), updatedAt: ts(at(-8)),
       plannedChannelIds: [CH.blog, CH.youtube, CH.email, CH.x], plannedFormats: [F.LONG_POST, F.VIDEO, F.EMAIL, F.SHORT_POST],
+      directionMd: "Draft the launch email and one video script per origin; keep tasting notes plain. (Sample direction.)",
+      directionUpdatedBy: "Chat: launch planning (sample)", directionUpdatedByKind: GtmActorKind.AGENT, directionUpdatedAt: ts(at(-6, 15)),
     }),
   ];
 
@@ -670,5 +683,11 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     const category = categoryOf.get(p.libraryKey);
     return p.category || category === undefined ? p : create(GtmStrategySchema, { ...p, category });
   });
-  return { strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, claims };
+  return {
+    strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, claims,
+    steps: gtmSampleSteps(nowMs, GTM_SAMPLE_PERSON),
+    campaignTemplates: gtmCampaignTemplates(ts, (d) => at(d)),
+    workflows: gtmSampleWorkflows(nowMs),
+    workflowTemplates: gtmWorkflowTemplates(ts, (d) => at(d)),
+  };
 }
