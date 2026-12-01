@@ -137,12 +137,13 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Assets:      d.Assets.store(),
 		SendAs:      sendAs,
 		Threads:     threads,
-		// Off until every worker enforces aliases (GTM_SEND_AS_ALIAS_ENABLED).
-		SendAsAliases: d.Gtm.GetSendAsAliasEnabled(),
-		Workflows:     gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:      gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:         gtmMachinePools{db: d.DB.ORM()},
-		Tools:         gtmToolCatalog{},
+		// Aliases are off until every worker enforces them
+		// (GTM_SEND_AS_ALIAS_ENABLED).
+		Cfg:       d.Gtm,
+		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:     gtmMachinePools{db: d.DB.ORM()},
+		Tools:     gtmToolCatalog{},
 	})}, nil
 }
 
@@ -218,11 +219,11 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
 		// No agent tool sets an alias; set as the api's, so the two
 		// processes never disagree about it.
-		SendAsAliases: d.Gtm.GetSendAsAliasEnabled(),
-		Workflows:     gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:      gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:         gtmMachinePools{db: d.DB.ORM()},
-		Tools:         gtmToolCatalog{},
+		Cfg:       d.Gtm,
+		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:     gtmMachinePools{db: d.DB.ORM()},
+		Tools:     gtmToolCatalog{},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,

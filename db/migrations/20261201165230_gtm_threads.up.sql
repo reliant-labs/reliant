@@ -39,9 +39,11 @@ ALTER TABLE gtm_items ADD COLUMN last_inbound_at TIMESTAMPTZ;
 -- until a reply newer than it arrives.
 ALTER TABLE gtm_items ADD COLUMN response_dismissed_at TIMESTAMPTZ;
 ALTER TABLE gtm_items ADD COLUMN response_dismissed_by TEXT NOT NULL DEFAULT '';
+-- Enforce new writes immediately without scanning under ALTER TABLE's
+-- exclusive lock. A separate migration validates existing rows.
 ALTER TABLE gtm_items ADD CONSTRAINT gtm_items_response_dismissed_together
-    CHECK ((response_dismissed_at IS NULL) = (response_dismissed_by = ''));
-CREATE INDEX gtm_items_org_id_gmail_thread_id_idx ON gtm_items (org_id, gmail_thread_id) WHERE gmail_thread_id <> '';
+    CHECK ((response_dismissed_at IS NULL) = (response_dismissed_by = '')) NOT VALID;
+-- The existing-table thread index is built concurrently in its own migration.
 
 -- The stored copy of a GTM email thread's messages, ours (OUTBOUND) and the
 -- replies (INBOUND). A message is stored once per org (its Gmail id), so

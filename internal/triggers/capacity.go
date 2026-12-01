@@ -151,11 +151,13 @@ type capacityWake struct {
 	taskQueue string
 }
 
-// wakeNext fires the event the scope admits next, unless that is the firing
-// itself (kind, dedupeKey).
+// wakeNext fires the event each placement target's queue admits next
+// (store.NextAdmissibleTriggerCapacityEvents), except the firing itself
+// (kind, dedupeKey). A scope keeps one queue per machine pool, so there is at
+// most one event per pool its runs are placed on.
 //
-// After a capped launch it hands a still-free slot on: that fire launches and
-// wakes the next in turn, so a burst of free slots fills in one cascade, which
+// After a capped launch it hands a still-free slot on: those fires launch and
+// wake the next in turn, so a burst of free slots fills in one cascade, which
 // stops once the scope is full (nothing is admissible).
 //
 // After a capped fire declines to wait, it hands the turn on: the declined
@@ -165,7 +167,12 @@ type capacityWake struct {
 // redriver does not know the policy, so without this that event would wait
 // until something else launched.
 //
-// Best effort: a failure is logged, and the redriver still fires the head on
+// A fire its machine pool declines (isPoolWaiting) wakes nothing: it is the
+// head of its own pool's queue, and every other pool's queue has a head of
+// its own that this one never held back. Waking another pool's head there
+// would ping-pong between two full pools.
+//
+// Best effort: a failure is logged, and the redriver still fires the heads on
 // its next pass.
 func (w *capacityWake) wakeNext(ctx context.Context, queue CapacityStore, t *core.Trigger, limits store.TriggerCapacityLimits, kind core.TriggerEventKind, dedupeKey string) {
 	if w == nil || w.starter == nil || limits.MaxRunning == 0 {
@@ -175,18 +182,20 @@ func (w *capacityWake) wakeNext(ctx context.Context, queue CapacityStore, t *cor
 	if err != nil {
 		return
 	}
-	next, err := queue.NextAdmissibleTriggerCapacityEvent(ctx, scope, limits)
+	heads, err := queue.NextAdmissibleTriggerCapacityEvents(ctx, scope, limits)
 	if err != nil {
-		slog.WarnContext(ctx, "workflow capacity: cannot find the next waiting event; the redriver will fire it",
+		slog.WarnContext(ctx, "workflow capacity: cannot find the next waiting events; the redriver will fire them",
 			"trigger_id", t.ID, "error", err)
 		return
 	}
-	if next == nil || (next.Kind == kind && next.DedupeKey == dedupeKey) || next.TriggerID == nil {
-		return
-	}
-	if err := refireEvent(ctx, w.starter, w.taskQueue, next, time.Now()); err != nil {
-		slog.WarnContext(ctx, "workflow capacity: cannot fire the next waiting event; the redriver will",
-			"event_id", next.ID, "error", err)
+	for _, next := range heads {
+		if (next.Kind == kind && next.DedupeKey == dedupeKey) || next.TriggerID == nil {
+			continue
+		}
+		if err := refireEvent(ctx, w.starter, w.taskQueue, next, time.Now()); err != nil {
+			slog.WarnContext(ctx, "workflow capacity: cannot fire the next waiting event; the redriver will",
+				"event_id", next.ID, "error", err)
+		}
 	}
 }
 
