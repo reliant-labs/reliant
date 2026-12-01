@@ -4570,7 +4570,14 @@ type ProjectConfigSnapshot struct {
 	// root's, then each nested repo's that holds a .reliant directory. It is
 	// what lets the server say which commit an automation's definition comes
 	// from, and warn when that is a feature branch or an uncommitted edit.
-	RepoStates    []*SyncedRepoState `protobuf:"bytes,15,rep,name=repo_states,json=repoStates,proto3" json:"repo_states,omitempty"`
+	RepoStates []*SyncedRepoState `protobuf:"bytes,15,rep,name=repo_states,json=repoStates,proto3" json:"repo_states,omitempty"`
+	// Whether the checkout at project_path is a git project: a .git at its
+	// root, or in a repository nested under it (the rule project.check_git
+	// and repo.discover share). The server keeps projects.is_git_repo equal
+	// to it. Unset when the daemon could not tell (a scan cut short with no
+	// repository found), or is older than this field: the server then asks
+	// the machine with project.check_git instead.
+	IsGitRepo     *bool `protobuf:"varint,16,opt,name=is_git_repo,json=isGitRepo,proto3,oneof" json:"is_git_repo,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4708,6 +4715,13 @@ func (x *ProjectConfigSnapshot) GetRepoStates() []*SyncedRepoState {
 		return x.RepoStates
 	}
 	return nil
+}
+
+func (x *ProjectConfigSnapshot) GetIsGitRepo() bool {
+	if x != nil && x.IsGitRepo != nil {
+		return *x.IsGitRepo
+	}
+	return false
 }
 
 // SyncedRepoState is one repository's git state at snapshot time.
@@ -7126,7 +7140,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\x12'\n" +
 	"\x0finclude_initial\x18\x02 \x01(\bR\x0eincludeInitial\"A\n" +
 	"\x1cUnwatchProjectConfigsRequest\x12!\n" +
-	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\"\xc8\a\n" +
+	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\"\xfd\a\n" +
 	"\x15ProjectConfigSnapshot\x12!\n" +
 	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\x12%\n" +
 	"\x0econfig_version\x18\x02 \x01(\tR\rconfigVersion\x127\n" +
@@ -7145,13 +7159,15 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x06skills\x18\r \x03(\v2\x18.reliant.v1.IndexedSkillR\x06skills\x12_\n" +
 	"\x10repo_memories_md\x18\x0e \x03(\v25.reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntryR\x0erepoMemoriesMd\x12<\n" +
 	"\vrepo_states\x18\x0f \x03(\v2\x1b.reliant.v1.SyncedRepoStateR\n" +
-	"repoStates\x1a=\n" +
+	"repoStates\x12#\n" +
+	"\vis_git_repo\x18\x10 \x01(\bH\x00R\tisGitRepo\x88\x01\x01\x1a=\n" +
 	"\x0fMcpConfigsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\x1aA\n" +
 	"\x13RepoMemoriesMdEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\xaf\x01\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01B\x0e\n" +
+	"\f_is_git_repo\"\xaf\x01\n" +
 	"\x0fSyncedRepoState\x12\x12\n" +
 	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x1d\n" +
@@ -7613,6 +7629,7 @@ func file_reliant_v1_tools_daemon_proto_init() {
 		(*ServerMessage_ToolResultAck)(nil),
 		(*ServerMessage_RestartRequested)(nil),
 	}
+	file_reliant_v1_tools_daemon_proto_msgTypes[39].OneofWrappers = []any{}
 	file_reliant_v1_tools_daemon_proto_msgTypes[57].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

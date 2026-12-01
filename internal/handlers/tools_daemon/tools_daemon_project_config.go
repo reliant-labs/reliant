@@ -461,6 +461,10 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 		logging.DebugContext(ctx, "[ToolsDaemon] Config snapshot not stored: stale, or the project is no longer held on this machine",
 			"projectID", project.ID, "daemonID", conn.daemonID)
 	}
+	if err == nil && stored {
+		// The checkout's git flag rides on the snapshot (tools_daemon_git_flag.go).
+		s.reconcileSnapshotGitRepo(ctx, conn, project, projectPath, snapshot)
+	}
 	return err
 }
 

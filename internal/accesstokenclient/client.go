@@ -92,6 +92,11 @@ type introspectResponse struct {
 	// (fat.Principal.IsMCPOAuthFor and IsMCPForgeFor need both).
 	ClientID string `json:"clientId"`
 	Audience string `json:"audience"`
+	// ServiceAccount is true when the token's acting user is a service
+	// account (control-plane's IntrospectResponse.service_account, field
+	// 14): an org's app principal, never a person. Absent (false) from an
+	// older control plane, which cannot have minted such a key.
+	ServiceAccount bool `json:"serviceAccount"`
 }
 
 // Introspect resolves a presented token, uncached. A token that is not even
@@ -101,9 +106,10 @@ func (c *Client) Introspect(ctx context.Context, token string) (*fat.Principal, 
 	return a.Principal, err
 }
 
-// IntrospectAccount is Introspect plus the acting user's email and, for a
-// daemon-bound token, its machine's org, in the same single round trip. Each
-// is "" from a control plane that predates it.
+// IntrospectAccount is Introspect plus the acting user's email, whether that
+// user is a service account and, for a daemon-bound token, its machine's org,
+// in the same single round trip. Each is ""/false from a control plane that
+// predates it.
 func (c *Client) IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error) {
 	if !fat.HasFormat(token) {
 		return auth.AccessTokenAccount{}, ErrInactive
@@ -119,7 +125,8 @@ func (c *Client) IntrospectAccount(ctx context.Context, token string) (auth.Acce
 	if err != nil {
 		return auth.AccessTokenAccount{}, err
 	}
-	account := auth.AccessTokenAccount{Principal: p, Email: strings.TrimSpace(out.ActingUserEmail)}
+	account := auth.AccessTokenAccount{Principal: p, Email: strings.TrimSpace(out.ActingUserEmail),
+		ServiceAccount: out.ServiceAccount}
 	if p.Resource != nil && p.Resource.Kind == fat.ResourceDaemon {
 		// The machine's org is about the machine the token is bound to:
 		// read only for such a token, whatever an authority sends.
@@ -553,6 +560,30 @@ func (c *Client) ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy,
 	return p, nil
 }
 
+// ResolveEntitledOrgs asks control-plane which orgs hold feature, an org
+// entitlement Reliant staff grant (DeployAdminService.GrantOrgEntitlement
+// there). It says nothing about membership. A control plane that predates the
+// rpc, or has no entitlement store, answers ErrUnsupported.
+func (c *Client) ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error) {
+	var out struct {
+		// protojson omits an empty list: no key is no org.
+		OrgIDs []string `json:"orgIds"`
+	}
+	if err := c.call(ctx, "ResolveEntitledOrgs", map[string]any{"feature": feature}, &out); err != nil {
+		if isUnsupported(err) {
+			return nil, fmt.Errorf("%w: ResolveEntitledOrgs: %w", ErrUnsupported, err)
+		}
+		return nil, err
+	}
+	orgs := make([]string, 0, len(out.OrgIDs))
+	for _, id := range out.OrgIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			orgs = append(orgs, id)
+		}
+	}
+	return orgs, nil
+}
+
 // IsNotFound reports whether err is control-plane's not_found.
 func IsNotFound(err error) bool {
 	var rpc *RPCError
@@ -612,7 +643,7 @@ func (e *RPCError) ErrorClass() svcerr.Class {
 // A method belongs here ONLY if its server-side effect is read-only or
 // idempotent, because the server may have run the first delivery before the
 // connection died. Each entry was checked against control-plane's handler and
-// everything it calls (reliant#2915, "Answer to B1"): all five only read,
+// everything it calls (reliant#2915, "Answer to B1"): all six only read,
 // except Introspect's `last_used_at = NOW()`, throttled to one write a
 // minute, so a replay right after the first delivery changes nothing.
 // Adding a method needs the same evidence.
@@ -622,6 +653,9 @@ var replayable = map[string]bool{
 	"ResolveOrgMembership": true,
 	"ResolveGoneOrgs":      true,
 	"ResolveOrgPolicy":     true,
+	// A SELECT over controlplane.org_entitlements, nothing else
+	// (access_token_internal.ResolveEntitledOrgs).
+	"ResolveEntitledOrgs": true,
 }
 
 func (c *Client) call(ctx context.Context, method string, in, out any) error {
@@ -724,6 +758,10 @@ func numberOrZero(n json.Number) int64 {
 // CachedIntrospector caches Introspect answers — positive AND negative — for
 // CacheTTL, keyed by the token's SHA-256 (never the plaintext). Transport
 // errors are NOT cached: our outage must not pin a live token as dead.
+//
+// It caches the whole account (auth.AccessTokenAccount), so a cached answer
+// still says whether the token acts as a service account: Introspect and
+// IntrospectAccount share one entry and one round trip.
 type CachedIntrospector struct {
 	inner Introspector
 	now   func() time.Time
@@ -731,10 +769,13 @@ type CachedIntrospector struct {
 	cache map[string]cacheEntry
 }
 
+// The interceptor reads a token's service account through this.
+var _ auth.AccessTokenAccountIntrospector = (*CachedIntrospector)(nil)
+
 type cacheEntry struct {
-	principal *fat.Principal
-	inactive  bool
-	expires   time.Time
+	account  auth.AccessTokenAccount
+	inactive bool
+	expires  time.Time
 }
 
 // NewCachedIntrospector wraps inner with the CacheTTL cache.
@@ -744,6 +785,13 @@ func NewCachedIntrospector(inner Introspector) *CachedIntrospector {
 
 // Introspect answers from the cache when fresh, else asks inner.
 func (c *CachedIntrospector) Introspect(ctx context.Context, token string) (*fat.Principal, error) {
+	a, err := c.IntrospectAccount(ctx, token)
+	return a.Principal, err
+}
+
+// IntrospectAccount is Introspect with the rest of the account, from the same
+// cache entry.
+func (c *CachedIntrospector) IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error) {
 	key := fat.Hash(token)
 	now := c.now()
 
@@ -751,20 +799,20 @@ func (c *CachedIntrospector) Introspect(ctx context.Context, token string) (*fat
 	if e, ok := c.cache[key]; ok && now.Before(e.expires) {
 		c.mu.Unlock()
 		if e.inactive {
-			return nil, ErrInactive
+			return auth.AccessTokenAccount{}, ErrInactive
 		}
-		return e.principal, nil
+		return e.account, nil
 	}
 	c.mu.Unlock()
 
-	p, err := c.inner.Introspect(ctx, token)
+	a, err := c.inner.IntrospectAccount(ctx, token)
 	switch {
 	case errors.Is(err, ErrInactive):
 		c.store(key, cacheEntry{inactive: true, expires: now.Add(CacheTTL)})
 	case err == nil:
-		c.store(key, cacheEntry{principal: p, expires: now.Add(CacheTTL)})
+		c.store(key, cacheEntry{account: a, expires: now.Add(CacheTTL)})
 	}
-	return p, err
+	return a, err
 }
 
 func (c *CachedIntrospector) store(key string, e cacheEntry) {

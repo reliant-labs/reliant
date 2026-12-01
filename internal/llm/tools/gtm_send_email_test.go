@@ -62,6 +62,10 @@ func (m *sendRow) edit(fn func(*store.GtmItem)) {
 func (m *sendRow) store() *gtm.MockStore {
 	return &gtm.MockStore{
 		InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		// The send's thread row, stored with SENT.
+		PutEmailMessagesFunc: func(_ context.Context, rows []*store.GtmEmailMessage) (int, error) { return len(rows), nil },
+		// The connection the hold pins the send to.
+		RecordSendConnectionFunc: func(context.Context, string, string, string, string) error { return nil },
 		GetItemFunc: func(_ context.Context, org, id string) (*store.GtmItem, error) {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -188,14 +192,14 @@ type sendMail struct {
 	err error
 }
 
-func (e *sendMail) Send(_ context.Context, _ gtm.Actor, _ gtm.EmailRun, msg gtm.EmailMessage) (string, error) {
+func (e *sendMail) Send(_ context.Context, _ gtm.Actor, _ gtm.EmailRun, msg gtm.EmailMessage) (gtm.SendResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.err != nil {
-		return "", e.err
+		return gtm.SendResult{}, e.err
 	}
 	e.sent = append(e.sent, msg)
-	return "gmail-1", nil
+	return gtm.SendResult{MessageID: "gmail-1"}, nil
 }
 
 func (e *sendMail) count() int {

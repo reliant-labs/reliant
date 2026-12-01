@@ -33,20 +33,28 @@ var (
 // unconditionally. A best-effort cached walk; failures yield an empty list
 // rather than an error so config indexing keeps working in degraded mode.
 func discoverRepoSources(ctx context.Context, projectPath string) []string {
+	sources, _ := discoverRepoSourcesScan(ctx, projectPath)
+	return sources
+}
+
+// discoverRepoSourcesScan is discoverRepoSources, and whether the walk behind
+// the list covered the whole tree: false when it was cut short or failed, so
+// an empty list then says nothing about whether nested repos exist.
+func discoverRepoSourcesScan(ctx context.Context, projectPath string) ([]string, bool) {
 	if projectPath == "" {
-		return nil
+		return nil, false
 	}
 
 	repoSourcesMu.Lock()
 	if entry, ok := repoSourcesCache[projectPath]; ok && time.Now().Before(entry.expires) {
 		repoSourcesMu.Unlock()
-		return append([]string(nil), entry.sources...)
+		return append([]string(nil), entry.sources...), true
 	}
 	repoSourcesMu.Unlock()
 
 	found, err := repo.Discover(ctx, projectPath, repo.Options{})
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	sources := make([]string, 0, len(found.Repos))
 	for _, f := range found.Repos {
@@ -58,7 +66,7 @@ func discoverRepoSources(ctx context.Context, projectPath string) []string {
 	// A partial scan is used, not remembered: the next read scans again
 	// rather than missing a repo for the whole TTL.
 	if found.Truncated {
-		return sources
+		return sources, false
 	}
 
 	repoSourcesMu.Lock()
@@ -68,5 +76,5 @@ func discoverRepoSources(ctx context.Context, projectPath string) []string {
 	}
 	repoSourcesMu.Unlock()
 
-	return sources
+	return sources, true
 }

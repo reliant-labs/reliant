@@ -8,6 +8,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -131,13 +132,20 @@ func capacityAdmission(ctx context.Context, policy *reliantv1.WorkflowConcurrenc
 }
 
 // capacityScope is the pool a trigger's capped runs share: its owner, project
-// and resolved workflow ref.
+// and resolved workflow ref. An activation with concurrency overrides
+// (core.Trigger.Concurrency) has a pool of its own instead
+// (store.ActivationCapacityPool), so every caller, enrollment, admission,
+// the wake and the per-member count, agrees on which pool it counts in.
 func capacityScope(t *core.Trigger) (store.TriggerCapacityScope, error) {
 	ref, err := workflowref.Parse(t.Workflow)
 	if err != nil {
 		return store.TriggerCapacityScope{}, err
 	}
-	return store.TriggerCapacityScope{UserID: t.UserID, ProjectID: t.ProjectID, WorkflowRef: ref.Key()}, nil
+	pool := ref.Key()
+	if !t.Concurrency.IsZero() {
+		pool = store.ActivationCapacityPool(pool, t.ID)
+	}
+	return store.TriggerCapacityScope{UserID: t.UserID, ProjectID: t.ProjectID, WorkflowRef: pool}, nil
 }
 
 // capacityWake hands a freed or still-free slot straight to the next waiting
@@ -149,6 +157,7 @@ func capacityScope(t *core.Trigger) (store.TriggerCapacityScope, error) {
 type capacityWake struct {
 	starter   WorkflowStarter
 	taskQueue string
+	now       func() time.Time
 }
 
 // wakeNext fires the event each placement target's queue admits next
@@ -209,7 +218,9 @@ func prepareCapacity(ctx context.Context, events capacityEvents, repo CapacitySt
 	}
 	if event.Outcome == core.TriggerEventPending {
 		if event.CapacityOrder != nil && (event.CapacityProjectID == nil || event.CapacityWorkflowRef == nil || *event.CapacityProjectID != scope.ProjectID || *event.CapacityWorkflowRef != scope.WorkflowRef) {
-			return errCapacityScopeChanged
+			if err := rescopeCapacity(ctx, repo, t, event, scope); err != nil {
+				return err
+			}
 		}
 		superseded, err := repo.EnqueueTriggerCapacitySuperseding(ctx, event, scope)
 		if err != nil {
@@ -260,6 +271,30 @@ func prepareCapacity(ctx context.Context, events capacityEvents, repo CapacitySt
 	}
 	spec.RecordExecution = repo.BindTriggerCapacityExecution
 	spec.PrepareExecution = repo.PrepareTriggerCapacityExecution
+	return nil
+}
+
+// rescopeCapacity handles a waiting event enrolled in a pool that is no longer
+// its trigger's. Within the same project (the activation set or cleared its
+// concurrency overrides, or names another workflow) the trigger's waiting
+// firings follow it to the new pool, in their order, and this one fires on
+// from there: toggling an override never drops a queued firing. A trigger now
+// in another project (MergeProjects moved it) settles the event skipped
+// (errCapacityScopeChanged).
+func rescopeCapacity(ctx context.Context, repo CapacityStore, t *core.Trigger, event *core.TriggerEvent, scope store.TriggerCapacityScope) error {
+	if event.CapacityProjectID == nil || event.CapacityWorkflowRef == nil || *event.CapacityProjectID != scope.ProjectID ||
+		event.TriggerID == nil || *event.TriggerID != t.ID || !authz.CanAccessPersonal(scope.UserID, event.UserID) {
+		return errCapacityScopeChanged
+	}
+	from := store.TriggerCapacityScope{UserID: event.UserID, ProjectID: *event.CapacityProjectID, WorkflowRef: *event.CapacityWorkflowRef}
+	moved, err := repo.RescopeTriggerCapacityEvents(ctx, t.ID, from, scope)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "workflow capacity: the trigger's pool changed; its waiting firings moved to the new one",
+		"trigger_id", t.ID, "event_id", event.ID, "from", from.WorkflowRef, "to", scope.WorkflowRef, "moved", moved)
+	ref := scope.WorkflowRef
+	event.CapacityWorkflowRef = &ref
 	return nil
 }
 

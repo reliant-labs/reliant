@@ -35,6 +35,13 @@ type Pools interface {
 	ListMachinePoolMembers(ctx context.Context, pool *core.MachinePool, projectID string) ([]core.MachinePoolMemberRow, error)
 }
 
+// PoolQueues reads the runs waiting for a pool's slots, for ListMachinePools
+// (internal/machinepool queue.go). store.MachinePoolWaiterExtStore satisfies
+// it.
+type PoolQueues interface {
+	ListMachinePoolWaiters(ctx context.Context, poolID string) ([]core.MachinePoolWaiter, error)
+}
+
 // Mirror writes a renamed machine's name onto its registry row.
 // daemonmirror.Service satisfies it.
 type Mirror interface {

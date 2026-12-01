@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A run records where its definitions come from: its root load describes the
@@ -64,7 +65,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		return chatID
 	}
 	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
-	statuses := NewWorkflowStatusActivity(workflowStatusDeps(repo))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
 	// start is a run's root load and its "started" status, as the runtime
 	// sends them (DynamicWorkflow, STEP 5 and STEP 6.5).
 	start := func(chatID, runID, ref, pin string) *LoadWorkflowOutput {

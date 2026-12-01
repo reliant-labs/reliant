@@ -109,12 +109,21 @@ type GTMService interface {
 	// Campaign steps (gtm_outreach_tools.go).
 	ListCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
 	UpdateCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
+
+	// Prospects (gtm_outreach_tools.go).
+	SaveProspects(ctx context.Context, actor gtm.Actor, in gtm.SaveProspectsInput) (gtm.SaveProspectsResult, error)
+	ListContacts(ctx context.Context, actor gtm.Actor, in gtm.ListContactsInput) (gtm.ListContactsResult, error)
+	GetContact(ctx context.Context, actor gtm.Actor, in gtm.GetContactInput) (gtm.Contact, error)
+	SetCampaignContactStatus(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
+
 	// Voice: the briefs and angles (gtm_voice_tools.go).
 	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 	GetCampaignBrief(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignBriefInput) (gtm.CampaignBrief, error)
 	ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error)
 	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
 	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
+	// A sent email's stored thread (gtm_thread_tools.go).
+	GetItemThread(ctx context.Context, actor gtm.Actor, in gtm.GetItemThreadInput) (gtm.ItemThread, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -300,7 +309,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
-	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrFromNotSendable,
+	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -523,6 +532,9 @@ type gtmItemView struct {
 	PublishedURL  string   `json:"published_url,omitempty"`
 	SentAt        string   `json:"sent_at,omitempty"`
 	Revision      int32    `json:"revision"`
+	ContactID     string   `json:"contact_id,omitempty"`
+	// ContactNote says why a save did not move the contact's status.
+	ContactNote string `json:"contact_note,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -530,7 +542,8 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		ID: i.ID, Title: i.Title, Format: gtmShort(gtmItemFormat, string(i.Format)), ChannelID: i.ChannelID,
 		Status: gtmShort(gtmItemStatus, string(i.Status)), ScheduledAt: gtmTimeOut(i.ScheduledAt),
 		CampaignID: i.CampaignID, IdeaID: i.IdeaID, BodyMD: i.BodyMD, EmailTo: i.EmailTo, EmailSubject: i.EmailSubject,
-		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision,
+		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
+		ContactNote: i.ContactNote,
 	}
 	if !full {
 		v.BodyMD, v.BodyTruncated = gtmPreview(i.BodyMD)
@@ -1159,9 +1172,10 @@ type SaveGtmItemParams struct {
 	ClearScheduledAt bool      `json:"clear_scheduled_at,omitempty" jsonschema:"description=Take it off the calendar date."`
 	EmailTo          *[]string `json:"email_to,omitempty" jsonschema:"description=An email's recipients (bare addresses). On an edit it replaces the list."`
 	EmailSubject     *string   `json:"email_subject,omitempty" jsonschema:"description=An email's subject."`
+	ContactID        *string   `json:"contact_id,omitempty" jsonschema:"description=The contact it is for (list_gtm_prospects id). An EMAIL or COLD_OUTREACH item with no email_to goes to the contact's address\\, and saving it moves the contact to DRAFTED in the item's campaign. An email for a suppressed contact is refused. On an edit an empty string unlinks it."`
 }
 
-const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, campaign and idea links, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject. An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, campaign and idea links, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
 
 func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmItemParams) ToolResponse {
 	var status *gtm.ItemStatus
@@ -1193,6 +1207,7 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			Format: gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format)), Title: *p.Title, BodyMD: ptr.From(p.BodyMD),
 			ChannelID: strings.TrimSpace(ptr.From(p.ChannelID)), CampaignID: strings.TrimSpace(ptr.From(p.CampaignID)),
 			IdeaID: strings.TrimSpace(ptr.From(p.IdeaID)), ScheduledAt: at, EmailSubject: ptr.From(p.EmailSubject),
+			ContactID: strings.TrimSpace(ptr.From(p.ContactID)),
 		}
 		if status != nil {
 			in.Status = *status
@@ -1209,7 +1224,7 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 	in := gtm.UpdateItemInput{
 		ID: id, ExpectedRevision: p.ExpectedRevision, Title: p.Title, BodyMD: p.BodyMD, ChannelID: trimPtr(p.ChannelID),
 		CampaignID: trimPtr(p.CampaignID), IdeaID: trimPtr(p.IdeaID), ScheduledAt: at, ClearScheduledAt: p.ClearScheduledAt,
-		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status,
+		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status, ContactID: trimPtr(p.ContactID),
 	}
 	if p.Format != "" {
 		f := gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format))

@@ -34,8 +34,12 @@ type fakeStore struct {
 	wfs *fakeWorkflows
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
 	stepsS *fakeSteps
+	// pros holds the prospects tables (fake_store_prospects_test.go).
+	pros *fakeProspects
 	// voiceS holds the voice tables (fake_store_voice_test.go).
 	voiceS *fakeVoice
+	// threadsS holds gtm_email_messages (fake_store_threads_test.go).
+	threadsS *fakeThreads
 	// feedback are gtm_draft_feedback rows (fake_store_feedback_test.go).
 	feedback []*store.GtmDraftFeedback
 	// failUpdateItem, when set, is returned by the next UpdateItem.
@@ -180,7 +184,7 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if r.OrgID != flt.OrgID || !linkMatches(flt.CampaignID, r.CampaignID) {
 			return false
 		}
-		if !linkMatches(flt.ChannelID, r.ChannelID) {
+		if !linkMatches(flt.ChannelID, r.ChannelID) || !linkMatches(flt.ContactID, r.ContactID) {
 			return false
 		}
 		if (flt.Format != "" && r.Format != string(flt.Format)) || (flt.Status != "" && r.Status != string(flt.Status)) {

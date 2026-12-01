@@ -102,6 +102,10 @@ var (
 	// Gmail settings (Unavailable).
 	ErrSendAsUnavailable = svcerr.Unavailable("listing Gmail send-as addresses is not available on this server")
 
+	// ErrNotSentEmail is a reply-state change (DismissItemResponse) on an
+	// item that is not a SENT email (FailedPrecondition).
+	ErrNotSentEmail = svcerr.FailedPrecondition("the item is not a sent email, so it has no replies")
+
 	// ErrRecipientSuppressed is a send to an email-type item one of whose
 	// recipients is on the org's suppression list (FailedPrecondition):
 	// card or auto, nothing is sent until a person removes the entry.

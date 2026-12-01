@@ -184,12 +184,20 @@ const (
 	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
 	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
 	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
+	// GTM prospects (accounts and contacts): record them, read them, and
+	// set a contact RESEARCHED / NOT_A_FIT in a campaign.
+	ToolSaveGtmProspect      = "save_gtm_prospect"
+	ToolListGtmProspects     = "list_gtm_prospects"
+	ToolSetGtmProspectStatus = "set_gtm_prospect_status"
 	// The GTM voice tools: the drafting and campaign briefs every draft
 	// starts from, and the org's messaging angles.
 	ToolGetGtmDraftingBrief = "get_gtm_drafting_brief"
 	ToolGetGtmCampaignBrief = "get_gtm_campaign_brief"
 	ToolListGtmAngles       = "list_gtm_angles"
 	ToolSaveGtmAngle        = "save_gtm_angle"
+	// A sent GTM email's stored thread (read-only; withheld from unattended
+	// runs unless a step names it).
+	ToolGetGtmThread = "get_gtm_thread"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -207,7 +215,9 @@ var AllToolNames = []string{
 	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
+	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
+	ToolGetGtmThread,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

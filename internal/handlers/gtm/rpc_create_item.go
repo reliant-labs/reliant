@@ -34,6 +34,7 @@ func (s *Service) CreateItem(
 		ScheduledAt:  scheduled,
 		EmailTo:      m.GetEmailTo(),
 		EmailSubject: m.GetEmailSubject(),
+		ContactID:    m.GetContactId(),
 	})
 	if err != nil {
 		return nil, wireErr(err)
