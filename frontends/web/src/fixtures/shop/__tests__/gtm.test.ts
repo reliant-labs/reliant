@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import {
   GtmAssetStatus,
+  GtmAutoRuleKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmCampaignStatus,
@@ -772,10 +773,46 @@ describe("the writes", () => {
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
+      getApprovalSettings: () => client.getApprovalSettings(other), setAutoRulesPaused: () => client.setAutoRulesPaused({ ...other, paused: true }),
+      setAutoSendCaps: () => client.setAutoSendCaps({ ...other, hourlyCap: 1, dailyCap: 1 }),
+      createAutoRule: () => client.createAutoRule({ ...other, kind: GtmAutoRuleKind.ITEM_APPROVE, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
+      updateAutoRule: () => client.updateAutoRule({ ...other, id: "x", expectedRevision: 1, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
+      deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
+      addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
+      listAutoActions: () => client.listAutoActions(other),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; N5 added seven (steps and templates), N6 six (linked workflows).
-    expect(GtmService.methods.length).toBe(50);
+    // r4 dropped the five import, prune and audit rpcs; N5 added seven (steps and templates), N6 six (linked workflows), approvals ten.
+    expect(GtmService.methods.length).toBe(60);
+  });
+
+  it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
+    const client = gtmClient();
+    expect(await client.getApprovalSettings(org)).toMatchObject({ paused: false, rules: [] });
+    expect((await client.setAutoRulesPaused({ ...org, paused: true })).paused).toBe(true);
+    expect((await client.getApprovalSettings(org)).paused).toBe(true);
+
+    const settings = {
+      name: "Launch list", enabled: true, allCampaigns: true, formats: [GtmItemFormat.EMAIL], allowedDomains: ["example.com"],
+      connectionId: "conn-1", senderAddress: "me@example.com", sendFromReview: true,
+    };
+    const made = (await client.createAutoRule({ ...org, kind: GtmAutoRuleKind.EMAIL_SEND, settings })).rule!;
+    expect(made).toMatchObject({ kind: GtmAutoRuleKind.EMAIL_SEND, hourlyCap: 0, dailyCap: 0, sendFromReview: true, revision: 1 });
+    expect(await client.getApprovalSettings(org)).toMatchObject({ hourlyCap: 5, dailyCap: 20 });
+    expect(await client.setAutoSendCaps({ ...org, hourlyCap: 2, dailyCap: 10 })).toMatchObject({ hourlyCap: 2, dailyCap: 10 });
+    expect((await rejection(client.setAutoSendCaps({ ...org, hourlyCap: 11, dailyCap: 10 }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.createAutoRule({ ...org, kind: GtmAutoRuleKind.EMAIL_SEND, settings: { ...settings, formats: [GtmItemFormat.LONG_POST] } }))).code).toBe(Code.InvalidArgument);
+    const edited = (await client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings: { ...settings, sendFromReview: false } })).rule!;
+    expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);
+    expect((await rejection(client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings }))).code).toBe(Code.Aborted);
+    await client.deleteAutoRule({ ...org, id: made.id });
+    expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
+
+    await client.addSuppression({ ...org, entry: "Ann@Example.com" });
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com"]);
+    await client.removeSuppression({ ...org, entry: "ann@example.com" });
+    expect((await rejection(client.removeSuppression({ ...org, entry: "ann@example.com" }))).code).toBe(Code.NotFound);
+    expect((await client.listAutoActions(org)).actions).toHaveLength(0);
   });
 
   it("caps GetCampaign's items at 200 and says when it cut them", async () => {

@@ -20,14 +20,17 @@ func TestPrepareSend(t *testing.T) {
 	card, err := f.approver.Prepare(context.Background(), agent, sendReq, false)
 	require.NoError(t, err)
 
-	title, hash, err := f.approver.PrepareSend(context.Background(), agent, "item-1", 3, false)
+	title, hash, needs, err := f.approver.PrepareSend(context.Background(), agent, "item-1", 3, false, sendRun)
 	require.NoError(t, err)
 	assert.Equal(t, card.Title, title)
 	assert.Equal(t, card.Hash, hash)
+	assert.True(t, needs, "no rule covers it")
 
-	_, _, err = f.approver.PrepareSend(context.Background(), agent, "item-1", 3, true)
+	_, _, _, err = f.approver.PrepareSend(context.Background(), agent, "item-1", 3, true, gtm.EmailRun{})
 	assert.Same(t, email.ErrUnattended, err, "unwrapped")
-	_, _, err = f.approver.PrepareSend(context.Background(), agent, "item-1", 2, false)
+	_, _, _, err = f.approver.PrepareSend(context.Background(), agent, "item-1", 3, true, sendRun)
+	assert.ErrorIs(t, err, email.ErrUnattended)
+	_, _, _, err = f.approver.PrepareSend(context.Background(), agent, "item-1", 2, false, sendRun)
 	var conflict *gtm.RevisionConflictError
 	require.ErrorAs(t, err, &conflict)
 	assert.Equal(t, int32(3), conflict.Current)
@@ -38,18 +41,19 @@ func TestPrepareSend(t *testing.T) {
 func TestSendApproved(t *testing.T) {
 	sender := &recordingEmail{}
 	f := newFixture(t, approvedEmail(), sender)
-	_, hash, err := f.approver.PrepareSend(context.Background(), agent, "item-1", 3, false)
+	_, hash, _, err := f.approver.PrepareSend(context.Background(), agent, "item-1", 3, false, sendRun)
 	require.NoError(t, err)
 
-	_, err = f.approver.SendApproved(context.Background(), agent, "item-1", 3, sendRun)
+	_, _, err = f.approver.SendApproved(context.Background(), agent, "item-1", 3, sendRun)
 	assert.Same(t, email.ErrNoApproval, err, "unwrapped")
 	assert.Zero(t, sender.count())
 
-	sent, err := f.approver.SendApproved(approvedCtx(hash), agent, "item-1", 3, sendRun)
+	sent, approvedBy, err := f.approver.SendApproved(approvedCtx(hash), agent, "item-1", 3, sendRun)
 	require.NoError(t, err)
 	assert.Equal(t, gtm.ItemSent, sent.Status)
+	assert.Empty(t, approvedBy, "a person's card")
 	assert.Equal(t, 1, sender.count())
 
-	_, err = f.approver.SendApproved(approvedCtx(hash), agent, "item-1", 3, sendRun)
+	_, _, err = f.approver.SendApproved(approvedCtx(hash), agent, "item-1", 3, sendRun)
 	assert.Same(t, gtm.ErrAlreadySent, err, "unwrapped")
 }

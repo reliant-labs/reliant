@@ -16041,6 +16041,16 @@
               "Name": "on_conflict",
               "ProtoType": "enum",
               "IsOptional": false
+            },
+            {
+              "Name": "destination",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "uploads_folder",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "BeginFileUploadResponse": [
@@ -16062,6 +16072,11 @@
             {
               "Name": "max_size",
               "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "destination",
+              "ProtoType": "enum",
               "IsOptional": false
             }
           ],
@@ -16106,6 +16121,11 @@
             {
               "Name": "created",
               "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "absolute_path",
+              "ProtoType": "string",
               "IsOptional": false
             }
           ],
@@ -16854,6 +16874,15 @@
               "name": "on_conflict",
               "kind": "enum",
               "type_name": "reliant.v1.UploadConflictPolicy"
+            },
+            {
+              "name": "destination",
+              "kind": "enum",
+              "type_name": "reliant.v1.UploadDestination"
+            },
+            {
+              "name": "uploads_folder",
+              "kind": "string"
             }
           ],
           "reliant.v1.BeginFileUploadResponse": [
@@ -16872,6 +16901,11 @@
             {
               "name": "max_size",
               "kind": "int64"
+            },
+            {
+              "name": "destination",
+              "kind": "enum",
+              "type_name": "reliant.v1.UploadDestination"
             }
           ],
           "reliant.v1.CommitFileUploadRequest": [
@@ -16912,6 +16946,10 @@
             {
               "name": "created",
               "kind": "bool"
+            },
+            {
+              "name": "absolute_path",
+              "kind": "string"
             }
           ],
           "reliant.v1.CopyFileRequest": [
@@ -17824,6 +17862,11 @@
             "UPLOAD_CONFLICT_POLICY_FAIL",
             "UPLOAD_CONFLICT_POLICY_OVERWRITE",
             "UPLOAD_CONFLICT_POLICY_RENAME"
+          ],
+          "reliant.v1.UploadDestination": [
+            "UPLOAD_DESTINATION_UNSPECIFIED",
+            "UPLOAD_DESTINATION_WORKSPACE",
+            "UPLOAD_DESTINATION_USER_UPLOADS"
           ]
         },
         "EnumNumbers": {
@@ -17853,6 +17896,11 @@
             1,
             2,
             3
+          ],
+          "reliant.v1.UploadDestination": [
+            0,
+            1,
+            2
           ]
         },
         "EnumGoRefs": {
@@ -17871,6 +17919,10 @@
           "reliant.v1.UploadConflictPolicy": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "UploadConflictPolicy"
+          },
+          "reliant.v1.UploadDestination": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "UploadDestination"
           }
         }
       }
@@ -19238,6 +19290,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/AddSuppression",
+          "name": "AddSuppression",
+          "input": "reliant.v1.AddSuppressionRequest",
+          "output": "reliant.v1.AddSuppressionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ApplyCampaignTemplate",
           "name": "ApplyCampaignTemplate",
           "input": "reliant.v1.ApplyCampaignTemplateRequest",
@@ -19272,6 +19334,16 @@
           "name": "CreateAssetUpload",
           "input": "reliant.v1.CreateAssetUploadRequest",
           "output": "reliant.v1.CreateAssetUploadResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/CreateAutoRule",
+          "name": "CreateAutoRule",
+          "input": "reliant.v1.CreateAutoRuleRequest",
+          "output": "reliant.v1.CreateAutoRuleResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -19335,6 +19407,26 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/DeleteAutoRule",
+          "name": "DeleteAutoRule",
+          "input": "reliant.v1.DeleteAutoRuleRequest",
+          "output": "reliant.v1.DeleteAutoRuleResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/GetApprovalSettings",
+          "name": "GetApprovalSettings",
+          "input": "reliant.v1.GetApprovalSettingsRequest",
+          "output": "reliant.v1.GetApprovalSettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -19468,6 +19560,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListAutoActions",
+          "name": "ListAutoActions",
+          "input": "reliant.v1.ListAutoActionsRequest",
+          "output": "reliant.v1.ListAutoActionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListCampaignSteps",
           "name": "ListCampaignSteps",
           "input": "reliant.v1.ListCampaignStepsRequest",
@@ -19568,10 +19670,30 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListSuppressions",
+          "name": "ListSuppressions",
+          "input": "reliant.v1.ListSuppressionsRequest",
+          "output": "reliant.v1.ListSuppressionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListWorkflowTemplates",
           "name": "ListWorkflowTemplates",
           "input": "reliant.v1.ListWorkflowTemplatesRequest",
           "output": "reliant.v1.ListWorkflowTemplatesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/RemoveSuppression",
+          "name": "RemoveSuppression",
+          "input": "reliant.v1.RemoveSuppressionRequest",
+          "output": "reliant.v1.RemoveSuppressionResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -19598,6 +19720,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SetAutoRulesPaused",
+          "name": "SetAutoRulesPaused",
+          "input": "reliant.v1.SetAutoRulesPausedRequest",
+          "output": "reliant.v1.SetAutoRulesPausedResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/SetAutoSendCaps",
+          "name": "SetAutoSendCaps",
+          "input": "reliant.v1.SetAutoSendCapsRequest",
+          "output": "reliant.v1.SetAutoSendCapsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetIdeaStatus",
           "name": "SetIdeaStatus",
           "input": "reliant.v1.SetIdeaStatusRequest",
@@ -19612,6 +19754,16 @@
           "name": "UnlinkCampaignWorkflow",
           "input": "reliant.v1.UnlinkCampaignWorkflowRequest",
           "output": "reliant.v1.UnlinkCampaignWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateAutoRule",
+          "name": "UpdateAutoRule",
+          "input": "reliant.v1.UpdateAutoRuleRequest",
+          "output": "reliant.v1.UpdateAutoRuleResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20806,6 +20958,223 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "UpsertWorkflowTemplate creates a template (id empty) or changes one.\nA person's act: an agent is PermissionDenied. The definition must be\nworkflow YAML that declares inputs.campaign_id."
+          },
+          {
+            "Name": "GetApprovalSettings",
+            "InputType": "GetApprovalSettingsRequest",
+            "OutputType": "GetApprovalSettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetApprovalSettingsRequest",
+            "OutputTypeFQ": "reliant.v1.GetApprovalSettingsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetApprovalSettings returns the kill switch and every rule."
+          },
+          {
+            "Name": "SetAutoRulesPaused",
+            "InputType": "SetAutoRulesPausedRequest",
+            "OutputType": "SetAutoRulesPausedResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetAutoRulesPausedRequest",
+            "OutputTypeFQ": "reliant.v1.SetAutoRulesPausedResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_paused",
+              "TargetKind": "gtm_auto_settings",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetAutoRulesPaused flips the org's kill switch: paused stops every\nauto rule at once, checked at the moment each would act."
+          },
+          {
+            "Name": "SetAutoSendCaps",
+            "InputType": "SetAutoSendCapsRequest",
+            "OutputType": "SetAutoSendCapsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetAutoSendCapsRequest",
+            "OutputTypeFQ": "reliant.v1.SetAutoSendCapsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_caps",
+              "TargetKind": "gtm_auto_settings",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per\nrolling hour and daily_cap per rolling day, across every rule."
+          },
+          {
+            "Name": "CreateAutoRule",
+            "InputType": "CreateAutoRuleRequest",
+            "OutputType": "CreateAutoRuleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateAutoRuleRequest",
+            "OutputTypeFQ": "reliant.v1.CreateAutoRuleResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_auto_rule",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a\nrule's current revision is the approver of record of what it does."
+          },
+          {
+            "Name": "UpdateAutoRule",
+            "InputType": "UpdateAutoRuleRequest",
+            "OutputType": "UpdateAutoRuleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateAutoRuleRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateAutoRuleResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_auto_rule",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateAutoRule replaces a rule's settings (its kind is fixed). The\nrevision moves, so a send evaluated under the old one is refused."
+          },
+          {
+            "Name": "DeleteAutoRule",
+            "InputType": "DeleteAutoRuleRequest",
+            "OutputType": "DeleteAutoRuleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteAutoRuleRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteAutoRuleResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_auto_rule",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteAutoRule removes a rule. Its audit rows stay."
+          },
+          {
+            "Name": "ListSuppressions",
+            "InputType": "ListSuppressionsRequest",
+            "OutputType": "ListSuppressionsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListSuppressionsRequest",
+            "OutputTypeFQ": "reliant.v1.ListSuppressionsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListSuppressions lists the org's suppression (opt-out) list."
+          },
+          {
+            "Name": "AddSuppression",
+            "InputType": "AddSuppressionRequest",
+            "OutputType": "AddSuppressionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddSuppressionRequest",
+            "OutputTypeFQ": "reliant.v1.AddSuppressionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "add",
+              "TargetKind": "gtm_suppression",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddSuppression adds an address, or a bare domain, to the list. An\nauto-send to it is refused. Adding one already there is a no-op."
+          },
+          {
+            "Name": "RemoveSuppression",
+            "InputType": "RemoveSuppressionRequest",
+            "OutputType": "RemoveSuppressionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RemoveSuppressionRequest",
+            "OutputTypeFQ": "reliant.v1.RemoveSuppressionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "remove",
+              "TargetKind": "gtm_suppression",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RemoveSuppression takes an entry off the list."
+          },
+          {
+            "Name": "ListAutoActions",
+            "InputType": "ListAutoActionsRequest",
+            "OutputType": "ListAutoActionsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListAutoActionsRequest",
+            "OutputTypeFQ": "reliant.v1.ListAutoActionsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListAutoActions lists what the org's rules approved or sent in the\nlast days (newest first): the audit."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -20844,6 +21213,26 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCampaignStep"
+            }
+          ],
+          "AddSuppressionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "entry",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AddSuppressionResponse": [
+            {
+              "Name": "suppression",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSuppression"
             }
           ],
           "ApplyCampaignTemplateRequest": [
@@ -20970,6 +21359,32 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "google.protobuf.Timestamp"
+            }
+          ],
+          "CreateAutoRuleRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAutoRuleSettings"
+            }
+          ],
+          "CreateAutoRuleResponse": [
+            {
+              "Name": "rule",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAutoRule"
             }
           ],
           "CreateCampaignRequest": [
@@ -21312,6 +21727,60 @@
             }
           ],
           "DeleteAssetResponse": null,
+          "DeleteAutoRuleRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteAutoRuleResponse": null,
+          "GetApprovalSettingsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetApprovalSettingsResponse": [
+            {
+              "Name": "paused",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "updated_by",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "updated_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "rules",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAutoRule"
+            },
+            {
+              "Name": "hourly_cap",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "daily_cap",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
           "GetAssetDownloadRequest": [
             {
               "Name": "org_id",
@@ -21637,6 +22106,31 @@
             {
               "Name": "next_page_token",
               "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListAutoActionsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "days",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListAutoActionsResponse": [
+            {
+              "Name": "actions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAutoAction"
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
               "IsOptional": false
             }
           ],
@@ -22027,6 +22521,21 @@
               "IsOptional": false
             }
           ],
+          "ListSuppressionsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListSuppressionsResponse": [
+            {
+              "Name": "suppressions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSuppression"
+            }
+          ],
           "ListWorkflowTemplatesRequest": [
             {
               "Name": "org_id",
@@ -22047,6 +22556,19 @@
               "MessageType": "reliant.v1.GtmWorkflowTemplate"
             }
           ],
+          "RemoveSuppressionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "entry",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RemoveSuppressionResponse": null,
           "ReorderCampaignStepsRequest": [
             {
               "Name": "org_id",
@@ -22103,6 +22625,54 @@
               "MessageType": "reliant.v1.GtmItem"
             }
           ],
+          "SetAutoRulesPausedRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "paused",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "SetAutoRulesPausedResponse": [
+            {
+              "Name": "paused",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "SetAutoSendCapsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "hourly_cap",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "daily_cap",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "SetAutoSendCapsResponse": [
+            {
+              "Name": "hourly_cap",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "daily_cap",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
           "SetIdeaStatusRequest": [
             {
               "Name": "org_id",
@@ -22151,6 +22721,37 @@
             }
           ],
           "UnlinkCampaignWorkflowResponse": null,
+          "UpdateAutoRuleRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAutoRuleSettings"
+            }
+          ],
+          "UpdateAutoRuleResponse": [
+            {
+              "Name": "rule",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAutoRule"
+            }
+          ],
           "UpdateCampaignRequest": [
             {
               "Name": "org_id",
@@ -22913,6 +23514,30 @@
               "type_name": "reliant.v1.GtmCampaignStep"
             }
           ],
+          "reliant.v1.AddSuppressionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "entry",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 320
+              }
+            }
+          ],
+          "reliant.v1.AddSuppressionResponse": [
+            {
+              "name": "suppression",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSuppression"
+            }
+          ],
           "reliant.v1.ApplyCampaignTemplateRequest": [
             {
               "name": "org_id",
@@ -23064,6 +23689,35 @@
               "name": "expires_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.CreateAutoRuleRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAutoRuleKind"
+            },
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAutoRuleSettings",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.CreateAutoRuleResponse": [
+            {
+              "name": "rule",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAutoRule"
             }
           ],
           "reliant.v1.CreateCampaignRequest": [
@@ -23441,6 +24095,61 @@
             }
           ],
           "reliant.v1.DeleteAssetResponse": [],
+          "reliant.v1.DeleteAutoRuleRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.DeleteAutoRuleResponse": [],
+          "reliant.v1.GetApprovalSettingsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetApprovalSettingsResponse": [
+            {
+              "name": "paused",
+              "kind": "bool"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "rules",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAutoRule",
+              "repeated": true
+            },
+            {
+              "name": "hourly_cap",
+              "kind": "int32"
+            },
+            {
+              "name": "daily_cap",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.GetAssetDownloadRequest": [
             {
               "name": "org_id",
@@ -23766,6 +24475,237 @@
               "name": "status",
               "kind": "enum",
               "type_name": "reliant.v1.GtmAssetStatus"
+            }
+          ],
+          "reliant.v1.GtmAutoAction": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "rule_id",
+              "kind": "string"
+            },
+            {
+              "name": "rule_revision",
+              "kind": "int32"
+            },
+            {
+              "name": "rule_name",
+              "kind": "string"
+            },
+            {
+              "name": "approver",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "action",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAutoActionKind"
+            },
+            {
+              "name": "content_hash",
+              "kind": "string"
+            },
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAutoActionOutcome"
+            },
+            {
+              "name": "gmail_message_id",
+              "kind": "string"
+            },
+            {
+              "name": "send_from_review",
+              "kind": "bool"
+            },
+            {
+              "name": "from_status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemStatus"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "text",
+              "kind": "string"
+            },
+            {
+              "name": "rule_created_by",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmAutoRule": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAutoRuleKind"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "all_campaigns",
+              "kind": "bool"
+            },
+            {
+              "name": "campaign_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "formats",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemFormat",
+              "repeated": true
+            },
+            {
+              "name": "allow_any_recipient",
+              "kind": "bool"
+            },
+            {
+              "name": "allowed_domains",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "allowed_addresses",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "hourly_cap",
+              "kind": "int32"
+            },
+            {
+              "name": "daily_cap",
+              "kind": "int32"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "sender_address",
+              "kind": "string"
+            },
+            {
+              "name": "send_from_review",
+              "kind": "bool"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmAutoRuleSettings": [
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "all_campaigns",
+              "kind": "bool"
+            },
+            {
+              "name": "campaign_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "formats",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemFormat",
+              "repeated": true
+            },
+            {
+              "name": "allow_any_recipient",
+              "kind": "bool"
+            },
+            {
+              "name": "allowed_domains",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "allowed_addresses",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "hourly_cap",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "1000"
+              }
+            },
+            {
+              "name": "daily_cap",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "10000"
+              }
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "sender_address",
+              "kind": "string"
+            },
+            {
+              "name": "send_from_review",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmCampaign": [
@@ -24764,6 +25704,21 @@
               "repeated": true
             }
           ],
+          "reliant.v1.GtmSuppression": [
+            {
+              "name": "entry",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmTailorAnswer": [
             {
               "name": "question",
@@ -24961,6 +25916,35 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.ListAutoActionsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "days",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "30"
+              }
+            }
+          ],
+          "reliant.v1.ListAutoActionsResponse": [
+            {
+              "name": "actions",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAutoAction",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListCampaignStepsRequest": [
@@ -25394,6 +26378,23 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListSuppressionsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListSuppressionsResponse": [
+            {
+              "name": "suppressions",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSuppression",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ListWorkflowTemplatesRequest": [
             {
               "name": "org_id",
@@ -25417,6 +26418,23 @@
               "repeated": true
             }
           ],
+          "reliant.v1.RemoveSuppressionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "entry",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.RemoveSuppressionResponse": [],
           "reliant.v1.ReorderCampaignStepsRequest": [
             {
               "name": "org_id",
@@ -25485,6 +26503,60 @@
               "type_name": "reliant.v1.GtmItem"
             }
           ],
+          "reliant.v1.SetAutoRulesPausedRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "paused",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SetAutoRulesPausedResponse": [
+            {
+              "name": "paused",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SetAutoSendCapsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "hourly_cap",
+              "kind": "int32",
+              "validate": {
+                "gte": "1",
+                "lte": "1000"
+              }
+            },
+            {
+              "name": "daily_cap",
+              "kind": "int32",
+              "validate": {
+                "gte": "1",
+                "lte": "10000"
+              }
+            }
+          ],
+          "reliant.v1.SetAutoSendCapsResponse": [
+            {
+              "name": "hourly_cap",
+              "kind": "int32"
+            },
+            {
+              "name": "daily_cap",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.SetIdeaStatusRequest": [
             {
               "name": "org_id",
@@ -25544,6 +26616,44 @@
             }
           ],
           "reliant.v1.UnlinkCampaignWorkflowResponse": [],
+          "reliant.v1.UpdateAutoRuleRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAutoRuleSettings",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.UpdateAutoRuleResponse": [
+            {
+              "name": "rule",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAutoRule"
+            }
+          ],
           "reliant.v1.UpdateCampaignRequest": [
             {
               "name": "org_id",
@@ -26393,6 +27503,8 @@
         "SchemaFiles": {
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.AddSuppressionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.AddSuppressionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ApplyCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ApplyCampaignTemplateResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.CheckClaimsRequest": "reliant/v1/gtm.proto",
@@ -26401,6 +27513,8 @@
           "reliant.v1.ConfirmAssetUploadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.CreateAssetUploadRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateAssetUploadResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.CreateAutoRuleRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.CreateAutoRuleResponse": "reliant/v1/gtm.proto",
           "reliant.v1.CreateCampaignRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateCampaignResponse": "reliant/v1/gtm.proto",
           "reliant.v1.CreateChannelRequest": "reliant/v1/gtm.proto",
@@ -26413,6 +27527,10 @@
           "reliant.v1.CreateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAssetRequest": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAssetResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.DeleteAutoRuleRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.DeleteAutoRuleResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetApprovalSettingsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetApprovalSettingsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetDownloadRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetDownloadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetRequest": "reliant/v1/gtm.proto",
@@ -26436,6 +27554,9 @@
           "reliant.v1.GetWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GetWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCampaignStep": "reliant/v1/gtm_steps.proto",
           "reliant.v1.GtmCampaignStepProgress": "reliant/v1/gtm_steps.proto",
@@ -26459,6 +27580,7 @@
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmSuppression": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswer": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
@@ -26466,6 +27588,8 @@
           "reliant.v1.LinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListAssetsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListAssetsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListAutoActionsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.ListAutoActionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListCampaignStepsRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ListCampaignStepsResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ListCampaignTemplatesRequest": "reliant/v1/gtm_steps.proto",
@@ -26486,16 +27610,26 @@
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListSuppressionsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.ListSuppressionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListWorkflowTemplatesRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.RemoveSuppressionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.RemoveSuppressionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ReorderCampaignStepsRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ReorderCampaignStepsResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ResolveItemSendRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.SetAutoSendCapsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UnlinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UnlinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.UpdateAutoRuleRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateAutoRuleResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignStepRequest": "reliant/v1/gtm_steps.proto",
@@ -26535,6 +27669,24 @@
             "GTM_ASSET_STATUS_UNSPECIFIED",
             "GTM_ASSET_STATUS_PENDING",
             "GTM_ASSET_STATUS_READY"
+          ],
+          "reliant.v1.GtmAutoActionKind": [
+            "GTM_AUTO_ACTION_KIND_UNSPECIFIED",
+            "GTM_AUTO_ACTION_KIND_APPROVE",
+            "GTM_AUTO_ACTION_KIND_SEND"
+          ],
+          "reliant.v1.GtmAutoActionOutcome": [
+            "GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED",
+            "GTM_AUTO_ACTION_OUTCOME_APPROVED",
+            "GTM_AUTO_ACTION_OUTCOME_PENDING",
+            "GTM_AUTO_ACTION_OUTCOME_SENT",
+            "GTM_AUTO_ACTION_OUTCOME_NOT_SENT",
+            "GTM_AUTO_ACTION_OUTCOME_IN_DOUBT"
+          ],
+          "reliant.v1.GtmAutoRuleKind": [
+            "GTM_AUTO_RULE_KIND_UNSPECIFIED",
+            "GTM_AUTO_RULE_KIND_EMAIL_SEND",
+            "GTM_AUTO_RULE_KIND_ITEM_APPROVE"
           ],
           "reliant.v1.GtmBusinessModel": [
             "GTM_BUSINESS_MODEL_UNSPECIFIED",
@@ -26756,6 +27908,24 @@
             1,
             2
           ],
+          "reliant.v1.GtmAutoActionKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmAutoActionOutcome": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.GtmAutoRuleKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmBusinessModel": [
             0,
             1,
@@ -26971,6 +28141,18 @@
           "reliant.v1.GtmAssetStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmAssetStatus"
+          },
+          "reliant.v1.GtmAutoActionKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmAutoActionKind"
+          },
+          "reliant.v1.GtmAutoActionOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmAutoActionOutcome"
+          },
+          "reliant.v1.GtmAutoRuleKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmAutoRuleKind"
           },
           "reliant.v1.GtmBusinessModel": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -68818,6 +70000,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Runlog",
+      "name": "Runlog",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/runlog.Service",
+      "source": {
+        "path": "internal/runlog/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.MockService",
+          "source": {
+            "path": "internal/runlog/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.forgeMiddlewareService",
+          "source": {
+            "path": "internal/runlog/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.service",
+          "source": {
+            "path": "internal/runlog/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Scenario",
       "name": "Scenario",
       "kind": "component",
@@ -72706,6 +73925,39 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Chats",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Events",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Events",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Runs",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },

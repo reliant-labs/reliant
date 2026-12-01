@@ -865,6 +865,164 @@ service GtmService {
       }
     };
   }
+
+  // ---------------------------------------------------------------------
+  // Approvals settings: auto-approve rules, the kill switch, the
+  // suppression list and the audit of what the rules did. Every write is a
+  // person's (PermissionDenied for an agent); there is no agent tool for
+  // any of them. A rule covers items only: there is no rule kind for
+  // claims (facts) or strategies.
+  // ---------------------------------------------------------------------
+
+  // GetApprovalSettings returns the kill switch and every rule.
+  rpc GetApprovalSettings(GetApprovalSettingsRequest) returns (GetApprovalSettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // SetAutoRulesPaused flips the org's kill switch: paused stops every
+  // auto rule at once, checked at the moment each would act.
+  rpc SetAutoRulesPaused(SetAutoRulesPausedRequest) returns (SetAutoRulesPausedResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_paused"
+        target: {
+          kind: "gtm_auto_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["paused"]
+      }
+    };
+  }
+
+  // SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+  // rolling hour and daily_cap per rolling day, across every rule.
+  rpc SetAutoSendCaps(SetAutoSendCapsRequest) returns (SetAutoSendCapsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_caps"
+        target: {
+          kind: "gtm_auto_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: [
+          "hourly_cap",
+          "daily_cap"
+        ]
+      }
+    };
+  }
+
+  // CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+  // rule's current revision is the approver of record of what it does.
+  rpc CreateAutoRule(CreateAutoRuleRequest) returns (CreateAutoRuleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_auto_rule"
+          id: "response.rule.id"
+          label: "response.rule.name"
+        }
+        scope: "org_id"
+        detail: [
+          "kind",
+          "settings.enabled"
+        ]
+      }
+    };
+  }
+
+  // UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+  // revision moves, so a send evaluated under the old one is refused.
+  rpc UpdateAutoRule(UpdateAutoRuleRequest) returns (UpdateAutoRuleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_auto_rule"
+          id: "id"
+          label: "response.rule.name"
+        }
+        scope: "org_id"
+        detail: ["settings.enabled"]
+      }
+    };
+  }
+
+  // DeleteAutoRule removes a rule. Its audit rows stay.
+  rpc DeleteAutoRule(DeleteAutoRuleRequest) returns (DeleteAutoRuleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_auto_rule"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListSuppressions lists the org's suppression (opt-out) list.
+  rpc ListSuppressions(ListSuppressionsRequest) returns (ListSuppressionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // AddSuppression adds an address, or a bare domain, to the list. An
+  // auto-send to it is refused. Adding one already there is a no-op.
+  rpc AddSuppression(AddSuppressionRequest) returns (AddSuppressionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "add"
+        target: {
+          kind: "gtm_suppression"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // RemoveSuppression takes an entry off the list.
+  rpc RemoveSuppression(RemoveSuppressionRequest) returns (RemoveSuppressionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "remove"
+        target: {
+          kind: "gtm_suppression"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListAutoActions lists what the org's rules approved or sent in the
+  // last days (newest first): the audit.
+  rpc ListAutoActions(ListAutoActionsRequest) returns (ListAutoActionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2543,4 +2701,256 @@ message CheckClaimsResponse {
   repeated GtmClaimFinding findings = 1;
   // True when any finding blocks approval.
   bool blocking = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Approvals settings: auto-approve rules.
+// ---------------------------------------------------------------------------
+
+// GtmAutoRuleKind is what a rule lets happen without a person. There is no
+// kind for claims (facts) or strategies, and none may be added: only a
+// person verifies a claim or moves a strategy.
+enum GtmAutoRuleKind {
+  GTM_AUTO_RULE_KIND_UNSPECIFIED = 0;
+  // Send an email-type item (EMAIL, COLD_OUTREACH) without an approval card.
+  GTM_AUTO_RULE_KIND_EMAIL_SEND = 1;
+  // Approve a non-email item that reaches REVIEW.
+  GTM_AUTO_RULE_KIND_ITEM_APPROVE = 2;
+}
+
+enum GtmAutoActionKind {
+  GTM_AUTO_ACTION_KIND_UNSPECIFIED = 0;
+  GTM_AUTO_ACTION_KIND_APPROVE = 1;
+  GTM_AUTO_ACTION_KIND_SEND = 2;
+}
+
+enum GtmAutoActionOutcome {
+  GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED = 0;
+  // An auto-approval: the item is APPROVED.
+  GTM_AUTO_ACTION_OUTCOME_APPROVED = 1;
+  // An auto-send claimed and not yet settled.
+  GTM_AUTO_ACTION_OUTCOME_PENDING = 2;
+  GTM_AUTO_ACTION_OUTCOME_SENT = 3;
+  // Certainly not sent (not counted against the caps).
+  GTM_AUTO_ACTION_OUTCOME_NOT_SENT = 4;
+  // May have gone out: the item is held until a person resolves it.
+  GTM_AUTO_ACTION_OUTCOME_IN_DOUBT = 5;
+}
+
+// GtmAutoRule is one of the org's auto-approve rules (gtm_auto_rules).
+message GtmAutoRule {
+  string id = 1;
+  string org_id = 2;
+  string name = 3;
+  GtmAutoRuleKind kind = 4;
+  bool enabled = 5;
+  // Scope: every campaign, or these (an item in no campaign is covered by
+  // all_campaigns only).
+  bool all_campaigns = 6;
+  repeated string campaign_ids = 7;
+  // EMAIL_SEND: EMAIL and/or COLD_OUTREACH. ITEM_APPROVE: non-email formats.
+  repeated GtmItemFormat formats = 8;
+  // EMAIL_SEND: every recipient must be allowed: any, or a domain or an
+  // exact address listed.
+  bool allow_any_recipient = 9;
+  repeated string allowed_domains = 10;
+  repeated string allowed_addresses = 11;
+  // EMAIL_SEND: optional lower limits of the rule's own on the org's
+  // auto-sends per rolling hour and day (0: none, the org's caps apply).
+  // The count is always org-wide.
+  int32 hourly_cap = 12;
+  int32 daily_cap = 13;
+  // EMAIL_SEND: the Gmail account the rule sends from: a send resolving any
+  // other account is refused.
+  string connection_id = 14;
+  string sender_address = 15;
+  // EMAIL_SEND: "send drafts without item review": also covers an email in
+  // REVIEW (approved as it sends). Off: only APPROVED emails.
+  bool send_from_review = 16;
+  string created_by = 17;
+  // Who set the current revision (every edit sets it): the approver of
+  // record of what the rule does.
+  string updated_by = 18;
+  int32 revision = 19;
+  google.protobuf.Timestamp created_at = 20;
+  google.protobuf.Timestamp updated_at = 21;
+}
+
+// GtmAutoRuleSettings is a rule's settings as a person writes them.
+message GtmAutoRuleSettings {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  bool enabled = 2;
+  bool all_campaigns = 3;
+  repeated string campaign_ids = 4 [(buf.validate.field).repeated.max_items = 100];
+  repeated GtmItemFormat formats = 5 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 8
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  bool allow_any_recipient = 6;
+  repeated string allowed_domains = 7 [(buf.validate.field).repeated.max_items = 100];
+  repeated string allowed_addresses = 8 [(buf.validate.field).repeated.max_items = 200];
+  // Optional lower limits of the rule's own; 0: none (the org's caps).
+  int32 hourly_cap = 9 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
+  int32 daily_cap = 10 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  string connection_id = 11;
+  string sender_address = 12;
+  bool send_from_review = 13;
+}
+
+// GtmAutoAction is one audit row: what a rule approved or sent.
+message GtmAutoAction {
+  string id = 1;
+  string rule_id = 2;
+  int32 rule_revision = 3;
+  string rule_name = 4;
+  // Who set the rule's revision it acted under: the approver of record.
+  string approver = 5;
+  string item_id = 6;
+  GtmAutoActionKind action = 7;
+  string content_hash = 8;
+  GtmAutoActionOutcome outcome = 9;
+  string gmail_message_id = 10;
+  bool send_from_review = 11;
+  GtmItemStatus from_status = 12;
+  google.protobuf.Timestamp created_at = 13;
+  // "auto-approved under <rule name> (rev N) set by <approver>".
+  string text = 14;
+  // The rule's creator.
+  string rule_created_by = 15;
+}
+
+message GtmSuppression {
+  string entry = 1;
+  string created_by = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message GetApprovalSettingsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetApprovalSettingsResponse {
+  bool paused = 1;
+  string updated_by = 2;
+  google.protobuf.Timestamp updated_at = 3;
+  repeated GtmAutoRule rules = 4;
+  // The org's auto-send caps, across every rule.
+  int32 hourly_cap = 5;
+  int32 daily_cap = 6;
+}
+
+message SetAutoSendCapsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  int32 hourly_cap = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 1000
+  }];
+  int32 daily_cap = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 10000
+  }];
+}
+
+message SetAutoSendCapsResponse {
+  int32 hourly_cap = 1;
+  int32 daily_cap = 2;
+}
+
+message SetAutoRulesPausedRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  bool paused = 2;
+}
+
+message SetAutoRulesPausedResponse {
+  bool paused = 1;
+}
+
+message CreateAutoRuleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  GtmAutoRuleKind kind = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  GtmAutoRuleSettings settings = 3 [(buf.validate.field).required = true];
+}
+
+message CreateAutoRuleResponse {
+  GtmAutoRule rule = 1;
+}
+
+message UpdateAutoRuleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+  GtmAutoRuleSettings settings = 4 [(buf.validate.field).required = true];
+}
+
+message UpdateAutoRuleResponse {
+  GtmAutoRule rule = 1;
+}
+
+message DeleteAutoRuleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+}
+
+message DeleteAutoRuleResponse {}
+
+message ListSuppressionsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message ListSuppressionsResponse {
+  repeated GtmSuppression suppressions = 1;
+}
+
+message AddSuppressionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // An address ("ann@example.com") or a bare domain ("example.com").
+  string entry = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 320
+  }];
+}
+
+message AddSuppressionResponse {
+  GtmSuppression suppression = 1;
+}
+
+message RemoveSuppressionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string entry = 2 [(buf.validate.field).required = true];
+}
+
+message RemoveSuppressionResponse {}
+
+message ListAutoActionsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // How far back; 0 is 7 days. At most 30.
+  int32 days = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 30
+  }];
+}
+
+message ListAutoActionsResponse {
+  repeated GtmAutoAction actions = 1;
+  // True when there were more than were returned (at most 200).
+  bool truncated = 2;
 }

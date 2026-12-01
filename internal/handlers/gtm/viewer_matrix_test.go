@@ -281,7 +281,54 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.AddCampaignStep(ctx, connect.NewRequest(&pb.AddCampaignStepRequest{OrgId: org, CampaignId: id, Title: "Retro"}))
 			return err
 		},
+		"GetApprovalSettings": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetApprovalSettings(ctx, connect.NewRequest(&pb.GetApprovalSettingsRequest{OrgId: org}))
+			return err
+		},
+		"SetAutoRulesPaused": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.SetAutoRulesPaused(ctx, connect.NewRequest(&pb.SetAutoRulesPausedRequest{OrgId: org, Paused: true}))
+			return err
+		},
+		"SetAutoSendCaps": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.SetAutoSendCaps(ctx, connect.NewRequest(&pb.SetAutoSendCapsRequest{OrgId: org, HourlyCap: 1, DailyCap: 1}))
+			return err
+		},
+		"CreateAutoRule": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateAutoRule(ctx, connect.NewRequest(&pb.CreateAutoRuleRequest{
+				OrgId: org, Kind: pb.GtmAutoRuleKind_GTM_AUTO_RULE_KIND_ITEM_APPROVE, Settings: autoRuleSettings(),
+			}))
+			return err
+		},
+		"UpdateAutoRule": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateAutoRule(ctx, connect.NewRequest(&pb.UpdateAutoRuleRequest{OrgId: org, Id: id, ExpectedRevision: 1, Settings: autoRuleSettings()}))
+			return err
+		},
+		"DeleteAutoRule": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteAutoRule(ctx, connect.NewRequest(&pb.DeleteAutoRuleRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"ListSuppressions": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListSuppressions(ctx, connect.NewRequest(&pb.ListSuppressionsRequest{OrgId: org}))
+			return err
+		},
+		"AddSuppression": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.AddSuppression(ctx, connect.NewRequest(&pb.AddSuppressionRequest{OrgId: org, Entry: "optout@example.com"}))
+			return err
+		},
+		"RemoveSuppression": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RemoveSuppression(ctx, connect.NewRequest(&pb.RemoveSuppressionRequest{OrgId: org, Entry: "optout@example.com"}))
+			return err
+		},
+		"ListAutoActions": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListAutoActions(ctx, connect.NewRequest(&pb.ListAutoActionsRequest{OrgId: org}))
+			return err
+		},
 	}
+}
+
+// autoRuleSettings is an ITEM_APPROVE rule's settings, valid by the rules.
+func autoRuleSettings() *pb.GtmAutoRuleSettings {
+	return &pb.GtmAutoRuleSettings{Name: "Posts", AllCampaigns: true, Formats: []pb.GtmItemFormat{pb.GtmItemFormat_GTM_ITEM_FORMAT_SHORT_POST}}
 }
 
 // badTimestamp is a Timestamp no time is: protovalidate lets it through,
