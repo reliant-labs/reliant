@@ -290,7 +290,9 @@ func TestPGStoreVoice(t *testing.T) {
 	t.Run("a campaign's default angle: an agent's while it is a DRAFT, revision-checked, ACTIVE-only once it is live", func(t *testing.T) {
 		strategy, err := svc.CreateStrategy(ctx, person, CreateStrategyInput{Name: "Setup"})
 		require.NoError(t, err)
-		c, err := svc.CreateCampaign(ctx, agent, CreateCampaignInput{Name: "Outbound", StrategyID: strategy.ID})
+		c, err := svc.CreateCampaign(ctx, agent, CreateCampaignInput{
+			Name: "Outbound", StrategyID: strategy.ID, TemplateKey: TemplateOutreach, DirectionMD: "ML teams first.",
+		})
 		require.NoError(t, err)
 		require.Equal(t, CampaignDraft, c.Status)
 		draftAngle, err := svc.CreateAngle(ctx, agent, CreateAngleInput{Key: "setup-draft", Name: "Setup draft"})
@@ -312,8 +314,23 @@ func TestPGStoreVoice(t *testing.T) {
 		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, ExpectedRevision: 5})
 		require.ErrorAs(t, err, &rc, "a clear at a stale revision")
 
-		_, err = svc.UpdateCampaign(ctx, person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, Status: ptr(CampaignActive)})
+		live, err := svc.UpdateCampaign(ctx, person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, Status: ptr(CampaignActive)})
 		require.NoError(t, err)
+		// The bypass N5 closed: an agent cannot take a live campaign back to
+		// DRAFT to repoint its angle, then make it live again.
+		_, err = svc.UpdateCampaign(ctx, agent, UpdateCampaignInput{ID: c.ID, ExpectedRevision: live.Revision, Status: ptr(CampaignDraft)})
+		require.ErrorIs(t, err, ErrPersonOnly, "an agent never changes a campaign's status")
+
+		cb, err := svc.GetCampaignBrief(ctx, agent, GetCampaignBriefInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		require.NotNil(t, cb.Direction, "the direction, with who wrote it and when")
+		assert.Equal(t, "ML teams first.", cb.Direction.Markdown)
+		assert.Equal(t, agent.UserID, cb.Direction.UpdatedBy)
+		assert.Equal(t, ActorAgent, cb.Direction.UpdatedByKind)
+		require.NotNil(t, cb.Direction.UpdatedAt)
+		require.Len(t, cb.Steps, 11, "the campaign's checklist, from its template")
+		assert.Equal(t, int32(1), cb.Steps[0].Position)
+
 		b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: c.ID})
 		require.NoError(t, err)
 		assert.Nil(t, b.Angle, "a live campaign serves only an ACTIVE angle")

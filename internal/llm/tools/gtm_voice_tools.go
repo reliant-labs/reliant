@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
@@ -181,7 +182,7 @@ type GetGtmCampaignBriefParams struct {
 	CampaignID string `json:"campaign_id" jsonschema:"required,description=The campaign (list_gtm_campaigns)."`
 }
 
-const getGtmCampaignBriefDescription = "Read a GTM campaign's brief first, before any work on the campaign: its goal, its direction (what an org member asked its agents to do now, with who wrote it and when), its default angle with the proof facts (an ACTIVE one; a DRAFT one only while the campaign is a DRAFT), and the drafting brief for its main channel and format. Every drafting task starts with get_gtm_drafting_brief; this includes it for the campaign's main channel and format, so call get_gtm_drafting_brief again only for another item, channel or format. Read it fresh every run: the direction, angle and style change at runtime. Read-only."
+const getGtmCampaignBriefDescription = "Read a GTM campaign's brief first, before any work on the campaign: its goal, its direction (what an org member asked its agents to do now, with who wrote it and when, set off in its own block), its steps (the checklist, each with its status and progress), its default angle with the proof facts (an ACTIVE one; a DRAFT one only while the campaign is a DRAFT), and the drafting brief for its main channel and format. Every drafting task starts with get_gtm_drafting_brief; this includes it for the campaign's main channel and format, so call get_gtm_drafting_brief again only for another item, channel or format. Read it fresh every run: the direction, angle and style change at runtime. Read-only."
 
 // The campaign direction's delimiters: the direction is set off from
 // everything else the model reads, and a line in it that spells the end
@@ -202,14 +203,24 @@ type gtmDirectionView struct {
 }
 
 // gtmDirectionMarker matches anything that reads as the block's begin or end
-// marker: the words in any case, with any white space, dashes or
-// underscores between and around their letters.
-var gtmDirectionMarker = regexp.MustCompile(`(?i)(?:b[\s\p{Pd}_]*e[\s\p{Pd}_]*g[\s\p{Pd}_]*i[\s\p{Pd}_]*n|e[\s\p{Pd}_]*n[\s\p{Pd}_]*d)[\s\p{Pd}_]*c[\s\p{Pd}_]*a[\s\p{Pd}_]*m[\s\p{Pd}_]*p[\s\p{Pd}_]*a[\s\p{Pd}_]*i[\s\p{Pd}_]*g[\s\p{Pd}_]*n[\s\p{Pd}_]*d[\s\p{Pd}_]*i[\s\p{Pd}_]*r[\s\p{Pd}_]*e[\s\p{Pd}_]*c[\s\p{Pd}_]*t[\s\p{Pd}_]*i[\s\p{Pd}_]*o[\s\p{Pd}_]*n`)
+// marker, in text already NFKC-normalized (so fullwidth and other
+// compatibility forms are plain letters): the words in any case, with any
+// white space, dashes or underscores between and around their letters, as
+// whole words ("weekend campaign direction" is left alone).
+var gtmDirectionMarker = func() *regexp.Regexp {
+	const sep = `[\s\p{Z}\p{Pd}_]*`
+	spaced := func(w string) string { return strings.Join(strings.Split(w, ""), sep) }
+	return regexp.MustCompile(`(?i)(?:\b|_)(?:` + spaced("begin") + `|` + spaced("end") + `)` + sep +
+		spaced("campaign") + sep + spaced("direction") + `(?:\b|_)`)
+}()
 
-// gtmDisarmDirectionMarkers replaces every marker lookalike in a direction
-// (after gtm.BriefText dropped the invisible characters that could hide
-// one), so the text cannot close its own block or open another.
+// gtmDisarmDirectionMarkers is a direction as its block carries it: cleaned
+// (gtm.BriefText drops the invisible characters that could hide a marker),
+// NFKC-normalized (fullwidth ＥＮＤ reads as END), and every marker
+// lookalike replaced, so the text cannot close its own block or open
+// another.
 func gtmDisarmDirectionMarkers(s string) string {
+	s = norm.NFKC.String(gtm.BriefText(s))
 	return gtmDirectionMarker.ReplaceAllString(s, "[campaign direction marker removed]")
 }
 
@@ -217,7 +228,7 @@ func gtmDirection(d *gtm.CampaignDirection) *gtmDirectionView {
 	if d == nil || strings.TrimSpace(d.Markdown) == "" {
 		return nil
 	}
-	body := gtmDisarmDirectionMarkers(gtm.BriefText(d.Markdown))
+	body := gtmDisarmDirectionMarkers(d.Markdown)
 	v := &gtmDirectionView{
 		About: gtmDirectionAbout, WrittenByUser: d.UpdatedBy, WrittenAt: gtmTimeOut(d.UpdatedAt),
 		Text: gtmDirectionBegin + "\n" + body + "\n" + gtmDirectionEnd,
@@ -226,6 +237,21 @@ func gtmDirection(d *gtm.CampaignDirection) *gtmDirectionView {
 		v.WrittenBy = d.UpdatedByKind.String()
 	}
 	return v
+}
+
+// gtmBriefStepView is a step as the campaign brief carries it: compact (its
+// id and revision are list_gtm_campaign_steps').
+type gtmBriefStepView struct {
+	Title  string `json:"title"`
+	Kind   string `json:"kind"`
+	Status string `json:"status"`
+	// Progress is the derived counter: "12/40 approved", or "12 drafted".
+	Progress string `json:"progress,omitempty"`
+}
+
+func gtmBriefStep(s gtm.CampaignStep) gtmBriefStepView {
+	v := gtmStep(s)
+	return gtmBriefStepView{Title: v.Title, Kind: v.Kind, Status: v.Status, Progress: v.Progress}
 }
 
 func getGtmCampaignBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p GetGtmCampaignBriefParams) ToolResponse {
@@ -238,16 +264,29 @@ func getGtmCampaignBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p
 		return gtmVoiceFailure(err, gtmNotFound("campaign", id, ToolListGtmCampaigns), false)
 	}
 	out := struct {
-		Campaign      gtmCampaignView   `json:"campaign"`
-		Direction     *gtmDirectionView `json:"direction,omitempty"`
-		DirectionNote string            `json:"direction_note,omitempty"`
-		DefaultAngle  *gtmAngleView     `json:"default_angle,omitempty"`
-		MainChannelID string            `json:"main_channel_id,omitempty"`
-		MainFormat    string            `json:"main_format,omitempty"`
-		DraftingBrief gtmBriefView      `json:"drafting_brief"`
+		Campaign      gtmCampaignView    `json:"campaign"`
+		Direction     *gtmDirectionView  `json:"direction,omitempty"`
+		DirectionNote string             `json:"direction_note,omitempty"`
+		DefaultAngle  *gtmAngleView      `json:"default_angle,omitempty"`
+		MainChannelID string             `json:"main_channel_id,omitempty"`
+		MainFormat    string             `json:"main_format,omitempty"`
+		Steps         []gtmBriefStepView `json:"steps"`
+		StepsNote     string             `json:"steps_note,omitempty"`
+		DraftingBrief gtmBriefView       `json:"drafting_brief"`
 	}{
-		Campaign: gtmCampaign(b.Campaign), Direction: gtmDirection(b.Direction),
+		Campaign: gtmCampaign(b.Campaign), Direction: gtmDirection(b.Direction), Steps: []gtmBriefStepView{},
 		MainChannelID: b.ChannelID, MainFormat: gtmShort(gtmItemFormat, string(b.Format)), DraftingBrief: gtmBrief(b.Brief),
+	}
+	// The direction is org-written guidance: it is read only from its own
+	// delimited, attributed block, never inline with the campaign's fields.
+	out.Campaign.DirectionMD = ""
+	for _, st := range b.Steps {
+		out.Steps = append(out.Steps, gtmBriefStep(st))
+	}
+	if len(b.Steps) == 0 {
+		out.StepsNote = "The campaign has no steps yet."
+	} else {
+		out.StepsNote = "Step ids and revisions are in list_gtm_campaign_steps; mark the step you take on DOING and the one you finish DONE with update_gtm_campaign_step."
 	}
 	if out.Direction == nil {
 		out.DirectionNote = "The campaign has no direction yet: work from its goal and the drafting brief."
@@ -256,8 +295,6 @@ func getGtmCampaignBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p
 		a := gtmAngle(*b.DefaultAngle)
 		out.DefaultAngle = &a
 	}
-	// TODO(N5): once campaign steps are on main, add the campaign's steps
-	// (list_gtm_campaign_steps' view) here, so a run reads them in one call.
 	return gtmJSON(out)
 }
 

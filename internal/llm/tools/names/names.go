@@ -173,6 +173,9 @@ const (
 	ToolAttachGtmAsset         = "attach_gtm_asset"
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
+	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
+	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
+	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
 	// The GTM voice tools: the drafting and campaign briefs every draft
 	// starts from, and the org's messaging angles.
 	ToolGetGtmDraftingBrief = "get_gtm_drafting_brief"
@@ -193,6 +196,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
+	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,

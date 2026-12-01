@@ -715,6 +715,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
+		// A campaign's steps (gtm_outreach_tools.go): read, and DOING / DONE.
+		{ToolListGtmCampaignSteps, (*ToolsFactory).ListGtmCampaignSteps, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolUpdateGtmCampaignStep, (*ToolsFactory).UpdateGtmCampaignStep, []ToolTag{TagGTM}, PlacementServer, false},
 		// The briefs every draft starts from, and the org's angles
 		// (gtm_voice_tools.go).
 		{ToolGetGtmDraftingBrief, (*ToolsFactory).GetGtmDraftingBrief, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},

@@ -37,6 +37,8 @@ var (
 		store.GtmCampaignFieldName, store.GtmCampaignFieldGoal, store.GtmCampaignFieldPeriodStart,
 		store.GtmCampaignFieldPeriodEnd, store.GtmCampaignFieldStatus, store.GtmCampaignFieldRevision,
 		store.GtmCampaignFieldStrategyID, store.GtmCampaignFieldPlannedChannelIds, store.GtmCampaignFieldPlannedFormats,
+		store.GtmCampaignFieldDirectionMd, store.GtmCampaignFieldDirectionUpdatedBy,
+		store.GtmCampaignFieldDirectionUpdatedByKind, store.GtmCampaignFieldDirectionUpdatedAt,
 	}
 	itemUpdateCols = []string{
 		store.GtmItemFieldCampaignID, store.GtmItemFieldIdeaID, store.GtmItemFieldFormat, store.GtmItemFieldChannelID,

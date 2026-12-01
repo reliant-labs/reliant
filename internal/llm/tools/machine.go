@@ -122,6 +122,7 @@ var serverSafeTools = map[string]struct{}{
 	ToolListGtmStrategyLibrary: {}, ToolListGtmCampaigns: {}, ToolSaveGtmCampaign: {}, ToolListGtmCalendar: {},
 	ToolSaveGtmItem: {}, ToolListGtmChannels: {}, ToolSaveGtmChannel: {}, ToolGetGtmPositioning: {},
 	ToolCheckGtmClaims: {}, ToolReadProductAnalytics: {}, ToolAttachGtmAsset: {}, ToolSendGtmEmail: {},
+	ToolListGtmCampaignSteps: {}, ToolUpdateGtmCampaignStep: {},
 	ToolGetGtmDraftingBrief: {}, ToolGetGtmCampaignBrief: {}, ToolListGtmAngles: {}, ToolSaveGtmAngle: {},
 }
 

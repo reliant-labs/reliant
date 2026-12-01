@@ -33,6 +33,8 @@ import {
   GtmStrategyCategory,
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
@@ -775,14 +777,70 @@ describe("the writes", () => {
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
+      // Campaign steps and templates (N5).
+      listCampaignTemplates: () => client.listCampaignTemplates(other),
+      upsertCampaignTemplate: () => client.upsertCampaignTemplate({ ...other, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }] }),
+      applyCampaignTemplate: () => client.applyCampaignTemplate({ ...other, campaignId: "gtm-cmp-weekly-box", templateKey: "outreach" }),
+      listCampaignSteps: () => client.listCampaignSteps({ ...other, campaignId: "gtm-cmp-tasting-club" }),
+      updateCampaignStep: () => client.updateCampaignStep({ ...other, id: "x", expectedRevision: 1, status: GtmCampaignStepStatus.DONE }),
+      reorderCampaignSteps: () => client.reorderCampaignSteps({ ...other, campaignId: "gtm-cmp-tasting-club", steps: [{ id: "x", expectedRevision: 1 }] }),
+      addCampaignStep: () => client.addCampaignStep({ ...other, campaignId: "gtm-cmp-tasting-club", title: "x" }),
+      // Voice and messaging (N3).
       getStyleGuides: () => client.getStyleGuides(other), updateStyleGuide: () => client.updateStyleGuide({ ...other, scope: GtmStyleScope.ORG, guideMd: "x" }),
       listAngles: () => client.listAngles(other), getAngle: () => client.getAngle({ ...other, id: "x" }), createAngle: () => client.createAngle({ ...other, key: "x", name: "x" }),
       updateAngle: () => client.updateAngle({ ...other, id: "x", expectedRevision: 1 }), getCampaignDefaultAngle: () => client.getCampaignDefaultAngle({ ...other, campaignId: "x" }),
       setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; N3 added the nine voice rpcs.
-    expect(GtmService.methods.length).toBe(46);
+    // r4 dropped the five import, prune and audit rpcs; N5 added the seven
+    // campaign steps and templates rpcs (gtm_steps.proto); N3 the nine voice rpcs (gtm_voice.proto).
+    expect(GtmService.methods.length).toBe(53);
+  });
+
+  it("answers campaign steps and templates: seeds, apply, the derived counters, edits and reorder, and the direction stamp", async () => {
+    const client = gtmClient();
+    const { templates } = await client.listCampaignTemplates(org);
+    expect(templates.map((t) => t.key)).toEqual(["blog-post", "outreach"]);
+    const outreach = templates.find((t) => t.key === "outreach")!;
+    expect([outreach.steps.length, outreach.source, outreach.defaultFormats]).toEqual([11, GtmCampaignTemplateSource.SEED, ["GTM_ITEM_FORMAT_COLD_OUTREACH"]]);
+
+    // The tasting club is mid-way through outreach; counters come from its items.
+    const sample = (await client.listCampaignSteps({ ...org, campaignId: "gtm-cmp-tasting-club" })).steps;
+    expect(sample.map((st) => st.position)).toEqual([...Array(11).keys()].map((i) => i + 1));
+    expect(sample.filter((st) => st.status === GtmCampaignStepStatus.DONE)).toHaveLength(3);
+    expect(sample.find((st) => st.kind === GtmCampaignStepKind.DRAFT)?.progress?.unit).toBe("drafted");
+    expect(sample.find((st) => st.kind === GtmCampaignStepKind.RESEARCH)?.progress).toBeUndefined();
+
+    // A campaign made from a template starts with its steps and default formats, and its direction is stamped.
+    const strategyId = (await client.listStrategies(org)).strategies[0]!.id;
+    const made = (await client.createCampaign({ ...org, name: "Post", strategyId, templateKey: "blog-post", directionMd: "Lead with the tasting notes." })).campaign!;
+    expect(made.plannedFormats).toEqual([GtmItemFormat.LONG_POST, GtmItemFormat.SHORT_POST]);
+    expect([made.directionUpdatedByKind, made.directionUpdatedAt !== undefined]).toEqual([GtmActorKind.PERSON, true]);
+    const steps = (await client.listCampaignSteps({ ...org, campaignId: made.id })).steps;
+    expect(steps.map((st) => st.title)).toEqual(templates.find((t) => t.key === "blog-post")!.steps.map((st) => st.title));
+    expect((await rejection(client.applyCampaignTemplate({ ...org, campaignId: made.id, templateKey: "outreach" }))).code).toBe(Code.FailedPrecondition);
+    expect((await rejection(client.createCampaign({ ...org, name: "x", strategyId, templateKey: "no-such" }))).code).toBe(Code.NotFound);
+
+    // DONE carries who and when; a stale revision is Aborted.
+    const first = steps[0]!;
+    const done = (await client.updateCampaignStep({ ...org, id: first.id, expectedRevision: first.revision, status: GtmCampaignStepStatus.DONE, note: "Outlined." })).step!;
+    expect([done.status, done.note, done.doneBy !== "", done.doneAt !== undefined, done.revision]).toEqual([GtmCampaignStepStatus.DONE, "Outlined.", true, true, first.revision + 1]);
+    expect((await rejection(client.updateCampaignStep({ ...org, id: first.id, expectedRevision: first.revision, status: GtmCampaignStepStatus.DOING }))).code).toBe(Code.Aborted);
+
+    // Add goes last; reorder takes every step, once.
+    const added = (await client.addCampaignStep({ ...org, campaignId: made.id, title: "Retro" })).step!;
+    expect([added.position, added.kind, added.status]).toEqual([steps.length + 1, GtmCampaignStepKind.CUSTOM, GtmCampaignStepStatus.TODO]);
+    const now = (await client.listCampaignSteps({ ...org, campaignId: made.id })).steps;
+    const reversed = [...now].reverse().map((st) => ({ id: st.id, expectedRevision: st.revision }));
+    expect((await rejection(client.reorderCampaignSteps({ ...org, campaignId: made.id, steps: reversed.slice(1) }))).code).toBe(Code.InvalidArgument);
+    const reordered = (await client.reorderCampaignSteps({ ...org, campaignId: made.id, steps: reversed })).steps;
+    expect(reordered[0]!.title).toBe("Retro");
+
+    // A person's own template, then a stale upsert of it.
+    const tpl = await client.upsertCampaignTemplate({ ...org, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }], defaultFormats: ["GTM_ITEM_FORMAT_SHORT_POST"] });
+    expect([tpl.created, tpl.template?.source, tpl.template?.revision]).toEqual([true, GtmCampaignTemplateSource.PERSON, 1]);
+    expect((await rejection(client.upsertCampaignTemplate({ ...org, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }] }))).code).toBe(Code.Aborted);
+    expect((await client.listCampaignTemplates(org)).templates).toHaveLength(3);
   });
 
   it("does not bump the revision when SetIdeaStatus names the status the idea already has", async () => {

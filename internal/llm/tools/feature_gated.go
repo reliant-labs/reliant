@@ -42,6 +42,9 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolReadProductAnalytics:   featuregate.GTM,
 	ToolAttachGtmAsset:         featuregate.GTM,
 	ToolSendGtmEmail:           featuregate.GTM,
+	// GTM outreach (gtm_outreach_tools.go).
+	ToolListGtmCampaignSteps:  featuregate.GTM,
+	ToolUpdateGtmCampaignStep: featuregate.GTM,
 	// GTM voice (gtm_voice_tools.go).
 	ToolGetGtmDraftingBrief: featuregate.GTM,
 	ToolGetGtmCampaignBrief: featuregate.GTM,

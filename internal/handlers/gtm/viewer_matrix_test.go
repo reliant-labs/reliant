@@ -217,6 +217,42 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.DeleteAsset(ctx, connect.NewRequest(&pb.DeleteAssetRequest{OrgId: org, AssetId: id}))
 			return err
 		},
+		// Campaign steps and templates (gtm_steps.proto).
+		"ListCampaignTemplates": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListCampaignTemplates(ctx, connect.NewRequest(&pb.ListCampaignTemplatesRequest{OrgId: org}))
+			return err
+		},
+		"UpsertCampaignTemplate": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertCampaignTemplate(ctx, connect.NewRequest(&pb.UpsertCampaignTemplateRequest{
+				OrgId: org, Key: "launch", Name: "Launch",
+				Steps: []*pb.GtmCampaignTemplateStep{{Title: "Announce", Kind: pb.GtmCampaignStepKind_GTM_CAMPAIGN_STEP_KIND_PUBLISH}},
+			}))
+			return err
+		},
+		"ApplyCampaignTemplate": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ApplyCampaignTemplate(ctx, connect.NewRequest(&pb.ApplyCampaignTemplateRequest{OrgId: org, CampaignId: id, TemplateKey: "outreach"}))
+			return err
+		},
+		"ListCampaignSteps": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListCampaignSteps(ctx, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		"UpdateCampaignStep": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateCampaignStep(ctx, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DOING.Enum(),
+			}))
+			return err
+		},
+		"ReorderCampaignSteps": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ReorderCampaignSteps(ctx, connect.NewRequest(&pb.ReorderCampaignStepsRequest{
+				OrgId: org, CampaignId: id, Steps: []*pb.GtmCampaignStepRef{{Id: id, ExpectedRevision: 1}},
+			}))
+			return err
+		},
+		"AddCampaignStep": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddCampaignStep(ctx, connect.NewRequest(&pb.AddCampaignStepRequest{OrgId: org, CampaignId: id, Title: "Retro"}))
+			return err
+		},
 		// Voice and messaging (gtm_voice.proto).
 		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))
@@ -590,6 +626,89 @@ func TestGtmViewerMatrix(t *testing.T) {
 		}
 	})
 
+	t.Run("campaign steps: a token is an Agent (DOING/DONE only), a session a Person", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		c, err := svc.CreateCampaign(token, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "Outbound", StrategyId: strategy.Msg.GetStrategy().GetId(), TemplateKey: "outreach", DirectionMd: "ML teams first.",
+		}))
+		require.NoError(t, err, "an agent may start a campaign from a template")
+		assert.Equal(t, "ML teams first.", c.Msg.GetCampaign().GetDirectionMd())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, c.Msg.GetCampaign().GetDirectionUpdatedByKind())
+		assert.Equal(t, "alice", c.Msg.GetCampaign().GetDirectionUpdatedBy())
+		assert.NotNil(t, c.Msg.GetCampaign().GetDirectionUpdatedAt())
+
+		// A campaign's status is a person's: a token neither creates a live
+		// campaign nor moves one, so it cannot launder a direction through
+		// DRAFT.
+		campaignID := c.Msg.GetCampaign().GetId()
+		_, err = svc.CreateCampaign(token, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "Live", StrategyId: strategy.Msg.GetStrategy().GetId(),
+			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not create an ACTIVE campaign")
+		assert.Equal(t, "only a person can create a campaign that is not DRAFT", svcerr.ToConnect(err).Message())
+		_, err = svc.UpdateCampaign(token, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(),
+			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not activate a campaign")
+		assert.Equal(t, "only a person can change a campaign's status", svcerr.ToConnect(err).Message())
+
+		// Once a person makes it ACTIVE, the direction is a person's.
+		live, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(),
+			Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		require.NoError(t, err)
+		_, err = svc.UpdateCampaign(token, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: live.Msg.GetCampaign().GetRevision(), DirectionMd: proto.String("Fintech next."),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not redirect a live campaign")
+		redirected, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: live.Msg.GetCampaign().GetRevision(), DirectionMd: proto.String("Fintech next."),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_PERSON, redirected.Msg.GetCampaign().GetDirectionUpdatedByKind())
+		_, err = svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "x", StrategyId: strategy.Msg.GetStrategy().GetId(), TemplateKey: "Not A Key",
+		}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "template_key has ApplyCampaignTemplate's pattern")
+		steps, err := svc.ListCampaignSteps(token, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: orgA, CampaignId: c.Msg.GetCampaign().GetId()}))
+		require.NoError(t, err)
+		require.Len(t, steps.Msg.GetSteps(), 11)
+		step := steps.Msg.GetSteps()[0]
+
+		doing, err := svc.UpdateCampaignStep(token, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+			OrgId: orgA, Id: step.GetId(), ExpectedRevision: step.GetRevision(),
+			Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DOING.Enum(), Note: proto.String("started"),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DOING, doing.Msg.GetStep().GetStatus())
+		_, err = svc.UpdateCampaignStep(token, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+			OrgId: orgA, Id: step.GetId(), ExpectedRevision: doing.Msg.GetStep().GetRevision(),
+			Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_SKIPPED.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not skip a step")
+
+		upsert := &pb.UpsertCampaignTemplateRequest{
+			OrgId: orgA, Key: "launch", Name: "Launch",
+			Steps: []*pb.GtmCampaignTemplateStep{{Title: "Announce", Kind: pb.GtmCampaignStepKind_GTM_CAMPAIGN_STEP_KIND_PUBLISH}},
+		}
+		_, err = svc.UpsertCampaignTemplate(token, connect.NewRequest(upsert))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not change a template")
+		created, err := svc.UpsertCampaignTemplate(alice, connect.NewRequest(upsert))
+		require.NoError(t, err)
+		assert.True(t, created.Msg.GetCreated())
+
+		bob := sessionCtx(t, "bob")
+		_, err = svc.ListCampaignSteps(bob, connect.NewRequest(&pb.ListCampaignStepsRequest{OrgId: orgB, CampaignId: c.Msg.GetCampaign().GetId()}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.UpdateCampaignStep(bob, connect.NewRequest(&pb.UpdateCampaignStepRequest{
+			OrgId: orgB, Id: step.GetId(), ExpectedRevision: 2, Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DONE.Enum(),
+		}))
+		requireRefused(t, err, missingRow)
+	})
+
 	t.Run("voice: a token is an Agent (DRAFT angles, no guides), a session a Person", func(t *testing.T) {
 		token := tokenCtx("alice", orgA)
 		guide := &pb.UpdateStyleGuideRequest{OrgId: orgA, Scope: pb.GtmStyleScope_GTM_STYLE_SCOPE_FORMAT, ScopeRef: "GTM_ITEM_FORMAT_LONG_POST", GuideMd: "Blog style."}
@@ -642,6 +761,10 @@ func TestGtmViewerMatrix(t *testing.T) {
 			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(), Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
 		}))
 		require.NoError(t, err)
+		_, err = svc.UpdateCampaign(token, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision() + 1, Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_DRAFT.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not take a live campaign back to DRAFT (to repoint its angle)")
 		clearPick := &pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, ExpectedRevision: 1}
 		_, err = svc.SetCampaignDefaultAngle(token, connect.NewRequest(clearPick))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not change a live campaign's angle")

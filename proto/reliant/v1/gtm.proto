@@ -6,6 +6,8 @@ package reliant.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
@@ -425,7 +427,8 @@ service GtmService {
 
   // CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
   // the request says otherwise. Every planned channel id must be a channel of
-  // the org (NotFound otherwise).
+  // the org (NotFound otherwise). An agent creates DRAFT campaigns only
+  // (PermissionDenied otherwise): a person activates.
   rpc CreateCampaign(CreateCampaignRequest) returns (CreateCampaignResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -442,7 +445,9 @@ service GtmService {
   }
 
   // UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-  // the campaign to another strategy of the same org.
+  // the campaign to another strategy of the same org. A campaign's status is
+  // a person's: an agent that sets status to anything but the stored one is
+  // PermissionDenied.
   rpc UpdateCampaign(UpdateCampaignRequest) returns (UpdateCampaignResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -624,6 +629,123 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only check: stores nothing"}
+    };
+  }
+
+  // --- Campaign steps and templates (messages in gtm_steps.proto). ---
+
+  // ListCampaignTemplates lists the org's campaign templates by key. An org
+  // with none of the seeded ones (outreach, blog-post) is given them on its
+  // first template read or use. Declared NO_SIDE_EFFECTS though that read
+  // seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
+  rpc ListCampaignTemplates(ListCampaignTemplatesRequest) returns (ListCampaignTemplatesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only (the first read seeds the default templates, idempotently)"}
+    };
+  }
+
+  // UpsertCampaignTemplate creates a template (expected_revision 0) or
+  // replaces the org's template with that key whole. A person's act: an
+  // agent is PermissionDenied.
+  rpc UpsertCampaignTemplate(UpsertCampaignTemplateRequest) returns (UpsertCampaignTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_campaign_template"
+          id: "response.template.id"
+          label: "response.template.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ApplyCampaignTemplate gives a campaign with no steps the template's
+  // steps, all TODO (an agent may, as CreateCampaign's template_key does). A
+  // campaign that already has steps is FailedPrecondition; a template key
+  // the org does not hold is NotFound.
+  rpc ApplyCampaignTemplate(ApplyCampaignTemplateRequest) returns (ApplyCampaignTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "apply_template"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+        detail: ["template_key"]
+      }
+    };
+  }
+
+  // ListCampaignSteps lists a campaign's steps in order, each with its
+  // derived progress counter.
+  rpc ListCampaignSteps(ListCampaignStepsRequest) returns (ListCampaignStepsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateCampaignStep edits a step. Unset fields are left alone. An agent
+  // only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
+  // DOING -> DONE) and sets its note. A step's title, description and kind,
+  // a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
+  // (reopening it, or its note) are a person's (PermissionDenied).
+  rpc UpdateCampaignStep(UpdateCampaignStepRequest) returns (UpdateCampaignStepResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_campaign_step"
+          id: "id"
+          label: "response.step.title"
+        }
+        scope: "org_id"
+        detail: ["response.step.status"]
+      }
+    };
+  }
+
+  // ReorderCampaignSteps puts a campaign's steps in a new order: every step,
+  // each once, at the revision read. A person's act: an agent is
+  // PermissionDenied.
+  rpc ReorderCampaignSteps(ReorderCampaignStepsRequest) returns (ReorderCampaignStepsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reorder"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // AddCampaignStep adds a TODO step at the end of a campaign's order (at
+  // most 50 per campaign: ResourceExhausted). A person's act: an agent is
+  // PermissionDenied.
+  rpc AddCampaignStep(AddCampaignStepRequest) returns (AddCampaignStepResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_campaign_step"
+          id: "response.step.id"
+          label: "response.step.title"
+        }
+        scope: "org_id"
+      }
     };
   }
 
@@ -1290,6 +1412,17 @@ message GtmCampaign {
   // (GetCampaignResponse.coverage) holds them against its items.
   repeated string planned_channel_ids = 12;
   repeated GtmItemFormat planned_formats = 13;
+  // What the campaign's agents are told to do now (markdown): every
+  // workflow linked to it reads it before acting, so editing it changes the
+  // next run with no workflow edit. Empty for none. An agent changes it only
+  // while the campaign is DRAFT; a person always may.
+  string direction_md = 14;
+  // Who last changed direction_md (for an agent, the user it acted for),
+  // whether a person or an agent, and when; empty / UNSPECIFIED / unset
+  // until it changes.
+  string direction_updated_by = 15;
+  GtmActorKind direction_updated_by_kind = 16;
+  google.protobuf.Timestamp direction_updated_at = 17;
 }
 
 // GtmChannelIdList is a whole list of channel ids, so an update can tell
@@ -2033,6 +2166,17 @@ message CreateCampaignRequest {
     defined_only: true
     not_in: [0]
   }];
+  // Set: the campaign starts with this template's steps (a key of
+  // ListCampaignTemplates; one the org does not hold is NotFound), and plans
+  // the template's default formats when planned_formats is empty. Empty:
+  // no steps.
+  string template_key = 10 [(buf.validate.field) = {
+    ignore: IGNORE_IF_ZERO_VALUE
+    string: {pattern: "^[a-z0-9][a-z0-9-]{0,63}$"}
+  }];
+  // The agent direction (GtmCampaign.direction_md). An agent may set it only
+  // on a DRAFT campaign (PermissionDenied otherwise).
+  string direction_md = 11 [(buf.validate.field).string.max_len = 20000];
 }
 
 message CreateCampaignResponse {
@@ -2062,6 +2206,11 @@ message UpdateCampaignRequest {
   // Set: replaces the planned channels / formats (empty clears them).
   GtmChannelIdList planned_channel_ids = 12;
   GtmItemFormatList planned_formats = 13;
+  // Set: replaces the agent direction (empty clears it). An agent may change
+  // it only while the campaign is DRAFT (PermissionDenied otherwise: it
+  // proposes the direction in the chat for a person to apply); a person
+  // always may.
+  optional string direction_md = 14 [(buf.validate.field).string.max_len = 20000];
 }
 
 message UpdateCampaignResponse {

@@ -159,6 +159,9 @@ type CampaignBrief struct {
 	ChannelID string
 	Format    ItemFormat
 	Brief     DraftingBrief
+	// Steps are the campaign's checklist in order, each with its derived
+	// counter (steps.go).
+	Steps []CampaignStep
 }
 
 // GetDraftingBrief assembles the drafting brief for what in names.
@@ -172,8 +175,8 @@ func (s *service) GetDraftingBrief(ctx context.Context, actor Actor, in GetDraft
 	return s.draftingBrief(ctx, actor.OrgID, in)
 }
 
-// GetCampaignBrief is a campaign's goal, direction and default angle, and
-// the drafting brief for its main channel and format.
+// GetCampaignBrief is a campaign's goal, direction, steps and default angle,
+// and the drafting brief for its main channel and format.
 func (s *service) GetCampaignBrief(ctx context.Context, actor Actor, in GetCampaignBriefInput) (CampaignBrief, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return CampaignBrief{}, err
@@ -209,19 +212,27 @@ func (s *service) GetCampaignBrief(ctx context.Context, actor Actor, in GetCampa
 	if out.Brief.AngleFrom == AngleFromCampaign {
 		out.DefaultAngle = out.Brief.Angle
 	}
+	if out.Steps, err = s.campaignSteps(ctx, actor.OrgID, c.ID); err != nil {
+		return CampaignBrief{}, err
+	}
 	return out, nil
 }
 
-// campaignDirection is c's agent direction, nil for none.
-//
-// TODO(N5, feat/gtm-n5-campaign-steps): when the campaign direction lands on
-// main, read it here: Campaign.DirectionMD (gtm_campaigns.direction_md) and
-// who last wrote it, Campaign.DirectionUpdatedBy, DirectionUpdatedByKind
-// (PERSON|AGENT) and DirectionUpdatedAt (gtm_campaigns.direction_updated_by,
-// direction_updated_by_kind, direction_updated_at). get_gtm_campaign_brief
-// already renders a CampaignDirection as a delimited, attributed block.
-func campaignDirection(Campaign) *CampaignDirection {
-	return nil
+// campaignDirection is c's agent direction with who last wrote it and when,
+// nil for none. A direction written before its writer was recorded has no
+// UpdatedBy, kind or time; get_gtm_campaign_brief says so.
+func campaignDirection(c Campaign) *CampaignDirection {
+	if strings.TrimSpace(c.DirectionMD) == "" {
+		return nil
+	}
+	d := &CampaignDirection{Markdown: c.DirectionMD, UpdatedBy: c.DirectionUpdatedBy, UpdatedAt: c.DirectionUpdatedAt}
+	switch c.DirectionUpdatedByKind {
+	case ActorKindNamePerson:
+		d.UpdatedByKind = ActorPerson
+	case ActorKindNameAgent:
+		d.UpdatedByKind = ActorAgent
+	}
+	return d
 }
 
 // draftingBrief assembles the brief for in, in orgID (already admitted).
