@@ -152,6 +152,27 @@ func TestStartRun_RetryUnderTheSameGenerationDerivesTheSameID(t *testing.T) {
 		"a rebound key is a new start")
 }
 
+func TestStartRun_MessageFreeRetryKeepsLaunchIdentity(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	f.chats.StartWorkflowFunc = func(context.Context, *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error) {
+		return connect.NewResponse(&pb.StartChatResponse{WorkflowId: "run-1"}), nil
+	}
+	req := keyedStart("k1")
+	req.Messages = nil
+	for range 2 {
+		_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(req))
+		require.NoError(t, err)
+	}
+	starts := f.chats.StartWorkflowCalls()
+	require.Len(t, starts, 2)
+	for _, start := range starts {
+		require.Equal(t, runstart.ClientMessageID("test-user", "k1", "g1"), start.Req.Msg.GetClientMessageId())
+		require.Empty(t, start.Req.Msg.GetMessages())
+	}
+	require.Empty(t, f.chats.StartChatCalls())
+}
+
 func TestStartRun_InSessionDelegatesWithTheDerivedID(t *testing.T) {
 	t.Parallel()
 	f := newStartFixture(t, proceedUnder("g1"), nil, nil)

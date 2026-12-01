@@ -37,7 +37,7 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	// The chat service the seam delegates to writes the chat and its root
 	// run, as StartChat does; everything else is the real store.
 	var started atomic.Int32
-	chats := &run.MockChat{StartChatFunc: func(ctx context.Context, req *connect.Request[reliantv1.StartChatRequest]) (*connect.Response[reliantv1.StartChatResponse], error) {
+	chats := &run.MockChat{StartWorkflowFunc: func(ctx context.Context, req *connect.Request[reliantv1.StartChatRequest]) (*connect.Response[reliantv1.StartChatResponse], error) {
 		n := started.Add(1)
 		chat, wf := fmt.Sprintf("chat-idem-%d", n), fmt.Sprintf("run-idem-%d", n)
 		if _, err := env.SQL.ExecContext(ctx, `INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)

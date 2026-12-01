@@ -264,7 +264,7 @@ func (s *Service) startWithNewSession(
 	if msg.Mode != "" {
 		create.Mode = &msg.Mode
 	}
-	if clientMessageID != "" && len(msg.Messages) > 0 {
+	if clientMessageID != "" {
 		create.ClientMessageId = &clientMessageID
 	}
 	if opts.NoMachine {
@@ -277,7 +277,11 @@ func (s *Service) startWithNewSession(
 	for _, notify := range delegating {
 		notify()
 	}
-	resp, err := s.deps.Chats.StartChat(ctx, connect.NewRequest(create))
+	start := s.deps.Chats.StartChat
+	if len(msg.Messages) == 0 {
+		start = s.deps.Chats.StartWorkflow
+	}
+	resp, err := start(ctx, connect.NewRequest(create))
 	if err != nil {
 		return nil, err
 	}

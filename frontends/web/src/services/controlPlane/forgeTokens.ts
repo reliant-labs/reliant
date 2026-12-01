@@ -195,6 +195,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       { scope: "runs:control", label: "Pause, resume, cancel and signal runs" },
       { scope: "triggers:fire", label: "Fire an existing trigger now" },
       { scope: "triggers:manage", label: "Create, edit, enable and disable triggers" },
+      { scope: "connections:manage", label: "Manage your integration connections" },
       { scope: "inbox:read", label: "Read your inbox" },
       { scope: "inbox:manage", label: "Dismiss and restore inbox items" },
       { scope: "approvals:decide", label: "Approve or deny pending approvals" },
