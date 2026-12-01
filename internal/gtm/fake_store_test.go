@@ -42,6 +42,8 @@ type fakeStore struct {
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
 	failRelease error
+	// failRecordSentFrom, when set, is every RecordSentFrom's error.
+	failRecordSentFrom error
 }
 
 func newFakeStore() *fakeStore {

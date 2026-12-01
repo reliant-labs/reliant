@@ -28,6 +28,7 @@ import { useConnections } from "@/hooks/connection-queries";
 import { useCreateAutoRule, useListCampaigns, useUpdateAutoRule } from "@/hooks/gtm-service-hooks_gen";
 
 import { useGtmOrgId } from "../shared/GtmShell";
+import { SendAsSelect } from "../shared/SendAsSelect";
 import { formatLabel, isEmailFormat, ITEM_FORMATS } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
 
@@ -66,6 +67,7 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
   const [dailyCap, setDailyCap] = useState(rule?.dailyCap ? String(rule.dailyCap) : "");
   const [connectionId, setConnectionId] = useState(rule?.connectionId ?? "");
   const [sendFromReview, setSendFromReview] = useState(rule?.sendFromReview ?? false);
+  const [fromAddress, setFromAddress] = useState(rule?.fromAddress ?? "");
 
   const campaignsQ = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const campaigns = campaignsQ.data?.campaigns ?? [];
@@ -119,6 +121,7 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
             connectionId,
             senderAddress: boundAddress,
             sendFromReview,
+            fromAddress,
           }
         : {}),
     };
@@ -251,6 +254,16 @@ export function AutoRuleForm({ rule, onClose }: { rule?: GtmAutoRule; onClose: (
               </select>
               <span className="block text-xs text-ink-muted">A send that would go out from any other account is not covered and asks for a card.</span>
             </label>
+            {connectionId && (
+              <SendAsSelect
+                connectionId={connectionId}
+                value={fromAddress}
+                onChange={setFromAddress}
+                label="Sends as"
+                primaryLabel="Primary address only"
+                hint="The rule covers a send only when its channel sends as exactly this address. Any other alias asks for a card."
+              />
+            )}
             <ToggleSwitch
               checked={sendFromReview}
               onChange={setSendFromReview}

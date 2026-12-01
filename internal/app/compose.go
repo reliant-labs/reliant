@@ -2236,7 +2236,10 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Gate:            g.FeatureGate(),
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Assets:          g.GtmAssets(),
+		Connections:     g.APIConnections(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		WorkflowDrafts:  g.Workflowdrafts(),
+		Gtm:             g.ServerProcessConfig.GetGtm(),
 	})
 }
 
