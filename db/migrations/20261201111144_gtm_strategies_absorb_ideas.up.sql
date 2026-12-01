@@ -1,7 +1,7 @@
 -- forge:backward-compatible — catalog only: adds defaulted columns and NOT VALID CHECKs to gtm_strategies (its status CHECK widened, DRAFT still admitted and still the default), lets a campaign have no strategy, adds gtm_idea_strategy_map and a trigger that carries every gtm_ideas write into gtm_strategies; gtm_ideas itself is unchanged, so the previous release keeps reading and writing every table it names.
 
 -- Migration: gtm_strategies_absorb_ideas
--- Created: 2026-12-01T05:47:05Z
+-- Created: 2026-12-01T11:11:44Z
 --
 -- GTM folds ideas into strategies. A strategy is now the org's own play,
 -- proposed by an agent or a person (usually from the strategy library), with
@@ -12,11 +12,11 @@
 -- enforces it). A campaign may now exist without a strategy.
 --
 -- Three migrations, each its own transaction:
---   20261201054704 (this file)  the catalog: no statement here reads or
+--   20261201111144 (this file)  the catalog: no statement here reads or
 --                               writes a row, so its locks last as long as
 --                               the catalog changes do
---   20261201054705              the data: copies the existing ideas, bounded
---   20261201054707              validates the CHECKs added NOT VALID here
+--   20261201111145              the data: copies the existing ideas, bounded
+--   20261201111146              validates the CHECKs added NOT VALID here
 --
 -- Stored status. A proposal is stored as GTM_STRATEGY_STATUS_DRAFT, its old
 -- name, until the gtm_ideas cleanup PR: the previous release lets an agent
@@ -52,14 +52,14 @@
 -- creates and edits gtm_ideas rows; this release never reads that table. So
 -- the trigger gtm_ideas_write_through carries every such write into
 -- gtm_strategies, in the writer's own transaction:
---   an idea not yet mapped (created, or edited before 20261201054705 copied
+--   an idea not yet mapped (created, or edited before 20261201111145 copied
 --   it) is copied whole by gtm_copy_idea_to_strategy;
 --   an edit of a mapped idea sets, on its strategy, each field the edit
 --   changed (title -> name, body_md, evidence, status mapped as above,
 --   library_key, tailor_answers, suggested_workflow_md), advancing the
 --   strategy's revision; a field the edit left alone keeps what this release
 --   wrote. The map row takes the idea's kind, status and campaign.
--- It is installed here, before 20261201054705 copies the existing ideas, so
+-- It is installed here, before 20261201111145 copies the existing ideas, so
 -- no write falls between the two: an idea the trigger copied is mapped, and
 -- the copy skips it. gtm_copy_idea_to_strategy locks the idea's row (FOR
 -- UPDATE) before it checks the map, so the copy and a concurrent write of the
@@ -76,11 +76,11 @@
 -- column and the map.
 --
 -- Never re-apply this file whole: its ALTERs drop and re-add the CHECKs NOT
--- VALID, undoing 20261201054707's validation.
+-- VALID, undoing 20261201111146's validation.
 --
 -- Locks. Every statement here changes the catalog and touches no row: the new
 -- columns carry constant defaults (no rewrite), DROP NOT NULL scans nothing,
--- every new CHECK is added NOT VALID (20261201054707 validates them), the map
+-- every new CHECK is added NOT VALID (20261201111146 validates them), the map
 -- table is new and empty (its foreign key checks no row), and a trigger is
 -- catalog. The ACCESS EXCLUSIVE (gtm_strategies, gtm_campaigns) and SHARE ROW
 -- EXCLUSIVE (gtm_ideas, gtm_strategies) locks are held to this transaction's
@@ -164,7 +164,7 @@ $$;
 -- Copies the idea p_idea_id into a strategy of its org and maps it (see
 -- above), unless it is gone or already mapped. Its row is locked first, so a
 -- concurrent copy of the same idea waits, then finds it mapped. The copy
--- migration (20261201054705) and the write-through trigger both call it.
+-- migration (20261201111145) and the write-through trigger both call it.
 CREATE OR REPLACE FUNCTION gtm_copy_idea_to_strategy(p_idea_id TEXT) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -234,5 +234,5 @@ DROP TRIGGER IF EXISTS gtm_ideas_write_through ON gtm_ideas;
 CREATE TRIGGER gtm_ideas_write_through AFTER INSERT OR UPDATE ON gtm_ideas
     FOR EACH ROW EXECUTE FUNCTION gtm_ideas_write_through();
 
-COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261201054704_gtm_strategies_absorb_ideas, gtm_idea_strategy_map); this release never reads or writes it, and the trigger gtm_ideas_write_through carries the previous release''s writes into gtm_strategies. Dropped by the gtm_ideas cleanup PR.';
+COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261201111144_gtm_strategies_absorb_ideas, gtm_idea_strategy_map); this release never reads or writes it, and the trigger gtm_ideas_write_through carries the previous release''s writes into gtm_strategies. Dropped by the gtm_ideas cleanup PR.';
 COMMENT ON COLUMN gtm_items.idea_id IS 'Deprecated: ideas are folded into gtm_strategies; never written. Dropped by the gtm_ideas cleanup PR.';
