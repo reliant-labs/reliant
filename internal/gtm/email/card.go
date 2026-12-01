@@ -84,6 +84,9 @@ type Card struct {
 	// ItemID and Revision are the item and the revision the card shows.
 	ItemID   string
 	Revision int32
+	// Auto is the auto-send rule that covers the send (PrepareFor): no card
+	// is shown. nil: the owner's approval card is needed.
+	Auto *AutoCover
 }
 
 // Card layout, in step with the web client (frontends/web/src/lib/
