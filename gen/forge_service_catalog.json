@@ -64234,7 +64234,7 @@
           "output": "reliant.v1.ListWorktreesResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -64441,7 +64441,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListWorktreesRequest",
             "OutputTypeFQ": "reliant.v1.ListWorktreesResponse",
             "InputProtoFile": "reliant/v1/worktree.proto",

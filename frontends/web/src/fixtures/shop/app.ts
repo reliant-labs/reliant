@@ -37,7 +37,6 @@ import { MCPService } from "@/gen/reliant/v1/mcp_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
-import { WorktreeService } from "@/gen/reliant/v1/worktree_pb";
 
 import { createFixtureTransport, defineFixturePack, type FixturePack } from "../transport";
 import { accountScenarioHandlers } from "./handlers/account";
@@ -60,8 +59,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  *   ProjectService/GetProject      reconciles the stored is_git_repo flag
  *                                  from a live daemon check, and sends a
  *                                  project-opened analytics event
- *   WorktreeService/ListWorktrees  creates the project's main worktree row
- *                                  when it has none
  *   SettingsService/GetConfigHealth
  *                                  replaces a stale legacy Reliant LLM key as
  *                                  it reads (drivers.HealReliantKey)
@@ -106,7 +103,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  */
 const APP_LAYER_READ_ANSWERS = [
   "reliant.v1.ProjectService/GetProject",
-  "reliant.v1.WorktreeService/ListWorktrees",
   "reliant.v1.SettingsService/GetConfigHealth",
   "reliant.v1.ForgeService/GetTopology",
   "reliant.v1.ForgeService/GetEnvStatus",
@@ -124,7 +120,7 @@ const APP_LAYER_READ_ANSWERS = [
 export const APP_LAYER_ANSWERS = [...APP_LAYER_READ_ANSWERS, ...GTM_ANSWERS] as const;
 
 /** The services APP_LAYER_ANSWERS names, so the transport checks each name against the proto. */
-const ANSWERED_SERVICES = [ProjectService, WorktreeService, SettingsService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, GtmService];
+const ANSWERED_SERVICES = [ProjectService, SettingsService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, GtmService];
 
 /** The app layer's own answers, "pkg.Service/Method" keyed. */
 export function appLayerScenarioHandlers(): MockHandlers {

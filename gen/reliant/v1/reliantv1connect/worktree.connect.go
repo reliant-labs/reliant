@@ -136,8 +136,7 @@ type WorktreeServiceClient interface {
 	// repo via the per-call `repo` param, not via per-repo worktree rows.
 	// forge:custom — places the workspace on a machine and creates its checkouts there after it returns
 	CreateWorktree(context.Context, *connect.Request[v1.CreateWorktreeRequest]) (*connect.Response[v1.CreateWorktreeResponse], error)
-	// forge:custom — authorizes through the project, and creates its main worktree when none exists
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: it creates the project's main worktree row when it has none
+	// forge:custom — authorizes through the project; its main worktree is created with the project
 	ListWorktrees(context.Context, *connect.Request[v1.ListWorktreesRequest]) (*connect.Response[v1.ListWorktreesResponse], error)
 	// ListArchivedWorktrees pages through the project's archived workspaces,
 	// most recently archived first. Archived workspaces are never part of
@@ -228,6 +227,7 @@ func NewWorktreeServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+WorktreeServiceListWorktreesProcedure,
 			connect.WithSchema(worktreeServiceMethods.ByName("ListWorktrees")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listArchivedWorktrees: connect.NewClient[v1.ListArchivedWorktreesRequest, v1.ListArchivedWorktreesResponse](
@@ -552,8 +552,7 @@ type WorktreeServiceHandler interface {
 	// repo via the per-call `repo` param, not via per-repo worktree rows.
 	// forge:custom — places the workspace on a machine and creates its checkouts there after it returns
 	CreateWorktree(context.Context, *connect.Request[v1.CreateWorktreeRequest]) (*connect.Response[v1.CreateWorktreeResponse], error)
-	// forge:custom — authorizes through the project, and creates its main worktree when none exists
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: it creates the project's main worktree row when it has none
+	// forge:custom — authorizes through the project; its main worktree is created with the project
 	ListWorktrees(context.Context, *connect.Request[v1.ListWorktreesRequest]) (*connect.Response[v1.ListWorktreesResponse], error)
 	// ListArchivedWorktrees pages through the project's archived workspaces,
 	// most recently archived first. Archived workspaces are never part of
@@ -640,6 +639,7 @@ func NewWorktreeServiceHandler(svc WorktreeServiceHandler, opts ...connect.Handl
 		WorktreeServiceListWorktreesProcedure,
 		svc.ListWorktrees,
 		connect.WithSchema(worktreeServiceMethods.ByName("ListWorktrees")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	worktreeServiceListArchivedWorktreesHandler := connect.NewUnaryHandler(

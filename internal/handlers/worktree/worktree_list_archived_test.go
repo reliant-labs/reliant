@@ -33,6 +33,28 @@ func TestListWorktrees_NeverAsksForArchivedRows(t *testing.T) {
 	assert.False(t, got.MainOnly)
 }
 
+// ListWorktrees is a read (NO_SIDE_EFFECTS): a project with no worktree
+// lists none, and nothing is created. The main worktree is created with the
+// project (store.EnsureMainWorktree).
+func TestListWorktrees_EmptyProjectCreatesNothing(t *testing.T) {
+	t.Parallel()
+
+	repo := ownedWorktreeRepo(t)
+	repo.ListWorktreesFunc = func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error) { return nil, nil }
+	repo.CreateWorktreeFunc = func(context.Context, *db.Worktree) error {
+		t.Error("ListWorktrees created a worktree")
+		return nil
+	}
+	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{Repo: repo})))
+
+	for _, req := range []*reliantv1.ListWorktreesRequest{{ProjectId: ownProjectID}, {ProjectId: ownProjectID, MainOnly: true}} {
+		resp, err := svc.ListWorktrees(worktree.AuthedContext(t), connect.NewRequest(req))
+		require.NoError(t, err)
+		assert.Empty(t, resp.Msg.Worktrees)
+		assert.Zero(t, resp.Msg.Total)
+	}
+}
+
 func TestListWorktrees_MainOnlyAsksForMain(t *testing.T) {
 	t.Parallel()
 

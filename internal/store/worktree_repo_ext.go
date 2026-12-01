@@ -44,6 +44,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
@@ -96,6 +97,35 @@ func InsertWorktree(ctx context.Context, db orm.Context, w *core.Worktree) error
 		ExcludeColumn(WorktreeFieldCleanupMetadata, WorktreeFieldFailureReason).
 		Exec(ctx)
 	return nameTakenOr(err)
+}
+
+// EnsureMainWorktree gives the project its main worktree when it has no live
+// one: named after the project's default branch ("main" when it has none), on
+// the project's path, active. One statement, so it is idempotent and safe to
+// race: a project that already has a live main worktree, or a live worktree of
+// that name, is left as it is, and so is one scheduled for deletion (which
+// admits no new worktree). created says whether this call stored one.
+//
+// Every project has a main worktree (the main checkout); the paths that create
+// a project call this, and migration 20261201064239_backfill_main_worktrees
+// gave one to the projects created before they did. ListWorktrees used to
+// create it as it read.
+func EnsureMainWorktree(ctx context.Context, db orm.Context, projectID string, at time.Time) (created bool, err error) {
+	res, err := db.Bun().NewRaw(`INSERT INTO worktrees (id, name, path, branch, base_branch, project_id, status, created_at, updated_at, last_active, is_main)
+SELECT ?, b.name, p.path, b.name, b.name, p.id, ?, ?, ?, ?, true
+FROM projects p CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(p.default_branch, ''), 'main') AS name) b
+WHERE p.id = ? AND p.delete_after IS NULL
+  AND NOT EXISTS (SELECT 1 FROM worktrees w WHERE w.project_id = p.id AND w.is_main AND w.deleted_at IS NULL)
+ON CONFLICT DO NOTHING`,
+		uuid.New().String(), int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), at, at, at, projectID).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("ensure main worktree: %w", projectDeletedError(err))
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("ensure main worktree: %w", err)
+	}
+	return n == 1, nil
 }
 
 // GetWorktree returns the worktree, archived or not; a missing one wraps

@@ -723,6 +723,11 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 	if err != nil {
 		return nil, false, err
 	}
+	// Every project has its main worktree from birth (ListWorktrees no
+	// longer creates it as it reads). Best effort: the project stands.
+	if err := s.deps.Repo.EnsureMainWorktree(ctx, project.ID); err != nil {
+		logging.WarnContext(ctx, "failed to create the discovered project's main worktree", "error", err, "project_id", project.ID)
+	}
 	return project, true, nil
 }
 
