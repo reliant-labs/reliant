@@ -36,6 +36,8 @@ type fakeTriggerBackend struct {
 	synced  []*core.Trigger
 	deleted []string
 	fires   []string
+	// fireOptions are each fire's options, in fires' order.
+	fireOptions []triggers.ManualFireOptions
 
 	syncErr error
 	// syncHook, when set, runs first on every Sync; a non-nil error is
@@ -101,13 +103,14 @@ func (b *fakeTriggerBackend) NextFireAt(ctx context.Context, triggerID string) (
 	return next, nil
 }
 
-func (b *fakeTriggerBackend) StartManualFire(_ context.Context, triggerID string) (string, error) {
+func (b *fakeTriggerBackend) StartManualFire(_ context.Context, triggerID string, opts triggers.ManualFireOptions) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.fireErr != nil {
 		return "", b.fireErr
 	}
 	b.fires = append(b.fires, triggerID)
+	b.fireOptions = append(b.fireOptions, opts)
 	return "trigger-fire-" + triggerID + "-manual-abc", nil
 }
 

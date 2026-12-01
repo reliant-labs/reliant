@@ -5,8 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/authz"
@@ -211,4 +213,43 @@ func TestDelete_LeavesADraftTheCallerMayNotWrite(t *testing.T) {
 	require.NoError(t, r.svc.DeleteWorkflowDraftBySlug(ctx, "u", "s"))
 	require.Zero(t, r.drafts.CallCount("RemoveWorkflowDraft"))
 	require.Zero(t, r.updates.CallCount("CreateUserUpdate"))
+}
+
+// AssignOrg takes the owner's org lock before it writes, and passes the
+// owner through to the write, which matches the owner's draft only.
+func TestAssignOrg_LocksTheOwnersOrgThenWrites(t *testing.T) {
+	r := newRig(t)
+	var order []string
+	r.locks.LockUserOrgsFunc = func(_ context.Context, userID string, _ ...store.OrgRead) error {
+		order = append(order, "org-lock:"+userID)
+		return nil
+	}
+	r.drafts.SetWorkflowDraftOrgFunc = func(_ context.Context, id, ownerID, orgID string) (string, error) {
+		order = append(order, "write:"+id+":"+ownerID+":"+orgID)
+		return orgID, nil
+	}
+	ctx := authz.WithMembership(context.Background(), member{"org-a": true})
+	org, err := r.svc.AssignOrg(ctx, "u", "d1", "org-a")
+	require.NoError(t, err)
+	require.Equal(t, "org-a", org)
+	require.Equal(t, []string{"org-lock:u", "write:d1:u:org-a"}, order)
+
+	_, err = r.svc.AssignOrg(ctx, "", "d1", "org-a")
+	require.Error(t, err, "no owner, no write")
+	require.Len(t, order, 2)
+}
+
+// AssignOrg refuses an owner who is not a live member of the org, and a
+// membership that cannot be checked, before it locks or writes anything.
+func TestAssignOrg_RefusesAnOwnerOutsideTheOrg(t *testing.T) {
+	r := newRig(t)
+	wrote := false
+	r.locks.LockUserOrgsFunc = func(context.Context, string, ...store.OrgRead) error { wrote = true; return nil }
+	r.drafts.SetWorkflowDraftOrgFunc = func(context.Context, string, string, string) (string, error) { wrote = true; return "", nil }
+
+	_, err := r.svc.AssignOrg(authz.WithMembership(context.Background(), member{"org-a": true}), "u", "d1", "org-b")
+	require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "%v", err)
+	_, err = r.svc.AssignOrg(context.Background(), "u", "d1", "org-a")
+	require.Error(t, err, "no membership on the context: refused")
+	require.False(t, wrote, "nothing locked or written")
 }

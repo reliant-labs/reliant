@@ -29,6 +29,11 @@ type service struct {
 	connections Connections
 	assets      AssetStore
 	attachments Attachments
+	// workflows, triggers and pools are the linked workflows' (workflows.go).
+	workflows WorkflowCatalog
+	triggers  TriggerStatus
+	pools     MachinePools
+	tools     ToolCatalog
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -51,6 +56,10 @@ func New(deps Deps) Service {
 		connections: deps.Connections,
 		assets:      deps.Assets,
 		attachments: deps.Attachments,
+		workflows:   deps.Workflows,
+		triggers:    deps.Triggers,
+		pools:       deps.Pools,
+		tools:       deps.Tools,
 		log:         slog.Default(),
 		sendTimeout: EmailSendTimeout,
 	}

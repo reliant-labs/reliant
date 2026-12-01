@@ -33,6 +33,7 @@ import {
   GtmStrategyCategory,
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 import { GtmProspectOutcome, GtmProspectStatus } from "@/gen/reliant/v1/gtm_prospects_pb";
@@ -785,6 +786,11 @@ describe("the writes", () => {
       deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
       addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
       listAutoActions: () => client.listAutoActions(other),
+      listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
+      unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
+      listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "drafter" }),
+      upsertWorkflowTemplate: () => client.upsertWorkflowTemplate({ ...other, key: "x", name: "x", purpose: GtmWorkflowPurpose.OTHER, definition: "x" }),
       // Campaign steps and templates (N5).
       listCampaignTemplates: () => client.listCampaignTemplates(other),
       upsertCampaignTemplate: () => client.upsertCampaignTemplate({ ...other, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }] }),
@@ -803,9 +809,10 @@ describe("the writes", () => {
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; approvals added ten;
-    // N5 added the seven campaign steps and templates rpcs (gtm_steps.proto);
-    // N4 the eight prospects rpcs (gtm_prospects.proto).
-    expect(GtmService.methods.length).toBe(62);
+    // N5 added the seven campaign steps and templates rpcs (gtm_steps.proto),
+    // N6 six linked-workflow rpcs, and N4 the eight prospects rpcs
+    // (gtm_prospects.proto).
+    expect(GtmService.methods.length).toBe(68);
   });
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {

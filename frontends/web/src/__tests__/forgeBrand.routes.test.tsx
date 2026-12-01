@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryHistory, createRouter, isRedirect, RouterProvider, type AnyRoute } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentType } from "react";
 
 const firstVisitProps = vi.hoisted(() => ({ seen: [] as unknown[] }));
 
@@ -49,6 +50,16 @@ vi.mock("@/components/Onboarding/JourneyTour", () => ({ JourneyTour: () => <div 
 vi.mock("@/components/ForgeShell/ForgeLandingJourney", () => ({ ForgeLandingJourney: () => <div data-testid="landing-journey" /> }));
 vi.mock("@/components/AuthScreen", () => ({ AuthScreen: () => <div data-testid="auth-screen" /> }));
 vi.mock("@/hooks/useAuthMode", () => ({ useAuthMode: () => ({ authMode: "supabase", loading: false }) }));
+// The ML tab's page (forgeConsolePages.orgMl): every ML request it makes, the
+// entitlement read first, is made from inside it, so a visit that never
+// mounts it sends none.
+const mlRouteMounts = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/components/Forge/Ml/MlRoute", () => ({
+  MlRoute: () => {
+    mlRouteMounts.count += 1;
+    return <div data-testid="ml-route" />;
+  },
+}));
 
 import { FORGE_TOUR_STORAGE_KEY } from "@/components/ForgeShell/forgeTourBoot";
 
@@ -161,6 +172,45 @@ describe("the forge brand", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/auth"), { timeout: 15_000 });
     cleanup();
   }, 30_000);
+
+  // The ML tab is an org page: mounted under the sign-in layout (`_authenticated`,
+  // routes.tsx AuthenticatedLayout) in both forms, and under `/o/$org`'s
+  // membership resolution in the org form. A signed-out visitor is sent to sign
+  // in before its page mounts, so no ML request leaves.
+  it.each([
+    ["/forge/ml/$view", ["/_authenticated"]],
+    ["/forge/ml/$view/$", ["/_authenticated"]],
+    ["/o/$org/ml/$view", ["/o/$org", "/o/$org/_authenticated"]],
+    ["/o/$org/ml/$view/$", ["/o/$org", "/o/$org/_authenticated"]],
+  ])("mounts %s under the sign-in guard", async (path, guards) => {
+    const route = createRouter({ routeTree: tree }).routesByPath[path as never] as AnyRoute;
+    const ancestors: string[] = [];
+    for (let r: AnyRoute | undefined = route.parentRoute; r; r = r.parentRoute) ancestors.push(r.id);
+    expect(ancestors).toEqual(expect.arrayContaining(guards));
+    // The page the route renders is the one this file stands in for, so the
+    // mount count below is the ML tab's.
+    const Page = route.options.component as ComponentType & { preload?: () => Promise<void> };
+    await Page.preload?.();
+    const before = mlRouteMounts.count;
+    render(<Page />);
+    expect(await screen.findByTestId("ml-route")).toBeInTheDocument();
+    expect(mlRouteMounts.count).toBe(before + 1);
+    cleanup();
+  });
+
+  it.each(["/forge/ml/fleet", "/forge/ml/fleet/nodes/n-1", "/o/acme/ml/fleet", "/o/acme/ml/setup"])(
+    "sends a signed-out visit to %s to sign in, without mounting the ML page",
+    async (path) => {
+      signOut();
+      mlRouteMounts.count = 0;
+      const router = renderAt(tree, path);
+      await waitFor(() => expect(router.state.location.pathname).toBe("/auth"), { timeout: 15_000 });
+      expect(screen.queryByTestId("ml-route")).not.toBeInTheDocument();
+      expect(mlRouteMounts.count).toBe(0);
+      cleanup();
+    },
+    30_000,
+  );
 });
 
 describe("the Reliant brand", () => {
