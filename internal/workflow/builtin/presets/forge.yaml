@@ -21,7 +21,7 @@ params:
   - git
   - ux
   tools:
-  - tag:coding:default   # Focused default toolset (~18 tools)
+  - tag:coding:core      # what most turns use; the rest of tag:coding:default is one load_tool away
   - ask_user      # Ask the human directly — scoping questions, product judgement calls
   - tag:web       # websearch + fetch — check how a real domain models its data
   - mcp__chrome-devtools__take_screenshot

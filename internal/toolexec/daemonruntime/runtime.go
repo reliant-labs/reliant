@@ -329,6 +329,10 @@ type Guards struct {
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
+	// GoTreeCache is DaemonConfig go_tree_cache: "off" keeps commands in
+	// agent worktrees and scratch trees on the shared Go build cache
+	// (proctree, gotreecache.go); "" or "on" gives each tree its own overlay.
+	GoTreeCache string
 	// BackgroundIdleReap is how long a background process an agent started
 	// may sit idle, once its chat has no run in progress, before the daemon
 	// stops it. Zero is shell.DefaultIdleReap; negative turns it off.
@@ -766,7 +770,18 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// CPU count), and all of them together leave the daemon a reserve of the
 	// user's limit, so one runaway command fails alone instead of exhausting
 	// it for every agent and the daemon (2026-10-30). See internal/proctree.
-	limiter := proctree.New(proctree.Config{CommandThreads: guards.CommandThreads})
+	//
+	// A command inside an agent worktree or a chat's scratch tree also
+	// builds into its tree's own Go cache overlay, when the machine's
+	// GOCACHEPROG is forge's cache prog, so transient trees' compiles stop
+	// filling the shared cache; the disk watcher removes each overlay with
+	// its tree (diskwatch, gotreecache.go; registered in registerOwnCaches).
+	limiter := proctree.New(proctree.Config{
+		CommandThreads: guards.CommandThreads,
+		GoTreeCache:    guards.GoTreeCache,
+		WorktreeRoots:  goTreeRoots(worktreereclaim.DefaultRoot),
+		ScratchRoots:   goTreeRoots(idlereclaim.DefaultScratchRoot),
+	})
 	proctree.SetDefault(limiter)
 	logging.Info(logPrefix + " " + limiter.String())
 

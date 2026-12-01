@@ -446,6 +446,36 @@ func TestForgeSkillsForInput_PrefixesNestedRepoSources(t *testing.T) {
 	require.True(t, sawPrefixed, "nested-repo forge skill should carry the repo source")
 }
 
+// The shared forge skills keep Source "" either way, so whether they were
+// rendered for the root's forge project or a nested repo's is recorded in
+// their metadata: the start-here preload is for a forge ROOT only.
+func TestForgeSkillsForInput_MarksSharedSkillsRenderedForANestedRepo(t *testing.T) {
+	isolateHome(t)
+	startHere := func(defs []Definition) Definition {
+		t.Helper()
+		for _, d := range defs {
+			if d.SkillPath == forgeNamespace+"/"+forgeStartHerePath && d.Source == "" {
+				return d
+			}
+		}
+		t.Fatal("no shared forge/forge entry")
+		return Definition{}
+	}
+
+	nested := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(nested, "api"), 0o755))
+	ensureForgeYaml(t, filepath.Join(nested, "api"))
+	d := startHere(forgeSkillsForInput(DiscoverInput{ProjectPath: nested, RepoSources: []string{"api"}}))
+	require.Equal(t, "api", d.Metadata[skillscore.ForgeProjectRepoMetadataKey])
+
+	root := t.TempDir()
+	ensureForgeYaml(t, root)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "api"), 0o755))
+	ensureForgeYaml(t, filepath.Join(root, "api"))
+	d = startHere(forgeSkillsForInput(DiscoverInput{ProjectPath: root, RepoSources: []string{"api"}}))
+	require.NotContains(t, d.Metadata, skillscore.ForgeProjectRepoMetadataKey)
+}
+
 func TestForgeSkillsForInput_SharedSkillsDiscoveredOnce(t *testing.T) {
 	isolateHome(t)
 	root := t.TempDir()

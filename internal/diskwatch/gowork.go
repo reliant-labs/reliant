@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 // Go work directories: the scratch of builds that were killed.
@@ -93,7 +94,8 @@ func (p procStart) String() string {
 
 // procSnapshot is what the live processes hold, from one scan of /proc.
 type procSnapshot struct {
-	// names are the work-directory names (go-build*, go-link-*, gotmp-*)
+	// names are the work-directory names (go-build*, go-link-*, gotmp-*,
+	// and the Go tree cache overlays' gotree-*)
 	// that appear in any path a live process holds. Matching by name rather
 	// than by full path means a process that reaches a directory through
 	// another mount of the same disk still counts.
@@ -105,7 +107,8 @@ type procSnapshot struct {
 // addRefs records the work-directory names in s, a path, argument or
 // environment value some live process holds.
 func (s *procSnapshot) addRefs(v string) {
-	if !strings.Contains(v, goBuildPrefix) && !strings.Contains(v, goLinkPrefix) && !strings.Contains(v, commandGoTmpPrefix) {
+	if !strings.Contains(v, goBuildPrefix) && !strings.Contains(v, goLinkPrefix) && !strings.Contains(v, commandGoTmpPrefix) &&
+		!strings.Contains(v, proctree.GoTreeCachePrefix) {
 		return
 	}
 	for _, f := range strings.FieldsFunc(v, func(r rune) bool {
@@ -129,6 +132,10 @@ func workDirKind(name string) string {
 		return goLinkPrefix
 	case strings.HasPrefix(name, commandGoTmpPrefix):
 		return commandGoTmpPrefix
+	case strings.HasPrefix(name, proctree.GoTreeCachePrefix):
+		// A per-tree Go build cache overlay (gotreecache.go): judged by its
+		// own pass, never as a work directory.
+		return proctree.GoTreeCachePrefix
 	}
 	return ""
 }
