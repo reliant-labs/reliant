@@ -43,7 +43,7 @@ export interface ManagedDatabaseTarget {
 
 export function useManagedDatabase({ orgId, project, environment, database }: ManagedDatabaseTarget): ManagedDatabaseState {
   const read = useGetManagedDatabase(orgRequest({ project, environment, database }, orgId), {
-    enabled: project !== "" && environment !== "" && database !== "",
+    enabled: !!orgId && project !== "" && environment !== "" && database !== "",
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
