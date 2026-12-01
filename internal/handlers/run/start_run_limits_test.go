@@ -71,7 +71,7 @@ func newLimitFixture(t *testing.T, admit store.RunStartAdmission, wire bool, lis
 		StartKeys: runstart.New(runstart.Deps{Store: keys}),
 	}
 	if wire {
-		deps.StartLimits = runlimit.New(runlimit.Deps{Store: limits, NewID: func() string { return "adm-1" }})
+		deps.StartLimits = runlimit.New(runlimit.Deps{Store: limits, Limits: runlimit.Default, NewID: func() string { return "adm-1" }})
 	}
 	return &limitFixture{svc: run.NewTestRun(t, run.WithRunDeps(deps)), limits: limits, keys: keys, chats: chats}
 }
