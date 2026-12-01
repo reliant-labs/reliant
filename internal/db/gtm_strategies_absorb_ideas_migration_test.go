@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
 	"strings"
@@ -20,14 +21,38 @@ import (
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261201054704_gtm_strategies_absorb_ideas folds GTM ideas into strategies.
-// These tests build the schema as it was before (create_gtm and everything
-// up to it), seed the rows prod's allowlisted tenant could hold, and run the
-// current binary's migrator over them.
+// 20261201054704_gtm_strategies_absorb_ideas (the catalog, with the
+// write-through trigger) and 20261201054705_gtm_strategies_absorb_ideas_copy
+// (the data) fold GTM ideas into strategies. These tests build the schema as
+// it was before (create_gtm and everything up to it), seed the rows prod's
+// allowlisted tenant could hold, and run the current binary's migrator over
+// them; some stop between the two, as a rollout may.
 const (
-	absorbIdeasVersion = 20261201054704
-	absorbIdeasFile    = "20261201054704_gtm_strategies_absorb_ideas.up.sql"
+	absorbIdeasVersion     = 20261201054704
+	absorbIdeasCopyVersion = 20261201054705
+	absorbIdeasCopyFile    = "20261201054705_gtm_strategies_absorb_ideas_copy.up.sql"
 )
+
+// manualCopyBatch is the copy migration's documented manual path, one batch.
+var manualCopyBatch = []string{
+	"SELECT gtm_copy_idea_to_strategy(i.id) FROM gtm_ideas i",
+	"WHERE NOT EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = i.id)",
+	"ORDER BY i.id LIMIT 5000;",
+}
+
+// runManualCopyBatch runs manualCopyBatch, with its LIMIT replaced by limit,
+// after checking the copy migration documents it word for word.
+func runManualCopyBatch(t *testing.T, raw *sql.DB, limit int) {
+	t.Helper()
+	body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, absorbIdeasCopyFile))
+	require.NoError(t, err)
+	for _, line := range manualCopyBatch {
+		require.Contains(t, string(body), "--   "+line, "the copy migration documents the batch")
+	}
+	q := strings.Replace(strings.Join(manualCopyBatch, "\n"), "LIMIT 5000", fmt.Sprintf("LIMIT %d", limit), 1)
+	_, err = raw.Exec(q)
+	require.NoError(t, err, q)
+}
 
 // seedBeforeAbsorb seeds org-a as the previous release left it: a DRAFT and
 // an ACTIVE strategy, a campaign, an idea in each status (one from the
@@ -59,7 +84,9 @@ func seedBeforeAbsorb(t *testing.T, raw *sql.DB) {
 	}
 }
 
-func migratedFromBeforeAbsorb(t *testing.T) *sql.DB {
+// seededBeforeAbsorb is a database at the previous release's schema, seeded,
+// and migrated on up to version (absorbIdeasVersion-1 for none of these).
+func seededBeforeAbsorb(t *testing.T, version uint) (string, *sql.DB) {
 	t.Helper()
 	dsn := newEmptyTestDB(t)
 	raw := openTestDSN(t, dsn)
@@ -67,10 +94,28 @@ func migratedFromBeforeAbsorb(t *testing.T) *sql.DB {
 	require.NoError(t, err)
 	require.Less(t, migrationState(t, raw).Version, uint(absorbIdeasVersion))
 	seedBeforeAbsorb(t, raw)
-	_, err = migrate(dsn)
+	if version >= absorbIdeasVersion {
+		_, err = migratekit.Apply(context.Background(), raw, embeddedUpTo(t, version, nil), forgedb.SourceDir)
+		require.NoError(t, err)
+		require.Equal(t, version, migrationState(t, raw).Version)
+	}
+	return dsn, raw
+}
+
+func migratedFromBeforeAbsorb(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn, raw := seededBeforeAbsorb(t, absorbIdeasVersion-1)
+	_, err := migrate(dsn)
 	require.NoError(t, err, "the current binary migrates the previous release's GTM rows")
 	require.Equal(t, latestEmbedded(t), migrationState(t, raw).Version)
 	return raw
+}
+
+func countAbsorbRows(t *testing.T, raw *sql.DB, q string) int {
+	t.Helper()
+	var n int
+	require.NoError(t, raw.QueryRow(q).Scan(&n), q)
+	return n
 }
 
 type migratedStrategy struct {
@@ -96,10 +141,10 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 	t.Parallel()
 	raw := migratedFromBeforeAbsorb(t)
 
-	t.Run("strategy statuses map: DRAFT is PROPOSED, the rest unchanged", func(t *testing.T) {
+	t.Run("no stored status is rewritten: a DRAFT stays the DRAFT the previous release edits", func(t *testing.T) {
 		draft := readStrategy(t, raw, "s-draft")
-		assert.Equal(t, "GTM_STRATEGY_STATUS_PROPOSED", draft.status)
-		assert.Equal(t, 2, draft.revision, "the status change advances the revision")
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DRAFT", draft.status)
+		assert.Equal(t, 1, draft.revision, "nothing wrote the row")
 		assert.Equal(t, "GTM_STRATEGY_SOURCE_HUMAN", draft.source, "rows from before are a person's")
 		assert.Empty(t, draft.evidence)
 		assert.Empty(t, draft.answers)
@@ -111,7 +156,7 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 	t.Run("every idea is a strategy of its org, its fields carried and its status mapped", func(t *testing.T) {
 		p := readStrategy(t, raw, "i-proposed")
 		assert.Equal(t, migratedStrategy{
-			org: "org-a", name: "Host a meetup", status: "GTM_STRATEGY_STATUS_PROPOSED", source: "GTM_STRATEGY_SOURCE_AGENT",
+			org: "org-a", name: "Host a meetup", status: "GTM_STRATEGY_STATUS_DRAFT", source: "GTM_STRATEGY_SOURCE_AGENT",
 			chat: "chat-1", body: "Why now.", workflow: "Weekly: list events.", createdBy: "u1",
 			library:  sql.NullString{String: "local-meetup", Valid: true},
 			evidence: []map[string]any{{"kind": "analytics", "title": "runs up"}},
@@ -193,7 +238,7 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		assert.Zero(t, unvalidated, "the _validate migration validated every CHECK")
 		var def string
 		require.NoError(t, raw.QueryRow(`INSERT INTO gtm_strategies (id, org_id, name, created_by, updated_by) VALUES ('s-new', 'org-a', 'New', 'u1', 'u1') RETURNING status`).Scan(&def))
-		assert.Equal(t, "GTM_STRATEGY_STATUS_PROPOSED", def, "the default is PROPOSED")
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DRAFT", def, "the default stays DRAFT, a proposal's stored form")
 	})
 
 	t.Run("a campaign may have no strategy; a set one is still its own org's", func(t *testing.T) {
@@ -206,24 +251,64 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err, "a campaign may move under a strategy that was an idea")
 	})
 
-	t.Run("re-running the copy (the INSERT alone, as the cleanup will) is a no-op", func(t *testing.T) {
-		count := func() (strategies, mapped int) {
-			require.NoError(t, raw.QueryRow(`SELECT (SELECT count(*) FROM gtm_strategies), (SELECT count(*) FROM gtm_idea_strategy_map)`).Scan(&strategies, &mapped))
-			return
-		}
-		s0, m0 := count()
-		body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, absorbIdeasFile))
+	t.Run("re-running the copy (the documented manual batch) is a no-op", func(t *testing.T) {
+		s0, m0 := countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_strategies`), countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`)
+		runManualCopyBatch(t, raw, 5000)
+		assert.Equal(t, s0, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_strategies`))
+		assert.Equal(t, m0, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`))
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DRAFT", readStrategy(t, raw, "i-proposed").status)
+	})
+
+	t.Run("an idea the previous release creates after the copy becomes a strategy", func(t *testing.T) {
+		_, err := raw.Exec(`INSERT INTO gtm_ideas (id, org_id, kind, title, body_md, evidence, status, source, source_chat_id, created_by, campaign_id) VALUES
+			('i-late', 'org-a', 'GTM_IDEA_KIND_CONTENT', '  Late idea  ', 'After the copy.', '[{"kind":"note","title":"n"}]',
+				'GTM_IDEA_STATUS_PROPOSED', 'GTM_IDEA_SOURCE_AGENT', 'chat-9', 'u3', 'c-alone'),
+			('s-active', 'org-a', 'GTM_IDEA_KIND_GTM', 'Holds a strategy id', '', '[]', 'GTM_IDEA_STATUS_ACCEPTED', 'GTM_IDEA_SOURCE_HUMAN', '', 'u3', NULL)`)
 		require.NoError(t, err)
-		start := strings.Index(string(body), "WITH pending AS (")
-		require.GreaterOrEqual(t, start, 0)
-		end := strings.Index(string(body)[start:], ";")
-		require.Greater(t, end, 0)
-		_, err = raw.Exec(string(body)[start : start+end+1])
-		require.NoError(t, err, "the copy runs again")
-		s1, m1 := count()
-		assert.Equal(t, s0, s1)
-		assert.Equal(t, m0, m1)
-		assert.Equal(t, "GTM_STRATEGY_STATUS_PROPOSED", readStrategy(t, raw, "i-proposed").status)
+		late := readStrategy(t, raw, "i-late")
+		assert.Equal(t, migratedStrategy{
+			org: "org-a", name: "Late idea", status: "GTM_STRATEGY_STATUS_DRAFT", source: "GTM_STRATEGY_SOURCE_AGENT",
+			chat: "chat-9", body: "After the copy.", createdBy: "u3",
+			evidence: []map[string]any{{"kind": "note", "title": "n"}}, answers: []map[string]any{},
+			revision: 1,
+		}, late)
+		assert.Equal(t, "Active", readStrategy(t, raw, "s-active").name, "the strategy that held the id is untouched")
+		assert.Equal(t, "GTM_STRATEGY_STATUS_ACTIVE", readStrategy(t, raw, "idea-s-active").status)
+		var strategy, kind, campaign string
+		require.NoError(t, raw.QueryRow(`SELECT strategy_id, idea_kind, coalesce(idea_campaign_id, '') FROM gtm_idea_strategy_map WHERE idea_id = 'i-late'`).Scan(&strategy, &kind, &campaign))
+		assert.Equal(t, [3]string{"i-late", "GTM_IDEA_KIND_CONTENT", "c-alone"}, [3]string{strategy, kind, campaign})
+	})
+
+	t.Run("an edit the previous release makes carries onto the strategy, field by field", func(t *testing.T) {
+		// This release edits the strategy first.
+		_, err := raw.Exec(`UPDATE gtm_strategies SET body_md = 'Edited here', goal_md = 'A goal', revision = revision + 1 WHERE id = 'i-accepted'`)
+		require.NoError(t, err)
+		before := readStrategy(t, raw, "i-accepted")
+
+		_, err = raw.Exec(`UPDATE gtm_ideas SET title = 'Dark mode, everywhere', status = 'GTM_IDEA_STATUS_DONE', campaign_id = 'c1', revision = revision + 1, updated_at = now() WHERE id = 'i-accepted'`)
+		require.NoError(t, err)
+		after := readStrategy(t, raw, "i-accepted")
+		assert.Equal(t, "Dark mode, everywhere", after.name)
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DONE", after.status)
+		assert.Equal(t, "Edited here", after.body, "a field the edit left alone keeps what this release wrote")
+		var goal string
+		require.NoError(t, raw.QueryRow(`SELECT goal_md FROM gtm_strategies WHERE id = 'i-accepted'`).Scan(&goal))
+		assert.Equal(t, "A goal", goal)
+		assert.Equal(t, before.revision+1, after.revision, "the strategy's revision advances, so a stale editor conflicts")
+		var status, campaign string
+		require.NoError(t, raw.QueryRow(`SELECT idea_status, coalesce(idea_campaign_id, '') FROM gtm_idea_strategy_map WHERE idea_id = 'i-accepted'`).Scan(&status, &campaign))
+		assert.Equal(t, [2]string{"GTM_IDEA_STATUS_DONE", "c1"}, [2]string{status, campaign})
+
+		_, err = raw.Exec(`UPDATE gtm_ideas SET body_md = 'Edited on an old pod', status = 'GTM_IDEA_STATUS_PROPOSED' WHERE id = 'i-accepted'`)
+		require.NoError(t, err)
+		again := readStrategy(t, raw, "i-accepted")
+		assert.Equal(t, "Edited on an old pod", again.body)
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DRAFT", again.status, "a proposed idea is a proposal, stored as DRAFT")
+		assert.Equal(t, after.revision+1, again.revision)
+
+		_, err = raw.Exec(`UPDATE gtm_ideas SET revision = revision + 1 WHERE id = 'i-accepted'`)
+		require.NoError(t, err)
+		assert.Equal(t, again.revision, readStrategy(t, raw, "i-accepted").revision, "an edit of no carried field leaves the strategy alone")
 	})
 
 	t.Run("a map row names a strategy of its own org, and goes with it", func(t *testing.T) {
@@ -236,4 +321,64 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		assert.Zero(t, n, "the map row went with its strategy")
 	})
 
+}
+
+// A rollout runs the catalog migration, then the copy, in separate
+// transactions, while the previous release keeps writing gtm_ideas. Its
+// writes in between are carried by the trigger and skipped by the copy:
+// nothing is lost and nothing is copied twice.
+func TestMigrate_GtmStrategiesAbsorbIdeas_WritesBetweenCatalogAndCopy(t *testing.T) {
+	testkit.Slow(t, "builds a database through every migration")
+	t.Parallel()
+	dsn, raw := seededBeforeAbsorb(t, absorbIdeasVersion)
+	assert.Zero(t, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`), "the catalog migration copies nothing")
+
+	_, err := raw.Exec(`INSERT INTO gtm_ideas (id, org_id, kind, title, status, created_by) VALUES ('i-new', 'org-a', 'GTM_IDEA_KIND_GTM', 'New on an old pod', 'GTM_IDEA_STATUS_PROPOSED', 'u4')`)
+	require.NoError(t, err)
+	_, err = raw.Exec(`UPDATE gtm_ideas SET title = 'Host a meetup in Berlin', revision = revision + 1 WHERE id = 'i-proposed'`)
+	require.NoError(t, err)
+	assert.Equal(t, 2, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`), "each write copied its idea")
+	assert.Equal(t, "Host a meetup in Berlin", readStrategy(t, raw, "i-proposed").name, "an edit of an idea not yet copied copies it whole, as edited")
+
+	_, err = migrate(dsn)
+	require.NoError(t, err)
+	require.Equal(t, latestEmbedded(t), migrationState(t, raw).Version)
+	assert.Equal(t, 7, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`), "every idea, once")
+	assert.Equal(t, 10, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_strategies`), "3 strategies and 7 ideas")
+	p := readStrategy(t, raw, "i-proposed")
+	assert.Equal(t, "Host a meetup in Berlin", p.name)
+	assert.Equal(t, 1, p.revision, "the copy skipped it")
+	assert.Equal(t, "GTM_STRATEGY_STATUS_DRAFT", readStrategy(t, raw, "i-new").status)
+}
+
+// The copy refuses to start past its bound, writing nothing; the documented
+// manual path (batches, force, redeploy) then completes it.
+func TestMigrate_GtmStrategiesAbsorbIdeas_CopyBound(t *testing.T) {
+	testkit.Slow(t, "builds a database through every migration")
+	t.Parallel()
+	dsn, raw := seededBeforeAbsorb(t, absorbIdeasVersion-1)
+	var name string
+	require.NoError(t, raw.QueryRow(`SELECT current_database()`).Scan(&name))
+	// The bound, lowered for the migrator's sessions (as an operator raises
+	// it), so six seeded ideas exceed it.
+	_, err := raw.Exec(fmt.Sprintf(`ALTER DATABASE %q SET reliant.gtm_absorb_ideas_max_copy = '3'`, name))
+	require.NoError(t, err)
+
+	_, err = migrate(dsn)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "6 gtm_ideas rows wait to be copied, over this migration's bound of 3")
+	state := migrationState(t, raw)
+	assert.Equal(t, uint(absorbIdeasCopyVersion), state.Version)
+	assert.True(t, state.Dirty, "golang-migrate marks the refused migration dirty")
+	assert.Zero(t, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`), "the refusal wrote nothing")
+	assert.Equal(t, 3, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_strategies`))
+
+	runManualCopyBatch(t, raw, 3)
+	assert.Equal(t, 3, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`))
+	require.NoError(t, Force(dsn, absorbIdeasVersion))
+	_, err = migrate(dsn)
+	require.NoError(t, err, "three left, within the bound")
+	require.Equal(t, latestEmbedded(t), migrationState(t, raw).Version)
+	assert.Equal(t, 6, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_idea_strategy_map`))
+	assert.Equal(t, 9, countAbsorbRows(t, raw, `SELECT count(*) FROM gtm_strategies`))
 }

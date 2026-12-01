@@ -448,11 +448,37 @@ func TestAgentLimits(t *testing.T) {
 		require.Len(t, list.Strategies, 1)
 		edited, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: "legacy", ExpectedRevision: 1, BodyMD: ptr("b")})
 		require.NoError(t, err, "an agent edits a legacy DRAFT as the PROPOSED it is")
-		assert.Equal(t, string(StrategyProposed), f.store.r2().strategies["legacy"].Status, "written back as PROPOSED")
+		assert.Equal(t, string(StrategyLegacyDraft), f.store.r2().strategies["legacy"].Status, "still stored as DRAFT")
 		assert.Equal(t, StrategyProposed, edited.Status)
 		made, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "n", Status: StrategyLegacyDraft})
 		require.NoError(t, err)
 		assert.Equal(t, StrategyProposed, made.Status)
+	})
+	t.Run("a proposal is stored as DRAFT, which the previous release lets an agent edit", func(t *testing.T) {
+		// The previous release's precondition for an agent's edit: the
+		// stored status is DRAFT (it knows no PROPOSED).
+		previousReleaseAgentMayEdit := func(f *fixture, id string) bool {
+			return f.store.r2().strategies[id].Status == string(StrategyLegacyDraft)
+		}
+		f := newFixture(t)
+		byAgent, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "a"})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, byAgent.Status)
+		assert.True(t, previousReleaseAgentMayEdit(f, byAgent.ID), "an agent's proposal")
+		byPerson, err := f.svc.CreateStrategy(ctx(), person, CreateStrategyInput{Name: "p", Status: StrategyProposed})
+		require.NoError(t, err)
+		assert.True(t, previousReleaseAgentMayEdit(f, byPerson.ID), "a person's proposal")
+		edited, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: byAgent.ID, ExpectedRevision: byAgent.Revision, BodyMD: ptr("more"), Status: ptr(StrategyProposed)})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, edited.Status)
+		assert.True(t, previousReleaseAgentMayEdit(f, byAgent.ID), "an edited proposal")
+		active, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: byPerson.ID, ExpectedRevision: byPerson.Revision, Status: ptr(StrategyActive)})
+		require.NoError(t, err)
+		assert.Equal(t, string(StrategyActive), f.store.r2().strategies[active.ID].Status, "every other status is stored as it is")
+		back, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: active.ID, ExpectedRevision: active.Revision, Status: ptr(StrategyProposed)})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, back.Status)
+		assert.True(t, previousReleaseAgentMayEdit(f, back.ID), "a person's move back to PROPOSED")
 	})
 	t.Run("only a person approves an item", func(t *testing.T) {
 		f := newFixture(t)

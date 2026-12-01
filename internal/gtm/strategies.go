@@ -28,12 +28,24 @@ const (
 	maxTargetMetricLen = 500
 )
 
-// strategyStatus is s with the legacy DRAFT read as PROPOSED.
+// strategyStatus is s with the legacy DRAFT read as PROPOSED: the stored
+// form of a proposal, and an input's old name for one.
 func strategyStatus(s StrategyStatus) StrategyStatus {
 	if s == StrategyLegacyDraft {
 		return StrategyProposed
 	}
 	return s
+}
+
+// storedStrategyStatus is the column value for s: a proposal is stored as
+// the legacy DRAFT until the gtm_ideas cleanup PR, so the previous release,
+// which lets an agent edit a stored DRAFT only, still edits it during a
+// rollout or after a rollback, and never reads a status it does not know.
+func storedStrategyStatus(s StrategyStatus) string {
+	if s == StrategyProposed {
+		return string(StrategyLegacyDraft)
+	}
+	return string(s)
 }
 
 // agentMayMove reports whether an agent may move a strategy of source from
@@ -150,7 +162,7 @@ func (s *service) CreateStrategy(ctx context.Context, actor Actor, in CreateStra
 		TargetMetric:        in.TargetMetric,
 		PeriodStart:         start,
 		PeriodEnd:           end,
-		Status:              string(status),
+		Status:              storedStrategyStatus(status),
 		Category:            strPtrOrNil(string(in.Category)),
 		LibraryKey:          strPtrOrNil(in.LibraryKey),
 		BodyMd:              in.BodyMD,
@@ -280,10 +292,10 @@ func (s *service) UpdateStrategy(ctx context.Context, actor Actor, in UpdateStra
 		if row.PeriodStart, row.PeriodEnd, err = strategyPeriod(start, end); err != nil {
 			return err
 		}
-		// A legacy DRAFT row is written back as PROPOSED.
-		row.Status = string(from)
+		// A proposal stays stored as DRAFT (storedStrategyStatus).
+		row.Status = storedStrategyStatus(from)
 		if in.Status != nil {
-			row.Status = string(to)
+			row.Status = storedStrategyStatus(to)
 		}
 		if in.Category != nil {
 			row.Category = strPtrOrNil(string(*in.Category))

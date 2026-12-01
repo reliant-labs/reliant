@@ -22,7 +22,8 @@ func (p pgStore) ListStrategies(ctx context.Context, f StrategyFilter) ([]*store
 	switch f.Status {
 	case "":
 	case StrategyProposed:
-		// A row the previous release wrote during the rollout is DRAFT.
+		// A proposal is stored as DRAFT (storedStrategyStatus); PROPOSED
+		// too, for the cleanup PR that renames it.
 		opts = append(opts, orm.WhereIn(store.GtmStrategyFieldStatus, []string{string(StrategyProposed), string(StrategyLegacyDraft)}))
 	default:
 		opts = append(opts, orm.WhereEq(store.GtmStrategyFieldStatus, string(f.Status)))

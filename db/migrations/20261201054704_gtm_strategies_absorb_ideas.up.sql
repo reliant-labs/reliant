@@ -1,4 +1,4 @@
--- forge:backward-compatible — adds defaulted columns and NOT VALID CHECKs to gtm_strategies, widens its status CHECK (DRAFT still admitted), lets a campaign have no strategy, and copies gtm_ideas rows into gtm_strategies; gtm_ideas itself is kept unchanged, so the previous release keeps reading and writing every table it names.
+-- forge:backward-compatible — catalog only: adds defaulted columns and NOT VALID CHECKs to gtm_strategies (its status CHECK widened, DRAFT still admitted and still the default), lets a campaign have no strategy, adds gtm_idea_strategy_map and a trigger that carries every gtm_ideas write into gtm_strategies; gtm_ideas itself is unchanged, so the previous release keeps reading and writing every table it names.
 
 -- Migration: gtm_strategies_absorb_ideas
 -- Created: 2026-12-01T05:47:05Z
@@ -11,70 +11,87 @@
 -- ARCHIVED; ACTIVE, REJECTED and DONE are a person's call (the service
 -- enforces it). A campaign may now exist without a strategy.
 --
--- Strategy status mapping (existing rows):
---   GTM_STRATEGY_STATUS_DRAFT    -> GTM_STRATEGY_STATUS_PROPOSED
---   GTM_STRATEGY_STATUS_ACTIVE   -> unchanged
---   GTM_STRATEGY_STATUS_DONE     -> unchanged
---   GTM_STRATEGY_STATUS_ARCHIVED -> unchanged
--- The CHECK still admits DRAFT for one release: the previous release, still
--- serving during the rollout, writes it, and this release reads a stored
--- DRAFT as PROPOSED. The gtm_ideas cleanup migration maps any left and drops
--- DRAFT from the CHECK.
+-- Three migrations, each its own transaction:
+--   20261201054704 (this file)  the catalog: no statement here reads or
+--                               writes a row, so its locks last as long as
+--                               the catalog changes do
+--   20261201054705              the data: copies the existing ideas, bounded
+--   20261201054707              validates the CHECKs added NOT VALID here
 --
--- Idea -> strategy copy. Every gtm_ideas row becomes a gtm_strategies row of
--- the same org (in practice only the allowlisted tenant has any):
+-- Stored status. A proposal is stored as GTM_STRATEGY_STATUS_DRAFT, its old
+-- name, until the gtm_ideas cleanup PR: the previous release lets an agent
+-- edit a strategy only when its stored status is DRAFT, and knows no
+-- PROPOSED, so during a rollout, or after a rollback, it still edits every
+-- proposal this release writes. This release reads a stored DRAFT as PROPOSED
+-- (internal/gtm storedStrategyStatus). No stored status is rewritten, and
+-- DRAFT stays the column default. The CHECK also admits PROPOSED, which
+-- nothing writes yet, so the cleanup PR can rename DRAFT before narrowing it.
+--
+-- Idea -> strategy mapping (gtm_copy_idea_to_strategy, below). An idea becomes
+-- a gtm_strategies row of the same org:
 --   id                    the idea's id, unless a strategy already holds it
 --                         (ids are random, so in practice never), then
 --                         'idea-' || the idea's id
---   name                  title, cut to 200 characters (the strategy limit)
+--   name                  title, trimmed and cut to 200 characters
 --   body_md, evidence, source_chat_id, library_key, tailor_answers,
 --   suggested_workflow_md, created_at, updated_at   as they are
 --   source                GTM_IDEA_SOURCE_AGENT|HUMAN -> GTM_STRATEGY_SOURCE_AGENT|HUMAN
 --   created_by, updated_by  the idea's created_by
 --   goal_md, target_metric ''   category, period  NULL   revision  1
---   status                GTM_IDEA_STATUS_PROPOSED -> GTM_STRATEGY_STATUS_PROPOSED
+--   status (gtm_idea_strategy_status)
+--                         GTM_IDEA_STATUS_PROPOSED -> GTM_STRATEGY_STATUS_DRAFT (a proposal, stored)
 --                         GTM_IDEA_STATUS_ACCEPTED -> GTM_STRATEGY_STATUS_ACTIVE
 --                         GTM_IDEA_STATUS_DONE     -> GTM_STRATEGY_STATUS_DONE
 --                         GTM_IDEA_STATUS_REJECTED -> GTM_STRATEGY_STATUS_REJECTED
 -- gtm_idea_strategy_map records each copy (idea id -> strategy id), with what
 -- a strategy has no column for (the idea's kind and its campaign link, which
--- the campaign's own strategy link supersedes). It is also what makes the copy
--- idempotent: an idea already mapped is skipped, so the cleanup migration can
--- re-run the INSERT below (the WITH pending ... statement, and only it) to
--- pick up ideas the previous release CREATED during the rollout, before it
--- drops gtm_ideas. A map row goes with its strategy (ON DELETE CASCADE).
+-- the campaign's own strategy link supersedes). A map row goes with its
+-- strategy (ON DELETE CASCADE).
 --
--- Never re-apply this file whole: its ALTERs drop and re-add the CHECKs above
--- NOT VALID, undoing 20261201054707's validation.
+-- Write-through. The previous release, still serving during the rollout,
+-- creates and edits gtm_ideas rows; this release never reads that table. So
+-- the trigger gtm_ideas_write_through carries every such write into
+-- gtm_strategies, in the writer's own transaction:
+--   an idea not yet mapped (created, or edited before 20261201054705 copied
+--   it) is copied whole by gtm_copy_idea_to_strategy;
+--   an edit of a mapped idea sets, on its strategy, each field the edit
+--   changed (title -> name, body_md, evidence, status mapped as above,
+--   library_key, tailor_answers, suggested_workflow_md), advancing the
+--   strategy's revision; a field the edit left alone keeps what this release
+--   wrote. The map row takes the idea's kind, status and campaign.
+-- It is installed here, before 20261201054705 copies the existing ideas, so
+-- no write falls between the two: an idea the trigger copied is mapped, and
+-- the copy skips it. gtm_copy_idea_to_strategy locks the idea's row (FOR
+-- UPDATE) before it checks the map, so the copy and a concurrent write of the
+-- same idea are serialized, never both copying it. A write the trigger cannot
+-- carry (a CHECK refuses it) fails the previous release's own write, loudly.
 --
--- An idea the previous release EDITED after this copy ran (on an old pod,
--- during the rollout) is NOT carried over: the map already names it, so the
--- INSERT skips it. The cleanup must either compare gtm_ideas.updated_at with
--- gtm_idea_strategy_map.copied_at and re-copy the newer ones onto their
--- strategies, or accept that loss.
+-- gtm_ideas is deprecated: this release neither reads nor writes it (the idea
+-- rpcs answer Unimplemented, the idea tools are gone). It is kept, with the
+-- trigger, for one release, because the previous release reads and writes it
+-- during the rollout; gtm_items.idea_id and its foreign key stay, unwritten,
+-- for the same reason. The gtm_ideas cleanup PR drops the trigger
+-- gtm_ideas_write_through, the functions gtm_ideas_write_through,
+-- gtm_copy_idea_to_strategy and gtm_idea_strategy_status, then the table, the
+-- column and the map.
 --
--- gtm_ideas is deprecated and read-only: this release neither reads nor writes
--- it (the idea rpcs answer Unimplemented, the idea tools are gone). It is kept
--- for one release, because the previous release reads it during the rollout;
--- gtm_items.idea_id and its foreign key stay, unwritten, for the same reason.
--- The gtm_ideas cleanup PR drops the table, the column and the map.
+-- Never re-apply this file whole: its ALTERs drop and re-add the CHECKs NOT
+-- VALID, undoing 20261201054707's validation.
 --
--- Locks: the new columns carry constant defaults (no rewrite), DROP NOT NULL
--- and SET DEFAULT scan nothing, and every new CHECK is added NOT VALID, so the
--- ACCESS EXCLUSIVE locks cover catalog changes only; lock_timeout bounds the
--- wait. 20261201054707_gtm_strategies_absorb_ideas_validate validates the
--- CHECKs in its own transaction. The tables are tiny (one tenant).
+-- Locks. Every statement here changes the catalog and touches no row: the new
+-- columns carry constant defaults (no rewrite), DROP NOT NULL scans nothing,
+-- every new CHECK is added NOT VALID (20261201054707 validates them), the map
+-- table is new and empty (its foreign key checks no row), and a trigger is
+-- catalog. The ACCESS EXCLUSIVE (gtm_strategies, gtm_campaigns) and SHARE ROW
+-- EXCLUSIVE (gtm_ideas, gtm_strategies) locks are held to this transaction's
+-- commit, which follows at once; lock_timeout bounds the wait for them.
 --
--- Post-deploy verification (prod): every idea was copied (the two counts are
--- equal) and no strategy is left DRAFT except any the previous release wrote
--- during the rollout:
---   reliant forge db query prod --database reliant --confirm-env prod \
---     --reason "verify gtm ideas folded into strategies" \
---     "SELECT (SELECT count(*) FROM gtm_ideas), (SELECT count(*) FROM gtm_idea_strategy_map), (SELECT count(*) FROM gtm_strategies WHERE status = 'GTM_STRATEGY_STATUS_DRAFT')"
---
--- Rollback: none needed. The previous release never names the new columns or
--- the map, still has every idea in gtm_ideas, and reads a campaign's NULL
--- strategy_id (none exist until this release writes one) as empty.
+-- Rollback: none needed. The previous release never names the new columns,
+-- the map or the functions; reads every strategy this release writes with a
+-- status it knows, except REJECTED (which it shows as unspecified, and lets
+-- only a person edit); still has every idea in gtm_ideas; and reads a
+-- campaign's NULL strategy_id (none exist until this release writes one) as
+-- empty. The trigger keeps carrying its idea writes across.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE gtm_strategies
@@ -104,16 +121,10 @@ ALTER TABLE gtm_strategies
     -- nested arrays the lax path unwraps.
     DROP CONSTRAINT IF EXISTS gtm_strategies_tailor_answers_shape,
     ADD CONSTRAINT gtm_strategies_tailor_answers_shape CHECK (NOT jsonb_path_exists(tailor_answers, '$[*] ? (@.type() != "object" || !exists(@.question) || !exists(@.answer) || @.question.type() != "string" || @.answer.type() != "string")') AND jsonb_path_query_array(tailor_answers, 'strict $[*].type()', '{}', true) <@ '["object"]') NOT VALID,
-    -- The lifecycle, widened: PROPOSED and REJECTED join, and DRAFT stays
-    -- admitted for the rollout (see above).
+    -- The lifecycle, widened: REJECTED joins; DRAFT stays (a proposal's
+    -- stored form, see above) and PROPOSED is admitted for the cleanup PR.
     DROP CONSTRAINT IF EXISTS gtm_strategies_status_check,
     ADD CONSTRAINT gtm_strategies_status_check CHECK (status IN ('GTM_STRATEGY_STATUS_PROPOSED', 'GTM_STRATEGY_STATUS_ACTIVE', 'GTM_STRATEGY_STATUS_DONE', 'GTM_STRATEGY_STATUS_REJECTED', 'GTM_STRATEGY_STATUS_ARCHIVED', 'GTM_STRATEGY_STATUS_DRAFT')) NOT VALID;
-
-ALTER TABLE gtm_strategies ALTER COLUMN status SET DEFAULT 'GTM_STRATEGY_STATUS_PROPOSED';
-
-UPDATE gtm_strategies
-SET status = 'GTM_STRATEGY_STATUS_PROPOSED', revision = revision + 1, updated_at = now()
-WHERE status = 'GTM_STRATEGY_STATUS_DRAFT';
 
 -- A campaign may stand alone. The same-org foreign key still holds a set
 -- strategy_id (a NULL one matches nothing).
@@ -139,35 +150,89 @@ CREATE TABLE IF NOT EXISTS gtm_idea_strategy_map (
 );
 COMMENT ON TABLE gtm_idea_strategy_map IS 'forge:no-entity';
 
-WITH pending AS (
-    SELECT i.*,
-        CASE WHEN EXISTS (SELECT 1 FROM gtm_strategies s WHERE s.id = i.id) THEN 'idea-' || i.id ELSE i.id END AS strategy_id
-    FROM gtm_ideas i
-    WHERE NOT EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = i.id)
-),
-copied AS (
+-- The stored strategy status an idea's status maps to (see above).
+CREATE OR REPLACE FUNCTION gtm_idea_strategy_status(idea_status TEXT) RETURNS TEXT
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE idea_status
+        WHEN 'GTM_IDEA_STATUS_ACCEPTED' THEN 'GTM_STRATEGY_STATUS_ACTIVE'
+        WHEN 'GTM_IDEA_STATUS_DONE' THEN 'GTM_STRATEGY_STATUS_DONE'
+        WHEN 'GTM_IDEA_STATUS_REJECTED' THEN 'GTM_STRATEGY_STATUS_REJECTED'
+        ELSE 'GTM_STRATEGY_STATUS_DRAFT'
+    END
+$$;
+
+-- Copies the idea p_idea_id into a strategy of its org and maps it (see
+-- above), unless it is gone or already mapped. Its row is locked first, so a
+-- concurrent copy of the same idea waits, then finds it mapped. The copy
+-- migration (20261201054705) and the write-through trigger both call it.
+CREATE OR REPLACE FUNCTION gtm_copy_idea_to_strategy(p_idea_id TEXT) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    i gtm_ideas%ROWTYPE;
+    sid TEXT;
+BEGIN
+    SELECT * INTO i FROM gtm_ideas WHERE id = p_idea_id FOR UPDATE;
+    IF NOT FOUND OR EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = p_idea_id) THEN
+        RETURN;
+    END IF;
+    sid := CASE WHEN EXISTS (SELECT 1 FROM gtm_strategies s WHERE s.id = i.id) THEN 'idea-' || i.id ELSE i.id END;
     INSERT INTO gtm_strategies (
         id, org_id, name, goal_md, target_metric, status, revision, created_by, updated_by, created_at, updated_at,
         library_key, body_md, evidence, source, source_chat_id, tailor_answers, suggested_workflow_md)
-    SELECT
-        p.strategy_id, p.org_id, left(btrim(p.title), 200), '', '',
-        CASE p.status
-            WHEN 'GTM_IDEA_STATUS_ACCEPTED' THEN 'GTM_STRATEGY_STATUS_ACTIVE'
-            WHEN 'GTM_IDEA_STATUS_DONE' THEN 'GTM_STRATEGY_STATUS_DONE'
-            WHEN 'GTM_IDEA_STATUS_REJECTED' THEN 'GTM_STRATEGY_STATUS_REJECTED'
-            ELSE 'GTM_STRATEGY_STATUS_PROPOSED'
-        END,
-        1, p.created_by, p.created_by, p.created_at, p.updated_at,
-        p.library_key, p.body_md, p.evidence,
-        CASE p.source WHEN 'GTM_IDEA_SOURCE_AGENT' THEN 'GTM_STRATEGY_SOURCE_AGENT' ELSE 'GTM_STRATEGY_SOURCE_HUMAN' END,
-        p.source_chat_id, p.tailor_answers, p.suggested_workflow_md
-    FROM pending p
-    RETURNING id
-)
-INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status, idea_campaign_id)
-SELECT p.id, p.org_id, p.strategy_id, p.kind, p.status, p.campaign_id
-FROM pending p
-JOIN copied c ON c.id = p.strategy_id;
+    VALUES (
+        sid, i.org_id, left(btrim(i.title), 200), '', '', gtm_idea_strategy_status(i.status),
+        1, i.created_by, i.created_by, i.created_at, i.updated_at,
+        i.library_key, i.body_md, i.evidence,
+        CASE i.source WHEN 'GTM_IDEA_SOURCE_AGENT' THEN 'GTM_STRATEGY_SOURCE_AGENT' ELSE 'GTM_STRATEGY_SOURCE_HUMAN' END,
+        i.source_chat_id, i.tailor_answers, i.suggested_workflow_md);
+    INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status, idea_campaign_id)
+    VALUES (i.id, i.org_id, sid, i.kind, i.status, i.campaign_id);
+END
+$$;
 
-COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261201054704_gtm_strategies_absorb_ideas, gtm_idea_strategy_map). Read-only: nothing reads or writes it. Dropped by the gtm_ideas cleanup PR.';
+-- Carries a gtm_ideas write into gtm_strategies (see above).
+CREATE OR REPLACE FUNCTION gtm_ideas_write_through() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    sid TEXT;
+    -- OLD on an UPDATE; all NULL on an INSERT (an id the map already names),
+    -- so every field counts as changed.
+    o gtm_ideas%ROWTYPE;
+BEGIN
+    SELECT m.strategy_id INTO sid FROM gtm_idea_strategy_map m WHERE m.idea_id = NEW.id;
+    IF NOT FOUND THEN
+        PERFORM gtm_copy_idea_to_strategy(NEW.id);
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        o := OLD;
+    END IF;
+    IF NEW.title IS DISTINCT FROM o.title OR NEW.body_md IS DISTINCT FROM o.body_md
+        OR NEW.evidence IS DISTINCT FROM o.evidence OR NEW.status IS DISTINCT FROM o.status
+        OR NEW.library_key IS DISTINCT FROM o.library_key OR NEW.tailor_answers IS DISTINCT FROM o.tailor_answers
+        OR NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md THEN
+        UPDATE gtm_strategies s SET
+            name = CASE WHEN NEW.title IS DISTINCT FROM o.title THEN left(btrim(NEW.title), 200) ELSE s.name END,
+            body_md = CASE WHEN NEW.body_md IS DISTINCT FROM o.body_md THEN NEW.body_md ELSE s.body_md END,
+            evidence = CASE WHEN NEW.evidence IS DISTINCT FROM o.evidence THEN NEW.evidence ELSE s.evidence END,
+            status = CASE WHEN NEW.status IS DISTINCT FROM o.status THEN gtm_idea_strategy_status(NEW.status) ELSE s.status END,
+            library_key = CASE WHEN NEW.library_key IS DISTINCT FROM o.library_key THEN NEW.library_key ELSE s.library_key END,
+            tailor_answers = CASE WHEN NEW.tailor_answers IS DISTINCT FROM o.tailor_answers THEN NEW.tailor_answers ELSE s.tailor_answers END,
+            suggested_workflow_md = CASE WHEN NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md THEN NEW.suggested_workflow_md ELSE s.suggested_workflow_md END,
+            revision = s.revision + 1,
+            updated_at = now()
+        WHERE s.org_id = NEW.org_id AND s.id = sid;
+    END IF;
+    UPDATE gtm_idea_strategy_map m
+    SET idea_kind = NEW.kind, idea_status = NEW.status, idea_campaign_id = NEW.campaign_id
+    WHERE m.idea_id = NEW.id;
+    RETURN NULL;
+END
+$$;
+
+DROP TRIGGER IF EXISTS gtm_ideas_write_through ON gtm_ideas;
+CREATE TRIGGER gtm_ideas_write_through AFTER INSERT OR UPDATE ON gtm_ideas
+    FOR EACH ROW EXECUTE FUNCTION gtm_ideas_write_through();
+
+COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261201054704_gtm_strategies_absorb_ideas, gtm_idea_strategy_map); this release never reads or writes it, and the trigger gtm_ideas_write_through carries the previous release''s writes into gtm_strategies. Dropped by the gtm_ideas cleanup PR.';
 COMMENT ON COLUMN gtm_items.idea_id IS 'Deprecated: ideas are folded into gtm_strategies; never written. Dropped by the gtm_ideas cleanup PR.';

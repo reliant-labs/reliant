@@ -10,9 +10,9 @@
 --
 -- Every row from before 20261201054704 carries the new columns' defaults
 -- ('[]', 'GTM_STRATEGY_SOURCE_HUMAN') and a status the old CHECK admitted
--- (all still admitted); every copied idea carries values gtm_ideas' own
--- CHECKs (the same expressions) admitted, and a mapped status. So each
--- constraint holds. A failed VALIDATE fails this migration and the deploy, and
+-- (all still admitted); every idea 20261201054705 or the write-through
+-- trigger copied carries values gtm_ideas' own CHECKs (the same expressions)
+-- admitted, and a mapped status. So each constraint holds. A failed VALIDATE fails this migration and the deploy, and
 -- leaves the NOT VALID constraints enforcing new and updated rows.
 --
 -- Post-deploy verification (prod):
