@@ -684,6 +684,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -724,6 +725,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -731,6 +733,22 @@ var generatedToolParams = map[string]ToolParams{
 			"text":        {},
 			"thread_id":   {},
 			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__sendas_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__thread_get": {
+		Bindable: map[string]struct{}{
+			"connection":      {},
+			"format":          {},
+			"id":              {},
+			"max_body_chars":  {},
+			"max_total_chars": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -940,6 +958,12 @@ var generatedToolParams = map[string]ToolParams{
 			"page_token":  {},
 			"status":      {},
 			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_campaign_steps": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1252,6 +1276,7 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"clear_period_end":    {},
 			"clear_period_start":  {},
+			"direction_md":        {},
 			"expected_revision":   {},
 			"goal":                {},
 			"id":                  {},
@@ -1261,6 +1286,7 @@ var generatedToolParams = map[string]ToolParams{
 			"planned_channel_ids": {},
 			"planned_formats":     {},
 			"strategy_id":         {},
+			"template_key":        {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1633,6 +1659,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"update_gtm_campaign_step": {
+		Bindable: map[string]struct{}{
+			"expected_revision": {},
+			"id":                {},
+			"note":              {},
+			"status":            {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"update_plan": {
 		Bindable: map[string]struct{}{
 			"complexity":  {},
@@ -1783,6 +1818,7 @@ var generatedFeatureGated = map[string]string{
 	"check_gtm_claims":          "gtm",
 	"get_gtm_positioning":       "gtm",
 	"list_gtm_calendar":         "gtm",
+	"list_gtm_campaign_steps":   "gtm",
 	"list_gtm_campaigns":        "gtm",
 	"list_gtm_channels":         "gtm",
 	"list_gtm_ideas":            "gtm",
@@ -1795,6 +1831,7 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_item":             "gtm",
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
+	"update_gtm_campaign_step":  "gtm",
 }
 
 // generatedFeatureGatedTags are the tags every carrier of which is

@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
 import { queryClient } from "../lib/query-client";
 import { getShell } from "../lib/shell";
+import { applyDemoLayerToRouter } from "../lib/demoLayer";
 import ErrorBoundary from "./ErrorBoundary";
 import { AuthInitializer } from "./AuthInitializer";
 import { LoadingSpinner } from "./Layout/LoadingSpinner";
@@ -21,6 +22,9 @@ const routerModule: Promise<{ router: AnyRouter }> = getShell() === "demo" ? imp
 
 const ShellRouter = lazy(async () => {
   const { router } = await routerModule;
+  // The public demo's layer (lib/demoLayer.ts) replaces the account routes'
+  // pages; it is installed by now (main.tsx renders after the boot).
+  applyDemoLayerToRouter(router);
   return {
     default: function ShellRouterProvider() {
       return <RouterProvider router={router} />;

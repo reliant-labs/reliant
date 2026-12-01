@@ -1,0 +1,301 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's campaign steps and templates (gtm.proto
+// imports this file; the rpcs are GtmService's): a campaign's plan as a
+// checklist of steps, and the org's templates a checklist is made from.
+// Everything GtmService's own comment says holds here too: the gate, org
+// scoping, NotFound on refusal, and optimistic revisions.
+//
+// This file does not import gtm.proto (gtm.proto imports it, and an import
+// cycle is not allowed), so a field that names a gtm.proto enum carries the
+// enum's value NAME as a string (GtmCampaignTemplate.default_formats:
+// "GTM_ITEM_FORMAT_LONG_POST"), validated against exactly those names.
+// Moving GtmItemFormat into a shared file instead would be a breaking change
+// under buf's FILE rules (an enum deleted from gtm.proto) and would move the
+// TypeScript module that exports it.
+
+// ---------------------------------------------------------------------------
+// Enums. The tables store each value by its name; the UNSPECIFIED zero means
+// "unset" in a message and is never stored.
+// ---------------------------------------------------------------------------
+
+// GtmCampaignStepKind is what a step is about. A kind with a derived counter
+// (GtmCampaignStep.progress) counts the campaign's items.
+enum GtmCampaignStepKind {
+  GTM_CAMPAIGN_STEP_KIND_UNSPECIFIED = 0;
+  // Find target companies or contacts.
+  GTM_CAMPAIGN_STEP_KIND_FIND = 1;
+  // Research the targets found.
+  GTM_CAMPAIGN_STEP_KIND_RESEARCH = 2;
+  // Draft the items (counter: the campaign's items written).
+  GTM_CAMPAIGN_STEP_KIND_DRAFT = 3;
+  // Approve them, by hand or by an auto-approve rule (counter: approved of
+  // all).
+  GTM_CAMPAIGN_STEP_KIND_APPROVE = 4;
+  // Send the emails (counter: sent of the email-type items).
+  GTM_CAMPAIGN_STEP_KIND_SEND = 5;
+  // Follow up on what was sent.
+  GTM_CAMPAIGN_STEP_KIND_FOLLOW_UP = 6;
+  // Track replies, meetings and results.
+  GTM_CAMPAIGN_STEP_KIND_TRACK = 7;
+  // Sync contacts and activity to the CRM.
+  GTM_CAMPAIGN_STEP_KIND_CRM = 8;
+  // Publish (counter: published of the non-email items).
+  GTM_CAMPAIGN_STEP_KIND_PUBLISH = 9;
+  // Learn from the edits people made to the drafts.
+  GTM_CAMPAIGN_STEP_KIND_LEARN = 10;
+  // Anything else.
+  GTM_CAMPAIGN_STEP_KIND_CUSTOM = 11;
+}
+
+// GtmCampaignStepStatus is where a step stands. Any status may follow any
+// other; DONE records who and when.
+enum GtmCampaignStepStatus {
+  GTM_CAMPAIGN_STEP_STATUS_UNSPECIFIED = 0;
+  GTM_CAMPAIGN_STEP_STATUS_TODO = 1;
+  GTM_CAMPAIGN_STEP_STATUS_DOING = 2;
+  GTM_CAMPAIGN_STEP_STATUS_DONE = 3;
+  GTM_CAMPAIGN_STEP_STATUS_SKIPPED = 4;
+}
+
+// GtmCampaignTemplateSource is where a template came from.
+enum GtmCampaignTemplateSource {
+  GTM_CAMPAIGN_TEMPLATE_SOURCE_UNSPECIFIED = 0;
+  // The service's first-use seed (outreach, blog-post).
+  GTM_CAMPAIGN_TEMPLATE_SOURCE_SEED = 1;
+  // A person added it.
+  GTM_CAMPAIGN_TEMPLATE_SOURCE_PERSON = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Entities.
+// ---------------------------------------------------------------------------
+
+// GtmCampaignTemplateStep is one step a template starts a campaign with.
+message GtmCampaignTemplateStep {
+  string title = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 300
+  }];
+  string description_md = 2 [(buf.validate.field).string.max_len = 10000];
+  GtmCampaignStepKind kind = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+// GtmCampaignTemplate is one campaign template of the org
+// (gtm_campaign_templates). An org starts with the seeded ones (outreach,
+// blog-post) on its first template read or use.
+message GtmCampaignTemplate {
+  string id = 1;
+  string org_id = 2;
+  // A slug, unique in the org: what CreateCampaign.template_key and
+  // ApplyCampaignTemplate name.
+  string key = 3;
+  string name = 4;
+  string description_md = 5;
+  // The steps a campaign made from it starts with, in order.
+  repeated GtmCampaignTemplateStep steps = 6;
+  // The formats (GtmItemFormat value names, e.g. "GTM_ITEM_FORMAT_LONG_POST")
+  // a campaign created from it plans when the create names none.
+  repeated string default_formats = 7;
+  GtmCampaignTemplateSource source = 8;
+  int32 revision = 9;
+  // Who added it (empty for a seeded one) and who last changed it (empty
+  // until a person does).
+  string created_by = 10;
+  string updated_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+// GtmCampaignStepProgress is a step's derived counter: done of total, in
+// unit ("12/40 approved"). Computed when read from the campaign's items, never
+// stored. total 0 means a running count with no denominator ("12 drafted").
+message GtmCampaignStepProgress {
+  int32 done = 1;
+  int32 total = 2;
+  // What is counted: "drafted", "approved", "sent", "published".
+  string unit = 3;
+}
+
+// GtmCampaignStep is one step of a campaign's checklist (gtm_campaign_steps).
+message GtmCampaignStep {
+  string id = 1;
+  string org_id = 2;
+  string campaign_id = 3;
+  // 1-based order in the campaign.
+  int32 position = 4;
+  string title = 5;
+  string description_md = 6;
+  GtmCampaignStepKind kind = 7;
+  GtmCampaignStepStatus status = 8;
+  // The last word on its status, from whoever set it.
+  string note = 9;
+  // Who marked it DONE, and when; empty unless DONE.
+  string done_by = 10;
+  google.protobuf.Timestamp done_at = 11;
+  int32 revision = 12;
+  string created_by = 13;
+  string updated_by = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+  // The derived counter of its kind; unset for a kind with none.
+  GtmCampaignStepProgress progress = 17;
+}
+
+// GtmCampaignStepRef names a step at the revision the caller read.
+message GtmCampaignStepRef {
+  string id = 1 [(buf.validate.field).required = true];
+  int32 expected_revision = 2 [(buf.validate.field).int32.gt = 0];
+}
+
+// ---------------------------------------------------------------------------
+// Templates.
+// ---------------------------------------------------------------------------
+
+message ListCampaignTemplatesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message ListCampaignTemplatesResponse {
+  // Every template of the org (a handful, so no paging), by key.
+  repeated GtmCampaignTemplate templates = 1;
+}
+
+message UpsertCampaignTemplateRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The template's key: the org's template with this key is replaced, or
+  // one is created.
+  string key = 2 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
+  // 0 creates the template (a key the org holds is Aborted with its
+  // current revision); otherwise the revision read.
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  string name = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  string description_md = 5 [(buf.validate.field).string.max_len = 10000];
+  repeated GtmCampaignTemplateStep steps = 6 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+  }];
+  // GtmItemFormat value names (never UNSPECIFIED), each once.
+  repeated string default_formats = 7 [(buf.validate.field).repeated = {
+    unique: true
+    items: {
+      string: {
+        in: [
+          "GTM_ITEM_FORMAT_SHORT_POST",
+          "GTM_ITEM_FORMAT_LONG_POST",
+          "GTM_ITEM_FORMAT_EMAIL",
+          "GTM_ITEM_FORMAT_COLD_OUTREACH",
+          "GTM_ITEM_FORMAT_VIDEO",
+          "GTM_ITEM_FORMAT_MEDIA_PITCH",
+          "GTM_ITEM_FORMAT_AD",
+          "GTM_ITEM_FORMAT_OTHER"
+        ]
+      }
+    }
+  }];
+}
+
+message UpsertCampaignTemplateResponse {
+  GtmCampaignTemplate template = 1;
+  bool created = 2;
+}
+
+message ApplyCampaignTemplateRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  string template_key = 3 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
+}
+
+message ApplyCampaignTemplateResponse {
+  // The campaign's steps, as made from the template.
+  repeated GtmCampaignStep steps = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Steps.
+// ---------------------------------------------------------------------------
+
+message ListCampaignStepsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+}
+
+message ListCampaignStepsResponse {
+  // Every step of the campaign (at most 50), in position order, with its
+  // derived counter.
+  repeated GtmCampaignStep steps = 1;
+}
+
+message UpdateCampaignStepRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+  // Unset fields are left alone.
+  optional string title = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 300
+  }];
+  optional string description_md = 5 [(buf.validate.field).string.max_len = 10000];
+  optional GtmCampaignStepKind kind = 6 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional GtmCampaignStepStatus status = 7 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional string note = 8 [(buf.validate.field).string.max_len = 2000];
+}
+
+message UpdateCampaignStepResponse {
+  GtmCampaignStep step = 1;
+}
+
+message ReorderCampaignStepsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  // Every step of the campaign, each once, in the new order, at the revision
+  // read. A step missing, extra or moved on since is refused whole.
+  repeated GtmCampaignStepRef steps = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+  }];
+}
+
+message ReorderCampaignStepsResponse {
+  repeated GtmCampaignStep steps = 1;
+}
+
+message AddCampaignStepRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  string title = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 300
+  }];
+  string description_md = 4 [(buf.validate.field).string.max_len = 10000];
+  // Unset: CUSTOM.
+  optional GtmCampaignStepKind kind = 5 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message AddCampaignStepResponse {
+  // The new step, last in the campaign's order.
+  GtmCampaignStep step = 1;
+}

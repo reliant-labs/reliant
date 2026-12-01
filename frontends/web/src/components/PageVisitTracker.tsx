@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { privacyConsentKnown, subscribePrivacyConsent } from "../hooks/privacy-queries";
 import { trackEvent } from "../lib/analytics";
+import { demoLayerRequested } from "../lib/demoLayer";
 import { routeTemplate } from "../lib/pageVisit";
 import { consolePageOf } from "./Forge/Console/paths";
 import { isSampleApp } from "./Forge/Sample/sampleApp";
@@ -24,6 +25,10 @@ import { isSampleApp } from "./Forge/Sample/sampleApp";
  * A page of the forge tour's sample app (Forge/Sample/sampleApp.ts) carries
  * `sample: "true"`: its template is a real console page's, and a funnel must
  * be able to tell a tour's visit from a person's own app.
+ *
+ * On the public demo's layer (lib/demoLayer.ts) nothing is held: the saved
+ * settings there are the sample user's, not the visitor's, whose consent is
+ * the demo's notice and their browser (analytics.ts decides it per event).
  */
 /** Visits held while consent loads; a signed-out stretch keeps only the latest. */
 const MAX_HELD_VISITS = 20;
@@ -64,7 +69,7 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
       ...(isSampleApp(consolePageOf(pathname)?.project) ? { sample: "true" } : {}),
     };
     previous.current = template;
-    if (privacyConsentKnown()) {
+    if (demoLayerRequested() || privacyConsentKnown()) {
       trackEvent("page_visited", props);
     } else {
       held.current.push(props);
