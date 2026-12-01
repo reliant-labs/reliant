@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 )
 
 // Reliant Engine's providers (dev-docs/design/reliant-engine.md): the per-org
@@ -81,6 +82,16 @@ func engineNotEnabled() error {
 // engineOrgs keeps a nil *orgs.Resolver a nil interface, so the engine
 // handler reads "no orgs" and refuses, rather than calling a nil resolver.
 func engineOrgs(r *orgs.Resolver) engine_run.OrgResolver {
+	if r == nil {
+		return nil
+	}
+	return r
+}
+
+// catalogOrgs is r as workflowcatalog's Orgs: nil (the interface) when r is,
+// never a nil *orgs.Resolver, so a deployment with no orgs is refused by the
+// catalog instead of panicking in it.
+func catalogOrgs(r *orgs.Resolver) workflowcatalog.Orgs {
 	if r == nil {
 		return nil
 	}

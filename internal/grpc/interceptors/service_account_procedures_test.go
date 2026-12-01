@@ -42,11 +42,15 @@ var serviceAccountKeyScopes = []fat.Scope{
 // serviceAccountServices are the services whose key-scoped rpcs make up the
 // allowlist.
 var serviceAccountServices = map[string]bool{
-	"reliant.v1.RunService":                true,
-	"reliant.v1.TriggerService":            true,
-	"reliant.v1.InboxService":              true,
-	"reliant.engine.v1.EngineRunService":   true,
-	"reliant.engine.v1.EngineUsageService": true,
+	"reliant.v1.RunService":                          true,
+	"reliant.v1.TriggerService":                      true,
+	"reliant.v1.InboxService":                        true,
+	"reliant.engine.v1.EngineRunService":             true,
+	"reliant.engine.v1.EngineWorkflowService":        true,
+	"reliant.engine.v1.EngineWebhookEndpointService": true,
+	"reliant.engine.v1.EngineEndUserService":         true,
+	"reliant.engine.v1.EngineUsageService":           true,
+	"reliant.engine.v1.EngineApprovalService":        true,
 }
 
 // serviceOf is the full name of procedure's service.
