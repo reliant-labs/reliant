@@ -228,14 +228,14 @@ func writeBoundsState(path string, state boundsState) error {
 
 // raisedWeight reports whether the daemon raised the command cgroup dir's
 // cpu.weight above the kernel's default for the run the command belongs to
-// (internal/proctree, CPUWeights): the weight it had before any heavy command
-// lowered it, as the holders' state recorded it, or as it reads now when no
-// holder lowered it. A heavy slot then leaves it alone. The weight is the
-// machine's ranking of the run against everything else it runs — a review
-// pipeline's check over agents' commands — and a heavy command's job is to
-// yield to the commands of its own rank, not to fall below the ones its run
-// outranks. The slot still queues it, and its share and memory bound still
-// apply.
+// (the run's placement.cpu_weight, internal/proctree): the weight it had
+// before any heavy command lowered it, as the holders' state recorded it, or
+// as it reads now when no holder lowered it. A heavy slot then leaves it
+// alone. The weight ranks the run against everything else the machine runs —
+// a review pipeline's check over agents' commands — and a heavy command's job
+// is to yield to the commands of its own rank, not to fall below the ones its
+// run outranks. The slot still queues it, and its share and memory bound
+// still apply.
 func raisedWeight(dir string, state boundsState) bool {
 	was, ok := state.Files["cpu.weight"]
 	cur := was[0]

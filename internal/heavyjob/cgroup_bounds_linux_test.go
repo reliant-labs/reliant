@@ -188,7 +188,7 @@ func TestLowerBounds_NeverRaisesAValue(t *testing.T) {
 }
 
 // A command cgroup whose weight the daemon raised for its run (a review
-// pipeline's check, internal/proctree CPUWeights) keeps that weight under a
+// pipeline's check: its run's placement.cpu_weight) keeps that weight under a
 // heavy slot: the run's rank on the machine is not the slot's to undo. Its
 // memory bound still applies, and a second holder, which reads the weight
 // the first left, keeps it too.

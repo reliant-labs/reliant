@@ -41,8 +41,9 @@
 //     that refuses the combination starts it once more without one, and the
 //     daemon stops asking (cloneIntoCgroupRefused).
 //   - Each command cgroup gets the cpu.weight of the run it belongs to,
-//     where the machine's settings name that run (CPUWeights), so a
-//     machine's priority work wins the CPU agents' commands contend for.
+//     where that run's root workflow declares one (placement.cpu_weight,
+//     CPUWeight), so a machine's priority work wins the CPU agents'
+//     commands contend for.
 //   - A command that cannot have a cgroup (no delegated subtree, or a
 //     kernel that refused one) has its RLIMIT_NPROC lowered to
 //     CommandsShare of the user's instead, applied with prlimit as soon as it
@@ -56,7 +57,7 @@
 //	├── self/                the daemon
 //	└── commands/            pids.max: Sizing.Shared, all commands together
 //	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command;
-//	                         cpu.weight: its run's (CPUWeights)
+//	                         cpu.weight: its run's (CPUWeight)
 //
 // A command that reaches a limit is told so in its own output
 // (Tree.LimitNote): which limit, how many threads it refused, and the setting
@@ -82,7 +83,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -193,9 +193,6 @@ type Limiter struct {
 	// nproc is the RLIMIT_NPROC a command with no cgroup gets; 0 leaves it
 	// alone.
 	nproc uint64
-	// weights is each run's cpu.weight (CPUWeights); empty keeps the
-	// kernel's for every command.
-	weights CPUWeights
 }
 
 // cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
@@ -214,9 +211,6 @@ type Config struct {
 	// CgroupRoot overrides the detected delegated cgroup directory; tests
 	// use it. "-" turns cgroups off.
 	CgroupRoot string
-	// CPUWeights gives the commands of the runs it names a cpu.weight in
-	// their cgroup (empty: the kernel's 100 for every command).
-	CPUWeights CPUWeights
 }
 
 var (
@@ -254,9 +248,6 @@ func (l *Limiter) String() string {
 			s += fmt.Sprintf("; all commands together to %d threads (%.0f%% of the user's budget of %d; the rest is the daemon's reserve)",
 				l.size.Shared, CommandsShare*100, l.size.Budget)
 		}
-	}
-	if l.commands != "" && !l.weights.Empty() {
-		s += "; cpu.weight by run: " + l.weights.String() + " (every other command " + strconv.Itoa(KernelCPUWeight) + ")"
 	}
 	if l.nproc > 0 {
 		if l.commands != "" {
@@ -351,12 +342,10 @@ type Owner struct {
 	ChatID string
 	// Command is the command line as the caller gave it.
 	Command string
-	// Workflow is the root workflow of the chat the command runs for, and
-	// TriggerID the trigger activation that launched that chat; "" when
-	// the caller did not say (an older server, a command no chat started).
-	// They choose the command's cpu.weight (CPUWeights).
-	Workflow  string
-	TriggerID string
+	// CPUWeight is the cpu.weight the run the command belongs to declared
+	// (its root workflow's placement.cpu_weight; CPUWeight); 0 for none,
+	// which keeps the kernel's 100.
+	CPUWeight int
 }
 
 // Tree is one command's process tree. Its methods are safe on a nil *Tree.

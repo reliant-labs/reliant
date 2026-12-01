@@ -275,40 +275,12 @@ type RunCommandRequest struct {
 	// its chat has no run in progress (shell.ReaperConfig). For an
 	// intentional long-lived server.
 	KeepAlive bool `json:"keep_alive,omitempty"`
-	// Origin is the run the command belongs to, by which the daemon gives
-	// its cgroup a CPU weight (daemon config command_cpu_weights). Built by
-	// the server from the chat, never from tool input. Nil for a command no
-	// chat's run started; a daemon older than the field ignores it, and an
-	// older server never sends it, so the command runs at the default weight.
-	Origin *RunOrigin `json:"origin,omitempty"`
-}
-
-// RunOrigin names the run a command belongs to: the root workflow of its chat
-// and the trigger activation that launched that chat. A machine's CPU weights
-// (internal/proctree, CPUWeights) are keyed by them.
-type RunOrigin struct {
-	// Workflow is the name of the chat's root workflow ("pr", "rc-train").
-	Workflow string `json:"workflow,omitempty"`
-	// TriggerID is the trigger activation that launched the chat; "" for a
-	// chat a person started.
-	TriggerID string `json:"trigger_id,omitempty"`
-}
-
-// OriginOf is the origin of a run of workflow launched by triggerID, or nil
-// when both are "".
-func OriginOf(workflow, triggerID string) *RunOrigin {
-	if workflow == "" && triggerID == "" {
-		return nil
-	}
-	return &RunOrigin{Workflow: workflow, TriggerID: triggerID}
-}
-
-// Fields is the origin's workflow and trigger id; both "" for a nil origin.
-func (o *RunOrigin) Fields() (workflow, triggerID string) {
-	if o == nil {
-		return "", ""
-	}
-	return o.Workflow, o.TriggerID
+	// CPUWeight is the cpu.weight of the cgroup the daemon starts the command
+	// in: the one the run it belongs to declared (its root workflow's
+	// placement.cpu_weight). Built by the server from the run, never from
+	// tool input. 0 keeps the kernel's 100; a daemon older than the field
+	// ignores it, and an older server never sends it.
+	CPUWeight int `json:"cpu_weight,omitempty"`
 }
 
 // CommandResult is the result of a synchronous command execution.

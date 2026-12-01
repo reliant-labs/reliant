@@ -108,11 +108,12 @@ type ToolContext struct {
 	// request's server-built context (toolexec.RunMachineContextKey).
 	RunMachine RunMachine
 
-	// Origin is the run this call belongs to, which the shell tool hands the
-	// daemon with each command so the machine can weigh its CPU
-	// (daemon.RunOrigin). Set only from the request's server-built context
-	// (toolexec.RunOriginContextKey); nil names no run.
-	Origin *daemon.RunOrigin
+	// CPUWeight is the cpu.weight the run this call belongs to declared
+	// (its root workflow's placement.cpu_weight), which the shell tool hands
+	// the daemon with each command for its cgroup. Set only from the
+	// request's server-built context (toolexec.RunCPUWeightContextKey); 0
+	// for none.
+	CPUWeight int
 }
 
 // RunMachine names the machine a run's selector routes it to.

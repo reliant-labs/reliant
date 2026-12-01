@@ -170,8 +170,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// escalation reaches everything it started, wherever it went (below).
 	// After the heavy-slot and sandbox rewrites above, which change what cmd
 	// execs.
-	workflow, triggerID := req.Origin.Fields()
-	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command, Workflow: workflow, TriggerID: triggerID})
+	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command, CPUWeight: req.CPUWeight})
 
 	// Cancellation terminates the process GROUP (set just above) and escalates
 	// to a kill only after ExecGraceDelay, instead of os/exec's default of an
@@ -291,7 +290,6 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	workflow, triggerID := req.Origin.Fields()
 	mgr := shell.GetBackgroundManager()
 	process, err := mgr.StartProcess(ctx, shell.StartProcessOptions{
 		Command:     req.Command,
@@ -314,9 +312,8 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 		ChatID:    req.ChatID,
 		ThreadID:  req.ThreadID,
 		KeepAlive: req.KeepAlive,
-		// The run it belongs to, for its cgroup's CPU weight.
-		Workflow:  workflow,
-		TriggerID: triggerID,
+		// Its run's CPU weight, for its cgroup.
+		CPUWeight: req.CPUWeight,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("start background: %w", err)

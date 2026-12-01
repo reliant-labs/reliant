@@ -422,19 +422,6 @@ message DaemonConfig {
     },
     (buf.validate.field).duration.gte = {}
   ];
-
-  // The cpu.weight of the commands of the runs named, against the kernel's
-  // 100 for every other command the daemon runs (internal/proctree; Linux,
-  // where the daemon's command cgroups have the cpu controller). Each entry
-  // is workflow:<root workflow name>=<weight> or trigger:<activation
-  // id>=<weight>, weight 1-10000; a trigger's rule wins over its workflow's.
-  // A weight only divides the CPU commands contend for, so an idle machine
-  // still gives every command all it asks for. Unset: every command at 100.
-  // An entry that does not parse is logged and skipped.
-  repeated string command_cpu_weights = 39 [(forge.v1.config) = {
-    env_var: "RELIANT_COMMAND_CPU_WEIGHTS"
-    description: "Comma-separated workflow:<name>=<weight> or trigger:<id>=<weight> rules: cpu.weight (1-10000, default 100) of the commands of those runs"
-  }];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

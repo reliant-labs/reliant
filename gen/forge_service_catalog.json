@@ -63600,6 +63600,10 @@
             {
               "name": "priority",
               "kind": "string"
+            },
+            {
+              "name": "cpu_weight",
+              "kind": "int32"
             }
           ],
           "reliant.v1.WorkflowRequirements": [

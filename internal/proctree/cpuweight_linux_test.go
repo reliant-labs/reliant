@@ -17,19 +17,13 @@ import (
 )
 
 // weightedLimiter is cgroupLimiter with the cpu controller enabled for its
-// command cgroups and weights set; it skips where the cpu controller is not
-// delegated.
-func weightedLimiter(t *testing.T, rules ...string) *Limiter {
+// command cgroups; it skips where the cpu controller is not delegated.
+func weightedLimiter(t *testing.T) *Limiter {
 	t.Helper()
 	l := cgroupLimiter(t, 512, 4096)
 	if err := enableController(l.root, l.commands, "cpu"); err != nil {
 		t.Skip("no cpu controller for command cgroups here: ", err)
 	}
-	w, errs := ParseCPUWeights(rules)
-	if len(errs) != 0 {
-		t.Fatal(errs)
-	}
-	l.weights = w
 	return l
 }
 
@@ -58,18 +52,18 @@ func runIn(t *testing.T, l *Limiter, cmd *exec.Cmd, owner Owner) (out, weight st
 	return buf.String(), weight, tree
 }
 
-// Each command's cgroup gets the weight of the run it belongs to: the
-// trigger's rule, else the workflow's, else the kernel's 100.
+// Each command's cgroup gets the weight its run declared, clamped to the
+// kernel's range; a run that declared none keeps the kernel's 100.
 func TestCommandCgroupGetsItsRunsCPUWeight(t *testing.T) {
 	testkit.Slow(t, "starts real processes in cgroups")
-	l := weightedLimiter(t, "workflow:pr=600", "trigger:trg-release=800")
+	l := weightedLimiter(t)
 	for _, c := range []struct {
 		owner Owner
 		want  string
 	}{
-		{Owner{Workflow: "pr"}, "600"},
-		{Owner{Workflow: "pr", TriggerID: "trg-release"}, "800"},
-		{Owner{Workflow: "agent"}, "100"},
+		{Owner{CPUWeight: 600}, "600"},
+		{Owner{CPUWeight: 25}, "25"},
+		{Owner{CPUWeight: 20000}, "10000"},
 		{Owner{}, "100"},
 	} {
 		if _, got, _ := runIn(t, l, exec.Command("true"), c.owner); got != c.want {
@@ -109,8 +103,8 @@ func TestSandboxedCommandGetsACgroupOfItsOwn(t *testing.T) {
 	testkit.Slow(t, "starts real processes in new namespaces and cgroups")
 	skipWithoutUserNamespaces(t)
 	t.Cleanup(func() { cloneIntoCgroupRefused.Store(false) })
-	l := weightedLimiter(t, "workflow:pr=600")
-	out, weight, tree := runIn(t, l, sandboxLike(), Owner{Workflow: "pr"})
+	l := weightedLimiter(t)
+	out, weight, tree := runIn(t, l, sandboxLike(), Owner{CPUWeight: 600})
 	if tree.Cgroup() == "" {
 		t.Fatal("a command entering namespaces got no cgroup")
 	}

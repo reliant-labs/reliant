@@ -41,7 +41,7 @@ const commandsName = "commands"
 // New builds a limiter for this process: thread limits sized to this machine
 // (Size), and the delegated cgroup subtree when there is one.
 func New(cfg Config) *Limiter {
-	l := &Limiter{weights: cfg.CPUWeights}
+	l := &Limiter{}
 	var rl unix.Rlimit
 	nproc := 0
 	// RLIMIT_NPROC does not apply to root.
@@ -340,15 +340,15 @@ func (t *Tree) dropCgroup(cmd *exec.Cmd, err error) {
 		"chat_id", t.owner.ChatID, "command", t.owner.Command, "error", err)
 }
 
-// weigh sets the cpu.weight of the command cgroup dir to its run's
-// (CPUWeights.For); nothing is written for a run no rule names, which keeps
-// the kernel's 100. Without the cpu controller enabled for command cgroups
+// weigh sets the cpu.weight of the command cgroup dir to the one its run
+// declared (CPUWeight); nothing is written for a run that declared none,
+// which keeps the kernel's 100. Without the cpu controller enabled for command cgroups
 // there is no cpu.weight to write, and the command runs at the weight every
 // command has: a weight is a priority, not a limit, so its absence fails
 // nothing.
 func (t *Tree) weigh(dir string) {
-	w := t.l.weights.For(t.owner)
-	if w <= 0 || w == KernelCPUWeight {
+	w := CPUWeight(t.owner.CPUWeight)
+	if w == 0 {
 		return
 	}
 	if err := writeCgroupFile(filepath.Join(dir, "cpu.weight"), strconv.Itoa(w)); err != nil {

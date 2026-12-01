@@ -262,17 +262,8 @@ type DaemonConfig struct {
 	// security or emergency RestartRequested is not held. 0 installs at the
 	// first quiet moment.
 	AutoUpdateSoak *durationpb.Duration `protobuf:"bytes,38,opt,name=auto_update_soak,json=autoUpdateSoak,proto3" json:"auto_update_soak,omitempty"`
-	// The cpu.weight of the commands of the runs named, against the kernel's
-	// 100 for every other command the daemon runs (internal/proctree; Linux,
-	// where the daemon's command cgroups have the cpu controller). Each entry
-	// is workflow:<root workflow name>=<weight> or trigger:<activation
-	// id>=<weight>, weight 1-10000; a trigger's rule wins over its workflow's.
-	// A weight only divides the CPU commands contend for, so an idle machine
-	// still gives every command all it asks for. Unset: every command at 100.
-	// An entry that does not parse is logged and skipped.
-	CommandCpuWeights []string `protobuf:"bytes,39,rep,name=command_cpu_weights,json=commandCpuWeights,proto3" json:"command_cpu_weights,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -557,13 +548,6 @@ func (x *DaemonConfig) GetAutoUpdateSoak() *durationpb.Duration {
 	return nil
 }
 
-func (x *DaemonConfig) GetCommandCpuWeights() []string {
-	if x != nil {
-		return x.CommandCpuWeights
-	}
-	return nil
-}
-
 // DaemonStatusConfig is `reliant daemon status`'s config.
 type DaemonStatusConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -756,7 +740,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xa73\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc61\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -838,9 +822,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
 	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
 	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
-	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak\x12\xde\x01\n" +
-	"\x13command_cpu_weights\x18' \x03(\tB\xad\x01\x82\xce\x18\xa8\x01\n" +
-	"\x1bRELIANT_COMMAND_CPU_WEIGHTS*\x88\x01Comma-separated workflow:<name>=<weight> or trigger:<id>=<weight> rules: cpu.weight (1-10000, default 100) of the commands of those runsR\x11commandCpuWeights:\x1c\xca\xc1\x18\x18\n" +
+	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +

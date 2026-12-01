@@ -64,25 +64,24 @@ func TestShellTool_CredentialsNoneReachesTheDaemon(t *testing.T) {
 	}
 }
 
-// The run the call belongs to (server-built, rctx.Origin) reaches the daemon
-// with the command, foreground and background, so the machine can weigh its
-// CPU; a call that names no run sends none.
-func TestShellTool_SendsTheRunOrigin(t *testing.T) {
+// The run's CPU weight (server-built, rctx.CPUWeight) reaches the daemon with
+// the command, foreground and background, for its cgroup; a call whose run
+// declared none sends none.
+func TestShellTool_SendsTheRunsCPUWeight(t *testing.T) {
 	for _, bg := range []bool{false, true} {
 		d := &requestRecordingDaemon{}
-		origin := &daemon.RunOrigin{Workflow: "pr", TriggerID: "trg-1"}
-		tc := &rctx.ToolContext{Context: context.Background(), ChatID: "chat-1", Project: &rctx.Project{ID: "p", Checkout: "/work/p"}, Daemon: d, Origin: origin}
+		tc := &rctx.ToolContext{Context: context.Background(), ChatID: "chat-1", Project: &rctx.Project{ID: "p", Checkout: "/work/p"}, Daemon: d, CPUWeight: 600}
 		if _, err := (&shellTool{}).Execute(tc, ShellParams{Command: "ls", RunInBackground: bg}); err != nil {
 			t.Fatal(err)
 		}
-		if len(d.reqs) != 1 || d.reqs[0].Origin == nil || *d.reqs[0].Origin != *origin {
-			t.Fatalf("background=%v: requests %+v, want one with origin %+v", bg, d.reqs, origin)
+		if len(d.reqs) != 1 || d.reqs[0].CPUWeight != 600 {
+			t.Fatalf("background=%v: requests %+v, want one with cpu weight 600", bg, d.reqs)
 		}
 	}
 	d, _ := runShellParams(t, ShellParams{Command: "ls"})
 	raw, _ := json.Marshal(d.reqs[0])
-	if strings.Contains(string(raw), `"origin"`) {
-		t.Fatalf("a call that names no run sent an origin: %s", raw)
+	if strings.Contains(string(raw), `"cpu_weight"`) {
+		t.Fatalf("a call whose run declared no weight sent one: %s", raw)
 	}
 }
 
