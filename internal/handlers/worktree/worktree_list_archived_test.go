@@ -18,6 +18,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	worktree "github.com/reliant-labs/reliant/internal/handlers/worktree"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -123,6 +124,16 @@ func TestListWorktrees_ArchivedRowsPreventRepair(t *testing.T) {
 	assert.Empty(t, resp.Msg.Worktrees)
 }
 
+// legacyListRepository keeps the daemon read on the store, including when
+// the repository facade no longer exposes it.
+type legacyListRepository struct {
+	*db.Repo
+}
+
+func (r legacyListRepository) GetDaemon(ctx context.Context, id string) (*db.Daemon, error) {
+	return store.NewDaemonExtStore(r.ORM()).GetDaemon(ctx, id)
+}
+
 // Insert after the harness has applied migrations, as an old writer would.
 func TestListWorktrees_RepairsLegacyProjectAfterMigrations(t *testing.T) {
 	t.Parallel()
@@ -134,7 +145,7 @@ func TestListWorktrees_RepairsLegacyProjectAfterMigrations(t *testing.T) {
 		ID: projectID, UserID: userID, Name: "legacy", Path: "/work/legacy",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(listWorktreeDeps(repo)))
+	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(listWorktreeDeps(legacyListRepository{Repo: repo})))
 	resp, err := svc.ListWorktrees(ctx, connect.NewRequest(&reliantv1.ListWorktreesRequest{ProjectId: projectID}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.Worktrees, 1)
