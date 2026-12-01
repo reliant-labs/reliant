@@ -859,6 +859,8 @@ type Deps struct {
 	// ErrSendAsAliasesOff: a previous-release worker, which does not
 	// enforce aliases, must never meet one this release configured.
 	// Clearing one, and sending as one already set, work either way.
+	// Unset is false (off), the safe default.
+	// forge:optional-dep
 	SendAsAliases bool
 	// BriefLimits is what the drafting brief shows of the org's sending
 	// limits; nil leaves them out of the brief.
