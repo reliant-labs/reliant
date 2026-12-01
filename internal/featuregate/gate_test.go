@@ -29,7 +29,7 @@ const (
 	outsider   = "user-outsider"
 )
 
-// *orgs.Resolver is the membership internal/app hands NewStatic.
+// *orgs.Resolver is the membership internal/app hands New.
 var _ featuregate.Membership = (*orgs.Resolver)(nil)
 
 // fakeMembership answers from a set of "user/org" pairs; err, when set, is
