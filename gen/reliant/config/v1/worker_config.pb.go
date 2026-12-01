@@ -110,8 +110,22 @@ type WorkerConfig struct {
 	// longer than the internal step output it explains. OFF (0) by default, as
 	// retention deletes data.
 	NodeObservationRetention *durationpb.Duration `protobuf:"bytes,35,opt,name=node_observation_retention,json=nodeObservationRetention,proto3" json:"node_observation_retention,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Run retention (internal/db/run_retention.go): every replica's hourly
+	// pass over Reliant Engine's run tables. A root run's event log
+	// (run_event_log) is deleted once the run stopped for good (completed,
+	// failed or cancelled; never paused or running) more than
+	// run_event_log_retention ago and its log has had no event since. Its
+	// run_event_log_counters row is kept, so a run reactivated later (a chat's
+	// follow-up reuses its root run id) carries its seq on instead of
+	// restarting at 1. ON by default: the log is a projection of the chat
+	// ledger, not the record, and 90 days is the retention of a pinned
+	// workflow catalog (store.CatalogSnapshotRetention), the definitions a run
+	// is replayed against. 0 turns it off. The same pass always prunes
+	// run_start_idempotency_keys past their 24-hour window (runstart.TTL),
+	// which a claim already treats as dead.
+	RunEventLogRetention *durationpb.Duration `protobuf:"bytes,36,opt,name=run_event_log_retention,json=runEventLogRetention,proto3" json:"run_event_log_retention,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *WorkerConfig) Reset() {
@@ -284,11 +298,18 @@ func (x *WorkerConfig) GetNodeObservationRetention() *durationpb.Duration {
 	return nil
 }
 
+func (x *WorkerConfig) GetRunEventLogRetention() *durationpb.Duration {
+	if x != nil {
+		return x.RunEventLogRetention
+	}
+	return nil
+}
+
 var File_reliant_config_v1_worker_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\n" +
-	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\x81\x1e\n" +
+	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xf5\x1f\n" +
 	"\fWorkerConfig\x12\x9d\x01\n" +
 	"\x12hosted_actions_url\x18\x1e \x01(\tBo\x82\xce\x18k\n" +
 	"!RELIANT_WORKER_HOSTED_ACTIONS_URL*DPrivate HTTPS workspace-controller endpoint for fixed hosted actionsP\x01R\x10hostedActionsUrl\x12\xbd\x01\n" +
@@ -333,7 +354,9 @@ const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\x1cledger_retention_start_delay\x18\" \x01(\v2\x19.google.protobuf.DurationB\xad\x01\x82\xce\x18\xa8\x01\n" +
 	"+RELIANT_WORKER_LEDGER_RETENTION_START_DELAY\x1a\x021h*uWait after worker start before the first ledger retention pass, so an api-server rollout completes first (0: at once)R\x19ledgerRetentionStartDelay\x12\x82\x02\n" +
 	"\x1anode_observation_retention\x18# \x01(\v2\x19.google.protobuf.DurationB\xa8\x01\x82\xce\x18\xa3\x01\n" +
-	")RELIANT_WORKER_NODE_OBSERVATION_RETENTION\x1a\x020s*rAge past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)R\x18nodeObservationRetention:\x1d\xca\xc1\x18\x19\n" +
+	")RELIANT_WORKER_NODE_OBSERVATION_RETENTION\x1a\x020s*rAge past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)R\x18nodeObservationRetention\x12\xf1\x01\n" +
+	"\x17run_event_log_retention\x18$ \x01(\v2\x19.google.protobuf.DurationB\x9e\x01\x82\xce\x18\x99\x01\n" +
+	"&RELIANT_WORKER_RUN_EVENT_LOG_RETENTION\x1a\x052160h*hAge past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)R\x14runEventLogRetention:\x1d\xca\xc1\x18\x19\n" +
 	"\areliant\x12\x06server\x12\x06workerJ\x04\b\x01\x10\x02J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x10\x10\x11J\x04\b\x11\x10\x12J\x04\b(\x10)J\x04\b2\x103J\x04\b3\x104J\x04\b<\x10=J\x04\bF\x10GJ\x04\bZ\x10[R\rcontrol_planeR\bdatabaseR\x04natsR\btemporalR\x05drainR\bdata_dirR\x10streaming_driverR\fintegrationsR\robservabilityR\x06sentryR\tanalyticsR\x03llmR\apreviewB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
@@ -361,11 +384,12 @@ var file_reliant_config_v1_worker_config_proto_depIdxs = []int32{
 	1, // 3: reliant.config.v1.WorkerConfig.step_execution_retention:type_name -> google.protobuf.Duration
 	1, // 4: reliant.config.v1.WorkerConfig.ledger_retention_start_delay:type_name -> google.protobuf.Duration
 	1, // 5: reliant.config.v1.WorkerConfig.node_observation_retention:type_name -> google.protobuf.Duration
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	1, // 6: reliant.config.v1.WorkerConfig.run_event_log_retention:type_name -> google.protobuf.Duration
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_worker_config_proto_init() }
