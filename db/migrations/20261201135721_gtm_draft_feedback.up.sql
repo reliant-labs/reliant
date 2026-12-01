@@ -1,7 +1,7 @@
 -- forge:backward-compatible — a new table, and four columns on gtm_items with constant defaults (or NULL), a catalog-only change; the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
 
 -- Migration: gtm_draft_feedback
--- Created: 2026-12-01T13:00:06Z
+-- Created: 2026-12-01T13:57:21Z
 --
 -- Learning capture (internal/gtm/feedback.go): what people change in the
 -- drafts agents write, so the next drafts need less of it. Capture only;
