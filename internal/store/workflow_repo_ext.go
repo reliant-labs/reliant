@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -172,6 +173,44 @@ WHERE w.parent_id IS NULL
   AND w.chat_id = ?0
 ORDER BY w.created_at DESC
 LIMIT 1`
+
+// rootWorkflowNamesBatch bounds the ids one RootWorkflowNamesInOrg query
+// binds; a longer list is read in batches.
+const rootWorkflowNamesBatch = 1000
+
+// RootWorkflowNamesInOrg is the workflow name of each id in runIDs that is a
+// ROOT run (no parent) belonging to orgID: Engine's usage view groups a
+// run's spend under its workflow. An id that is not one (another org's run,
+// a child run, a deleted run, no run at all) is absent from the map, so a
+// caller never learns anything of a run outside orgID. An empty orgID
+// matches nothing.
+func RootWorkflowNamesInOrg(ctx context.Context, db orm.Context, orgID string, runIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(runIDs))
+	if orgID == "" {
+		return out, nil
+	}
+	for start := 0; start < len(runIDs); start += rootWorkflowNamesBatch {
+		batch := runIDs[start:min(start+rootWorkflowNamesBatch, len(runIDs))]
+		var rows []struct {
+			ID           string `bun:"id"`
+			WorkflowName string `bun:"workflow_name"`
+		}
+		err := db.Bun().NewSelect().
+			TableExpr(WorkflowTableName).
+			Column(WorkflowFieldID, WorkflowFieldWorkflowName).
+			Where("id = ANY(?::text[])", pgdialect.Array(batch)).
+			Where("org_id = ?", orgID).
+			Where("parent_id IS NULL").
+			Scan(ctx, &rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			out[r.ID] = r.WorkflowName
+		}
+	}
+	return out, nil
+}
 
 // RootWorkflowStatusForChats is the effective lifecycle of each chat that
 // has a root workflow; a chat with none is absent from the map.

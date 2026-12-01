@@ -106,6 +106,15 @@ type ExecutionContext struct {
 	// survives the boundary.
 	Telemetry *types.RunTelemetry `json:",omitempty"`
 
+	// NodeExecutions counts, for a run metered as an Engine run
+	// (node_metering.go), how many times the run has executed the node at
+	// each position: the ordinal its next execution is reported under. Set on
+	// the root's context only (shared by its clones, never copied into a
+	// child's) and carried across continue-as-new, so a successor never
+	// reports an ordinal its predecessor already reported. Nil for a run that
+	// is not metered.
+	NodeExecutions map[string]int `json:",omitempty"`
+
 	// Reviewer marks a review node's session (model.IsLoweredReviewNode):
 	// every call_llm in it, at any depth, is narrowed to the reviewer's tool
 	// allowlist (model.ClampReviewerTools), whatever the definition it runs
@@ -471,6 +480,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		Telemetry:            ctx.Telemetry,
 		Reviewer:             ctx.Reviewer,
 		LoopPath:             ctx.LoopPath,
+		NodeExecutions:       ctx.NodeExecutions, // Shared: a clone counts into the root's.
 	}
 
 	if ctx.Loop != nil {

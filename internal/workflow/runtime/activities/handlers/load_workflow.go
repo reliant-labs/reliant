@@ -59,12 +59,37 @@ type LoadWorkflowOutput struct {
 	// cannot look up itself. Telemetry only; empty when the chat has none,
 	// or from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// EngineMetered reports that OrgID has Reliant Engine on, so the run's
+	// node executions are reported for billing (RunAttribution). Decided by
+	// a root load only, once: the workflow reads it from this recorded
+	// result, so a replay never asks again. False when the switch says off,
+	// fails, or the run has no org, and from a worker that predates it.
+	EngineMetered bool `json:"engine_metered,omitempty"`
+	// EndUserID is the Engine end user the run is for, from a root load;
+	// empty when the run is for none.
+	// TODO(engine stream 3): fill from the root workflows row's end_user_id
+	// once that column lands.
+	EndUserID string `json:"end_user_id,omitempty"`
+	// EngineAppID is the Engine app (service-account user) that started the
+	// run, from a root load; empty for a run a person started.
+	// TODO(engine stream 0b): fill with the run owner's user id when it is
+	// a service user.
+	EngineAppID string `json:"engine_app_id,omitempty"`
 }
 
 // LoadWorkflowActivity loads a workflow definition from the filesystem
 type LoadWorkflowActivity struct {
 	repo LoadWorkflowStore
 	rows ProjectWorktreeReader
+	// engine decides EngineMetered on a root load; nil is Engine off.
+	engine EngineSwitch
+}
+
+// WithEngineSwitch sets the switch a root load asks whether the run's org
+// has Engine on (LoadWorkflowOutput.EngineMetered). nil leaves Engine off.
+func (a *LoadWorkflowActivity) WithEngineSwitch(s EngineSwitch) *LoadWorkflowActivity {
+	a.engine = s
+	return a
 }
 
 // NewLoadWorkflowActivity creates a new LoadWorkflow activity
@@ -172,8 +197,25 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		} else {
 			out.WorkflowSource = &src
 		}
+		out.EngineMetered = a.engineMetered(ctx, out.OrgID)
 	}
 	return out, nil
+}
+
+// engineMetered is whether a run in orgID is metered as an Engine run:
+// failing closed, so a switch that cannot answer leaves the run unmetered
+// (logged), and a run with no org is never metered.
+func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) bool {
+	if a.engine == nil || orgID == "" {
+		return false
+	}
+	on, err := a.engine.EngineEnabled(ctx, orgID)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read the Engine switch; the run is not metered as an Engine run",
+			"org_id", orgID, "error", err)
+		return false
+	}
+	return on
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the

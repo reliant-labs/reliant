@@ -29,6 +29,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
+	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
@@ -2342,4 +2344,36 @@ func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 		Logger: g.Log,
 		Config: g.Cfg,
 	})
+}
+
+// newEngineadmission constructs the engineadmission package
+// (internal/engineadmission): Engine's StartRun admission check, asked of
+// control-plane as the internal service.
+func (g *Graph) newEngineadmission() (engineadmission.Service, error) {
+	svc, err := engineadmission.New(engineadmission.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		ControlPlane: g.engineAdmitter(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineadmission.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineusage constructs the engineusage package (internal/engineusage):
+// Engine's usage read, control-plane's run-attributed figures (read as the
+// internal service; nil when self-hosted) named by this database's runs.
+func (g *Graph) newEngineusage() (engineusage.Service, error) {
+	svc, err := engineusage.New(engineusage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.InternalControlPlane().Client(),
+		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Orgs:   g.OrgResolver(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineusage.NewServiceWithForgeMiddleware(svc), nil
 }

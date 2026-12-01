@@ -1111,6 +1111,8 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		ServerActions:          serverActions,
 		WriteLedger:            d.WriteLedger,
 		FeatureGate:            d.Gate,
+		EngineSwitch:           workerEngineSwitch(),
+		NodeExecutions:         engineNodeExecutions(d),
 		TriggerPollers:         d.Pollers,
 		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},
 		TriggerCredentials:     triggerCredentials(creds),
