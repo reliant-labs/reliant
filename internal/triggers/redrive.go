@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 )
 
 const (
@@ -52,6 +53,23 @@ type Redriver struct {
 	starter   RedriveStarter
 	taskQueue string
 	now       func() time.Time
+	pools     PoolWake
+}
+
+// PoolWake is one pass of the machine pools' wake: the waiting firings a slot
+// is free for now, in queue order (machinepool.Placer.WakeablePoolEvents).
+type PoolWake interface {
+	WakeablePoolEvents(ctx context.Context) ([]machinepool.Waiter, error)
+}
+
+// WithPoolWake fires, every pass, the firings waiting for a machine pool that
+// a slot is free for, in the pool's queue order. Without it a pool-waiting
+// firing is fired again only as any pending event is: an uncapped one every
+// pass, a capped one when its own workflow frees a slot or on the
+// CapacityHeadRedriveInterval safety net.
+func (r *Redriver) WithPoolWake(w PoolWake) *Redriver {
+	r.pools = w
+	return r
 }
 
 // NewRedriver builds a Redriver. taskQueue empty means the shared queue.
@@ -90,11 +108,30 @@ func (r *Redriver) RedriveOnce(ctx context.Context) error {
 	for _, ev := range expired {
 		traceSettled(ctx, settledTrigger(ctx, r.repo, triggers, ev), ev, ev.Outcome, ev.OutcomeDetail)
 	}
+	// Machine pools: fire the waiting firings a freed slot is owed to, in
+	// the pool's order (priority, then first come), whatever their own
+	// workflow's capacity redrive would say. A capped firing is otherwise
+	// fired again only when its own scope frees a slot, or every
+	// CapacityHeadRedriveInterval: behind any workflow whose scope frees
+	// slots all the time, it lost every freed member slot (reliant#4091).
+	fired := map[string]bool{}
+	if r.pools != nil {
+		woken, err := r.pools.WakeablePoolEvents(ctx)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		if err := refireWaiters(ctx, r.repo, r.starter, r.taskQueue, woken, "", now, fired); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	stale, err := r.repo.ListStalePendingTriggerEvents(ctx, now.Add(-redriveAfter), redriveBatch)
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
 	for _, ev := range stale {
+		if fired[ev.ID] {
+			continue
+		}
 		if ev.TriggerID == nil {
 			r.settle(ctx, ev, triggers, core.TriggerEventSkipped, "trigger deleted", &errs)
 			continue

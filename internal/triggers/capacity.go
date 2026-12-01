@@ -157,6 +157,7 @@ func capacityScope(t *core.Trigger) (store.TriggerCapacityScope, error) {
 type capacityWake struct {
 	starter   WorkflowStarter
 	taskQueue string
+	now       func() time.Time
 }
 
 // wakeNext fires the event each placement target's queue admits next

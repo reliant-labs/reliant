@@ -44,6 +44,11 @@ type Pool struct {
 	MinMembers       int
 	MaxMembers       int
 	MemberSize       string
+	// ReservedSlots of MaxRunsPerMember on every member are held for runs
+	// whose placement priority is at least ReservedMinPriority (Cap); 0
+	// reserves nothing.
+	ReservedSlots       int
+	ReservedMinPriority int
 }
 
 // Member is one of the pool's machines, as placement sees it now.
@@ -116,6 +121,16 @@ type Decision struct {
 	ExpectedCatalog string
 	// Skipped lists every member passed over, in member order, with why.
 	Skipped []Skip
+	// Ahead is how many runs of the pool's queue are ordered ahead of this
+	// one (queue.go), and Priority the priority it is ordered at now (its
+	// effective priority). Both are 0 for a pool with no queue.
+	Ahead    int
+	Priority int
+	// Gated: a member could take the run, but the free slots are owed to
+	// the runs ahead of it, so it waits its turn.
+	Gated bool
+	// Free is the free slots this run could use when it was Gated.
+	Free int
 }
 
 // Reason explains a Queue decision in one line, naming why each member was
@@ -127,10 +142,13 @@ func (d Decision) Reason(poolName string) string {
 	case Wake:
 		return fmt.Sprintf("%s%s (waking %s; the run is placed once it is up and its checkout is verified)", WaitingPrefix, poolName, d.Member.label())
 	}
-	if len(d.Skipped) == 0 {
+	if len(d.Skipped) == 0 && !d.Gated {
 		return fmt.Sprintf("%s%s: it has no members (label machines to match its selector)", WaitingPrefix, poolName)
 	}
-	parts := make([]string, 0, len(d.Skipped))
+	parts := make([]string, 0, len(d.Skipped)+1)
+	if d.Ahead > 0 {
+		parts = append(parts, d.aheadText())
+	}
 	for _, s := range d.Skipped {
 		name := s.Name
 		if name == "" {
@@ -139,6 +157,23 @@ func (d Decision) Reason(poolName string) string {
 		parts = append(parts, name+": "+s.Reason)
 	}
 	return fmt.Sprintf("%s%s (%s)", WaitingPrefix, poolName, strings.Join(parts, "; "))
+}
+
+// aheadText is the run's place in the queue: "3 runs ahead at priority ≥ 0",
+// and, when it was Gated, the free slots they are owed.
+func (d Decision) aheadText() string {
+	text := fmt.Sprintf("%d %s ahead at priority ≥ %d", d.Ahead, plural(d.Ahead, "run", "runs"), d.Priority)
+	if d.Gated && d.Free > 0 {
+		text += fmt.Sprintf(" for %d free %s", d.Free, plural(d.Free, "slot", "slots"))
+	}
+	return text
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // Reasons a member is passed over.
@@ -157,15 +192,25 @@ const (
 // WaitingPrefix starts every reason a run waits for a pool with.
 const WaitingPrefix = "waiting for a machine in pool "
 
-// Decide places one run on pool's members.
+// Decide places one run on pool's members, as a run outside any queue at
+// priority 0: DecideTurn with the zero Turn.
+func Decide(pool Pool, members []Member) Decision {
+	return DecideTurn(pool, members, Turn{})
+}
+
+// DecideTurn places one run, at its turn in the pool's queue, on pool's
+// members.
 //
 // Rules, in order (the design doc's "Placement"):
 //
 //  1. A member is eligible when the project is installed on it, it has not
 //     failed or been removed, and its catalog equals the pool's expected
 //     catalog (ExpectedCatalog: majority, not newest).
-//  2. A connected eligible member with a free slot whose checkout was
-//     verified since it connected: Run, fewest live runs first.
+//  2. A connected eligible member with a slot free for the run's priority
+//     (Pool.Cap: reserved slots are only for high priority) whose checkout
+//     was verified since it connected: Run, fewest live runs first — unless
+//     the runs queued ahead of it are owed every slot it could use (Admits):
+//     then it waits its turn (Queue, Gated).
 //  3. Else, if a member is on its way (starting, or connected and still
 //     verifying its checkout): Queue. The run waits for that member rather
 //     than waking another machine.
@@ -174,11 +219,14 @@ const WaitingPrefix = "waiting for a machine in pool "
 //     comes up empty (wake, then place).
 //  5. Else Queue.
 //
-// Ties break on name then id, so the same inputs always give the same answer.
-func Decide(pool Pool, members []Member) Decision {
+// With no run ahead and no reserved slots this is placement as it was before
+// the queue. Ties break on name then id, so the same inputs always give the
+// same answer.
+func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 	ordered := sortedByName(members)
 	expected := ExpectedCatalog(ordered)
-	d := Decision{Kind: Queue, ExpectedCatalog: expected}
+	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective}
+	limit := pool.Cap(turn.Priority)
 
 	var connected, suspended []Member
 	coming := false
@@ -193,9 +241,8 @@ func Decide(pool Pool, members []Member) Decision {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDisconnected})
 			continue
 		}
-		if pool.MaxRunsPerMember > 0 && m.LiveRuns >= pool.MaxRunsPerMember {
-			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name,
-				Reason: fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.LiveRuns, pool.MaxRunsPerMember)})
+		if limit > 0 && m.LiveRuns >= limit {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: pool.fullReason(m, turn.Priority)})
 			continue
 		}
 		switch m.Phase {
@@ -218,6 +265,11 @@ func Decide(pool Pool, members []Member) Decision {
 
 	switch {
 	case len(connected) > 0:
+		if len(turn.Ahead) > 0 && !Admits(pool, members, turn) {
+			// A slot is free, but the runs ahead are owed it: wait.
+			d.Gated, d.Free = true, FreeFor(pool, members, turn.Priority)
+			break
+		}
 		d.Kind, d.Member = Run, leastLoaded(connected)
 	case coming:
 		// A member is on its way up: wait for it rather than wake another.
@@ -225,6 +277,16 @@ func Decide(pool Pool, members []Member) Decision {
 		d.Kind, d.Member = Wake, leastLoaded(suspended)
 	}
 	return d
+}
+
+// fullReason is why m, full for a run at priority, is passed over: "full
+// (8/8 runs)", and when slots are held back from the run's priority, how
+// many and for which priority.
+func (p Pool) fullReason(m Member, priority int) string {
+	if p.reservesFrom(priority) {
+		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.LiveRuns, p.Cap(priority), p.ReservedSlots, p.ReservedMinPriority)
+	}
+	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.LiveRuns, p.MaxRunsPerMember)
 }
 
 // sortedByName is a copy of members ordered by name, then id: the order every
