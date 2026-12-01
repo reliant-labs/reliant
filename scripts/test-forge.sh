@@ -249,17 +249,19 @@ chmod +x "$tmp/curl/curl"
 relrun() { # PATH extra, then forge.sh's args, run in the released project
   local extra=$1
   shift
-  (cd "$relproj" && env -u FORGE_BIN -u FORGE_PINNED_CACHE FORGE_REQUIRE_SIGNATURE="${require:-}" \
+  (cd "$relproj" && env -u FORGE_BIN FORGE_PINNED_CACHE="$relcache" FORGE_REQUIRE_SIGNATURE="${require:-}" \
     FORGE_RELEASE_BASE_URL=https://rel.example/r FORGE_NPM_REGISTRY=https://npm.example \
     PATH="$tmp/tools:$extra" "$relproj/scripts/forge.sh" "$@")
 }
-relcache=$XDG_CACHE_HOME/forge/pinned
-relbin=$relcache/$released/$goos-$goarch/forge
+relcache=$tmp/release-cache
+unsignedbin=$relcache/$released/$goos-$goarch/forge
+relbin=$relcache/$released/$goos-$goarch/verified/forge
 rm -rf "$relcache" "$tmp/go.calls" "$tmp/curl.calls"
 check "$relbin" "$(relrun "$tmp/curl:$tmp/go" --which 2>/dev/null)" "released pin: the release binary in forge's pinned cache"
 [ ! -e "$tmp/go.calls" ] || fail "released pin: built with go install: $(cat "$tmp/go.calls")"
 calls=$(wc -l <"$tmp/curl.calls" | tr -d ' ')
 check "released lint --quiet" "$(relrun "$tmp/curl:$tmp/go" lint --quiet)" "released pin: arguments"
+check "$relbin" "$(require=1 relrun "$tmp/curl:$tmp/go" --which)" "strict policy: reuse verified download"
 set +e
 relrun "$tmp/curl" exit3 >/dev/null 2>&1
 rc=$?
@@ -273,15 +275,20 @@ rm -rf "$relcache"
 mv "$srv/@reliantlabs" "$tmp/npm-away"
 out=$(relrun "$tmp/curl" --which 2>&1 >/dev/null)
 case "$out" in *"warning: the checksums signed for $released"*) ;; *) fail "unsigned checksums: no warning in '$out'" ;; esac
-[ -x "$relbin" ] || fail "unsigned checksums: not installed"
-rm -rf "$relcache"
+[ -x "$unsignedbin" ] || fail "unsigned checksums: not installed"
+# Do not clear the cache: strict policy must refuse the existing unsigned
+# download, not just refuse a fresh installation.
 set +e
 out=$(require=1 relrun "$tmp/curl:$tmp/go" --which 2>&1)
 rc=$?
 set -e
 [ "$rc" = 1 ] || fail "FORGE_REQUIRE_SIGNATURE=1 without the npm package: exit $rc, want 1 ($out)"
+case "$out" in *"FORGE_REQUIRE_SIGNATURE=1 refuses an unverified forge"*) ;; *) fail "strict policy: no refusal in '$out'" ;; esac
 { [ ! -e "$relbin" ] && [ ! -e "$tmp/go.calls" ]; } || fail "FORGE_REQUIRE_SIGNATURE=1: installed or built anyway"
+[ -x "$unsignedbin" ] || fail "strict policy removed the unsigned cache entry"
 mv "$tmp/npm-away" "$srv/@reliantlabs"
+check "$relbin" "$(require=1 relrun "$tmp/curl" --which 2>/dev/null)" "strict policy: upgrade unsigned cache through verification"
+rm -rf "$relcache"
 # A download its signed checksum does not match: refused, never built.
 signed "$(printf '%s' "$zeros" | tr 0 a)"
 set +e

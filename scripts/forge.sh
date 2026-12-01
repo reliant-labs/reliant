@@ -167,9 +167,21 @@ release_installed() {
     *) why="forge releases ship no binary for $(uname -m)"; return 1 ;;
   esac
   entry=$(pinned_cache)/$(printf '%s' "$pin" | tr -c 'A-Za-z0-9._-' '_')/$goos-$goarch
-  bin=$entry/forge
+  case "${FORGE_REQUIRE_SIGNATURE:-}" in
+    1 | true | yes) require=1 ;;
+    "" | 0 | false | no) require=0 ;;
+    *) echo "forge.sh: FORGE_REQUIRE_SIGNATURE must be 1 or 0 (got: $FORGE_REQUIRE_SIGNATURE)" >&2; exit 1 ;;
+  esac
+  # Only this separate entry proves a download used signed checksums. The
+  # shared cache may contain a build or an older unsigned download; strict
+  # policy must not trust it. Keep accepting it for non-strict callers.
+  bin=$entry/verified/forge
   if [ -f "$bin" ] && [ -x "$bin" ]; then
     cmd=("$bin")
+    return 0
+  fi
+  if [ "$require" = 0 ] && [ -f "$entry/forge" ] && [ -x "$entry/forge" ]; then
+    cmd=("$entry/forge")
     return 0
   fi
   if ! [[ $pin =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -192,11 +204,6 @@ release_installed() {
     why="neither sha256sum nor shasum is installed to verify it"
     return 1
   fi
-  case "${FORGE_REQUIRE_SIGNATURE:-}" in
-    1 | true | yes) require=1 ;;
-    "" | 0 | false | no) require=0 ;;
-    *) echo "forge.sh: FORGE_REQUIRE_SIGNATURE must be 1 or 0 (got: $FORGE_REQUIRE_SIGNATURE)" >&2; exit 1 ;;
-  esac
   base=${FORGE_RELEASE_BASE_URL:-https://github.com/reliant-labs/forge/releases}
   base=${base%/}/download/$pin
   registry=${FORGE_NPM_REGISTRY:-https://registry.npmjs.org}
@@ -230,6 +237,7 @@ release_installed() {
     echo "forge.sh: warning: the checksums signed for $pin (npm @reliantlabs/forge@${pin#v}) could not be had; checking $asset against the release's own checksums.txt, which cannot detect a tampered release. FORGE_REQUIRE_SIGNATURE=1 refuses instead." >&2
     source=$base/checksums.txt
     want=$(digest_in "$tmp/checksums.txt" "$asset")
+    bin=$entry/forge
   fi
   if command -v sha256sum >/dev/null 2>&1; then
     got=$(sha256sum "$tmp/$asset" | awk '{print $1}')
@@ -248,6 +256,7 @@ release_installed() {
     exit 1
   fi
   chmod 755 "$tmp/unpacked/forge"
+  mkdir -p "$(dirname "$bin")" || { rm -rf "$tmp"; exit 1; }
   # Never replace a binary another process may be running: a link fails when
   # one is already there (a concurrent download won), and then that one is it.
   ln "$tmp/unpacked/forge" "$bin" 2>/dev/null || [ -f "$bin" ] || mv -f "$tmp/unpacked/forge" "$bin" || {
