@@ -564,7 +564,6 @@
         "LedgerRetention",
         "MachineController",
         "MergeQueue",
-        "Messagewrite",
         "NATSConn",
         "OrgMoves",
         "OrgPolicyResolver",
@@ -73731,20 +73730,6 @@
       ],
       "providers": [
         "CredentialsProvideraccounts"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "TemporalWorker",
-      "field": "TransitionMessages",
-      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
-      "methods": [],
-      "candidates": [
-        "Database",
-        "Messagewrite"
-      ],
-      "providers": [
-        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
