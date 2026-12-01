@@ -2,9 +2,11 @@ package daemonruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -481,6 +483,9 @@ func TestRecoveryAdmissionGitCloneIsScopedToItsDestination(t *testing.T) {
 func TestRecoveryAdmissionWorktreeCreateIsScopedToItsCheckoutAndRepo(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", home)
+	}
 	repo := filepath.Join(home, "projects", "proj")
 	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
@@ -490,7 +495,18 @@ func TestRecoveryAdmissionWorktreeCreateIsScopedToItsCheckoutAndRepo(t *testing.
 		t.Fatal(err)
 	}
 	payload := func(project, workspace string) []byte {
-		return []byte(`{"project_path":"` + project + `","workspace_id":"` + workspace + `","sub_path":"proj","name":"n","branch":"b"}`)
+		t.Helper()
+		p, err := json.Marshal(map[string]string{
+			"project_path": project,
+			"workspace_id": workspace,
+			"sub_path":     "proj",
+			"name":         "n",
+			"branch":       "b",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
 	}
 
 	g := newTestRecoveryGate()
