@@ -50,7 +50,11 @@
         "EngineEndUser",
         "EngineGate",
         "EngineRun",
+        "EngineUsage",
+        "EngineWebhookEndpoint",
         "EngineWorkflow",
+        "Engineadmission",
+        "Engineusage",
         "FeatureGate",
         "FileSystem",
         "Forge",
@@ -138,6 +142,7 @@
         "UserRoutes",
         "UserUpdateHub",
         "Vault",
+        "Webhookout",
         "Workflow",
         "WorkflowReconciler",
         "Workflowcatalog",
@@ -165,6 +170,20 @@
         {
           "component": "EngineRun",
           "service": "reliant.engine.v1.EngineRunService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "EngineUsage",
+          "service": "reliant.engine.v1.EngineUsageService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "EngineWebhookEndpoint",
+          "service": "reliant.engine.v1.EngineWebhookEndpointService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -632,6 +651,7 @@
         "Triggerowner",
         "UserUpdateHub",
         "Vault",
+        "WebhookRelay",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -2340,6 +2360,1304 @@
           "reliant.engine.v1.RunStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
             "GoName": "RunStatus"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.engine.v1.EngineUsageService",
+      "proto_file": "reliant/engine/v1/usage.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineUsageService/ExportUsage",
+          "name": "ExportUsage",
+          "input": "reliant.engine.v1.ExportUsageRequest",
+          "output": "reliant.engine.v1.ExportUsageResponse",
+          "client_streaming": false,
+          "server_streaming": true,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineUsageService/GetUsage",
+          "name": "GetUsage",
+          "input": "reliant.engine.v1.GetUsageRequest",
+          "output": "reliant.engine.v1.GetUsageResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineUsageService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "GetUsage",
+            "InputType": "GetUsageRequest",
+            "OutputType": "GetUsageResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetUsageRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetUsageResponse",
+            "InputProtoFile": "reliant/engine/v1/usage.proto",
+            "OutputProtoFile": "reliant/engine/v1/usage.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetUsage reads one page of usage rows over [start_time, end_time), keyed\nby the group_by dimensions in order, and paged by page_token."
+          },
+          {
+            "Name": "ExportUsage",
+            "InputType": "ExportUsageRequest",
+            "OutputType": "ExportUsageResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": true,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ExportUsageRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ExportUsageResponse",
+            "InputProtoFile": "reliant/engine/v1/usage.proto",
+            "OutputProtoFile": "reliant/engine/v1/usage.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ExportUsage streams every usage row over [start_time, end_time) as one\nfile, CSV or JSON, in chunks: concatenate each response's data in order.\nThe first response carries content_type. The caller is authorized and\nthe query validated before any data is sent, so a refusal arrives with\nno data; an error after the first chunk means the file is incomplete.\n\nIt is a server stream of plain bytes rather than google.api.HttpBody, so\nit has no REST transcoding and no google.api.http annotation (a REST\nmapping of a stream needs HttpBody). Connect and gRPC callers read it\ndirectly. REST callers page GetUsage until a REST download route exists."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/usage.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ExportUsageRequest": [
+            {
+              "Name": "group_by",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "start_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "end_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "format",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "ExportUsageResponse": [
+            {
+              "Name": "data",
+              "ProtoType": "bytes",
+              "IsOptional": false
+            },
+            {
+              "Name": "content_type",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetUsageRequest": [
+            {
+              "Name": "group_by",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "start_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "end_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetUsageResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.UsageRow"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.ExportUsageRequest": [
+            {
+              "name": "group_by",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.UsageGroupBy",
+              "repeated": true
+            },
+            {
+              "name": "start_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "end_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "format",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.UsageFormat"
+            }
+          ],
+          "reliant.engine.v1.ExportUsageResponse": [
+            {
+              "name": "data",
+              "kind": "bytes"
+            },
+            {
+              "name": "content_type",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.GetUsageRequest": [
+            {
+              "name": "group_by",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.UsageGroupBy",
+              "repeated": true
+            },
+            {
+              "name": "start_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "end_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "10000"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "validate": {
+                "max_len": 4096
+              }
+            }
+          ],
+          "reliant.engine.v1.GetUsageResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.UsageRow",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.UsageRow": [
+            {
+              "name": "end_user",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "model",
+              "kind": "string"
+            },
+            {
+              "name": "day",
+              "kind": "string"
+            },
+            {
+              "name": "engine_app_id",
+              "kind": "string"
+            },
+            {
+              "name": "llm_cost_usd_nanos",
+              "kind": "int64"
+            },
+            {
+              "name": "llm_calls",
+              "kind": "int64"
+            },
+            {
+              "name": "input_tokens",
+              "kind": "int64"
+            },
+            {
+              "name": "output_tokens",
+              "kind": "int64"
+            },
+            {
+              "name": "node_executions",
+              "kind": "int64"
+            },
+            {
+              "name": "node_execution_cost_usd_nanos",
+              "kind": "int64"
+            },
+            {
+              "name": "total_cost_usd_nanos",
+              "kind": "int64"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.ExportUsageRequest": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.ExportUsageResponse": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.GetUsageRequest": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.GetUsageResponse": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.UsageRow": "reliant/engine/v1/usage.proto"
+        },
+        "Enums": {
+          "reliant.engine.v1.UsageFormat": [
+            "USAGE_FORMAT_UNSPECIFIED",
+            "USAGE_FORMAT_CSV",
+            "USAGE_FORMAT_JSON"
+          ],
+          "reliant.engine.v1.UsageGroupBy": [
+            "USAGE_GROUP_BY_UNSPECIFIED",
+            "USAGE_GROUP_BY_END_USER",
+            "USAGE_GROUP_BY_WORKFLOW",
+            "USAGE_GROUP_BY_RUN",
+            "USAGE_GROUP_BY_MODEL",
+            "USAGE_GROUP_BY_DAY",
+            "USAGE_GROUP_BY_ENGINE_APP"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.engine.v1.UsageFormat": [
+            0,
+            1,
+            2
+          ],
+          "reliant.engine.v1.UsageGroupBy": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.engine.v1.UsageFormat": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "UsageFormat"
+          },
+          "reliant.engine.v1.UsageGroupBy": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "UsageGroupBy"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.engine.v1.EngineWebhookEndpointService",
+      "proto_file": "reliant/engine/v1/webhook.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/CreateWebhookEndpoint",
+          "name": "CreateWebhookEndpoint",
+          "input": "reliant.engine.v1.CreateWebhookEndpointRequest",
+          "output": "reliant.engine.v1.CreateWebhookEndpointResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/DeleteWebhookEndpoint",
+          "name": "DeleteWebhookEndpoint",
+          "input": "reliant.engine.v1.DeleteWebhookEndpointRequest",
+          "output": "reliant.engine.v1.DeleteWebhookEndpointResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/GetWebhookEndpoint",
+          "name": "GetWebhookEndpoint",
+          "input": "reliant.engine.v1.GetWebhookEndpointRequest",
+          "output": "reliant.engine.v1.GetWebhookEndpointResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/ListWebhookDeliveries",
+          "name": "ListWebhookDeliveries",
+          "input": "reliant.engine.v1.ListWebhookDeliveriesRequest",
+          "output": "reliant.engine.v1.ListWebhookDeliveriesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/ListWebhookEndpoints",
+          "name": "ListWebhookEndpoints",
+          "input": "reliant.engine.v1.ListWebhookEndpointsRequest",
+          "output": "reliant.engine.v1.ListWebhookEndpointsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/RedeliverWebhookDelivery",
+          "name": "RedeliverWebhookDelivery",
+          "input": "reliant.engine.v1.RedeliverWebhookDeliveryRequest",
+          "output": "reliant.engine.v1.RedeliverWebhookDeliveryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/RotateWebhookEndpointSecret",
+          "name": "RotateWebhookEndpointSecret",
+          "input": "reliant.engine.v1.RotateWebhookEndpointSecretRequest",
+          "output": "reliant.engine.v1.RotateWebhookEndpointSecretResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineWebhookEndpointService/UpdateWebhookEndpoint",
+          "name": "UpdateWebhookEndpoint",
+          "input": "reliant.engine.v1.UpdateWebhookEndpointRequest",
+          "output": "reliant.engine.v1.UpdateWebhookEndpointResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineWebhookEndpointService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "CreateWebhookEndpoint",
+            "InputType": "CreateWebhookEndpointRequest",
+            "OutputType": "CreateWebhookEndpointResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.CreateWebhookEndpointRequest",
+            "OutputTypeFQ": "reliant.engine.v1.CreateWebhookEndpointResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "webhook_endpoint",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateWebhookEndpoint registers an endpoint and returns it with its\nsigning secret. The secret is returned only here and by\nRotateWebhookEndpointSecret: store it, it cannot be read again."
+          },
+          {
+            "Name": "ListWebhookEndpoints",
+            "InputType": "ListWebhookEndpointsRequest",
+            "OutputType": "ListWebhookEndpointsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListWebhookEndpointsRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListWebhookEndpointsResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListWebhookEndpoints lists the org's endpoints, oldest first."
+          },
+          {
+            "Name": "GetWebhookEndpoint",
+            "InputType": "GetWebhookEndpointRequest",
+            "OutputType": "GetWebhookEndpointResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetWebhookEndpointRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetWebhookEndpointResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetWebhookEndpoint returns one endpoint."
+          },
+          {
+            "Name": "UpdateWebhookEndpoint",
+            "InputType": "UpdateWebhookEndpointRequest",
+            "OutputType": "UpdateWebhookEndpointResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.UpdateWebhookEndpointRequest",
+            "OutputTypeFQ": "reliant.engine.v1.UpdateWebhookEndpointResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "webhook_endpoint",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateWebhookEndpoint changes an endpoint's url, description, filter or\nenabled flag; an unset field is left as it is. Enabling an endpoint that\nwas disabled clears its failure streak. Disabling one ends its deliveries\nin flight at their next attempt."
+          },
+          {
+            "Name": "DeleteWebhookEndpoint",
+            "InputType": "DeleteWebhookEndpointRequest",
+            "OutputType": "DeleteWebhookEndpointResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.DeleteWebhookEndpointRequest",
+            "OutputTypeFQ": "reliant.engine.v1.DeleteWebhookEndpointResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "webhook_endpoint",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteWebhookEndpoint deletes an endpoint with its secrets and its\ndelivery log."
+          },
+          {
+            "Name": "RotateWebhookEndpointSecret",
+            "InputType": "RotateWebhookEndpointSecretRequest",
+            "OutputType": "RotateWebhookEndpointSecretResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.RotateWebhookEndpointSecretRequest",
+            "OutputTypeFQ": "reliant.engine.v1.RotateWebhookEndpointSecretResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "rotate",
+              "TargetKind": "webhook_endpoint",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RotateWebhookEndpointSecret gives an endpoint a new signing secret and\nreturns it. The previous secret keeps signing until previous_expire_time\n(the overlap, a day unless the request says otherwise): until then every\ndelivery carries both signatures, so a receiver can switch secrets with\nno failed verification. An overlap of 0 retires it at once (a leaked\nsecret)."
+          },
+          {
+            "Name": "ListWebhookDeliveries",
+            "InputType": "ListWebhookDeliveriesRequest",
+            "OutputType": "ListWebhookDeliveriesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListWebhookDeliveriesRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListWebhookDeliveriesResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListWebhookDeliveries lists an endpoint's deliveries, newest first, each\nwith its latest attempts (status code, latency, error)."
+          },
+          {
+            "Name": "RedeliverWebhookDelivery",
+            "InputType": "RedeliverWebhookDeliveryRequest",
+            "OutputType": "RedeliverWebhookDeliveryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.RedeliverWebhookDeliveryRequest",
+            "OutputTypeFQ": "reliant.engine.v1.RedeliverWebhookDeliveryResponse",
+            "InputProtoFile": "reliant/engine/v1/webhook.proto",
+            "OutputProtoFile": "reliant/engine/v1/webhook.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "redeliver",
+              "TargetKind": "webhook_delivery",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RedeliverWebhookDelivery sends a settled delivery again, with the same\nwebhook-id. A delivery still in flight, or to a disabled endpoint, is\nFAILED_PRECONDITION."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/webhook.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CreateWebhookEndpointRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "event_types",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "disabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "CreateWebhookEndpointResponse": [
+            {
+              "Name": "endpoint",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WebhookEndpoint"
+            },
+            {
+              "Name": "secret",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteWebhookEndpointRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "endpoint_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteWebhookEndpointResponse": null,
+          "GetWebhookEndpointRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "endpoint_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetWebhookEndpointResponse": [
+            {
+              "Name": "endpoint",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WebhookEndpoint"
+            }
+          ],
+          "ListWebhookDeliveriesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "endpoint_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWebhookDeliveriesResponse": [
+            {
+              "Name": "deliveries",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WebhookDelivery"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWebhookEndpointsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWebhookEndpointsResponse": [
+            {
+              "Name": "endpoints",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WebhookEndpoint"
+            }
+          ],
+          "RedeliverWebhookDeliveryRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "delivery_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RedeliverWebhookDeliveryResponse": [
+            {
+              "Name": "delivery",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WebhookDelivery"
+            }
+          ],
+          "RotateWebhookEndpointSecretRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "endpoint_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "overlap",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Duration"
+            }
+          ],
+          "RotateWebhookEndpointSecretResponse": [
+            {
+              "Name": "secret",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "previous_expire_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            }
+          ],
+          "UpdateWebhookEndpointRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "endpoint_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "event_types",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EventTypeFilter"
+            },
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": true
+            }
+          ],
+          "UpdateWebhookEndpointResponse": [
+            {
+              "Name": "endpoint",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.WebhookEndpoint"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.CreateWebhookEndpointRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "url",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 2048
+              }
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "event_types",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "disabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.engine.v1.CreateWebhookEndpointResponse": [
+            {
+              "name": "endpoint",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookEndpoint"
+            },
+            {
+              "name": "secret",
+              "kind": "string",
+              "redacted": true
+            }
+          ],
+          "reliant.engine.v1.DeleteWebhookEndpointRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "endpoint_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            }
+          ],
+          "reliant.engine.v1.DeleteWebhookEndpointResponse": [],
+          "reliant.engine.v1.EventTypeFilter": [
+            {
+              "name": "event_types",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.engine.v1.GetWebhookEndpointRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "endpoint_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            }
+          ],
+          "reliant.engine.v1.GetWebhookEndpointResponse": [
+            {
+              "name": "endpoint",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookEndpoint"
+            }
+          ],
+          "reliant.engine.v1.ListWebhookDeliveriesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "endpoint_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.WebhookDeliveryStatus"
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "validate": {
+                "max_len": 1024
+              }
+            }
+          ],
+          "reliant.engine.v1.ListWebhookDeliveriesResponse": [
+            {
+              "name": "deliveries",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookDelivery",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.ListWebhookEndpointsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            }
+          ],
+          "reliant.engine.v1.ListWebhookEndpointsResponse": [
+            {
+              "name": "endpoints",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookEndpoint",
+              "repeated": true
+            }
+          ],
+          "reliant.engine.v1.RedeliverWebhookDeliveryRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "delivery_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 1024
+              }
+            }
+          ],
+          "reliant.engine.v1.RedeliverWebhookDeliveryResponse": [
+            {
+              "name": "delivery",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookDelivery"
+            }
+          ],
+          "reliant.engine.v1.RotateWebhookEndpointSecretRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "endpoint_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            },
+            {
+              "name": "overlap",
+              "kind": "message",
+              "type_name": "google.protobuf.Duration"
+            }
+          ],
+          "reliant.engine.v1.RotateWebhookEndpointSecretResponse": [
+            {
+              "name": "secret",
+              "kind": "string",
+              "redacted": true
+            },
+            {
+              "name": "previous_expire_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.UpdateWebhookEndpointRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "endpoint_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            },
+            {
+              "name": "url",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2048
+              }
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "event_types",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EventTypeFilter"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool",
+              "optional": true
+            }
+          ],
+          "reliant.engine.v1.UpdateWebhookEndpointResponse": [
+            {
+              "name": "endpoint",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookEndpoint"
+            }
+          ],
+          "reliant.engine.v1.WebhookDelivery": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "endpoint_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "seq",
+              "kind": "int64"
+            },
+            {
+              "name": "event_type",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.WebhookDeliveryStatus"
+            },
+            {
+              "name": "message_id",
+              "kind": "string"
+            },
+            {
+              "name": "attempt_count",
+              "kind": "int32"
+            },
+            {
+              "name": "create_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "complete_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "attempts",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.WebhookDeliveryAttempt",
+              "repeated": true
+            }
+          ],
+          "reliant.engine.v1.WebhookDeliveryAttempt": [
+            {
+              "name": "attempt",
+              "kind": "int32"
+            },
+            {
+              "name": "attempt_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "status_code",
+              "kind": "int32",
+              "optional": true
+            },
+            {
+              "name": "latency_ms",
+              "kind": "int32"
+            },
+            {
+              "name": "error",
+              "kind": "string"
+            },
+            {
+              "name": "succeeded",
+              "kind": "bool"
+            }
+          ],
+          "reliant.engine.v1.WebhookEndpoint": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "event_types",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "disabled_reason",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.WebhookEndpointDisabledReason"
+            },
+            {
+              "name": "disable_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "failing_since",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "create_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "update_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.CreateWebhookEndpointRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.CreateWebhookEndpointResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.DeleteWebhookEndpointRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.DeleteWebhookEndpointResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.EventTypeFilter": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.GetWebhookEndpointRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.GetWebhookEndpointResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.ListWebhookDeliveriesRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.ListWebhookDeliveriesResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.ListWebhookEndpointsRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.ListWebhookEndpointsResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.RedeliverWebhookDeliveryRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.RedeliverWebhookDeliveryResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.RotateWebhookEndpointSecretRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.RotateWebhookEndpointSecretResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.UpdateWebhookEndpointRequest": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.UpdateWebhookEndpointResponse": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.WebhookDelivery": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.WebhookDeliveryAttempt": "reliant/engine/v1/webhook.proto",
+          "reliant.engine.v1.WebhookEndpoint": "reliant/engine/v1/webhook.proto"
+        },
+        "Enums": {
+          "reliant.engine.v1.WebhookDeliveryStatus": [
+            "WEBHOOK_DELIVERY_STATUS_UNSPECIFIED",
+            "WEBHOOK_DELIVERY_STATUS_PENDING",
+            "WEBHOOK_DELIVERY_STATUS_SUCCEEDED",
+            "WEBHOOK_DELIVERY_STATUS_FAILED"
+          ],
+          "reliant.engine.v1.WebhookEndpointDisabledReason": [
+            "WEBHOOK_ENDPOINT_DISABLED_REASON_UNSPECIFIED",
+            "WEBHOOK_ENDPOINT_DISABLED_REASON_USER",
+            "WEBHOOK_ENDPOINT_DISABLED_REASON_FAILING"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.engine.v1.WebhookDeliveryStatus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.engine.v1.WebhookEndpointDisabledReason": [
+            0,
+            1,
+            2
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.engine.v1.WebhookDeliveryStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "WebhookDeliveryStatus"
+          },
+          "reliant.engine.v1.WebhookEndpointDisabledReason": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "WebhookEndpointDisabledReason"
           }
         }
       }
@@ -68405,6 +69723,30 @@
       "implementation_candidates": []
     },
     {
+      "id": "EngineUsage",
+      "name": "EngineUsage",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_usage.Service",
+      "source": {
+        "path": "internal/handlers/engine_usage/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "EngineWebhookEndpoint",
+      "name": "EngineWebhookEndpoint",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.Service",
+      "source": {
+        "path": "internal/handlers/engine_webhook_endpoint/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "EngineWorkflow",
       "name": "EngineWorkflow",
       "kind": "component",
@@ -68415,6 +69757,80 @@
       },
       "methods": [],
       "implementation_candidates": []
+    },
+    {
+      "id": "Engineadmission",
+      "name": "Engineadmission",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/engineadmission.Service",
+      "source": {
+        "path": "internal/engineadmission/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineadmission.MockService",
+          "source": {
+            "path": "internal/engineadmission/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineadmission.forgeMiddlewareService",
+          "source": {
+            "path": "internal/engineadmission/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineadmission.service",
+          "source": {
+            "path": "internal/engineadmission/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "Engineusage",
+      "name": "Engineusage",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/engineusage.Service",
+      "source": {
+        "path": "internal/engineusage/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineusage.MockService",
+          "source": {
+            "path": "internal/engineusage/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineusage.forgeMiddlewareService",
+          "source": {
+            "path": "internal/engineusage/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineusage.service",
+          "source": {
+            "path": "internal/engineusage/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
     },
     {
       "id": "FeatureGate",
@@ -70003,6 +71419,92 @@
       "implementation_candidates": []
     },
     {
+      "id": "WebhookRelay",
+      "name": "WebhookRelay",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/webhookout/delivery.Relay",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWebhookRelay"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Webhookout",
+      "name": "Webhookout",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/webhookout.Service",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout.MockService",
+          "source": {
+            "path": "internal/webhookout/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout.forgeMiddlewareService",
+          "source": {
+            "path": "internal/webhookout/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout.service",
+          "source": {
+            "path": "internal/webhookout/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "WebhookoutSender",
+      "name": "WebhookoutSender",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "source": {
+        "path": "internal/webhookout/sender/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.MockService",
+          "source": {
+            "path": "internal/webhookout/sender/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.forgeMiddlewareService",
+          "source": {
+            "path": "internal/webhookout/sender/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.service",
+          "source": {
+            "path": "internal/webhookout/sender/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "WorkerCatalogSearch",
       "name": "WorkerCatalogSearch",
       "kind": "provider",
@@ -71577,6 +73079,19 @@
     },
     {
       "consumer": "EngineRun",
+      "field": "Admission",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Admission",
+      "methods": [],
+      "candidates": [
+        "Engineadmission"
+      ],
+      "providers": [
+        "Engineadmission"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
       "field": "EndUsers",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.EndUsers",
       "methods": [],
@@ -71654,6 +73169,59 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "EngineUsage",
+      "field": "Usage",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.Service",
+      "methods": [],
+      "candidates": [
+        "Engineusage"
+      ],
+      "providers": [
+        "Engineusage"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineWebhookEndpoint",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "EngineGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineWebhookEndpoint",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.ActingOrgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineWebhookEndpoint",
+      "field": "Webhooks",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Service",
+      "methods": [],
+      "candidates": [
+        "Webhookout"
+      ],
+      "providers": [
+        "Webhookout"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "EngineWorkflow",
       "field": "Catalog",
       "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
@@ -71690,6 +73258,58 @@
       ],
       "providers": [
         "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Engineadmission",
+      "field": "ControlPlane",
+      "interface": "github.com/reliant-labs/reliant/internal/engineadmission.Admitter",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Engineusage",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.CallerOrgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Engineusage",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.RunNames",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Engineusage",
+      "field": "Usage",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.UsageReader",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [
+        "InternalControlPlane"
       ],
       "resolution": "composition_expression"
     },
@@ -74272,6 +75892,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
       "methods": [],
@@ -74344,6 +75977,19 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "TemporalWorker",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "TemporalWorker",
@@ -75040,6 +76686,93 @@
       "consumer": "Vault",
       "field": "Ctx",
       "interface": "context.Context",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Attempts",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Attempts",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Deliveries",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Deliveries",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Endpoints",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Endpoints",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Principals",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Principals",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Secrets",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Secrets",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Starter",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Starter",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "TemporalClient"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "URLs",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.URLChecker",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webhookout",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout.Sealer",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WebhookoutSender",
+      "field": "Guard",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Dialer",
       "methods": [],
       "candidates": [],
       "providers": [],
@@ -75874,6 +77607,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Engineadmission.ControlPlane",
+      "source": {
+        "path": "internal/engineadmission/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "MCP.Refetch",
       "source": {
         "path": "internal/handlers/mcp/service.go",
@@ -76422,6 +78163,62 @@
       "source": {
         "path": "internal/app/providers.go",
         "symbol": "NewVault"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Attempts",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Deliveries",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Endpoints",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Principals",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.Secrets",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webhookout.URLs",
+      "source": {
+        "path": "internal/webhookout/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "WebhookoutSender.Guard",
+      "source": {
+        "path": "internal/webhookout/sender/service.go",
+        "symbol": "New"
       }
     },
     {

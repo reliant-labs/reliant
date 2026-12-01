@@ -2489,6 +2489,7 @@ func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 		Versions:  store.NewPublishedWorkflowVersionExtStore(orm),
 		Labels:    store.NewPublishedWorkflowLabelExtStore(orm),
 		Tx:        orm,
+		Orgs:      g.OrgResolver(),
 	}
 	// A deployment with no orgs leaves Orgs a nil interface (every method
 	// is then refused), never a nil *orgs.Resolver.
