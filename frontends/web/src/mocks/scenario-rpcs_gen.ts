@@ -40,6 +40,25 @@ export type ScenarioRpcHandlers =
     "reliant.engine.v1.EngineRunService/CancelRun"?: (req: import("@/gen/reliant/engine/v1/run_pb").CancelRunRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/run_pb").CancelRunResponseSchema>>;
   }
 
+  // forge:section reliant.engine.v1.EngineUsageService
+  // forge:hash=18e38959a3c22562cad2642a9006ada3e6f6738acd528090cda4fbc11ec89470
+  & {
+    "reliant.engine.v1.EngineUsageService/GetUsage"?: (req: import("@/gen/reliant/engine/v1/usage_pb").GetUsageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/usage_pb").GetUsageResponseSchema>>;
+  }
+
+  // forge:section reliant.engine.v1.EngineWebhookEndpointService
+  // forge:hash=62184b570dd38829faa2daa30db6bd81633da4422099ac1db5549918867a5e8d
+  & {
+    "reliant.engine.v1.EngineWebhookEndpointService/CreateWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").CreateWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").CreateWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/ListWebhookEndpoints"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookEndpointsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookEndpointsResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/GetWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").GetWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").GetWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/UpdateWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").UpdateWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").UpdateWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/DeleteWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").DeleteWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").DeleteWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/RotateWebhookEndpointSecret"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").RotateWebhookEndpointSecretRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").RotateWebhookEndpointSecretResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/ListWebhookDeliveries"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookDeliveriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookDeliveriesResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/RedeliverWebhookDelivery"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").RedeliverWebhookDeliveryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").RedeliverWebhookDeliveryResponseSchema>>;
+  }
+
   // forge:section reliant.engine.v1.EngineWorkflowService
   // forge:hash=57039f289c82ee288d0faed9a6fc3c0e9d1249421c20ac285c1b25b2612eda9a
   & {

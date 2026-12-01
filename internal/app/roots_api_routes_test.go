@@ -78,9 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 
-	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
-	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 )
 
 const routesTestAPIKey = "api-routes-test-key"

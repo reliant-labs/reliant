@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=fc652754b149ef80a18ce979a3c62c01b08fde988548c7d62d98eeab37a5582f
+// forge:hash=54a9b48c48e6ed6e7d0ec3c9033d47c809967da0b884d3dbd59dd12fd1b76cf4
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,18 +28,20 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	IntrospectFunc           func(context.Context, string) (*fat.Principal, error)
-	IntrospectAccountFunc    func(context.Context, string) (auth.AccessTokenAccount, error)
-	MintForUserFunc          func(context.Context, MintRequest) (Minted, error)
-	ListForUserFunc          func(context.Context, string, fat.Scope) ([]TokenInfo, error)
-	RevokeForUserFunc        func(context.Context, string, string) error
-	UpdateForUserFunc        func(context.Context, string, string, *string, fat.Set) (TokenInfo, error)
-	RevokeResourceFunc       func(context.Context, fat.Resource) (int64, error)
-	RevokeEphemeralFunc      func(context.Context, string) (int64, error)
-	ResolveOrgMembershipFunc func(context.Context, string, string) (OrgMembership, error)
-	ResolveGoneOrgsFunc      func(context.Context, []string) ([]GoneOrg, error)
-	ResolveOrgPolicyFunc     func(context.Context, string) (OrgPolicy, error)
-	ResolveEntitledOrgsFunc  func(context.Context, string) ([]string, error)
+	IntrospectFunc                  func(context.Context, string) (*fat.Principal, error)
+	IntrospectAccountFunc           func(context.Context, string) (auth.AccessTokenAccount, error)
+	MintForUserFunc                 func(context.Context, MintRequest) (Minted, error)
+	ListForUserFunc                 func(context.Context, string, fat.Scope) ([]TokenInfo, error)
+	RevokeForUserFunc               func(context.Context, string, string) error
+	UpdateForUserFunc               func(context.Context, string, string, *string, fat.Set) (TokenInfo, error)
+	RevokeResourceFunc              func(context.Context, fat.Resource) (int64, error)
+	RevokeEphemeralFunc             func(context.Context, string) (int64, error)
+	ResolveOrgMembershipFunc        func(context.Context, string, string) (OrgMembership, error)
+	ResolveGoneOrgsFunc             func(context.Context, []string) ([]GoneOrg, error)
+	ResolveOrgPolicyFunc            func(context.Context, string) (OrgPolicy, error)
+	ResolveEntitledOrgsFunc         func(context.Context, string) ([]string, error)
+	ExchangeEndUserSessionTokenFunc func(context.Context, EndUserSessionRequest) (EndUserSession, error)
+	RevokeEndUserTokensFunc         func(context.Context, string, string) (int64, error)
 }
 
 // Introspect records the call and delegates to IntrospectFunc when set.
@@ -148,6 +150,24 @@ func (m *MockService) ResolveEntitledOrgs(ctx context.Context, feature string) (
 		return m.ResolveEntitledOrgsFunc(ctx, feature)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ResolveEntitledOrgs")
+}
+
+// ExchangeEndUserSessionToken records the call and delegates to ExchangeEndUserSessionTokenFunc when set.
+func (m *MockService) ExchangeEndUserSessionToken(ctx context.Context, req EndUserSessionRequest) (EndUserSession, error) {
+	m.Recorder.Record("ExchangeEndUserSessionToken", ctx, req)
+	if m.ExchangeEndUserSessionTokenFunc != nil {
+		return m.ExchangeEndUserSessionTokenFunc(ctx, req)
+	}
+	return EndUserSession{}, contractkit.MockNotSet("MockService", "ExchangeEndUserSessionToken")
+}
+
+// RevokeEndUserTokens records the call and delegates to RevokeEndUserTokensFunc when set.
+func (m *MockService) RevokeEndUserTokens(ctx context.Context, orgID string, endUserID string) (int64, error) {
+	m.Recorder.Record("RevokeEndUserTokens", ctx, orgID, endUserID)
+	if m.RevokeEndUserTokensFunc != nil {
+		return m.RevokeEndUserTokensFunc(ctx, orgID, endUserID)
+	}
+	return 0, contractkit.MockNotSet("MockService", "RevokeEndUserTokens")
 }
 
 // MockServiceIntrospectCall is one recorded call of MockService.Introspect, one
@@ -397,6 +417,48 @@ func (m *MockService) ResolveEntitledOrgsCalls() []MockServiceResolveEntitledOrg
 		var r MockServiceResolveEntitledOrgsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Feature, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceExchangeEndUserSessionTokenCall is one recorded call of MockService.ExchangeEndUserSessionToken, one
+// field per parameter.
+type MockServiceExchangeEndUserSessionTokenCall struct {
+	Ctx context.Context
+	Req EndUserSessionRequest
+}
+
+// ExchangeEndUserSessionTokenCalls returns every recorded ExchangeEndUserSessionToken call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ExchangeEndUserSessionToken").
+func (m *MockService) ExchangeEndUserSessionTokenCalls() []MockServiceExchangeEndUserSessionTokenCall {
+	var out []MockServiceExchangeEndUserSessionTokenCall
+	for _, c := range m.Recorder.Calls("ExchangeEndUserSessionToken") {
+		var r MockServiceExchangeEndUserSessionTokenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(EndUserSessionRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRevokeEndUserTokensCall is one recorded call of MockService.RevokeEndUserTokens, one
+// field per parameter.
+type MockServiceRevokeEndUserTokensCall struct {
+	Ctx       context.Context
+	OrgID     string
+	EndUserID string
+}
+
+// RevokeEndUserTokensCalls returns every recorded RevokeEndUserTokens call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RevokeEndUserTokens").
+func (m *MockService) RevokeEndUserTokensCalls() []MockServiceRevokeEndUserTokensCall {
+	var out []MockServiceRevokeEndUserTokensCall
+	for _, c := range m.Recorder.Calls("RevokeEndUserTokens") {
+		var r MockServiceRevokeEndUserTokensCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.EndUserID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
