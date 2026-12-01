@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 
-import { gtmLibraryPath, gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
+import { gtmApprovalsPath, gtmLibraryPath, gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
 
 import { getVisibleSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME } from "../../../Settings/SettingsNavigation";
 
@@ -461,6 +461,8 @@ describe("GTM ›, gated per org", () => {
     expect(lit(gtmPath("strategy"))).toEqual(["gtm-strategy"]);
     expect(lit(gtmLibraryPath())).toEqual(["gtm-library"]);
     expect(lit(gtmPath("settings"))).toEqual(["gtm-settings"]);
+    // Approvals lives under Settings, so Settings stays lit there.
+    expect(lit(gtmApprovalsPath())).toEqual(["gtm-settings"]);
   });
 
   it("is the area on its pages", () => {
