@@ -64,6 +64,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -1136,6 +1137,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Pipeline:           g.Pipeline(),
 		SvcGtm:             g.SvcGtm(),
 		ProjectGroup:       g.ProjectGroup(),
+		EngineRun:          g.EngineRun(),
 	})
 }
 
@@ -2332,4 +2334,12 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 		return nil, err
 	}
 	return runlog.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
+func (g *Graph) newEngineRun() (*engine_run.Service, error) {
+	return engine_run.New(engine_run.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+	})
 }
