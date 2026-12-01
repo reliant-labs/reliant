@@ -36,9 +36,12 @@ import (
 // not the user's, or a checkout itself (the store would sit in its working
 // tree, as untracked files), and an environment that names no store (pnpm
 // then makes the same choice by itself).
-
-// pnpmStoreVars are the variables pnpm reads its store-dir setting from.
-var pnpmStoreVars = []string{"pnpm_config_store_dir", "npm_config_store_dir"}
+//
+// The shared store is private to the command besides (pnpmStores): an overlay,
+// a filesystem of its own, so the command could not link from it or add to it
+// for a later run anyway. It is judged by the filesystem the overlay covers,
+// so the command is moved onto its own mount's store just as before, and the
+// overlay costs no copies.
 
 // pnpmStoreDirName is the store pnpm makes at the root of a mount when it
 // cannot hard-link to the one in its home directory.
@@ -46,8 +49,9 @@ const pnpmStoreDirName = ".pnpm-store"
 
 // pnpmStoreEnv is env with pnpm's store moved onto dir's mount when the store
 // it names is on another mount of the same filesystem (see above). mounts is
-// the sandbox's mount table, as the command will see it.
-func pnpmStoreEnv(env []string, dir string, mounts []mountInfo) []string {
+// the sandbox's mount table, as the command will see it, and private the
+// directories it sees through a private overlay.
+func pnpmStoreEnv(env []string, dir string, mounts []mountInfo, private []string) []string {
 	name, store := "", ""
 	for _, v := range pnpmStoreVars {
 		if s := envValue(env, v); s != "" {
@@ -58,7 +62,7 @@ func pnpmStoreEnv(env []string, dir string, mounts []mountInfo) []string {
 	if store == "" || !filepath.IsAbs(store) || !filepath.IsAbs(dir) {
 		return env
 	}
-	root, ok := pnpmStoreRoot(canonicalDir(store), canonicalDir(dir), mounts)
+	root, ok := pnpmStoreRoot(canonicalDir(store), canonicalDir(dir), mounts, private)
 	if !ok {
 		return env
 	}
@@ -83,13 +87,23 @@ func pnpmStoreEnv(env []string, dir string, mounts []mountInfo) []string {
 // pnpmStoreRoot is the root of dir's mount, where pnpm's store belongs when
 // store is on another mount of the same filesystem, or false when the store
 // stays where it is.
-func pnpmStoreRoot(store, dir string, mounts []mountInfo) (string, bool) {
+func pnpmStoreRoot(store, dir string, mounts []mountInfo, private []string) (string, bool) {
 	sm, ok := owningMount(store, mounts)
 	if !ok {
 		return "", false
 	}
+	// A private store's files are on the filesystem its overlay covers: the
+	// mount the overlay is mounted on.
+	disk := sm
+	if under(store, private...) {
+		for _, m := range mounts {
+			if m.id == sm.parent && m.id != "" {
+				disk = m
+			}
+		}
+	}
 	dm, ok := owningMount(dir, mounts)
-	if !ok || dm.mountPoint == sm.mountPoint || dm.devMajMin != sm.devMajMin {
+	if !ok || dm.mountPoint == sm.mountPoint || dm.devMajMin != disk.devMajMin {
 		return "", false
 	}
 	root := dm.mountPoint
