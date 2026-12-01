@@ -203,7 +203,7 @@ By the end of this guide, mentioning the Reliant bot in a Slack channel starts a
     `reliant workflow lint` reports `0 lint error(s), 0 warning(s)`. Without the `lint:allow` comment it warns `[action-error-unread]` on `ack`, because nothing reads its `is_error`. Here a failed reaction shouldn't stop the answer.
   </Step>
   <Step title="Enable it with no machine">
-    Commit the workflow. In the app, open **Workflows → Library**, open **slack-ask**, choose **Enable**, set **Runs on** to **No machine** and pick the Slack connection to listen through. From a terminal:
+    Commit the workflow, or save it as one of your own in the builder (mark it complete). Saved as one of your own, it needs nothing synced from a machine. In the app, open **Workflows → Library**, open **slack-ask**, choose **Enable**, set **Runs on** to **No machine** and pick the Slack connection to listen through. From a terminal:
 
     ```bash terminal
     reliant trigger activate --workflow slack-ask --no-machine

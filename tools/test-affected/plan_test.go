@@ -1108,3 +1108,22 @@ func TestPublicAPIAllowlistDoesNotForceTheWebLane(t *testing.T) {
 		t.Fatal("the allowlist decides what is generated into the SDK; forge-generate must judge it")
 	}
 }
+
+// A re-vendor of control-plane's protos rewrites proto-vendor/controlplane/SOURCE,
+// a provenance line no generator reads: it must not make the Go and web lanes
+// FULL (a web-only branch carrying one ran the merge gate for 9-18 minutes,
+// obs report 45b750b5). The vendored protos still select their own clients,
+// and forge-generate still judges the regenerated output.
+func TestVendoredSourceDoesNotForceTheGoAndWebLanes(t *testing.T) {
+	pl := classify("proto-vendor/controlplane/SOURCE")
+	if pl.Go.Full || pl.Web.Full {
+		t.Fatalf("SOURCE forced go=%v web=%v", pl.Go.Full, pl.Web.Full)
+	}
+	if !pl.ForgeGen.Full {
+		t.Fatal("SOURCE is part of the vendored tree generate reads; forge-generate must judge it")
+	}
+	// The vendored tree's real configuration still regenerates every client.
+	if pl := classify("proto-vendor/controlplane/buf.yaml"); !pl.Go.Full || !pl.Web.Full {
+		t.Fatalf("proto-vendor/controlplane/buf.yaml: go=%v web=%v, want both FULL", pl.Go.Full, pl.Web.Full)
+	}
+}

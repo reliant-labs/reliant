@@ -43,6 +43,10 @@ func AppendChatUpdate(ctx context.Context, db orm.Context, chatID string, update
 	if err := ApplyChatUpdateHead(ctx, db, row); err != nil {
 		return core.ChatUpdate{}, err
 	}
+	// The run event log projects the ledger in the ledger's own transaction.
+	if err := ProjectRunEvent(ctx, db, row); err != nil {
+		return core.ChatUpdate{}, err
+	}
 	return chatUpdateFromRow(row), nil
 }
 

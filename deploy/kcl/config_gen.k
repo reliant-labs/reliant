@@ -32,7 +32,7 @@ schema ApiServerConfigChatCollaboration:
     enabled: bool = False
 
 # forge:section schema ApiServerConfig
-# forge:hash=c3c317437b588570acc39a3eb8ab6357b8863006277d277c6713ed83a0ace094
+# forge:hash=d5eaa59cbf2dbdbd8bf92121f4096f71313ff82c8c9c98fcb4a0d13bf4e90870
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -116,6 +116,8 @@ schema ApiServerConfig:
     max_upload_size: int = 10485760
     # Largest file uploaded into a workspace through the Files tab, in bytes
     max_workspace_upload_size: int = 2147483648
+    # Largest folder, in bytes of file content, downloaded as .zip through the Files tab
+    max_folder_archive_size: int = 2147483648
     # Worktree auto-archive: dry-run, on or off
     worktree_auto_archive: str = "dry-run"
     # How long a landed worktree's chats must be quiet before it is archived (0 = off)
@@ -243,7 +245,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "apiServerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of ApiServerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section apiServerConfigEnvMap values (root)
-        # forge:hash=e19c7e09f7d047257199de3fa19f0b37af983f13ed4557e138f16ce72f6bfa32
+        # forge:hash=643ccb7adb297573a61e0f32a59f2d0ec7a16e9f54a2b1e18ab4f81430a6315b
         "JWT_PUBLIC_KEY" = c.jwt_public_key
         "JWT_PUBLIC_KEY_FILE" = c.jwt_public_key_file
         "RELIANT_JWKS_URL" = c.jwks_url
@@ -280,6 +282,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "MCP_OAUTH_SCOPES" = c.mcp_oauth_scopes
         "MAX_UPLOAD_SIZE" = str(c.max_upload_size)
         "MAX_WORKSPACE_UPLOAD_SIZE" = str(c.max_workspace_upload_size)
+        "MAX_FOLDER_ARCHIVE_SIZE" = str(c.max_folder_archive_size)
         "RELIANT_WORKTREE_AUTO_ARCHIVE" = c.worktree_auto_archive
         "RELIANT_WORKTREE_LANDED_IDLE" = c.worktree_landed_idle
         "RELIANT_WORKTREE_RECLAIM_QUIET" = c.worktree_reclaim_quiet
@@ -721,7 +724,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=bc080a71c4bc3e1dfea75c8205af459cc121689b067c65b3350bb6a0c6006f37
+# forge:hash=96c0167a9fce4e62ab2b235bdf88a7c02fcf2ce8baff08c05b5ad972a4642a22
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -793,6 +796,8 @@ schema DaemonConfig:
     gate_trusted_go_cache: str = ""
     # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
     auto_update_soak: str = "4h"
+    # Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or off
+    go_tree_cache: str = ""
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -853,7 +858,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=d592b34d3b15d41311c4e7d9fa753258efe25679bc50ddc8a55c7c61a1aea268
+        # forge:hash=c2e06e278664293b273b6840b34739dc85b68e9684f55f1bed82bb099845cb03
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -889,6 +894,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
+        "RELIANT_GO_TREE_CACHE" = c.go_tree_cache
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421
@@ -1660,7 +1666,7 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=c4d06545b26596c0eccdff0696114272e85a4a91a399e1c57f4f63fdcaadf17b
+# forge:hash=67c7adeff6492848e620ba722b9858a752b3d774adf7bd48eb7ccb25bfba1bd5
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Comma-separated organization ids GTM is enabled for (none: GTM is off everywhere)
@@ -1669,6 +1675,8 @@ schema ServerProcessConfigGtm:
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
     # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
     attach_from_chat_enabled: bool = False
+    # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default false, until every worker enforces aliases)
+    send_as_alias_enabled: bool = False
 
 # forge:section schema ServerProcessConfigGtmAssets
 # forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
@@ -1984,9 +1992,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_RECONCILER_STALL_WATCHDOG" = c.reconciler.stall_watchdog
 
         # forge:section serverProcessConfigEnvMap values gtm
-        # forge:hash=20abc1abc19ae85359e4f6af1b62a5c931233114149868f56567d3ce209be6b7
+        # forge:hash=e4fba89306f2afae76a38cc4249cf7b94ec1f545e4219e2987067bef1d2cb3cc
         "GTM_ALLOWED_ORG_IDS" = c.gtm.allowed_org_ids
         "GTM_ATTACH_FROM_CHAT_ENABLED" = "true" if c.gtm.attach_from_chat_enabled else "false"
+        "GTM_SEND_AS_ALIAS_ENABLED" = "true" if c.gtm.send_as_alias_enabled else "false"
 
         # forge:section serverProcessConfigEnvMap values gtm_assets
         # forge:hash=e0a1fd9b5cf3ed33f5da0fa3f5f95c8911c82e7b9d696ccec2a6317575d840fb
@@ -2062,7 +2071,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=b886b9e15f7cbab88cea14d98ac8871540b0f0146dbf82024c98f6fc1d072dbc
+# forge:hash=85be63e6235bb18dc08fa82b43c4b779d58c4f16d2c9c12423dedde5861104d6
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2104,6 +2113,8 @@ schema WorkerConfig:
     ledger_retention_start_delay: str = "1h"
     # Age past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)
     node_observation_retention: str = "0s"
+    # Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)
+    run_event_log_retention: str = "2160h"
 
     check:
         pre_stop_delay != "", "pre_stop_delay = \"\" cannot reach the process: an empty PRE_STOP_DELAY counts as unset, so it would load the default \"5s\" — set a value"
@@ -2114,6 +2125,7 @@ schema WorkerConfig:
         step_execution_retention != "", "step_execution_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_STEP_EXECUTION_RETENTION counts as unset, so it would load the default \"0s\" — set a value"
         ledger_retention_start_delay != "", "ledger_retention_start_delay = \"\" cannot reach the process: an empty RELIANT_WORKER_LEDGER_RETENTION_START_DELAY counts as unset, so it would load the default \"1h\" — set a value"
         node_observation_retention != "", "node_observation_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_NODE_OBSERVATION_RETENTION counts as unset, so it would load the default \"0s\" — set a value"
+        run_event_log_retention != "", "run_event_log_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_RUN_EVENT_LOG_RETENTION counts as unset, so it would load the default \"2160h\" — set a value"
 
 # forge:section env-map workerConfigEnvMap
 # forge:hash=73c8553dedb9f5b3bcefc972bda5c8ae27cb0bf15a6e1addcc5f36ef1a92c4d7
@@ -2160,7 +2172,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=332d9678c869ea4b0a455eda103e315639930151792e6adb703537974125ef11
+        # forge:hash=8a10ddd133b84708e76050358481acd5e09f7428da15744c9142382e11f043ef
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2183,6 +2195,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_STEP_EXECUTION_RETENTION" = c.step_execution_retention
         "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY" = c.ledger_retention_start_delay
         "RELIANT_WORKER_NODE_OBSERVATION_RETENTION" = c.node_observation_retention
+        "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
 
         # forge:section workerConfigEnvMap values (end)
         # forge:hash=fa178fe4044cdbd75d3e720bd63a7af32e878a5551d581a0f83e855bb2cb706b
@@ -2344,7 +2357,7 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root api env (root)
-            # forge:hash=ad9dafb4669d45f2cd7f83d60569745e6f837d4bfacd7c42271db51750e1e20a
+            # forge:hash=b10aa6c43f1401efa267f9b8fe3292c61e2c9e019689a9c9f6909a2ef8c0d3e5
             "JWT_PUBLIC_KEY",
             "JWT_PUBLIC_KEY_FILE",
             "RELIANT_JWKS_URL",
@@ -2381,6 +2394,7 @@ ROOTS: {str: Root} = {
             "MCP_OAUTH_SCOPES",
             "MAX_UPLOAD_SIZE",
             "MAX_WORKSPACE_UPLOAD_SIZE",
+            "MAX_FOLDER_ARCHIVE_SIZE",
             "RELIANT_WORKTREE_AUTO_ARCHIVE",
             "RELIANT_WORKTREE_LANDED_IDLE",
             "RELIANT_WORKTREE_RECLAIM_QUIET",
@@ -2528,9 +2542,10 @@ ROOTS: {str: Root} = {
             "RELIANT_RECONCILER_STALL_WATCHDOG",
 
             # forge:section root api env gtm
-            # forge:hash=e73e25f525253ee9106ecc1d45b85a87c36f950631e1c93c1e7f9550dea129ca
+            # forge:hash=778b5d8d70bbe4e9cc2e351c294a9bcda5364eb4eae0e12f6ebe891c3d9e6260
             "GTM_ALLOWED_ORG_IDS",
             "GTM_ATTACH_FROM_CHAT_ENABLED",
+            "GTM_SEND_AS_ALIAS_ENABLED",
 
             # forge:section root api env gtm_assets
             # forge:hash=6b1496425e12ca8e6f61500f352f08cccd51b0c9e9576febbec6b2d4ca0c293d
@@ -2878,9 +2893,10 @@ ROOTS: {str: Root} = {
             "RELIANT_PIPELINE_ENABLED",
 
             # forge:section root worker env gtm
-            # forge:hash=76a9836847f07f4d43f10039c7fa6e61c996bdb3bcd6fc0c113314320971aba2
+            # forge:hash=677244c296d61c1505ec52c7c3e7f61c35e4f29c8695846a6069edaefbc6bf2b
             "GTM_ALLOWED_ORG_IDS",
             "GTM_ATTACH_FROM_CHAT_ENABLED",
+            "GTM_SEND_AS_ALIAS_ENABLED",
 
             # forge:section root worker env gtm_assets
             # forge:hash=d3c6fca485848e343e54c716d63812e5bb9df072cf921db1395585df3f36a559
@@ -2891,7 +2907,7 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_PATH_STYLE",
 
             # forge:section root worker env (root) #3
-            # forge:hash=70d220a87f5a1a77143da462766d214493a2c6a59bee71c9f8c96ba9896ae6b8
+            # forge:hash=bcdfb8d0175c465282d1b9707bf93fe3c7d220099a68fce1586ade7ced152023
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -2912,6 +2928,7 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_STEP_EXECUTION_RETENTION",
             "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY",
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
+            "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
 
             # forge:section root worker env (end)
             # forge:hash=870d2e1cb19ff2c9d8d3359b10e1fe506b0ea907940a4ad023f3f6bc6b0cdf3d

@@ -748,6 +748,9 @@ export function consoleScenarioHandlers({ app }: PackScope = DEMO_SCOPE): MockHa
           };
         },
         listGates: () => ({ gates: [] }),
+        // shop is live and staying: no deletion is scheduled. (forge's generated default fills every field, which
+        // reads as a deletion whose purge has started: the Overview's "shop is being purged" banner.)
+        getAppDeletion: () => ({}),
       }),
     ),
     ...completed(

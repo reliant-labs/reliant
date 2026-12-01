@@ -173,6 +173,23 @@ const (
 	ToolAttachGtmAsset         = "attach_gtm_asset"
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
+	// Write the positioning, and list and propose facts (the claims
+	// registry); a person verifies.
+	ToolSaveGtmPositioning = "save_gtm_positioning"
+	ToolListGtmFacts       = "list_gtm_facts"
+	ToolSaveGtmFact        = "save_gtm_fact"
+	// GTM linked workflows (gtm_workflow_tools.go).
+	ToolLinkGtmWorkflow        = "link_gtm_workflow"
+	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
+	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
+	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
+	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
+	// The GTM voice tools: the drafting and campaign briefs every draft
+	// starts from, and the org's messaging angles.
+	ToolGetGtmDraftingBrief = "get_gtm_drafting_brief"
+	ToolGetGtmCampaignBrief = "get_gtm_campaign_brief"
+	ToolListGtmAngles       = "list_gtm_angles"
+	ToolSaveGtmAngle        = "save_gtm_angle"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -187,6 +204,10 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
+	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
+	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
+	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -227,7 +248,8 @@ var AllToolNames = []string{
 	"github__repo_list_for_user", "github__repo_get", "github__branch_get", "github__repo_get_content", "github__repo_get_tree",
 	"github__code_search", "github__workflow_dispatch", "github__check_run_list",
 	"github__branch_rules", "github__compare", "github__commit_statuses",
-	"gmail__message_send", "gmail__draft_create", "gmail__message_list", "gmail__message_get", "gmail__label_list",
+	"gmail__message_send", "gmail__draft_create", "gmail__message_list", "gmail__message_get", "gmail__thread_get", "gmail__label_list",
+	"gmail__sendas_list",
 	"google_calendar__calendar_list", "google_calendar__event_list", "google_calendar__event_get", "google_calendar__event_create",
 	"google_calendar__event_update", "google_calendar__event_delete",
 	"google_sheets__spreadsheet_create", "google_sheets__spreadsheet_get", "google_sheets__values_get", "google_sheets__values_batch_get",
@@ -261,7 +283,9 @@ var AllToolNames = []string{
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
-	"coding:default", "coding:plan",
+	"coding:default", "coding:plan", "coding:core",
+	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
+	"gtm",
 }
 
 // NodeExposedToolNames are the tools an invoke_tool node may name, for the

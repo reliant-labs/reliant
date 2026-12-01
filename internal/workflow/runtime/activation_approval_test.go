@@ -218,10 +218,10 @@ func TestActivationPreviewIsBounded(t *testing.T) {
 	}
 }
 
-// send_gtm_email is an activation call: attended, every call raises its card
-// (the preview always asks for one) and is bound to the approved hash;
-// unattended, it is refused without a card, whatever the preview says.
-func TestSendGtmEmailAlwaysNeedsACard(t *testing.T) {
+// send_gtm_email is an activation call: attended, a call no auto-send rule
+// covers raises its card and is bound to the approved hash; unattended, it is
+// refused without a card when the preview asks for one.
+func TestSendGtmEmailNeedsACardUnlessARuleCoversIt(t *testing.T) {
 	require.True(t, isActivationCall(names.ToolSendGtmEmail))
 	for _, unattended := range []bool{false, true} {
 		t.Run(map[bool]string{false: "attended", true: "unattended"}[unattended], func(t *testing.T) {
@@ -272,6 +272,62 @@ func TestSendGtmEmailAlwaysNeedsACard(t *testing.T) {
 			require.Equal(t, 1, creates)
 			require.Equal(t, "gtm_email:v1:abc", executed.ActivationApprovals["call"])
 			require.Empty(t, executed.ActivationRefusals)
+		})
+	}
+}
+
+// Owner decisions (a) and (b) at the runtime: an unattended run whose step
+// names send_gtm_email (so it is offered) sends with no card when a rule
+// covers it (the preview's NoApproval); one whose step does not name it is
+// never offered it, so its call is never previewed — no rule is evaluated,
+// even one that would cover the item — and execute_tools refuses it
+// (handlers' TestCapabilityRefusal_UnattendedGtmSendNeedsTheToolNamed).
+func TestSendGtmEmailUnattendedUnderARule(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		offered []string
+		// previewed: whether the preview (the rule's evaluation) runs.
+		previewed bool
+	}{
+		{name: "named by the step, a rule covers it", offered: []string{names.ToolSendGtmEmail}, previewed: true},
+		{name: "not named: never offered, never previewed", offered: []string{names.ToolListGtmCalendar}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			previews, creates := 0, 0
+			var executed types.RuntimeContext
+			env.RegisterActivityWithOptions(func(_ context.Context, in types.AutomationApprovalInput) (types.AutomationApprovalPreview, error) {
+				previews++
+				require.True(t, in.Unattended)
+				// A rule covers the item: no card is needed.
+				return types.AutomationApprovalPreview{Title: "auto-approved under Launch list set by ada", Hash: "h", NoApproval: true}, nil
+			}, activity.RegisterOptions{Name: "AutomationApprovalPreview"})
+			env.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+				creates++
+				return map[string]interface{}{"approval_id": "approval"}, nil
+			}, activity.RegisterOptions{Name: "ApprovalCreate"})
+			env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+				executed = in.Runtime
+				return map[string]interface{}{}, nil
+			}, activity.RegisterOptions{Name: "ExecuteTools"})
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				ac := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+				node := &pb.Node{Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{
+					Capabilities:      &pb.ToolCapabilities{Offered: tc.offered, Unattended: true},
+					ResolvedToolCalls: []*pb.ToolCallMsg{{Id: "call", Name: names.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":3}`}},
+				}}}
+				return executeWithActivationApprovals(ctx, ac, types.RuntimeContext{ChatID: "chat", Thread: "thread"}, node, true).Get(ctx, nil)
+			})
+			require.NoError(t, env.GetWorkflowError())
+			require.Zero(t, creates, "no card either way")
+			require.Empty(t, executed.ActivationApprovals)
+			require.Empty(t, executed.ActivationRefusals, "a covered call is not refused here; an unoffered one is refused by execute_tools")
+			if tc.previewed {
+				require.Equal(t, 1, previews)
+			} else {
+				require.Zero(t, previews, "no rule is evaluated for a call the run was not offered")
+			}
 		})
 	}
 }

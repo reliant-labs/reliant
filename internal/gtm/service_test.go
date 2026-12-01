@@ -81,6 +81,11 @@ func newFixture(t *testing.T) *fixture {
 		}},
 	}
 	f.blobs.now = func() time.Time { return f.now }
+	// orgA's own domains and repos, so its SOURCED facts can be.
+	f.store.firstParty[orgA] = &store.GtmFirstPartySource{
+		OrgID: orgA, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/", "gitlab.com/acme/"},
+		UpdatedBy: person.UserID, Revision: 1, UpdatedAt: t0,
+	}
 	f.svc = New(Deps{
 		Store:       f.store,
 		Gate:        allowGate(orgA, orgB),
@@ -90,6 +95,9 @@ func newFixture(t *testing.T) *fixture {
 		Connections: f.conns,
 		Assets:      f.blobs,
 		Attachments: f.files,
+		// Aliases on: the alias tests configure them; the gate itself is
+		// TestSendAsAliasGate's.
+		SendAsAliases: true,
 	})
 	return f
 }
@@ -479,7 +487,7 @@ func TestAgentLimits(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Old fact"), Category: ptr(ClaimLimit), Status: ptr(ClaimRetired)})
 		require.ErrorIs(t, err, ErrPersonOnly)
-		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), Notes: ptr("the plans page")})
 		require.NoError(t, err)
 		assert.Equal(t, ClaimUnverified, res.Claim.Status)
 		got, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{
@@ -493,9 +501,9 @@ func TestAgentLimits(t *testing.T) {
 	})
 	t.Run("a duplicate claim text is AlreadyExists", func(t *testing.T) {
 		f := newFixture(t)
-		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), SourceURL: ptr("https://example.com/plans")})
 		require.NoError(t, err)
-		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), SourceURL: ptr("https://example.com/plans")})
 		require.ErrorIs(t, err, ErrClaimExists)
 		assert.ErrorIs(t, err, svcerr.ErrAlreadyExists)
 	})

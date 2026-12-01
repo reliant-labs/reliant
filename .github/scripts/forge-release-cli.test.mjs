@@ -1,5 +1,5 @@
 // Render the real release binding with the pinned forge, not a copied fixture.
-// Picked up by task ci:repo-checks alongside forge-demo-env.test.mjs.
+// Picked up by task ci:repo-checks (node --test .github/scripts/*.test.mjs).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";

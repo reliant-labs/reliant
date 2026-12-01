@@ -42,6 +42,15 @@ type Actor struct {
 // Person reports whether a person acts.
 func (a Actor) Person() bool { return a.Kind == ActorPerson }
 
+// writtenBy is how a record stores who wrote it: a person only through a
+// person-class credential, anyone else an agent.
+func (a Actor) writtenBy() WrittenBy {
+	if a.Person() {
+		return WrittenByPerson
+	}
+	return WrittenByAgent
+}
+
 func (a Actor) validate() error {
 	switch {
 	case a.UserID == "":

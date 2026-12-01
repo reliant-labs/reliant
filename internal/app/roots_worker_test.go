@@ -39,6 +39,9 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		"account_usage_poller",
 		"write_ledger_prune",
 		"ledger_retention",
+		// Run retention (internal/db/run_retention.go): the run event log
+		// and the run-start keys.
+		"run_retention",
 		// The deleted-project purge (internal/db/project_schedule.go).
 		"project_purge",
 		"account_recorder",
@@ -60,7 +63,7 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 			require.True(t, n.Run, "the Temporal worker polls")
 			require.True(t, n.Drain, "the Temporal worker drains: that is what releases activities")
 			require.True(t, n.Ready, "the Temporal worker gates readiness")
-		case "workflow_event_relay", "trigger_delivery_relay", "org_policy_watcher", "account_usage_poller", "write_ledger_prune", "ledger_retention", "project_purge":
+		case "workflow_event_relay", "trigger_delivery_relay", "org_policy_watcher", "account_usage_poller", "write_ledger_prune", "ledger_retention", "run_retention", "project_purge":
 			require.True(t, n.Run, "%s runs", n.Name)
 		case "account_recorder":
 			require.True(t, n.Close, "the recorder flushes on close")

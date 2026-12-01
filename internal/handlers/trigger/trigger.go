@@ -194,26 +194,32 @@ func (s *Service) triggerFromDefinition(
 
 	now := time.Now().UTC()
 	trigger := &core.Trigger{
-		UserID:           userID,
-		ProjectID:        def.ProjectId,
-		WorktreeID:       def.WorktreeId,
-		Name:             def.Name,
-		Kind:             src.Kind,
-		Workflow:         def.Workflow,
-		Presets:          def.Presets,
-		Params:           triggers.ParamsFromProto(def.Params),
-		Message:          def.Message,
-		DaemonID:         def.DaemonId,
-		NoMachine:        def.NoMachine,
-		MachinePoolID:    def.MachinePoolId,
-		ActingIdentity:   identity,
-		NotifyOnComplete: def.NotifyOnComplete,
-		Config:           src.Config,
-		CreatedAt:        now,
-		UpdatedAt:        now,
+		UserID:        userID,
+		ProjectID:     def.ProjectId,
+		WorktreeID:    def.WorktreeId,
+		Name:          def.Name,
+		Kind:          src.Kind,
+		Workflow:      def.Workflow,
+		Presets:       def.Presets,
+		Params:        triggers.ParamsFromProto(def.Params),
+		Message:       def.Message,
+		DaemonID:      def.DaemonId,
+		NoMachine:     def.NoMachine,
+		MachinePoolID: def.MachinePoolId,
+		// Unset keeps the stored value: a client that predates the field
+		// sends it unset, and must not clear it.
+		PlacementPriority: def.PlacementPriority,
+		ActingIdentity:    identity,
+		NotifyOnComplete:  def.NotifyOnComplete,
+		Config:            src.Config,
+		CreatedAt:         now,
+		UpdatedAt:         now,
 	}
 	if trigger.WorktreeID != nil && *trigger.WorktreeID == "" {
 		trigger.WorktreeID = nil
+	}
+	if trigger.PlacementPriority == nil && existing != nil {
+		trigger.PlacementPriority = existing.PlacementPriority
 	}
 	if src.Kind.IsEventDriven() {
 		if err := s.applyInboundDefinition(ctx, userID, def, src, trigger, existing); err != nil {

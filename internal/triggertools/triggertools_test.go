@@ -79,7 +79,9 @@ func (b *fakeBackend) NextFireAt(context.Context, string) (*time.Time, error) {
 	next := time.Date(2026, 1, 5, 14, 0, 0, 0, time.UTC)
 	return &next, nil
 }
-func (b *fakeBackend) StartManualFire(context.Context, string) (string, error) { return "fire", nil }
+func (b *fakeBackend) StartManualFire(context.Context, string, triggers.ManualFireOptions) (string, error) {
+	return "fire", nil
+}
 
 type fakeIntake struct{}
 
@@ -125,7 +127,7 @@ func setup(t *testing.T, publicURL string) *env {
 	wf := "builtin://agent"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
 		WorkflowName: &wf, ActiveDaemonID: &e.daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, e.chatID, &e.daemonID))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), e.chatID, &e.daemonID))
 	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,
 		Name: "triage", Slug: "triage", Definition: toolWorkflowYAML, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now}))

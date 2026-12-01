@@ -118,65 +118,23 @@ sign-out on one host applies to the other (lib/auth/sharedSession.ts).
 
 ## The demo (demo.reliantlabs.io) is not this bundle
 
-`demo.reliantlabs.io` is its own build and its own env: the `forge-demo`
-frontend of reliant's `demo` env (`deploy/kcl/demo/main.k`), built from
-`frontends/web/demo.html` (`npm run build:demo`, or `WEB_BUILD_TARGET=demo`,
-which is how forge builds it). That bundle is always the demo shell
+`demo.reliantlabs.io` is its own build: the `forge-demo` frontend of
+control-plane's prod env (`deploy/kcl/lib/reliant_web.k` `forge_demo`), built
+from `frontends/web/demo.html` (`npm run build:demo`, or `WEB_BUILD_TARGET=demo`,
+which is how forge builds it) at the same reliant pin as reliant-web, and
+shipped by every prod promotion. That bundle is always the demo shell
 (`__WEB_TARGET__`, `lib/shell.ts`), mounts the forge console on sample data and
 contains no Reliant chat, onboarding, sign-in, Supabase, daemon or settings
-code (`vite-plugin-demo-bundle.ts` fails a build that would). Once the domain is
-bound to the demo env, no request reaches `prod/reliant-web` on that host;
-`?shell=demo` still mounts the demo shell there, for a look in local dev.
+code (`vite-plugin-demo-bundle.ts` fails a build that would). `?shell=demo`
+still mounts the demo shell on `prod/reliant-web`, for a look in local dev.
 
-Its runtime config is the env's (`DEMO_DATA_SOURCE`, `DEMO_DATA_URL`,
-`DEMO_TELEMETRY`, `OTEL_ENDPOINT=/_otel`, `OTEL_REPLAY`); it names no API, no
-auth mode and no key. It needs no control-plane CORS entry and no GoTrue
-redirect entry: it calls no backend.
+Its runtime config (`DEMO_DATA_SOURCE`, `DEMO_DATA_URL`, `DEMO_TELEMETRY`,
+`OTEL_ENDPOINT=/_otel`, `OTEL_REPLAY`) names no API and no key. It needs no
+control-plane CORS entry and no GoTrue redirect entry: it calls no backend.
 
 `DEMO_APP_HOST` (proto field 24) was removed (2026-11-19): `prod/reliant-web`
 no longer mounts the demo shell on any host, only through `?shell=demo`.
 
-**Order.** The cutover below moves the domain to the demo env and checks it.
-The full runbook, with every check, is `dev-docs/forge-demo-cutover.md`.
-
-Ship and bind it from a reliant checkout of `main` (owner, tenant-zero
-credential):
-
-```bash
-reliant forge env build demo --target forge-demo --release <v>
-reliant forge env deploy demo <v>
-reliant forge obs check demo --wait --json   # 0 good · 1 regressed · 2 not proven good · 8 not enough data yet
-reliant forge cloud domain bind demo.reliantlabs.io --env demo --target forge-demo
-reliant forge cloud domain show demo.reliantlabs.io --env demo
-node frontends/web/scripts/demo/smoke-demo-site.mjs https://demo.reliantlabs.io
-```
-
-**Checks** (all must pass before the cutover is called done):
-
-```bash
-curl -sI https://demo.reliantlabs.io/ | grep -i 'via: 1.1 google'   # served through the edge
-curl -s  https://demo.reliantlabs.io/ | grep -o '<title>[^<]*'      # forge demo · Reliant
-curl -s  https://demo.reliantlabs.io/config.js                      # only the DEMO_* / OTEL_* keys
-node frontends/web/scripts/demo/smoke-demo-site.mjs https://demo.reliantlabs.io
-```
-
-**Rollback of the cutover** (if a check fails). The domain's verification and
-certificate belong to the domain, not to the binding, so moving it back is
-instant and needs no DNS change. Since `DEMO_APP_HOST` was removed
-(2026-11-19), `prod/reliant-web` serves Reliant on this host, not the demo
-shell, so this is no longer a rollback of the demo: deploy the demo's previous
-release instead.
-
-```bash
-cd ../control-plane
-FORGE_ALLOW_VERSION_SKEW=1 reliant forge cloud domain bind demo.reliantlabs.io --env prod --target reliant-web
-FORGE_ALLOW_VERSION_SKEW=1 reliant forge cloud domain show demo.reliantlabs.io --env prod   # serving: reliant-web
-```
-
-Then, from this checkout, `node frontends/web/scripts/demo/smoke-demo-site.mjs
-https://demo.reliantlabs.io` (it fails a page without `data-shell="demo"`).
-
-To roll back only the demo env's own release, deploy its previous release:
-`reliant forge env status demo` lists them, then
-`reliant forge env deploy demo <previous version>` (a static site has no
-migrations, so that is a complete rollback).
+reliant's own `demo` env (`deploy/kcl/demo/`), the demo's home from 2026-11-06
+until prod took it over on 2026-11-10, was retired on 2026-11-30. The domain
+binding, the checks and the rollback are in `dev-docs/forge-demo-cutover.md`.
