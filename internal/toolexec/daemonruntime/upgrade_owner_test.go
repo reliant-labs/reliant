@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -72,6 +71,42 @@ func TestOwnerRestartDrainsThenExits(t *testing.T) {
 	assert.Equal(t, "drained", rec.Upgrade.State)
 	assert.Equal(t, "req-1", rec.Upgrade.RequestID)
 	assert.Zero(t, rec.Upgrade.Running)
+}
+
+// An eligible security update must not take over an accepted owner drain.
+func TestOwnerRestartExcludesEligibleSelfUpdate(t *testing.T) {
+	d, dataDir, _ := personsTestDaemon(t, time.Hour)
+	su := &fakeSelfUpdate{auto: true, selfOwned: true, version: "v1.99.0"}
+	d.selfUpdate = su
+	d.upgrade.now = func() time.Time { return selfEpoch }
+	d.results.start("running-1")
+	probe := probeDrain(d)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d.ownerRestartRequested(ctx, daemonstate.RestartRequest{ID: "owner", Drain: true})
+	probe.waitForPolls(t, 2)
+	before, err := daemonstate.Read(dataDir)
+	require.NoError(t, err)
+	deadline := d.upgrade.heartbeatStatus(1).GetDeadlineUnixMs()
+
+	// The platform deadline has elapsed while the owner's work is running.
+	d.selfRestartRequested(ctx, &reliantv1.RestartRequested{
+		Urgency:        reliantv1.RestartUrgency_RESTART_URGENCY_SECURITY,
+		DeadlineUnixMs: selfEpoch.Add(-time.Minute).UnixMilli(),
+	})
+	// Consume the wake: installWhenQuiet now sees the forced eligibility.
+	<-d.upgrade.wakeCh()
+	require.True(t, d.installWhenQuiet(ctx, su.version))
+	require.Zero(t, su.applies.Load(), "no competing exec-in-place swap is armed")
+	require.Equal(t, deadline, d.upgrade.heartbeatStatus(1).GetDeadlineUnixMs())
+	after, err := daemonstate.Read(dataDir)
+	require.NoError(t, err)
+	require.Equal(t, before.Upgrade, after.Upgrade, "self-update cannot replace the CLI's owner progress")
+	require.False(t, d.upgrade.exitRequested())
+
+	d.results.hold("running-1", d.toolResponse("running-1", finished("done")), nil)
+	probe.waitForReturn(t)
+	require.True(t, d.upgrade.exitRequested())
 }
 
 // Without a drain the daemon exits at once, running work or not.
@@ -172,7 +207,7 @@ func TestWatchRestartRequestsTakesTheRequest(t *testing.T) {
 	require.NoError(t, daemonstate.WriteRestartRequest(dataDir, daemonstate.RestartRequest{
 		ID: "from-cli", Drain: true, TimeoutMs: time.Minute.Milliseconds(), RequestedAt: time.Now(),
 	}))
-	signals <- syscall.SIGUSR2
+	signals <- os.Interrupt
 	require.Eventually(t, func() bool {
 		rec, err := daemonstate.Read(dataDir)
 		return err == nil && rec.Upgrade != nil && rec.Upgrade.RequestID == "from-cli"
@@ -192,7 +227,7 @@ func TestWatchRestartRequestsBareSignalDrains(t *testing.T) {
 	go d.watchRestartRequests(ctx, signals, dataDir)
 
 	start := time.Now()
-	signals <- syscall.SIGUSR2
+	signals <- os.Interrupt
 	require.Eventually(t, d.upgrade.refusing, 5*time.Second, time.Millisecond)
 	deadline := time.UnixMilli(d.upgrade.heartbeatStatus(1).GetDeadlineUnixMs())
 	assert.WithinDuration(t, start.Add(time.Hour), deadline, time.Second, "the daemon's own limit")

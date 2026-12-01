@@ -63,6 +63,8 @@ func (d *daemonClient) watchRestartRequests(ctx context.Context, signals <-chan 
 // runtime's: the drain ends with it.
 func (d *daemonClient) ownerRestartRequested(ctx context.Context, req daemonstate.RestartRequest) {
 	u := &d.upgrade
+	u.restartMu.Lock()
+	defer u.restartMu.Unlock()
 	maxDrain, _, _, _ := u.durations()
 	now := time.Now()
 	deadline := now

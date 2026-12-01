@@ -90,7 +90,10 @@ func (upgradeExitError) ExitCode() int { return UpgradeExitCode }
 // upgradeDrain is one daemon's drain state. The zero value is ready: a
 // daemonClient built as a literal (as tests do) needs no setup.
 type upgradeDrain struct {
-	mu sync.Mutex
+	// restartMu serializes owner acceptance with Apply, which can arm an
+	// exec-in-place swap. Never accept an owner restart during that swap.
+	restartMu sync.Mutex
+	mu        sync.Mutex
 	// status is what the heartbeat reports; nil is CURRENT.
 	status *reliantv1.DaemonUpgradeStatus
 	// draining is set once a managed daemon starts its drain; from then on
@@ -248,14 +251,21 @@ func (u *upgradeDrain) heartbeatStatus(running int) *reliantv1.DaemonUpgradeStat
 
 // publish replaces the status and wakes the heartbeat loop.
 func (u *upgradeDrain) publish(st *reliantv1.DaemonUpgradeStatus) {
+	u.publishStatus(st, false)
+}
+
+func (u *upgradeDrain) publishStatus(st *reliantv1.DaemonUpgradeStatus, self bool) {
 	u.mu.Lock()
+	defer u.mu.Unlock()
+	if self && (u.ownerDraining || u.exited) {
+		return
+	}
 	u.status = st
 	record, requestID := u.record, u.ownerRequest
 	if u.changed == nil {
 		u.changed = make(chan struct{}, 1)
 	}
 	changed := u.changed
-	u.mu.Unlock()
 
 	select {
 	case changed <- struct{}{}:
