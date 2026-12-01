@@ -777,6 +777,9 @@ type Store interface {
 	// DeleteCampaignAngle removes the (campaign, segment) pick if it is
 	// still at revision expected (ErrRevisionConflict otherwise).
 	DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string, expected int32) error
+	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
+	// the org does not hold is a *LinkError.
+	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
 }
 
 // Deps are the service's collaborators.
