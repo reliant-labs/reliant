@@ -17,12 +17,18 @@ import { track } from "@reliantlabs/forge-web-runtime";
 import { isDev } from "./constants";
 import { clickstackEnabled } from "./telemetryEndpoint";
 import { getShell } from "./shell";
+import { demoLayerRequested } from "./demoLayer";
+import { demoTelemetry } from "./demoTelemetry";
 
 /** Starts every product event's ClickStack name, on web and backend alike. */
 export const PRODUCT_EVENT_PREFIX = "product.";
 
 function isEnabled(): boolean {
   if (isDev) return false;
+  // The public demo's layer: the privacy settings are the sample user's, so
+  // the visitor's consent is the demo's notice and their browser (DNT/GPC
+  // record nothing), as telemetry.ts decides for the demo's sessions.
+  if (demoLayerRequested()) return demoTelemetry() !== "off";
   return privacyConsent().analyticsEnabled;
 }
 
@@ -70,9 +76,10 @@ function sendToClickstack(
   metadata?: Record<string, string | number | boolean>,
 ): void {
   try {
-    // Which product the event happened in (lib/shell.ts). A default, so a
-    // caller that names its own `surface` keeps it.
-    const props: Record<string, string | number | boolean> = { surface: getShell() };
+    // Which product the event happened in (lib/shell.ts; the demo layer is
+    // the public demo, as the demo shell is). A default, so a caller that
+    // names its own `surface` keeps it.
+    const props: Record<string, string | number | boolean> = { surface: demoLayerRequested() ? "demo" : getShell() };
     if (metadata) {
       for (const [key, value] of Object.entries(metadata)) {
         props[toSnakeCaseKey(key)] = value;

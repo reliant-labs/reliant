@@ -25,6 +25,7 @@ import { RepoSelector } from "./RepoSelector";
 import { pickerButton } from "./picker/buttonStyles";
 import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, PROJECT_DEFINITION } from "./projectCopy";
 import { useAddProject } from "./useAddProject";
+import { demoAccountDialog } from "@/lib/demoLayer";
 
 type Step = "choose" | "clone";
 
@@ -156,9 +157,14 @@ export function AddProjectDialog() {
  */
 export function AddProjectDialogHost() {
   const isOpen = useAddProjectDialogStore((state) => state.isOpen);
+  const close = useAddProjectDialogStore((state) => state.closeAddProject);
   const [mounted, setMounted] = useState(isOpen);
   useEffect(() => {
     if (isOpen) setMounted(true);
   }, [isOpen]);
+  // The public demo has no projects of its own to add (lib/demoLayer.ts):
+  // every Add project opens its sign-up dialog instead.
+  const DemoDialog = demoAccountDialog();
+  if (DemoDialog) return <DemoDialog entry="add-project" open={isOpen} onClose={close} />;
   return mounted ? <AddProjectDialog /> : null;
 }

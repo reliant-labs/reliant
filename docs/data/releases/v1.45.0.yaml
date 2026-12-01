@@ -1,0 +1,27 @@
+version: "v1.45.0"
+date: "2026-11-30"
+title: "2 new features, 1 fix and 5 other changes"
+summary: "Every pull request merged since v1.44.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "gtm: tag:gtm loads every GTM tool, for entitled callers only"
+        description: "[#4104](https://github.com/reliant-labs/reliant/pull/4104)"
+      - title: "workflows: a run records its workflow source, the catalog its definitions are pinned to (#1829 stage 1c)"
+        description: "[#4102](https://github.com/reliant-labs/reliant/pull/4102)"
+  - title: "Changed"
+    items:
+      - title: "workflows: one fs.FS indexer for project workflows, presets and scenarios, shared by daemon and server (#1829 stage 1a)"
+        description: "[#4095](https://github.com/reliant-labs/reliant/pull/4095)"
+      - title: "workflows: user workflows need no repo or machine sync"
+        description: "[#4106](https://github.com/reliant-labs/reliant/pull/4106)"
+      - title: "pin: forge@fae2ca41847e (concurrent build stages, SBOM scans and snapshot reads; per-service release_health skips)"
+        description: "[#4105](https://github.com/reliant-labs/reliant/pull/4105)"
+      - title: "merge-gate: forge generate skips the compile check the gate repeats (--skip-compile-check)"
+        description: "[#4113](https://github.com/reliant-labs/reliant/pull/4113)"
+      - title: "deploy: retire reliant's deprecated demo env"
+        description: "[#4110](https://github.com/reliant-labs/reliant/pull/4110)"
+  - title: "Fixed"
+    items:
+      - title: "web: make the shop fixture world demo-ready"
+        description: "[#4103](https://github.com/reliant-labs/reliant/pull/4103)"

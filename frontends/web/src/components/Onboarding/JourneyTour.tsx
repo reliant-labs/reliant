@@ -214,12 +214,12 @@ function JourneyStepView({
   // The end card's second button: the other journey here, or a link to where it
   // runs — a page of this app in place (after the tour has closed), a URL in a new tab.
   const other = otherJourney(journey);
-  const elsewhere = getJourney(other).elsewhere;
+  const elsewhere = other ? getJourney(other).elsewhere : undefined;
   const openElsewhere = (href: string) => {
     if (href.startsWith("/") && !href.startsWith("//")) void nav.finish().then(() => navigate({ href }));
     else window.open(href, "_blank", "noopener");
   };
-  const secondaryAction = !isLast
+  const secondaryAction = !isLast || !other
     ? undefined
     : isJourneyAvailable(other) && firstStepId(other) !== null
       ? { label: "Try the other journey", onClick: () => void nav.finish(other) }
@@ -354,10 +354,12 @@ export function JourneyTour() {
   if (!nav.tour || !initialized) return null;
 
   // Phones: Reliant's mobile surface has none of the desktop chrome a journey points at, so it
-  // defers there. The forge shell and the demo draw each step as a bottom sheet instead.
+  // defers there. The forge shell and the demo draw each step as a bottom sheet instead, and so
+  // does a journey over the shell's responsive pages (Journey.phoneSheet: the public demo's tour).
   // A journey with its own phone presentation (Journey.phone) shows that instead.
-  if (isPhoneViewport() && getTourShell() === "reliant") {
-    const Phone = nav.tour.kind === "step" ? getJourney(nav.tour.journey).phone : undefined;
+  const stepJourney = nav.tour.kind === "step" ? getJourney(nav.tour.journey) : undefined;
+  if (isPhoneViewport() && getTourShell() === "reliant" && !(stepJourney?.phoneSheet && !stepJourney.phone)) {
+    const Phone = stepJourney?.phone;
     if (Phone) return <Phone onFinish={() => void nav.finish()} onExit={() => void nav.skipAll()} />;
     return <DeferredOnPhone onClose={nav.exitTour} />;
   }

@@ -187,6 +187,16 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
     setRuntimeConfig({ OTEL_ENDPOINT: "https://ingest.example.dev/k/rbk_x" });
   });
 
+  it("holds nothing on the public demo's layer: the sample user's settings are not the visitor's", async () => {
+    setRuntimeConfig({ OTEL_ENDPOINT: "/_otel", FIXTURES_SCENARIO: "shop", DEMO_LAYER: "true" });
+    const router = makeRouter("/settings");
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(pageEvents()).toHaveLength(1));
+    expect(pageEvents()[0][1]).toEqual({ surface: "demo", page_name: "/settings" });
+    act(() => settingsLoad(false, false));
+    expect(pageEvents()).toHaveLength(1);
+  });
+
   it("drops the held visit when the settings load with analytics off and crash reporting on", async () => {
     const router = makeRouter("/settings");
     render(<RouterProvider router={router} />);

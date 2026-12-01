@@ -61,6 +61,8 @@ export const ERROR_REASONS = [
   "approval_not_pending",
   /** The operator turned the forge rpc surface off (internal/grpc/forge_api_disabled.go). */
   "forge_api_disabled",
+  /** A file chat can't attach could not go to the chat's machine: its daemon predates the uploads folder (handlers/file_system). FailedPrecondition. */
+  "machine_needs_update_for_uploads",
   /** ListMachineDirectory on a machine whose daemon predates it; updating Reliant there fixes it (handlers/file_system). FailedPrecondition. */
   "machine_browse_unsupported",
   /** ListMachineDirectory on a path that is a file; open it instead (handlers/file_system). FailedPrecondition. */

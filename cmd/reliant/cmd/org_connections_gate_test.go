@@ -66,7 +66,7 @@ func createOrgConnectionThrough(t *testing.T, repo *db.Repo, api interface{ GetC
 // RELIANT_ORGS_CONNECTIONS_ENABLED, `server api` loads its ApiServerConfig
 // from it, app.APIOrgConnections (what newAPIConnections reads) decides the
 // gate, and app.NewAPIConnections builds the connection service with it. At
-// the schema default, and in this repo's dev and demo envs, the gate is off
+// the schema default, and in this repo's dev env, the gate is off
 // and an org admin's create is refused; set, it is admitted. The service tests
 // call WithOrgConnections directly, so without this a flipped default, a
 // dropped env-map entry or a dropped wiring would go unseen.
@@ -85,7 +85,6 @@ func TestOrgConnectionsGateReachesTheConnectionService(t *testing.T) {
 	}{
 		{"gate_default", "false", false},
 		{"dev_api", "false", false},
-		{"demo_api", "false", false},
 		{"gate_on", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
