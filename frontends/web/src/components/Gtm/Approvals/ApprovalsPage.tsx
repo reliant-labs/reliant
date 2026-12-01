@@ -95,6 +95,13 @@ export function ApprovalsView() {
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate font-medium text-ink">{r.name}</span>
           <span className="text-xs text-ink-muted">{RULE_KIND_LABEL[r.kind] ?? "Unknown"}</span>
+          {/* Only while it is off: a server that predates the reason turns a rule on without clearing it. */}
+          {!r.enabled && r.pausedReason && (
+            <span className="whitespace-normal text-xs text-warning-ink" data-testid="gtm-rule-paused-reason">
+              Paused by the system{r.pausedAt ? ` on ${timestampDate(r.pausedAt).toLocaleDateString()}` : ""}: {r.pausedReason}. Turn it back on once the
+              alias sends in Gmail.
+            </span>
+          )}
         </span>
       ),
     },
@@ -115,7 +122,7 @@ export function ApprovalsView() {
         r.kind === GtmAutoRuleKind.EMAIL_SEND ? (
           <span className="block whitespace-normal text-ink-muted">
             {r.allowAnyRecipient ? "anyone" : [...r.allowedDomains.map((d) => `@${d}`), ...r.allowedAddresses].join(", ")} · {ruleLimits(r)}from{" "}
-            {r.senderAddress}
+            {r.fromAddress ? `${r.fromAddress} via ${r.senderAddress}` : r.senderAddress}
           </span>
         ) : (
           <span className="text-ink-muted">—</span>
@@ -359,6 +366,7 @@ function RecentActions({ personName }: { personName: (userId: string) => string 
         <span className="block whitespace-normal text-ink">
           auto-approved under {a.ruleName} (rev {a.ruleRevision}) set by {personName(a.approver)}
           {a.sendFromReview && <span className="text-ink-muted"> (sent from review)</span>}
+          {a.fromAddress && <span className="text-ink-muted"> (as {a.fromAddress})</span>}
         </span>
       ),
     },

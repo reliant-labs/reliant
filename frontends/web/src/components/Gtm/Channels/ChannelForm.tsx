@@ -6,7 +6,8 @@
  * A MANUAL channel's fields (name, key, instructions, channel types, status)
  * are anyone's: an agent may set them too. A channel's mode and its
  * integration (integration_kind, connection_id) are a person's to set, and
- * every web user is a person, so the form shows them. Connecting the
+ * every web user is a person, so the form shows them, and an integrated
+ * gmail channel's send-as alias (from_address) with them. Connecting the
  * integration itself is not here: that is Reliant's connect flow, on the
  * Connectors page. An edit names the revision it read and sends
  * channel_types whole (GtmChannelTypeList). A key the org already holds is
@@ -25,6 +26,7 @@ import { GtmChannelMode, GtmChannelStatus, GtmChannelTypeListSchema, type GtmCha
 import { useCreateChannel, useUpdateChannel } from "@/hooks/gtm-service-hooks_gen";
 
 import { useGtmOrgId } from "../shared/GtmShell";
+import { SendAsSelect } from "../shared/SendAsSelect";
 import { useGtmWriteError } from "../shared/writes";
 
 const SELECT =
@@ -57,6 +59,7 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
   const [mode, setMode] = useState<GtmChannelMode>(channel?.mode ?? GtmChannelMode.MANUAL);
   const [integrationKind, setIntegrationKind] = useState(channel?.integrationKind ?? "");
   const [connectionId, setConnectionId] = useState(channel?.connectionId ?? "");
+  const [fromAddress, setFromAddress] = useState(channel?.fromAddress ?? "");
   const [instructions, setInstructions] = useState(channel?.manualInstructionsMd ?? "");
   const [types, setTypes] = useState((channel?.channelTypes ?? []).join(", "));
   const [status, setStatus] = useState<GtmChannelStatus>(channel?.status ?? GtmChannelStatus.ACTIVE);
@@ -73,6 +76,8 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
   const effectiveKey = keyTouched ? key : slugOf(name);
   const typeList = typesOf(types);
   const integrated = mode === GtmChannelMode.INTEGRATED;
+  // Only an integrated gmail channel sends from an alias.
+  const gmail = integrated && integrationKind.trim() === "gmail";
   const problems = [
     !name.trim() && "a name",
     !SLUG.test(effectiveKey) && "a key of lowercase letters, digits and dashes (up to 32)",
@@ -82,7 +87,9 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
 
   function save() {
     setKeyTaken(false);
-    const integration = integrated ? { integrationKind: integrationKind.trim(), connectionId: connectionId.trim() } : { integrationKind: "", connectionId: "" };
+    const integration = integrated
+      ? { integrationKind: integrationKind.trim(), connectionId: connectionId.trim(), fromAddress: gmail ? fromAddress : "" }
+      : { integrationKind: "", connectionId: "", fromAddress: "" };
     if (!channel) {
       createC.mutate({ orgId, name: name.trim(), key: effectiveKey, mode, ...integration, manualInstructionsMd: integrated ? "" : instructions, status, channelTypes: typeList });
       return;
@@ -180,6 +187,18 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
               Only a person sets these. Leave the connection empty to use each person&apos;s own default connection for the integration. Connect it on the
               Connectors page.
             </p>
+            {gmail && (
+              <div className="sm:col-span-2">
+                <SendAsSelect
+                  connectionId={connectionId.trim()}
+                  value={fromAddress}
+                  onChange={setFromAddress}
+                  label="Sends as"
+                  primaryLabel="The mailbox's own address"
+                  hint="A Gmail “Send mail as” alias of the account. An alias still pending verification in Gmail cannot be chosen. Changing it voids approval cards already shown."
+                />
+              </div>
+            )}
           </div>
         ) : (
           <label className="block space-y-1.5">

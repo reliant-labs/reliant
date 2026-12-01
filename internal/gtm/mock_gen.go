@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=8fcc0648b2321ba1c6fcae2d10272924d5bfa6468b855ea3514ca79c0412310c
+// forge:hash=7552ac457ea854fa43447ed0617fc65ba64e12826cef4990d90f240e443202d6
 
 // MockService is a test mock for the Service interface.
 //
@@ -49,6 +49,7 @@ type MockService struct {
 	EvaluateAutoSendFunc           func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc           func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
+	ListGmailSendAsFunc            func(context.Context, Actor, ListGmailSendAsInput) (SendAsList, error)
 	GetApprovalSettingsFunc        func(context.Context, Actor) (ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, Actor, bool) (ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, Actor, int32, int32) (ApprovalSettings, error)
@@ -282,6 +283,15 @@ func (m *MockService) CheckSuppression(ctx context.Context, actor Actor, itemID 
 		return m.CheckSuppressionFunc(ctx, actor, itemID)
 	}
 	return contractkit.MockNotSet("MockService", "CheckSuppression")
+}
+
+// ListGmailSendAs records the call and delegates to ListGmailSendAsFunc when set.
+func (m *MockService) ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error) {
+	m.Recorder.Record("ListGmailSendAs", ctx, actor, in)
+	if m.ListGmailSendAsFunc != nil {
+		return m.ListGmailSendAsFunc(ctx, actor, in)
+	}
+	return SendAsList{}, contractkit.MockNotSet("MockService", "ListGmailSendAs")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -1253,6 +1263,28 @@ func (m *MockService) CheckSuppressionCalls() []MockServiceCheckSuppressionCall 
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListGmailSendAsCall is one recorded call of MockService.ListGmailSendAs, one
+// field per parameter.
+type MockServiceListGmailSendAsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListGmailSendAsInput
+}
+
+// ListGmailSendAsCalls returns every recorded ListGmailSendAs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListGmailSendAs").
+func (m *MockService) ListGmailSendAsCalls() []MockServiceListGmailSendAsCall {
+	var out []MockServiceListGmailSendAsCall
+	for _, c := range m.Recorder.Calls("ListGmailSendAs") {
+		var r MockServiceListGmailSendAsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListGmailSendAsInput)
 		out = append(out, r)
 	}
 	return out
@@ -3195,8 +3227,108 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 // Compile-time check.
 var _ Email = (*MockEmail)(nil)
 
+// forge:section MockSendAs
+// forge:hash=57d7180314cb2164061e3c3c9384c96e9607c533d523fbc4986c50d5e15ec0dc
+
+// MockSendAs is a test mock for the SendAs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSendAs.<Method>Func not set" error.
+type MockSendAs struct {
+	contractkit.Recorder
+	ListSendAsFunc func(context.Context, string, string) ([]SendAsAddress, error)
+}
+
+// ListSendAs records the call and delegates to ListSendAsFunc when set.
+func (m *MockSendAs) ListSendAs(ctx context.Context, userID string, connectionID string) ([]SendAsAddress, error) {
+	m.Recorder.Record("ListSendAs", ctx, userID, connectionID)
+	if m.ListSendAsFunc != nil {
+		return m.ListSendAsFunc(ctx, userID, connectionID)
+	}
+	return nil, contractkit.MockNotSet("MockSendAs", "ListSendAs")
+}
+
+// MockSendAsListSendAsCall is one recorded call of MockSendAs.ListSendAs, one
+// field per parameter.
+type MockSendAsListSendAsCall struct {
+	Ctx          context.Context
+	UserID       string
+	ConnectionID string
+}
+
+// ListSendAsCalls returns every recorded ListSendAs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSendAs").
+func (m *MockSendAs) ListSendAsCalls() []MockSendAsListSendAsCall {
+	var out []MockSendAsListSendAsCall
+	for _, c := range m.Recorder.Calls("ListSendAs") {
+		var r MockSendAsListSendAsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ConnectionID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ SendAs = (*MockSendAs)(nil)
+
+// forge:section MockSentFromReader
+// forge:hash=404a97fcf662b255acfacfb18ba8f3ea7861ab26b8a999f898e9703092063a9e
+
+// MockSentFromReader is a test mock for the SentFromReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSentFromReader.<Method>Func not set" error.
+type MockSentFromReader struct {
+	contractkit.Recorder
+	SentFromFunc func(context.Context, Actor, EmailRun, string) (string, error)
+}
+
+// SentFrom records the call and delegates to SentFromFunc when set.
+func (m *MockSentFromReader) SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error) {
+	m.Recorder.Record("SentFrom", ctx, actor, run, messageID)
+	if m.SentFromFunc != nil {
+		return m.SentFromFunc(ctx, actor, run, messageID)
+	}
+	return "", contractkit.MockNotSet("MockSentFromReader", "SentFrom")
+}
+
+// MockSentFromReaderSentFromCall is one recorded call of MockSentFromReader.SentFrom, one
+// field per parameter.
+type MockSentFromReaderSentFromCall struct {
+	Ctx       context.Context
+	Actor     Actor
+	Run       EmailRun
+	MessageID string
+}
+
+// SentFromCalls returns every recorded SentFrom call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SentFrom").
+func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
+	var out []MockSentFromReaderSentFromCall
+	for _, c := range m.Recorder.Calls("SentFrom") {
+		var r MockSentFromReaderSentFromCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Run, _ = c.Args[2].(EmailRun)
+		r.MessageID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ SentFromReader = (*MockSentFromReader)(nil)
+
 // forge:section MockStore
-// forge:hash=c73e4b3f74ce59beee3af654b1d3801b6ad05a164b774a04a029d725e3e608e3
+// forge:hash=306cc2a93d2bb17687f41569826df4802700d3c449cab5cf6fa2a2dce79d6790
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3226,6 +3358,8 @@ type MockStore struct {
 	PutAutoSettingsFunc               func(context.Context, *store.GtmAutoSetting) error
 	ListAutoRulesFunc                 func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
 	GetAutoRuleFunc                   func(context.Context, string, string) (*store.GtmAutoRule, error)
+	PauseAutoRuleFunc                 func(context.Context, string, string, int32, time.Time, string, string) error
+	RecordSentFromFunc                func(context.Context, string, string, string, string) error
 	CreateAutoRuleFunc                func(context.Context, *store.GtmAutoRule) error
 	UpdateAutoRuleFunc                func(context.Context, *store.GtmAutoRule, int32) error
 	DeleteAutoRuleFunc                func(context.Context, string, string) error
@@ -3486,6 +3620,24 @@ func (m *MockStore) GetAutoRule(ctx context.Context, orgID string, id string) (*
 		return m.GetAutoRuleFunc(ctx, orgID, id)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "GetAutoRule")
+}
+
+// PauseAutoRule records the call and delegates to PauseAutoRuleFunc when set.
+func (m *MockStore) PauseAutoRule(ctx context.Context, orgID string, id string, revision int32, at time.Time, itemID string, reason string) error {
+	m.Recorder.Record("PauseAutoRule", ctx, orgID, id, revision, at, itemID, reason)
+	if m.PauseAutoRuleFunc != nil {
+		return m.PauseAutoRuleFunc(ctx, orgID, id, revision, at, itemID, reason)
+	}
+	return contractkit.MockNotSet("MockStore", "PauseAutoRule")
+}
+
+// RecordSentFrom records the call and delegates to RecordSentFromFunc when set.
+func (m *MockStore) RecordSentFrom(ctx context.Context, orgID string, id string, from string, note string) error {
+	m.Recorder.Record("RecordSentFrom", ctx, orgID, id, from, note)
+	if m.RecordSentFromFunc != nil {
+		return m.RecordSentFromFunc(ctx, orgID, id, from, note)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordSentFrom")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
@@ -4706,6 +4858,62 @@ func (m *MockStore) GetAutoRuleCalls() []MockStoreGetAutoRuleCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStorePauseAutoRuleCall is one recorded call of MockStore.PauseAutoRule, one
+// field per parameter.
+type MockStorePauseAutoRuleCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ID       string
+	Revision int32
+	At       time.Time
+	ItemID   string
+	Reason   string
+}
+
+// PauseAutoRuleCalls returns every recorded PauseAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PauseAutoRule").
+func (m *MockStore) PauseAutoRuleCalls() []MockStorePauseAutoRuleCall {
+	var out []MockStorePauseAutoRuleCall
+	for _, c := range m.Recorder.Calls("PauseAutoRule") {
+		var r MockStorePauseAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Revision, _ = c.Args[3].(int32)
+		r.At, _ = c.Args[4].(time.Time)
+		r.ItemID, _ = c.Args[5].(string)
+		r.Reason, _ = c.Args[6].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordSentFromCall is one recorded call of MockStore.RecordSentFrom, one
+// field per parameter.
+type MockStoreRecordSentFromCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+	From  string
+	Note  string
+}
+
+// RecordSentFromCalls returns every recorded RecordSentFrom call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordSentFrom").
+func (m *MockStore) RecordSentFromCalls() []MockStoreRecordSentFromCall {
+	var out []MockStoreRecordSentFromCall
+	for _, c := range m.Recorder.Calls("RecordSentFrom") {
+		var r MockStoreRecordSentFromCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.From, _ = c.Args[3].(string)
+		r.Note, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out

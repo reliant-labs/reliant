@@ -19,18 +19,24 @@ func autoRuleSettingsIn(m *pb.GtmAutoRuleSettings) gtmsvc.AutoRuleSettings {
 		Formats: formatsIn(m.GetFormats()), AllowAnyRecipient: m.GetAllowAnyRecipient(), AllowedDomains: m.GetAllowedDomains(),
 		AllowedAddresses: m.GetAllowedAddresses(), HourlyCap: m.GetHourlyCap(), DailyCap: m.GetDailyCap(),
 		ConnectionID: m.GetConnectionId(), SenderAddress: m.GetSenderAddress(), SendFromReview: m.GetSendFromReview(),
+		FromAddress: m.GetFromAddress(),
 	}
 }
 
 func autoRuleOut(r gtmsvc.AutoRule) *pb.GtmAutoRule {
-	return &pb.GtmAutoRule{
+	out := &pb.GtmAutoRule{
 		Id: r.ID, OrgId: r.OrgID, Name: r.Name, Kind: enumOut[pb.GtmAutoRuleKind](r.Kind, pb.GtmAutoRuleKind_value),
 		Enabled: r.Enabled, AllCampaigns: r.AllCampaigns, CampaignIds: r.CampaignIDs, Formats: formatsOut(r.Formats),
 		AllowAnyRecipient: r.AllowAnyRecipient, AllowedDomains: r.AllowedDomains, AllowedAddresses: r.AllowedAddresses,
 		HourlyCap: r.HourlyCap, DailyCap: r.DailyCap, ConnectionId: r.ConnectionID, SenderAddress: r.SenderAddress,
 		SendFromReview: r.SendFromReview, CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, Revision: r.Revision,
-		CreatedAt: timeOut(r.CreatedAt), UpdatedAt: timeOut(r.UpdatedAt),
+		CreatedAt: timeOut(r.CreatedAt), UpdatedAt: timeOut(r.UpdatedAt), FromAddress: r.FromAddress,
+		PausedReason: r.PausedReason, PausedItemId: r.PausedItemID,
 	}
+	if !r.PausedAt.IsZero() {
+		out.PausedAt = timeOut(r.PausedAt)
+	}
+	return out
 }
 
 func approvalSettingsOut(s gtmsvc.ApprovalSettings) *pb.GetApprovalSettingsResponse {
@@ -59,5 +65,17 @@ func autoActionOut(a gtmsvc.AutoAction) *pb.GtmAutoAction {
 		GmailMessageId: a.GmailMessageID, SendFromReview: a.SendFromReview,
 		FromStatus: enumOut[pb.GtmItemStatus](a.FromStatus, pb.GtmItemStatus_value),
 		CreatedAt:  timeOut(a.CreatedAt), Text: a.Text(), RuleCreatedBy: a.RuleCreatedBy,
+		FromAddress: a.FromAddress,
 	}
+}
+
+func sendAsOut(as []gtmsvc.SendAsAddress) []*pb.GtmSendAs {
+	out := make([]*pb.GtmSendAs, 0, len(as))
+	for _, a := range as {
+		out = append(out, &pb.GtmSendAs{
+			Email: a.Email, DisplayName: a.DisplayName, IsPrimary: a.IsPrimary, IsDefault: a.IsDefault,
+			VerificationStatus: a.VerificationStatus, Sendable: a.Sendable,
+		})
+	}
+	return out
 }

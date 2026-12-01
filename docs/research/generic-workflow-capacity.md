@@ -45,7 +45,7 @@ waiting events: each launch passes the policy it resolved now
 
 The scope admits next the first waiting event in admission order, highest
 priority then oldest `capacity_order`, that its key's cap does not hold, while
-the scope has a free slot (`store.NextAdmissibleTriggerCapacityEvent`); the
+the scope has a free slot (`store.NextAdmissibleTriggerCapacityEvents`); the
 launch guard admits an event only if it is that one, under the scope's lock. An
 event whose key is at its cap is passed over, not blocking the queue behind it.
 A run parked on a provider frees its workflow-wide slot but keeps its key's.
@@ -53,6 +53,21 @@ Without priority or a per-key cap this is exactly the old FIFO head. The
 redriver's per-scope head follows priority, but it cannot know the per-key cap,
 so a capped fire that declines hands the turn to the event the scope admits
 next (`capacityWake.wakeNext`), as a launch already did.
+
+Inside a scope there is one admission queue per placement target: the machine
+pool the event's trigger places its run on, read from the trigger as it is now
+(one queue for every trigger on a single machine or none, and for an event
+with no trigger). Each queue admits its own head, in the order above, while the
+scope has a free slot; `max_running` and `max_running_per_key` still count the
+whole scope (`store.capacityTargetOf`, `NextAdmissibleTriggerCapacityEvents`).
+So a head whose pool is full holds back only firings bound for that same pool,
+which could not be placed either. Before (bug 91fc4fc4) the scope had one
+queue: a pr-reliant head waiting on a full ovh pool held every pr-forge firing
+for the idle cicd pool behind it. The redriver fires each queue's head, and a
+launch wakes every queue's head; a pool decline wakes nothing, since no other
+queue waits on it, and waking another full pool's head would ping-pong between
+them. Priority orders firings within a queue; across pools the scope's slots
+go to whichever head fires first.
 
 A pool is scoped to user, project and workflow reference. Trigger events queue
 in the existing `trigger_events` table, FIFO unless a priority orders them. Schedule overlap skipping is

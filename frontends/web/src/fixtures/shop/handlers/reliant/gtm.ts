@@ -81,6 +81,7 @@ import {
   GtmAutoRuleKind,
   GtmAutoRuleSchema,
   GtmSuppressionSchema,
+  GtmSendAsSchema,
   GtmClaimSchema,
   GtmClaimSourceKind,
   GtmClaimStatus,
@@ -582,6 +583,20 @@ export function gtmHandlers() {
     if (mode === GtmChannelMode.INTEGRATED && !integrationKind) throw invalid("integration_kind", "an integrated channel needs its integration (a catalog id)");
     if (mode === GtmChannelMode.MANUAL && (integrationKind || connectionId)) throw invalid("integration_kind", "a manual channel has no integration or connection");
   };
+  /** A channel's send-as alias: lower-cased, a bare address, on an integrated gmail channel only ("" is the primary). */
+  const checkFromAddress = (mode: GtmChannelMode, integrationKind: string, from: string) => {
+    const addr = from.trim().toLowerCase();
+    if (!addr) return "";
+    if (mode !== GtmChannelMode.INTEGRATED || integrationKind !== "gmail") throw invalid("from_address", "only an integrated gmail channel sends from an alias");
+    if (!/^[^@\s,]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(addr)) throw invalid("from_address", "a bare email address the Gmail account can send as");
+    return addr;
+  };
+  /** The preview mailbox's send-as list: the primary, an accepted alias and one still pending verification. */
+  const SEND_AS = [
+    { email: "founder@grindhouse.example", displayName: "", isPrimary: true, isDefault: true, verificationStatus: "accepted", sendable: true },
+    { email: "hello@grindhouse.example", displayName: "Grindhouse", isPrimary: false, isDefault: false, verificationStatus: "accepted", sendable: true },
+    { email: "press@grindhouse.example", displayName: "", isPrimary: false, isDefault: false, verificationStatus: "pending", sendable: false },
+  ];
   /** Display only: an integrated channel on the default connection is connected when another channel of the same integration is. */
   const connectionFor = (channels: GtmChannel[], integrationKind: string, connectionId: string): GtmConnectionState =>
     connectionId ? GtmConnectionState.UNKNOWN : channels.some((c) => c.integrationKind === integrationKind && c.connectionState === GtmConnectionState.CONNECTED) ? GtmConnectionState.CONNECTED : GtmConnectionState.NOT_CONNECTED;
@@ -619,6 +634,9 @@ export function gtmHandlers() {
       allowAnyRecipient: email && s.allowAnyRecipient, allowedDomains: email ? s.allowedDomains : [], allowedAddresses: email ? s.allowedAddresses : [],
       hourlyCap: email ? s.hourlyCap : 0, dailyCap: email ? s.dailyCap : 0,
       connectionId: email ? s.connectionId : "", senderAddress: email ? s.senderAddress : "", sendFromReview: email && s.sendFromReview,
+      fromAddress: email ? s.fromAddress.trim().toLowerCase() : "",
+      // A person turning a rule on clears why the system paused it.
+      ...(s.enabled ? { pausedReason: "", pausedItemId: "", pausedAt: undefined } : {}),
       updatedBy: GTM_SAMPLE_PERSON, revision: (existing?.revision ?? 0) + 1, updatedAt: nowTs(),
     });
   };
@@ -811,6 +829,14 @@ export function gtmHandlers() {
       org(req.orgId);
       return { actions: [], truncated: false };
     },
+    listGmailSendAs: (req) => {
+      org(req.orgId);
+      if (req.channelId) {
+        const ch = channel(req.orgId, req.channelId);
+        if (ch.mode !== GtmChannelMode.INTEGRATED || ch.integrationKind !== "gmail") throw invalid("channel_id", "only an integrated gmail channel sends from an alias");
+      }
+      return { addresses: SEND_AS.map((a) => create(GtmSendAsSchema, a)), aliasesEnabled: true };
+    },
 
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {
@@ -864,10 +890,11 @@ export function gtmHandlers() {
       if (!req.name) throw invalid("name", "required");
       if (req.mode === GtmChannelMode.UNSPECIFIED) throw invalid("mode", "required");
       checkChannelShape(req.mode, req.integrationKind, req.connectionId);
+      const fromAddress = checkFromAddress(req.mode, req.integrationKind, req.fromAddress);
       checkChannelTypes(req.channelTypes);
       if (all.channels.some((c) => c.key === req.key)) throw new ConnectError("a channel with this key already exists", Code.AlreadyExists);
       const created = create(GtmChannelSchema, {
-        id: nextId("gtm-ch"), orgId: req.orgId, key: req.key, name: req.name, mode: req.mode, integrationKind: req.integrationKind, connectionId: req.connectionId,
+        id: nextId("gtm-ch"), orgId: req.orgId, key: req.key, name: req.name, mode: req.mode, integrationKind: req.integrationKind, connectionId: req.connectionId, fromAddress,
         manualInstructionsMd: req.manualInstructionsMd, status: req.status ?? GtmChannelStatus.ACTIVE, source: GtmChannelSource.PERSON, createdBy: GTM_SAMPLE_PERSON,
         channelTypes: req.channelTypes, connectionState: req.mode === GtmChannelMode.INTEGRATED ? connectionFor(all.channels, req.integrationKind, req.connectionId) : GtmConnectionState.UNSPECIFIED,
         revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
@@ -888,11 +915,12 @@ export function gtmHandlers() {
       const integrationKind = mode === GtmChannelMode.MANUAL ? (req.integrationKind ?? "") : (req.integrationKind ?? current.integrationKind);
       const connectionId = mode === GtmChannelMode.MANUAL ? (req.connectionId ?? "") : (req.connectionId ?? current.connectionId);
       checkChannelShape(mode, integrationKind, connectionId);
+      const fromAddress = checkFromAddress(mode, integrationKind, req.fromAddress ?? current.fromAddress);
       const next = create(GtmChannelSchema, {
         ...current,
         key: req.key ?? current.key,
         name: req.name ?? current.name,
-        mode, integrationKind, connectionId,
+        mode, integrationKind, connectionId, fromAddress,
         manualInstructionsMd: req.manualInstructionsMd ?? current.manualInstructionsMd,
         status: req.status ?? current.status,
         channelTypes: req.channelTypes ? req.channelTypes.types : current.channelTypes,
