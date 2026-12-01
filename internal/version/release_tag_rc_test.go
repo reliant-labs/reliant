@@ -177,6 +177,39 @@ func TestReleaseTagSelectsTheReleaseCommit(t *testing.T) {
 		{"--skip-release-gate does not waive the SDK replace", []string{"--skip-release-gate", "--commit", bump2}, "", "replaces github.com/reliant-labs/reliant/sdk/go"},
 		{"--commit tags a main commit that requires the SDK by version", []string{"--commit", pinned}, pinned, ""},
 	})
+
+	// --branch-version (control-plane rc-train, cut.reliant_version: branch): the cut bumps
+	// the set's own version on its RC branch, so main still declares the last release
+	// (1.2.0, tagged) while the RC head carries 1.3.0 with its notes.
+	git("tag", "v1.2.0", pinned)
+	git("push", "-q", "origin", "refs/tags/v1.2.0")
+	ownBranch := func(name, version string) string {
+		t.Helper()
+		git("checkout", "-q", "-b", name, pinned)
+		commit("1.2.0", false, "chore(rc): pin forge", "RC-Set: v1.9.0-rc.1")
+		commit(version, true, "chore: release v"+version, "RC-Release: v"+version)
+		head := git("rev-parse", "HEAD")
+		git("push", "-q", "origin", "HEAD:refs/heads/"+name)
+		git("checkout", "-q", "main")
+		return head
+	}
+	rcOwn := ownBranch("release/v1.3.0-rc.1", "1.3.0")
+	rcBelow := ownBranch("release/v1.1.5-rc.1", "1.1.5")
+	// The same shape, pushed to no RC branch.
+	git("checkout", "-q", "-b", "loose", pinned)
+	commit("1.2.0", false, "chore(rc): pin forge", "RC-Set: v1.9.0-rc.2")
+	loose := commit("1.3.0", true, "chore: release v1.3.0", "RC-Release: v1.3.0")
+	git("checkout", "-q", "main")
+	check("v1.3.0", []tagCase{
+		{"--branch-version tags the RC head's own version, which main does not declare", []string{"v1.3.0", "--rc", "--commit", rcOwn, "--branch-version"}, rcOwn, ""},
+		{"without it, a version main does not carry is refused", []string{"v1.3.0", "--rc", "--commit", rcOwn}, "", "origin/main carries version 1.2.0"},
+		{"--branch-version refuses a head that carries another version", []string{"v1.3.0", "--rc", "--commit", rcBelow, "--branch-version"}, "", "does not carry version 1.3.0"},
+		{"--branch-version needs --rc", []string{"v1.3.0", "--commit", rcOwn, "--branch-version"}, "", "--branch-version needs --rc"},
+		{"--branch-version refuses a head on no RC branch", []string{"v1.3.0", "--rc", "--commit", loose, "--branch-version"}, "", "heads no release/vX.Y.Z-rc.N branch"},
+	})
+	check("v1.1.5", []tagCase{
+		{"--branch-version never tags below the newest release (the update feed never goes backwards)", []string{"v1.1.5", "--rc", "--commit", rcBelow, "--branch-version"}, "", "is not above v1.2.0"},
+	})
 }
 
 func writeFile(t *testing.T, path, content string, mode os.FileMode) {

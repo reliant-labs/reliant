@@ -3,6 +3,7 @@
 # Phase 2 of a release: tag the commit that ACTUALLY LANDED ON MAIN.
 #
 # Usage: ./scripts/release-tag.sh [vX.Y.Z] [--commit <sha>] [--dry-run]
+#        ./scripts/release-tag.sh vX.Y.Z --commit <RC head> --rc --branch-version   (rc-train)
 #
 # Run this AFTER the release PR opened by ./scripts/release.sh has merged.
 # With no version argument it reads the version from origin/main itself, so
@@ -62,6 +63,13 @@ RC_MODE=false
 # lane cut the RC branch from the reliant commit prod runs plus fix PRs and a version bump,
 # so its version is the RC head's own, never main's (main declares the next release).
 HOTFIX=false
+# --branch-version: with --rc --commit and a version, tag the version the RC head carries on
+# its own release branch. control-plane's rc-train (cut.reliant_version: branch, the default
+# since 2026-12-01) gives each set its own version and commits the version-only bump (the
+# version, its notes, the changelog page) onto the set's RC branch, so main never declares
+# it first; a bot PR records it on main after the release. The version must be above every
+# final tag on origin, so the desktop update feed never goes backwards.
+BRANCH_VERSION=false
 
 while [[ $# -gt 0 ]]; do
     arg="$1"
@@ -79,6 +87,9 @@ while [[ $# -gt 0 ]]; do
             ;;
         --hotfix)
             HOTFIX=true
+            ;;
+        --branch-version)
+            BRANCH_VERSION=true
             ;;
         --skip-release-gate)
             SKIP_RELEASE_GATE=true
@@ -101,6 +112,9 @@ while [[ $# -gt 0 ]]; do
             echo "                       commit prod runs. The version is the RC head's (its bump and notes are"
             echo "                       on it), not main's, and must be above every final tag it contains; its"
             echo "                       gate is its hotfix gate record (release-gate.sh hotfix), on a green base"
+            echo "  --branch-version     With --rc --commit and vX.Y.Z: the RC head carries its own version, which"
+            echo "                       rc-train's cut bumped on the release branch (not main's). The version must"
+            echo "                       be above every final tag on origin; the head is judged as with --rc"
             exit 0
             ;;
         *)
@@ -147,7 +161,21 @@ if [[ -z "$VERSION_ON_MAIN" ]]; then
     exit 1
 fi
 
-if [[ "$HOTFIX" == "true" ]]; then
+if [[ "$BRANCH_VERSION" == "true" ]]; then
+    if [[ "$RC_MODE" != "true" || -z "$REQUESTED_COMMIT" || -z "$REQUESTED_TAG" ]]; then
+        echo -e "${RED}Error: --branch-version needs --rc, --commit <the RC branch head> and the version vX.Y.Z${NC}" >&2
+        exit 1
+    fi
+    # The RC head's own version (checked below), whatever main declares: main records it
+    # after the release.
+    RELEASE_TAG="$REQUESTED_TAG"
+    NEW_VERSION="${RELEASE_TAG#v}"
+    NEWEST_FINAL=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+    if [[ -n "$NEWEST_FINAL" && "$(printf '%s\n%s\n' "$NEWEST_FINAL" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
+        echo -e "${RED}Error: --branch-version ${RELEASE_TAG} is not above ${NEWEST_FINAL}, the newest release: the update feed never goes backwards${NC}" >&2
+        exit 1
+    fi
+elif [[ "$HOTFIX" == "true" ]]; then
     if [[ "$RC_MODE" != "true" || -z "$REQUESTED_COMMIT" || -z "$REQUESTED_TAG" ]]; then
         echo -e "${RED}Error: --hotfix needs --rc, --commit <the hotfix RC branch head> and the version vX.Y.Z${NC}" >&2
         exit 1
@@ -209,7 +237,7 @@ if [[ "$RC_MODE" == "true" && -n "$REQUESTED_COMMIT" ]]; then
         fi
     fi
     if [[ "$(git show "$RC_VERSION_COMMIT:electron/package.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")" != "$NEW_VERSION" ]]; then
-        echo -e "${RED}Error: --rc ${RC_VERSION_COMMIT:0:9} does not carry version ${NEW_VERSION} ($([[ "$HOTFIX" == "true" ]] && echo "the hotfix's" || echo "main's"))${NC}" >&2
+        echo -e "${RED}Error: --rc ${RC_VERSION_COMMIT:0:9} does not carry version ${NEW_VERSION} ($([[ "$HOTFIX" == "true" ]] && echo "the hotfix's" || { [[ "$BRANCH_VERSION" == "true" ]] && echo "the one asked for"; } || echo "main's"))${NC}" >&2
         echo -e "${YELLOW}  Put the version bump on the RC branch as a fix commit, as on main.${NC}" >&2
         exit 1
     fi
@@ -274,8 +302,8 @@ if [[ "$RC_MODE" == "true" ]]; then
     RC_BRANCH=$(git ls-remote origin 'refs/heads/release/*' | awk -v s="$RELEASE_COMMIT" '$1 == s {print $2}' \
         | grep -E '^refs/heads/release/v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' | head -1 || true)
 fi
-if [[ "$HOTFIX" == "true" && -z "$RC_BRANCH" ]]; then
-    echo -e "${RED}✖ REFUSING TO TAG: --hotfix ${RELEASE_COMMIT:0:9} heads no release/vX.Y.Z-rc.N branch on origin${NC}" >&2
+if [[ "$HOTFIX" == "true" || "$BRANCH_VERSION" == "true" ]] && [[ -z "$RC_BRANCH" ]]; then
+    echo -e "${RED}✖ REFUSING TO TAG: --$([[ "$HOTFIX" == "true" ]] && echo hotfix || echo branch-version) ${RELEASE_COMMIT:0:9} heads no release/vX.Y.Z-rc.N branch on origin${NC}" >&2
     exit 1
 fi
 if [[ -n "$RC_BRANCH" ]] && ! git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main; then
