@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAttachmentBlobCache } from "../attachmentBlobCache";
+import { setSessionOwner } from "../../../lib/auth/sessionOwner";
+beforeEach(() => setSessionOwner("image-test-user"));
 import type { Attachment } from "../../../types/chat";
 import { MessageGeneratedImages } from "../MessageGeneratedImages";
 

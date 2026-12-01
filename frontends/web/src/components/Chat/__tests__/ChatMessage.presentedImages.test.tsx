@@ -6,6 +6,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetAttachmentBlobCache } from "../attachmentBlobCache";
+import { setSessionOwner } from "../../../lib/auth/sessionOwner";
+beforeAll(() => setSessionOwner("image-test-user"));
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChatMessage } from "../ChatMessage";
 import {

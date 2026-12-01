@@ -17,10 +17,13 @@
  * Ownership: an entry is pinned while any mounted component holds it
  * (`retain`/`release`). Released entries stay cached for the next remount,
  * up to IDLE_CAPACITY of them; past that the least recently released is
- * revoked. A URL is never revoked while a component still displays it.
+ * revoked. A held URL is revoked only on an account transition, which also
+ * invalidates all pending work from the previous session.
  */
 
 import { fetchAttachmentBlob } from "../../hooks/attachment-queries";
+import { onAccountChange } from "../../lib/auth/accountScopedState";
+import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../../lib/auth/sessionOwner";
 import { rememberImageSize } from "./imageSizeCache";
 
 export interface CachedAttachmentBlob {
@@ -44,10 +47,19 @@ const IDLE_CAPACITY = 64;
 const entries = new Map<string, Entry>();
 const inflight = new Map<string, Promise<Entry>>();
 let releaseSeq = 0;
+let generation = 0;
+const decodingUrls = new Set<string>();
+
+function cacheKey(owner: SessionOwner, id: string): string {
+  return JSON.stringify([owner.userId, owner.epoch, id]);
+}
+
+onAccountChange(resetAttachmentBlobCache);
 
 /** The cached bytes for an id, if loaded. Does not retain. */
 export function peekAttachmentBlob(id: string): CachedAttachmentBlob | undefined {
-  return entries.get(id);
+  const owner = currentSessionOwner();
+  return isCurrentSessionOwner(owner) ? entries.get(cacheKey(owner, id)) : undefined;
 }
 
 /**
@@ -55,40 +67,55 @@ export function peekAttachmentBlob(id: string): CachedAttachmentBlob | undefined
  * `releaseAttachmentBlob`. Concurrent loads of one id share one fetch.
  */
 export async function retainAttachmentBlob(id: string): Promise<CachedAttachmentBlob> {
-  const cached = entries.get(id);
+  const owner = currentSessionOwner();
+  const capturedGeneration = generation;
+  const assertCurrent = () => {
+    if (!isCurrentSessionOwner(owner) || capturedGeneration !== generation) {
+      throw new Error("The attachment's session is no longer current");
+    }
+  };
+  assertCurrent();
+  const key = cacheKey(owner, id);
+  const cached = entries.get(key);
   if (cached) {
     cached.holders += 1;
     return cached;
   }
-  let pending = inflight.get(id);
+  let pending = inflight.get(key);
   if (!pending) {
-    pending = fetchAttachmentBlob(id).then(
-      async (blob) => {
-        const url = URL.createObjectURL(blob);
-        // Decode before handing the URL out, so even the FIRST render of the
-        // <img> knows its size: the row goes placeholder -> image in one
-        // change, not placeholder -> 0px -> image.
-        await decodeSize(id, url);
-        inflight.delete(id);
+    pending = (async () => {
+      let url: string | undefined;
+      try {
+        const blob = await fetchAttachmentBlob(id);
+        assertCurrent();
+        url = URL.createObjectURL(blob);
+        decodingUrls.add(url);
+        // Decode before publication, but never publish an old session's size
+        // or bytes if the identity changes while decoding.
+        await decodeSize(id, url, assertCurrent);
+        assertCurrent();
+        decodingUrls.delete(url);
         const entry: Entry = { url, blob, holders: 0, releasedAt: 0 };
-        entries.set(id, entry);
+        entries.set(key, entry);
         return entry;
-      },
-      (error: unknown) => {
-        inflight.delete(id);
+      } catch (error) {
+        if (url && decodingUrls.delete(url)) URL.revokeObjectURL(url);
         throw error;
-      },
-    );
-    inflight.set(id, pending);
+      } finally {
+        if (capturedGeneration === generation) inflight.delete(key);
+      }
+    })();
+    inflight.set(key, pending);
   }
   const entry = await pending;
+  assertCurrent();
   entry.holders += 1;
   return entry;
 }
 
 /** Unpin an entry retained by `retainAttachmentBlob`; it stays cached while room allows. */
-export function releaseAttachmentBlob(id: string): void {
-  const entry = entries.get(id);
+export function releaseAttachmentBlob(id: string, owner = currentSessionOwner()): void {
+  const entry = entries.get(cacheKey(owner, id));
   if (!entry || entry.holders === 0) return;
   entry.holders -= 1;
   if (entry.holders === 0) {
@@ -107,13 +134,14 @@ function evictIdle(): void {
   }
 }
 
-async function decodeSize(key: string, url: string): Promise<void> {
+async function decodeSize(key: string, url: string, assertCurrent: () => void): Promise<void> {
   if (typeof Image === "undefined") return;
   const image = new Image();
   if (typeof image.decode !== "function") return;
   image.src = url;
   try {
     await image.decode();
+    assertCurrent();
     rememberImageSize(key, image);
   } catch {
     // Not decodable here (an unsupported format, say): the <img> reports
@@ -121,8 +149,11 @@ async function decodeSize(key: string, url: string): Promise<void> {
   }
 }
 
-/** Tests only: drop every entry (revoking idle URLs) so one test cannot feed the next. */
+/** Synchronously discard private bytes, including held and decoding URLs, on account changes. */
 export function resetAttachmentBlobCache(): void {
+  generation += 1;
+  for (const url of decodingUrls) URL.revokeObjectURL(url);
+  decodingUrls.clear();
   for (const entry of entries.values()) URL.revokeObjectURL(entry.url);
   entries.clear();
   inflight.clear();

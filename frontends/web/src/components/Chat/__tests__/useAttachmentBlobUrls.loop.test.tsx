@@ -27,6 +27,8 @@ import { setTransport } from "../../../lib/connect";
 import { queryClient } from "../../../lib/query-client";
 import { mockTransport } from "../../../lib/test-utils";
 import { resetAttachmentBlobCache } from "../attachmentBlobCache";
+import { setSessionOwner } from "../../../lib/auth/sessionOwner";
+beforeAll(() => setSessionOwner("image-test-user"));
 import { useAttachmentBlobUrls } from "../useAttachmentBlobUrls";
 
 // jsdom implements neither of these, and the hook's whole job is creating and

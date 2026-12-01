@@ -18,6 +18,7 @@ import {
   retainAttachmentBlob,
 } from "../attachmentBlobCache";
 import { useAttachmentBlobUrls } from "../useAttachmentBlobUrls";
+import { setSessionOwner } from "../../../lib/auth/sessionOwner";
 
 const fetchAttachmentBlob = vi.fn(async (id: string) => new Blob([id], { type: "image/png" }));
 vi.mock("../../../hooks/attachment-queries", () => ({
@@ -26,6 +27,7 @@ vi.mock("../../../hooks/attachment-queries", () => ({
 
 let objectUrlSeq = 0;
 beforeAll(() => {
+  setSessionOwner("image-test-user");
   URL.createObjectURL = vi.fn(() => `blob:mock/${++objectUrlSeq}`);
   URL.revokeObjectURL = vi.fn();
 });

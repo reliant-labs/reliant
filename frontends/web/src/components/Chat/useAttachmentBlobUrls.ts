@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { currentSessionOwner, isCurrentSessionOwner } from "../../lib/auth/sessionOwner";
 import {
   peekAttachmentBlob,
   releaseAttachmentBlob,
@@ -91,6 +92,7 @@ export function useAttachmentBlobUrls(
     const ids = imageIdsKey ? imageIdsKey.split(",") : [];
     if (ids.length === 0) return;
     let cancelled = false;
+    const owner = currentSessionOwner();
     // Every id this run holds in the cache; released when the ids change or
     // the component unmounts, never while the <img> still shows the URL.
     const retained: string[] = [];
@@ -100,14 +102,14 @@ export function useAttachmentBlobUrls(
         ids.map(async (id): Promise<[string, CachedAttachmentBlob]> => {
           const entry = await retainAttachmentBlob(id);
           if (cancelled) {
-            releaseAttachmentBlob(id);
+            releaseAttachmentBlob(id, owner);
           } else {
             retained.push(id);
           }
           return [id, entry];
         }),
       );
-      if (cancelled) return;
+      if (cancelled || !isCurrentSessionOwner(owner)) return;
 
       const ok: [string, CachedAttachmentBlob][] = [];
       const failed: string[] = [];
@@ -132,7 +134,7 @@ export function useAttachmentBlobUrls(
 
     return () => {
       cancelled = true;
-      retained.forEach(releaseAttachmentBlob);
+      retained.forEach((id) => releaseAttachmentBlob(id, owner));
     };
   }, [imageIdsKey]);
 

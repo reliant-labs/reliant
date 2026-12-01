@@ -14,6 +14,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetAttachmentBlobCache } from "../attachmentBlobCache";
+import { setSessionOwner } from "../../../lib/auth/sessionOwner";
+beforeAll(() => setSessionOwner("image-test-user"));
 import { MessageAttachments } from "../MessageAttachments";
 import { MessageGeneratedImages } from "../MessageGeneratedImages";
 import type { Attachment } from "../../../types/chat";
