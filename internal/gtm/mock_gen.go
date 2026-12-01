@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=cd70223f7431fc4b49a027afc5469427e133358005c194906d49120954ac33a6
+// forge:hash=b3634749d291caa83aa3c74c10da76a326b27a254d970e4326fb70b82fe9eca1
 
 // MockService is a test mock for the Service interface.
 //
@@ -83,6 +83,13 @@ type MockService struct {
 	ListStrategyLibraryFunc     func(context.Context, Actor, ListStrategyLibraryInput) (ListStrategyLibraryResult, error)
 	GetStrategyLibraryEntryFunc func(context.Context, Actor, GetStrategyLibraryEntryInput) (LibraryEntry, error)
 	UseLibraryStrategyFunc      func(context.Context, Actor, UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
+	ListCampaignTemplatesFunc   func(context.Context, Actor) (ListCampaignTemplatesResult, error)
+	UpsertCampaignTemplateFunc  func(context.Context, Actor, UpsertCampaignTemplateInput) (UpsertCampaignTemplateResult, error)
+	ApplyCampaignTemplateFunc   func(context.Context, Actor, ApplyCampaignTemplateInput) ([]CampaignStep, error)
+	ListCampaignStepsFunc       func(context.Context, Actor, ListCampaignStepsInput) ([]CampaignStep, error)
+	UpdateCampaignStepFunc      func(context.Context, Actor, UpdateCampaignStepInput) (CampaignStep, error)
+	ReorderCampaignStepsFunc    func(context.Context, Actor, ReorderCampaignStepsInput) ([]CampaignStep, error)
+	AddCampaignStepFunc         func(context.Context, Actor, AddCampaignStepInput) (CampaignStep, error)
 }
 
 // GetAccess records the call and delegates to GetAccessFunc when set.
@@ -560,6 +567,69 @@ func (m *MockService) UseLibraryStrategy(ctx context.Context, actor Actor, in Us
 		return m.UseLibraryStrategyFunc(ctx, actor, in)
 	}
 	return UseLibraryStrategyResult{}, contractkit.MockNotSet("MockService", "UseLibraryStrategy")
+}
+
+// ListCampaignTemplates records the call and delegates to ListCampaignTemplatesFunc when set.
+func (m *MockService) ListCampaignTemplates(ctx context.Context, actor Actor) (ListCampaignTemplatesResult, error) {
+	m.Recorder.Record("ListCampaignTemplates", ctx, actor)
+	if m.ListCampaignTemplatesFunc != nil {
+		return m.ListCampaignTemplatesFunc(ctx, actor)
+	}
+	return ListCampaignTemplatesResult{}, contractkit.MockNotSet("MockService", "ListCampaignTemplates")
+}
+
+// UpsertCampaignTemplate records the call and delegates to UpsertCampaignTemplateFunc when set.
+func (m *MockService) UpsertCampaignTemplate(ctx context.Context, actor Actor, in UpsertCampaignTemplateInput) (UpsertCampaignTemplateResult, error) {
+	m.Recorder.Record("UpsertCampaignTemplate", ctx, actor, in)
+	if m.UpsertCampaignTemplateFunc != nil {
+		return m.UpsertCampaignTemplateFunc(ctx, actor, in)
+	}
+	return UpsertCampaignTemplateResult{}, contractkit.MockNotSet("MockService", "UpsertCampaignTemplate")
+}
+
+// ApplyCampaignTemplate records the call and delegates to ApplyCampaignTemplateFunc when set.
+func (m *MockService) ApplyCampaignTemplate(ctx context.Context, actor Actor, in ApplyCampaignTemplateInput) ([]CampaignStep, error) {
+	m.Recorder.Record("ApplyCampaignTemplate", ctx, actor, in)
+	if m.ApplyCampaignTemplateFunc != nil {
+		return m.ApplyCampaignTemplateFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ApplyCampaignTemplate")
+}
+
+// ListCampaignSteps records the call and delegates to ListCampaignStepsFunc when set.
+func (m *MockService) ListCampaignSteps(ctx context.Context, actor Actor, in ListCampaignStepsInput) ([]CampaignStep, error) {
+	m.Recorder.Record("ListCampaignSteps", ctx, actor, in)
+	if m.ListCampaignStepsFunc != nil {
+		return m.ListCampaignStepsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListCampaignSteps")
+}
+
+// UpdateCampaignStep records the call and delegates to UpdateCampaignStepFunc when set.
+func (m *MockService) UpdateCampaignStep(ctx context.Context, actor Actor, in UpdateCampaignStepInput) (CampaignStep, error) {
+	m.Recorder.Record("UpdateCampaignStep", ctx, actor, in)
+	if m.UpdateCampaignStepFunc != nil {
+		return m.UpdateCampaignStepFunc(ctx, actor, in)
+	}
+	return CampaignStep{}, contractkit.MockNotSet("MockService", "UpdateCampaignStep")
+}
+
+// ReorderCampaignSteps records the call and delegates to ReorderCampaignStepsFunc when set.
+func (m *MockService) ReorderCampaignSteps(ctx context.Context, actor Actor, in ReorderCampaignStepsInput) ([]CampaignStep, error) {
+	m.Recorder.Record("ReorderCampaignSteps", ctx, actor, in)
+	if m.ReorderCampaignStepsFunc != nil {
+		return m.ReorderCampaignStepsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ReorderCampaignSteps")
+}
+
+// AddCampaignStep records the call and delegates to AddCampaignStepFunc when set.
+func (m *MockService) AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error) {
+	m.Recorder.Record("AddCampaignStep", ctx, actor, in)
+	if m.AddCampaignStepFunc != nil {
+		return m.AddCampaignStepFunc(ctx, actor, in)
+	}
+	return CampaignStep{}, contractkit.MockNotSet("MockService", "AddCampaignStep")
 }
 
 // MockServiceGetAccessCall is one recorded call of MockService.GetAccess, one
@@ -1722,6 +1792,158 @@ func (m *MockService) UseLibraryStrategyCalls() []MockServiceUseLibraryStrategyC
 	return out
 }
 
+// MockServiceListCampaignTemplatesCall is one recorded call of MockService.ListCampaignTemplates, one
+// field per parameter.
+type MockServiceListCampaignTemplatesCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// ListCampaignTemplatesCalls returns every recorded ListCampaignTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignTemplates").
+func (m *MockService) ListCampaignTemplatesCalls() []MockServiceListCampaignTemplatesCall {
+	var out []MockServiceListCampaignTemplatesCall
+	for _, c := range m.Recorder.Calls("ListCampaignTemplates") {
+		var r MockServiceListCampaignTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertCampaignTemplateCall is one recorded call of MockService.UpsertCampaignTemplate, one
+// field per parameter.
+type MockServiceUpsertCampaignTemplateCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertCampaignTemplateInput
+}
+
+// UpsertCampaignTemplateCalls returns every recorded UpsertCampaignTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertCampaignTemplate").
+func (m *MockService) UpsertCampaignTemplateCalls() []MockServiceUpsertCampaignTemplateCall {
+	var out []MockServiceUpsertCampaignTemplateCall
+	for _, c := range m.Recorder.Calls("UpsertCampaignTemplate") {
+		var r MockServiceUpsertCampaignTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertCampaignTemplateInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceApplyCampaignTemplateCall is one recorded call of MockService.ApplyCampaignTemplate, one
+// field per parameter.
+type MockServiceApplyCampaignTemplateCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ApplyCampaignTemplateInput
+}
+
+// ApplyCampaignTemplateCalls returns every recorded ApplyCampaignTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ApplyCampaignTemplate").
+func (m *MockService) ApplyCampaignTemplateCalls() []MockServiceApplyCampaignTemplateCall {
+	var out []MockServiceApplyCampaignTemplateCall
+	for _, c := range m.Recorder.Calls("ApplyCampaignTemplate") {
+		var r MockServiceApplyCampaignTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ApplyCampaignTemplateInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListCampaignStepsCall is one recorded call of MockService.ListCampaignSteps, one
+// field per parameter.
+type MockServiceListCampaignStepsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListCampaignStepsInput
+}
+
+// ListCampaignStepsCalls returns every recorded ListCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignSteps").
+func (m *MockService) ListCampaignStepsCalls() []MockServiceListCampaignStepsCall {
+	var out []MockServiceListCampaignStepsCall
+	for _, c := range m.Recorder.Calls("ListCampaignSteps") {
+		var r MockServiceListCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListCampaignStepsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpdateCampaignStepCall is one recorded call of MockService.UpdateCampaignStep, one
+// field per parameter.
+type MockServiceUpdateCampaignStepCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpdateCampaignStepInput
+}
+
+// UpdateCampaignStepCalls returns every recorded UpdateCampaignStep call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCampaignStep").
+func (m *MockService) UpdateCampaignStepCalls() []MockServiceUpdateCampaignStepCall {
+	var out []MockServiceUpdateCampaignStepCall
+	for _, c := range m.Recorder.Calls("UpdateCampaignStep") {
+		var r MockServiceUpdateCampaignStepCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpdateCampaignStepInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceReorderCampaignStepsCall is one recorded call of MockService.ReorderCampaignSteps, one
+// field per parameter.
+type MockServiceReorderCampaignStepsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ReorderCampaignStepsInput
+}
+
+// ReorderCampaignStepsCalls returns every recorded ReorderCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReorderCampaignSteps").
+func (m *MockService) ReorderCampaignStepsCalls() []MockServiceReorderCampaignStepsCall {
+	var out []MockServiceReorderCampaignStepsCall
+	for _, c := range m.Recorder.Calls("ReorderCampaignSteps") {
+		var r MockServiceReorderCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ReorderCampaignStepsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAddCampaignStepCall is one recorded call of MockService.AddCampaignStep, one
+// field per parameter.
+type MockServiceAddCampaignStepCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    AddCampaignStepInput
+}
+
+// AddCampaignStepCalls returns every recorded AddCampaignStep call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddCampaignStep").
+func (m *MockService) AddCampaignStepCalls() []MockServiceAddCampaignStepCall {
+	var out []MockServiceAddCampaignStepCall
+	for _, c := range m.Recorder.Calls("AddCampaignStep") {
+		var r MockServiceAddCampaignStepCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(AddCampaignStepInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
@@ -2225,7 +2447,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockStore
-// forge:hash=d47a99a03c2d9fbc2b17b07e72708c9b4d5802b9f97e8a6f5fb372b699f74eee
+// forge:hash=0f816fdfa3553261cf300f4a64096b12b58d3476122856daafbc667bb7441c14
 
 // MockStore is a test mock for the Store interface.
 //
@@ -2236,67 +2458,78 @@ var _ Email = (*MockEmail)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	InTxFunc                func(context.Context, func(ctx context.Context) error) error
-	ListIdeasFunc           func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
-	GetIdeaFunc             func(context.Context, string, string) (*store.GtmIdea, error)
-	CreateIdeaFunc          func(context.Context, *store.GtmIdea) error
-	UpdateIdeaFunc          func(context.Context, *store.GtmIdea, int32) error
-	ListCampaignsFunc       func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
-	GetCampaignFunc         func(context.Context, string, string) (*store.GtmCampaign, error)
-	CreateCampaignFunc      func(context.Context, *store.GtmCampaign) error
-	UpdateCampaignFunc      func(context.Context, *store.GtmCampaign, int32) error
-	ListItemsFunc           func(context.Context, ItemFilter) ([]*store.GtmItem, error)
-	GetItemFunc             func(context.Context, string, string) (*store.GtmItem, error)
-	HoldItemSendFunc        func(context.Context, string, string, int32, string, time.Time) error
-	ReleaseItemSendFunc     func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
-	AutoHoldItemSendFunc    func(context.Context, string, string, int32, string, time.Time) error
-	GetAutoSettingsFunc     func(context.Context, string) (*store.GtmAutoSetting, error)
-	LockAutoSettingsFunc    func(context.Context, string) (*store.GtmAutoSetting, error)
-	PutAutoSettingsFunc     func(context.Context, *store.GtmAutoSetting) error
-	ListAutoRulesFunc       func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
-	GetAutoRuleFunc         func(context.Context, string, string) (*store.GtmAutoRule, error)
-	CreateAutoRuleFunc      func(context.Context, *store.GtmAutoRule) error
-	UpdateAutoRuleFunc      func(context.Context, *store.GtmAutoRule, int32) error
-	DeleteAutoRuleFunc      func(context.Context, string, string) error
-	ListSuppressionsFunc    func(context.Context, string, int) ([]*store.GtmSuppression, error)
-	AddSuppressionFunc      func(context.Context, *store.GtmSuppression) error
-	RemoveSuppressionFunc   func(context.Context, string, string) error
-	CreateAutoActionFunc    func(context.Context, *store.GtmAutoAction) error
-	SettleAutoActionFunc    func(context.Context, string, string, AutoActionOutcome, string, time.Time) error
-	ListAutoActionsFunc     func(context.Context, string, time.Time, int) ([]*store.GtmAutoAction, error)
-	CountAutoSendsFunc      func(context.Context, string, time.Time) (int, error)
-	PutAutoSendGrantFunc    func(context.Context, *store.GtmAutoSendGrant) error
-	GetAutoSendGrantFunc    func(context.Context, string, string, string) (*store.GtmAutoSendGrant, error)
-	PruneAutoSendGrantsFunc func(context.Context, string, time.Time, int) (int, error)
-	LatestAutoSendFunc      func(context.Context, string, string, string) (*store.GtmAutoAction, error)
-	CreateItemFunc          func(context.Context, *store.GtmItem) error
-	UpdateItemFunc          func(context.Context, *store.GtmItem, int32) error
-	GetPositioningFunc      func(context.Context, string) (*store.GtmPositioning, error)
-	CreatePositioningFunc   func(context.Context, *store.GtmPositioning) error
-	UpdatePositioningFunc   func(context.Context, *store.GtmPositioning, int32) error
-	ListClaimsFunc          func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
-	GetClaimFunc            func(context.Context, string, string) (*store.GtmClaim, error)
-	CreateClaimFunc         func(context.Context, *store.GtmClaim) error
-	UpdateClaimFunc         func(context.Context, *store.GtmClaim, int32) error
-	ListStrategiesFunc      func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
-	GetStrategyFunc         func(context.Context, string, string) (*store.GtmStrategy, error)
-	CreateStrategyFunc      func(context.Context, *store.GtmStrategy) error
-	UpdateStrategyFunc      func(context.Context, *store.GtmStrategy, int32) error
-	ListChannelsFunc        func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
-	CountChannelsFunc       func(context.Context, string) (int64, error)
-	GetChannelFunc          func(context.Context, string, string) (*store.GtmChannel, error)
-	SeedChannelsFunc        func(context.Context, []*store.GtmChannel) error
-	CreateChannelFunc       func(context.Context, *store.GtmChannel) error
-	UpdateChannelFunc       func(context.Context, *store.GtmChannel, int32) error
-	CampaignItemCountsFunc  func(context.Context, string, string) ([]ItemCount, error)
-	ListAssetsFunc          func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
-	GetAssetFunc            func(context.Context, string, string) (*store.GtmAsset, error)
-	SumAssetBytesFunc       func(context.Context, string, time.Time) (int64, error)
-	ListExpiredAssetsFunc   func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
-	CreateAssetFunc         func(context.Context, *store.GtmAsset) error
-	MarkAssetReadyFunc      func(context.Context, string, string, string, int64, string, time.Time) error
-	DeletePendingAssetFunc  func(context.Context, string, string, time.Time) (bool, error)
-	DeleteAssetFunc         func(context.Context, string, string) error
+	InTxFunc                     func(context.Context, func(ctx context.Context) error) error
+	ListIdeasFunc                func(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
+	GetIdeaFunc                  func(context.Context, string, string) (*store.GtmIdea, error)
+	CreateIdeaFunc               func(context.Context, *store.GtmIdea) error
+	UpdateIdeaFunc               func(context.Context, *store.GtmIdea, int32) error
+	ListCampaignsFunc            func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
+	GetCampaignFunc              func(context.Context, string, string) (*store.GtmCampaign, error)
+	CreateCampaignFunc           func(context.Context, *store.GtmCampaign) error
+	UpdateCampaignFunc           func(context.Context, *store.GtmCampaign, int32) error
+	ListItemsFunc                func(context.Context, ItemFilter) ([]*store.GtmItem, error)
+	GetItemFunc                  func(context.Context, string, string) (*store.GtmItem, error)
+	HoldItemSendFunc             func(context.Context, string, string, int32, string, time.Time) error
+	ReleaseItemSendFunc          func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
+	AutoHoldItemSendFunc         func(context.Context, string, string, int32, string, time.Time) error
+	GetAutoSettingsFunc          func(context.Context, string) (*store.GtmAutoSetting, error)
+	LockAutoSettingsFunc         func(context.Context, string) (*store.GtmAutoSetting, error)
+	PutAutoSettingsFunc          func(context.Context, *store.GtmAutoSetting) error
+	ListAutoRulesFunc            func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
+	GetAutoRuleFunc              func(context.Context, string, string) (*store.GtmAutoRule, error)
+	CreateAutoRuleFunc           func(context.Context, *store.GtmAutoRule) error
+	UpdateAutoRuleFunc           func(context.Context, *store.GtmAutoRule, int32) error
+	DeleteAutoRuleFunc           func(context.Context, string, string) error
+	ListSuppressionsFunc         func(context.Context, string, int) ([]*store.GtmSuppression, error)
+	AddSuppressionFunc           func(context.Context, *store.GtmSuppression) error
+	RemoveSuppressionFunc        func(context.Context, string, string) error
+	CreateAutoActionFunc         func(context.Context, *store.GtmAutoAction) error
+	SettleAutoActionFunc         func(context.Context, string, string, AutoActionOutcome, string, time.Time) error
+	ListAutoActionsFunc          func(context.Context, string, time.Time, int) ([]*store.GtmAutoAction, error)
+	CountAutoSendsFunc           func(context.Context, string, time.Time) (int, error)
+	PutAutoSendGrantFunc         func(context.Context, *store.GtmAutoSendGrant) error
+	GetAutoSendGrantFunc         func(context.Context, string, string, string) (*store.GtmAutoSendGrant, error)
+	PruneAutoSendGrantsFunc      func(context.Context, string, time.Time, int) (int, error)
+	LatestAutoSendFunc           func(context.Context, string, string, string) (*store.GtmAutoAction, error)
+	CreateItemFunc               func(context.Context, *store.GtmItem) error
+	UpdateItemFunc               func(context.Context, *store.GtmItem, int32) error
+	GetPositioningFunc           func(context.Context, string) (*store.GtmPositioning, error)
+	CreatePositioningFunc        func(context.Context, *store.GtmPositioning) error
+	UpdatePositioningFunc        func(context.Context, *store.GtmPositioning, int32) error
+	ListClaimsFunc               func(context.Context, ClaimFilter) ([]*store.GtmClaim, error)
+	GetClaimFunc                 func(context.Context, string, string) (*store.GtmClaim, error)
+	CreateClaimFunc              func(context.Context, *store.GtmClaim) error
+	UpdateClaimFunc              func(context.Context, *store.GtmClaim, int32) error
+	ListStrategiesFunc           func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
+	GetStrategyFunc              func(context.Context, string, string) (*store.GtmStrategy, error)
+	CreateStrategyFunc           func(context.Context, *store.GtmStrategy) error
+	UpdateStrategyFunc           func(context.Context, *store.GtmStrategy, int32) error
+	ListChannelsFunc             func(context.Context, ChannelFilter) ([]*store.GtmChannel, error)
+	CountChannelsFunc            func(context.Context, string) (int64, error)
+	GetChannelFunc               func(context.Context, string, string) (*store.GtmChannel, error)
+	SeedChannelsFunc             func(context.Context, []*store.GtmChannel) error
+	CreateChannelFunc            func(context.Context, *store.GtmChannel) error
+	UpdateChannelFunc            func(context.Context, *store.GtmChannel, int32) error
+	CampaignItemCountsFunc       func(context.Context, string, string) ([]ItemCount, error)
+	ListAssetsFunc               func(context.Context, AssetFilter) ([]*store.GtmAsset, error)
+	GetAssetFunc                 func(context.Context, string, string) (*store.GtmAsset, error)
+	SumAssetBytesFunc            func(context.Context, string, time.Time) (int64, error)
+	ListExpiredAssetsFunc        func(context.Context, string, time.Time, int) ([]*store.GtmAsset, error)
+	CreateAssetFunc              func(context.Context, *store.GtmAsset) error
+	MarkAssetReadyFunc           func(context.Context, string, string, string, int64, string, time.Time) error
+	DeletePendingAssetFunc       func(context.Context, string, string, time.Time) (bool, error)
+	DeleteAssetFunc              func(context.Context, string, string) error
+	ListCampaignTemplatesFunc    func(context.Context, string, int) ([]*store.GtmCampaignTemplate, error)
+	CountCampaignTemplatesFunc   func(context.Context, string) (int64, error)
+	GetCampaignTemplateByKeyFunc func(context.Context, string, string) (*store.GtmCampaignTemplate, error)
+	SeedCampaignTemplatesFunc    func(context.Context, []*store.GtmCampaignTemplate) error
+	CreateCampaignTemplateFunc   func(context.Context, *store.GtmCampaignTemplate) error
+	UpdateCampaignTemplateFunc   func(context.Context, *store.GtmCampaignTemplate, int32) error
+	ListCampaignStepsFunc        func(context.Context, string, string) ([]*store.GtmCampaignStep, error)
+	CountCampaignStepsFunc       func(context.Context, string, string) (int64, error)
+	GetCampaignStepFunc          func(context.Context, string, string) (*store.GtmCampaignStep, error)
+	CreateCampaignStepsFunc      func(context.Context, []*store.GtmCampaignStep) error
+	UpdateCampaignStepFunc       func(context.Context, *store.GtmCampaignStep, int32) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -2846,6 +3079,105 @@ func (m *MockStore) DeleteAsset(ctx context.Context, orgID string, id string) er
 		return m.DeleteAssetFunc(ctx, orgID, id)
 	}
 	return contractkit.MockNotSet("MockStore", "DeleteAsset")
+}
+
+// ListCampaignTemplates records the call and delegates to ListCampaignTemplatesFunc when set.
+func (m *MockStore) ListCampaignTemplates(ctx context.Context, orgID string, limit int) ([]*store.GtmCampaignTemplate, error) {
+	m.Recorder.Record("ListCampaignTemplates", ctx, orgID, limit)
+	if m.ListCampaignTemplatesFunc != nil {
+		return m.ListCampaignTemplatesFunc(ctx, orgID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCampaignTemplates")
+}
+
+// CountCampaignTemplates records the call and delegates to CountCampaignTemplatesFunc when set.
+func (m *MockStore) CountCampaignTemplates(ctx context.Context, orgID string) (int64, error) {
+	m.Recorder.Record("CountCampaignTemplates", ctx, orgID)
+	if m.CountCampaignTemplatesFunc != nil {
+		return m.CountCampaignTemplatesFunc(ctx, orgID)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountCampaignTemplates")
+}
+
+// GetCampaignTemplateByKey records the call and delegates to GetCampaignTemplateByKeyFunc when set.
+func (m *MockStore) GetCampaignTemplateByKey(ctx context.Context, orgID string, key string) (*store.GtmCampaignTemplate, error) {
+	m.Recorder.Record("GetCampaignTemplateByKey", ctx, orgID, key)
+	if m.GetCampaignTemplateByKeyFunc != nil {
+		return m.GetCampaignTemplateByKeyFunc(ctx, orgID, key)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetCampaignTemplateByKey")
+}
+
+// SeedCampaignTemplates records the call and delegates to SeedCampaignTemplatesFunc when set.
+func (m *MockStore) SeedCampaignTemplates(ctx context.Context, rows []*store.GtmCampaignTemplate) error {
+	m.Recorder.Record("SeedCampaignTemplates", ctx, rows)
+	if m.SeedCampaignTemplatesFunc != nil {
+		return m.SeedCampaignTemplatesFunc(ctx, rows)
+	}
+	return contractkit.MockNotSet("MockStore", "SeedCampaignTemplates")
+}
+
+// CreateCampaignTemplate records the call and delegates to CreateCampaignTemplateFunc when set.
+func (m *MockStore) CreateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate) error {
+	m.Recorder.Record("CreateCampaignTemplate", ctx, row)
+	if m.CreateCampaignTemplateFunc != nil {
+		return m.CreateCampaignTemplateFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateCampaignTemplate")
+}
+
+// UpdateCampaignTemplate records the call and delegates to UpdateCampaignTemplateFunc when set.
+func (m *MockStore) UpdateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate, expected int32) error {
+	m.Recorder.Record("UpdateCampaignTemplate", ctx, row, expected)
+	if m.UpdateCampaignTemplateFunc != nil {
+		return m.UpdateCampaignTemplateFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateCampaignTemplate")
+}
+
+// ListCampaignSteps records the call and delegates to ListCampaignStepsFunc when set.
+func (m *MockStore) ListCampaignSteps(ctx context.Context, orgID string, campaignID string) ([]*store.GtmCampaignStep, error) {
+	m.Recorder.Record("ListCampaignSteps", ctx, orgID, campaignID)
+	if m.ListCampaignStepsFunc != nil {
+		return m.ListCampaignStepsFunc(ctx, orgID, campaignID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCampaignSteps")
+}
+
+// CountCampaignSteps records the call and delegates to CountCampaignStepsFunc when set.
+func (m *MockStore) CountCampaignSteps(ctx context.Context, orgID string, campaignID string) (int64, error) {
+	m.Recorder.Record("CountCampaignSteps", ctx, orgID, campaignID)
+	if m.CountCampaignStepsFunc != nil {
+		return m.CountCampaignStepsFunc(ctx, orgID, campaignID)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountCampaignSteps")
+}
+
+// GetCampaignStep records the call and delegates to GetCampaignStepFunc when set.
+func (m *MockStore) GetCampaignStep(ctx context.Context, orgID string, id string) (*store.GtmCampaignStep, error) {
+	m.Recorder.Record("GetCampaignStep", ctx, orgID, id)
+	if m.GetCampaignStepFunc != nil {
+		return m.GetCampaignStepFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetCampaignStep")
+}
+
+// CreateCampaignSteps records the call and delegates to CreateCampaignStepsFunc when set.
+func (m *MockStore) CreateCampaignSteps(ctx context.Context, rows []*store.GtmCampaignStep) error {
+	m.Recorder.Record("CreateCampaignSteps", ctx, rows)
+	if m.CreateCampaignStepsFunc != nil {
+		return m.CreateCampaignStepsFunc(ctx, rows)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateCampaignSteps")
+}
+
+// UpdateCampaignStep records the call and delegates to UpdateCampaignStepFunc when set.
+func (m *MockStore) UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error {
+	m.Recorder.Record("UpdateCampaignStep", ctx, row, expected)
+	if m.UpdateCampaignStepFunc != nil {
+		return m.UpdateCampaignStepFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateCampaignStep")
 }
 
 // MockStoreInTxCall is one recorded call of MockStore.InTx, one
@@ -4181,6 +4513,240 @@ func (m *MockStore) DeleteAssetCalls() []MockStoreDeleteAssetCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCampaignTemplatesCall is one recorded call of MockStore.ListCampaignTemplates, one
+// field per parameter.
+type MockStoreListCampaignTemplatesCall struct {
+	Ctx   context.Context
+	OrgID string
+	Limit int
+}
+
+// ListCampaignTemplatesCalls returns every recorded ListCampaignTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignTemplates").
+func (m *MockStore) ListCampaignTemplatesCalls() []MockStoreListCampaignTemplatesCall {
+	var out []MockStoreListCampaignTemplatesCall
+	for _, c := range m.Recorder.Calls("ListCampaignTemplates") {
+		var r MockStoreListCampaignTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountCampaignTemplatesCall is one recorded call of MockStore.CountCampaignTemplates, one
+// field per parameter.
+type MockStoreCountCampaignTemplatesCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// CountCampaignTemplatesCalls returns every recorded CountCampaignTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountCampaignTemplates").
+func (m *MockStore) CountCampaignTemplatesCalls() []MockStoreCountCampaignTemplatesCall {
+	var out []MockStoreCountCampaignTemplatesCall
+	for _, c := range m.Recorder.Calls("CountCampaignTemplates") {
+		var r MockStoreCountCampaignTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetCampaignTemplateByKeyCall is one recorded call of MockStore.GetCampaignTemplateByKey, one
+// field per parameter.
+type MockStoreGetCampaignTemplateByKeyCall struct {
+	Ctx   context.Context
+	OrgID string
+	Key   string
+}
+
+// GetCampaignTemplateByKeyCalls returns every recorded GetCampaignTemplateByKey call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignTemplateByKey").
+func (m *MockStore) GetCampaignTemplateByKeyCalls() []MockStoreGetCampaignTemplateByKeyCall {
+	var out []MockStoreGetCampaignTemplateByKeyCall
+	for _, c := range m.Recorder.Calls("GetCampaignTemplateByKey") {
+		var r MockStoreGetCampaignTemplateByKeyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Key, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSeedCampaignTemplatesCall is one recorded call of MockStore.SeedCampaignTemplates, one
+// field per parameter.
+type MockStoreSeedCampaignTemplatesCall struct {
+	Ctx  context.Context
+	Rows []*store.GtmCampaignTemplate
+}
+
+// SeedCampaignTemplatesCalls returns every recorded SeedCampaignTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SeedCampaignTemplates").
+func (m *MockStore) SeedCampaignTemplatesCalls() []MockStoreSeedCampaignTemplatesCall {
+	var out []MockStoreSeedCampaignTemplatesCall
+	for _, c := range m.Recorder.Calls("SeedCampaignTemplates") {
+		var r MockStoreSeedCampaignTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Rows, _ = c.Args[1].([]*store.GtmCampaignTemplate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateCampaignTemplateCall is one recorded call of MockStore.CreateCampaignTemplate, one
+// field per parameter.
+type MockStoreCreateCampaignTemplateCall struct {
+	Ctx context.Context
+	Row *store.GtmCampaignTemplate
+}
+
+// CreateCampaignTemplateCalls returns every recorded CreateCampaignTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCampaignTemplate").
+func (m *MockStore) CreateCampaignTemplateCalls() []MockStoreCreateCampaignTemplateCall {
+	var out []MockStoreCreateCampaignTemplateCall
+	for _, c := range m.Recorder.Calls("CreateCampaignTemplate") {
+		var r MockStoreCreateCampaignTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignTemplate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateCampaignTemplateCall is one recorded call of MockStore.UpdateCampaignTemplate, one
+// field per parameter.
+type MockStoreUpdateCampaignTemplateCall struct {
+	Ctx      context.Context
+	Row      *store.GtmCampaignTemplate
+	Expected int32
+}
+
+// UpdateCampaignTemplateCalls returns every recorded UpdateCampaignTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCampaignTemplate").
+func (m *MockStore) UpdateCampaignTemplateCalls() []MockStoreUpdateCampaignTemplateCall {
+	var out []MockStoreUpdateCampaignTemplateCall
+	for _, c := range m.Recorder.Calls("UpdateCampaignTemplate") {
+		var r MockStoreUpdateCampaignTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignTemplate)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCampaignStepsCall is one recorded call of MockStore.ListCampaignSteps, one
+// field per parameter.
+type MockStoreListCampaignStepsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// ListCampaignStepsCalls returns every recorded ListCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignSteps").
+func (m *MockStore) ListCampaignStepsCalls() []MockStoreListCampaignStepsCall {
+	var out []MockStoreListCampaignStepsCall
+	for _, c := range m.Recorder.Calls("ListCampaignSteps") {
+		var r MockStoreListCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountCampaignStepsCall is one recorded call of MockStore.CountCampaignSteps, one
+// field per parameter.
+type MockStoreCountCampaignStepsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// CountCampaignStepsCalls returns every recorded CountCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountCampaignSteps").
+func (m *MockStore) CountCampaignStepsCalls() []MockStoreCountCampaignStepsCall {
+	var out []MockStoreCountCampaignStepsCall
+	for _, c := range m.Recorder.Calls("CountCampaignSteps") {
+		var r MockStoreCountCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetCampaignStepCall is one recorded call of MockStore.GetCampaignStep, one
+// field per parameter.
+type MockStoreGetCampaignStepCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetCampaignStepCalls returns every recorded GetCampaignStep call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignStep").
+func (m *MockStore) GetCampaignStepCalls() []MockStoreGetCampaignStepCall {
+	var out []MockStoreGetCampaignStepCall
+	for _, c := range m.Recorder.Calls("GetCampaignStep") {
+		var r MockStoreGetCampaignStepCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateCampaignStepsCall is one recorded call of MockStore.CreateCampaignSteps, one
+// field per parameter.
+type MockStoreCreateCampaignStepsCall struct {
+	Ctx  context.Context
+	Rows []*store.GtmCampaignStep
+}
+
+// CreateCampaignStepsCalls returns every recorded CreateCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCampaignSteps").
+func (m *MockStore) CreateCampaignStepsCalls() []MockStoreCreateCampaignStepsCall {
+	var out []MockStoreCreateCampaignStepsCall
+	for _, c := range m.Recorder.Calls("CreateCampaignSteps") {
+		var r MockStoreCreateCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Rows, _ = c.Args[1].([]*store.GtmCampaignStep)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateCampaignStepCall is one recorded call of MockStore.UpdateCampaignStep, one
+// field per parameter.
+type MockStoreUpdateCampaignStepCall struct {
+	Ctx      context.Context
+	Row      *store.GtmCampaignStep
+	Expected int32
+}
+
+// UpdateCampaignStepCalls returns every recorded UpdateCampaignStep call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCampaignStep").
+func (m *MockStore) UpdateCampaignStepCalls() []MockStoreUpdateCampaignStepCall {
+	var out []MockStoreUpdateCampaignStepCall
+	for _, c := range m.Recorder.Calls("UpdateCampaignStep") {
+		var r MockStoreUpdateCampaignStepCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignStep)
+		r.Expected, _ = c.Args[2].(int32)
 		out = append(out, r)
 	}
 	return out

@@ -4,41 +4,52 @@
  * The public demo's first page, at the home (`/`), in the real shell: what
  * the visitor is looking at, and two ways in, "Take the tour" and "Explore on
  * your own". Exploring is remembered for the tab (state.ts), and the home is
- * the app's own from then on. The tour keeps the welcome, so finishing it (the
- * tour returns to the page it started from) lands back here.
+ * the app's own from then on. The tour (tour.tsx) ends on How it was built and
+ * leaves the visitor there; the welcome stays the home until they choose to
+ * explore. A phone stays on it too (install.ts holdsPhoneHandoff) until then,
+ * and exploring hands it to the phone surface, as the app does on any page.
  */
 
 import type { ComponentType } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, Compass, Hammer } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
+import { useTourNavigation } from "@/components/Onboarding/useTourNavigation";
+import type { JourneyId } from "@/components/Onboarding/tourParam";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
 import { DEMO_BUILT_PATH, type RouteComponentLike } from "@/lib/demoLayer";
 import { browserOptedOut, demoTelemetry, demoTelemetryNotice } from "@/lib/demoTelemetry";
 import { trackEvent } from "@/lib/analytics";
+import { mobilePathFor } from "@/lib/mobileRedirect";
+import { isPhoneDevice } from "@/lib/phoneShape";
 
 import { signupHref, trackSignupClick } from "./signup";
 import { useDemoLayerState } from "./state";
 
 /**
- * The journey "Take the tour" opens (`?tour=`, Onboarding/JOURNEYS.md "The URL").
- * The one place the welcome names it: the whole-product tour replaces it here.
+ * The journey "Take the tour" opens (Onboarding/JOURNEYS.md): the demo's
+ * whole-product tour (tour.tsx). The welcome and the Try Reliant card start
+ * it, and name it only here.
  */
-export const WELCOME_TOUR = "forge";
+export const WELCOME_TOUR: JourneyId = "demo";
 
 export function DemoWelcome() {
   const navigate = useNavigate();
+  const tour = useTourNavigation();
+  const location = useRouterState({ select: (s) => s.location });
   const setWelcomed = useDemoLayerState((state) => state.setWelcomed);
   const notice = demoTelemetryNotice(demoTelemetry(), browserOptedOut());
 
   const takeTour = () => {
     trackEvent("demo_welcome_choice", { choice: "tour" });
-    void navigate({ search: ((prev: Record<string, unknown>) => ({ ...prev, tour: WELCOME_TOUR })) as never });
+    tour.startJourney(WELCOME_TOUR, "demo", { placement: "welcome" });
   };
   const explore = () => {
     trackEvent("demo_welcome_choice", { choice: "explore" });
     setWelcomed(true);
+    // The phone kept the welcome (holdsPhoneHandoff); the home after it is the phone surface's.
+    if (isPhoneDevice(location.searchStr)) void navigate({ href: mobilePathFor(location.pathname, location.searchStr), replace: true });
   };
 
   return (

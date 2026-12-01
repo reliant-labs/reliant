@@ -564,6 +564,7 @@
         "LedgerRetention",
         "MachineController",
         "MergeQueue",
+        "Messagewrite",
         "NATSConn",
         "OrgMoves",
         "OrgPolicyResolver",
@@ -19280,10 +19281,30 @@
       "proto_file": "reliant/v1/gtm.proto",
       "methods": [
         {
+          "id": "reliant.v1.GtmService/AddCampaignStep",
+          "name": "AddCampaignStep",
+          "input": "reliant.v1.AddCampaignStepRequest",
+          "output": "reliant.v1.AddCampaignStepResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddSuppression",
           "name": "AddSuppression",
           "input": "reliant.v1.AddSuppressionRequest",
           "output": "reliant.v1.AddSuppressionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ApplyCampaignTemplate",
+          "name": "ApplyCampaignTemplate",
+          "input": "reliant.v1.ApplyCampaignTemplateRequest",
+          "output": "reliant.v1.ApplyCampaignTemplateResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -19530,6 +19551,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListCampaignSteps",
+          "name": "ListCampaignSteps",
+          "input": "reliant.v1.ListCampaignStepsRequest",
+          "output": "reliant.v1.ListCampaignStepsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListCampaignTemplates",
+          "name": "ListCampaignTemplates",
+          "input": "reliant.v1.ListCampaignTemplatesRequest",
+          "output": "reliant.v1.ListCampaignTemplatesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListCampaigns",
           "name": "ListCampaigns",
           "input": "reliant.v1.ListCampaignsRequest",
@@ -19620,6 +19661,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ReorderCampaignSteps",
+          "name": "ReorderCampaignSteps",
+          "input": "reliant.v1.ReorderCampaignStepsRequest",
+          "output": "reliant.v1.ReorderCampaignStepsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ResolveItemSend",
           "name": "ResolveItemSend",
           "input": "reliant.v1.ResolveItemSendRequest",
@@ -19680,6 +19731,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/UpdateCampaignStep",
+          "name": "UpdateCampaignStep",
+          "input": "reliant.v1.UpdateCampaignStepRequest",
+          "output": "reliant.v1.UpdateCampaignStepResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/UpdateChannel",
           "name": "UpdateChannel",
           "input": "reliant.v1.UpdateChannelRequest",
@@ -19724,6 +19785,16 @@
           "name": "UpdateStrategy",
           "input": "reliant.v1.UpdateStrategyRequest",
           "output": "reliant.v1.UpdateStrategyResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertCampaignTemplate",
+          "name": "UpsertCampaignTemplate",
+          "input": "reliant.v1.UpsertCampaignTemplateRequest",
+          "output": "reliant.v1.UpsertCampaignTemplateResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20311,7 +20382,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateCampaign adds a campaign under a strategy of the org, DRAFT unless\nthe request says otherwise. Every planned channel id must be a channel of\nthe org (NotFound otherwise)."
+            "Description": "CreateCampaign adds a campaign under a strategy of the org, DRAFT unless\nthe request says otherwise. Every planned channel id must be a channel of\nthe org (NotFound otherwise). An agent creates DRAFT campaigns only\n(PermissionDenied otherwise): a person activates."
           },
           {
             "Name": "UpdateCampaign",
@@ -20333,7 +20404,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateCampaign edits a campaign. Unset fields are left alone. It may move\nthe campaign to another strategy of the same org."
+            "Description": "UpdateCampaign edits a campaign. Unset fields are left alone. It may move\nthe campaign to another strategy of the same org. A campaign's status is\na person's: an agent that sets status to anything but the stored one is\nPermissionDenied."
           },
           {
             "Name": "ListItems",
@@ -20549,6 +20620,158 @@
               "None": "read-only check: stores nothing"
             },
             "Description": "CheckClaims finds the candidate claims in a text (markdown) and matches\neach against the org's registry. Nothing is stored."
+          },
+          {
+            "Name": "ListCampaignTemplates",
+            "InputType": "ListCampaignTemplatesRequest",
+            "OutputType": "ListCampaignTemplatesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListCampaignTemplatesRequest",
+            "OutputTypeFQ": "reliant.v1.ListCampaignTemplatesResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only (the first read seeds the default templates, idempotently)"
+            },
+            "Description": "ListCampaignTemplates lists the org's campaign templates by key. An org\nwith none of the seeded ones (outreach, blog-post) is given them on its\nfirst template read or use. Declared NO_SIDE_EFFECTS though that read\nseeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'."
+          },
+          {
+            "Name": "UpsertCampaignTemplate",
+            "InputType": "UpsertCampaignTemplateRequest",
+            "OutputType": "UpsertCampaignTemplateResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertCampaignTemplateRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertCampaignTemplateResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_campaign_template",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertCampaignTemplate creates a template (expected_revision 0) or\nreplaces the org's template with that key whole. A person's act: an\nagent is PermissionDenied."
+          },
+          {
+            "Name": "ApplyCampaignTemplate",
+            "InputType": "ApplyCampaignTemplateRequest",
+            "OutputType": "ApplyCampaignTemplateResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ApplyCampaignTemplateRequest",
+            "OutputTypeFQ": "reliant.v1.ApplyCampaignTemplateResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "apply_template",
+              "TargetKind": "gtm_campaign",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ApplyCampaignTemplate gives a campaign with no steps the template's\nsteps, all TODO (an agent may, as CreateCampaign's template_key does). A\ncampaign that already has steps is FailedPrecondition; a template key\nthe org does not hold is NotFound."
+          },
+          {
+            "Name": "ListCampaignSteps",
+            "InputType": "ListCampaignStepsRequest",
+            "OutputType": "ListCampaignStepsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListCampaignStepsRequest",
+            "OutputTypeFQ": "reliant.v1.ListCampaignStepsResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListCampaignSteps lists a campaign's steps in order, each with its\nderived progress counter."
+          },
+          {
+            "Name": "UpdateCampaignStep",
+            "InputType": "UpdateCampaignStepRequest",
+            "OutputType": "UpdateCampaignStepResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateCampaignStepRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateCampaignStepResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_campaign_step",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateCampaignStep edits a step. Unset fields are left alone. An agent\nonly moves a TODO or DOING step forward (TODO -\u003e DOING, TODO -\u003e DONE,\nDOING -\u003e DONE) and sets its note. A step's title, description and kind,\na TODO or SKIPPED status, and any change to a DONE or SKIPPED step\n(reopening it, or its note) are a person's (PermissionDenied)."
+          },
+          {
+            "Name": "ReorderCampaignSteps",
+            "InputType": "ReorderCampaignStepsRequest",
+            "OutputType": "ReorderCampaignStepsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ReorderCampaignStepsRequest",
+            "OutputTypeFQ": "reliant.v1.ReorderCampaignStepsResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "reorder",
+              "TargetKind": "gtm_campaign",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ReorderCampaignSteps puts a campaign's steps in a new order: every step,\neach once, at the revision read. A person's act: an agent is\nPermissionDenied."
+          },
+          {
+            "Name": "AddCampaignStep",
+            "InputType": "AddCampaignStepRequest",
+            "OutputType": "AddCampaignStepResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddCampaignStepRequest",
+            "OutputTypeFQ": "reliant.v1.AddCampaignStepResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_campaign_step",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddCampaignStep adds a TODO step at the end of a campaign's order (at\nmost 50 per campaign: ResourceExhausted). A person's act: an agent is\nPermissionDenied."
           },
           {
             "Name": "GetApprovalSettings",
@@ -20771,6 +20994,41 @@
         "ProtoFile": "reliant/v1/gtm.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
+          "AddCampaignStepRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": true
+            }
+          ],
+          "AddCampaignStepResponse": [
+            {
+              "Name": "step",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignStep"
+            }
+          ],
           "AddSuppressionRequest": [
             {
               "Name": "org_id",
@@ -20789,6 +21047,31 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmSuppression"
+            }
+          ],
+          "ApplyCampaignTemplateRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "template_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ApplyCampaignTemplateResponse": [
+            {
+              "Name": "steps",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignStep"
             }
           ],
           "CheckClaimsRequest": [
@@ -20964,6 +21247,16 @@
             {
               "Name": "planned_formats",
               "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "template_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "direction_md",
+              "ProtoType": "string",
               "IsOptional": false
             }
           ],
@@ -21568,6 +21861,41 @@
               "IsOptional": false
             }
           ],
+          "ListCampaignStepsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListCampaignStepsResponse": [
+            {
+              "Name": "steps",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignStep"
+            }
+          ],
+          "ListCampaignTemplatesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListCampaignTemplatesResponse": [
+            {
+              "Name": "templates",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignTemplate"
+            }
+          ],
           "ListCampaignsRequest": [
             {
               "Name": "org_id",
@@ -21928,6 +22256,32 @@
             }
           ],
           "RemoveSuppressionResponse": null,
+          "ReorderCampaignStepsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "steps",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignStepRef"
+            }
+          ],
+          "ReorderCampaignStepsResponse": [
+            {
+              "Name": "steps",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignStep"
+            }
+          ],
           "ResolveItemSendRequest": [
             {
               "Name": "org_id",
@@ -22136,6 +22490,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItemFormatList"
+            },
+            {
+              "Name": "direction_md",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateCampaignResponse": [
@@ -22144,6 +22503,56 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCampaign"
+            }
+          ],
+          "UpdateCampaignStepRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "description_md",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "note",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpdateCampaignStepResponse": [
+            {
+              "Name": "step",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignStep"
             }
           ],
           "UpdateChannelRequest": [
@@ -22466,6 +22875,57 @@
               "MessageType": "reliant.v1.GtmStrategy"
             }
           ],
+          "UpsertCampaignTemplateRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "steps",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignTemplateStep"
+            },
+            {
+              "Name": "default_formats",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "UpsertCampaignTemplateResponse": [
+            {
+              "Name": "template",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignTemplate"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "UpsertClaimRequest": [
             {
               "Name": "org_id",
@@ -22576,6 +23036,50 @@
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.AddCampaignStepRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 300
+              }
+            },
+            {
+              "name": "description_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 10000
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignStepKind",
+              "optional": true
+            }
+          ],
+          "reliant.v1.AddCampaignStepResponse": [
+            {
+              "name": "step",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStep"
+            }
+          ],
           "reliant.v1.AddSuppressionRequest": [
             {
               "name": "org_id",
@@ -22598,6 +23102,37 @@
               "name": "suppression",
               "kind": "message",
               "type_name": "reliant.v1.GtmSuppression"
+            }
+          ],
+          "reliant.v1.ApplyCampaignTemplateRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "template_key",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              }
+            }
+          ],
+          "reliant.v1.ApplyCampaignTemplateResponse": [
+            {
+              "name": "steps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStep",
+              "repeated": true
             }
           ],
           "reliant.v1.CheckClaimsRequest": [
@@ -22804,6 +23339,20 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmItemFormat",
               "repeated": true
+            },
+            {
+              "name": "template_key",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              }
+            },
+            {
+              "name": "direction_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.CreateCampaignResponse": [
@@ -23732,6 +24281,212 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmItemFormat",
               "repeated": true
+            },
+            {
+              "name": "direction_md",
+              "kind": "string"
+            },
+            {
+              "name": "direction_updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "direction_updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "direction_updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmCampaignStep": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "position",
+              "kind": "int32"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description_md",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignStepKind"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignStepStatus"
+            },
+            {
+              "name": "note",
+              "kind": "string"
+            },
+            {
+              "name": "done_by",
+              "kind": "string"
+            },
+            {
+              "name": "done_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "progress",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStepProgress"
+            }
+          ],
+          "reliant.v1.GtmCampaignStepProgress": [
+            {
+              "name": "done",
+              "kind": "int32"
+            },
+            {
+              "name": "total",
+              "kind": "int32"
+            },
+            {
+              "name": "unit",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmCampaignStepRef": [
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.GtmCampaignTemplate": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "key",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "description_md",
+              "kind": "string"
+            },
+            {
+              "name": "steps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignTemplateStep",
+              "repeated": true
+            },
+            {
+              "name": "default_formats",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignTemplateSource"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmCampaignTemplateStep": [
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 300
+              }
+            },
+            {
+              "name": "description_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 10000
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignStepKind"
             }
           ],
           "reliant.v1.GtmChannel": [
@@ -24473,6 +25228,47 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ListCampaignStepsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListCampaignStepsResponse": [
+            {
+              "name": "steps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStep",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListCampaignTemplatesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListCampaignTemplatesResponse": [
+            {
+              "name": "templates",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignTemplate",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ListCampaignsRequest": [
             {
               "name": "org_id",
@@ -24873,6 +25669,36 @@
             }
           ],
           "reliant.v1.RemoveSuppressionResponse": [],
+          "reliant.v1.ReorderCampaignStepsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "steps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStepRef",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ReorderCampaignStepsResponse": [
+            {
+              "name": "steps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStep",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ResolveItemSendRequest": [
             {
               "name": "org_id",
@@ -25115,6 +25941,14 @@
               "name": "planned_formats",
               "kind": "message",
               "type_name": "reliant.v1.GtmItemFormatList"
+            },
+            {
+              "name": "direction_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.UpdateCampaignResponse": [
@@ -25122,6 +25956,73 @@
               "name": "campaign",
               "kind": "message",
               "type_name": "reliant.v1.GtmCampaign"
+            }
+          ],
+          "reliant.v1.UpdateCampaignStepRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 300
+              }
+            },
+            {
+              "name": "description_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 10000
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignStepKind",
+              "optional": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCampaignStepStatus",
+              "optional": true
+            },
+            {
+              "name": "note",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
+              }
+            }
+          ],
+          "reliant.v1.UpdateCampaignStepResponse": [
+            {
+              "name": "step",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignStep"
             }
           ],
           "reliant.v1.UpdateChannelRequest": [
@@ -25506,6 +26407,66 @@
               "type_name": "reliant.v1.GtmStrategy"
             }
           ],
+          "reliant.v1.UpsertCampaignTemplateRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "key",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            },
+            {
+              "name": "description_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 10000
+              }
+            },
+            {
+              "name": "steps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignTemplateStep",
+              "repeated": true
+            },
+            {
+              "name": "default_formats",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.UpsertCampaignTemplateResponse": [
+            {
+              "name": "template",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignTemplate"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.UpsertClaimRequest": [
             {
               "name": "org_id",
@@ -25626,8 +26587,12 @@
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddSuppressionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.AddSuppressionResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ApplyCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.ApplyCampaignTemplateResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.CheckClaimsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CheckClaimsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ConfirmAssetUploadRequest": "reliant/v1/gtm.proto",
@@ -25677,6 +26642,11 @@
           "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmCampaignStep": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.GtmCampaignStepProgress": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.GtmCampaignStepRef": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.GtmCampaignTemplate": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.GtmCampaignTemplateStep": "reliant/v1/gtm_steps.proto",
           "reliant.v1.GtmChannel": "reliant/v1/gtm.proto",
           "reliant.v1.GtmChannelIdList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmChannelTypeList": "reliant/v1/gtm.proto",
@@ -25700,6 +26670,10 @@
           "reliant.v1.ListAssetsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListAutoActionsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListAutoActionsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListCampaignStepsRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.ListCampaignStepsResponse": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.ListCampaignTemplatesRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.ListCampaignTemplatesResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ListCampaignsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListCampaignsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListChannelsRequest": "reliant/v1/gtm.proto",
@@ -25718,6 +26692,8 @@
           "reliant.v1.ListSuppressionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveSuppressionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveSuppressionResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ReorderCampaignStepsRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.ReorderCampaignStepsResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ResolveItemSendRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
@@ -25730,6 +26706,8 @@
           "reliant.v1.UpdateAutoRuleResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateCampaignResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateCampaignStepRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.UpdateCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpdateChannelRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateChannelResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateIdeaRequest": "reliant/v1/gtm.proto",
@@ -25740,12 +26718,19 @@
           "reliant.v1.UpdatePositioningResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpsertCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.UpsertCampaignTemplateResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpsertClaimRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpsertClaimResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UseLibraryStrategyResponse": "reliant/v1/gtm.proto"
         },
         "Enums": {
+          "reliant.v1.GtmActorKind": [
+            "GTM_ACTOR_KIND_UNSPECIFIED",
+            "GTM_ACTOR_KIND_PERSON",
+            "GTM_ACTOR_KIND_AGENT"
+          ],
           "reliant.v1.GtmAssetSource": [
             "GTM_ASSET_SOURCE_UNSPECIFIED",
             "GTM_ASSET_SOURCE_CHAT",
@@ -25805,6 +26790,32 @@
             "GTM_CAMPAIGN_STATUS_ACTIVE",
             "GTM_CAMPAIGN_STATUS_DONE",
             "GTM_CAMPAIGN_STATUS_ARCHIVED"
+          ],
+          "reliant.v1.GtmCampaignStepKind": [
+            "GTM_CAMPAIGN_STEP_KIND_UNSPECIFIED",
+            "GTM_CAMPAIGN_STEP_KIND_FIND",
+            "GTM_CAMPAIGN_STEP_KIND_RESEARCH",
+            "GTM_CAMPAIGN_STEP_KIND_DRAFT",
+            "GTM_CAMPAIGN_STEP_KIND_APPROVE",
+            "GTM_CAMPAIGN_STEP_KIND_SEND",
+            "GTM_CAMPAIGN_STEP_KIND_FOLLOW_UP",
+            "GTM_CAMPAIGN_STEP_KIND_TRACK",
+            "GTM_CAMPAIGN_STEP_KIND_CRM",
+            "GTM_CAMPAIGN_STEP_KIND_PUBLISH",
+            "GTM_CAMPAIGN_STEP_KIND_LEARN",
+            "GTM_CAMPAIGN_STEP_KIND_CUSTOM"
+          ],
+          "reliant.v1.GtmCampaignStepStatus": [
+            "GTM_CAMPAIGN_STEP_STATUS_UNSPECIFIED",
+            "GTM_CAMPAIGN_STEP_STATUS_TODO",
+            "GTM_CAMPAIGN_STEP_STATUS_DOING",
+            "GTM_CAMPAIGN_STEP_STATUS_DONE",
+            "GTM_CAMPAIGN_STEP_STATUS_SKIPPED"
+          ],
+          "reliant.v1.GtmCampaignTemplateSource": [
+            "GTM_CAMPAIGN_TEMPLATE_SOURCE_UNSPECIFIED",
+            "GTM_CAMPAIGN_TEMPLATE_SOURCE_SEED",
+            "GTM_CAMPAIGN_TEMPLATE_SOURCE_PERSON"
           ],
           "reliant.v1.GtmChannelMode": [
             "GTM_CHANNEL_MODE_UNSPECIFIED",
@@ -25921,6 +26932,11 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.GtmActorKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmAssetSource": [
             0,
             1,
@@ -25980,6 +26996,32 @@
             2,
             3,
             4
+          ],
+          "reliant.v1.GtmCampaignStepKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "reliant.v1.GtmCampaignStepStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmCampaignTemplateSource": [
+            0,
+            1,
+            2
           ],
           "reliant.v1.GtmChannelMode": [
             0,
@@ -26096,6 +27138,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.GtmActorKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmActorKind"
+          },
           "reliant.v1.GtmAssetSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmAssetSource"
@@ -26127,6 +27173,18 @@
           "reliant.v1.GtmCampaignStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmCampaignStatus"
+          },
+          "reliant.v1.GtmCampaignStepKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCampaignStepKind"
+          },
+          "reliant.v1.GtmCampaignStepStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCampaignStepStatus"
+          },
+          "reliant.v1.GtmCampaignTemplateSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCampaignTemplateSource"
           },
           "reliant.v1.GtmChannelMode": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -72512,6 +73570,20 @@
       ],
       "providers": [
         "CredentialsProvideraccounts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
+      "field": "TransitionMessages",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },

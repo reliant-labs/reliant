@@ -73,9 +73,14 @@ type Service interface {
 	// at most MaxCampaignIdeas / MaxCampaignItems of each (Truncated says
 	// when either was cut).
 	GetCampaign(ctx context.Context, actor Actor, in GetCampaignInput) (CampaignDetail, error)
-	// CreateCampaign creates a campaign (DRAFT unless a status is given).
+	// CreateCampaign creates a campaign (DRAFT unless a status is given). An
+	// agent creates DRAFT campaigns only (any other status is a person's),
+	// and so sets DirectionMD only on a DRAFT one (checkDirectionWriter).
 	CreateCampaign(ctx context.Context, actor Actor, in CreateCampaignInput) (Campaign, error)
-	// UpdateCampaign changes a campaign's fields.
+	// UpdateCampaign changes a campaign's fields. An agent never changes its
+	// status (resending the stored one is fine), and changes DirectionMD
+	// only while the campaign is DRAFT; a person always may. Who changed
+	// the direction, and when, is recorded.
 	UpdateCampaign(ctx context.Context, actor Actor, in UpdateCampaignInput) (Campaign, error)
 
 	// ListItems lists the org's items: scheduled ones soonest first, then the
@@ -247,6 +252,31 @@ type Service interface {
 	// UseLibraryStrategy makes a DRAFT strategy from a bank entry, and
 	// optionally a first DRAFT campaign planning the matching channels.
 	UseLibraryStrategy(ctx context.Context, actor Actor, in UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
+
+	// ListCampaignTemplates lists the org's campaign templates by key,
+	// seeding the defaults (DefaultCampaignTemplates()) for an org with
+	// none, idempotently.
+	ListCampaignTemplates(ctx context.Context, actor Actor) (ListCampaignTemplatesResult, error)
+	// UpsertCampaignTemplate creates a template (ExpectedRevision 0) or
+	// replaces the org's template with that key whole. A person's call.
+	UpsertCampaignTemplate(ctx context.Context, actor Actor, in UpsertCampaignTemplateInput) (UpsertCampaignTemplateResult, error)
+	// ApplyCampaignTemplate gives a campaign with no steps the template's
+	// steps, all TODO; one with steps is ErrCampaignHasSteps, and a key
+	// the org does not hold a *LinkError.
+	ApplyCampaignTemplate(ctx context.Context, actor Actor, in ApplyCampaignTemplateInput) ([]CampaignStep, error)
+	// ListCampaignSteps lists a campaign's steps in order, each with its
+	// derived progress counter.
+	ListCampaignSteps(ctx context.Context, actor Actor, in ListCampaignStepsInput) ([]CampaignStep, error)
+	// UpdateCampaignStep edits a step. An agent only moves a TODO or DOING
+	// step forward (TODO -> DOING, TODO -> DONE, DOING -> DONE) and sets its
+	// note; a DONE or SKIPPED step is a person's.
+	UpdateCampaignStep(ctx context.Context, actor Actor, in UpdateCampaignStepInput) (CampaignStep, error)
+	// ReorderCampaignSteps puts every step of a campaign in a new order. A
+	// person's call.
+	ReorderCampaignSteps(ctx context.Context, actor Actor, in ReorderCampaignStepsInput) ([]CampaignStep, error)
+	// AddCampaignStep adds a TODO step at the end of a campaign's order
+	// (MaxCampaignSteps). A person's call.
+	AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error)
 }
 
 // Connections reports whether the actor can reach an integration now, for
@@ -542,6 +572,33 @@ type Store interface {
 	DeletePendingAsset(ctx context.Context, orgID, id string, createdBefore time.Time) (bool, error)
 	// DeleteAsset removes orgID's asset id; a missing one is not an error.
 	DeleteAsset(ctx context.Context, orgID, id string) error
+
+	// ListCampaignTemplates returns up to limit of orgID's templates, by key.
+	ListCampaignTemplates(ctx context.Context, orgID string, limit int) ([]*store.GtmCampaignTemplate, error)
+	// CountCampaignTemplates counts orgID's templates.
+	CountCampaignTemplates(ctx context.Context, orgID string) (int64, error)
+	// GetCampaignTemplateByKey returns orgID's template key.
+	GetCampaignTemplateByKey(ctx context.Context, orgID, key string) (*store.GtmCampaignTemplate, error)
+	// SeedCampaignTemplates inserts rows, each skipped when its org already
+	// holds its key (ON CONFLICT (org_id, key) DO NOTHING).
+	SeedCampaignTemplates(ctx context.Context, rows []*store.GtmCampaignTemplate) error
+	// CreateCampaignTemplate inserts row; a key the org holds is
+	// ErrRevisionConflict.
+	CreateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate) error
+	// UpdateCampaignTemplate is UpdateIdea for a template (its key is never
+	// written).
+	UpdateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate, expected int32) error
+	// ListCampaignSteps returns orgID's campaign's steps, by position.
+	ListCampaignSteps(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignStep, error)
+	// CountCampaignSteps counts orgID's campaign's steps.
+	CountCampaignSteps(ctx context.Context, orgID, campaignID string) (int64, error)
+	// GetCampaignStep returns orgID's step id.
+	GetCampaignStep(ctx context.Context, orgID, id string) (*store.GtmCampaignStep, error)
+	// CreateCampaignSteps inserts rows (their IDs set by the caller).
+	CreateCampaignSteps(ctx context.Context, rows []*store.GtmCampaignStep) error
+	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
+	// written).
+	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
 }
 
 // Deps are the service's collaborators.

@@ -5,7 +5,7 @@ import './components/Onboarding/journeys/catalog'
 import { ActiveOrgBinding } from './components/Orgs/ActiveOrgBinding'
 import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
-import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
@@ -65,7 +65,7 @@ import { SwitchProjectDialog } from './components/Projects/SwitchProjectDialog'
 import { AppShellFrame } from './components/Layout/shell/AppShell'
 import { PageVisitTracker } from './components/PageVisitTracker'
 import { JourneyTour } from './components/Onboarding/JourneyTour'
-import { JourneyLiveWatch } from './components/Onboarding/JourneyLiveWatch'
+import { JourneyLiveWatch, tourKeepsShell } from './components/Onboarding/JourneyLiveWatch'
 import { ForgeLandingJourney } from './components/ForgeShell/ForgeLandingJourney'
 import { captureForgeEntry } from './components/ForgeShell/forgeEntry'
 import { bootForgeTour } from './components/ForgeShell/forgeTourBoot'
@@ -205,6 +205,8 @@ const WorkloadsPreview = lazyRoute(
   () => import('./components/Forge/Workloads/__preview__/WorkloadsPreview'), 'default')
 const StoragePreview = lazyRoute(
   () => import('./components/Forge/Storage/__preview__/StoragePreview'), 'default')
+const MlPreview = lazyRoute(
+  () => import('./components/Forge/Ml/__preview__/MlPreview'), 'default')
 const SettingsPage = lazyRoute(
   () => import('./components/Settings/SettingsPage'), 'SettingsPage')
 const ConnectorConsentPage = lazyRoute(
@@ -359,12 +361,15 @@ function RootShell() {
     // org is then the tab's, which the mobile tree reads until U15): never
     // from a "no access" page, and never before the org is known.
     if (!mobileHandoffAllowed({ pathname, committedPathname, routeOrgScope })) return;
+    // A journey drawn over the shell on a phone (Journey.phoneSheet) keeps it while it runs, and
+    // the public demo keeps the pages it has no phone twin for (its welcome, How it was built).
+    if (tourKeepsShell((search as Record<string, unknown>).tour) || demo?.holdsPhoneHandoff(pathname)) return;
     if (shouldRedirectToMobileNow({ pathname, search: searchString })) {
       // To the mobile twin of what was asked for (the Inbox, a run's chat,
       // settings), not always the chat list — see mobilePathFor.
       navigate({ href: mobilePathFor(pathname, searchString), replace: true });
     }
-  }, [pathname, search, navigate, committedPathname, routeOrgScope]);
+  }, [pathname, search, navigate, committedPathname, routeOrgScope, demo]);
 
   // Keyboard shortcuts are app-global too, for the same reason: the host here
   // owns the one dispatcher, the desktop menu bridge and the command palette
@@ -445,7 +450,13 @@ const rootRoute = createRootRoute({
   // With the flag web.org_routes on, an org-scoped page's org-less path (`/`,
   // `/inbox`, an old bookmark) redirects into the tab's org (lib/orgRouting.ts,
   // the table in lib/paths/legacy.ts). Off: a no-op.
-  beforeLoad: ({ location }) => forwardIntoOrg(location),
+  // On the public demo, an old link of its host (`/forge/demo?section=…`,
+  // `/demo`) first resolves to the page it showed (lib/demoLayer.ts legacyHref).
+  beforeLoad: ({ location }) => {
+    const legacy = demoLayer()?.legacyHref(location.pathname, (location.search ?? {}) as Record<string, unknown>)
+    if (legacy) throw redirect({ href: legacy, replace: true })
+    return forwardIntoOrg(location)
+  },
   // Keep `?tour=` across navigations that don't name it (retainTourParam).
   // The root has no search schema, so its middleware type is `{}`-shaped.
   // The shell's scope (`?projects=`, `?focus=`) rides on every page the same
@@ -879,6 +890,15 @@ const forgeMetricsPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><MetricsExplorerPreview /></DevOnlyRoute>,
 })
 
+// The ML tab behind its entitlement gate — the "Reach out to Reliant for
+// access" page, a request, a revocation, and the six pages — in the real
+// console over the shop fixture pack, no control plane.
+const forgeMlPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forge-ml-preview',
+  component: () => <DevOnlyRoute><MlPreview /></DevOnlyRoute>,
+})
+
 // (`/checkout/embed` removed with the embedded-checkout path. It existed to
 // host Stripe's hosted checkout page in a bare Electron BrowserWindow, because
 // payment-method domains are registered by HOSTNAME and app://bundle cannot be
@@ -1168,7 +1188,9 @@ const orgOrgScopedRoutes = createOrgScopedRoutes(() => orgAppLayoutRoute, () => 
 // landing page's `?journey=forge` (ForgeShell/ForgeLandingJourney) continue there.
 // Public, at the root and outside every guard (components/Forge/Demo/demoHandoff.ts).
 // Signed in, they open the sample app in the shell instead, where the forge
-// journey walks it (components/Forge/Sample/ForgeDemoEntry.ts).
+// journey walks it (components/Forge/Sample/ForgeDemoEntry.ts). On the public
+// demo itself (the demo layer on) neither runs: the root resolves both in
+// place first (src/demoLayer/legacyLinks.ts).
 const [forgeDemoRoute, forgeDemoRedirectRoute] = createForgeDemoHandoffRoutes(() => rootRoute, enterForgeDemo)
 
 // How it was built (lib/demoLayer.ts DEMO_BUILT_PATH): the recorded forge run
@@ -1405,6 +1427,7 @@ export const routeTree = rootRoute.addChildren([
   forgeDataPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,
+  forgeMlPreviewRoute,
   ...rootRetiredPageRoutes,
   mobileIndexRoute,
   forgeDemoRoute,
