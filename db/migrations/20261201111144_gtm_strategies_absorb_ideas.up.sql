@@ -1,4 +1,4 @@
--- forge:backward-compatible — catalog only: adds defaulted columns and NOT VALID CHECKs to gtm_strategies (its status CHECK widened, DRAFT still admitted and still the default), lets a campaign have no strategy, adds gtm_idea_strategy_map and a trigger that carries every gtm_ideas write into gtm_strategies; gtm_ideas itself is unchanged, so the previous release keeps reading and writing every table it names.
+-- forge:backward-compatible — catalog only: adds defaulted columns and NOT VALID CHECKs to gtm_strategies (its status CHECK widened, DRAFT still admitted and still the default), lets a campaign have no strategy (a trigger stores the previous release's '' as NULL), adds gtm_idea_strategy_map and a trigger that carries every gtm_ideas write into gtm_strategies; gtm_ideas itself is unchanged, so the previous release keeps reading and writing every table it names.
 
 -- Migration: gtm_strategies_absorb_ideas
 -- Created: 2026-12-01T11:11:44Z
@@ -76,7 +76,19 @@
 -- for the same reason. The gtm_ideas cleanup PR drops the trigger
 -- gtm_ideas_write_through, the functions gtm_ideas_write_through,
 -- gtm_copy_idea_to_strategy and gtm_idea_strategy_status, then the table, the
--- column and the map.
+-- column and the map; and the trigger gtm_campaigns_no_strategy_is_null with
+-- its function (below), once no release that writes '' can run.
+--
+-- A campaign with no strategy. This release stores NULL. The previous
+-- release's campaign model holds strategy_id as a plain string (bun
+-- "strategy_id,notnull"): bun scans a NULL into it as '' (bun v1.3.0
+-- schema.scanString), so it reads such a campaign without error, but every
+-- campaign write it makes names strategy_id (campaignUpdateCols), so an edit
+-- of that campaign on an old pod, or after a rollback, writes '' back, which
+-- the same-org foreign key refuses (there is no strategy ''). The BEFORE
+-- trigger gtm_campaigns_no_strategy_is_null stores a written '' as NULL,
+-- before the foreign key is checked, so that edit succeeds and the campaign
+-- stays standalone.
 --
 -- Never re-apply this file whole: its ALTERs drop and re-add the CHECKs NOT
 -- VALID, undoing 20261201111146's validation.
@@ -86,15 +98,18 @@
 -- every new CHECK is added NOT VALID (20261201111146 validates them), the map
 -- table is new and empty (its foreign key checks no row), and a trigger is
 -- catalog. The ACCESS EXCLUSIVE (gtm_strategies, gtm_campaigns) and SHARE ROW
--- EXCLUSIVE (gtm_ideas, gtm_strategies) locks are held to this transaction's
--- commit, which follows at once; lock_timeout bounds the wait for them.
+-- EXCLUSIVE (gtm_ideas, gtm_strategies, gtm_campaigns) locks are held to this
+-- transaction's commit, which follows at once; lock_timeout bounds the wait
+-- for them.
 --
 -- Rollback: none needed. The previous release never names the new columns,
 -- the map or the functions; reads every strategy this release writes with a
 -- status it knows, except REJECTED (which it shows as unspecified, and lets
--- only a person edit); still has every idea in gtm_ideas; and reads a
+-- only a person edit); still has every idea in gtm_ideas; reads a
 -- campaign's NULL strategy_id (none exist until this release writes one) as
--- empty. The trigger keeps carrying its idea writes across.
+-- '' and, editing it, writes '' back, which gtm_campaigns_no_strategy_is_null
+-- stores as NULL. The write-through trigger keeps carrying its idea writes
+-- across.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE gtm_strategies
@@ -132,6 +147,24 @@ ALTER TABLE gtm_strategies
 -- A campaign may stand alone. The same-org foreign key still holds a set
 -- strategy_id (a NULL one matches nothing).
 ALTER TABLE gtm_campaigns ALTER COLUMN strategy_id DROP NOT NULL;
+
+-- The previous release writes a standalone campaign's strategy_id as '' (see
+-- above): store it as NULL, the no-strategy this release writes, before the
+-- foreign key is checked. search_path is pinned and the table named by
+-- schema, as for the functions below.
+CREATE OR REPLACE FUNCTION public.gtm_campaigns_no_strategy_is_null() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    NEW.strategy_id := NULLIF(NEW.strategy_id, '');
+    RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS gtm_campaigns_no_strategy_is_null ON public.gtm_campaigns;
+CREATE TRIGGER gtm_campaigns_no_strategy_is_null BEFORE INSERT OR UPDATE OF strategy_id ON public.gtm_campaigns
+    FOR EACH ROW WHEN (NEW.strategy_id = '') EXECUTE FUNCTION public.gtm_campaigns_no_strategy_is_null();
 
 -- Each idea copied into gtm_strategies, and what a strategy has no column for.
 CREATE TABLE IF NOT EXISTS gtm_idea_strategy_map (
