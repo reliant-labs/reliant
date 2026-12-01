@@ -54,7 +54,7 @@ export const GetMyOrgEntitlementsRequestSchema: GenMessage<GetMyOrgEntitlementsR
 export type GetMyOrgEntitlementsResponse = Message<"controlplane.v1.GetMyOrgEntitlementsResponse"> & {
   /**
    * One entry per feature granted by request, whether or not the org has it,
-   * ordered by feature. Today: "ml".
+   * ordered by feature. Today: "gtm", "ml".
    *
    * @generated from field: repeated controlplane.v1.OrgFeatureEntitlement features = 1;
    */
