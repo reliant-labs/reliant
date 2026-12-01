@@ -46,6 +46,11 @@ func (a mcpOAuthAuthority) Introspect(_ context.Context, token string) (*fat.Pri
 	return nil, errors.New("inactive")
 }
 
+func (a mcpOAuthAuthority) IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error) {
+	p, err := a.Introspect(ctx, token)
+	return auth.AccessTokenAccount{Principal: p}, err
+}
+
 // noGrants is a user with no connectors and no consent recorded: an
 // authenticated OAuth client is then sent to consent (403), never 401.
 type noGrants struct{ connectorgrant.Store }

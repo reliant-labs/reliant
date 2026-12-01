@@ -72,6 +72,10 @@ type JWTClaims struct {
 	// Credential is the kind of credential these claims were verified from,
 	// set by the validator that verified them — never read from the token.
 	Credential Credential `json:"-"`
+	// ServiceAccount marks an access token acting as a service account
+	// (AccessTokenAccount.ServiceAccount), set by ClaimsForAccessToken from
+	// the token authority's answer — never read from a token.
+	ServiceAccount bool `json:"-"`
 }
 
 // audience is a JWT aud claim, which RFC 7519 §4.1.3 allows as one string or

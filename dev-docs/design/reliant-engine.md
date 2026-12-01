@@ -519,7 +519,7 @@ session (`token.proto:24-27`).
 
 | Option | Shape | For | Against |
 |---|---|---|---|
-| **A. Service-account user** (recommended) | a `users` row with `kind = service`, a member of exactly one org, with no login; an org admin creates it and mints `rle_sk_…` keys for it | everything keyed by `user_id` (chats, triggers, connections, authz, spend caps, vault tenants) works unchanged; `RequiresActingUser` is satisfied honestly; the audit says "app acme-prod" | a non-human "user" must be excluded from seat counts, invites, the members UI and "only a person may…" rules, so every human-only check must test `kind` |
+| **A. Service-account user** (recommended) | a `users` row with `kind = service`, a member of exactly one org, with no login; an org admin creates it and mints keys for it (`rlat_` for now, below) | everything keyed by `user_id` (chats, triggers, connections, authz, spend caps, vault tenants) works unchanged; `RequiresActingUser` is satisfied honestly; the audit says "app acme-prod" | a non-human "user" must be excluded from seat counts, invites, the members UI and "only a person may…" rules, so every human-only check must test `kind` |
 | **B. First-class org principal** | a new principal type everywhere | conceptually cleanest | touches every user-keyed authz site (~108–145, `orgs-and-members.md:1198-1210`) and every user-keyed table; months of work and high break risk |
 | **C. Use a person's token** (today) | — | works now | runs, billing and connections belong to whoever minted the key; the key dies when they leave the org |
 
@@ -532,6 +532,16 @@ already distinguishes credential kinds, and `OrganizationService` is already
 human-only for machines (`control-plane/docs/orgs.md:43-46`). Add
 `kind = service` to the same checks, and add a test that every human-only RPC
 refuses a service principal.
+
+**Key format (owner decision, 2026-11-30).** A service-account key keeps
+forge's single `rlat_` prefix (`forge/pkg/accesstoken/token.go:30-37`): it is
+an `rlat_` token whose acting user is the service-account user, and
+control-plane's `Introspect` says so in `service_account`. A distinct prefix
+(the `rle_sk_` sketched above) is revisited when `reliant.engine.v1` ships;
+minting stays behind one control-plane seam, so that is a one-place change.
+Reliant refuses a service account every procedure outside one deny-by-default
+allowlist (`interceptors.serviceAccountProcedures`: the run, trigger and inbox
+RPCs its key scopes reach), so a new RPC is human-only until it is added there.
 
 ### 4.2 The end user (decision D3)
 
@@ -916,7 +926,7 @@ retention controls.
 | Webhooks out | none (run-event dispatch pattern exists, `relay.go:44`) | endpoints, signing, retries, delivery log | M |
 | Webhooks in | `POST /hooks/{id}` with token/HMAC/idempotency (`hooks.go:50-81`) | engine-scoped trigger creation | S |
 | REST / OpenAPI | Connect only; forge supports both opt-in | switch on for `engine.v1` | S |
-| Non-human principal | none; product scopes need an acting user (`scope.go:245-249`) | service-account user + `rle_sk_` keys | M |
+| Non-human principal | none; product scopes need an acting user (`scope.go:245-249`) | service-account user + its `rlat_` keys (§4.1) | M |
 | End-user principal | none | table, `end_user_id` columns, authz rule, session tokens | L |
 | End-user OAuth connections | user/org connections, write-only vault (`connection.proto:11-20, 155-166`) | `END_USER` owner kind, vault tenant, customer OAuth client ids | M |
 | Approvals by end users | refused to all tokens (owner, 2026-11-19) | D4 decision; end-user-bound decider | S (after D4) |
@@ -1041,8 +1051,8 @@ Engine code.
 Parallel tracks:
 
 - **0a.** #1829 stage 1a (`fs.FS` indexer) and 1c (run pinning).
-- **0b.** The service-account principal and `rle_sk_` keys (D2), with the
-  human-only refusal test.
+- **0b.** The service-account principal and its keys (`rlat_`, §4.1; D2), with
+  the human-only refusal test.
 - **0c.** Idempotency on start, and the run event log projection with `seq`.
 
 ### Slice 1: MVP for one design partner (~6–8 engineer-weeks est., including slice 0)
