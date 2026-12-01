@@ -16,6 +16,8 @@ There are two SDKs, and they are for different places.
 
 The [API reference](/sdk/reference) lists every remote procedure the Go SDK's generated clients expose, and says which Go method wraps each one.
 
+Running your published workflows for your own users, rather than as yourself, is Reliant Engine, a separate API with its own SDK: see the [Engine quickstart](/sdk/engine).
+
 ## What the SDKs will not do
 
 A run executes as a person, on that person's machines, with that person's connections and billing. So anything that decides who a run executes as, where, or whether an automation runs at all is not part of the public API: enabling, disabling, creating or editing a trigger, rotating a webhook token, approving or denying an approval, and minting tokens. The same goes for everything that exists to wire up a machine to Reliant. An SDK cannot do these things, and neither can any client you generate from the public definitions, because the procedures are not in them.

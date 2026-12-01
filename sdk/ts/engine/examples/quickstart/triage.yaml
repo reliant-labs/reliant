@@ -1,0 +1,21 @@
+name: triage
+description: Classify a support ticket and draft a reply. Needs no machine.
+inputs:
+  ticket:
+    type: string
+    description: The customer's message.
+sequence:
+  - id: ticket
+    type: save_message
+    args:
+      role: user
+      content: "{{inputs.ticket}}"
+  - id: draft
+    type: call_llm
+    outcome: success
+    save_message:
+      role: "{{output.message.role}}"
+      content: "{{output.message.text}}"
+    args:
+      model: fast
+      system_prompt: Classify this support ticket as billing, bug or other, then draft a short, friendly reply.

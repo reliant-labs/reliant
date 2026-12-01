@@ -1,0 +1,33 @@
+# buf.gen.sdk-engine-ts.yaml - Reliant Engine's TypeScript SDK's generated
+# protobuf code (sdk/ts/engine/src/gen, @reliantlabs/engine), run by the
+# `sdk-engine-ts-gen` generate hook in forge.yaml.
+#
+# Only reliant.engine.v1's services are generated, with just the messages they
+# reach (`types`): Engine's public API never imports reliant.v1, and neither does
+# its SDK. Every added service is a public-surface decision. Same local,
+# version-pinned protoc-gen-es as buf.gen.yaml (see its header);
+# internal/buildmode/buf_plugin_pins_test.go holds the pin.
+version: v2
+managed:
+  enabled: false
+inputs:
+  - directory: proto
+    exclude_paths:
+      - proto/forge/v1
+      - proto/buf/validate
+plugins:
+  - local: [node, tools/protoc-gen-es/node_modules/protoc-gen-es-v2.15.0/bin/protoc-gen-es]
+    strategy: all
+    out: sdk/ts/engine/src/gen
+    include_imports: true
+    types:
+      - reliant.engine.v1.EngineRunService
+      - reliant.engine.v1.EngineWorkflowService
+      - reliant.engine.v1.EngineEndUserService
+      - reliant.engine.v1.EngineWebhookEndpointService
+      - reliant.engine.v1.EngineUsageService
+    opt:
+      - target=ts
+      - ts_nocheck=true
+      # Node ESM resolves no extensionless specifier, and this is the published artifact.
+      - import_extension=js
