@@ -228,6 +228,13 @@ func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConne
 // path is where the daemon announced the checkout: its path ON THAT MACHINE,
 // which is the one to read forge.yaml at.
 func (s *Service) learnForgeNameForProject(ctx context.Context, conn *daemonConnection, project *db.Project, path string) {
+	s.readForgeFactsAsync(ctx, conn, project, path, 0)
+}
+
+// readForgeFactsAsync is learnForgeNameForProject with the forge-app refresh
+// skipped while every repo had a complete scan within appsStaleAfter (0
+// always asks; projectfacts.RefreshForgeApps).
+func (s *Service) readForgeFactsAsync(ctx context.Context, conn *daemonConnection, project *db.Project, path string, appsStaleAfter time.Duration) {
 	if conn == nil || project == nil {
 		return
 	}
@@ -249,7 +256,7 @@ func (s *Service) learnForgeNameForProject(ctx context.Context, conn *daemonConn
 			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
 		// And every forge app in the clone's repos, off the same disk.
 		projectfacts.RefreshForgeApps(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, 0)
+			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, appsStaleAfter)
 	}()
 }
 
@@ -460,6 +467,9 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	if err == nil && !stored {
 		logging.DebugContext(ctx, "[ToolsDaemon] Config snapshot not stored: stale, or the project is no longer held on this machine",
 			"projectID", project.ID, "daemonID", conn.daemonID)
+	}
+	if err == nil && stored {
+		s.recordSnapshotForgeFacts(ctx, conn, project, projectPath, snapshot)
 	}
 	return err
 }

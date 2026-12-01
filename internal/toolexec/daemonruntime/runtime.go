@@ -2853,6 +2853,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
 	heads := readRepoHeads(projectPath, discoverRepoSources(ctx, projectPath))
 	states := repoStates(ctx, projectPath, heads)
+	forgeName, forgeApps, forgeVersion := snapshotForgeFacts(ctx, projectPath)
 
 	version := hashBytes(
 		userConfigYAML,
@@ -2870,9 +2871,10 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		repoMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
+		forgeVersion,
 	)
 
-	return &reliantv1.ProjectConfigSnapshot{
+	snapshot := &reliantv1.ProjectConfigSnapshot{
 		ProjectPath:           projectPath,
 		ConfigVersion:         version,
 		DaemonTimestampUnixMs: time.Now().UTC().UnixMilli(),
@@ -2892,7 +2894,9 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		ProjectMemoryMd: projectMemory,
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
-	}, nil
+	}
+	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
+	return snapshot, nil
 }
 
 // localMemoryFile is the personal, uncommitted companion of a reliant.md. It

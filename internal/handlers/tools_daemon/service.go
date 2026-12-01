@@ -184,6 +184,10 @@ type Service struct {
 	// checkout on this gateway (cloneNestedReposAsync), under nestedMu.
 	nestedPasses map[nestedPassKey]*nestedPassState
 	nestedMu     sync.Mutex
+
+	// forgeFactsAsked rate-limits asking a daemon too old to report its
+	// project's forge facts in its config sync (recordSnapshotForgeFacts).
+	forgeFactsAsked forgeFactsLimiter
 }
 
 // New creates a new tools_daemon service instance with the supplied Deps.

@@ -1007,6 +1007,47 @@ message ProjectConfigSnapshot {
   // what lets the server say which commit an automation's definition comes
   // from, and warn when that is a feature branch or an uncommitted edit.
   repeated SyncedRepoState repo_states = 15;
+
+  // forge.yaml's `name` at the project root: the key the control plane files
+  // the project's deploy environments under (projects.forge_project_name).
+  // Set by a daemon that reports it, "" when the root has no forge.yaml or it
+  // names nothing; unset from a daemon older than the field, which the server
+  // then asks (forge.project_name) instead.
+  optional string forge_project_name = 17;
+
+  // Every forge app in each repo of the checkout (repo.FindForgeApps). Set by
+  // a daemon that scanned for them; unset from a daemon older than the field,
+  // whose forge apps the server then asks for (repo.discover) instead.
+  SyncedForgeApps forge_apps = 18;
+}
+
+// SyncedForgeApps is a daemon's forge-app scan of one checkout, per repo.
+message SyncedForgeApps {
+  // repos are the checkout's repos the daemon scanned, the project root's
+  // first when the root is a repo. A repo not listed is unknown, not empty.
+  repeated SyncedRepoForgeApps repos = 1;
+}
+
+// SyncedRepoForgeApps is the forge apps found in one repo.
+message SyncedRepoForgeApps {
+  // The repo's slash-separated path relative to the project root; "" for
+  // the project root itself.
+  string repo = 1;
+  // apps are ordered by subpath.
+  repeated SyncedForgeApp apps = 2;
+  // True when the scan did not cover the whole repo (a bound stopped it, or
+  // part of it could not be read): apps is then what it found, never the
+  // whole answer.
+  bool truncated = 3;
+}
+
+// SyncedForgeApp is one forge.yaml in a repo.
+message SyncedForgeApp {
+  // The forge.yaml's directory relative to the repo root, "/"-separated; ""
+  // is the repo root itself.
+  string subpath = 1;
+  // forge.yaml's `name`.
+  string name = 2;
 }
 
 // SyncedRepoState is one repository's git state at snapshot time.
