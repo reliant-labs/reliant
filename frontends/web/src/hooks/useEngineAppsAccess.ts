@@ -66,7 +66,7 @@ export function useEngineAppsAccess({ ask = true }: { ask?: boolean } = {}): Eng
     client,
   );
   const org = orgs.data?.orgs.find((o) => o.id === orgId) ?? null;
-  const isAdmin = canAdministerMembers(org?.role);
+  const isAdmin = orgs.isSuccess && canAdministerMembers(org?.role);
 
   const entitlements = useQuery(
     organizationServiceQueries.getMyOrgEntitlements(
@@ -75,7 +75,7 @@ export function useEngineAppsAccess({ ask = true }: { ask?: boolean } = {}): Eng
     ),
     client,
   );
-  const entitled = entitlements.data?.features.some((f) => f.feature === ENGINE_APPS_FEATURE && f.enabled) ?? false;
+  const entitled = entitlements.isSuccess && (entitlements.data?.features.some((f) => f.feature === ENGINE_APPS_FEATURE && f.enabled) ?? false);
 
   if (!asking) {
     return { enabled: false, loading: false, orgId, orgName: org?.name ?? null, available: api.available, isAdmin: false, entitled: false };

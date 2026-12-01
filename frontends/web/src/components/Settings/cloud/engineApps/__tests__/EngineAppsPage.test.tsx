@@ -17,6 +17,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { organizationServiceKeys } from "@/hooks/controlplane/organization-service-hooks_gen";
+import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
+import { getVisibleSettingsSectionIds } from "../../../SettingsNavigation";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import {
@@ -29,6 +32,8 @@ const mocks = vi.hoisted(() => ({
   role: "admin",
   entitled: true,
   entitlementCalls: 0,
+  membershipError: null as ConnectError | null,
+  entitlementError: null as ConnectError | null,
 }));
 
 vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
@@ -75,12 +80,25 @@ function seededApi(grantableScopes: string[] = [...SERVICE_ACCOUNT_GRANTABLE_SCO
   });
 }
 
+function AccessNavigation() {
+  const engineApps = useEngineAppsAccess().enabled;
+  return <nav>{getVisibleSettingsSectionIds({ engineApps }).includes("engine-apps") && <a href="/settings/engine-apps">Engine apps</a>}</nav>;
+}
+
 function renderPage(api: ServiceAccountsApi | null = seededApi()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const page = <EngineAppsPage />;
-  return render(
-    <QueryClientProvider client={qc}>{api ? <ServiceAccountsApiProvider api={api}>{page}</ServiceAccountsApiProvider> : page}</QueryClientProvider>,
+  const page = (
+    <>
+      <AccessNavigation />
+      <EngineAppsPage />
+    </>
   );
+  return {
+    ...render(
+      <QueryClientProvider client={qc}>{api ? <ServiceAccountsApiProvider api={api}>{page}</ServiceAccountsApiProvider> : page}</QueryClientProvider>,
+    ),
+    qc,
+  };
 }
 
 const writeText = vi.fn(async (_: string) => {});
@@ -89,16 +107,22 @@ beforeEach(() => {
   mocks.role = "admin";
   mocks.entitled = true;
   mocks.entitlementCalls = 0;
+  mocks.membershipError = null;
+  mocks.entitlementError = null;
   writeText.mockClear();
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   setTransport(
     mockTransport({
-      "OrganizationService.ListMyOrganizations": () => ({
-        organizations: [{ id: "org-a", name: "Acme", slug: "acme", role: mocks.role, isOwner: mocks.role === "owner", isDefault: true }],
-        defaultOrgId: "org-a",
-      }),
+      "OrganizationService.ListMyOrganizations": () => {
+        if (mocks.membershipError) throw mocks.membershipError;
+        return {
+          organizations: [{ id: "org-a", name: "Acme", slug: "acme", role: mocks.role, isOwner: mocks.role === "owner", isDefault: true }],
+          defaultOrgId: "org-a",
+        };
+      },
       "OrganizationService.GetMyOrgEntitlements": () => {
         mocks.entitlementCalls++;
+        if (mocks.entitlementError) throw mocks.entitlementError;
         return { features: [{ feature: "ml", enabled: true }, { feature: "service_accounts", enabled: mocks.entitled }] };
       },
     }),
@@ -106,6 +130,43 @@ beforeEach(() => {
 });
 
 describe("EngineAppsPage gate", () => {
+  it.each([
+    ["membership", Code.PermissionDenied],
+    ["membership", Code.Unavailable],
+    ["entitlement", Code.PermissionDenied],
+    ["entitlement", Code.Unavailable],
+  ] as const)("withdraws page and navigation access after a %s refetch fails with code %s", async (query, code) => {
+    const { qc } = renderPage();
+    await screen.findByTestId("engine-apps-page");
+    expect(screen.getByRole("link", { name: "Engine apps" })).toBeInTheDocument();
+    const queryKey = query === "membership"
+      ? organizationServiceKeys.listMyOrganizations({})
+      : organizationServiceKeys.getMyOrgEntitlements({ orgId: "org-a" });
+    const cached = qc.getQueryData(queryKey);
+    expect(cached).toBeDefined();
+    if (query === "membership") mocks.membershipError = new ConnectError("denied", code);
+    else mocks.entitlementError = new ConnectError("denied", code);
+
+    await act(async () => {
+      await qc.refetchQueries({ queryKey, exact: true });
+    });
+
+    expect(qc.getQueryState(queryKey)?.status).toBe("error");
+    expect(qc.getQueryData(queryKey)).toBe(cached);
+    await waitFor(() => {
+      expect(screen.queryByTestId("engine-apps-page")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Engine apps" })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: /Create app/ })).not.toBeInTheDocument();
+    if (query === "membership") {
+      const calls = mocks.entitlementCalls;
+      await act(async () => {
+        await qc.refetchQueries({ queryKey: organizationServiceKeys.getMyOrgEntitlements({ orgId: "org-a" }), exact: true });
+      });
+      expect(mocks.entitlementCalls).toBe(calls);
+    }
+  });
+
   it("tells a member that only an admin or owner manages apps, and never asks for the entitlement", async () => {
     mocks.role = "member";
     renderPage();
