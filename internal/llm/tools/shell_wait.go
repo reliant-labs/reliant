@@ -78,50 +78,25 @@ const (
 
 	shellWaitDescription = `Block until a background process exits, then return its exit code and recent output.
 
-WHY THIS EXISTS:
-Waiting by running a sleep command is the wrong tool and costs far more than it
-looks. ` + "`sleep 300; tail log`" + ` occupies a whole turn doing nothing, and it
-frequently exceeds the tool timeout and dies, losing the wait entirely. Polling
-shell_output in a loop is better but spends a model round-trip on every check.
-shell_wait blocks server-side: one tool call, no round-trips, no lost work.
+Use it whenever the next thing you do depends on a background process (a build, a test
+suite, an install) being done. Never wait with a sleep command (` + "`sleep 300; tail log`" + `):
+it occupies a whole turn, often exceeds the tool timeout and loses the wait. Polling
+shell_output spends a model round-trip per check. Not for a server you never expect
+to exit, or for progress so far — use shell_output.
 
-WHEN TO USE:
-- Waiting for a long build, test suite, or install to finish
-- Any time the next thing you do depends on a background process being done
+1. Start the work with run_in_background: true.
+2. Do any useful work that does not depend on the result meanwhile.
+3. shell_wait(process_id="<id>").
 
-WHEN NOT TO USE:
-- A long-running server you never expect to exit (use shell_output to check on it)
-- You only want progress so far, not completion (use shell_output)
+RETURNS: the exit code and the last tail_lines lines of output (default 50), so a
+passing build or a failing test usually needs no follow-up call. Use shell_output for
+the full log.
 
-HOW TO USE:
-1. Start the work in the background:
-   bash(command="npm test", run_in_background=true)
-2. Do any useful work that does not depend on the result — read the next file,
-   prepare the following edit. The process runs while you do.
-3. Wait for it:
-   shell_wait(process_id="<id>")
-
-TIMEOUTS ARE NOT FAILURES:
-If the process is still running when the budget elapses, this returns normally
-with timed_out: true and the process untouched. Call shell_wait again to keep
-waiting. It never kills the process — use shell_kill for that.
-
-Because a single call cannot block past the tool-execution ceiling, a very long
-build may need a few consecutive shell_wait calls. That is still dramatically
-cheaper than polling, and unlike a sleep it cannot lose the wait.
-
-RETURNS EARLY WHEN A MESSAGE ARRIVES:
-If a message arrives for you while you wait — from the user, your parent, or a
-sub-agent — the wait ends early so you can read it; the message follows the
-result. The process is NOT killed. Call shell_wait again to keep waiting.
-
-RETURNS:
-- Exit code and status once the process has exited
-- The last tail_lines lines of output (default 50), so a passing build or a
-  failing test usually needs no follow-up call
-- timed_out: true, with no exit code, if the budget elapsed first
-
-Use shell_output for the full log, for pagination, or for regex filtering.`
+TIMEOUTS ARE NOT FAILURES: if the process is still running when the budget elapses,
+this returns timed_out: true with the process untouched; call shell_wait again (a very
+long build may need several). It never kills the process — use shell_kill for that.
+If a message arrives for you (user, parent or sub-agent), the wait ends early so you
+can read it; the process keeps running, and you call shell_wait again to keep waiting.`
 )
 
 func NewShellWaitTool() Tool {

@@ -58,6 +58,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgmove"
@@ -824,16 +825,18 @@ type TemporalWorkerDeps struct {
 	ConnectionVault connectionvault.Service
 	DB              *db.Repo
 	// Updates writes refetch signals and publishes them to the hubs.
-	Updates          chatupdates.Service
-	ProviderAccounts provideraccounts.Service
-	OrgAccounts      orgaccounts.Service
-	Temporal         *TemporalClient
-	Streaming        *StreamingHub
-	Tools            *WorkerToolsFactory
-	Executor         *toolexec.RemoteExecutor
-	Router           *WorkerDaemonRouter
-	ConfigProvider   *reliantconfig.StoredConfigProvider
-	Launcher         *launch.Launcher
+	Updates chatupdates.Service
+	// TransitionMessages writes workflow transition notes.
+	TransitionMessages messagewrite.Service
+	ProviderAccounts   provideraccounts.Service
+	OrgAccounts        orgaccounts.Service
+	Temporal           *TemporalClient
+	Streaming          *StreamingHub
+	Tools              *WorkerToolsFactory
+	Executor           *toolexec.RemoteExecutor
+	Router             *WorkerDaemonRouter
+	ConfigProvider     *reliantconfig.StoredConfigProvider
+	Launcher           *launch.Launcher
 	// Runs stops the run a trigger firing supersedes under
 	// concurrency.cancel_running, the way a user's stop does.
 	Runs         *runs.Service
@@ -1089,6 +1092,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		OrgAdmins:              orgAdminNotifier(d),
 		TemporalClient:         d.Temporal.Client,
 		Database:               d.DB,
+		TransitionMessages:     d.TransitionMessages,
 		Checks:                 d.Checks,
 		ProviderAccounts:       d.ProviderAccounts,
 		Connections:            d.ConnectionVault,

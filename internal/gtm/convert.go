@@ -164,7 +164,30 @@ func positioningFromRow(r *store.GtmPositioning) Positioning {
 			}
 			return out
 		}(),
+		UpdatedByKind: WrittenBy(r.UpdatedByKind),
 	}
+}
+
+func positioningRevisionFromRow(r *store.GtmPositioningRevision) PositioningRevision {
+	out := PositioningRevision{
+		Revision:       r.Revision,
+		PositioningMD:  r.PositioningMd,
+		Audiences:      slices.Clone(r.Audiences),
+		BusinessType:   BusinessType(r.BusinessType),
+		BusinessModels: make([]BusinessModel, 0, len(r.BusinessModels)),
+		ActorKind:      WrittenBy(r.ActorKind),
+		ActorUserID:    r.ActorUserID,
+		CreatedAt:      r.CreatedAt,
+
+		ConfirmedByPerson: r.ConfirmedByPerson,
+	}
+	for _, m := range r.BusinessModels {
+		out.BusinessModels = append(out.BusinessModels, BusinessModel(m))
+	}
+	if r.RestoredFromRevision != nil {
+		out.RestoredFromRevision = *r.RestoredFromRevision
+	}
+	return out
 }
 
 func claimFromRow(r *store.GtmClaim) Claim {
@@ -181,6 +204,8 @@ func claimFromRow(r *store.GtmClaim) Claim {
 		VerifiedBy:         r.VerifiedBy,
 		ExpiresOrRecheckAt: r.ExpiresOrRecheckAt,
 		Notes:              r.Notes,
+		Excerpt:            r.Excerpt,
+		CreatedByKind:      WrittenBy(r.CreatedByKind),
 		Revision:           r.Revision,
 		CreatedAt:          r.CreatedAt,
 		UpdatedAt:          r.UpdatedAt,

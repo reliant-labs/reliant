@@ -34,7 +34,7 @@ import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
-import { GtmChannelMode, GtmChannelStatus, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { GtmChannelMode, GtmChannelStatus, GtmClaimFindingKind, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
 import { useCheckClaims, useGetIdea, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { gtmIdeaPath } from "@/lib/paths";
 
@@ -512,6 +512,7 @@ export function ClaimCheck({ orgId, text }: { orgId: string; text: string }) {
 
 function findingNote(f: GtmClaimFinding): string {
   if (f.reason) return f.reason;
+  if (f.kind === GtmClaimFindingKind.MATCHED_SOURCED) return `supported by “${f.claimText}”, a sourced fact a person has not verified yet`;
   if (f.claimText) return `supported by “${f.claimText}”`;
   return "";
 }

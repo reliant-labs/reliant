@@ -33,6 +33,13 @@ const (
 	DisabledDefinitionPathsSettingKey = "skills.disabled_definition_paths"
 )
 
+// ForgeProjectRepoMetadataKey marks a forge-scoped skill that was rendered
+// for a nested repo's forge project rather than for the project root. Its
+// value is that repo's path relative to the project root. A forge skill
+// without it was rendered for the root, or came from a daemon older than the
+// marker.
+const ForgeProjectRepoMetadataKey = "forge_project_repo"
+
 func (s Scope) Priority() int {
 	switch s {
 	case ScopeProjectLocal:

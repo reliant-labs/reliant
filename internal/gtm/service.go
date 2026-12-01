@@ -31,6 +31,9 @@ type service struct {
 	attachments Attachments
 	// sendAs lists a person's Gmail send-as addresses (nil: unavailable).
 	sendAs SendAs
+	// limits is the drafting brief's view of the sending limits; nil
+	// leaves them out.
+	limits BriefLimits
 	// workflows, triggers and pools are the linked workflows' (workflows.go).
 	workflows WorkflowCatalog
 	triggers  TriggerStatus
@@ -59,6 +62,7 @@ func New(deps Deps) Service {
 		assets:      deps.Assets,
 		attachments: deps.Attachments,
 		sendAs:      deps.SendAs,
+		limits:      deps.BriefLimits,
 		workflows:   deps.Workflows,
 		triggers:    deps.Triggers,
 		pools:       deps.Pools,

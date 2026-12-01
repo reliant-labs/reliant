@@ -205,7 +205,8 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | `buf*.yaml` (root) | forge-generate only: the code it generates is in the diff and selects its own tests, or the no-op check fails |
 | `Taskfile.yml` | **forge-generate and docs-generate: full** (the tasks they run); the test lanes do not run through the Taskfile |
 | `forge.yaml` (the forge pin) | Go and forge-generate: full (Go narrows on a forge pin move alone, above) |
-| `proto/**` that is not a `.proto` | **Go and web: full** |
+| `proto/**`, `proto-vendor/**` that is not a `.proto` | **Go and web: full** |
+| `proto-vendor/controlplane/SOURCE` (the vendored tree's control-plane commit) | forge-generate only: no generator reads it, and a re-vendor's protos select their own clients |
 | a deleted web module | the vitest files that still reach it (the graph resolves specifiers against the base tree's files too); its importers changed too and select their own |
 | anything else | **everything: full** |
 
@@ -250,6 +251,15 @@ lockfile every fresh install rejected ("Missing: zone.js from lock file") with
 every local test green. The gates and CI install with a plain frozen install
 for the same reason: an `npm ci || npm install` fallback repaired the drift on
 the runner and hid it.
+
+**Missing or stale `node_modules`.** Before any test, the runner installs
+`frontends/web` (when a web, web-demo or web-build step runs) and `electron`
+(when its lane runs) with a frozen `pnpm install`, when their
+`node_modules/.modules.yaml` is missing or older than `pnpm-lock.yaml`: the
+rule `scripts/merge-gate.sh` installs by, so the merge gate's run finds nothing
+to do (`tools/test-affected/nodedeps.go`). A fresh worktree otherwise failed
+the web lane with vite's `Could not resolve '@vitejs/plugin-react'` and named
+nothing about the install.
 
 ## How the selection works, and where it errs
 

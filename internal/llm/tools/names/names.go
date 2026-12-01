@@ -173,12 +173,23 @@ const (
 	ToolAttachGtmAsset         = "attach_gtm_asset"
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
+	// Write the positioning, and list and propose facts (the claims
+	// registry); a person verifies.
+	ToolSaveGtmPositioning = "save_gtm_positioning"
+	ToolListGtmFacts       = "list_gtm_facts"
+	ToolSaveGtmFact        = "save_gtm_fact"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
 	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
 	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
 	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
+	// The GTM voice tools: the drafting and campaign briefs every draft
+	// starts from, and the org's messaging angles.
+	ToolGetGtmDraftingBrief = "get_gtm_drafting_brief"
+	ToolGetGtmCampaignBrief = "get_gtm_campaign_brief"
+	ToolListGtmAngles       = "list_gtm_angles"
+	ToolSaveGtmAngle        = "save_gtm_angle"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -193,8 +204,10 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
+	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -270,7 +283,7 @@ var AllToolNames = []string{
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
-	"coding:default", "coding:plan",
+	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
 	"gtm",
 }
