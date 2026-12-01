@@ -193,3 +193,51 @@ func TestDaemonSessionsOnly_DropsCLILoginsInOrder(t *testing.T) {
 		t.Fatalf("daemonSessionsOnly kept %v, want [d1 d2]", tokens)
 	}
 }
+
+// A token minted for a watch may expire while the watch runs. GitHub then
+// refuses gh with 401 and gh exits 1 though the run is still going (bug report
+// 0e0d2d58). A read-only watch is resumed with a fresh token, a bounded number
+// of times; any other command keeps gh's exit code.
+func TestGitHubGH_ResumesAWatchWhoseTokenExpired(t *testing.T) {
+	refused := func(times int) (ghRunner, *int) {
+		runs := 0
+		return func(cmd *cobra.Command, _, _ []string) (int, error) {
+			runs++
+			if runs <= times {
+				_, _ = cmd.ErrOrStderr().Write([]byte("failed to get run: HTTP 401: Bad credentials (https://api.github.com/...)\n"))
+				return 1, nil
+			}
+			return 0, nil
+		}, &runs
+	}
+
+	var rec recordedGitHub
+	run, runs := refused(1)
+	_, err := runGitHubCmd(t, rec.fetch(nil), run, "gh", "--repo", "a/b", "--", "run", "watch", "123", "--exit-status")
+	if err != nil || *runs != 2 || len(rec.reqs) != 2 {
+		t.Fatalf("run watch: err %v, gh ran %d times, %d tokens fetched; want one resume with a fresh token", err, *runs, len(rec.reqs))
+	}
+
+	rec = recordedGitHub{}
+	run, runs = refused(1)
+	_, _ = runGitHubCmd(t, rec.fetch(nil), run, "gh", "--repo", "a/b", "--", "pr", "checks", "12", "--watch")
+	if *runs != 2 {
+		t.Fatalf("pr checks --watch ran %d times; want it resumed", *runs)
+	}
+
+	rec = recordedGitHub{}
+	run, runs = refused(100)
+	_, err = runGitHubCmd(t, rec.fetch(nil), run, "gh", "--repo", "a/b", "--", "run", "watch", "123")
+	if got := forgecli.ExitCode(err); got != 1 || *runs != 1+ghWatchTokenRetries {
+		t.Fatalf("a token refused every time: exit %d after %d runs; want gh's 1 after %d", got, *runs, 1+ghWatchTokenRetries)
+	}
+
+	for _, args := range [][]string{{"pr", "merge", "12"}, {"pr", "checks", "12"}, {"run", "view", "1"}} {
+		rec = recordedGitHub{}
+		run, runs = refused(1)
+		_, err = runGitHubCmd(t, rec.fetch(nil), run, append([]string{"gh", "--repo", "a/b", "--"}, args...)...)
+		if got := forgecli.ExitCode(err); got != 1 || *runs != 1 {
+			t.Fatalf("%q: exit %d after %d runs; want gh's 1, never re-run", args, got, *runs)
+		}
+	}
+}
