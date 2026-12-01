@@ -625,10 +625,10 @@ export const newChatSearchSchema = z.object({
   // set by a screen that starts a chat from an app, so a refresh keeps the
   // tag. Anything but a string is dropped rather than failing the route.
   app: z.string().optional().catch(undefined),
-  // `?with=<id>,<id>`: the projects the draft has attached beside its project
-  // (store/newChatProjectsStore), in the order the person added them, so a
-  // refresh or a shared `/new` link keeps them. Comma-separated ids (a lone
-  // numeric id arrives JSON-parsed); anything unreadable is none.
+  // `?with=<id>,<id>`: RETIRED. It named projects attached to the draft one
+  // by one, before a chat was started on one project or one group
+  // (lib/chatScope.ts). Still parsed, so an old link opens; never applied,
+  // and the route drops it from the URL (hooks/useChatRoute.ts).
   with: z
     .union([z.string(), z.number()])
     .transform(String)

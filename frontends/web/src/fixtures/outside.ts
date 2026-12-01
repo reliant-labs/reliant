@@ -17,6 +17,11 @@
  *              backend origin config.js names (API_URL, CONTROL_PLANE_API_URL,
  *              GATEWAY_URL): "ok", answered locally (never sent). The same
  *              path on any other origin is refused.
+ *   ingest     ONLY on the public demo (installOutside's passTelemetryIngest,
+ *              set by its layer, lib/demoLayer.ts): a POST to the page's OWN
+ *              origin, to an OTLP signal path beneath the configured
+ *              OTEL_ENDPOINT (`/_otel/v1/traces|logs|metrics`): the real
+ *              fetch. The one request a fixture page may send anywhere.
  *   telemetry  the same-origin dev log sink and OTLP ingest (`/_otel`,
  *              `/v1/traces|logs|metrics`), and OTLP signal paths beneath the
  *              configured OTEL_ENDPOINT, for POSTs only: 204, nothing sent.
@@ -31,7 +36,7 @@
 
 import { loadConfig } from "@/lib/config_gen";
 
-export type OutsideKind = "rpc" | "auth" | "health" | "telemetry" | "page" | "refused";
+export type OutsideKind = "rpc" | "auth" | "health" | "ingest" | "telemetry" | "page" | "refused";
 
 /** A Connect RPC path: `/<pkg>.v<N>.<Service>/<Method>`, as the transports build it. */
 const RPC_PATH = /\/([a-z_]\w*(?:\.[a-z_]\w*)*\.v\d\w*(?:\.[a-z_]\w*)*\.[A-Z]\w*)\/([A-Z]\w*)$/;
@@ -54,6 +59,11 @@ export interface OutsideContext {
   telemetryOrigin: string | null;
   /** Its path prefix, without a trailing slash (e.g. /_otel or /k/<key>). */
   telemetryPath?: string;
+  /**
+   * The public demo: its signals to a same-origin ingest beneath a non-empty
+   * telemetryPath are sent (`ingest`), not dropped. Off everywhere else.
+   */
+  passIngest?: boolean;
 }
 
 const originOf = (url: string, base: string): string | null => {
@@ -96,6 +106,7 @@ export function classifyOutside(url: URL, method: string, ctx: OutsideContext): 
   const configuredSignal = url.origin === ctx.telemetryOrigin
     && url.pathname.startsWith(`${prefix}/`)
     && OTLP_PATH.test(url.pathname.slice(prefix.length));
+  if (method === "POST" && ctx.passIngest && configuredSignal && prefix !== "" && url.origin === ctx.origin) return "ingest";
   if (method === "POST" && ((url.origin === ctx.origin && TELEMETRY_PATH.test(url.pathname)) || configuredSignal)) {
     return "telemetry";
   }
@@ -116,6 +127,8 @@ export interface OutsideOptions {
   now: number;
   /** Told of every request the boundary throws on. */
   onBlocked: (kind: "rpc" | "refused", request: string) => void;
+  /** The public demo only (OutsideContext.passIngest): its same-origin telemetry ingest is sent. */
+  passTelemetryIngest?: boolean;
 }
 
 /** localStorage key lib/supabase.ts keeps a per-origin session under. */
@@ -149,14 +162,14 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
  * Install the boundary: write the fake session, then wrap window.fetch.
  * Returns the function that restores the previous fetch (tests).
  */
-export function installOutside({ user, now, onBlocked }: OutsideOptions): () => void {
+export function installOutside({ user, now, onBlocked, passTelemetryIngest = false }: OutsideOptions): () => void {
   const session = fakeSession(user, now);
   try {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   } catch {
     // Storage disabled: the app shows its signed-out state, which the harness reports.
   }
-  const ctx = outsideContext();
+  const ctx: OutsideContext = { ...outsideContext(), passIngest: passTelemetryIngest };
   const answerAuth = (url: URL): Response => {
     if (url.pathname === "/auth/v1/user") return json(200, session.user);
     if (url.pathname === "/auth/v1/token") return json(200, session);
@@ -177,6 +190,7 @@ export function installOutside({ user, now, onBlocked }: OutsideOptions): () => 
         return json(200, { status: "ok" });
       case "telemetry":
         return new Response(null, { status: 204 });
+      case "ingest":
       case "page":
         return realFetch.call(window, input, init);
       case "rpc":

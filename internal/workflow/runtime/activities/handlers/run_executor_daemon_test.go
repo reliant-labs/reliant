@@ -16,6 +16,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -64,14 +65,14 @@ func TestResolveRunExecutorContext_PinsWorktreeDaemon(t *testing.T) {
 	// machine is the route. A pin naming ANOTHER machine is stale (StartChat,
 	// SetChatDaemon and UpdateChat refuse it; worktree_owner_backfill moves
 	// it): the branch checkout exists on its owner alone, so the owner wins.
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, chatID, &daemonID))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), chatID, &daemonID))
 	execCtx, err = resolveRunExecutorContext(ctx, rowreads.WithRepo(repo), workspaceRowsOf(repo), chatID)
 	require.NoError(t, err)
 	require.NotNil(t, execCtx.DaemonSelector)
 	assert.Equal(t, daemonID, execCtx.DaemonSelector.ID)
 
 	stale := "chat-pin"
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, chatID, &stale))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), chatID, &stale))
 	execCtx, err = resolveRunExecutorContext(ctx, rowreads.WithRepo(repo), workspaceRowsOf(repo), chatID)
 	require.NoError(t, err)
 	require.NotNil(t, execCtx.DaemonSelector)

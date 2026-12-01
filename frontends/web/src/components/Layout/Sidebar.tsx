@@ -112,6 +112,8 @@ import { ScopeBreadcrumb } from "./scope/ScopeBreadcrumb";
 registerConsoleScopeBar(ScopeBreadcrumb, GroupEditActions);
 import type { NavigateOptions, NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
+import { demoLayer } from "@/lib/demoLayer";
+import type { NavConfig } from "./sidebar/navConfig/types";
 import { ShellNavColumn } from "./sidebar/ShellNavColumn";
 import { useNarrowViewport } from "../../hooks/useNarrowViewport";
 import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
@@ -520,6 +522,12 @@ function capChatGroups(groups: readonly ChatGroup[], cap: number, keepId: string
     if (kept.length > 0) out.push({ ...group, chats: kept });
   }
   return out;
+}
+
+let shellNav: NavConfig | null = null;
+/** The app's nav, as the public demo's layer draws it when there is one (lib/demoLayer.ts). Settled by the first render. */
+function navConfig(): NavConfig {
+  return (shellNav ??= demoLayer()?.nav(hybridNav) ?? hybridNav);
 }
 
 function SidebarComponent({
@@ -1626,6 +1634,17 @@ function SidebarComponent({
             testId: i === 0 ? `sidebar-project-header-${group.projectId}` : undefined,
           }),
         )}
+        {/* A project with no workspace listed (no main worktree row yet) has no
+            heading to say it is empty; one with one already says "No chats". */}
+        {group.chats.length === 0 && group.workspaces.length === 0 && (
+          <button
+            type="button"
+            onClick={() => void openNewChat({ projectId: group.projectId })}
+            className="flex h-7 w-full items-center rounded-md pl-8 text-left text-meta text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            No chats yet · start one
+          </button>
+        )}
       </section>
     );
   };
@@ -1697,6 +1716,8 @@ function SidebarComponent({
   const activeChatCount = activeGroups.reduce((total, group) => total + group.chats.length, 0);
   const visibleChatCount = chatListTab === "active" ? activeChatCount : filteredArchivedChats.length;
   const hasAnyVisibleChats = visibleChatCount > 0;
+  // Several or every project, grouped: each project's section says when it has no chats.
+  const projectSectionsShown = viewMode === "grouped" && !projectFilterId && projectGroups.length > 0;
   // "No active chats" is only true once the list has answered: while it loads
   // the rows are skeletons, and a failure says so with a Retry, rather than
   // telling someone with 200 chats that they have none.
@@ -1969,8 +1990,8 @@ function SidebarComponent({
                       </div>
                     )}
 
-                    {/* Empty: one quiet line under New chat. */}
-                    {!hasAnyVisibleChats && !listLoading && !listFailed && !noChatsHere && !(machineFilter && hiddenByMachineCount > 0) && (
+                    {/* Empty: one quiet line under New chat, unless the projects in view each say so already. */}
+                    {!hasAnyVisibleChats && !listLoading && !listFailed && !noChatsHere && !(machineFilter && hiddenByMachineCount > 0) && !projectSectionsShown && (
                       <p className="py-1 pl-14 pr-2 text-meta text-muted-foreground" data-testid="sidebar-chats-empty">
                         {chatListTab === "active" ? (shell.mode === "one" && shell.name ? `No chats in ${shell.name} yet` : "No chats yet") : "No archived chats"}
                       </p>
@@ -2001,7 +2022,7 @@ function SidebarComponent({
   return (
     <ShellNavColumn
       ref={sidebarRootRef}
-      config={hybridNav}
+      config={navConfig()}
       slots={slots}
       shell={shell}
       pathname={pathname}

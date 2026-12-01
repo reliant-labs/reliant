@@ -56,12 +56,12 @@ func TestExecuteTools_LiveRunFollowsTheChatsMachineMove(t *testing.T) {
 		return executor.selectors[0].ID, executor.requests[0].DaemonSelector.ID
 	}
 
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &launchedOn))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat, &launchedOn))
 	workspace, tool := run()
 	assert.Equal(t, launchedOn, workspace)
 	assert.Equal(t, launchedOn, tool)
 
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &movedTo))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat, &movedTo))
 	workspace, tool = run()
 	assert.Equal(t, movedTo, workspace, "the workspace check runs on the chat's machine as it is now")
 	assert.Equal(t, movedTo, tool, "the tool call runs on the chat's machine as it is now")
@@ -81,7 +81,7 @@ func TestExecuteTools_LiveChatStaysOnMachineWhenSecondCloudRegisters(t *testing.
 	h.CreateTestProjectWithPath(ctx, project, user, dir)
 	h.CreateTestChat(ctx, chat, project, user)
 	original := "ws-ws-2aab1465"
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &original))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat, &original))
 
 	register := func(id string, updated time.Time) {
 		t.Helper()

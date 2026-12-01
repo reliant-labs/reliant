@@ -49,7 +49,7 @@ func newChatMachineRecovery(t *testing.T) *chatMachineRecovery {
 		original: "original", ci: "cicd", path: t.TempDir(), deliveries: map[string]int{}}
 	h.CreateTestProjectWithPath(context.Background(), f.project, f.user, f.path)
 	h.CreateTestChat(context.Background(), f.chat, f.project, f.user)
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(context.Background(), f.chat, &f.original))
+	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), h.Repo().ORM(), f.chat, &f.original))
 	opts := natstest.DefaultTestOptions
 	opts.Port = -1
 	srv := natstest.RunServer(&opts)
@@ -275,7 +275,7 @@ func TestRunStep_DurableMachineAcrossRegistrationOfflineAndReconnect(t *testing.
 	f.register(t, "foreign", "other-user", time.Now())
 	f.serve(t, "foreign", "other-user")
 	foreign := "foreign"
-	require.NoError(t, f.h.Repo().UpdateChatActiveDaemon(ctx, f.chat, &foreign))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, f.h.Repo().ORM(), f.chat, &foreign))
 	f.wait = shortMachineWait()
 	// Refused as a command (exit -1): the pinned machine has no checkout of
 	// this user's project, and the refusal never describes another

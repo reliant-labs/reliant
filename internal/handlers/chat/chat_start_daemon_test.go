@@ -177,7 +177,7 @@ func TestStartChatBranchRejectsADaemonThatConflictsWithItsWorktree(t *testing.T)
 	other := e.daemon(t, "test-user")
 
 	_, fx := setupAbsorbFixture(t, e.repo, "test-user", db.Pending())
-	require.NoError(t, e.repo.UpdateChatActiveDaemon(e.ctx, fx.chatID, &pinned))
+	require.NoError(t, store.UpdateChatActiveDaemon(e.ctx, e.repo.ORM(), fx.chatID, &pinned))
 
 	_, err := e.start(t, func(r *reliantv1.StartChatRequest) {
 		r.ChatId = &fx.chatID
@@ -199,7 +199,7 @@ func TestStartChatBranchAcceptsTheDaemonItIsAlreadyPinnedTo(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	pinned := e.daemon(t, "test-user")
 	_, fx := setupAbsorbFixture(t, e.repo, "test-user", db.Pending())
-	require.NoError(t, e.repo.UpdateChatActiveDaemon(e.ctx, fx.chatID, &pinned))
+	require.NoError(t, store.UpdateChatActiveDaemon(e.ctx, e.repo.ORM(), fx.chatID, &pinned))
 
 	_, err := e.start(t, func(r *reliantv1.StartChatRequest) {
 		r.ChatId = &fx.chatID

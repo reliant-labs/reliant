@@ -681,6 +681,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -721,6 +722,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -728,6 +730,22 @@ var generatedToolParams = map[string]ToolParams{
 			"text":        {},
 			"thread_id":   {},
 			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__sendas_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__thread_get": {
+		Bindable: map[string]struct{}{
+			"connection":      {},
+			"format":          {},
+			"id":              {},
+			"max_body_chars":  {},
+			"max_total_chars": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1749,8 +1767,8 @@ var generatedToolParams = map[string]ToolParams{
 	},
 }
 
-// generatedKnownTags is the tool-tag vocabulary, projected from the
-// registry's TagDescriptions.
+// generatedKnownTags is the public tool-tag vocabulary, projected from the
+// registry's TagDescriptions less its feature-gated tags.
 var generatedKnownTags = []string{
 	"analysis",
 	"coding:default",
@@ -1788,4 +1806,10 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_item":             "gtm",
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
+}
+
+// generatedFeatureGatedTags are the tags every carrier of which is
+// feature-gated (tools.FeatureGatedTags).
+var generatedFeatureGatedTags = []string{
+	"gtm",
 }
