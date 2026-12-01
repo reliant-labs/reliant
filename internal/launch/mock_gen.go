@@ -2683,7 +2683,7 @@ func (m *MockService) GetProjectWithUserCheckCalls() []MockServiceGetProjectWith
 var _ projectaccess.Service = (*MockService)(nil)
 
 // forge:section MockChatselectionStore
-// forge:hash=11274984c7d70912295504ada7faace9a2158f11cc8386e806b77236589b633b
+// forge:hash=9fd8a5363e8698b507edff3fcedfa315f5a552f1c0756d55e76a42b80f1f03f5
 
 // MockChatselectionStore is a test mock for the chatselection.Store interface.
 //
@@ -2695,7 +2695,7 @@ var _ projectaccess.Service = (*MockService)(nil)
 type MockChatselectionStore struct {
 	contractkit.Recorder
 	GetChatSelectionFunc    func(context.Context, string) (*chatselection.Selection, error)
-	MutateChatSelectionFunc func(context.Context, string, func(current *chatselection.Selection) (*chatselection.Selection, error)) (*chatselection.Selection, error)
+	MutateChatSelectionFunc func(context.Context, string, func(*chatselection.Selection) (*chatselection.Selection, error)) (*chatselection.Selection, error)
 	CopyChatSelectionFunc   func(context.Context, string, string, string) error
 }
 
@@ -2709,7 +2709,7 @@ func (m *MockChatselectionStore) GetChatSelection(ctx context.Context, chatID st
 }
 
 // MutateChatSelection records the call and delegates to MutateChatSelectionFunc when set.
-func (m *MockChatselectionStore) MutateChatSelection(ctx context.Context, chatID string, mutate func(current *chatselection.Selection) (*chatselection.Selection, error)) (*chatselection.Selection, error) {
+func (m *MockChatselectionStore) MutateChatSelection(ctx context.Context, chatID string, mutate func(*chatselection.Selection) (*chatselection.Selection, error)) (*chatselection.Selection, error) {
 	m.Recorder.Record("MutateChatSelection", ctx, chatID, mutate)
 	if m.MutateChatSelectionFunc != nil {
 		return m.MutateChatSelectionFunc(ctx, chatID, mutate)
@@ -2751,7 +2751,7 @@ func (m *MockChatselectionStore) GetChatSelectionCalls() []MockChatselectionStor
 type MockChatselectionStoreMutateChatSelectionCall struct {
 	Ctx    context.Context
 	ChatID string
-	Mutate func(current *chatselection.Selection) (*chatselection.Selection, error)
+	Mutate func(*chatselection.Selection) (*chatselection.Selection, error)
 }
 
 // MutateChatSelectionCalls returns every recorded MutateChatSelection call, oldest first, with
@@ -2762,7 +2762,7 @@ func (m *MockChatselectionStore) MutateChatSelectionCalls() []MockChatselectionS
 		var r MockChatselectionStoreMutateChatSelectionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
-		r.Mutate, _ = c.Args[2].(func(current *chatselection.Selection) (*chatselection.Selection, error))
+		r.Mutate, _ = c.Args[2].(func(*chatselection.Selection) (*chatselection.Selection, error))
 		out = append(out, r)
 	}
 	return out
