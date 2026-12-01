@@ -49,7 +49,6 @@ func init() {
 	FieldDescriptions["loop.on_failure"] = "Failure policy for parallel iterations"
 	FieldDescriptions["loop.parallel"] = "Execute all iterations concurrently"
 	FieldDescriptions["loop.passthrough"] = "Inputs of this workflow to hand to the loop body under the same name"
-	FieldDescriptions["loop.propagate_outcome"] = "Fail the iteration when its body declares outcome: failure. Unset, the loop goes on and the run's outcome is failure_handled"
 	FieldDescriptions["loop.while"] = "CEL condition: loop continues while true"
 	FieldDescriptions["router.fallback"] = "Where to go if the routing decision fails: a preset name (workflow routing) or a node id (node routing)"
 	FieldDescriptions["router.model"] = "The model that makes the routing decision (defaults to a fast model)"

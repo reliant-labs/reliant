@@ -13,6 +13,7 @@ import type { MyOrg } from "@/services/controlPlane/orgs";
 
 import { SIDEBAR_ORG_TRIGGER, SidebarOrgLabel } from "../Layout/sidebar/primitives";
 import { CreateOrganizationDialog } from "./CreateOrganizationDialog";
+import { demoAccountDialog } from "@/lib/demoLayer";
 import { OrgPlanBadge } from "./OrgPlanBadge";
 import { useOrgPlanLabel } from "./orgPlan";
 
@@ -96,6 +97,7 @@ function SidebarOrgSwitcher({
 }) {
   const setDefault = useSetDefaultOrg();
   const [creating, setCreating] = useState(false);
+  const DemoDialog = demoAccountDialog();
 
   const groups: MenuGroup[] = [
     {
@@ -190,7 +192,12 @@ function SidebarOrgSwitcher({
           )
         }
       />
-      <CreateOrganizationDialog open={creating} onClose={() => setCreating(false)} />
+      {/* The public demo creates no organization: its sign-up dialog instead (lib/demoLayer.ts). */}
+      {DemoDialog ? (
+        <DemoDialog entry="create-org" open={creating} onClose={() => setCreating(false)} />
+      ) : (
+        <CreateOrganizationDialog open={creating} onClose={() => setCreating(false)} />
+      )}
     </>
   );
 }
