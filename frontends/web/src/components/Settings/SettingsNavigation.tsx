@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "../../lib/utils";
-import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight } from "lucide-react";
+import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { McpIcon } from "../icons/McpIcon";
 import { hasControlPlane } from "../../services/controlPlane/config";
@@ -18,6 +18,8 @@ interface SettingsNavigationProps {
   /** `tab` is set only by an entry that stands for some of a section's tabs (Models & tools). */
   onSectionChange: (section: SettingsSection, tab?: AISettingsTab) => void;
   isCollapsed?: boolean;
+  /** Org-gated sections the server says the viewer may see; absent hides them. */
+  access?: SettingsNavAccess;
 }
 
 export interface SectionItem {
@@ -33,6 +35,21 @@ export interface SectionItem {
    * were.
    */
   tabs?: readonly AISettingsTab[];
+  /**
+   * The runtime access the entry needs (SettingsNavAccess): listed only once
+   * the server has said yes, and hidden while it is asked or on an error.
+   */
+  requires?: keyof SettingsNavAccess;
+}
+
+/**
+ * What the viewer may see that only the server can say: org-gated sections.
+ * Fail-closed: absent, or false, hides the section from the nav. The section's
+ * URL still opens, and its page says why there is nothing to manage.
+ */
+export interface SettingsNavAccess {
+  /** An admin or owner of an org holding `service_accounts` (hooks/useEngineAppsAccess.ts). */
+  engineApps?: boolean;
 }
 
 /** One sidebar entry: where it goes, in display order. */
@@ -104,6 +121,7 @@ const sectionGroups: SectionGroup[] = [
         ? [
             { id: "billing" as const, label: "Billing & usage", icon: CreditCard },
             { id: "member-permissions" as const, label: "Members", icon: Shield },
+            { id: "engine-apps" as const, label: "Engine apps", icon: Boxes, requires: "engineApps" as const },
             { id: "policies" as const, label: "Policies", icon: ShieldCheck },
             { id: "org-ai-usage" as const, label: "AI usage", icon: BarChart3 },
           ]
@@ -204,9 +222,10 @@ export function settingsSectionHasOtherNavHome(section: SettingsSection): boolea
   return SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME.includes(section);
 }
 
-/** True if the item should appear in the sidebar for the current build. */
-function isItemVisible(item: SectionItem): boolean {
+/** True if the item should appear in the sidebar for the current build and the viewer's access. */
+function isItemVisible(item: SectionItem, access: SettingsNavAccess = {}): boolean {
   if (item.id === "developer") return showDeveloperSettings();
+  if (item.requires) return access[item.requires] === true;
   return true;
 }
 
@@ -215,25 +234,25 @@ function isItemVisible(item: SectionItem): boolean {
  * replaces the left nav instead of opening a second column): each group's
  * visible sections, then About.
  */
-export function settingsNavGroups(): { groups: SectionGroup[]; about: SectionItem } {
+export function settingsNavGroups(access: SettingsNavAccess = {}): { groups: SectionGroup[]; about: SectionItem } {
   return {
     groups: sectionGroups
-      .map((group) => ({ ...group, items: group.items.filter(isItemVisible) }))
+      .map((group) => ({ ...group, items: group.items.filter((item) => isItemVisible(item, access)) }))
       .filter((group) => group.items.length > 0),
     about: ABOUT,
   };
 }
 
 /** Sidebar entries in display order (About last, as the footer); used for keyboard nav. */
-export function getVisibleSettingsNavEntries(): SettingsNavEntry[] {
-  return [...sectionGroups.flatMap((group) => group.items.filter(isItemVisible).map(entryOf)), { section: ABOUT.id }];
+export function getVisibleSettingsNavEntries(access: SettingsNavAccess = {}): SettingsNavEntry[] {
+  return [...sectionGroups.flatMap((group) => group.items.filter((item) => isItemVisible(item, access)).map(entryOf)), { section: ABOUT.id }];
 }
 
 /** The index of the current page's entry in {@link getVisibleSettingsNavEntries}, or -1. */
 export function activeSettingsNavEntryIndex(entries: SettingsNavEntry[], section: SettingsSection, tab?: SettingsTab): number {
   const matches = entries.flatMap((entry, index) => (entry.section === section ? [index] : []));
   if (matches.length <= 1) return matches[0] ?? -1;
-  const item = sectionGroups.flatMap((group) => group.items.filter(isItemVisible)).find((i) => isItemActive(i, section, tab));
+  const item = sectionGroups.flatMap((group) => group.items.filter((i) => isItemVisible(i))).find((i) => isItemActive(i, section, tab));
   const wanted = item ? entryOf(item) : undefined;
   return matches.find((index) => entries[index].tab === wanted?.tab) ?? matches[0];
 }
@@ -244,8 +263,18 @@ export function settingsNavEntrySelector(entry: SettingsNavEntry): string {
 }
 
 /** Section IDs in sidebar display order, each once (About last, as the footer). */
-export function getVisibleSettingsSectionIds(): SettingsSection[] {
-  return [...new Set(getVisibleSettingsNavEntries().map((entry) => entry.section))];
+export function getVisibleSettingsSectionIds(access: SettingsNavAccess = {}): SettingsSection[] {
+  return [...new Set(getVisibleSettingsNavEntries(access).map((entry) => entry.section))];
+}
+
+/**
+ * Every section this build can open, whatever the viewer's access: the
+ * sections whose URL resolves to a page rather than to the first visible
+ * section. An org-gated page (Engine apps) is reachable by its link, from the
+ * Engine quickstart, and says on the page why it has nothing to show.
+ */
+export function getReachableSettingsSectionIds(): SettingsSection[] {
+  return getVisibleSettingsSectionIds({ engineApps: true });
 }
 
 /** Whether `section` sits in a folded-away group (Advanced). */
@@ -258,6 +287,7 @@ export function SettingsNavigation({
   activeTab,
   onSectionChange,
   isCollapsed = false,
+  access = {},
 }: SettingsNavigationProps) {
   // The user's own open of Advanced, good only for the section it was made
   // on. While the active section is inside Advanced the group stays open and
@@ -310,7 +340,7 @@ export function SettingsNavigation({
       <div className={cn("min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-1", isCollapsed && "pb-2")}>
         <nav className="space-y-1">
           {sectionGroups.map((group) => {
-            const visibleItems = group.items.filter(isItemVisible);
+            const visibleItems = group.items.filter((item) => isItemVisible(item, access));
             if (visibleItems.length === 0) return null;
             // The narrow rail has no room for a heading to open, so it lists everything.
             const folded = group.collapsible && !isCollapsed && !advancedOpen;

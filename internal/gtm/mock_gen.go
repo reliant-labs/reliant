@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=d1f295e9c36e534939a719813844bd1dac11d4663da917333e053f00d1b7f2cf
+// forge:hash=ab2dc681536c12a0a9916b7f9a72290d5584d00bf6683910421a046e78f4f66b
 
 // MockService is a test mock for the Service interface.
 //
@@ -99,6 +99,16 @@ type MockService struct {
 	UpdateCampaignStepFunc         func(context.Context, Actor, UpdateCampaignStepInput) (CampaignStep, error)
 	ReorderCampaignStepsFunc       func(context.Context, Actor, ReorderCampaignStepsInput) ([]CampaignStep, error)
 	AddCampaignStepFunc            func(context.Context, Actor, AddCampaignStepInput) (CampaignStep, error)
+	ListAccountsFunc               func(context.Context, Actor, ListAccountsInput) (ListAccountsResult, error)
+	UpsertAccountFunc              func(context.Context, Actor, UpsertAccountInput) (UpsertAccountResult, error)
+	ListContactsFunc               func(context.Context, Actor, ListContactsInput) (ListContactsResult, error)
+	GetContactFunc                 func(context.Context, Actor, GetContactInput) (Contact, error)
+	UpsertContactFunc              func(context.Context, Actor, UpsertContactInput) (UpsertContactResult, error)
+	DeleteContactFunc              func(context.Context, Actor, DeleteContactInput) (DeleteContactResult, error)
+	AddContactsToCampaignFunc      func(context.Context, Actor, AddContactsToCampaignInput) (AddContactsToCampaignResult, error)
+	SetCampaignContactStatusFunc   func(context.Context, Actor, SetCampaignContactStatusInput) (CampaignContact, error)
+	SaveProspectsFunc              func(context.Context, Actor, SaveProspectsInput) (SaveProspectsResult, error)
+	ImportContactsCSVFunc          func(context.Context, Actor, ImportContactsCSVInput) (ImportContactsCSVResult, error)
 	GetStyleGuidesFunc             func(context.Context, Actor, GetStyleGuidesInput) ([]StyleGuide, error)
 	UpdateStyleGuideFunc           func(context.Context, Actor, UpdateStyleGuideInput) (UpdateStyleGuideResult, error)
 	ListAnglesFunc                 func(context.Context, Actor, ListAnglesInput) ([]Angle, error)
@@ -730,6 +740,96 @@ func (m *MockService) AddCampaignStep(ctx context.Context, actor Actor, in AddCa
 		return m.AddCampaignStepFunc(ctx, actor, in)
 	}
 	return CampaignStep{}, contractkit.MockNotSet("MockService", "AddCampaignStep")
+}
+
+// ListAccounts records the call and delegates to ListAccountsFunc when set.
+func (m *MockService) ListAccounts(ctx context.Context, actor Actor, in ListAccountsInput) (ListAccountsResult, error) {
+	m.Recorder.Record("ListAccounts", ctx, actor, in)
+	if m.ListAccountsFunc != nil {
+		return m.ListAccountsFunc(ctx, actor, in)
+	}
+	return ListAccountsResult{}, contractkit.MockNotSet("MockService", "ListAccounts")
+}
+
+// UpsertAccount records the call and delegates to UpsertAccountFunc when set.
+func (m *MockService) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccountInput) (UpsertAccountResult, error) {
+	m.Recorder.Record("UpsertAccount", ctx, actor, in)
+	if m.UpsertAccountFunc != nil {
+		return m.UpsertAccountFunc(ctx, actor, in)
+	}
+	return UpsertAccountResult{}, contractkit.MockNotSet("MockService", "UpsertAccount")
+}
+
+// ListContacts records the call and delegates to ListContactsFunc when set.
+func (m *MockService) ListContacts(ctx context.Context, actor Actor, in ListContactsInput) (ListContactsResult, error) {
+	m.Recorder.Record("ListContacts", ctx, actor, in)
+	if m.ListContactsFunc != nil {
+		return m.ListContactsFunc(ctx, actor, in)
+	}
+	return ListContactsResult{}, contractkit.MockNotSet("MockService", "ListContacts")
+}
+
+// GetContact records the call and delegates to GetContactFunc when set.
+func (m *MockService) GetContact(ctx context.Context, actor Actor, in GetContactInput) (Contact, error) {
+	m.Recorder.Record("GetContact", ctx, actor, in)
+	if m.GetContactFunc != nil {
+		return m.GetContactFunc(ctx, actor, in)
+	}
+	return Contact{}, contractkit.MockNotSet("MockService", "GetContact")
+}
+
+// UpsertContact records the call and delegates to UpsertContactFunc when set.
+func (m *MockService) UpsertContact(ctx context.Context, actor Actor, in UpsertContactInput) (UpsertContactResult, error) {
+	m.Recorder.Record("UpsertContact", ctx, actor, in)
+	if m.UpsertContactFunc != nil {
+		return m.UpsertContactFunc(ctx, actor, in)
+	}
+	return UpsertContactResult{}, contractkit.MockNotSet("MockService", "UpsertContact")
+}
+
+// DeleteContact records the call and delegates to DeleteContactFunc when set.
+func (m *MockService) DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error) {
+	m.Recorder.Record("DeleteContact", ctx, actor, in)
+	if m.DeleteContactFunc != nil {
+		return m.DeleteContactFunc(ctx, actor, in)
+	}
+	return DeleteContactResult{}, contractkit.MockNotSet("MockService", "DeleteContact")
+}
+
+// AddContactsToCampaign records the call and delegates to AddContactsToCampaignFunc when set.
+func (m *MockService) AddContactsToCampaign(ctx context.Context, actor Actor, in AddContactsToCampaignInput) (AddContactsToCampaignResult, error) {
+	m.Recorder.Record("AddContactsToCampaign", ctx, actor, in)
+	if m.AddContactsToCampaignFunc != nil {
+		return m.AddContactsToCampaignFunc(ctx, actor, in)
+	}
+	return AddContactsToCampaignResult{}, contractkit.MockNotSet("MockService", "AddContactsToCampaign")
+}
+
+// SetCampaignContactStatus records the call and delegates to SetCampaignContactStatusFunc when set.
+func (m *MockService) SetCampaignContactStatus(ctx context.Context, actor Actor, in SetCampaignContactStatusInput) (CampaignContact, error) {
+	m.Recorder.Record("SetCampaignContactStatus", ctx, actor, in)
+	if m.SetCampaignContactStatusFunc != nil {
+		return m.SetCampaignContactStatusFunc(ctx, actor, in)
+	}
+	return CampaignContact{}, contractkit.MockNotSet("MockService", "SetCampaignContactStatus")
+}
+
+// SaveProspects records the call and delegates to SaveProspectsFunc when set.
+func (m *MockService) SaveProspects(ctx context.Context, actor Actor, in SaveProspectsInput) (SaveProspectsResult, error) {
+	m.Recorder.Record("SaveProspects", ctx, actor, in)
+	if m.SaveProspectsFunc != nil {
+		return m.SaveProspectsFunc(ctx, actor, in)
+	}
+	return SaveProspectsResult{}, contractkit.MockNotSet("MockService", "SaveProspects")
+}
+
+// ImportContactsCSV records the call and delegates to ImportContactsCSVFunc when set.
+func (m *MockService) ImportContactsCSV(ctx context.Context, actor Actor, in ImportContactsCSVInput) (ImportContactsCSVResult, error) {
+	m.Recorder.Record("ImportContactsCSV", ctx, actor, in)
+	if m.ImportContactsCSVFunc != nil {
+		return m.ImportContactsCSVFunc(ctx, actor, in)
+	}
+	return ImportContactsCSVResult{}, contractkit.MockNotSet("MockService", "ImportContactsCSV")
 }
 
 // GetStyleGuides records the call and delegates to GetStyleGuidesFunc when set.
@@ -2330,6 +2430,226 @@ func (m *MockService) AddCampaignStepCalls() []MockServiceAddCampaignStepCall {
 	return out
 }
 
+// MockServiceListAccountsCall is one recorded call of MockService.ListAccounts, one
+// field per parameter.
+type MockServiceListAccountsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListAccountsInput
+}
+
+// ListAccountsCalls returns every recorded ListAccounts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAccounts").
+func (m *MockService) ListAccountsCalls() []MockServiceListAccountsCall {
+	var out []MockServiceListAccountsCall
+	for _, c := range m.Recorder.Calls("ListAccounts") {
+		var r MockServiceListAccountsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListAccountsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertAccountCall is one recorded call of MockService.UpsertAccount, one
+// field per parameter.
+type MockServiceUpsertAccountCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertAccountInput
+}
+
+// UpsertAccountCalls returns every recorded UpsertAccount call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertAccount").
+func (m *MockService) UpsertAccountCalls() []MockServiceUpsertAccountCall {
+	var out []MockServiceUpsertAccountCall
+	for _, c := range m.Recorder.Calls("UpsertAccount") {
+		var r MockServiceUpsertAccountCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertAccountInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListContactsCall is one recorded call of MockService.ListContacts, one
+// field per parameter.
+type MockServiceListContactsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListContactsInput
+}
+
+// ListContactsCalls returns every recorded ListContacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListContacts").
+func (m *MockService) ListContactsCalls() []MockServiceListContactsCall {
+	var out []MockServiceListContactsCall
+	for _, c := range m.Recorder.Calls("ListContacts") {
+		var r MockServiceListContactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListContactsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetContactCall is one recorded call of MockService.GetContact, one
+// field per parameter.
+type MockServiceGetContactCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    GetContactInput
+}
+
+// GetContactCalls returns every recorded GetContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetContact").
+func (m *MockService) GetContactCalls() []MockServiceGetContactCall {
+	var out []MockServiceGetContactCall
+	for _, c := range m.Recorder.Calls("GetContact") {
+		var r MockServiceGetContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(GetContactInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertContactCall is one recorded call of MockService.UpsertContact, one
+// field per parameter.
+type MockServiceUpsertContactCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertContactInput
+}
+
+// UpsertContactCalls returns every recorded UpsertContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertContact").
+func (m *MockService) UpsertContactCalls() []MockServiceUpsertContactCall {
+	var out []MockServiceUpsertContactCall
+	for _, c := range m.Recorder.Calls("UpsertContact") {
+		var r MockServiceUpsertContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertContactInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceDeleteContactCall is one recorded call of MockService.DeleteContact, one
+// field per parameter.
+type MockServiceDeleteContactCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    DeleteContactInput
+}
+
+// DeleteContactCalls returns every recorded DeleteContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteContact").
+func (m *MockService) DeleteContactCalls() []MockServiceDeleteContactCall {
+	var out []MockServiceDeleteContactCall
+	for _, c := range m.Recorder.Calls("DeleteContact") {
+		var r MockServiceDeleteContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(DeleteContactInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAddContactsToCampaignCall is one recorded call of MockService.AddContactsToCampaign, one
+// field per parameter.
+type MockServiceAddContactsToCampaignCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    AddContactsToCampaignInput
+}
+
+// AddContactsToCampaignCalls returns every recorded AddContactsToCampaign call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddContactsToCampaign").
+func (m *MockService) AddContactsToCampaignCalls() []MockServiceAddContactsToCampaignCall {
+	var out []MockServiceAddContactsToCampaignCall
+	for _, c := range m.Recorder.Calls("AddContactsToCampaign") {
+		var r MockServiceAddContactsToCampaignCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(AddContactsToCampaignInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSetCampaignContactStatusCall is one recorded call of MockService.SetCampaignContactStatus, one
+// field per parameter.
+type MockServiceSetCampaignContactStatusCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    SetCampaignContactStatusInput
+}
+
+// SetCampaignContactStatusCalls returns every recorded SetCampaignContactStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetCampaignContactStatus").
+func (m *MockService) SetCampaignContactStatusCalls() []MockServiceSetCampaignContactStatusCall {
+	var out []MockServiceSetCampaignContactStatusCall
+	for _, c := range m.Recorder.Calls("SetCampaignContactStatus") {
+		var r MockServiceSetCampaignContactStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(SetCampaignContactStatusInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSaveProspectsCall is one recorded call of MockService.SaveProspects, one
+// field per parameter.
+type MockServiceSaveProspectsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    SaveProspectsInput
+}
+
+// SaveProspectsCalls returns every recorded SaveProspects call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveProspects").
+func (m *MockService) SaveProspectsCalls() []MockServiceSaveProspectsCall {
+	var out []MockServiceSaveProspectsCall
+	for _, c := range m.Recorder.Calls("SaveProspects") {
+		var r MockServiceSaveProspectsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(SaveProspectsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceImportContactsCSVCall is one recorded call of MockService.ImportContactsCSV, one
+// field per parameter.
+type MockServiceImportContactsCSVCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ImportContactsCSVInput
+}
+
+// ImportContactsCSVCalls returns every recorded ImportContactsCSV call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ImportContactsCSV").
+func (m *MockService) ImportContactsCSVCalls() []MockServiceImportContactsCSVCall {
+	var out []MockServiceImportContactsCSVCall
+	for _, c := range m.Recorder.Calls("ImportContactsCSV") {
+		var r MockServiceImportContactsCSVCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ImportContactsCSVInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceGetStyleGuidesCall is one recorded call of MockService.GetStyleGuides, one
 // field per parameter.
 type MockServiceGetStyleGuidesCall struct {
@@ -3317,7 +3637,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=fb3beb381e487f9e767e07114121bc16b8f398b56df9b05b59c0094a2b0bb501
+// forge:hash=0d7cf9b95a78e16c58b92e55e7b52ccc140887598ebd23ccf23bc5c18fd115f2
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3423,6 +3743,26 @@ type MockStore struct {
 	GetCampaignStepFunc               func(context.Context, string, string) (*store.GtmCampaignStep, error)
 	CreateCampaignStepsFunc           func(context.Context, []*store.GtmCampaignStep) error
 	UpdateCampaignStepFunc            func(context.Context, *store.GtmCampaignStep, int32) error
+	ListAccountsFunc                  func(context.Context, AccountFilter) ([]*store.GtmAccount, error)
+	GetAccountFunc                    func(context.Context, string, string) (*store.GtmAccount, error)
+	GetAccountsByIDFunc               func(context.Context, string, []string) ([]*store.GtmAccount, error)
+	GetAccountByDomainFunc            func(context.Context, string, string) (*store.GtmAccount, error)
+	FindAccountByNameFunc             func(context.Context, string, string) (*store.GtmAccount, error)
+	CreateAccountFunc                 func(context.Context, *store.GtmAccount) error
+	UpdateAccountFunc                 func(context.Context, *store.GtmAccount, int32) error
+	ListContactsFunc                  func(context.Context, ContactFilter) ([]*store.GtmContact, error)
+	GetContactFunc                    func(context.Context, string, string) (*store.GtmContact, error)
+	GetContactByEmailFunc             func(context.Context, string, string) (*store.GtmContact, error)
+	FindContactBySourceRefFunc        func(context.Context, string, ProspectSource, string) (*store.GtmContact, error)
+	FindContactByNameFunc             func(context.Context, string, string, string) (*store.GtmContact, error)
+	CreateContactFunc                 func(context.Context, *store.GtmContact) error
+	UpdateContactFunc                 func(context.Context, *store.GtmContact, int32) error
+	DeleteContactFunc                 func(context.Context, string, string) error
+	GetCampaignContactFunc            func(context.Context, string, string, string) (*store.GtmCampaignContact, error)
+	ListCampaignContactsFunc          func(context.Context, string, string, []string) ([]*store.GtmCampaignContact, error)
+	CreateCampaignContactFunc         func(context.Context, *store.GtmCampaignContact) error
+	UpdateCampaignContactFunc         func(context.Context, *store.GtmCampaignContact, int32) error
+	CampaignContactCountsFunc         func(context.Context, string, string) ([]ContactCount, error)
 	ListStyleGuidesFunc               func(context.Context, string, StyleScope, int) ([]*store.GtmStyleGuide, error)
 	GetStyleGuideFunc                 func(context.Context, string, StyleScope, string) (*store.GtmStyleGuide, error)
 	CreateStyleGuideFunc              func(context.Context, *store.GtmStyleGuide) error
@@ -4295,6 +4635,186 @@ func (m *MockStore) UpdateCampaignStep(ctx context.Context, row *store.GtmCampai
 		return m.UpdateCampaignStepFunc(ctx, row, expected)
 	}
 	return contractkit.MockNotSet("MockStore", "UpdateCampaignStep")
+}
+
+// ListAccounts records the call and delegates to ListAccountsFunc when set.
+func (m *MockStore) ListAccounts(ctx context.Context, f AccountFilter) ([]*store.GtmAccount, error) {
+	m.Recorder.Record("ListAccounts", ctx, f)
+	if m.ListAccountsFunc != nil {
+		return m.ListAccountsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListAccounts")
+}
+
+// GetAccount records the call and delegates to GetAccountFunc when set.
+func (m *MockStore) GetAccount(ctx context.Context, orgID string, id string) (*store.GtmAccount, error) {
+	m.Recorder.Record("GetAccount", ctx, orgID, id)
+	if m.GetAccountFunc != nil {
+		return m.GetAccountFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAccount")
+}
+
+// GetAccountsByID records the call and delegates to GetAccountsByIDFunc when set.
+func (m *MockStore) GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error) {
+	m.Recorder.Record("GetAccountsByID", ctx, orgID, ids)
+	if m.GetAccountsByIDFunc != nil {
+		return m.GetAccountsByIDFunc(ctx, orgID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAccountsByID")
+}
+
+// GetAccountByDomain records the call and delegates to GetAccountByDomainFunc when set.
+func (m *MockStore) GetAccountByDomain(ctx context.Context, orgID string, domain string) (*store.GtmAccount, error) {
+	m.Recorder.Record("GetAccountByDomain", ctx, orgID, domain)
+	if m.GetAccountByDomainFunc != nil {
+		return m.GetAccountByDomainFunc(ctx, orgID, domain)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAccountByDomain")
+}
+
+// FindAccountByName records the call and delegates to FindAccountByNameFunc when set.
+func (m *MockStore) FindAccountByName(ctx context.Context, orgID string, name string) (*store.GtmAccount, error) {
+	m.Recorder.Record("FindAccountByName", ctx, orgID, name)
+	if m.FindAccountByNameFunc != nil {
+		return m.FindAccountByNameFunc(ctx, orgID, name)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FindAccountByName")
+}
+
+// CreateAccount records the call and delegates to CreateAccountFunc when set.
+func (m *MockStore) CreateAccount(ctx context.Context, row *store.GtmAccount) error {
+	m.Recorder.Record("CreateAccount", ctx, row)
+	if m.CreateAccountFunc != nil {
+		return m.CreateAccountFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateAccount")
+}
+
+// UpdateAccount records the call and delegates to UpdateAccountFunc when set.
+func (m *MockStore) UpdateAccount(ctx context.Context, row *store.GtmAccount, expected int32) error {
+	m.Recorder.Record("UpdateAccount", ctx, row, expected)
+	if m.UpdateAccountFunc != nil {
+		return m.UpdateAccountFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateAccount")
+}
+
+// ListContacts records the call and delegates to ListContactsFunc when set.
+func (m *MockStore) ListContacts(ctx context.Context, f ContactFilter) ([]*store.GtmContact, error) {
+	m.Recorder.Record("ListContacts", ctx, f)
+	if m.ListContactsFunc != nil {
+		return m.ListContactsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListContacts")
+}
+
+// GetContact records the call and delegates to GetContactFunc when set.
+func (m *MockStore) GetContact(ctx context.Context, orgID string, id string) (*store.GtmContact, error) {
+	m.Recorder.Record("GetContact", ctx, orgID, id)
+	if m.GetContactFunc != nil {
+		return m.GetContactFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetContact")
+}
+
+// GetContactByEmail records the call and delegates to GetContactByEmailFunc when set.
+func (m *MockStore) GetContactByEmail(ctx context.Context, orgID string, email string) (*store.GtmContact, error) {
+	m.Recorder.Record("GetContactByEmail", ctx, orgID, email)
+	if m.GetContactByEmailFunc != nil {
+		return m.GetContactByEmailFunc(ctx, orgID, email)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetContactByEmail")
+}
+
+// FindContactBySourceRef records the call and delegates to FindContactBySourceRefFunc when set.
+func (m *MockStore) FindContactBySourceRef(ctx context.Context, orgID string, source ProspectSource, ref string) (*store.GtmContact, error) {
+	m.Recorder.Record("FindContactBySourceRef", ctx, orgID, source, ref)
+	if m.FindContactBySourceRefFunc != nil {
+		return m.FindContactBySourceRefFunc(ctx, orgID, source, ref)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FindContactBySourceRef")
+}
+
+// FindContactByName records the call and delegates to FindContactByNameFunc when set.
+func (m *MockStore) FindContactByName(ctx context.Context, orgID string, accountID string, name string) (*store.GtmContact, error) {
+	m.Recorder.Record("FindContactByName", ctx, orgID, accountID, name)
+	if m.FindContactByNameFunc != nil {
+		return m.FindContactByNameFunc(ctx, orgID, accountID, name)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FindContactByName")
+}
+
+// CreateContact records the call and delegates to CreateContactFunc when set.
+func (m *MockStore) CreateContact(ctx context.Context, row *store.GtmContact) error {
+	m.Recorder.Record("CreateContact", ctx, row)
+	if m.CreateContactFunc != nil {
+		return m.CreateContactFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateContact")
+}
+
+// UpdateContact records the call and delegates to UpdateContactFunc when set.
+func (m *MockStore) UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error {
+	m.Recorder.Record("UpdateContact", ctx, row, expected)
+	if m.UpdateContactFunc != nil {
+		return m.UpdateContactFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateContact")
+}
+
+// DeleteContact records the call and delegates to DeleteContactFunc when set.
+func (m *MockStore) DeleteContact(ctx context.Context, orgID string, id string) error {
+	m.Recorder.Record("DeleteContact", ctx, orgID, id)
+	if m.DeleteContactFunc != nil {
+		return m.DeleteContactFunc(ctx, orgID, id)
+	}
+	return contractkit.MockNotSet("MockStore", "DeleteContact")
+}
+
+// GetCampaignContact records the call and delegates to GetCampaignContactFunc when set.
+func (m *MockStore) GetCampaignContact(ctx context.Context, orgID string, campaignID string, contactID string) (*store.GtmCampaignContact, error) {
+	m.Recorder.Record("GetCampaignContact", ctx, orgID, campaignID, contactID)
+	if m.GetCampaignContactFunc != nil {
+		return m.GetCampaignContactFunc(ctx, orgID, campaignID, contactID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetCampaignContact")
+}
+
+// ListCampaignContacts records the call and delegates to ListCampaignContactsFunc when set.
+func (m *MockStore) ListCampaignContacts(ctx context.Context, orgID string, campaignID string, contactIDs []string) ([]*store.GtmCampaignContact, error) {
+	m.Recorder.Record("ListCampaignContacts", ctx, orgID, campaignID, contactIDs)
+	if m.ListCampaignContactsFunc != nil {
+		return m.ListCampaignContactsFunc(ctx, orgID, campaignID, contactIDs)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCampaignContacts")
+}
+
+// CreateCampaignContact records the call and delegates to CreateCampaignContactFunc when set.
+func (m *MockStore) CreateCampaignContact(ctx context.Context, row *store.GtmCampaignContact) error {
+	m.Recorder.Record("CreateCampaignContact", ctx, row)
+	if m.CreateCampaignContactFunc != nil {
+		return m.CreateCampaignContactFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateCampaignContact")
+}
+
+// UpdateCampaignContact records the call and delegates to UpdateCampaignContactFunc when set.
+func (m *MockStore) UpdateCampaignContact(ctx context.Context, row *store.GtmCampaignContact, expected int32) error {
+	m.Recorder.Record("UpdateCampaignContact", ctx, row, expected)
+	if m.UpdateCampaignContactFunc != nil {
+		return m.UpdateCampaignContactFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateCampaignContact")
+}
+
+// CampaignContactCounts records the call and delegates to CampaignContactCountsFunc when set.
+func (m *MockStore) CampaignContactCounts(ctx context.Context, orgID string, campaignID string) ([]ContactCount, error) {
+	m.Recorder.Record("CampaignContactCounts", ctx, orgID, campaignID)
+	if m.CampaignContactCountsFunc != nil {
+		return m.CampaignContactCountsFunc(ctx, orgID, campaignID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "CampaignContactCounts")
 }
 
 // ListStyleGuides records the call and delegates to ListStyleGuidesFunc when set.
@@ -6543,6 +7063,444 @@ func (m *MockStore) UpdateCampaignStepCalls() []MockStoreUpdateCampaignStepCall 
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmCampaignStep)
 		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListAccountsCall is one recorded call of MockStore.ListAccounts, one
+// field per parameter.
+type MockStoreListAccountsCall struct {
+	Ctx context.Context
+	F   AccountFilter
+}
+
+// ListAccountsCalls returns every recorded ListAccounts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAccounts").
+func (m *MockStore) ListAccountsCalls() []MockStoreListAccountsCall {
+	var out []MockStoreListAccountsCall
+	for _, c := range m.Recorder.Calls("ListAccounts") {
+		var r MockStoreListAccountsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(AccountFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetAccountCall is one recorded call of MockStore.GetAccount, one
+// field per parameter.
+type MockStoreGetAccountCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetAccountCalls returns every recorded GetAccount call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAccount").
+func (m *MockStore) GetAccountCalls() []MockStoreGetAccountCall {
+	var out []MockStoreGetAccountCall
+	for _, c := range m.Recorder.Calls("GetAccount") {
+		var r MockStoreGetAccountCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetAccountsByIDCall is one recorded call of MockStore.GetAccountsByID, one
+// field per parameter.
+type MockStoreGetAccountsByIDCall struct {
+	Ctx   context.Context
+	OrgID string
+	Ids   []string
+}
+
+// GetAccountsByIDCalls returns every recorded GetAccountsByID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAccountsByID").
+func (m *MockStore) GetAccountsByIDCalls() []MockStoreGetAccountsByIDCall {
+	var out []MockStoreGetAccountsByIDCall
+	for _, c := range m.Recorder.Calls("GetAccountsByID") {
+		var r MockStoreGetAccountsByIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetAccountByDomainCall is one recorded call of MockStore.GetAccountByDomain, one
+// field per parameter.
+type MockStoreGetAccountByDomainCall struct {
+	Ctx    context.Context
+	OrgID  string
+	Domain string
+}
+
+// GetAccountByDomainCalls returns every recorded GetAccountByDomain call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAccountByDomain").
+func (m *MockStore) GetAccountByDomainCalls() []MockStoreGetAccountByDomainCall {
+	var out []MockStoreGetAccountByDomainCall
+	for _, c := range m.Recorder.Calls("GetAccountByDomain") {
+		var r MockStoreGetAccountByDomainCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Domain, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFindAccountByNameCall is one recorded call of MockStore.FindAccountByName, one
+// field per parameter.
+type MockStoreFindAccountByNameCall struct {
+	Ctx   context.Context
+	OrgID string
+	Name  string
+}
+
+// FindAccountByNameCalls returns every recorded FindAccountByName call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindAccountByName").
+func (m *MockStore) FindAccountByNameCalls() []MockStoreFindAccountByNameCall {
+	var out []MockStoreFindAccountByNameCall
+	for _, c := range m.Recorder.Calls("FindAccountByName") {
+		var r MockStoreFindAccountByNameCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Name, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateAccountCall is one recorded call of MockStore.CreateAccount, one
+// field per parameter.
+type MockStoreCreateAccountCall struct {
+	Ctx context.Context
+	Row *store.GtmAccount
+}
+
+// CreateAccountCalls returns every recorded CreateAccount call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAccount").
+func (m *MockStore) CreateAccountCalls() []MockStoreCreateAccountCall {
+	var out []MockStoreCreateAccountCall
+	for _, c := range m.Recorder.Calls("CreateAccount") {
+		var r MockStoreCreateAccountCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAccount)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateAccountCall is one recorded call of MockStore.UpdateAccount, one
+// field per parameter.
+type MockStoreUpdateAccountCall struct {
+	Ctx      context.Context
+	Row      *store.GtmAccount
+	Expected int32
+}
+
+// UpdateAccountCalls returns every recorded UpdateAccount call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateAccount").
+func (m *MockStore) UpdateAccountCalls() []MockStoreUpdateAccountCall {
+	var out []MockStoreUpdateAccountCall
+	for _, c := range m.Recorder.Calls("UpdateAccount") {
+		var r MockStoreUpdateAccountCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmAccount)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListContactsCall is one recorded call of MockStore.ListContacts, one
+// field per parameter.
+type MockStoreListContactsCall struct {
+	Ctx context.Context
+	F   ContactFilter
+}
+
+// ListContactsCalls returns every recorded ListContacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListContacts").
+func (m *MockStore) ListContactsCalls() []MockStoreListContactsCall {
+	var out []MockStoreListContactsCall
+	for _, c := range m.Recorder.Calls("ListContacts") {
+		var r MockStoreListContactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(ContactFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetContactCall is one recorded call of MockStore.GetContact, one
+// field per parameter.
+type MockStoreGetContactCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetContactCalls returns every recorded GetContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetContact").
+func (m *MockStore) GetContactCalls() []MockStoreGetContactCall {
+	var out []MockStoreGetContactCall
+	for _, c := range m.Recorder.Calls("GetContact") {
+		var r MockStoreGetContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetContactByEmailCall is one recorded call of MockStore.GetContactByEmail, one
+// field per parameter.
+type MockStoreGetContactByEmailCall struct {
+	Ctx   context.Context
+	OrgID string
+	Email string
+}
+
+// GetContactByEmailCalls returns every recorded GetContactByEmail call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetContactByEmail").
+func (m *MockStore) GetContactByEmailCalls() []MockStoreGetContactByEmailCall {
+	var out []MockStoreGetContactByEmailCall
+	for _, c := range m.Recorder.Calls("GetContactByEmail") {
+		var r MockStoreGetContactByEmailCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Email, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFindContactBySourceRefCall is one recorded call of MockStore.FindContactBySourceRef, one
+// field per parameter.
+type MockStoreFindContactBySourceRefCall struct {
+	Ctx    context.Context
+	OrgID  string
+	Source ProspectSource
+	Ref    string
+}
+
+// FindContactBySourceRefCalls returns every recorded FindContactBySourceRef call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindContactBySourceRef").
+func (m *MockStore) FindContactBySourceRefCalls() []MockStoreFindContactBySourceRefCall {
+	var out []MockStoreFindContactBySourceRefCall
+	for _, c := range m.Recorder.Calls("FindContactBySourceRef") {
+		var r MockStoreFindContactBySourceRefCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Source, _ = c.Args[2].(ProspectSource)
+		r.Ref, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFindContactByNameCall is one recorded call of MockStore.FindContactByName, one
+// field per parameter.
+type MockStoreFindContactByNameCall struct {
+	Ctx       context.Context
+	OrgID     string
+	AccountID string
+	Name      string
+}
+
+// FindContactByNameCalls returns every recorded FindContactByName call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindContactByName").
+func (m *MockStore) FindContactByNameCalls() []MockStoreFindContactByNameCall {
+	var out []MockStoreFindContactByNameCall
+	for _, c := range m.Recorder.Calls("FindContactByName") {
+		var r MockStoreFindContactByNameCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.AccountID, _ = c.Args[2].(string)
+		r.Name, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateContactCall is one recorded call of MockStore.CreateContact, one
+// field per parameter.
+type MockStoreCreateContactCall struct {
+	Ctx context.Context
+	Row *store.GtmContact
+}
+
+// CreateContactCalls returns every recorded CreateContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateContact").
+func (m *MockStore) CreateContactCalls() []MockStoreCreateContactCall {
+	var out []MockStoreCreateContactCall
+	for _, c := range m.Recorder.Calls("CreateContact") {
+		var r MockStoreCreateContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmContact)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateContactCall is one recorded call of MockStore.UpdateContact, one
+// field per parameter.
+type MockStoreUpdateContactCall struct {
+	Ctx      context.Context
+	Row      *store.GtmContact
+	Expected int32
+}
+
+// UpdateContactCalls returns every recorded UpdateContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateContact").
+func (m *MockStore) UpdateContactCalls() []MockStoreUpdateContactCall {
+	var out []MockStoreUpdateContactCall
+	for _, c := range m.Recorder.Calls("UpdateContact") {
+		var r MockStoreUpdateContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmContact)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteContactCall is one recorded call of MockStore.DeleteContact, one
+// field per parameter.
+type MockStoreDeleteContactCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// DeleteContactCalls returns every recorded DeleteContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteContact").
+func (m *MockStore) DeleteContactCalls() []MockStoreDeleteContactCall {
+	var out []MockStoreDeleteContactCall
+	for _, c := range m.Recorder.Calls("DeleteContact") {
+		var r MockStoreDeleteContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetCampaignContactCall is one recorded call of MockStore.GetCampaignContact, one
+// field per parameter.
+type MockStoreGetCampaignContactCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+	ContactID  string
+}
+
+// GetCampaignContactCalls returns every recorded GetCampaignContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignContact").
+func (m *MockStore) GetCampaignContactCalls() []MockStoreGetCampaignContactCall {
+	var out []MockStoreGetCampaignContactCall
+	for _, c := range m.Recorder.Calls("GetCampaignContact") {
+		var r MockStoreGetCampaignContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		r.ContactID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCampaignContactsCall is one recorded call of MockStore.ListCampaignContacts, one
+// field per parameter.
+type MockStoreListCampaignContactsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+	ContactIDs []string
+}
+
+// ListCampaignContactsCalls returns every recorded ListCampaignContacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignContacts").
+func (m *MockStore) ListCampaignContactsCalls() []MockStoreListCampaignContactsCall {
+	var out []MockStoreListCampaignContactsCall
+	for _, c := range m.Recorder.Calls("ListCampaignContacts") {
+		var r MockStoreListCampaignContactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		r.ContactIDs, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateCampaignContactCall is one recorded call of MockStore.CreateCampaignContact, one
+// field per parameter.
+type MockStoreCreateCampaignContactCall struct {
+	Ctx context.Context
+	Row *store.GtmCampaignContact
+}
+
+// CreateCampaignContactCalls returns every recorded CreateCampaignContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCampaignContact").
+func (m *MockStore) CreateCampaignContactCalls() []MockStoreCreateCampaignContactCall {
+	var out []MockStoreCreateCampaignContactCall
+	for _, c := range m.Recorder.Calls("CreateCampaignContact") {
+		var r MockStoreCreateCampaignContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignContact)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateCampaignContactCall is one recorded call of MockStore.UpdateCampaignContact, one
+// field per parameter.
+type MockStoreUpdateCampaignContactCall struct {
+	Ctx      context.Context
+	Row      *store.GtmCampaignContact
+	Expected int32
+}
+
+// UpdateCampaignContactCalls returns every recorded UpdateCampaignContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCampaignContact").
+func (m *MockStore) UpdateCampaignContactCalls() []MockStoreUpdateCampaignContactCall {
+	var out []MockStoreUpdateCampaignContactCall
+	for _, c := range m.Recorder.Calls("UpdateCampaignContact") {
+		var r MockStoreUpdateCampaignContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignContact)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCampaignContactCountsCall is one recorded call of MockStore.CampaignContactCounts, one
+// field per parameter.
+type MockStoreCampaignContactCountsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// CampaignContactCountsCalls returns every recorded CampaignContactCounts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CampaignContactCounts").
+func (m *MockStore) CampaignContactCountsCalls() []MockStoreCampaignContactCountsCall {
+	var out []MockStoreCampaignContactCountsCall
+	for _, c := range m.Recorder.Calls("CampaignContactCounts") {
+		var r MockStoreCampaignContactCountsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

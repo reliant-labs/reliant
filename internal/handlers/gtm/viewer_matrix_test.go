@@ -352,6 +352,41 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.AddCampaignStep(ctx, connect.NewRequest(&pb.AddCampaignStepRequest{OrgId: org, CampaignId: id, Title: "Retro"}))
 			return err
 		},
+		// Prospects (gtm_prospects.proto).
+		"ListAccounts": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListAccounts(ctx, connect.NewRequest(&pb.ListAccountsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertAccount": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertAccount(ctx, connect.NewRequest(&pb.UpsertAccountRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: "Acme"}))
+			return err
+		},
+		"ListContacts": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListContacts(ctx, connect.NewRequest(&pb.ListContactsRequest{OrgId: org, CampaignId: proto.String(id)}))
+			return err
+		},
+		"UpsertContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertContact(ctx, connect.NewRequest(&pb.UpsertContactRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: "Ann"}))
+			return err
+		},
+		"DeleteContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteContact(ctx, connect.NewRequest(&pb.DeleteContactRequest{OrgId: org, Id: id, Suppress: true}))
+			return err
+		},
+		"AddContactsToCampaign": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddContactsToCampaign(ctx, connect.NewRequest(&pb.AddContactsToCampaignRequest{OrgId: org, CampaignId: id, ContactIds: []string{id}}))
+			return err
+		},
+		"SetCampaignContactStatus": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SetCampaignContactStatus(ctx, connect.NewRequest(&pb.SetCampaignContactStatusRequest{
+				OrgId: org, CampaignId: id, ContactId: id, ExpectedRevision: 1, Status: pb.GtmProspectStatus_GTM_PROSPECT_STATUS_RESEARCHED,
+			}))
+			return err
+		},
+		"ImportContactsCSV": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ImportContactsCSV(ctx, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: org, Csv: "email,name\nann@example.com,Ann"}))
+			return err
+		},
 		// Voice and messaging (gtm_voice.proto).
 		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))
@@ -878,6 +913,67 @@ func TestGtmViewerMatrix(t *testing.T) {
 			OrgId: orgB, Id: step.GetId(), ExpectedRevision: 2, Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DONE.Enum(),
 		}))
 		requireRefused(t, err, missingRow)
+	})
+
+	t.Run("prospects: a token is an Agent (RESEARCHED / NOT_A_FIT, no delete, no import), a session a Person", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		c, err := svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{OrgId: orgA, Name: "Prospects", StrategyId: strategy.Msg.GetStrategy().GetId()}))
+		require.NoError(t, err)
+		campaignID := c.Msg.GetCampaign().GetId()
+		contact, err := svc.UpsertContact(token, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Ann", Email: "Ann@Acme.example"}))
+		require.NoError(t, err, "an agent records a contact")
+		assert.Equal(t, pb.GtmProspectSource_GTM_PROSPECT_SOURCE_WEB, contact.Msg.GetContact().GetSource(), "an agent's default source")
+		contactID := contact.Msg.GetContact().GetId()
+		_, err = svc.UpsertContact(token, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Bo", Source: pb.GtmProspectSource_GTM_PROSPECT_SOURCE_IMPORT}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "an agent never records an import")
+		_, err = svc.UpsertContact(alice, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Copy", Email: "ann@acme.example"}))
+		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+		added, err := svc.AddContactsToCampaign(token, connect.NewRequest(&pb.AddContactsToCampaignRequest{OrgId: orgA, CampaignId: campaignID, ContactIds: []string{contactID}}))
+		require.NoError(t, err)
+		require.Len(t, added.Msg.GetAdded(), 1)
+		rev := added.Msg.GetAdded()[0].GetRevision()
+
+		setStatus := func(ctx context.Context, rev int32, st pb.GtmProspectStatus, reason string) (*connect.Response[pb.SetCampaignContactStatusResponse], error) {
+			return svc.SetCampaignContactStatus(ctx, connect.NewRequest(&pb.SetCampaignContactStatusRequest{
+				OrgId: orgA, CampaignId: campaignID, ContactId: contactID, ExpectedRevision: rev, Status: st, Reason: reason,
+			}))
+		}
+		_, err = setStatus(token, rev, pb.GtmProspectStatus_GTM_PROSPECT_STATUS_MEETING, "")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "MEETING is a person's")
+		researched, err := setStatus(token, rev, pb.GtmProspectStatus_GTM_PROSPECT_STATUS_RESEARCHED, "")
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, researched.Msg.GetCampaignContact().GetStatusChangedByKind())
+		met, err := setStatus(alice, researched.Msg.GetCampaignContact().GetRevision(), pb.GtmProspectStatus_GTM_PROSPECT_STATUS_MEETING, "Booked Tuesday.")
+		require.NoError(t, err)
+		_, err = setStatus(token, met.Msg.GetCampaignContact().GetRevision(), pb.GtmProspectStatus_GTM_PROSPECT_STATUS_NOT_A_FIT, "Changed their mind.")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "never out of MEETING")
+
+		list, err := svc.ListContacts(token, connect.NewRequest(&pb.ListContactsRequest{OrgId: orgA, CampaignId: proto.String(campaignID)}))
+		require.NoError(t, err)
+		require.Len(t, list.Msg.GetContacts(), 1)
+		assert.Equal(t, pb.GtmProspectStatus_GTM_PROSPECT_STATUS_MEETING, list.Msg.GetContacts()[0].GetCampaign().GetStatus())
+		_, err = svc.ListContacts(token, connect.NewRequest(&pb.ListContactsRequest{OrgId: orgA, Status: pb.GtmProspectStatus_GTM_PROSPECT_STATUS_NEW.Enum()}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a status needs its campaign")
+
+		_, err = svc.ImportContactsCSV(token, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: orgA, Csv: "email\nbo@acme.example"}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not import")
+		imported, err := svc.ImportContactsCSV(alice, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: orgA, Csv: "email\nbo@acme.example\nnope"}))
+		require.NoError(t, err)
+		assert.Equal(t, []int32{1, 1}, []int32{imported.Msg.GetCreated(), imported.Msg.GetFailed()})
+		assert.Equal(t, int32(3), imported.Msg.GetRows()[1].GetLine())
+		_, err = svc.DeleteContact(token, connect.NewRequest(&pb.DeleteContactRequest{OrgId: orgA, Id: contactID}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not delete a contact")
+
+		bob := sessionCtx(t, "bob")
+		for _, org := range []string{orgA, orgB} {
+			_, err = svc.DeleteContact(bob, connect.NewRequest(&pb.DeleteContactRequest{OrgId: org, Id: contactID}))
+			requireRefused(t, err, missingRow)
+			_, err = svc.UpsertContact(bob, connect.NewRequest(&pb.UpsertContactRequest{OrgId: org, Id: contactID, ExpectedRevision: 1, Name: "Mine"}))
+			requireRefused(t, err, missingRow)
+		}
+		deleted, err := svc.DeleteContact(alice, connect.NewRequest(&pb.DeleteContactRequest{OrgId: orgA, Id: contactID, Suppress: true}))
+		require.NoError(t, err)
+		assert.Equal(t, "ann@acme.example", deleted.Msg.GetSuppressedEntry())
 	})
 
 	t.Run("voice: a token is an Agent (DRAFT angles, no guides), a session a Person", func(t *testing.T) {

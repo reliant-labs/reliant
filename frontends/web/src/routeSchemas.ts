@@ -404,6 +404,12 @@ export const SETTINGS_SECTION_IDS = [
   // member, account and model, with estimated list costs. billing:read
   // holders read it. Cloud-only, beside AI accounts.
   "org-ai-usage",
+  // The active org's Reliant Engine apps (control-plane ServiceAccountService,
+  // reliant dev-docs/design/reliant-engine.md §4.1) and their app keys: the
+  // Engine quickstart's first step. Cloud-only, beside Members, and listed only
+  // for an admin or owner of an org holding the `service_accounts` entitlement
+  // (hooks/useEngineAppsAccess.ts). Route: /settings/engine-apps.
+  "engine-apps",
   // The GitHub App installations linked to the active org (control-plane
   // OrganizationService's GitHub App rpcs, docs/design/org-sharing.md §7.1):
   // what lets the org's automations act as the App's bot and its
