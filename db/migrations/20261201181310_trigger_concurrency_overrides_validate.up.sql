@@ -1,7 +1,7 @@
--- forge:backward-compatible — validates 20261201161115's CHECK on existing rows; every existing row holds NULL in the new columns, which passes, and nothing is written.
+-- forge:backward-compatible — validates 20261201181303's CHECK on existing rows; every existing row holds NULL in the new columns, which passes, and nothing is written.
 
 -- Migration: trigger_concurrency_overrides_validate
--- Created: 2026-12-01T16:11:16Z
+-- Created: 2026-12-01T18:13:10Z
 --
 -- Validates triggers_concurrency_overrides_positive in its own transaction
 -- (SHARE UPDATE EXCLUSIVE: reads and writes continue).

@@ -1,7 +1,7 @@
--- forge:backward-compatible — three new nullable columns on triggers with a NOT VALID CHECK (validated in 20261201161116_trigger_concurrency_overrides_validate); the previous release never names them, its inserts leave them NULL (the workflow's caps, today's behaviour), and its reads select named columns.
+-- forge:backward-compatible — three new nullable columns on triggers with a NOT VALID CHECK (validated in 20261201181310_trigger_concurrency_overrides_validate); the previous release never names them, its inserts leave them NULL (the workflow's caps, today's behaviour), and its reads select named columns.
 
 -- Migration: trigger_concurrency_overrides
--- Created: 2026-12-01T16:11:15Z
+-- Created: 2026-12-01T18:13:03Z
 --
 -- Per-activation concurrency caps (feature request 3e5ef2be). An activation
 -- (a triggers row) may override the caps of its workflow's `concurrency:`
