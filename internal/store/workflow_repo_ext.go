@@ -617,6 +617,66 @@ func GetWorkflowSourceJSON(ctx context.Context, db orm.Context, id string) (*str
 	return row.WorkflowSourceJSON, nil
 }
 
+// RunApprovalDeciders is, for each run the workflows ids belong to (a run's
+// root, or a workflow it started, at any depth), the `approval.decider` its
+// root recorded with its workflow source (db.RunWorkflowSource): "" where
+// the root declared none. When none of ids is a workflow, it is every root
+// run of chatID instead ("" names no chat). unknown counts the roots that
+// recorded no source at all (a run that started before sources were
+// recorded, or whose source could not be described), whose decider cannot
+// be read. A root is counted once however many ids reach it.
+func RunApprovalDeciders(ctx context.Context, db orm.Context, ids []string, chatID string) (deciders []string, unknown int, err error) {
+	if len(ids) > 0 {
+		deciders, unknown, err = runApprovalDeciders(ctx, db, `SELECT id, parent_id, workflow_source_json, 0 FROM workflows WHERE id = ANY($1::text[])`, ids)
+		if err != nil || len(deciders)+unknown > 0 {
+			return deciders, unknown, err
+		}
+	}
+	if chatID == "" {
+		return nil, 0, nil
+	}
+	return runApprovalDeciders(ctx, db, `SELECT id, parent_id, workflow_source_json, 0 FROM workflows
+    WHERE chat_id = $1 AND (parent_id IS NULL OR parent_id = '')`, chatID)
+}
+
+// runApprovalDeciders walks seed (a SELECT of id, parent_id,
+// workflow_source_json, 0 over workflows, with one parameter) up to its
+// roots and reads each root's recorded approval decider.
+func runApprovalDeciders(ctx context.Context, db orm.Context, seed string, arg any) (deciders []string, unknown int, err error) {
+	rows, err := db.Query(ctx, `WITH RECURSIVE up (id, parent_id, workflow_source_json, depth) AS (
+    `+seed+`
+    UNION
+    SELECT w.id, w.parent_id, w.workflow_source_json, up.depth + 1
+    FROM workflows w JOIN up ON w.id = up.parent_id
+    WHERE up.depth < 64
+)
+SELECT DISTINCT id, workflow_source_json IS NULL, COALESCE(workflow_source_json::jsonb ->> 'approval_decider', '')
+FROM up WHERE parent_id IS NULL OR parent_id = ''`, arg)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id      string
+			missing bool
+			decider string
+		)
+		if err := rows.Scan(&id, &missing, &decider); err != nil {
+			return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+		}
+		if missing {
+			unknown++
+			continue
+		}
+		deciders = append(deciders, decider)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+	}
+	return deciders, unknown, nil
+}
+
 func workflowToCore(row *Workflow) *core.Workflow {
 	w := &core.Workflow{
 		ID:              row.ID,

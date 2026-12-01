@@ -601,3 +601,52 @@ func (m *MockCapabilityGrants) GrantApprovedCalls() []MockCapabilityGrantsGrantA
 
 // Compile-time check.
 var _ CapabilityGrants = (*MockCapabilityGrants)(nil)
+
+// forge:section MockRunDeciders
+// forge:hash=1eeffc48e5c007ac804425973a6cc47e657ab6bf69a7b895f685c7b3291c489c
+
+// MockRunDeciders is a test mock for the RunDeciders interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRunDeciders.<Method>Func not set" error.
+type MockRunDeciders struct {
+	contractkit.Recorder
+	RunApprovalDecidersFunc func(context.Context, []string, string) ([]string, int, error)
+}
+
+// RunApprovalDeciders records the call and delegates to RunApprovalDecidersFunc when set.
+func (m *MockRunDeciders) RunApprovalDeciders(ctx context.Context, ids []string, chatID string) ([]string, int, error) {
+	m.Recorder.Record("RunApprovalDeciders", ctx, ids, chatID)
+	if m.RunApprovalDecidersFunc != nil {
+		return m.RunApprovalDecidersFunc(ctx, ids, chatID)
+	}
+	return nil, 0, contractkit.MockNotSet("MockRunDeciders", "RunApprovalDeciders")
+}
+
+// MockRunDecidersRunApprovalDecidersCall is one recorded call of MockRunDeciders.RunApprovalDeciders, one
+// field per parameter.
+type MockRunDecidersRunApprovalDecidersCall struct {
+	Ctx    context.Context
+	Ids    []string
+	ChatID string
+}
+
+// RunApprovalDecidersCalls returns every recorded RunApprovalDeciders call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RunApprovalDeciders").
+func (m *MockRunDeciders) RunApprovalDecidersCalls() []MockRunDecidersRunApprovalDecidersCall {
+	var out []MockRunDecidersRunApprovalDecidersCall
+	for _, c := range m.Recorder.Calls("RunApprovalDeciders") {
+		var r MockRunDecidersRunApprovalDecidersCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
+		r.ChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ RunDeciders = (*MockRunDeciders)(nil)

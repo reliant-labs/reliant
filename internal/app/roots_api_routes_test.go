@@ -75,9 +75,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 
-	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_approval"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
-	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 )
 
 const routesTestAPIKey = "api-routes-test-key"
@@ -103,7 +102,7 @@ var userServices = []string{
 	reliantv1connect.CoverageSourceServiceName, reliantv1connect.PullRequestRecordServiceName,
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
-	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName,
+	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName, enginev1connect.EngineApprovalServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -132,6 +131,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		ProjectGroup:      &project_group.Service{},
 		EngineRun:         &engine_run.Service{},
 		EngineEndUser:     &engine_end_user.Service{},
+		EngineApproval:    &engine_approval.Service{},
 		Logger:            slog.Default(),
 		Options:           opts,
 	})

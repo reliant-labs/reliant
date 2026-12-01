@@ -95,6 +95,11 @@ var engineRows = []scopeRow{
 	{enginev1connect.EngineRunServiceListRunsProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineRunServiceStreamRunEventsProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineRunServiceCancelRunProcedure, fat.ScopeRunsControl},
+	// Engine's human in the loop: the end user's session token holds
+	// approvals:decide and questions:answer, granted explicitly.
+	{enginev1connect.EngineApprovalServiceListPendingProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineApprovalServiceDecideProcedure, fat.ScopeApprovalsDecide},
+	{enginev1connect.EngineApprovalServiceAnswerProcedure, fat.ScopeQuestionsAnswer},
 }
 
 var inboxRows = []scopeRow{
@@ -337,8 +342,8 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for procedure, want := range engineEndUserScopes {
 		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
 	}
-	require.Len(t, procedureScopes, 30+len(engineEndUserScopes),
-		"an entry beyond the 30 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 33+len(engineEndUserScopes),
+		"an entry beyond the 33 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
@@ -356,17 +361,31 @@ var engineEndUserScopes = map[string]fat.Scope{
 // Every rpc of EngineRunService has a row, so a new one cannot ship without
 // a decision about its scope.
 func TestEngineTableCoversEveryRPC(t *testing.T) {
-	sd := enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService")
-	require.NotNil(t, sd)
 	rows := map[string]bool{}
 	for _, row := range engineRows {
 		rows[row.procedure] = true
 	}
-	for i := 0; i < sd.Methods().Len(); i++ {
-		p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
-		require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
+	methods := 0
+	for _, sd := range []protoreflect.ServiceDescriptor{
+		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
+		enginev1.File_reliant_engine_v1_approval_proto.Services().ByName("EngineApprovalService"),
+	} {
+		require.NotNil(t, sd)
+		for i := 0; i < sd.Methods().Len(); i++ {
+			p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
+			require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
+			methods++
+		}
 	}
-	require.Len(t, rows, sd.Methods().Len())
+	require.Len(t, rows, methods)
+}
+
+// Deciding and answering through Engine need their scope GRANTED on the end
+// user's session token: reliant:api never stands in for it.
+func TestEngineDecisionsNeedTheirScopeExplicitly(t *testing.T) {
+	for _, p := range []string{enginev1connect.EngineApprovalServiceDecideProcedure, enginev1connect.EngineApprovalServiceAnswerProcedure} {
+		require.True(t, explicitScopeProcedures[p], p)
+	}
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new

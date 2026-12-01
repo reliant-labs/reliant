@@ -37,7 +37,9 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	}))
 	push := func(version string) string {
 		t.Helper()
-		release := "name: release\ndescription: " + version + "\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
+		// The root declares who decides its approvals (Reliant Engine
+		// §4.4): the run records it with its source.
+		release := "name: release\ndescription: " + version + "\napiVersion: v2\napproval:\n  decider: org_member\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
 		step := "name: step\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
 		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
 			{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: release},
@@ -94,6 +96,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 			Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml",
 			ContentHash: config.DefinitionHash([]byte(original)),
 		},
+		ApprovalDecider: db.ApprovalDeciderOrgMember,
 	}
 	assert.Equal(t, want, root.WorkflowSource)
 	assert.Equal(t, want, recorded(runID), "a new run records its source on the row \"started\" creates")

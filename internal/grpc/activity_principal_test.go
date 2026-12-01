@@ -13,13 +13,16 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/activity"
+	"github.com/reliant-labs/forge/pkg/authn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/tokenauthority"
 )
 
 func TestPrincipalReadsReliantsAuthContext(t *testing.T) {
@@ -119,4 +122,23 @@ func TestUserChainActivityEventNamesTheRealUser(t *testing.T) {
 	assert.Equal(t, "preset", event["target_kind"])
 	assert.Equal(t, "preset-7", event["target_id"])
 	assert.Equal(t, reliantv1connect.PresetServiceUpdatePresetProcedure, event["procedure"])
+}
+
+// A Reliant Engine end user's session token acts for the app's service
+// account: its events are the end user's, via the app ("end user U via app
+// A"), scoped to the app as every event of its runs is.
+func TestPrincipalNamesAnEndUserViaTheApp(t *testing.T) {
+	authority := tokenauthority.NewMemory()
+	key, err := tokenauthority.MintMemoryServiceAccountKey(authority, "acme", "svc-acme", fat.ScopeRunsRead)
+	require.NoError(t, err)
+	s, err := authority.ExchangeEndUserSessionToken(context.Background(), tokenauthority.EndUserSessionRequest{
+		SubjectTokenID: key.TokenID, OrgID: "acme", EndUserID: "eu-1", Scopes: []fat.Scope{fat.ScopeApprovalsDecide},
+	})
+	require.NoError(t, err)
+	claims, p, err := auth.ClaimsForAccessToken(context.Background(), authority, s.Plaintext)
+	require.NoError(t, err)
+	ctx := auth.VerifiedAccessToken(claims, p, authn.ChannelAuthorization).Bind(context.Background())
+
+	assert.Equal(t, activity.User("end_user:eu-1", "end user eu-1 via app svc-acme"), Principal{}.Actor(ctx))
+	assert.Equal(t, "svc-acme", Principal{}.Scope(ctx))
 }

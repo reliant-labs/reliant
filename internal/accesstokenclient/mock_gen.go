@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=7be7059275ebb7807a9653459c7ae7e35c577e9f2c1043135be53c50faba2251
+// forge:hash=962656a255fb00092d4ac17110897f0afc586520134174c93a29b458e22c82d4
 
 // MockService is a test mock for the Service interface.
 //
@@ -41,6 +41,7 @@ type MockService struct {
 	ResolveOrgPolicyFunc            func(context.Context, string) (OrgPolicy, error)
 	ExchangeEndUserSessionTokenFunc func(context.Context, EndUserSessionRequest) (EndUserSession, error)
 	RevokeEndUserTokensFunc         func(context.Context, string, string) (int64, error)
+	ResolveEntitledOrgsFunc         func(context.Context, string) ([]string, error)
 }
 
 // Introspect records the call and delegates to IntrospectFunc when set.
@@ -158,6 +159,15 @@ func (m *MockService) RevokeEndUserTokens(ctx context.Context, orgID string, end
 		return m.RevokeEndUserTokensFunc(ctx, orgID, endUserID)
 	}
 	return 0, contractkit.MockNotSet("MockService", "RevokeEndUserTokens")
+}
+
+// ResolveEntitledOrgs records the call and delegates to ResolveEntitledOrgsFunc when set.
+func (m *MockService) ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error) {
+	m.Recorder.Record("ResolveEntitledOrgs", ctx, feature)
+	if m.ResolveEntitledOrgsFunc != nil {
+		return m.ResolveEntitledOrgsFunc(ctx, feature)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ResolveEntitledOrgs")
 }
 
 // MockServiceIntrospectCall is one recorded call of MockService.Introspect, one
@@ -429,6 +439,26 @@ func (m *MockService) RevokeEndUserTokensCalls() []MockServiceRevokeEndUserToken
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.EndUserID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceResolveEntitledOrgsCall is one recorded call of MockService.ResolveEntitledOrgs, one
+// field per parameter.
+type MockServiceResolveEntitledOrgsCall struct {
+	Ctx     context.Context
+	Feature string
+}
+
+// ResolveEntitledOrgsCalls returns every recorded ResolveEntitledOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveEntitledOrgs").
+func (m *MockService) ResolveEntitledOrgsCalls() []MockServiceResolveEntitledOrgsCall {
+	var out []MockServiceResolveEntitledOrgsCall
+	for _, c := range m.Recorder.Calls("ResolveEntitledOrgs") {
+		var r MockServiceResolveEntitledOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Feature, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

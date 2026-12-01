@@ -18,3 +18,9 @@
 
 # --- Runs: start a workflow for an end user, read, cancel, stream events. ---
 export   EngineRunService
+
+# --- End users: manage an app's end users and mint their session tokens. ---
+export   EngineEndUserService
+
+# --- Human in the loop: list what runs wait on; end users decide and answer. ---
+export   EngineApprovalService

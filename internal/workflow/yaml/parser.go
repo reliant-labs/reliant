@@ -153,6 +153,12 @@ func unmarshalWorkflow(node *yaml.Node) (*reliantv1.Workflow, error) {
 		case "permissions":
 			wf.Permissions, err = unmarshalWorkflowPermissions(val)
 
+		case "approval":
+			if wf.Approval != nil {
+				return nil, fmt.Errorf("workflow.approval is set twice")
+			}
+			wf.Approval, err = unmarshalWorkflowApproval(val)
+
 		case "on_failure", "onFailure":
 			wf.OnFailure, err = unmarshalWorkflow(val)
 
@@ -475,6 +481,9 @@ func marshalWorkflow(wf *reliantv1.Workflow) (*yaml.Node, error) {
 
 	if perms := marshalWorkflowPermissions(wf.Permissions); perms != nil {
 		m.Content = append(m.Content, scalarNode("permissions", ""), perms)
+	}
+	if approval := marshalWorkflowApproval(wf.Approval); approval != nil {
+		m.Content = append(m.Content, scalarNode("approval", ""), approval)
 	}
 
 	// apiVersion

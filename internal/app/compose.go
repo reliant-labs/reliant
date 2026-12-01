@@ -67,6 +67,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_approval"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
@@ -1143,6 +1144,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		ProjectGroup:       g.ProjectGroup(),
 		EngineRun:          g.EngineRun(),
 		EngineEndUser:      g.EngineEndUser(),
+		EngineApproval:     g.EngineApproval(),
 	})
 }
 
@@ -1184,6 +1186,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Signals:     g.PauseService(),
 		Connections: g.APIConnections().Service,
 		Grants:      capabilityGrants,
+		Deciders:    store.NewWorkflowExtStore(g.Database().ORM()),
 	})
 }
 
@@ -2344,13 +2347,14 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
-		Logger:  g.Log,
-		Config:  g.Cfg,
-		Runs:    g.Run(),
-		Records: store.NewEngineRunExtStore(g.Database().ORM()),
-		Events:  g.Runlog(),
-		Gate:    g.EngineGate(),
-		Orgs:    engineOrgs(g.OrgResolver()),
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Runs:     g.Run(),
+		Records:  store.NewEngineRunExtStore(g.Database().ORM()),
+		Events:   g.Runlog(),
+		Gate:     g.EngineGate(),
+		Orgs:     engineOrgs(g.OrgResolver()),
+		EndUsers: g.Endusers(),
 	})
 }
 
@@ -2374,7 +2378,7 @@ func (g *Graph) newEngineEndUser() (*engine_end_user.Service, error) {
 		// Slice 1 seals nothing per end user; slice 2's vault TenantEndUser
 		// replaces it (engine design §4.2).
 		Shredder: endusers.NoShred{},
-		Gate:     nil, // optional — no provider
+		Gate:     g.EngineGate(),
 	})
 }
 
@@ -2385,4 +2389,17 @@ func (g *Graph) newEndusers() (endusers.Service, error) {
 	return endusers.NewServiceWithForgeMiddleware(endusers.NewInstrumented(endusers.Deps{Store: store.NewEngineEndUserExtStore(g.Database().ORM()),
 		NewID: func() string { return ulid.Make().String() }, // framework id generator
 	})), nil
+}
+
+// newEngineApproval constructs the engine-approval handler (internal/handlers/engine_approval).
+func (g *Graph) newEngineApproval() (*engine_approval.Service, error) {
+	return engine_approval.New(engine_approval.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Approvals: g.Approval(),
+		Questions: g.Question(),
+		Pending:   store.NewEngineRunExtStore(g.Database().ORM()),
+		Gate:      g.EngineGate(),
+		Orgs:      engineOrgs(g.OrgResolver()),
+	})
 }

@@ -1,0 +1,265 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.engine.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/engine/v1;enginev1";
+
+// EngineApprovalService is Reliant Engine's human in the loop
+// (dev-docs/design/reliant-engine.md §4.4, D4): what an app's runs are
+// waiting on a person for (approvals and questions), and the end user's
+// answer to each, given inside the app's own product.
+//
+// WHO MAY CALL WHAT:
+//
+//   - ListPending: the app key (a service-account key with no end-user
+//     binding) lists its organization's pending items, narrowed to one end
+//     user by `end_user`; an END-USER SESSION TOKEN lists only its own end
+//     user's (its `end_user` filter, when set, must name that end user).
+//   - Decide and Answer: an END-USER SESSION TOKEN only, and only for a run
+//     bound to its own end user. The app key is ALWAYS refused (D4: an
+//     automated credential never approves its own run), and so is a
+//     person's session or access token: a person decides in the Reliant app
+//     (reliant.v1 ApprovalService). The refusal is PERMISSION_DENIED with
+//     reason `end_user_session_required`.
+//
+// An item of another end user, of another organization, or of a run Engine
+// did not start is NOT_FOUND, never PERMISSION_DENIED, so its existence is
+// not disclosed. A run whose workflow declares `approval.decider:
+// org_member` is decided by a member of the organization in the Reliant app:
+// Decide refuses it with FAILED_PRECONDITION, reason
+// `org_member_decider_required`.
+//
+// A decision resumes the run exactly as a decision in the Reliant app does,
+// and is audited as "end user U via app A".
+//
+// The (buf.validate) rules state the contract; the user API chain does not
+// run them, so the service checks each one and answers INVALID_ARGUMENT.
+service EngineApprovalService {
+  // ListPending lists the approvals and questions the caller's runs are
+  // waiting on, oldest first, paged by page_token.
+  //
+  // forge:custom — a projection over approvals and questions, not an entity table
+  rpc ListPending(ListPendingRequest) returns (ListPendingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/pending"};
+  }
+
+  // Decide approves or denies one pending approval, as the end user of the
+  // caller's session token.
+  //
+  // It is safe to retry: deciding an approval again the same way (the same
+  // decision and comment) answers with the recorded decision and `replayed`
+  // set. Deciding it differently, or deciding one that was decided
+  // otherwise (it expired, its run ended), is FAILED_PRECONDITION with
+  // reason `approval_not_pending`. The same idempotency_key with a different
+  // request is ALREADY_EXISTS, reason `idempotency_key_reused`.
+  //
+  // forge:custom — decides an approval through the shared approval seam
+  rpc Decide(DecideRequest) returns (DecideResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {
+      post: "/engine/v1/approvals/{approval_id}:decide"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "decide"
+        target: {
+          kind: "approval"
+          id: "approval_id"
+        }
+      }
+    };
+  }
+
+  // Answer answers one pending question, as the end user of the caller's
+  // session token. Answering it again with the same response answers with
+  // the recorded answer and `replayed` set; a different response to an
+  // answered question is FAILED_PRECONDITION, reason `question_not_pending`.
+  //
+  // forge:custom — answers a question through the shared question seam
+  rpc Answer(AnswerRequest) returns (AnswerResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {
+      post: "/engine/v1/questions/{question_id}:answer"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "answer"
+        target: {
+          kind: "question"
+          id: "question_id"
+        }
+      }
+    };
+  }
+}
+
+// Decision is what an end user decided about an approval.
+enum Decision {
+  DECISION_UNSPECIFIED = 0;
+  DECISION_APPROVE = 1;
+  DECISION_DENY = 2;
+}
+
+// ApprovalKind is what an approval asks about.
+enum ApprovalKind {
+  APPROVAL_KIND_UNSPECIFIED = 0;
+  // A workflow's approval step.
+  APPROVAL_KIND_WORKFLOW_STEP = 1;
+  // One tool call an agent wants to make.
+  APPROVAL_KIND_TOOL_CALL = 2;
+}
+
+// Decider is who may decide an approval (the run's workflow's
+// `approval.decider`).
+enum Decider {
+  DECIDER_UNSPECIFIED = 0;
+  // The run's end user, through Engine (the default).
+  DECIDER_END_USER = 1;
+  // A member of the app's organization, in the Reliant app. Decide refuses
+  // it.
+  DECIDER_ORG_MEMBER = 2;
+}
+
+// PendingApproval is an approval a run is waiting on.
+message PendingApproval {
+  string approval_id = 1;
+  // RunId is the Engine run (EngineRunService) it belongs to.
+  string run_id = 2;
+  // EndUser is the app's own id for the run's end user; "" for none.
+  string end_user = 3;
+  string title = 4;
+  ApprovalKind kind = 5;
+  Decider decider = 6;
+  // BatchId is shared by the approvals one step raised together; "" when it
+  // was raised on its own. Each is still decided on its own.
+  string batch_id = 7;
+  google.protobuf.Timestamp create_time = 8;
+}
+
+// PendingQuestion is a question a run's agent asked and is waiting on (or,
+// when async, asked without waiting).
+message PendingQuestion {
+  string question_id = 1;
+  string run_id = 2;
+  string end_user = 3;
+  // NodeId is the workflow step that asked it.
+  string node_id = 4;
+  // Details is the question as it was asked (an ask_user call's questions
+  // and their options).
+  google.protobuf.Struct details = 5;
+  // Async is set when the asker did not wait for the answer.
+  bool async = 6;
+  google.protobuf.Timestamp create_time = 7;
+}
+
+// PendingItem is one thing a run is waiting on.
+message PendingItem {
+  oneof item {
+    PendingApproval approval = 1;
+    PendingQuestion question = 2;
+  }
+}
+
+message ListPendingRequest {
+  // EndUser narrows the list to one end user's runs (the app's own id for
+  // them). An end-user session token always lists only its own.
+  optional string end_user = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+
+  // RunId narrows the list to one run.
+  optional string run_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+
+  // PageSize is the most items to return: 50 when unset, at most 200.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+
+  // PageToken continues a list from the previous response's
+  // next_page_token.
+  string page_token = 4 [(buf.validate.field).string.max_len = 512];
+}
+
+message ListPendingResponse {
+  repeated PendingItem items = 1;
+  // NextPageToken continues the list; "" on the last page.
+  string next_page_token = 2;
+}
+
+message DecideRequest {
+  string approval_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+
+  Decision decision = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+
+  // Comment is the end user's reason, recorded with the decision. A denial's
+  // comment is what the run's agent is told.
+  optional string comment = 3 [(buf.validate.field).string.max_len = 2000];
+
+  // IdempotencyKey names this decision for a retry: the same key with a
+  // different request is refused (ALREADY_EXISTS, idempotency_key_reused).
+  optional string idempotency_key = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+// ApprovalDecision is a recorded decision.
+message ApprovalDecision {
+  string approval_id = 1;
+  Decision decision = 2;
+  string comment = 3;
+  google.protobuf.Timestamp decide_time = 4;
+}
+
+message DecideResponse {
+  ApprovalDecision decision = 1;
+  // Replayed is set when the approval was already decided this way and
+  // nothing changed.
+  bool replayed = 2;
+}
+
+message AnswerRequest {
+  string question_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+
+  // Response is the answer: for an ask_user question,
+  // {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
+  // or {"reply": "..."} for a free-form reply.
+  google.protobuf.Struct response = 2 [(buf.validate.field).required = true];
+
+  optional string idempotency_key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+message AnswerResponse {
+  string question_id = 1;
+  google.protobuf.Timestamp answer_time = 2;
+  // Replayed is set when the question was already answered with this
+  // response and nothing changed.
+  bool replayed = 3;
+}

@@ -66,6 +66,9 @@ func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opt
 	if msg.GetSessionId() != "" && (opts.NoMachine || opts.DaemonID != "") {
 		return nil, svcerr.InvalidArgument("compute applies to a headless run only, not one in a session")
 	}
+	if msg.GetSessionId() != "" && opts.EndUserID != "" {
+		return nil, svcerr.InvalidArgument("an end user is attributed to a headless run only, not one in a session")
+	}
 	var (
 		resp *connect.Response[reliantv1.StartRunResponse]
 		err  error
@@ -274,6 +277,12 @@ func (s *Service) startWithNewSession(
 		create.DaemonId = &opts.DaemonID
 	}
 
+	// The end user rides the context, never the request: StartChatRequest is
+	// public, and only an in-process caller that resolved the end user in its
+	// own org may attribute a chat to one (runstart.WithEndUser).
+	if opts.EndUserID != "" {
+		ctx = runstart.WithEndUser(ctx, opts.EndUserID)
+	}
 	for _, notify := range delegating {
 		notify()
 	}

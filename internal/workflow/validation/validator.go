@@ -153,6 +153,7 @@ func staticAnalysisOne(wf *reliantv1.Workflow, opts *ValidationOptions) *Result 
 	validateDaemonSelectors(wf, result)
 	validateSecrets(wf, result)
 	validatePermissions(wf, result)
+	validateApprovalPolicy(wf, result)
 	for _, msg := range requirements.Validate(wf.GetRequires(), func(id string) bool {
 		_, _, ok := catalogIntegrations{}.TriggerTypes(id)
 		return ok

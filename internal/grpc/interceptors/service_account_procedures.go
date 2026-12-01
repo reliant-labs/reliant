@@ -69,13 +69,26 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineRunServiceListRunsProcedure:        true,
 	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
 	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
+	// Reliant Engine's human in the loop: the app key lists what its runs
+	// wait on. Deciding and answering are never the app key's (D4): they are
+	// an end-user session's alone (endUserOnlyProcedures), admitted by its own
+	// allowlist (requireServiceAccountProcedure).
+	enginev1connect.EngineApprovalServiceListPendingProcedure: true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside
 // serviceAccountProcedures: PermissionDenied with reason person_required.
 // Every other caller passes.
+//
+// An end-user session token is a service account's credential too. What its
+// own allowlist admitted (endUserProcedures, asked first) it reaches here,
+// which is how it reaches the procedures only an end user may call
+// (endUserOnlyProcedures), never the app key's.
 func requireServiceAccountProcedure(procedure string, verified *auth.Verified) error {
 	if !verified.IsServiceAccount() || serviceAccountProcedures[procedure] {
+		return nil
+	}
+	if _, bound := verified.EndUserID(); bound && endUserProcedures[procedure] {
 		return nil
 	}
 	return svcerr.WithReason(svcerr.PermissionDenied(
