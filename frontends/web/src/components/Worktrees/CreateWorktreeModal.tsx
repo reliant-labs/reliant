@@ -18,6 +18,7 @@ import {
 } from "../../lib/workspaceNaming";
 
 import { createWorktree } from "../../hooks/worktree-actions";
+import { demoAccountDialog } from "@/lib/demoLayer";
 
 interface CreateWorktreeModalProps {
   isOpen: boolean;
@@ -34,7 +35,17 @@ interface CreateWorktreeModalProps {
   extraContent?: ReactNode; // Additional content to render in the form (e.g., copy files toggle)
 }
 
-export function CreateWorktreeModal({
+/**
+ * New workspace. The public demo has no machines to make one on
+ * (lib/demoLayer.ts): there it is the demo's sign-up dialog instead.
+ */
+export function CreateWorktreeModal(props: CreateWorktreeModalProps) {
+  const DemoDialog = demoAccountDialog();
+  if (DemoDialog) return <DemoDialog entry="new-workspace" open={props.isOpen} onClose={props.onClose} />;
+  return <WorktreeForm {...props} />;
+}
+
+function WorktreeForm({
   isOpen,
   onClose,
   onWorktreeCreated,

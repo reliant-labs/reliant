@@ -38,6 +38,9 @@ type FireInput struct {
 	// Manual marks a "run now": it bypasses the enabled and overlap checks,
 	// because the person who pressed the button is the authority on both.
 	Manual bool `json:"manual,omitempty"`
+	// PlacementPriority is a manual fire's own placement priority
+	// (ManualFireOptions); nil for every other fire.
+	PlacementPriority *int32 `json:"placement_priority,omitempty"`
 }
 
 // FireRequest is what the workflow hands the activity: the input plus the two
@@ -59,6 +62,9 @@ type FireRequest struct {
 	// time the fire ran: a catchup after an outage, or a retried workflow
 	// task, moves the latter and must not move the former.
 	ScheduledAt time.Time `json:"scheduled_at"`
+	// PlacementPriority is FireInput.PlacementPriority, recorded on the
+	// event row.
+	PlacementPriority *int32 `json:"placement_priority,omitempty"`
 }
 
 // FireOutput reports what the fire did, for the Temporal UI and tests.
@@ -121,6 +127,9 @@ func TriggerFireWorkflow(ctx workflow.Context, input FireInput) (*FireOutput, er
 		Manual:         input.Manual,
 		FireWorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID,
 		ScheduledAt:    scheduledTime(ctx),
+		// Copied from the input, never decided here: activity input is not
+		// compared on replay, so this is deterministic for old histories too.
+		PlacementPriority: input.PlacementPriority,
 	}
 
 	var out FireOutput

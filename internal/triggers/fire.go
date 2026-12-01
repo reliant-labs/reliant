@@ -304,7 +304,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 	ev := f.buildEvent(trigger, req)
 	ev.Definition = def
 	if capped {
-		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def}
+		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: ev.PlacementPriority}
 		if existing != nil {
 			row = existing
 		}
@@ -607,7 +607,8 @@ func (f *Firer) buildEvent(trigger *core.Trigger, req FireRequest) launch.Event 
 			"trigger_name": trigger.Name,
 			"manual":       req.Manual,
 		},
-		Sender: scheduleSender(trigger),
+		Sender:            scheduleSender(trigger),
+		PlacementPriority: req.PlacementPriority,
 	}
 }
 
@@ -641,17 +642,18 @@ func (f *Firer) recordOutcome(
 ) (*FireOutput, error) {
 	trigger, req := rec.trigger, rec.req
 	ev := &core.TriggerEvent{
-		ID:            uuid.NewString(),
-		TriggerID:     &trigger.ID,
-		UserID:        trigger.UserID,
-		Kind:          core.TriggerEventKindSchedule,
-		DedupeKey:     req.FireWorkflowID,
-		OccurredAt:    req.ScheduledAt,
-		Payload:       f.buildEvent(trigger, req).Payload,
-		Sender:        scheduleSender(trigger),
-		Outcome:       outcome,
-		OutcomeDetail: detail,
-		Definition:    rec.def,
+		ID:                uuid.NewString(),
+		TriggerID:         &trigger.ID,
+		UserID:            trigger.UserID,
+		Kind:              core.TriggerEventKindSchedule,
+		DedupeKey:         req.FireWorkflowID,
+		OccurredAt:        req.ScheduledAt,
+		Payload:           f.buildEvent(trigger, req).Payload,
+		Sender:            scheduleSender(trigger),
+		Outcome:           outcome,
+		OutcomeDetail:     detail,
+		Definition:        rec.def,
+		PlacementPriority: req.PlacementPriority,
 	}
 	created, err := f.repo.CreateTriggerEvent(ctx, ev)
 	if err != nil {

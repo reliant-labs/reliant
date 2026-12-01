@@ -31,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/runlog"
 
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -2225,6 +2226,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Gate:            g.FeatureGate(),
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Assets:          g.GtmAssets(),
+		WorkflowDrafts:  g.Workflowdrafts(),
 	})
 }
 
@@ -2259,6 +2261,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
 		Assets:          g.GtmAssets(),
+		WorkflowDrafts:  g.Workflowdrafts(),
 	})
 }
 
@@ -2313,4 +2316,20 @@ func (g *Graph) newProjectGroup() (*project_group.Service, error) {
 func (g *Graph) projectGroupResolver() projectgroups.Resolver {
 	o := g.Database().ORM()
 	return projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
+}
+
+// newRunlog constructs the runlog package (internal/runlog): the run event
+// log's read, which Engine's StreamRunEvents will serve.
+func (g *Graph) newRunlog() (runlog.Service, error) {
+	svc, err := runlog.New(runlog.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Events: store.NewRunEventLogExtStore(g.Database().ORM()),
+		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Chats:  store.NewChatExtStore(g.Database().ORM()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return runlog.NewServiceWithForgeMiddleware(svc), nil
 }

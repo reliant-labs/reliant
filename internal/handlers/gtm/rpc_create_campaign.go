@@ -36,6 +36,8 @@ func (s *Service) CreateCampaign(
 		StrategyID:        m.GetStrategyId(),
 		PlannedChannelIDs: m.GetPlannedChannelIds(),
 		PlannedFormats:    formatsIn(m.GetPlannedFormats()),
+		TemplateKey:       m.GetTemplateKey(),
+		DirectionMD:       m.GetDirectionMd(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

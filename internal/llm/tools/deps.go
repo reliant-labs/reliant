@@ -489,6 +489,8 @@ type getWorkflowStore interface {
 // createWorkflowStore is create_workflow's store.
 type createWorkflowStore interface {
 	workflowsource.ProjectStore
+	// runCallerStore reads the calling chat, whose org a new workflow takes.
+	runCallerStore
 }
 
 // workflowWriteStore is the store of edit_workflow and write_workflow, which

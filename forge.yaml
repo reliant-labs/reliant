@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.14.1-0.20261130151019-fae2ca41847e
+forge_version: v1.14.1-0.20261130221215-371bfe902a7e
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
@@ -118,7 +118,7 @@ lint:
 # these settings (Tests D3b). coverage: true also builds the dev stack's air
 # servers and `go run` migrate instrumented (`forge env up dev`, a local env;
 # scripts/air-build.sh takes $FORGE_GO_BUILD_FLAGS), never a persistent env
-# (demo, desktop, release render byte-identically). Upload stays at its
+# (desktop, release render byte-identically). Upload stays at its
 # default (in CI): ci.yml's test-upload job, on main, best effort.
 tests:
     coverage: true
@@ -379,11 +379,12 @@ ci:
               heavy: true
               mutates_tree: true
             # forge's own lint row for frontends/web, taken over unchanged.
-            # Since forge#2802 a directory several frontends share (desktop,
-            # forge-demo, web) gets one row, named for the first frontend
-            # forge lists: lint-forge-demo.
+            # Since forge#2802 a directory several frontends share gets one
+            # row, named for the first frontend forge lists; frontends/web
+            # declares only `web` (the `demo` env and its forge-demo frontend
+            # were retired), so that row is lint-web.
             - name: lint-web
-              replaces: lint-forge-demo
+              replaces: lint-web
               dir: frontends/web
               command: [npm, run, lint]
               requires: [npm]

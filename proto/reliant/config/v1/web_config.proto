@@ -83,7 +83,7 @@ message ReliantWebConfig {
     description: "This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default."
   }];
 
-  // 34: the next free number (24 and 11-15, 17 are reserved).
+  // 37: the next free number (24 and 11-15, 17 are reserved).
   string gtm_assets_origin = 34 [(forge.v1.config) = {
     env_var: "GTM_ASSETS_ORIGIN"
     description: "The origin (scheme://host[:port]) the GTM assets bucket's presigned URLs name, which a browser PUTs uploads to and loads previews from. With path-style addressing (GTM_ASSETS_PATH_STYLE) it is GTM_ASSETS_PUBLIC_ENDPOINT's origin; with virtual-hosted S3 it is https://<bucket>.s3.<region>.amazonaws.com. Set to an https origin, or loopback http: the runtime Content-Security-Policy allows it for connect-src and media-src (vite-plugin-csp.ts). Unset, or plain http off loopback: GTM uploads and video previews to a bucket off this origin and loopback are blocked."
@@ -135,6 +135,18 @@ message ReliantWebConfig {
   string demo_data_url = 28 [(forge.v1.config) = {
     env_var: "DEMO_DATA_URL"
     description: "Base URL of the demo-data gateway the demo host reads from when DEMO_DATA_SOURCE is \"remote\": a public, read-only Connect endpoint serving the observability read RPCs (research/2026-11-05-console-health/demo-plan.md, Phase 2 contract). Unset: the sample data."
+  }];
+
+  // ── The public demo layer (this bundle in fixture mode) ───────────────
+  string demo_layer = 35 [(forge.v1.config) = {
+    env_var: "DEMO_LAYER"
+    description: "\"true\": this document is the public demo, and the demo layer (src/demoLayer, lib/demoLayer.ts) is on: a welcome page, the How it was built page, a call to action in place of every sign-up, sign-in, onboarding, billing and settings entry, and telemetry (per DEMO_TELEMETRY) to the same-origin ingest only. Honoured only in fixture mode (FIXTURES_SCENARIO set); without fixtures it does nothing. Only deploy/kcl/preview sets it (deploy/kcl/fixtures_guard.k). Unset: off."
+  }];
+
+  string demo_signup_url = 36 [(forge.v1.config) = {
+    env_var: "DEMO_SIGNUP_URL"
+    default_value: "https://app.reliantlabs.io/auth"
+    description: "Where the demo layer's calls to action lead: a link the page navigates to, never fetches. An https URL on reliantlabs.io or a subdomain of it (deploy/kcl/fixtures_guard.k refuses any other in a fixture-mode frontend). Read only while DEMO_LAYER is on."
   }];
 
   string disable_tls = 5 [(forge.v1.config) = {
