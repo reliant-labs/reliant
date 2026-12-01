@@ -125,6 +125,8 @@ export function ApprovalsView() {
       key: "sendFromReview",
       header: "Send drafts without item review",
       width: "130px",
+      // The table's headers do not wrap (whitespace-nowrap); this long one must, or it runs into "Last set by".
+      headerClassName: "whitespace-normal! py-1.5 leading-tight",
       render: (_, r) => (r.kind === GtmAutoRuleKind.EMAIL_SEND ? <Tag tone={r.sendFromReview ? "warning" : "neutral"}>{r.sendFromReview ? "On" : "Off"}</Tag> : <span className="text-ink-muted">—</span>),
     },
     {
