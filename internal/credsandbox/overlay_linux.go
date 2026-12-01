@@ -71,13 +71,6 @@ func prepareOverlays(p Plan) (Plan, error) {
 		fi, err := os.Stat(o.Path)
 		if err != nil && o.Cache {
 			if mkErr := os.MkdirAll(o.Path, 0o755); mkErr != nil {
-				if errors.Is(mkErr, fs.ErrPermission) || errors.Is(mkErr, unix.EROFS) {
-					// A cache the daemon's user cannot make, the command
-					// (that user, with less) cannot make either: there is
-					// nothing to keep private (a PNPM_HOME an image's root
-					// set up, say).
-					continue
-				}
 				return p, fmt.Errorf("making the cache %s the command reads privately: %w", o.Path, mkErr)
 			}
 			fi, err = os.Stat(o.Path)
