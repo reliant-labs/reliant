@@ -47,18 +47,18 @@ message GtmConfig {
   }];
 
   // Whether a person may set a Gmail send-as alias on a channel or an
-  // auto-send rule (from_address). Off by default. Every release since
-  // aliases exist enforces them when sending (the card hash, the hold, the
-  // rule match and the From read-back); the previous release does not, and
-  // would send an aliased channel's email from the primary address. So
-  // configuring one stays off until every worker enforces them, and the
-  // default flips in a later release: rolling back one release from there
-  // still lands on one that enforces aliases. Off, setting an alias is
-  // refused (FailedPrecondition); clearing one, and sending as one already
-  // set, still work.
+  // auto-send rule (from_address). On by default. Every release since
+  // aliases exist (#4178) enforces them when sending (the card hash, the
+  // hold, the rule match and the From read-back); the default was off
+  // until a release enforcing them ran everywhere, so rolling back one
+  // release from here still lands on one that enforces aliases. An
+  // operator can still turn it off (GTM_SEND_AS_ALIAS_ENABLED=false):
+  // then setting an alias is refused (FailedPrecondition); clearing one,
+  // and sending as one already set, still work.
   bool send_as_alias_enabled = 4 [(forge.v1.config) = {
     env_var: "GTM_SEND_AS_ALIAS_ENABLED"
-    description: "Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default false, until every worker enforces aliases)"
+    default_value: "true"
+    description: "Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)"
   }];
 }
 

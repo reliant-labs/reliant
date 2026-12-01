@@ -1651,7 +1651,7 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=67c7adeff6492848e620ba722b9858a752b3d774adf7bd48eb7ccb25bfba1bd5
+# forge:hash=190fcbfb50d1bf300e0781fa43448e12d4490f0e66e2f5bd38e49e499a12b7cd
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Comma-separated organization ids GTM is enabled for (none: GTM is off everywhere)
@@ -1660,8 +1660,8 @@ schema ServerProcessConfigGtm:
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
     # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
     attach_from_chat_enabled: bool = False
-    # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default false, until every worker enforces aliases)
-    send_as_alias_enabled: bool = False
+    # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)
+    send_as_alias_enabled: bool = True
 
 # forge:section schema ServerProcessConfigGtmAssets
 # forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49

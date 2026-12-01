@@ -136,7 +136,7 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		SendAs:      sendAs,
-		// Off until every worker enforces aliases (GTM_SEND_AS_ALIAS_ENABLED).
+		// On by default; an operator can turn it off (GTM_SEND_AS_ALIAS_ENABLED).
 		SendAsAliases: d.Gtm.GetSendAsAliasEnabled(),
 		Workflows:     gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
 		Triggers:      gtmTriggerStatus{db: d.DB.ORM()},

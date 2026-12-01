@@ -50,15 +50,14 @@ type GtmConfig struct {
 	// recorded an org included, is never taken.
 	AttachFromChatEnabled bool `protobuf:"varint,3,opt,name=attach_from_chat_enabled,json=attachFromChatEnabled,proto3" json:"attach_from_chat_enabled,omitempty"`
 	// Whether a person may set a Gmail send-as alias on a channel or an
-	// auto-send rule (from_address). Off by default. Every release since
-	// aliases exist enforces them when sending (the card hash, the hold, the
-	// rule match and the From read-back); the previous release does not, and
-	// would send an aliased channel's email from the primary address. So
-	// configuring one stays off until every worker enforces them, and the
-	// default flips in a later release: rolling back one release from there
-	// still lands on one that enforces aliases. Off, setting an alias is
-	// refused (FailedPrecondition); clearing one, and sending as one already
-	// set, still work.
+	// auto-send rule (from_address). On by default. Every release since
+	// aliases exist (#4178) enforces them when sending (the card hash, the
+	// hold, the rule match and the From read-back); the default was off
+	// until a release enforcing them ran everywhere, so rolling back one
+	// release from here still lands on one that enforces aliases. An
+	// operator can still turn it off (GTM_SEND_AS_ALIAS_ENABLED=false):
+	// then setting an alias is refused (FailedPrecondition); clearing one,
+	// and sending as one already set, still work.
 	SendAsAliasEnabled bool `protobuf:"varint,4,opt,name=send_as_alias_enabled,json=sendAsAliasEnabled,proto3" json:"send_as_alias_enabled,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -241,16 +240,16 @@ var File_reliant_config_v1_gtm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xf0\x05\n" +
+	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xeb\x05\n" +
 	"\tGtmConfig\x12\x94\x01\n" +
 	"\x0fallowed_org_ids\x18\x01 \x03(\tBl\x82\xce\x18h\n" +
 	"\x13GTM_ALLOWED_ORG_IDS*QComma-separated organization ids GTM is enabled for (none: GTM is off everywhere)R\rallowedOrgIds\x12\xb0\x01\n" +
 	"\x0fanalytics_token\x18\x02 \x01(\tB\x86\x01\x82\xce\x18\x81\x01\n" +
 	"\x13GTM_ANALYTICS_TOKEN*fControl-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)0\x01P\x01R\x0eanalyticsToken\x12\xc1\x01\n" +
 	"\x18attach_from_chat_enabled\x18\x03 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xd4\x01\n" +
-	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\xa0\x01\x82\xce\x18\x9b\x01\n" +
-	"\x19GTM_SEND_AS_ALIAS_ENABLED*~Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default false, until every worker enforces aliases)R\x12sendAsAliasEnabled\"\xa2\n" +
+	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xcf\x01\n" +
+	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\x9b\x01\x82\xce\x18\x96\x01\n" +
+	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\"\xa2\n" +
 	"\n" +
 	"\x0fGtmAssetsConfig\x12\x83\x01\n" +
 	"\bendpoint\x18\x01 \x01(\tBg\x82\xce\x18c\n" +

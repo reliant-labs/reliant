@@ -858,11 +858,10 @@ type Deps struct {
 	// forge:optional-dep
 	SendAs SendAs
 	// SendAsAliases lets a person set a send-as alias on a channel or an
-	// auto-send rule (GTM_SEND_AS_ALIAS_ENABLED). Off, setting one is
-	// ErrSendAsAliasesOff: a previous-release worker, which does not
-	// enforce aliases, must never meet one this release configured.
-	// Clearing one, and sending as one already set, work either way.
-	// Unset is false (off), the safe default.
+	// auto-send rule (GTM_SEND_AS_ALIAS_ENABLED, on by default in the
+	// config). Off (an operator's choice), setting one is
+	// ErrSendAsAliasesOff. Clearing one, and sending as one already set,
+	// work either way. Unset here is false (off).
 	// forge:optional-dep
 	SendAsAliases bool
 	// BriefLimits is what the drafting brief shows of the org's sending
