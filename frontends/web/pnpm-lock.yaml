@@ -477,6 +477,28 @@ importers:
         specifier: ^5.0.4
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@24.10.9)(@vitest/coverage-v8@5.1.1)(jsdom@26.1.0(supports-color@10.2.2))(vite@8.3.8(@types/node@24.10.9)(esbuild@0.27.2)(jiti@2.6.1)(terser@5.46.0))
 
+  ../../sdk/ts/engine:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: ^2.10.0
+        version: 2.10.2
+      '@connectrpc/connect':
+        specifier: ^2.1.1
+        version: 2.1.1(@bufbuild/protobuf@2.10.2)
+      '@connectrpc/connect-web':
+        specifier: ^2.1.1
+        version: 2.1.1(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))
+    devDependencies:
+      '@types/node':
+        specifier: ^24.3.0
+        version: 24.10.9
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^5.0.4
+        version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@24.10.9)(@vitest/coverage-v8@5.1.1)(jsdom@26.1.0(supports-color@10.2.2))(vite@8.3.8(@types/node@24.10.9)(esbuild@0.27.2)(jiti@2.6.1)(terser@5.46.0))
+
 packages:
 
   '@adobe/css-tools@4.4.4':

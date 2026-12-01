@@ -139,8 +139,14 @@ const FORKS_POOL_FILES = [
   "src/store/__tests__/workspaceStateStore.test.ts",
 ];
 // The default (this directory) plus @reliantlabs/sdk's own tests: the app
-// compiles the SDK from source, so one `vitest run` judges both.
-const TEST_INCLUDE = ["**/*.{test,spec}.?(c|m)[jt]s?(x)", "../../sdk/ts/src/**/*.test.{ts,tsx}"];
+// compiles the SDK from source, so one `vitest run` judges both. And
+// @reliantlabs/engine's (sdk/ts/engine), which the app does not import: the
+// web lane is where its tests run.
+const TEST_INCLUDE = [
+  "**/*.{test,spec}.?(c|m)[jt]s?(x)",
+  "../../sdk/ts/src/**/*.test.{ts,tsx}",
+  "../../sdk/ts/engine/src/**/*.test.ts",
+];
 const TEST_EXCLUDE = [
   "**/node_modules/**",
   "**/dist/**",
@@ -245,6 +251,8 @@ const appConfig: ViteUserConfig = {
       { find: "@reliantlabs/sdk/client", replacement: path.resolve(__dirname, "../../sdk/ts/src/client/index.ts") },
       { find: "@reliantlabs/sdk/react", replacement: path.resolve(__dirname, "../../sdk/ts/src/react/index.ts") },
       { find: /^#gen\/(.*)\.js$/, replacement: path.resolve(__dirname, "./src/gen/$1") },
+      // The engine SDK's quickstart examples import it by its package name.
+      { find: /^@reliantlabs\/engine$/, replacement: path.resolve(__dirname, "../../sdk/ts/engine/src/index.ts") },
     ],
     // The SDK's source imports the runtime too, and its own lock entry can pin
     // an older release. The dev optimizer keys prebundled deps by specifier, so
