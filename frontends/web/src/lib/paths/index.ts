@@ -285,6 +285,17 @@ export function onboardingPath(): string {
   return "/onboarding";
 }
 
+// ── The public demo (lib/demoLayer.ts) ─────────────────────────────────────
+
+/**
+ * How it was built: the recorded forge run that made the public demo's sample
+ * app, a page of the shell that only the demo layer serves. Org-less: the demo
+ * is one sample org.
+ */
+export function demoBuiltPath(): string {
+  return "/how-it-was-built";
+}
+
 // ── Signing in, and links into the app from outside it ─────────────────────
 //
 // Never org-scoped: they come before an org is known, or choose one.
