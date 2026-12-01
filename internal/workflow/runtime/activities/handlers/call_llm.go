@@ -372,7 +372,7 @@ func (a *CallLLMActivity) Execute(ctx context.Context, input ActivityInput) (*re
 	if args == nil {
 		return nil, fmt.Errorf("expected call_llm node, got %s", model.NodeType(input.Node))
 	}
-	return a.executeCore(ctx, input.Runtime, args)
+	return a.executeCore(withRunAttribution(ctx, input.Runtime), input.Runtime, args)
 }
 
 // explicitCompactionThresholdIsSet reports whether the CallLLM args carry an

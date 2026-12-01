@@ -224,6 +224,34 @@ type RuntimeContext struct {
 	// worker's spans carry it (internal/telemetry/ai_attrs.go). Set by the
 	// runtime, never authored; nil from a workflow that predates it.
 	Telemetry *RunTelemetry `json:"telemetry,omitempty"`
+
+	// Attribution names who the run's charges belong to, for metering: the
+	// LLM gateway stamps it on every call's charge, and an Engine run reports
+	// its node executions under it. Set by the runtime, never authored; nil
+	// from a workflow that predates it (its calls are charged unattributed).
+	Attribution *RunAttribution `json:"attribution,omitempty"`
+}
+
+// RunAttribution is a run's billing identity (control-plane's run_id,
+// end_user_id and engine_app_id columns). Every node of a run, and of the
+// sub-agents it spawns, carries its ROOT's attribution: a sub-agent's spend
+// is its root run's spend.
+type RunAttribution struct {
+	// OrgID is the organization the run bills to.
+	OrgID string `json:"org_id,omitempty"`
+	// RunID is the root run's workflows row id, which is also its Temporal
+	// workflow id and the API's Run.id. Stable across continue-as-new.
+	RunID string `json:"run_id,omitempty"`
+	// EndUserID is the Engine customer's end user the run is for: an opaque
+	// id from the run's context, "" when the run is for none.
+	EndUserID string `json:"end_user_id,omitempty"`
+	// EngineAppID is the Engine app (service account user id) that started
+	// the run, "" for a run a person started.
+	EngineAppID string `json:"engine_app_id,omitempty"`
+	// EngineMetered reports that the run's org has Engine on, so its node
+	// executions are reported for billing. Decided once, when the run's root
+	// loads, so a replay never asks again.
+	EngineMetered bool `json:"engine_metered,omitempty"`
 }
 
 // RunTelemetry is a run's identity on its spans (internal/telemetry): which
