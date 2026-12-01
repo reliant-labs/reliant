@@ -31,6 +31,7 @@ type memItems struct {
 	mu       sync.Mutex
 	row      store.GtmItem
 	channels map[string]store.GtmChannel
+	auto     memAuto
 }
 
 func (m *memItems) get(orgID, id string) (*store.GtmItem, error) {
@@ -62,7 +63,7 @@ func (m *memItems) edit(fn func(*store.GtmItem)) {
 
 func (m *memItems) store() *gtm.MockStore {
 	tx := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-	return &gtm.MockStore{
+	st := &gtm.MockStore{
 		InTxFunc:    tx,
 		GetItemFunc: func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
 		UpdateItemFunc: func(_ context.Context, row *store.GtmItem, expected int32) error {
@@ -87,14 +88,14 @@ func (m *memItems) store() *gtm.MockStore {
 			m.row.ApprovalHash, m.row.UpdatedAt = hash, at
 			return nil
 		},
-		ReleaseItemSendFunc: func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error {
+		ReleaseItemSendFunc: func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status gtm.ItemStatus) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			if m.row.OrgID != orgID || m.row.ID != id || m.row.Revision != revision ||
 				m.row.Status != string(gtm.ItemApproved) || m.row.ApprovalHash != hash {
 				return gtm.ErrRevisionConflict
 			}
-			m.row.ApprovalHash, m.row.UpdatedAt = "", at
+			m.row.ApprovalHash, m.row.UpdatedAt, m.row.Status = "", at, string(status)
 			if invalidate {
 				m.row.Revision++
 			}
@@ -111,6 +112,8 @@ func (m *memItems) store() *gtm.MockStore {
 			return &ch, nil
 		},
 	}
+	m.installAuto(st)
+	return st
 }
 
 func rowOf(it gtm.Item) store.GtmItem {
@@ -299,6 +302,7 @@ func TestExecute_SendsUnderTheApprovedCard(t *testing.T) {
 	assert.Equal(t, gtm.EmailMessage{To: []string{"ann@example.com", "bo@example.com"}, Subject: "Launch week", BodyMD: approvedEmail().BodyMD}, sender.sent[0])
 	pinned := sendRun
 	pinned.ConnectionID = "conn-default"
+	pinned.SenderAddress = "founder@example.com"
 	assert.Equal(t, pinned, sender.runs[0], "sent through the run, pinned to the default resolved for it")
 	assert.Equal(t, string(gtm.ItemSent), f.items.snapshot().Status)
 }

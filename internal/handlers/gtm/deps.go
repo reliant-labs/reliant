@@ -14,6 +14,10 @@ import (
 // (forge fix narrow-deps). Add a method when the package calls one.
 type ServiceService interface {
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
+	ListPositioningRevisions(ctx context.Context, actor gtm.Actor, in gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
+	RestorePositioningRevision(ctx context.Context, actor gtm.Actor, in gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)
+	GetFirstPartySources(ctx context.Context, actor gtm.Actor) (gtm.FirstPartySources, error)
+	UpdateFirstPartySources(ctx context.Context, actor gtm.Actor, in gtm.UpdateFirstPartySourcesInput) (gtm.FirstPartySources, error)
 	ConfirmAssetUpload(ctx context.Context, actor gtm.Actor, in gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
 	CreateAssetUpload(ctx context.Context, actor gtm.Actor, in gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
 	CreateCampaign(ctx context.Context, actor gtm.Actor, in gtm.CreateCampaignInput) (gtm.Campaign, error)
@@ -45,6 +49,17 @@ type ServiceService interface {
 	ListStrategyLibrary(ctx context.Context, actor gtm.Actor, in gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
 	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSend(ctx context.Context, actor gtm.Actor, in gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error)
+	SetAutoRulesPaused(ctx context.Context, actor gtm.Actor, paused bool) (gtm.ApprovalSettings, error)
+	SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly, daily int32) (gtm.ApprovalSettings, error)
+	ListGmailSendAs(ctx context.Context, actor gtm.Actor, in gtm.ListGmailSendAsInput) (gtm.SendAsList, error)
+	CreateAutoRule(ctx context.Context, actor gtm.Actor, in gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
+	UpdateAutoRule(ctx context.Context, actor gtm.Actor, in gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
+	DeleteAutoRule(ctx context.Context, actor gtm.Actor, in gtm.DeleteAutoRuleInput) error
+	ListSuppressions(ctx context.Context, actor gtm.Actor) ([]gtm.Suppression, error)
+	AddSuppression(ctx context.Context, actor gtm.Actor, entry string) (gtm.Suppression, error)
+	RemoveSuppression(ctx context.Context, actor gtm.Actor, entry string) error
+	ListAutoActions(ctx context.Context, actor gtm.Actor, in gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
 	SetIdeaStatus(ctx context.Context, actor gtm.Actor, in gtm.SetIdeaStatusInput) (gtm.Idea, error)
 	UnlinkCampaignWorkflow(ctx context.Context, actor gtm.Actor, in gtm.UnlinkCampaignWorkflowInput) error
 	UpdateCampaign(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignInput) (gtm.Campaign, error)
@@ -63,4 +78,13 @@ type ServiceService interface {
 	UpdateCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
 	ReorderCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ReorderCampaignStepsInput) ([]gtm.CampaignStep, error)
 	AddCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.AddCampaignStepInput) (gtm.CampaignStep, error)
+	GetStyleGuides(ctx context.Context, actor gtm.Actor, in gtm.GetStyleGuidesInput) ([]gtm.StyleGuide, error)
+	UpdateStyleGuide(ctx context.Context, actor gtm.Actor, in gtm.UpdateStyleGuideInput) (gtm.UpdateStyleGuideResult, error)
+	ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error)
+	GetAngle(ctx context.Context, actor gtm.Actor, in gtm.GetAngleInput) (gtm.Angle, error)
+	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
+	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
+	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
+	GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
+	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 }

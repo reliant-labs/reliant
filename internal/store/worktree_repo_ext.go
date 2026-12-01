@@ -106,10 +106,9 @@ func InsertWorktree(ctx context.Context, db orm.Context, w *core.Worktree) error
 // that name, is left as it is, and so is one scheduled for deletion (which
 // admits no new worktree). created says whether this call stored one.
 //
-// Every project has a main worktree (the main checkout); the paths that create
-// a project call this, and migration 20261201064239_backfill_main_worktrees
-// gave one to the projects created before they did. ListWorktrees used to
-// create it as it read.
+// Stage one initializes new projects here. ListWorktrees retains compatibility
+// repair for legacy writers and transient initialization failures; bounded
+// catch-up reconciliation and removal of read-time repair are a later stage.
 func EnsureMainWorktree(ctx context.Context, db orm.Context, projectID string, at time.Time) (created bool, err error) {
 	res, err := db.Bun().NewRaw(`INSERT INTO worktrees (id, name, path, branch, base_branch, project_id, status, created_at, updated_at, last_active, is_main)
 SELECT ?, b.name, p.path, b.name, b.name, p.id, ?, ?, ?, ?, true

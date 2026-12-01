@@ -32,48 +32,25 @@ type WriteResponseMetadata struct {
 
 const (
 	WriteToolName    = "write"
-	writeDescription = `File writing tool that creates or updates files in the filesystem.
-
-WHEN TO USE:
-- Creating new files or updating existing files
-- Saving generated code, configurations, or text data
-
-HOW TO USE:
-- Provide the file path and content to write
-- Parent directories are created automatically
-
-FEATURES:
-- Creates new files or overwrites existing ones
-- Auto-creates parent directories
-- Checks for external modifications for safety
-- Avoids unnecessary writes when content unchanged
-
-LIMITATIONS:
-- Cannot append (rewrites entire file)
-- Replaces the ENTIRE file — to change part of one, prefer Edit
+	writeDescription = `Create a file, or replace a whole file, with the content given. Parent directories are created automatically; an unchanged file is not rewritten. It cannot append: to change part of an existing file, use edit.
 
 REPLACING AN EXISTING FILE:
 - Just write over it. Do NOT delete it first — that costs an extra turn and
   removes the very guard that protects you.
 - Reading it first is optional, not required. An unread file is overwritten and
   the result carries a diff of what was replaced (capped at 60 lines) so you can
-  repair a mistaken clobber with Edit.
+  repair a mistaken clobber with edit.
 - Reading it first is what ARMS the safety check: once you have read a file, a
-  Write is REJECTED if it changed on disk since. That is how you find out
+  write is REJECTED if it changed on disk since. That is how you find out
   another agent owns the file too. Read first when that matters — a shared file,
-  a concurrent run — and report the rejection rather than re-issuing the Write.
+  a concurrent run — and report the rejection rather than re-issuing the write.
 
 BATCHING — this is the main cost:
 - A turn costs a full model generation whether it carries one write or six, so
   the TURN COUNT is the cost, not the file count. Issue every write whose
   content you ALREADY HOLD in ONE message; they run in parallel.
 - The exception is a write whose content depends on a previous write's result.
-  That one waits for it.
-
-TIPS:
-- Use the LS tool to verify the correct location when creating new files
-- Combine with Glob and Grep tools to find and modify multiple files
-- Always include descriptive comments when making changes to existing code`
+  That one waits for it.`
 )
 
 func NewWriteTool() Tool {

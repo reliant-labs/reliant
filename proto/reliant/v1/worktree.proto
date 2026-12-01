@@ -142,10 +142,8 @@ service WorktreeService {
       }
     };
   }
-  // forge:custom — authorizes through the project; its main worktree is created with the project
-  rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-  }
+  // forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+  rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse) {}
   // ListArchivedWorktrees pages through the project's archived workspaces,
   // most recently archived first. Archived workspaces are never part of
   // ListWorktrees: only the archived view asks for them.

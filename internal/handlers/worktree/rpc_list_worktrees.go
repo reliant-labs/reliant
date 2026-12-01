@@ -2,8 +2,10 @@ package worktree
 
 import (
 	"context"
+	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -11,9 +13,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
-// ListWorktrees lists worktrees for a project. It is a read
-// (NO_SIDE_EFFECTS): the project's main worktree is created with the project
-// (store.EnsureMainWorktree), not here.
+// ListWorktrees lists worktrees for a project. Creation-time initialization is
+// stage one; retain compatibility repair for legacy writers and failed inserts
+// until bounded catch-up reconciliation has shipped.
 func (s *Service) ListWorktrees(
 	ctx context.Context,
 	req *connect.Request[reliantv1.ListWorktreesRequest],
@@ -53,6 +55,42 @@ func (s *Service) ListWorktrees(
 	worktrees, err := s.deps.Repo.ListWorktrees(ctx, filters)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list worktrees"))
+	}
+
+	// An empty filtered page is not evidence that the project has no worktrees.
+	// Repair only an unfiltered first page, checking archived rows as well.
+	if len(worktrees) == 0 && offset == 0 && filters.ChatID == nil && !filters.MainOnly {
+		existing, err := s.deps.Repo.ListWorktrees(ctx, db.WorktreeFilters{
+			ProjectID: &projectID, IncludeArchived: true, Limit: 1,
+		})
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to check project worktrees"))
+		}
+		if len(existing) == 0 {
+			project, err := s.deps.Projects.GetProjectWithUserCheck(ctx, projectID, userID)
+			if err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get project"))
+			}
+			branch := "main"
+			if project.DefaultBranch != nil && *project.DefaultBranch != "" {
+				branch = *project.DefaultBranch
+			}
+			now := time.Now().UTC()
+			createErr := s.deps.Repo.CreateWorktree(ctx, &db.Worktree{
+				ID: uuid.New().String(), Name: branch, Path: project.Path,
+				Branch: branch, BaseBranch: branch, ProjectID: project.ID,
+				Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
+				CreatedAt: now, UpdatedAt: now, LastActive: now,
+			})
+			// Always re-list with the request's filters, including after a concurrent insert.
+			worktrees, err = s.deps.Repo.ListWorktrees(ctx, filters)
+			if err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to ensure main worktree"))
+			}
+			if createErr != nil && len(worktrees) == 0 {
+				return nil, svcerr.WrapOr(createErr, svcerr.Internal("failed to ensure main worktree"))
+			}
+		}
 	}
 
 	nextPageToken := ""

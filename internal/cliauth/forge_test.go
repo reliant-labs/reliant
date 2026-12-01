@@ -25,6 +25,9 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		fat.ScopeTriggersFire, fat.ScopeTriggersManage,
 		fat.ScopeInboxRead, fat.ScopeInboxManage,
 		fat.ScopeApprovalsDecide, fat.ScopeQuestionsAnswer,
+		// A person's own OAuth and API-key connections (forge #3235): also
+		// RequiresActingUser, a slice of reliant:api for Engine end users.
+		fat.ScopeConnectionsManage,
 		// A port share: forge refuses it on a daemon binding.
 		fat.ScopeProxyPort,
 		// Token administration: reserved to a signed-in person.

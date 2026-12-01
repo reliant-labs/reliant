@@ -34,7 +34,7 @@ import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
-import { GtmChannelMode, GtmChannelStatus, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { GtmChannelMode, GtmChannelStatus, GtmClaimFindingKind, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
 import { useCheckClaims, useGetIdea, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { gtmIdeaPath } from "@/lib/paths";
 
@@ -94,6 +94,11 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
     >
       <div className="space-y-5 text-sm" data-testid="gtm-item-dialog">
         {isHeld(item) && <HeldSend item={item} />}
+        {item.sentNote && (
+          <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-item-sent-note">
+            {item.sentNote}
+          </p>
+        )}
 
         <Fields
           columns={2}
@@ -105,6 +110,7 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
             ...(isEmail ? [{ label: "To", value: item.emailTo.length ? item.emailTo.join(", ") : "No recipients yet" }] : []),
             ...(isEmail ? [{ label: "Subject", value: item.emailSubject || "No subject yet" }] : []),
             ...(item.sentBy ? [{ label: "Sent by", value: item.sentBy }] : []),
+            ...(item.sentFrom ? [{ label: "Sent from", value: item.sentFrom }] : []),
             ...(item.publishedUrl
               ? [
                   {
@@ -506,6 +512,7 @@ export function ClaimCheck({ orgId, text }: { orgId: string; text: string }) {
 
 function findingNote(f: GtmClaimFinding): string {
   if (f.reason) return f.reason;
+  if (f.kind === GtmClaimFindingKind.MATCHED_SOURCED) return `supported by “${f.claimText}”, a sourced fact a person has not verified yet`;
   if (f.claimText) return `supported by “${f.claimText}”`;
   return "";
 }

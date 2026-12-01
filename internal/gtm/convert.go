@@ -132,6 +132,8 @@ func itemFromRow(r *store.GtmItem) Item {
 		SentBy:         r.SentBy,
 		ApprovalHash:   r.ApprovalHash,
 		PublishedURL:   deref(r.PublishedURL),
+		SentFrom:       r.SentFrom,
+		SentNote:       r.SentNote,
 		Revision:       r.Revision,
 		CreatedAt:      r.CreatedAt,
 		UpdatedAt:      r.UpdatedAt,
@@ -162,7 +164,30 @@ func positioningFromRow(r *store.GtmPositioning) Positioning {
 			}
 			return out
 		}(),
+		UpdatedByKind: WrittenBy(r.UpdatedByKind),
 	}
+}
+
+func positioningRevisionFromRow(r *store.GtmPositioningRevision) PositioningRevision {
+	out := PositioningRevision{
+		Revision:       r.Revision,
+		PositioningMD:  r.PositioningMd,
+		Audiences:      slices.Clone(r.Audiences),
+		BusinessType:   BusinessType(r.BusinessType),
+		BusinessModels: make([]BusinessModel, 0, len(r.BusinessModels)),
+		ActorKind:      WrittenBy(r.ActorKind),
+		ActorUserID:    r.ActorUserID,
+		CreatedAt:      r.CreatedAt,
+
+		ConfirmedByPerson: r.ConfirmedByPerson,
+	}
+	for _, m := range r.BusinessModels {
+		out.BusinessModels = append(out.BusinessModels, BusinessModel(m))
+	}
+	if r.RestoredFromRevision != nil {
+		out.RestoredFromRevision = *r.RestoredFromRevision
+	}
+	return out
 }
 
 func claimFromRow(r *store.GtmClaim) Claim {
@@ -179,6 +204,8 @@ func claimFromRow(r *store.GtmClaim) Claim {
 		VerifiedBy:         r.VerifiedBy,
 		ExpiresOrRecheckAt: r.ExpiresOrRecheckAt,
 		Notes:              r.Notes,
+		Excerpt:            r.Excerpt,
+		CreatedByKind:      WrittenBy(r.CreatedByKind),
 		Revision:           r.Revision,
 		CreatedAt:          r.CreatedAt,
 		UpdatedAt:          r.UpdatedAt,
@@ -263,6 +290,7 @@ func channelFromRow(r *store.GtmChannel) Channel {
 		ManualInstructionsMD: r.ManualInstructionsMd,
 		ChannelTypes:         channelTypesOf(r),
 		Status:               ChannelStatus(r.Status),
+		FromAddress:          deref(r.FromAddress),
 		Source:               ChannelSource(r.Source),
 		CreatedBy:            r.CreatedBy,
 		Revision:             r.Revision,
