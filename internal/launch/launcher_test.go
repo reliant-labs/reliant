@@ -534,6 +534,21 @@ func TestLaunchValidationKinds(t *testing.T) {
 		require.ErrorAs(t, err, &validationErr)
 		assert.Contains(t, validationErr.Reason, "at least one user message")
 	})
+
+	// Only a run of a published workflow version (Reliant Engine) starts on
+	// its inputs alone; any other pinned launch still needs something to say.
+	t.Run("a seedless launch pinned to a project catalog is refused", func(t *testing.T) {
+		_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
+			OwnerUserID: launchTestUserID,
+			ProjectID:   projectID,
+			Workflow:    "builtin://agent",
+			Params:      mockModelParams(t),
+			CatalogPin:  "catalog-snapshot-1",
+		})
+		var validationErr *ValidationError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Contains(t, validationErr.Reason, "at least one user message")
+	})
 }
 
 // pendingBranch seeds what BranchChat leaves behind: a chat whose root run is

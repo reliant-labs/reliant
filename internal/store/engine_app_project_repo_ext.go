@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -18,6 +19,7 @@ import (
 const (
 	EngineAppProjectName       = "Engine app"
 	EngineAppProjectPathPrefix = "engine-app://"
+	engineAppWorktreeName      = "main"
 )
 
 // EnsureEngineAppProject returns the Reliant Engine app's hidden app project
@@ -51,6 +53,20 @@ ON CONFLICT (user_id) WHERE kind = 'engine_app' DO NOTHING`,
 	}
 	if p == nil {
 		return nil, fmt.Errorf("engine app project for %s was not created", userID)
+	}
+	// Every chat binds to a worktree, and nothing else makes a project's main
+	// one: the project has no checkout, so its main worktree is a placeholder
+	// row (a no-machine run never resolves it). Idempotent, so every ensure
+	// repairs a project whose first start died between the two inserts.
+	if _, err := db.Bun().NewRaw(`INSERT INTO worktrees
+    (id, name, path, branch, base_branch, project_id, status, created_at, updated_at, last_active, is_main)
+SELECT ?0, ?1, ?2, ?1, ?1, p.id, ?3, ?4, ?4, ?4, TRUE
+  FROM projects p
+ WHERE p.id = ?5
+   AND NOT EXISTS (SELECT 1 FROM worktrees w WHERE w.project_id = p.id AND w.is_main AND w.deleted_at IS NULL)
+ON CONFLICT DO NOTHING`,
+		uuid.NewString(), engineAppWorktreeName, p.Path, int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), now, p.ID).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("create engine app project worktree: %w", err)
 	}
 	if p.OrgID == nil || *p.OrgID != orgID {
 		return nil, svcerr.FailedPrecondition("the app's project belongs to another organization")

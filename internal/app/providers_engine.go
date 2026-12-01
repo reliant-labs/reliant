@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
@@ -49,6 +50,16 @@ func NewEngineGate(d EngineGateDeps) (*EngineGate, error) {
 		return &EngineGate{featuregate.DenyAll()}, nil
 	}
 	return &EngineGate{featuregate.NewEntitled(src, d.Membership)}, nil
+}
+
+// Allowed is the Gate's answer for the acting principal. An end-user session
+// token acts as its app's service account, and the question here is that
+// account's membership of an org holding Engine, not access to a row, so the
+// token's end-user binding (which authz refuses every org-membership decision
+// under) is left out of it. What the session may reach is decided per row, by
+// each handler, with the binding intact.
+func (g *EngineGate) Allowed(ctx context.Context, f featuregate.Feature, userID, orgID string) (bool, error) {
+	return g.Gate.Allowed(authz.WithoutEndUser(ctx), f, userID, orgID)
 }
 
 // RequireEngine refuses a request in an org that does not hold Reliant

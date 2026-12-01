@@ -230,9 +230,14 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Require at least one user message or attachments
+	// Require at least one user message or attachments. A run of a published
+	// workflow version (Reliant Engine) is seeded by its inputs alone: Engine's
+	// StartRun carries no message, and with none there is nothing to title.
 	if !hasUserContent && len(spec.Attachments) == 0 {
-		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+		if !db.IsPublishedPin(spec.CatalogPin) {
+			return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+		}
+		spec.GenerateTitle = false
 	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
