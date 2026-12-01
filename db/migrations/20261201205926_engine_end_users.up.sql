@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds a new table and two nullable columns (NULL is "no end user": every row today and every row an old binary writes), with NOT VALID foreign keys, teaches the run-insert trigger to copy the chat's end user as it copies its org (unchanged for every row the previous release writes), and appends end_user_id at the END of chats_with_activity; the previous release never names them, and every view column it reads keeps its name, position and type.
 
 -- Migration: engine_end_users
--- Created: 2026-12-01T10:53:05Z
+-- Created: 2026-12-01T20:59:26Z
 --
 -- Reliant Engine's END USER (dev-docs/design/reliant-engine.md §4.2, D3): a
 -- customer's own user, under the customer's org, keyed by the customer's id
@@ -20,8 +20,8 @@
 -- (EngineEndUserService.DeleteEndUser) removes the attribution, and the chats and
 -- runs stay the app's. Both foreign keys are added NOT VALID, so the ACCESS
 -- EXCLUSIVE lock on chats and workflows covers only the catalog change (every
--- existing row is NULL); 20261201105306_engine_end_users_fk_validate validates
--- them, and 20261201105307 / 20261201105308 add the lookup indexes
+-- existing row is NULL); 20261201205927_engine_end_users_fk_validate validates
+-- them, and 20261201205928 / 20261201205929 add the lookup indexes
 -- CONCURRENTLY, each in a file of its own.
 --
 -- lock_timeout bounds the wait behind a long transaction: the migration fails

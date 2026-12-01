@@ -22,11 +22,17 @@ type Tokens interface {
 	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
 }
 
+// Lifecycle holds database-backed end-user protection through token exchange
+// or revocation and deletion. Implementations must not retry fn.
+type Lifecycle interface {
+	WithEngineEndUserLifecycle(ctx context.Context, orgID, id string, fn func(context.Context) error) error
+}
+
 // EngineGate decides whether an org may use Reliant Engine at all (the
 // per-org `engine` entitlement, dev-docs/design/reliant-engine.md D14):
 // nil when it may, else the refusal to answer with. It is stream 1's
 // (reliant.engine.v1 EngineRunService), which owns the entitlement; until it
-// is wired every org with an app key may manage its end users.
+// is wired requests fail closed.
 type EngineGate interface {
 	RequireEngine(ctx context.Context, orgID string) error
 }
@@ -42,12 +48,13 @@ type Deps struct {
 	EndUsers endusers.Service
 	// Tokens mints and revokes their session tokens.
 	Tokens Tokens
+	// Lifecycle serializes mint and delete across replicas.
+	Lifecycle Lifecycle
 	// Shredder destroys a deleted end user's sealed data: slice 2's vault
 	// TenantEndUser (internal/vault/vault.go; engine design §4.2).
 	// endusers.NoShred today: slice 1 seals nothing per end user.
 	Shredder endusers.Shredder
-	// Gate refuses an org without Reliant Engine. nil admits every org
-	// (EngineGate).
+	// Gate refuses an org without Reliant Engine. nil refuses all requests.
 	//
 	// forge:optional-dep
 	Gate EngineGate
@@ -67,6 +74,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Tokens == nil {
 		return fmt.Errorf("engine_end_user: Deps.Tokens is required")
+	}
+	if d.Lifecycle == nil {
+		return fmt.Errorf("engine_end_user: Deps.Lifecycle is required")
 	}
 	if d.Shredder == nil {
 		return fmt.Errorf("engine_end_user: Deps.Shredder is required")

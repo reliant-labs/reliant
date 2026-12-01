@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=3d8eb07dd887f1a81a35618c1332f141becaac049da9548232444612e6fe6f22
+// forge:hash=9c2472cc284754ca1f7948ae23201130933fc6248bbd7cc4bf5cc64c9fa3d02f
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -63,6 +63,19 @@ type MockServiceService struct {
 	ListStrategyLibraryFunc        func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
 	ListWorkflowTemplatesFunc      func(context.Context, gtm.Actor, gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
+	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
+	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
+	ListGmailSendAsFunc            func(context.Context, gtm.Actor, gtm.ListGmailSendAsInput) (gtm.SendAsList, error)
+	GetItemThreadFunc              func(context.Context, gtm.Actor, gtm.GetItemThreadInput) (gtm.ItemThread, error)
+	DismissItemResponseFunc        func(context.Context, gtm.Actor, gtm.DismissItemResponseInput) (gtm.ThreadState, error)
+	CreateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
+	UpdateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
+	DeleteAutoRuleFunc             func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
+	ListSuppressionsFunc           func(context.Context, gtm.Actor) ([]gtm.Suppression, error)
+	AddSuppressionFunc             func(context.Context, gtm.Actor, string) (gtm.Suppression, error)
+	RemoveSuppressionFunc          func(context.Context, gtm.Actor, string) error
+	ListAutoActionsFunc            func(context.Context, gtm.Actor, gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
 	SetIdeaStatusFunc              func(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
 	UnlinkCampaignWorkflowFunc     func(context.Context, gtm.Actor, gtm.UnlinkCampaignWorkflowInput) error
 	UpdateCampaignFunc             func(context.Context, gtm.Actor, gtm.UpdateCampaignInput) (gtm.Campaign, error)
@@ -414,6 +427,123 @@ func (m *MockServiceService) ResolveInDoubtSend(ctx context.Context, actor gtm.A
 		return m.ResolveInDoubtSendFunc(ctx, actor, in)
 	}
 	return *new(gtm.Item), contractkit.MockNotSet("MockServiceService", "ResolveInDoubtSend")
+}
+
+// GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
+func (m *MockServiceService) GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error) {
+	m.Recorder.Record("GetApprovalSettings", ctx, actor)
+	if m.GetApprovalSettingsFunc != nil {
+		return m.GetApprovalSettingsFunc(ctx, actor)
+	}
+	return *new(gtm.ApprovalSettings), contractkit.MockNotSet("MockServiceService", "GetApprovalSettings")
+}
+
+// SetAutoRulesPaused records the call and delegates to SetAutoRulesPausedFunc when set.
+func (m *MockServiceService) SetAutoRulesPaused(ctx context.Context, actor gtm.Actor, paused bool) (gtm.ApprovalSettings, error) {
+	m.Recorder.Record("SetAutoRulesPaused", ctx, actor, paused)
+	if m.SetAutoRulesPausedFunc != nil {
+		return m.SetAutoRulesPausedFunc(ctx, actor, paused)
+	}
+	return *new(gtm.ApprovalSettings), contractkit.MockNotSet("MockServiceService", "SetAutoRulesPaused")
+}
+
+// SetAutoSendCaps records the call and delegates to SetAutoSendCapsFunc when set.
+func (m *MockServiceService) SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly int32, daily int32) (gtm.ApprovalSettings, error) {
+	m.Recorder.Record("SetAutoSendCaps", ctx, actor, hourly, daily)
+	if m.SetAutoSendCapsFunc != nil {
+		return m.SetAutoSendCapsFunc(ctx, actor, hourly, daily)
+	}
+	return *new(gtm.ApprovalSettings), contractkit.MockNotSet("MockServiceService", "SetAutoSendCaps")
+}
+
+// ListGmailSendAs records the call and delegates to ListGmailSendAsFunc when set.
+func (m *MockServiceService) ListGmailSendAs(ctx context.Context, actor gtm.Actor, in gtm.ListGmailSendAsInput) (gtm.SendAsList, error) {
+	m.Recorder.Record("ListGmailSendAs", ctx, actor, in)
+	if m.ListGmailSendAsFunc != nil {
+		return m.ListGmailSendAsFunc(ctx, actor, in)
+	}
+	return *new(gtm.SendAsList), contractkit.MockNotSet("MockServiceService", "ListGmailSendAs")
+}
+
+// GetItemThread records the call and delegates to GetItemThreadFunc when set.
+func (m *MockServiceService) GetItemThread(ctx context.Context, actor gtm.Actor, in gtm.GetItemThreadInput) (gtm.ItemThread, error) {
+	m.Recorder.Record("GetItemThread", ctx, actor, in)
+	if m.GetItemThreadFunc != nil {
+		return m.GetItemThreadFunc(ctx, actor, in)
+	}
+	return *new(gtm.ItemThread), contractkit.MockNotSet("MockServiceService", "GetItemThread")
+}
+
+// DismissItemResponse records the call and delegates to DismissItemResponseFunc when set.
+func (m *MockServiceService) DismissItemResponse(ctx context.Context, actor gtm.Actor, in gtm.DismissItemResponseInput) (gtm.ThreadState, error) {
+	m.Recorder.Record("DismissItemResponse", ctx, actor, in)
+	if m.DismissItemResponseFunc != nil {
+		return m.DismissItemResponseFunc(ctx, actor, in)
+	}
+	return *new(gtm.ThreadState), contractkit.MockNotSet("MockServiceService", "DismissItemResponse")
+}
+
+// CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
+func (m *MockServiceService) CreateAutoRule(ctx context.Context, actor gtm.Actor, in gtm.CreateAutoRuleInput) (gtm.AutoRule, error) {
+	m.Recorder.Record("CreateAutoRule", ctx, actor, in)
+	if m.CreateAutoRuleFunc != nil {
+		return m.CreateAutoRuleFunc(ctx, actor, in)
+	}
+	return *new(gtm.AutoRule), contractkit.MockNotSet("MockServiceService", "CreateAutoRule")
+}
+
+// UpdateAutoRule records the call and delegates to UpdateAutoRuleFunc when set.
+func (m *MockServiceService) UpdateAutoRule(ctx context.Context, actor gtm.Actor, in gtm.UpdateAutoRuleInput) (gtm.AutoRule, error) {
+	m.Recorder.Record("UpdateAutoRule", ctx, actor, in)
+	if m.UpdateAutoRuleFunc != nil {
+		return m.UpdateAutoRuleFunc(ctx, actor, in)
+	}
+	return *new(gtm.AutoRule), contractkit.MockNotSet("MockServiceService", "UpdateAutoRule")
+}
+
+// DeleteAutoRule records the call and delegates to DeleteAutoRuleFunc when set.
+func (m *MockServiceService) DeleteAutoRule(ctx context.Context, actor gtm.Actor, in gtm.DeleteAutoRuleInput) error {
+	m.Recorder.Record("DeleteAutoRule", ctx, actor, in)
+	if m.DeleteAutoRuleFunc != nil {
+		return m.DeleteAutoRuleFunc(ctx, actor, in)
+	}
+	return contractkit.MockNotSet("MockServiceService", "DeleteAutoRule")
+}
+
+// ListSuppressions records the call and delegates to ListSuppressionsFunc when set.
+func (m *MockServiceService) ListSuppressions(ctx context.Context, actor gtm.Actor) ([]gtm.Suppression, error) {
+	m.Recorder.Record("ListSuppressions", ctx, actor)
+	if m.ListSuppressionsFunc != nil {
+		return m.ListSuppressionsFunc(ctx, actor)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ListSuppressions")
+}
+
+// AddSuppression records the call and delegates to AddSuppressionFunc when set.
+func (m *MockServiceService) AddSuppression(ctx context.Context, actor gtm.Actor, entry string) (gtm.Suppression, error) {
+	m.Recorder.Record("AddSuppression", ctx, actor, entry)
+	if m.AddSuppressionFunc != nil {
+		return m.AddSuppressionFunc(ctx, actor, entry)
+	}
+	return *new(gtm.Suppression), contractkit.MockNotSet("MockServiceService", "AddSuppression")
+}
+
+// RemoveSuppression records the call and delegates to RemoveSuppressionFunc when set.
+func (m *MockServiceService) RemoveSuppression(ctx context.Context, actor gtm.Actor, entry string) error {
+	m.Recorder.Record("RemoveSuppression", ctx, actor, entry)
+	if m.RemoveSuppressionFunc != nil {
+		return m.RemoveSuppressionFunc(ctx, actor, entry)
+	}
+	return contractkit.MockNotSet("MockServiceService", "RemoveSuppression")
+}
+
+// ListAutoActions records the call and delegates to ListAutoActionsFunc when set.
+func (m *MockServiceService) ListAutoActions(ctx context.Context, actor gtm.Actor, in gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error) {
+	m.Recorder.Record("ListAutoActions", ctx, actor, in)
+	if m.ListAutoActionsFunc != nil {
+		return m.ListAutoActionsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListAutoActionsResult), contractkit.MockNotSet("MockServiceService", "ListAutoActions")
 }
 
 // SetIdeaStatus records the call and delegates to SetIdeaStatusFunc when set.
@@ -1440,6 +1570,290 @@ func (m *MockServiceService) ResolveInDoubtSendCalls() []MockServiceServiceResol
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.ResolveInDoubtSendInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetApprovalSettingsCall is one recorded call of MockServiceService.GetApprovalSettings, one
+// field per parameter.
+type MockServiceServiceGetApprovalSettingsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// GetApprovalSettingsCalls returns every recorded GetApprovalSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApprovalSettings").
+func (m *MockServiceService) GetApprovalSettingsCalls() []MockServiceServiceGetApprovalSettingsCall {
+	var out []MockServiceServiceGetApprovalSettingsCall
+	for _, c := range m.Recorder.Calls("GetApprovalSettings") {
+		var r MockServiceServiceGetApprovalSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetAutoRulesPausedCall is one recorded call of MockServiceService.SetAutoRulesPaused, one
+// field per parameter.
+type MockServiceServiceSetAutoRulesPausedCall struct {
+	Ctx    context.Context
+	Actor  gtm.Actor
+	Paused bool
+}
+
+// SetAutoRulesPausedCalls returns every recorded SetAutoRulesPaused call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAutoRulesPaused").
+func (m *MockServiceService) SetAutoRulesPausedCalls() []MockServiceServiceSetAutoRulesPausedCall {
+	var out []MockServiceServiceSetAutoRulesPausedCall
+	for _, c := range m.Recorder.Calls("SetAutoRulesPaused") {
+		var r MockServiceServiceSetAutoRulesPausedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.Paused, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetAutoSendCapsCall is one recorded call of MockServiceService.SetAutoSendCaps, one
+// field per parameter.
+type MockServiceServiceSetAutoSendCapsCall struct {
+	Ctx    context.Context
+	Actor  gtm.Actor
+	Hourly int32
+	Daily  int32
+}
+
+// SetAutoSendCapsCalls returns every recorded SetAutoSendCaps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAutoSendCaps").
+func (m *MockServiceService) SetAutoSendCapsCalls() []MockServiceServiceSetAutoSendCapsCall {
+	var out []MockServiceServiceSetAutoSendCapsCall
+	for _, c := range m.Recorder.Calls("SetAutoSendCaps") {
+		var r MockServiceServiceSetAutoSendCapsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.Hourly, _ = c.Args[2].(int32)
+		r.Daily, _ = c.Args[3].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListGmailSendAsCall is one recorded call of MockServiceService.ListGmailSendAs, one
+// field per parameter.
+type MockServiceServiceListGmailSendAsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListGmailSendAsInput
+}
+
+// ListGmailSendAsCalls returns every recorded ListGmailSendAs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListGmailSendAs").
+func (m *MockServiceService) ListGmailSendAsCalls() []MockServiceServiceListGmailSendAsCall {
+	var out []MockServiceServiceListGmailSendAsCall
+	for _, c := range m.Recorder.Calls("ListGmailSendAs") {
+		var r MockServiceServiceListGmailSendAsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListGmailSendAsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetItemThreadCall is one recorded call of MockServiceService.GetItemThread, one
+// field per parameter.
+type MockServiceServiceGetItemThreadCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetItemThreadInput
+}
+
+// GetItemThreadCalls returns every recorded GetItemThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetItemThread").
+func (m *MockServiceService) GetItemThreadCalls() []MockServiceServiceGetItemThreadCall {
+	var out []MockServiceServiceGetItemThreadCall
+	for _, c := range m.Recorder.Calls("GetItemThread") {
+		var r MockServiceServiceGetItemThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetItemThreadInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceDismissItemResponseCall is one recorded call of MockServiceService.DismissItemResponse, one
+// field per parameter.
+type MockServiceServiceDismissItemResponseCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.DismissItemResponseInput
+}
+
+// DismissItemResponseCalls returns every recorded DismissItemResponse call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DismissItemResponse").
+func (m *MockServiceService) DismissItemResponseCalls() []MockServiceServiceDismissItemResponseCall {
+	var out []MockServiceServiceDismissItemResponseCall
+	for _, c := range m.Recorder.Calls("DismissItemResponse") {
+		var r MockServiceServiceDismissItemResponseCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.DismissItemResponseInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceCreateAutoRuleCall is one recorded call of MockServiceService.CreateAutoRule, one
+// field per parameter.
+type MockServiceServiceCreateAutoRuleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.CreateAutoRuleInput
+}
+
+// CreateAutoRuleCalls returns every recorded CreateAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAutoRule").
+func (m *MockServiceService) CreateAutoRuleCalls() []MockServiceServiceCreateAutoRuleCall {
+	var out []MockServiceServiceCreateAutoRuleCall
+	for _, c := range m.Recorder.Calls("CreateAutoRule") {
+		var r MockServiceServiceCreateAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.CreateAutoRuleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateAutoRuleCall is one recorded call of MockServiceService.UpdateAutoRule, one
+// field per parameter.
+type MockServiceServiceUpdateAutoRuleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateAutoRuleInput
+}
+
+// UpdateAutoRuleCalls returns every recorded UpdateAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateAutoRule").
+func (m *MockServiceService) UpdateAutoRuleCalls() []MockServiceServiceUpdateAutoRuleCall {
+	var out []MockServiceServiceUpdateAutoRuleCall
+	for _, c := range m.Recorder.Calls("UpdateAutoRule") {
+		var r MockServiceServiceUpdateAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateAutoRuleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceDeleteAutoRuleCall is one recorded call of MockServiceService.DeleteAutoRule, one
+// field per parameter.
+type MockServiceServiceDeleteAutoRuleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.DeleteAutoRuleInput
+}
+
+// DeleteAutoRuleCalls returns every recorded DeleteAutoRule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteAutoRule").
+func (m *MockServiceService) DeleteAutoRuleCalls() []MockServiceServiceDeleteAutoRuleCall {
+	var out []MockServiceServiceDeleteAutoRuleCall
+	for _, c := range m.Recorder.Calls("DeleteAutoRule") {
+		var r MockServiceServiceDeleteAutoRuleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.DeleteAutoRuleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListSuppressionsCall is one recorded call of MockServiceService.ListSuppressions, one
+// field per parameter.
+type MockServiceServiceListSuppressionsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// ListSuppressionsCalls returns every recorded ListSuppressions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSuppressions").
+func (m *MockServiceService) ListSuppressionsCalls() []MockServiceServiceListSuppressionsCall {
+	var out []MockServiceServiceListSuppressionsCall
+	for _, c := range m.Recorder.Calls("ListSuppressions") {
+		var r MockServiceServiceListSuppressionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceAddSuppressionCall is one recorded call of MockServiceService.AddSuppression, one
+// field per parameter.
+type MockServiceServiceAddSuppressionCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	Entry string
+}
+
+// AddSuppressionCalls returns every recorded AddSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddSuppression").
+func (m *MockServiceService) AddSuppressionCalls() []MockServiceServiceAddSuppressionCall {
+	var out []MockServiceServiceAddSuppressionCall
+	for _, c := range m.Recorder.Calls("AddSuppression") {
+		var r MockServiceServiceAddSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.Entry, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRemoveSuppressionCall is one recorded call of MockServiceService.RemoveSuppression, one
+// field per parameter.
+type MockServiceServiceRemoveSuppressionCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	Entry string
+}
+
+// RemoveSuppressionCalls returns every recorded RemoveSuppression call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveSuppression").
+func (m *MockServiceService) RemoveSuppressionCalls() []MockServiceServiceRemoveSuppressionCall {
+	var out []MockServiceServiceRemoveSuppressionCall
+	for _, c := range m.Recorder.Calls("RemoveSuppression") {
+		var r MockServiceServiceRemoveSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.Entry, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListAutoActionsCall is one recorded call of MockServiceService.ListAutoActions, one
+// field per parameter.
+type MockServiceServiceListAutoActionsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListAutoActionsInput
+}
+
+// ListAutoActionsCalls returns every recorded ListAutoActions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAutoActions").
+func (m *MockServiceService) ListAutoActionsCalls() []MockServiceServiceListAutoActionsCall {
+	var out []MockServiceServiceListAutoActionsCall
+	for _, c := range m.Recorder.Calls("ListAutoActions") {
+		var r MockServiceServiceListAutoActionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListAutoActionsInput)
 		out = append(out, r)
 	}
 	return out

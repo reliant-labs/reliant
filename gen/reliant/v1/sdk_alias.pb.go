@@ -412,6 +412,7 @@ type (
 	ToolResultAck                            = sdk.ToolResultAck
 	Trigger                                  = sdk.Trigger
 	TriggerChange                            = sdk.TriggerChange
+	TriggerConcurrency                       = sdk.TriggerConcurrency
 	TriggerDefinition                        = sdk.TriggerDefinition
 	TriggerDefinitionSource                  = sdk.TriggerDefinitionSource
 	TriggerDefinition_Integration            = sdk.TriggerDefinition_Integration

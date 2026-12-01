@@ -1,0 +1,118 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GtmService's outcomes (gtm.proto imports this file; the rpcs are
+// GtmService's): what came of a sent email. A sent email's Gmail thread is
+// stored as it is known: the send's own message, and what the sender's
+// "Check for replies" (GetItemThread with refresh) read from their Gmail.
+// Every org member GTM admits reads the stored copy; only the person who
+// sent the email reads Gmail, through their own connection.
+
+// GtmEmailDirection is whether a thread's message is ours or a reply.
+enum GtmEmailDirection {
+  GTM_EMAIL_DIRECTION_UNSPECIFIED = 0;
+  // Sent from the mailbox: the send itself, or a reply the sender wrote in
+  // Gmail.
+  GTM_EMAIL_DIRECTION_OUTBOUND = 1;
+  // Received in the thread.
+  GTM_EMAIL_DIRECTION_INBOUND = 2;
+}
+
+// GtmEmailIngestedVia is how a message came to be stored.
+enum GtmEmailIngestedVia {
+  GTM_EMAIL_INGESTED_VIA_UNSPECIFIED = 0;
+  // Written by the send, with the subject and body as approved.
+  GTM_EMAIL_INGESTED_VIA_SEND = 1;
+  // Recorded by a reply watcher's trigger.
+  GTM_EMAIL_INGESTED_VIA_TRIGGER = 2;
+  // Read from Gmail by the sender's refresh.
+  GTM_EMAIL_INGESTED_VIA_FETCH = 3;
+}
+
+// GtmEmailMessage is one stored message of a GTM email's thread. Every text
+// field but the ids is what the correspondent or the mailbox wrote: show it
+// as text, never as markup.
+message GtmEmailMessage {
+  string id = 1;
+  string item_id = 2;
+  string gmail_message_id = 3;
+  string gmail_thread_id = 4;
+  GtmEmailDirection direction = 5;
+  // The From header as Gmail returned it ("Name <addr>"), or the bare
+  // address the send went out from.
+  string from_addr = 6;
+  repeated string to_addrs = 7;
+  repeated string cc_addrs = 8;
+  string subject = 9;
+  // Gmail's short preview of the message.
+  string snippet = 10;
+  // The plain-text body, at most 20000 characters. Empty when it was purged
+  // (body_purged) or Gmail returned none.
+  string body_text = 11;
+  // Whether body_text was cut.
+  bool body_truncated = 12;
+  // Whether the body was purged by retention; the metadata stays.
+  bool body_purged = 13;
+  // An auto-reply or out-of-office answer: it never makes the thread need a
+  // response.
+  bool auto_reply = 14;
+  // When it was sent (OUTBOUND by the send) or Gmail received it.
+  google.protobuf.Timestamp sent_at = 15;
+  GtmEmailIngestedVia ingested_via = 16;
+  // Its Message-ID header; empty until Gmail's copy is read.
+  string rfc822_message_id = 17;
+}
+
+// GtmItemThreadState is a sent email's reply state (the item's columns).
+message GtmItemThreadState {
+  string item_id = 1;
+  // The Gmail thread; empty when it is not known yet.
+  string gmail_thread_id = 2;
+  // The newest reply (not an auto-reply) is newer than our newest message
+  // and than any "no response needed".
+  bool needs_response = 3;
+  // When the newest reply (not an auto-reply) arrived; unset for none.
+  google.protobuf.Timestamp last_inbound_at = 4;
+  // A person's "no response needed" (DismissItemResponse): when and who.
+  google.protobuf.Timestamp response_dismissed_at = 5;
+  string response_dismissed_by = 6;
+  // Who sent the email: the only person whose refresh reads Gmail.
+  string sent_by = 7;
+}
+
+message GetItemThreadRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string item_id = 2 [(buf.validate.field).required = true];
+  // Read the thread from Gmail first ("Check for replies"). Only the
+  // person who sent the email reads Gmail, through their own connection;
+  // for anyone else it is ignored and refresh_note says why.
+  bool refresh = 3;
+}
+
+message GetItemThreadResponse {
+  GtmItemThreadState state = 1;
+  // The stored messages, oldest first.
+  repeated GtmEmailMessage messages = 2;
+  // Whether the caller may refresh from Gmail (they sent the email).
+  bool can_refresh = 3;
+  // Whether this call read Gmail and stored what was new.
+  bool refreshed = 4;
+  // Why a refresh was not done, or did not complete; empty otherwise.
+  string refresh_note = 5;
+}
+
+message DismissItemResponseRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string item_id = 2 [(buf.validate.field).required = true];
+}
+
+message DismissItemResponseResponse {
+  GtmItemThreadState state = 1;
+}

@@ -1,7 +1,7 @@
 -- forge:backward-compatible — additive partial index; the previous release's queries never filter on end_user_id and are unchanged.
 
 -- Migration: workflows_end_user_index
--- Created: 2026-12-01T10:53:05Z
+-- Created: 2026-12-01T20:59:26Z
 --
 -- The runs of one Engine end user (workflows.end_user_id = $1): per-end-user
 -- attribution and usage, and what ON DELETE SET NULL looks up when an end

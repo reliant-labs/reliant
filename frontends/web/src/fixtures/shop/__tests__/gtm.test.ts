@@ -12,9 +12,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
   GtmAssetStatus,
+  GtmAutoRuleKind,
   GtmBusinessModel,
   GtmBusinessType,
   GtmCampaignStatus,
@@ -836,6 +838,13 @@ describe("the writes", () => {
       updateFirstPartySources: () => client.updateFirstPartySources({ ...other, expectedRevision: 0 }),
       restorePositioningRevision: () => client.restorePositioningRevision({ ...other, revision: 1, expectedRevision: 1 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
+      getApprovalSettings: () => client.getApprovalSettings(other), setAutoRulesPaused: () => client.setAutoRulesPaused({ ...other, paused: true }),
+      setAutoSendCaps: () => client.setAutoSendCaps({ ...other, hourlyCap: 1, dailyCap: 1 }),
+      createAutoRule: () => client.createAutoRule({ ...other, kind: GtmAutoRuleKind.ITEM_APPROVE, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
+      updateAutoRule: () => client.updateAutoRule({ ...other, id: "x", expectedRevision: 1, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
+      deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
+      addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
+      listAutoActions: () => client.listAutoActions(other), listGmailSendAs: () => client.listGmailSendAs(other),
       listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
       linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
       unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
@@ -854,12 +863,76 @@ describe("the writes", () => {
       listAngles: () => client.listAngles(other), getAngle: () => client.getAngle({ ...other, id: "x" }), createAngle: () => client.createAngle({ ...other, key: "x", name: "x" }),
       updateAngle: () => client.updateAngle({ ...other, id: "x", expectedRevision: 1 }), getCampaignDefaultAngle: () => client.getCampaignDefaultAngle({ ...other, campaignId: "x" }),
       setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
+      // Outcomes (N1).
+      getItemThread: () => client.getItemThread({ ...other, itemId: "x" }), dismissItemResponse: () => client.dismissItemResponse({ ...other, itemId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
     // campaign steps and templates rpcs, N3 nine voice rpcs, N6 six linked-workflow rpcs,
-    // and wave 5 the positioning's revisions and restore, and the first-party sources.
-    expect(GtmService.methods.length).toBe(63);
+    // wave 5 the positioning's revisions and restore, and the first-party sources;
+    // approvals added ten, send-as aliases one, and threads two.
+    expect(GtmService.methods.length).toBe(76);
+  });
+
+  it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {
+    const client = gtmClient();
+    const { items } = await client.listItems(org);
+    const sent = items.find((i) => i.status === GtmItemStatus.SENT);
+    expect(sent).toBeDefined();
+    const thread = await client.getItemThread({ ...org, itemId: sent!.id, refresh: true });
+    expect(thread.refreshed).toBe(false);
+    expect(thread.refreshNote).not.toBe("");
+    expect(thread.messages.map((m) => [m.direction, m.subject])).toEqual([[GtmEmailDirection.OUTBOUND, sent!.emailSubject]]);
+    const { state } = await client.dismissItemResponse({ ...org, itemId: sent!.id });
+    expect(state?.needsResponse).toBe(false);
+    expect(state?.responseDismissedBy).not.toBe("");
+    const draft = items.find((i) => i.status !== GtmItemStatus.SENT)!;
+    expect((await rejection(client.dismissItemResponse({ ...org, itemId: draft.id }))).code).toBe(Code.FailedPrecondition);
+    expect((await client.getItemThread({ ...org, itemId: draft.id })).messages).toHaveLength(0);
+  });
+
+  it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {
+    const client = gtmClient();
+    const { addresses } = await client.listGmailSendAs(org);
+    expect(addresses.map((a) => [a.email, a.sendable])).toEqual([
+      ["founder@grindhouse.example", true],
+      ["hello@grindhouse.example", true],
+      ["press@grindhouse.example", false],
+    ]);
+    const made = (await client.createChannel({ ...org, key: "news", name: "News", mode: GtmChannelMode.INTEGRATED, integrationKind: "gmail", fromAddress: "Hello@Grindhouse.example" })).channel!;
+    expect(made.fromAddress).toBe("hello@grindhouse.example");
+    const cleared = (await client.updateChannel({ ...org, id: made.id, expectedRevision: made.revision, fromAddress: "" })).channel!;
+    expect(cleared.fromAddress).toBe("");
+    expect((await rejection(client.createChannel({ ...org, key: "blogx", name: "Blog", mode: GtmChannelMode.MANUAL, fromAddress: "a@b.example" }))).code).toBe(Code.InvalidArgument);
+  });
+
+  it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
+    const client = gtmClient();
+    expect(await client.getApprovalSettings(org)).toMatchObject({ paused: false, rules: [] });
+    expect((await client.setAutoRulesPaused({ ...org, paused: true })).paused).toBe(true);
+    expect((await client.getApprovalSettings(org)).paused).toBe(true);
+
+    const settings = {
+      name: "Launch list", enabled: true, allCampaigns: true, formats: [GtmItemFormat.EMAIL], allowedDomains: ["example.com"],
+      connectionId: "conn-1", senderAddress: "me@example.com", sendFromReview: true,
+    };
+    const made = (await client.createAutoRule({ ...org, kind: GtmAutoRuleKind.EMAIL_SEND, settings })).rule!;
+    expect(made).toMatchObject({ kind: GtmAutoRuleKind.EMAIL_SEND, hourlyCap: 0, dailyCap: 0, sendFromReview: true, revision: 1 });
+    expect(await client.getApprovalSettings(org)).toMatchObject({ hourlyCap: 5, dailyCap: 20 });
+    expect(await client.setAutoSendCaps({ ...org, hourlyCap: 2, dailyCap: 10 })).toMatchObject({ hourlyCap: 2, dailyCap: 10 });
+    expect((await rejection(client.setAutoSendCaps({ ...org, hourlyCap: 11, dailyCap: 10 }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.createAutoRule({ ...org, kind: GtmAutoRuleKind.EMAIL_SEND, settings: { ...settings, formats: [GtmItemFormat.LONG_POST] } }))).code).toBe(Code.InvalidArgument);
+    const edited = (await client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings: { ...settings, sendFromReview: false } })).rule!;
+    expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);
+    expect((await rejection(client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings }))).code).toBe(Code.Aborted);
+    await client.deleteAutoRule({ ...org, id: made.id });
+    expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
+
+    await client.addSuppression({ ...org, entry: "Ann@Example.com" });
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com"]);
+    await client.removeSuppression({ ...org, entry: "ann@example.com" });
+    expect((await rejection(client.removeSuppression({ ...org, entry: "ann@example.com" }))).code).toBe(Code.NotFound);
+    expect((await client.listAutoActions(org)).actions).toHaveLength(0);
   });
 
   it("answers campaign steps and templates: seeds, apply, the derived counters, edits and reorder, and the direction stamp", async () => {

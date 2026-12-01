@@ -55,6 +55,7 @@ func newFixture(t *testing.T, tokens engine_end_user.Tokens) *fixture {
 	f.svc = engine_end_user.NewTestEngineEndUser(t, engine_end_user.WithEngineEndUserDeps(engine_end_user.Deps{
 		Logger: testkit.Logger(t), Config: config.Defaults(),
 		EndUsers: f.users, Tokens: tokens, Shredder: f.shred,
+		Lifecycle: store.NewEngineEndUserExtStore(f.env.ORM), Gate: gate{},
 	}))
 	var err error
 	f.acmeKey, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", "svc-acme", fat.ScopeRunsStart, fat.ScopeRunsRead)
@@ -369,7 +370,8 @@ func TestEngineGateRefusesFirst(t *testing.T) {
 	gated := engine_end_user.NewTestEngineEndUser(t, engine_end_user.WithEngineEndUserDeps(engine_end_user.Deps{
 		Logger: testkit.Logger(t), Config: config.Defaults(),
 		EndUsers: f.users, Tokens: f.authority, Shredder: f.shred,
-		Gate: gate{err: svcerr.WithReason(svcerr.PermissionDenied("Reliant Engine is not enabled"), "engine_not_enabled")},
+		Lifecycle: store.NewEngineEndUserExtStore(f.env.ORM),
+		Gate:      gate{err: svcerr.WithReason(svcerr.PermissionDenied("Reliant Engine is not enabled"), "engine_not_enabled")},
 	}))
 	for rpc, err := range allRPCs(f.as(t, f.acmeKey.Plaintext), gated, "eu") {
 		require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "%s: %v", rpc, err)

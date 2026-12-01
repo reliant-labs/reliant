@@ -209,7 +209,11 @@ func extractTypesFromProto() []TypeInfo {
 				"'{{ trigger.payload.attributes.repository }}'}`. Another, at most six reviews at once and one per "+
 				"pull request, main-red fixes first: `concurrency: {max_running: 6, max_running_per_key: 1, key: "+
 				"'{{ trigger.payload.attributes.repository }}#{{ trigger.payload.pull_request.number }}', priority: "+
-				"\"'main-red' in trigger.payload.labels ? 10 : 0\"}`.", 4),
+				"\"'main-red' in trigger.payload.labels ? 10 : 0\"}`. The block is the default for every "+
+				"activation: one may override max_running, max_running_per_key and per_member for itself "+
+				"(`reliant trigger update <activation> --max-running 4`, or the API's TriggerConcurrency), which "+
+				"gives it its own pool, separate from the one the workflow's other activations share; key, waiting, "+
+				"priority and cancel_running stay the workflow's.", 4),
 		extractTypeFromMessage("WorkflowPlacement",
 			(&reliantv1.WorkflowPlacement{}).ProtoReflect().Descriptor(),
 			"How a workflow's runs queue for a machine pool (`placement:`), for a trigger bound to a pool or a "+

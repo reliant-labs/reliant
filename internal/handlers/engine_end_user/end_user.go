@@ -29,10 +29,11 @@ func (s *Service) appKey(ctx context.Context) (*fat.Principal, error) {
 		return nil, svcerr.WithReason(svcerr.PermissionDenied(
 			"only an app key (a service account's key) can manage end users"), ReasonAppKeyRequired)
 	}
-	if s.deps.Gate != nil {
-		if err := s.deps.Gate.RequireEngine(ctx, p.OrgID); err != nil {
-			return nil, err
-		}
+	if s.deps.Gate == nil {
+		return nil, svcerr.PermissionDenied("Reliant Engine entitlement is not configured")
+	}
+	if err := s.deps.Gate.RequireEngine(ctx, p.OrgID); err != nil {
+		return nil, err
 	}
 	return p, nil
 }
