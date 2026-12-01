@@ -23,7 +23,7 @@ import (
 func TestGetRunNodeOutput(t *testing.T) {
 	rows := []*db.StepExecution{{ID: "a", WorkflowID: "root", StepID: "gate", ActivityName: "ExecuteRunStep", ExitCode: ptr.Of(int64(2)), DurationMs: ptr.Of(int64(53)), OutputJSON: ptr.Of(`{"stdout":"building","stderr":"password=hidden\ncompile failed"}`)}}
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes(rows), true, false)
+	writeRunNodes(&b, rundiagnostics.Nodes(rows), true, false, false)
 	require.Contains(t, b.String(), "gate [failed] (workflow root, attempt 0, 53 ms, exit 2)")
 	require.Contains(t, b.String(), "stdout (tail):\nbuilding")
 	require.Contains(t, b.String(), "stderr (tail):\n[REDACTED: credential-bearing diagnostic omitted]")
@@ -134,7 +134,7 @@ func TestGetRunReportsWhyARunFailedBeforeItsFirstNode(t *testing.T) {
 
 func TestRunNodesEmptyIsExplicit(t *testing.T) {
 	var b strings.Builder
-	writeRunNodes(&b, []*pb.RunNodeExecution{}, false, false)
+	writeRunNodes(&b, []*pb.RunNodeExecution{}, false, false, false)
 	require.Contains(t, b.String(), "No recorded nodes yet")
 }
 
@@ -154,11 +154,36 @@ func TestGetRunShowsNestedNodesAndTheDeclaringNode(t *testing.T) {
 			ActivityName: "CallLLM", Success: ptr.Of(true), LoopIteration: ptr.Of(int64(3))},
 	}
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes(rows), false, false)
+	writeRunNodes(&b, rundiagnostics.Nodes(rows), false, false, false)
 	out := b.String()
 	require.Contains(t, out, "- stopped [failed]")
 	require.Contains(t, out, "Error: declared the run's outcome: failure: Review did not finish: Bearer [REDACTED]")
 	require.NotContains(t, out, "abcdefghijklmnop")
 	require.Contains(t, out, "- confirm [completed]")
 	require.Contains(t, out, "- review.agent_loop.call_llm [completed] (workflow root, attempt 0, iteration 3)")
+}
+
+// Bug 709aa4d4: a node attempt row is written only when the attempt finishes,
+// so while a released attempt's retry waited 13 minutes on its reattached
+// command, get_run showed only "deploy [failed] attempt 1 ... RunStepReleased"
+// and the run read as lost. A live run says the retry is underway; an ended
+// run, or a node with a newer attempt recorded, shows the rows as they are.
+func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
+	released := &db.StepExecution{ID: "r", WorkflowID: "root", StepID: "deploy", ActivityName: "RunStep", Attempt: ptr.Of(int32(1)),
+		Success: ptr.Of(false), ErrorMessage: ptr.Of("RunStepReleased, retryable: true: this attempt was released before the command's result came back")}
+	retry := "- deploy [retrying] (workflow root, attempt 2: reattached"
+
+	var b strings.Builder
+	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, false, true)
+	require.Contains(t, b.String(), retry)
+	require.Contains(t, b.String(), "- deploy [failed] (workflow root, attempt 1")
+
+	b.Reset()
+	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, true, false)
+	require.NotContains(t, b.String(), "[retrying]", "an ended run has no retry underway")
+
+	done := &db.StepExecution{ID: "d", WorkflowID: "root", StepID: "deploy", ActivityName: "RunStep", Attempt: ptr.Of(int32(2)), Success: ptr.Of(true)}
+	b.Reset()
+	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{done, released}), false, false, true)
+	require.NotContains(t, b.String(), "[retrying]", "the retry's own row is listed once it finished")
 }
