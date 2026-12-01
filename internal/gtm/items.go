@@ -125,7 +125,16 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			CreatedAt:    now,
 			UpdatedAt:    now,
 		}
+		// An ITEM_APPROVE rule approves an item created in REVIEW, in this
+		// transaction.
+		auto, err := s.autoApprove(ctx, row)
+		if err != nil {
+			return err
+		}
 		if err := s.store.CreateItem(ctx, row); err != nil {
+			return err
+		}
+		if err := s.recordAutoApprove(ctx, auto, row.ID); err != nil {
 			return err
 		}
 		out = itemFromRow(row)
@@ -212,8 +221,20 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 			return invalid("scheduled_at", "a scheduled item needs a date")
 		}
-		out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision)
-		return err
+		// An ITEM_APPROVE rule approves an item this write puts in REVIEW,
+		// or whose content it changes while there, in this transaction. A
+		// person sending an approved item back to REVIEW unchanged is not
+		// approved again.
+		var auto *store.GtmAutoAction
+		if ItemStatus(row.Status) == ItemReview && (cur != ItemReview || itemContent(row) != before) {
+			if auto, err = s.autoApprove(ctx, row); err != nil {
+				return err
+			}
+		}
+		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		return s.recordAutoApprove(ctx, auto, row.ID)
 	})
 	return out, err
 }
