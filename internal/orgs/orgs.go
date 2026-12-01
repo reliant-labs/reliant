@@ -201,6 +201,28 @@ func (r *Resolver) Role(ctx context.Context, userID, orgID string) (role string,
 	return roleOf(m, orgID, err)
 }
 
+// MemberSince is when userID's CURRENT membership of orgID began (a rejoin's
+// time, not the first join's), from the same cached answer as IsMember, so
+// the two never disagree within one TTL. ok is false when there is no such
+// time to give: a non-member, a deployment with no orgs, and a control plane
+// that predates the field (control-plane#2662). err is an outage.
+func (r *Resolver) MemberSince(ctx context.Context, userID, orgID string) (since time.Time, ok bool, err error) {
+	if r == nil || userID == "" || orgID == "" {
+		return time.Time{}, false, nil
+	}
+	m, err := r.resolve(ctx, userID, orgID)
+	if errors.Is(err, errUnsupported) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	if !m.Member || m.OrgID != orgID || m.MemberSince.IsZero() {
+		return time.Time{}, false, nil
+	}
+	return m.MemberSince, true, nil
+}
+
 // RoleFresh is Role asked of control-plane now, bypassing the cache, so a
 // just-demoted admin cannot act on a cached role. The fresh answer replaces
 // the cached one (membership included). It is what every admin-only write

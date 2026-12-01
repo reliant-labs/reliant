@@ -27,6 +27,7 @@ package orgtakeover
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
@@ -79,6 +80,13 @@ func LiveMember(ctx context.Context, userID, orgID string) (bool, error) {
 		// which reaches nothing of this one).
 		return false, nil
 	}
+}
+
+// MemberSince is when userID's CURRENT membership of orgID began (a rejoin's
+// time), through authz.MemberSince. known is false when control-plane gives
+// no time (a non-member, an older control plane); err is an outage.
+func MemberSince(ctx context.Context, userID, orgID string) (since time.Time, known bool, err error) {
+	return authz.MemberSince(ctx, userID, orgID)
 }
 
 // CreatorLeft reports whether ownerUserID, the creator of an automation in

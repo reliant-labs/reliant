@@ -412,6 +412,58 @@ func TestMembership(t *testing.T) {
 	}
 }
 
+// memberSince is a Source answering a member with when their membership
+// began, or with no start (a control plane that predates the field).
+type memberSince struct {
+	member bool
+	since  time.Time
+	err    error
+}
+
+func (m *memberSince) ResolveOrgMembership(_ context.Context, _, orgID string) (accesstokenclient.OrgMembership, error) {
+	if m.err != nil {
+		return accesstokenclient.OrgMembership{}, m.err
+	}
+	out := accesstokenclient.OrgMembership{OrgID: orgID, Member: m.member}
+	if m.member {
+		out.MemberSince = m.since
+	}
+	return out, nil
+}
+
+// MemberSince is a member's current membership start; there is none for a
+// non-member, an old control plane, a deployment without the rpc and no
+// orgs; an outage is an error.
+func TestMemberSince(t *testing.T) {
+	ctx := context.Background()
+	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name  string
+		src   Source
+		since time.Time
+		ok    bool
+		err   bool
+	}{
+		{"a member", &memberSince{member: true, since: at}, at, true, false},
+		{"a member of an old control plane", &memberSince{member: true}, time.Time{}, false, false},
+		{"a non-member", &memberSince{member: false, since: at}, time.Time{}, false, false},
+		{"no rpc", &memberSince{err: accesstokenclient.ErrUnsupported}, time.Time{}, false, false},
+		{"an outage", &memberSince{err: errors.New("control plane down")}, time.Time{}, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			since, ok, err := New(tc.src).MemberSince(ctx, "alice", "acme")
+			if (err != nil) != tc.err || ok != tc.ok || !since.Equal(tc.since) {
+				t.Fatalf("got since=%v ok=%v err=%v", since, ok, err)
+			}
+		})
+	}
+	var none *Resolver
+	if _, ok, err := none.MemberSince(ctx, "alice", "acme"); ok || err != nil {
+		t.Fatalf("no orgs: ok=%v err=%v", ok, err)
+	}
+}
+
 // liveCount is a Source answering a member with a live-member count, or none
 // (a control plane that predates the field), or a refusal.
 type liveCount struct {

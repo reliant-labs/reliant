@@ -79,8 +79,11 @@ func requireOrphan(ctx context.Context, t *core.Trigger) error {
 // offerState is whether o is still live, read now: its stored status when it
 // was settled; otherwise expired once past its expiry, and revoked when the
 // trigger is no longer its departed creator's (adopted, or the creator is
-// back), when its offeree left the org, or when the admin who made it did.
-// An error is a membership outage: nothing is decided.
+// back), when its offeree left the org, or when the admin who made it did. A
+// party's departure is decided from their current membership's start, not
+// only from whether they are a member now, so a party who left and rejoined
+// does not revive the offer even when nothing settled it while they were
+// gone. An error is a membership outage: nothing is decided.
 func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.Trigger) (status, reason string, err error) {
 	if o.Status != core.TriggerOfferPending {
 		return o.Status, o.StatusReason, nil
@@ -106,6 +109,18 @@ func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.
 			return "", "", err
 		}
 		if !member {
+			return core.TriggerOfferRevoked, party.reason, nil
+		}
+		// The offer is bound to the membership each party held when it was
+		// made: one that began after the offer is a rejoin, and leaving
+		// revoked the offer for good, whether or not anything recorded it
+		// then. A control plane that gives no start time (one older than
+		// control-plane#2662) leaves membership alone to decide.
+		since, known, err := orgtakeover.MemberSince(ctx, party.user, o.OrgID)
+		if err != nil {
+			return "", "", err
+		}
+		if known && since.After(o.CreatedAt) {
 			return core.TriggerOfferRevoked, party.reason, nil
 		}
 	}
