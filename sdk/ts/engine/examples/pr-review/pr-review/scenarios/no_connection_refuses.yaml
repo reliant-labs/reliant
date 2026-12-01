@@ -1,0 +1,12 @@
+name: no_connection_refuses
+description: >-
+  A start that names no GitHub connection is refused before any GitHub call: an organization connection is
+  never used by default, so the run would otherwise fail later with "no connection".
+inputs:
+  repo: reliant-labs/forge
+  pr_number: 106
+  github_connection: ""
+expect:
+  outcome: failed
+  completed: [check, invalid]
+  not_reached: [me, pr, files, review, post]
