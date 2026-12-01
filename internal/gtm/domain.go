@@ -575,6 +575,10 @@ type EmailRun struct {
 	// ("" the primary address): SendItemEmail refuses the send unless it is
 	// the item's channel's from_address as the hold reads it.
 	From string
+	// SenderAddress is the mailbox's own address as the caller resolved
+	// it, recorded as the item's sent_from of a send with no alias
+	// (display only: it decides nothing about the send).
+	SenderAddress string
 }
 
 // EmailMessage is one email to send.

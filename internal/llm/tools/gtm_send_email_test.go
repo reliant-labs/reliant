@@ -148,7 +148,7 @@ func (m *sendRow) store() *gtm.MockStore {
 			}
 			return &g, nil
 		},
-		PauseAutoRuleFunc: func(_ context.Context, _, id string, at time.Time) error {
+		PauseAutoRuleFunc: func(_ context.Context, _, id string, at time.Time, _, _ string) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			for i := range m.rules {

@@ -112,7 +112,7 @@ func (f *fakeStore) UpdateAutoRule(_ context.Context, row *store.GtmAutoRule, ex
 	return nil
 }
 
-func (f *fakeStore) PauseAutoRule(_ context.Context, orgID, id string, at time.Time) error {
+func (f *fakeStore) PauseAutoRule(_ context.Context, orgID, id string, at time.Time, itemID, reason string) error {
 	r, ok := f.auto.rules[id]
 	if !ok || r.OrgID != orgID {
 		return ErrNotFound
@@ -121,7 +121,20 @@ func (f *fakeStore) PauseAutoRule(_ context.Context, orgID, id string, at time.T
 	c.Enabled = false
 	c.Revision++
 	c.UpdatedAt = at
+	c.PausedReason, c.PausedItemID, c.PausedAt = reason, itemID, &at
 	f.auto.rules[id] = &c
+	return nil
+}
+
+func (f *fakeStore) RecordSentFrom(_ context.Context, orgID, id, from, note string) error {
+	if err := f.failRecordSentFrom; err != nil {
+		return err
+	}
+	r, ok := f.items[id]
+	if !ok || r.OrgID != orgID || r.Status != string(ItemSent) {
+		return ErrNotFound
+	}
+	r.SentFrom, r.SentNote = from, note
 	return nil
 }
 

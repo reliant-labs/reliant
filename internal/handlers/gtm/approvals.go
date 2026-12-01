@@ -24,14 +24,19 @@ func autoRuleSettingsIn(m *pb.GtmAutoRuleSettings) gtmsvc.AutoRuleSettings {
 }
 
 func autoRuleOut(r gtmsvc.AutoRule) *pb.GtmAutoRule {
-	return &pb.GtmAutoRule{
+	out := &pb.GtmAutoRule{
 		Id: r.ID, OrgId: r.OrgID, Name: r.Name, Kind: enumOut[pb.GtmAutoRuleKind](r.Kind, pb.GtmAutoRuleKind_value),
 		Enabled: r.Enabled, AllCampaigns: r.AllCampaigns, CampaignIds: r.CampaignIDs, Formats: formatsOut(r.Formats),
 		AllowAnyRecipient: r.AllowAnyRecipient, AllowedDomains: r.AllowedDomains, AllowedAddresses: r.AllowedAddresses,
 		HourlyCap: r.HourlyCap, DailyCap: r.DailyCap, ConnectionId: r.ConnectionID, SenderAddress: r.SenderAddress,
 		SendFromReview: r.SendFromReview, CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, Revision: r.Revision,
 		CreatedAt: timeOut(r.CreatedAt), UpdatedAt: timeOut(r.UpdatedAt), FromAddress: r.FromAddress,
+		PausedReason: r.PausedReason, PausedItemId: r.PausedItemID,
 	}
+	if !r.PausedAt.IsZero() {
+		out.PausedAt = timeOut(r.PausedAt)
+	}
+	return out
 }
 
 func approvalSettingsOut(s gtmsvc.ApprovalSettings) *pb.GetApprovalSettingsResponse {

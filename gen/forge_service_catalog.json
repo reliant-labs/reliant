@@ -24696,6 +24696,19 @@
             {
               "name": "from_address",
               "kind": "string"
+            },
+            {
+              "name": "paused_reason",
+              "kind": "string"
+            },
+            {
+              "name": "paused_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "paused_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmAutoRuleSettings": [

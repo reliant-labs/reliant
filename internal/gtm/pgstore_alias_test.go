@@ -33,6 +33,7 @@ func TestPGStoreAlias(t *testing.T) {
 		assert.Error(t, insertChannel("c", string(ChannelIntegrated), GmailIntegration, "Alias@reliant.test"), "lower-cased")
 		assert.Error(t, insertChannel("d", string(ChannelIntegrated), GmailIntegration, ""), "NULL, never empty")
 		assert.Error(t, insertChannel("e", string(ChannelManual), "", "alias@reliant.test"), "a manual channel has none")
+		assert.Error(t, insertChannel("f", string(ChannelIntegrated), "slack", "alias@reliant.test"), "only a gmail channel has one")
 
 		insertRule := func(id, kind, formats, from string) error {
 			send := kind == string(AutoRuleEmailSend)
@@ -98,8 +99,34 @@ func TestPGStoreAlias(t *testing.T) {
 		assert.Equal(t, rule.Revision+1, paused.Revision)
 		assert.Equal(t, rule.UpdatedBy, paused.UpdatedBy)
 
-		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, time.Now()), "pausing a paused rule is a no-op success")
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgA, rule.ID, time.Now()), ErrNotFound, "another org's rule")
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, "no-such-rule", time.Now()), ErrNotFound)
+		assert.Equal(t, "Gmail sent item "+it.ID+" from me@reliant.test instead of the alias alias@reliant.test", paused.PausedReason)
+		assert.Equal(t, it.ID, paused.PausedItemID)
+		require.NotNil(t, paused.PausedAt)
+
+		// A person turning it back on clears why it was paused.
+		view := autoRuleFromRow(paused)
+		view.Enabled = true
+		on, err := svc.UpdateAutoRule(ctx, owner, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: paused.Revision, Settings: view.AutoRuleSettings})
+		require.NoError(t, err)
+		stored, err := st.GetAutoRule(ctx, orgB, on.ID)
+		require.NoError(t, err)
+		assert.True(t, stored.Enabled)
+		assert.Empty(t, stored.PausedReason)
+		assert.Nil(t, stored.PausedAt)
+
+		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, time.Now(), "i", "r"))
+		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, time.Now(), "i", "r"), "pausing a paused rule is a no-op success")
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgA, rule.ID, time.Now(), "i", "r"), ErrNotFound, "another org's rule")
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, "no-such-rule", time.Now(), "i", "r"), ErrNotFound)
+		_, err = env.ORM.Exec(ctx, `UPDATE gtm_auto_rules SET paused_reason = '' WHERE id = $1`, rule.ID)
+		assert.Error(t, err, "a reason and its time go together")
+
+		// RecordSentFrom touches a SENT item only, and moves no revision.
+		require.NoError(t, st.RecordSentFrom(ctx, orgB, it.ID, "x@reliant.test", ""))
+		after, err := st.GetItem(ctx, orgB, it.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "x@reliant.test", after.SentFrom)
+		assert.Equal(t, got.Revision, after.Revision)
+		require.ErrorIs(t, st.RecordSentFrom(ctx, orgA, it.ID, "x@reliant.test", ""), ErrNotFound)
 	})
 }

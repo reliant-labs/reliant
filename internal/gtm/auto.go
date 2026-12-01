@@ -195,6 +195,11 @@ func (s *service) UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAuto
 		row := autoRuleRow(set)
 		row.ID, row.OrgID, row.Kind = cur.ID, cur.OrgID, cur.Kind
 		row.CreatedBy, row.CreatedAt = cur.CreatedBy, cur.CreatedAt
+		// Why the system paused it stays on the rule until a person turns
+		// it back on.
+		if !set.Enabled {
+			row.PausedReason, row.PausedItemID, row.PausedAt = cur.PausedReason, cur.PausedItemID, cur.PausedAt
+		}
 		row.UpdatedBy, row.UpdatedAt = actor.UserID, s.now()
 		if err := s.store.UpdateAutoRule(ctx, row, in.ExpectedRevision); err != nil {
 			return s.writeErr(err, in.ID, in.ExpectedRevision, func() (int32, error) {
@@ -385,6 +390,7 @@ func autoRuleFromRow(r *store.GtmAutoRule) AutoRule {
 			FromAddress: r.FromAddress,
 		},
 		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		PausedReason: r.PausedReason, PausedItemID: r.PausedItemID, PausedAt: derefTime(r.PausedAt),
 	}
 }
 

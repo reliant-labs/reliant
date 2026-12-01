@@ -22,10 +22,22 @@ type readBackEmail struct {
 	from  string
 	err   error
 	reads int
+	// onRead, when set, runs first in every read (as the item is when the
+	// read-back starts).
+	onRead func()
+	// hang, when set, holds every read until its ctx ends.
+	hang bool
 }
 
-func (e *readBackEmail) SentFrom(context.Context, Actor, EmailRun, string) (string, error) {
+func (e *readBackEmail) SentFrom(ctx context.Context, _ Actor, _ EmailRun, _ string) (string, error) {
 	e.reads++
+	if e.onRead != nil {
+		e.onRead()
+	}
+	if e.hang {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
 	return e.from, e.err
 }
 
@@ -192,23 +204,67 @@ func TestSendItemEmail_Alias(t *testing.T) {
 		assert.Empty(t, got.ApprovalHash, "released: nothing was sent")
 	})
 
-	t.Run("the From read back is recorded", func(t *testing.T) {
+	t.Run("no alias: the mailbox's own address, with no read-back", func(t *testing.T) {
 		f := newFixture(t)
-		rb := f.withReadBack("Me@Reliant.test")
+		rb := f.withReadBack("other@reliant.test")
 		it := f.mail(t, FormatEmail, ItemApproved, "")
-		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1"}})
+		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it),
+			Run: EmailRun{RunID: "run-1", SenderAddress: "Me@Reliant.test"}})
+		require.NoError(t, err)
+		assert.Zero(t, rb.reads, "nothing to verify without an alias")
+		assert.Equal(t, "me@reliant.test", sent.SentFrom)
+		assert.Empty(t, sent.SentNote)
+	})
+
+	t.Run("an alias send's From is read back after SENT is recorded", func(t *testing.T) {
+		f := newFixture(t)
+		rb := f.withReadBack(aliasAddr)
+		ch := f.aliasChannel(t, "", aliasAddr)
+		it := f.channelMail(t, ch.ID)
+		rb.onRead = func() {
+			row, err := f.store.GetItem(ctx(), orgA, it.ID)
+			require.NoError(t, err)
+			assert.Equal(t, string(ItemSent), row.Status, "SENT is recorded before the read-back starts")
+		}
+		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it),
+			Run: EmailRun{RunID: "run-1", From: aliasAddr, SenderAddress: autoSender}})
 		require.NoError(t, err)
 		assert.Equal(t, 1, rb.reads)
-		assert.Equal(t, "me@reliant.test", sent.SentFrom, "no alias: the primary address")
-		assert.Empty(t, sent.SentNote)
-
-		ch := f.aliasChannel(t, "", aliasAddr)
-		rb.from = aliasAddr
-		it = f.channelMail(t, ch.ID)
-		sent, err = f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1", From: aliasAddr}})
-		require.NoError(t, err)
 		assert.Equal(t, aliasAddr, sent.SentFrom)
 		assert.Empty(t, sent.SentNote)
+		got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, aliasAddr, got.SentFrom, "stored")
+		assert.Equal(t, sent.Revision, got.Revision, "the read-back moves no revision")
+	})
+
+	t.Run("a read-back that hangs: SENT is recorded, and the send returns at the timeout", func(t *testing.T) {
+		f := newFixture(t)
+		rb := f.withReadBack("")
+		rb.hang = true
+		f.svc.(*service).sendTimeout = 20 * time.Millisecond
+		ch := f.aliasChannel(t, "", aliasAddr)
+		it := f.channelMail(t, ch.ID)
+		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1", From: aliasAddr}})
+		require.NoError(t, err)
+		assert.Equal(t, ItemSent, sent.Status)
+		assert.Empty(t, sent.SentFrom)
+		got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, ItemSent, got.Status)
+		assert.Equal(t, ApprovalHash(it), got.ApprovalHash, "the SENT record keeps the hash")
+	})
+
+	t.Run("a sent_from write that fails changes nothing: still SENT", func(t *testing.T) {
+		f := newFixture(t)
+		f.withReadBack(autoSender)
+		f.store.failRecordSentFrom = errors.New("db down")
+		ch := f.aliasChannel(t, "", aliasAddr)
+		it := f.channelMail(t, ch.ID)
+		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1", From: aliasAddr}})
+		require.NoError(t, err)
+		assert.Equal(t, ItemSent, sent.Status)
+		assert.Empty(t, sent.SentNote, "not recorded, so not reported")
 	})
 
 	t.Run("a read-back that fails records nothing; the send stands", func(t *testing.T) {
@@ -235,6 +291,29 @@ func TestSendItemEmail_Alias(t *testing.T) {
 		assert.Equal(t, autoSender, sent.SentFrom)
 		assert.Equal(t, "sent from the primary address me@reliant.test, not the alias alias@reliant.test", sent.SentNote)
 	})
+}
+
+// The hold's From authority (sendRun): the run's From must be the item's
+// channel's alias as it is now, whatever the caller resolved.
+func TestSendItemEmail_FromAuthority(t *testing.T) {
+	for name, tc := range map[string]struct{ channelAlias, runFrom string }{
+		"the run's From is not the channel's current alias": {aliasAddr, "other@reliant.test"},
+		"the run names an alias, the channel has none":      {"", aliasAddr},
+		"the channel has an alias, the run names none":      {aliasAddr, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			ch := f.aliasChannel(t, "", tc.channelAlias)
+			it := f.channelMail(t, ch.ID)
+			_, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it),
+				Run: EmailRun{RunID: "run-1", From: tc.runFrom}})
+			require.ErrorIs(t, err, ErrApprovalMismatch)
+			assert.Zero(t, f.email.CallCount("Send"))
+			got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+			require.NoError(t, err)
+			assert.Empty(t, got.ApprovalHash, "refused before the hold")
+		})
+	}
 }
 
 func TestAutoSend_Alias(t *testing.T) {
@@ -310,9 +389,27 @@ func TestAutoSend_Alias(t *testing.T) {
 		set, err := f.svc.GetApprovalSettings(ctx(), person)
 		require.NoError(t, err)
 		require.Len(t, set.Rules, 1)
-		assert.False(t, set.Rules[0].Enabled, "the rule paused itself")
-		assert.Equal(t, rule.Revision+1, set.Rules[0].Revision)
-		assert.Equal(t, rule.UpdatedBy, set.Rules[0].UpdatedBy, "not a person's edit")
+		paused := set.Rules[0]
+		assert.False(t, paused.Enabled, "the rule paused itself")
+		assert.Equal(t, rule.Revision+1, paused.Revision)
+		assert.Equal(t, rule.UpdatedBy, paused.UpdatedBy, "not a person's edit")
+		assert.Equal(t, "Gmail sent item "+it.ID+" from me@reliant.test instead of the alias "+aliasAddr, paused.PausedReason)
+		assert.Equal(t, it.ID, paused.PausedItemID)
+		assert.Equal(t, t0, paused.PausedAt)
+
+		// The reason stays through an edit that leaves it off, and goes
+		// when a person turns it back on.
+		set2 := paused.AutoRuleSettings
+		set2.Name = "Alias (checked)"
+		edited, err := f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: paused.ID, ExpectedRevision: paused.Revision, Settings: set2})
+		require.NoError(t, err)
+		assert.Equal(t, paused.PausedReason, edited.PausedReason)
+		set2.Enabled = true
+		on, err := f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: edited.ID, ExpectedRevision: edited.Revision, Settings: set2})
+		require.NoError(t, err)
+		assert.Empty(t, on.PausedReason)
+		assert.Empty(t, on.PausedItemID)
+		assert.True(t, on.PausedAt.IsZero())
 	})
 
 	t.Run("an approve rule has no alias", func(t *testing.T) {

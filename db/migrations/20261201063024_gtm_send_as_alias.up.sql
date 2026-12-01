@@ -24,8 +24,8 @@
 -- person sets it, like the channel's other integration fields.
 ALTER TABLE gtm_channels ADD COLUMN from_address TEXT
     CONSTRAINT gtm_channels_from_address_lower CHECK (from_address IS NULL OR (from_address <> '' AND from_address = lower(from_address)));
-ALTER TABLE gtm_channels ADD CONSTRAINT gtm_channels_manual_has_no_from_address
-    CHECK (mode <> 'GTM_CHANNEL_MODE_MANUAL' OR from_address IS NULL);
+ALTER TABLE gtm_channels ADD CONSTRAINT gtm_channels_from_address_gmail_only
+    CHECK (from_address IS NULL OR (mode = 'GTM_CHANNEL_MODE_INTEGRATED' AND integration_kind = 'gmail'));
 
 -- An EMAIL_SEND rule covers a send only when the send's From is this
 -- address: '' is the primary address only, never "any alias".
@@ -33,6 +33,18 @@ ALTER TABLE gtm_auto_rules ADD COLUMN from_address TEXT NOT NULL DEFAULT ''
     CONSTRAINT gtm_auto_rules_from_address_lower CHECK (from_address = lower(from_address));
 ALTER TABLE gtm_auto_rules ADD CONSTRAINT gtm_auto_rules_approve_no_from_address
     CHECK (kind <> 'GTM_AUTO_RULE_KIND_ITEM_APPROVE' OR from_address = '');
+
+-- Why the system switched an EMAIL_SEND rule off, when it did: Gmail sent
+-- an email the rule covered (paused_item_id) from another address than the
+-- rule's alias. Set together with enabled = false; '' and NULL when the
+-- rule was never paused by the system, and cleared when a person turns the
+-- rule back on. (Not tied to enabled by a CHECK: the previous release turns
+-- a rule on without naming these columns.)
+ALTER TABLE gtm_auto_rules ADD COLUMN paused_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE gtm_auto_rules ADD COLUMN paused_item_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE gtm_auto_rules ADD COLUMN paused_at TIMESTAMPTZ;
+ALTER TABLE gtm_auto_rules ADD CONSTRAINT gtm_auto_rules_paused_together
+    CHECK ((paused_reason = '') = (paused_at IS NULL));
 
 -- The address an email went out from as Gmail recorded it (read back after
 -- the send), and a note when that is not the alias the send asked for

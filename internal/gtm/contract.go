@@ -514,11 +514,17 @@ type Store interface {
 	ListAutoRules(ctx context.Context, orgID string, kind AutoRuleKind) ([]*store.GtmAutoRule, error)
 	// GetAutoRule returns orgID's rule id.
 	GetAutoRule(ctx context.Context, orgID, id string) (*store.GtmAutoRule, error)
-	// PauseAutoRule switches orgID's rule id off (enabled = false), moving
-	// its revision and updated_at but not updated_by: the rule paused
-	// itself (an auto-send it covered went out from another address than
-	// its alias). A missing rule is ErrNotFound.
-	PauseAutoRule(ctx context.Context, orgID, id string, at time.Time) error
+	// PauseAutoRule switches orgID's rule id off (enabled = false) and
+	// records why (reason, naming item itemID) and when, moving its
+	// revision and updated_at but not updated_by: the system paused it (an
+	// auto-send it covered went out from another address than its alias).
+	// A missing rule is ErrNotFound.
+	PauseAutoRule(ctx context.Context, orgID, id string, at time.Time, itemID, reason string) error
+	// RecordSentFrom writes the From a SENT item went out with as Gmail
+	// recorded it, and a note about it, without moving its revision: the
+	// read-back after the send, apart from the SENT record. An item that is
+	// not SENT is ErrNotFound.
+	RecordSentFrom(ctx context.Context, orgID, id, from, note string) error
 	// CreateAutoRule inserts row, assigning its ID when empty.
 	CreateAutoRule(ctx context.Context, row *store.GtmAutoRule) error
 	// UpdateAutoRule is UpdateIdea for a rule (its kind is never written).

@@ -2771,7 +2771,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=7561f2972808bc38a823d6796afe1672653f5d5fa80f9c5af83121ed785312e5
+// forge:hash=fb44fbb0204cc979f3a5542cfb4359598197b84531390fbed51d892c8862a115
 
 // MockStore is a test mock for the Store interface.
 //
@@ -2801,7 +2801,8 @@ type MockStore struct {
 	PutAutoSettingsFunc               func(context.Context, *store.GtmAutoSetting) error
 	ListAutoRulesFunc                 func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
 	GetAutoRuleFunc                   func(context.Context, string, string) (*store.GtmAutoRule, error)
-	PauseAutoRuleFunc                 func(context.Context, string, string, time.Time) error
+	PauseAutoRuleFunc                 func(context.Context, string, string, time.Time, string, string) error
+	RecordSentFromFunc                func(context.Context, string, string, string, string) error
 	CreateAutoRuleFunc                func(context.Context, *store.GtmAutoRule) error
 	UpdateAutoRuleFunc                func(context.Context, *store.GtmAutoRule, int32) error
 	DeleteAutoRuleFunc                func(context.Context, string, string) error
@@ -3041,12 +3042,21 @@ func (m *MockStore) GetAutoRule(ctx context.Context, orgID string, id string) (*
 }
 
 // PauseAutoRule records the call and delegates to PauseAutoRuleFunc when set.
-func (m *MockStore) PauseAutoRule(ctx context.Context, orgID string, id string, at time.Time) error {
-	m.Recorder.Record("PauseAutoRule", ctx, orgID, id, at)
+func (m *MockStore) PauseAutoRule(ctx context.Context, orgID string, id string, at time.Time, itemID string, reason string) error {
+	m.Recorder.Record("PauseAutoRule", ctx, orgID, id, at, itemID, reason)
 	if m.PauseAutoRuleFunc != nil {
-		return m.PauseAutoRuleFunc(ctx, orgID, id, at)
+		return m.PauseAutoRuleFunc(ctx, orgID, id, at, itemID, reason)
 	}
 	return contractkit.MockNotSet("MockStore", "PauseAutoRule")
+}
+
+// RecordSentFrom records the call and delegates to RecordSentFromFunc when set.
+func (m *MockStore) RecordSentFrom(ctx context.Context, orgID string, id string, from string, note string) error {
+	m.Recorder.Record("RecordSentFrom", ctx, orgID, id, from, note)
+	if m.RecordSentFromFunc != nil {
+		return m.RecordSentFromFunc(ctx, orgID, id, from, note)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordSentFrom")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
@@ -4059,10 +4069,12 @@ func (m *MockStore) GetAutoRuleCalls() []MockStoreGetAutoRuleCall {
 // MockStorePauseAutoRuleCall is one recorded call of MockStore.PauseAutoRule, one
 // field per parameter.
 type MockStorePauseAutoRuleCall struct {
-	Ctx   context.Context
-	OrgID string
-	ID    string
-	At    time.Time
+	Ctx    context.Context
+	OrgID  string
+	ID     string
+	At     time.Time
+	ItemID string
+	Reason string
 }
 
 // PauseAutoRuleCalls returns every recorded PauseAutoRule call, oldest first, with
@@ -4075,6 +4087,34 @@ func (m *MockStore) PauseAutoRuleCalls() []MockStorePauseAutoRuleCall {
 		r.OrgID, _ = c.Args[1].(string)
 		r.ID, _ = c.Args[2].(string)
 		r.At, _ = c.Args[3].(time.Time)
+		r.ItemID, _ = c.Args[4].(string)
+		r.Reason, _ = c.Args[5].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordSentFromCall is one recorded call of MockStore.RecordSentFrom, one
+// field per parameter.
+type MockStoreRecordSentFromCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+	From  string
+	Note  string
+}
+
+// RecordSentFromCalls returns every recorded RecordSentFrom call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordSentFrom").
+func (m *MockStore) RecordSentFromCalls() []MockStoreRecordSentFromCall {
+	var out []MockStoreRecordSentFromCall
+	for _, c := range m.Recorder.Calls("RecordSentFrom") {
+		var r MockStoreRecordSentFromCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.From, _ = c.Args[3].(string)
+		r.Note, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out

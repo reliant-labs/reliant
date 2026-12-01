@@ -247,7 +247,24 @@ describe("the rules", () => {
     );
     const rules = await screen.findByTestId("gtm-approvals-rules");
     expect(await within(rules).findByText(/from news@acme\.test via ada@acme\.test/)).toBeInTheDocument();
+    expect(within(rules).queryByTestId("gtm-rule-paused-reason")).not.toBeInTheDocument();
     expect(await screen.findByText("(as news@acme.test)")).toBeInTheDocument();
+  });
+
+  it("says when and why the system paused a rule", async () => {
+    const pausedAt = Date.UTC(2026, 10, 30, 12);
+    const paused = create(GtmAutoRuleSchema, {
+      ...sendRule,
+      enabled: false,
+      fromAddress: "news@acme.test",
+      pausedReason: "Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test",
+      pausedItemId: "item-7",
+      pausedAt: timestampFromMs(pausedAt),
+    });
+    renderGtm(<ApprovalsView />, reads({ "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [paused] } } }), at);
+    const note = await screen.findByTestId("gtm-rule-paused-reason");
+    expect(note).toHaveTextContent(`Paused by the system on ${new Date(pausedAt).toLocaleDateString()}`);
+    expect(note).toHaveTextContent("Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test");
   });
 
   it("edits a rule on the revision it read, its kind fixed", async () => {

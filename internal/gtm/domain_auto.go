@@ -83,6 +83,13 @@ type AutoRule struct {
 	Revision  int32
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// PausedReason, PausedItemID and PausedAt are set when the system
+	// switched the rule off (Gmail sent PausedItemID, an email the rule
+	// covered, from another address than its alias); "" and zero
+	// otherwise. A person turning the rule back on clears them.
+	PausedReason string
+	PausedItemID string
+	PausedAt     time.Time
 }
 
 // AutoRuleSettings is what a person sets on a rule.

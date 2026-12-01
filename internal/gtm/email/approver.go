@@ -292,6 +292,7 @@ func (a *Approver) send(ctx context.Context, actor gtm.Actor, req SendRequest, r
 	// The alias the card (or the grant) bound; the hold refuses it unless
 	// it is still the channel's.
 	run.From = from.FromAddress
+	run.SenderAddress = from.Address
 	return a.items.SendItemEmail(ctx, actor, gtm.SendItemEmailInput{
 		ItemID:           req.ItemID,
 		ExpectedRevision: req.ExpectedRevision,

@@ -2715,6 +2715,13 @@ message GtmAutoRule {
   // EMAIL_SEND: the send-as alias the rule sends as; empty is the primary
   // address only, never any alias.
   string from_address = 22;
+  // Set when the system switched the rule off (enabled false): Gmail sent
+  // item paused_item_id, which the rule covered, from another address than
+  // its alias. paused_reason says so in words. Cleared when a person turns
+  // the rule back on.
+  string paused_reason = 23;
+  string paused_item_id = 24;
+  google.protobuf.Timestamp paused_at = 25;
 }
 
 // GtmAutoRuleSettings is a rule's settings as a person writes them.

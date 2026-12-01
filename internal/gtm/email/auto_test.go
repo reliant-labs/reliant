@@ -62,12 +62,13 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 		}
 		return nil, gtm.ErrNotFound
 	}
-	st.PauseAutoRuleFunc = func(_ context.Context, orgID, id string, at time.Time) error {
+	st.PauseAutoRuleFunc = func(_ context.Context, orgID, id string, at time.Time, itemID, reason string) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		for i := range m.auto.rules {
 			if r := &m.auto.rules[i]; r.OrgID == orgID && r.ID == id {
 				r.Enabled, r.UpdatedAt = false, at
+				r.PausedReason, r.PausedItemID, r.PausedAt = reason, itemID, &at
 				r.Revision++
 				return nil
 			}

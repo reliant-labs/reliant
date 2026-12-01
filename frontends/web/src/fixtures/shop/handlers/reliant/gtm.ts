@@ -510,6 +510,8 @@ export function gtmHandlers() {
       hourlyCap: email ? s.hourlyCap : 0, dailyCap: email ? s.dailyCap : 0,
       connectionId: email ? s.connectionId : "", senderAddress: email ? s.senderAddress : "", sendFromReview: email && s.sendFromReview,
       fromAddress: email ? s.fromAddress.trim().toLowerCase() : "",
+      // A person turning a rule on clears why the system paused it.
+      ...(s.enabled ? { pausedReason: "", pausedItemId: "", pausedAt: undefined } : {}),
       updatedBy: GTM_SAMPLE_PERSON, revision: (existing?.revision ?? 0) + 1, updatedAt: nowTs(),
     });
   };
