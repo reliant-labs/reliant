@@ -24,7 +24,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { focusChatInput } from "../../hooks/useFocusManager";
 import { useShortcutHost } from "../../hooks/useShortcutHost";
 import type { SettingsSection } from "../../routeSchemas";
-import { showDeveloperSettings } from "../Settings/SettingsNavigation";
+import { showDeveloperSettings } from "../../lib/developerSettings";
 import { useTourNavigation } from "../Onboarding/useTourNavigation";
 import { availableJourneys } from "../Onboarding/journeys/registry";
 import { inboxPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, workflowsPath } from "@/lib/paths";
@@ -48,6 +48,13 @@ interface CommandPaletteProps {
   onClose: () => void;
   /** Whether the workspace is the page behind the palette. */
   inWorkspace: boolean;
+  /**
+   * Commands a host lists but cannot run, and why (the public demo: Settings
+   * and Usage & billing, Forge/Demo/DemoCommandPalette.tsx). Each stays where
+   * it is, grayed out with the reason; the highlight and Enter skip it, and a
+   * click does nothing. Omitted, every command runs.
+   */
+  disabledCommands?: { ids: readonly string[]; reason: string };
 }
 
 /** Element focused when the palette opened, if focus can go back to it. */
@@ -56,7 +63,7 @@ function restorableFocus(element: Element | null): HTMLElement | null {
   return element;
 }
 
-export function CommandPalette({ isOpen, onClose, inWorkspace }: CommandPaletteProps) {
+export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands }: CommandPaletteProps) {
     const [query, setQuery] = useState("");
     const [highlightedIndex, setHighlightedIndex] = useState(0);
 
@@ -344,6 +351,20 @@ export function CommandPalette({ isOpen, onClose, inWorkspace }: CommandPaletteP
       return acc;
     }, {} as Record<string, Command[]>);
 
+    // Disabled commands (disabledCommands) are listed but never highlighted or run.
+    const isDisabled = (command: Command | undefined) => !!command && !!disabledCommands?.ids.includes(command.id);
+    /** The next runnable command's index from `from`, stepping `dir` and wrapping; -1 when none runs. */
+    const step = (from: number, dir: 1 | -1) => {
+      const count = filteredCommands.length;
+      for (let k = 1; k <= count; k++) {
+        const index = (((from + dir * k) % count) + count) % count;
+        if (!isDisabled(filteredCommands[index])) return index;
+      }
+      return -1;
+    };
+    // The highlighted command: the one chosen, else the first runnable one from there.
+    const highlight = filteredCommands[highlightedIndex] && !isDisabled(filteredCommands[highlightedIndex]) ? highlightedIndex : step(highlightedIndex - 1, 1);
+
     const categoryTitles: Record<string, string> = {
       navigation: "Navigation",
       settings: "Settings",
@@ -382,21 +403,16 @@ export function CommandPalette({ isOpen, onClose, inWorkspace }: CommandPaletteP
     const handleKeyDown = (e: React.KeyboardEvent) => {
       switch (e.key) {
         case "ArrowDown":
+        case "ArrowUp": {
           e.preventDefault();
-          setHighlightedIndex((prev) => 
-            prev < filteredCommands.length - 1 ? prev + 1 : 0
-          );
+          const next = step(highlight, e.key === "ArrowDown" ? 1 : -1);
+          if (next >= 0) setHighlightedIndex(next);
           break;
-        case "ArrowUp":
-          e.preventDefault();
-          setHighlightedIndex((prev) => 
-            prev > 0 ? prev - 1 : filteredCommands.length - 1
-          );
-          break;
+        }
         case "Enter":
           e.preventDefault();
-          if (filteredCommands[highlightedIndex]) {
-            runCommand(filteredCommands[highlightedIndex]);
+          if (highlight >= 0 && filteredCommands[highlight]) {
+            runCommand(filteredCommands[highlight]);
           }
           break;
         case "Escape":
@@ -427,11 +443,11 @@ export function CommandPalette({ isOpen, onClose, inWorkspace }: CommandPaletteP
 
     // Auto-scroll highlighted item into view
     useEffect(() => {
-      if (highlightedIndex >= 0 && modalContentRef.current) {
-        const element = modalContentRef.current.querySelector(`[data-index="${highlightedIndex}"]`);
+      if (highlight >= 0 && modalContentRef.current) {
+        const element = modalContentRef.current.querySelector(`[data-index="${highlight}"]`);
         element?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
-    }, [highlightedIndex]);
+    }, [highlight]);
 
     if (!isOpen) return null;
 
@@ -478,6 +494,25 @@ export function CommandPalette({ isOpen, onClose, inWorkspace }: CommandPaletteP
                     </div>
                     {commands.map((cmd) => {
                       const globalIndex = filteredCommands.indexOf(cmd);
+                      if (disabledCommands && isDisabled(cmd)) {
+                        // Listed where it is, inert: not a button, out of the tab order, the reason in place of its description.
+                        return (
+                          <div
+                            key={cmd.id}
+                            data-index={globalIndex}
+                            data-disabled=""
+                            aria-disabled="true"
+                            title={disabledCommands.reason}
+                            className="w-full flex items-center gap-3 px-4 py-2 text-left border-2 border-transparent rounded-md cursor-not-allowed text-muted-foreground"
+                          >
+                            <div className="flex-shrink-0">{cmd.icon}</div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-medium truncate">{cmd.title}</div>
+                              <div className="text-xs truncate">{disabledCommands.reason}</div>
+                            </div>
+                          </div>
+                        );
+                      }
                       return (
                         <button
                           key={cmd.id}
@@ -486,25 +521,25 @@ export function CommandPalette({ isOpen, onClose, inWorkspace }: CommandPaletteP
                           onMouseEnter={() => setHighlightedIndex(globalIndex)}
                           className={cn(
                             "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
-                            highlightedIndex === globalIndex 
+                            highlight === globalIndex 
                               ? "bg-accent border-2 border-primary rounded-md text-foreground" 
                               : "hover:bg-muted/50 border-2 border-transparent rounded-md"
                           )}
                         >
                           <div className={cn(
                             "flex-shrink-0",
-                            highlightedIndex === globalIndex ? "text-primary-ink" : "text-muted-foreground"
+                            highlight === globalIndex ? "text-primary-ink" : "text-muted-foreground"
                           )}>
                             {cmd.icon}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className={cn(
                               "text-sm font-medium truncate",
-                              highlightedIndex === globalIndex ? "text-foreground font-semibold" : ""
+                              highlight === globalIndex ? "text-foreground font-semibold" : ""
                             )}>{cmd.title}</div>
                             <div className={cn(
                               "text-xs truncate",
-                              highlightedIndex === globalIndex ? "text-foreground/70" : "text-muted-foreground"
+                              highlight === globalIndex ? "text-foreground/70" : "text-muted-foreground"
                             )}>{cmd.description}</div>
                           </div>
                         </button>
