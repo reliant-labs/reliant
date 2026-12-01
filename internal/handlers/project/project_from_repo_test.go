@@ -217,7 +217,7 @@ func TestCreateProjectFromRepo_RegistersTheRootRepo(t *testing.T) {
 	resp, err := svc.CreateProjectFromRepo(ctx, connect.NewRequest(req))
 	require.NoError(t, err)
 
-	repos, err := repo.ListReposByProject(ctx, resp.Msg.GetProject().GetId())
+	repos, err := store.ListReposByProject(ctx, repo.ORM(), resp.Msg.GetProject().GetId())
 	require.NoError(t, err)
 	require.Len(t, repos, 1)
 	assert.Equal(t, "", repos[0].RelativePath)
@@ -229,7 +229,7 @@ func TestCreateProjectFromRepo_RegistersTheRootRepo(t *testing.T) {
 	// alone.
 	_, err = svc.CreateProjectFromRepo(ctx, connect.NewRequest(req))
 	require.NoError(t, err)
-	repos, err = repo.ListReposByProject(ctx, resp.Msg.GetProject().GetId())
+	repos, err = store.ListReposByProject(ctx, repo.ORM(), resp.Msg.GetProject().GetId())
 	require.NoError(t, err)
 	assert.Len(t, repos, 1)
 }
@@ -315,7 +315,7 @@ func TestCreateProjectFromRepo_NeverForwardsOrStoresACredentialURL(t *testing.T)
 	want := "https://github.com/acme/" + name + ".git"
 	assert.Equal(t, want, cp.lastReq.CloneURL, "the control plane is handed the clean URL")
 	assert.Equal(t, want, resp.Msg.GetProject().GetRemoteUrl(), "the response carries the clean URL")
-	stored, err := repo.GetProject(ctx, resp.Msg.GetProject().GetId())
+	stored, err := store.GetProject(ctx, repo.ORM(), resp.Msg.GetProject().GetId())
 	require.NoError(t, err)
 	require.NotNil(t, stored.RemoteURL)
 	assert.Equal(t, want, *stored.RemoteURL, "the stored remote is the clean URL")
@@ -436,7 +436,7 @@ func TestCreateProjectFromRepo_StampsCreationTime(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	stored, err := repo.GetProject(ctx, resp.Msg.GetProject().GetId())
+	stored, err := store.GetProject(ctx, repo.ORM(), resp.Msg.GetProject().GetId())
 	require.NoError(t, err)
 	for field, ts := range map[string]time.Time{
 		"created_at":  stored.CreatedAt,

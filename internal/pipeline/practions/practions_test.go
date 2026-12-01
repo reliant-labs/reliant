@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -156,7 +156,7 @@ func newHarness(t *testing.T, mode core.PipelineRepoMode) *harness {
 	h.files = &fakeFiles{gh: h.gh}
 	h.repo = h.enrol(mode)
 	h.record = h.addPR(h.number, "head-1")
-	svc, err := practions.New(practions.Deps{Store: h.env.Repo, GitHub: h.gh, Files: h.files, Inbox: h.inbox, Now: func() time.Time { return h.now }})
+	svc, err := practions.New(practions.Deps{Store: rowreads.WithRepo(h.env.Repo), GitHub: h.gh, Files: h.files, Inbox: h.inbox, Now: func() time.Time { return h.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestVerdictOnAMovedHeadIsRefused(t *testing.T) {
 
 // racingStore moves the PR's row on between an action's read and its write.
 type racingStore struct {
-	*db.Repo
+	rowreads.Repo
 	once sync.Once
 }
 
@@ -550,7 +550,7 @@ func (r *racingStore) GetPRPipeline(ctx context.Context, id string) (*core.PRPip
 func TestALostCompareAndSetIsRefused(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, core.PipelineRepoModeShadow)
-	svc, err := practions.New(practions.Deps{Store: &racingStore{Repo: h.env.Repo}, GitHub: h.gh, Files: h.files, Now: func() time.Time { return h.now }})
+	svc, err := practions.New(practions.Deps{Store: &racingStore{Repo: rowreads.WithRepo(h.env.Repo)}, GitHub: h.gh, Files: h.files, Now: func() time.Time { return h.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
