@@ -11,12 +11,17 @@
 import { canonicalHopUrl } from "./canonicalHost";
 import { loadConfig } from "./config_gen";
 import { forgeAppHost } from "./shell";
-import { authStorageMode } from "./supabase";
+import { hasSharedAuthSession } from "./supabase";
+import { isForgeAuth } from "./auth/forge-api";
+import { isClaimPath, readPendingClaim } from "./claimLink";
 
 /** The canonical URL for a same-origin `target` (a path with its query), or null to navigate in place. */
 export function canonicalHop(target: string): string | null {
   if (typeof window === "undefined") return null;
   try {
+    // Native broker cookies are host-only. Claim progress is origin-local even
+    // when the Supabase session is shared; finish it before changing hosts.
+    if (isForgeAuth() || isClaimPath(target.split(/[?#]/)[0]) || readPendingClaim()) return null;
     return canonicalHopUrl({
       canonicalHost: loadConfig().CANONICAL_APP_HOST,
       forgeHost: forgeAppHost(),
@@ -24,7 +29,7 @@ export function canonicalHop(target: string): string | null {
       pathname: window.location.pathname,
       electron: !!window.electronAPI || !!window.RELIANT_CONFIG?.isElectron,
       demoBuild: __WEB_TARGET__ === "demo",
-      sharedSession: authStorageMode() === "shared-cookie",
+      sharedSession: hasSharedAuthSession(),
       target,
     });
   } catch {

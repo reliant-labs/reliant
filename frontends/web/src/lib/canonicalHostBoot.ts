@@ -15,6 +15,7 @@
 import { loadConfig } from "./config_gen";
 import { canonicalRedirectUrl } from "./canonicalHost";
 import { forgeAppHost } from "./shell";
+import { readPendingClaim } from "./claimLink";
 
 export interface BootLocation {
   hostname: string;
@@ -26,6 +27,9 @@ export interface BootLocation {
 
 /** Sends `loc` to the canonical host when the rule says so, then throws to stop the boot. */
 export function bootCanonicalHost(loc: BootLocation): void {
+  // A pre-rollout claim has already moved its fragment into this origin's
+  // storage. Keep its full-page auth/upgrade returns here until it completes.
+  if (readPendingClaim()) return;
   let canonicalHost = "";
   try {
     canonicalHost = loadConfig().CANONICAL_APP_HOST;

@@ -123,7 +123,7 @@ export function canonicalRedirectUrl(i: CanonicalRedirectInputs): string | null 
 export interface CanonicalHopInputs extends CanonicalInputs {
   /** The page the sign-in finished on; only a sign-in return (isSignInReturn) hops. */
   pathname: string;
-  /** The shared sign-in cookie is this page's session storage (resolveAuthStorageMode is 'shared-cookie'). */
+  /** The active provider's session was successfully persisted in cross-host cookies. */
   sharedSession: boolean;
   /** A same-origin path (already isSafeReturnTo) the sign-in lands on. */
   target: string;
