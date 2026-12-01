@@ -5534,7 +5534,9 @@ The env's data_access policy (forge.DataAccess) decides who may query:
 open (the default of a local or ephemeral env), audited (the default of any
 other env: pass --confirm-env <env> and a --reason) or deny. A hosted env is
 judged by the control plane from the policy its deployed release recorded, and
-an audited one is open to people only (and to a db:query grant).
+an audited one is open to people only (and to a db:query grant). A hosted
+database the platform put to sleep (scale-to-zero) is woken by the query:
+forge says so on stderr and retries for up to 90s while it wakes.
 
 A real env (lifecycle neither local nor ephemeral) is read only as a role that
 cannot write: forge asks the server what the role it signed in as can do, and
