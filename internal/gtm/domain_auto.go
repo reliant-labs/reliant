@@ -54,7 +54,6 @@ const (
 	maxAutoRuleDomains   = 100
 	maxAutoRuleAddresses = 200
 	maxAutoRuleNameLen   = 200
-	maxSuppressions      = 10000
 	maxSuppressionLen    = 320
 	// MaxAutoActionDays bounds how far back ListAutoActions reads.
 	MaxAutoActionDays = 30

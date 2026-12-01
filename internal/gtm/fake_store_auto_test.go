@@ -143,7 +143,7 @@ func (f *fakeStore) ListSuppressions(_ context.Context, orgID string, limit int)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Entry < out[j].Entry })
-	if len(out) > limit {
+	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
 	return out, nil
