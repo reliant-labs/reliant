@@ -40,6 +40,7 @@ func (s *Service) UpdateCampaign(
 		ClearPeriodEnd:   m.GetClearPeriodEnd(),
 		Status:           optEnumIn[gtmsvc.CampaignStatus](m.Status),
 		StrategyID:       m.StrategyId,
+		DirectionMD:      m.DirectionMd,
 	}
 	if m.GetPlannedChannelIds() != nil {
 		ids := append([]string{}, m.GetPlannedChannelIds().GetIds()...)

@@ -6,6 +6,10 @@ package reliant.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+import "reliant/v1/gtm_steps.proto";
+import "reliant/v1/gtm_voice.proto";
+import "reliant/v1/gtm_workflows.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
@@ -185,6 +189,21 @@ service GtmService {
         scope: "org_id"
         detail: ["response.channel.status"]
       }
+    };
+  }
+
+  // ListGmailSendAs lists the addresses a Gmail connection can send as (its
+  // primary address and its "Send mail as" aliases, with each one's
+  // verification), for a person choosing a channel's from_address. It reads
+  // the caller's OWN connection (the channel's connection_id, else
+  // connection_id, else the caller's default Gmail connection) through the
+  // caller's own credential, read-only. A person's (PermissionDenied for an
+  // agent).
+  rpc ListGmailSendAs(ListGmailSendAsRequest) returns (ListGmailSendAsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
     };
   }
 
@@ -426,7 +445,8 @@ service GtmService {
 
   // CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
   // the request says otherwise. Every planned channel id must be a channel of
-  // the org (NotFound otherwise).
+  // the org (NotFound otherwise). An agent creates DRAFT campaigns only
+  // (PermissionDenied otherwise): a person activates.
   rpc CreateCampaign(CreateCampaignRequest) returns (CreateCampaignResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -443,7 +463,9 @@ service GtmService {
   }
 
   // UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-  // the campaign to another strategy of the same org.
+  // the campaign to another strategy of the same org. A campaign's status is
+  // a person's: an agent that sets status to anything but the stored one is
+  // PermissionDenied.
   rpc UpdateCampaign(UpdateCampaignRequest) returns (UpdateCampaignResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -565,7 +587,8 @@ service GtmService {
   }
 
   // UpdatePositioning replaces the org's positioning. expected_revision 0
-  // creates it.
+  // creates it. An agent changes a non-empty field a person last wrote only
+  // with confirmed_by_person.
   rpc UpdatePositioning(UpdatePositioningRequest) returns (UpdatePositioningResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -573,6 +596,63 @@ service GtmService {
         verb: "update"
         target: {
           kind: "gtm_positioning"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListPositioningRevisions lists the positioning's recorded revisions,
+  // newest first: each whole, with who wrote it.
+  rpc ListPositioningRevisions(ListPositioningRevisionsRequest) returns (ListPositioningRevisionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // RestorePositioningRevision writes a recorded revision back as a NEW
+  // revision, as the caller: a person's act. expected_revision is the
+  // current revision the caller read; a stale one is Aborted, so nobody's
+  // later edit is overwritten.
+  rpc RestorePositioningRevision(RestorePositioningRevisionRequest) returns (RestorePositioningRevisionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "restore"
+        target: {
+          kind: "gtm_positioning"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["revision"]
+      }
+    };
+  }
+
+  // GetFirstPartySources returns the org's own domains and repos: where a
+  // SOURCED claim's evidence must be. An org that has none gets empty lists
+  // at revision 0, and nothing can be SOURCED until a person sets them.
+  rpc GetFirstPartySources(GetFirstPartySourcesRequest) returns (GetFirstPartySourcesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateFirstPartySources replaces the org's own domains and repos: a
+  // person's act (an agent or access token is PermissionDenied).
+  // expected_revision 0 creates them; a stale one is Aborted.
+  rpc UpdateFirstPartySources(UpdateFirstPartySourcesRequest) returns (UpdateFirstPartySourcesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_first_party_sources"
           id: "org_id"
         }
         scope: "org_id"
@@ -598,10 +678,14 @@ service GtmService {
   //   - Setting status VERIFIED is a person's act and needs the evidence
   //     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
   //     source); the verifier and time are the caller's and now.
-  //   - An agent creates UNVERIFIED claims and edits UNVERIFIED claims only.
-  //     It never changes a VERIFIED or RETIRED claim in any field (status,
-  //     source_url, source_kind, expires_or_recheck_at, notes):
-  //     PermissionDenied.
+  //   - Setting status SOURCED needs concrete first-party evidence: a
+  //     source_url that is https and, for a repo link, a commit-pinned
+  //     permalink (a full 40-hex SHA, a file and a line range), a source_kind
+  //     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
+  //   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
+  //     every claim it writes carries a source (source_url, or a citation in
+  //     notes). It never sets VERIFIED or RETIRED, and never changes a
+  //     VERIFIED or RETIRED claim in any field: PermissionDenied.
   rpc UpsertClaim(UpsertClaimRequest) returns (UpsertClaimResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -625,6 +709,499 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only check: stores nothing"}
+    };
+  }
+
+  // ListCampaignWorkflows lists the workflows linked to a campaign
+  // (gtm_workflows.proto), each with whether an activation is enabled and
+  // how its latest firing went. The run itself is linked for the
+  // workflow's owner only.
+  rpc ListCampaignWorkflows(ListCampaignWorkflowsRequest) returns (ListCampaignWorkflowsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // --- Campaign steps and templates (messages in gtm_steps.proto). ---
+
+  // ListCampaignTemplates lists the org's campaign templates by key. An org
+  // with none of the seeded ones (outreach, blog-post) is given them on its
+  // first template read or use. Declared NO_SIDE_EFFECTS though that read
+  // seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
+  rpc ListCampaignTemplates(ListCampaignTemplatesRequest) returns (ListCampaignTemplatesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only (the first read seeds the default templates, idempotently)"}
+    };
+  }
+
+  // UpsertCampaignTemplate creates a template (expected_revision 0) or
+  // replaces the org's template with that key whole. A person's act: an
+  // agent is PermissionDenied.
+  rpc UpsertCampaignTemplate(UpsertCampaignTemplateRequest) returns (UpsertCampaignTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_campaign_template"
+          id: "response.template.id"
+          label: "response.template.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ApplyCampaignTemplate gives a campaign with no steps the template's
+  // steps, all TODO (an agent may, as CreateCampaign's template_key does). A
+  // campaign that already has steps is FailedPrecondition; a template key
+  // the org does not hold is NotFound.
+  rpc ApplyCampaignTemplate(ApplyCampaignTemplateRequest) returns (ApplyCampaignTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "apply_template"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+        detail: ["template_key"]
+      }
+    };
+  }
+
+  // ListCampaignSteps lists a campaign's steps in order, each with its
+  // derived progress counter.
+  rpc ListCampaignSteps(ListCampaignStepsRequest) returns (ListCampaignStepsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // LinkCampaignWorkflow links one of the caller's readable saved workflows
+  // to a campaign. A workflow with no org is given the campaign's; one of
+  // another org is FailedPrecondition. Linking never enables it. A workflow
+  // already linked to the campaign returns that link (created false).
+  rpc LinkCampaignWorkflow(LinkCampaignWorkflowRequest) returns (LinkCampaignWorkflowResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "link"
+        target: {
+          kind: "gtm_campaign_workflow"
+          id: "response.workflow.id"
+        }
+        scope: "org_id"
+        detail: [
+          "campaign_id",
+          "workflow_id",
+          "purpose"
+        ]
+      }
+    };
+  }
+
+  // UpdateCampaignStep edits a step. Unset fields are left alone. An agent
+  // only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
+  // DOING -> DONE) and sets its note. A step's title, description and kind,
+  // a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
+  // (reopening it, or its note) are a person's (PermissionDenied).
+  rpc UpdateCampaignStep(UpdateCampaignStepRequest) returns (UpdateCampaignStepResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_campaign_step"
+          id: "id"
+          label: "response.step.title"
+        }
+        scope: "org_id"
+        detail: ["response.step.status"]
+      }
+    };
+  }
+
+  // UnlinkCampaignWorkflow removes a workflow's link to a campaign. The
+  // workflow and its activations are untouched.
+  rpc UnlinkCampaignWorkflow(UnlinkCampaignWorkflowRequest) returns (UnlinkCampaignWorkflowResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "unlink"
+        target: {
+          kind: "gtm_campaign_workflow"
+          id: "workflow_id"
+        }
+        scope: "org_id"
+        detail: ["campaign_id"]
+      }
+    };
+  }
+
+  // ListWorkflowTemplates lists the org's workflow templates by key,
+  // seeding the defaults first.
+  rpc ListWorkflowTemplates(ListWorkflowTemplatesRequest) returns (ListWorkflowTemplatesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read; a first read seeds the org's default templates"}
+    };
+  }
+
+  // GetWorkflowTemplate returns one template by key, seeding as
+  // ListWorkflowTemplates does.
+  rpc GetWorkflowTemplate(GetWorkflowTemplateRequest) returns (GetWorkflowTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read; a first read seeds the org's default templates"}
+    };
+  }
+
+  // UpsertWorkflowTemplate creates a template (id empty) or changes one.
+  // A person's act: an agent is PermissionDenied. The definition must be
+  // workflow YAML that declares inputs.campaign_id.
+  rpc UpsertWorkflowTemplate(UpsertWorkflowTemplateRequest) returns (UpsertWorkflowTemplateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_workflow_template"
+          id: "response.template.id"
+          label: "response.template.key"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ReorderCampaignSteps puts a campaign's steps in a new order: every step,
+  // each once, at the revision read. A person's act: an agent is
+  // PermissionDenied.
+  rpc ReorderCampaignSteps(ReorderCampaignStepsRequest) returns (ReorderCampaignStepsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reorder"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // AddCampaignStep adds a TODO step at the end of a campaign's order (at
+  // most 50 per campaign: ResourceExhausted). A person's act: an agent is
+  // PermissionDenied.
+  rpc AddCampaignStep(AddCampaignStepRequest) returns (AddCampaignStepResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_campaign_step"
+          id: "response.step.id"
+          label: "response.step.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // --- Voice and messaging (messages in gtm_voice.proto). ---
+
+  // GetStyleGuides lists the org's style guides: its voice, each channel's
+  // tone, each format's style and each angle's.
+  rpc GetStyleGuides(GetStyleGuidesRequest) returns (GetStyleGuidesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateStyleGuide creates (expected_revision 0) or replaces the org's
+  // guide for one scope. A person's act: an agent is PermissionDenied (it
+  // proposes style rules instead).
+  rpc UpdateStyleGuide(UpdateStyleGuideRequest) returns (UpdateStyleGuideResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_style_guide"
+          id: "response.guide.id"
+        }
+        scope: "org_id"
+        detail: [
+          "scope",
+          "scope_ref"
+        ]
+      }
+    };
+  }
+
+  // ListAngles lists the org's messaging angles by key.
+  rpc ListAngles(ListAnglesRequest) returns (ListAnglesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetAngle returns one angle with its proof facts.
+  rpc GetAngle(GetAngleRequest) returns (GetAngleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org
+  // holds is AlreadyExists, a claim it does not hold NotFound.
+  rpc CreateAngle(CreateAngleRequest) returns (CreateAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_angle"
+          id: "response.angle.id"
+          label: "response.angle.name"
+        }
+        scope: "org_id"
+        detail: ["response.angle.status"]
+      }
+    };
+  }
+
+  // UpdateAngle edits an angle. Unset fields are left alone. An agent edits
+  // DRAFT angles only and never changes an angle's status; ACTIVE and
+  // ARCHIVED are a person's (PermissionDenied).
+  rpc UpdateAngle(UpdateAngleRequest) returns (UpdateAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_angle"
+          id: "id"
+          label: "response.angle.name"
+        }
+        scope: "org_id"
+        detail: ["response.angle.status"]
+      }
+    };
+  }
+
+  // SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
+  // angle a campaign's items are drafted under when they name none, at the
+  // pick's revision read. An agent may only while the campaign is DRAFT; on
+  // any other campaign it is PermissionDenied, and a person applies the
+  // change.
+  rpc SetCampaignDefaultAngle(SetCampaignDefaultAngleRequest) returns (SetCampaignDefaultAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_default_angle"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+        detail: ["angle_id"]
+      }
+    };
+  }
+
+  // GetDraftingBrief assembles what a draft is written from: the org's
+  // guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
+  // facts, the positioning, the channel, and what limits apply. Agents read
+  // it before drafting; the web shows it as "What the agent sees".
+  rpc GetDraftingBrief(GetDraftingBriefRequest) returns (GetDraftingBriefResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetCampaignDefaultAngle returns a campaign's default angle and the
+  // pick's revision (what SetCampaignDefaultAngle names).
+  rpc GetCampaignDefaultAngle(GetCampaignDefaultAngleRequest) returns (GetCampaignDefaultAngleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // ---------------------------------------------------------------------
+  // Approvals settings: auto-approve rules, the kill switch, the
+  // suppression list and the audit of what the rules did. Every write is a
+  // person's (PermissionDenied for an agent); there is no agent tool for
+  // any of them. A rule covers items only: there is no rule kind for
+  // claims (facts) or strategies.
+  // ---------------------------------------------------------------------
+
+  // GetApprovalSettings returns the kill switch and every rule.
+  rpc GetApprovalSettings(GetApprovalSettingsRequest) returns (GetApprovalSettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // SetAutoRulesPaused flips the org's kill switch: paused stops every
+  // auto rule at once, checked at the moment each would act.
+  rpc SetAutoRulesPaused(SetAutoRulesPausedRequest) returns (SetAutoRulesPausedResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_paused"
+        target: {
+          kind: "gtm_auto_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["paused"]
+      }
+    };
+  }
+
+  // SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+  // rolling hour and daily_cap per rolling day, across every rule.
+  rpc SetAutoSendCaps(SetAutoSendCapsRequest) returns (SetAutoSendCapsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_caps"
+        target: {
+          kind: "gtm_auto_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: [
+          "hourly_cap",
+          "daily_cap"
+        ]
+      }
+    };
+  }
+
+  // CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+  // rule's current revision is the approver of record of what it does.
+  rpc CreateAutoRule(CreateAutoRuleRequest) returns (CreateAutoRuleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_auto_rule"
+          id: "response.rule.id"
+          label: "response.rule.name"
+        }
+        scope: "org_id"
+        detail: [
+          "kind",
+          "settings.enabled"
+        ]
+      }
+    };
+  }
+
+  // UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+  // revision moves, so a send evaluated under the old one is refused.
+  rpc UpdateAutoRule(UpdateAutoRuleRequest) returns (UpdateAutoRuleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_auto_rule"
+          id: "id"
+          label: "response.rule.name"
+        }
+        scope: "org_id"
+        detail: ["settings.enabled"]
+      }
+    };
+  }
+
+  // DeleteAutoRule removes a rule. Its audit rows stay.
+  rpc DeleteAutoRule(DeleteAutoRuleRequest) returns (DeleteAutoRuleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_auto_rule"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListSuppressions lists the org's suppression (opt-out) list.
+  rpc ListSuppressions(ListSuppressionsRequest) returns (ListSuppressionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // AddSuppression adds an address, or a bare domain, to the list. An
+  // auto-send to it is refused. Adding one already there is a no-op.
+  rpc AddSuppression(AddSuppressionRequest) returns (AddSuppressionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "add"
+        target: {
+          kind: "gtm_suppression"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // RemoveSuppression takes an entry off the list.
+  rpc RemoveSuppression(RemoveSuppressionRequest) returns (RemoveSuppressionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "remove"
+        target: {
+          kind: "gtm_suppression"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListAutoActions lists what the org's rules approved or sent in the
+  // last days (newest first): the audit.
+  rpc ListAutoActions(ListAutoActionsRequest) returns (ListAutoActionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
     };
   }
 }
@@ -910,6 +1487,10 @@ enum GtmClaimStatus {
   GTM_CLAIM_STATUS_UNVERIFIED = 2;
   // No longer true.
   GTM_CLAIM_STATUS_RETIRED = 3;
+  // Backed by concrete first-party evidence (source_url, source_kind and a
+  // quoted excerpt) that a person has not vouched for yet. An agent may set
+  // it; claim checks accept it for first-party product claims only.
+  GTM_CLAIM_STATUS_SOURCED = 4;
 }
 
 // GtmClaimSourceKind is where a verified claim's evidence comes from.
@@ -920,6 +1501,8 @@ enum GtmClaimSourceKind {
   GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG = 2;
   GTM_CLAIM_SOURCE_KIND_CODE = 3;
   GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY = 4;
+  // A page of the product's own site (a feature or landing page).
+  GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE = 5;
 }
 
 // GtmClaimFindingKind is what the registry says about one candidate claim.
@@ -934,6 +1517,9 @@ enum GtmClaimFindingKind {
   // license, a superlative, a competitor, "never"/"always") the registry does
   // not hold. Blocks.
   GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY = 3;
+  // The text states a first-party product claim the registry holds as
+  // SOURCED: evidence-backed, not yet verified by a person. Does not block.
+  GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED = 4;
 }
 
 // ---------------------------------------------------------------------------
@@ -1000,6 +1586,11 @@ message GtmChannel {
   // entry's channel_types are matched against (UseLibraryStrategy). The org
   // chooses its own; the seeded defaults carry a small generic set.
   repeated string channel_types = 16;
+  // INTEGRATED gmail only: the "send mail as" alias its emails go out as, a
+  // lower-cased bare address; empty (NULL in the table) is the mailbox's
+  // primary address. Only a person sets it. ListGmailSendAs lists the
+  // addresses a connection can send as.
+  string from_address = 17;
 }
 
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
@@ -1161,6 +1752,17 @@ message GtmCampaign {
   // (GetCampaignResponse.coverage) holds them against its items.
   repeated string planned_channel_ids = 12;
   repeated GtmItemFormat planned_formats = 13;
+  // What the campaign's agents are told to do now (markdown): every
+  // workflow linked to it reads it before acting, so editing it changes the
+  // next run with no workflow edit. Empty for none. An agent changes it only
+  // while the campaign is DRAFT; a person always may.
+  string direction_md = 14;
+  // Who last changed direction_md (for an agent, the user it acted for),
+  // whether a person or an agent, and when; empty / UNSPECIFIED / unset
+  // until it changes.
+  string direction_updated_by = 15;
+  GtmActorKind direction_updated_by_kind = 16;
+  google.protobuf.Timestamp direction_updated_at = 17;
 }
 
 // GtmChannelIdList is a whole list of channel ids, so an update can tell
@@ -1238,6 +1840,12 @@ message GtmItem {
   // Where it went out (http or https), recorded by a person; required to mark
   // an item on a MANUAL channel PUBLISHED. Empty: not recorded.
   string published_url = 20;
+  // Email-type, once SENT: the address it went out from, as Gmail recorded
+  // it (read back after the send).
+  string sent_from = 21;
+  // Email-type, once SENT: a warning about the send, e.g. that Gmail sent it
+  // from the primary address rather than the channel's alias. Empty: none.
+  string sent_note = 22;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -1254,6 +1862,50 @@ message GtmPositioning {
   GtmBusinessType business_type = 7;
   // How it makes money (may be several); empty for not said.
   repeated GtmBusinessModel business_models = 8;
+  // Who wrote the latest revision; the web badges an agent's "Drafted by
+  // agent".
+  GtmActorKind updated_by_kind = 9;
+}
+
+// GtmPositioningRevision is one revision of the positioning as written: the
+// whole record, who wrote it, and when.
+message GtmPositioningRevision {
+  string org_id = 1;
+  int32 revision = 2;
+  string positioning_md = 3;
+  repeated string audiences = 4;
+  GtmBusinessType business_type = 5;
+  repeated GtmBusinessModel business_models = 6;
+  GtmActorKind actor_kind = 7;
+  // The user who wrote it (for an agent, the person it acted for).
+  string actor_user_id = 8;
+  // The revision this one restored; 0 for an ordinary write.
+  int32 restored_from_revision = 9;
+  google.protobuf.Timestamp created_at = 10;
+  // An agent's revision that changed fields a person wrote, after that
+  // person (actor_user_id) said yes in the agent's chat.
+  bool confirmed_by_person = 11;
+}
+
+// GtmFirstPartySources is the org's own domains and repos
+// (gtm_first_party_sources): a SOURCED claim's docs, product or pricing page
+// must be on one of the domains (or a subdomain), and its code permalink
+// under one of the repos.
+message GtmFirstPartySources {
+  string org_id = 1;
+  // Bare hosts, lower-cased ("example.com"); each covers its subdomains.
+  repeated string domains = 2;
+  // "host/owner/" or "host/owner/repo/" on github.com, gitlab.com or
+  // bitbucket.org, lower-cased.
+  repeated string repos = 3;
+  // 0 when the org has set none.
+  int32 revision = 4;
+  string updated_by = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  // The org's own product names ("Acme", "Acme Cloud"). Claim checks treat
+  // a quantity in a sentence that names anything else (another company or
+  // product) as not first-party; with none set, any name fails closed.
+  repeated string product_names = 7;
 }
 
 // GtmClaim is one fact an item may state (gtm_claims). text_norm is the
@@ -1277,6 +1929,12 @@ message GtmClaim {
   int32 revision = 13;
   google.protobuf.Timestamp created_at = 14;
   google.protobuf.Timestamp updated_at = 15;
+  // Who added it; output only, set by the server at creation. The web
+  // badges an agent's claim "Added by agent".
+  GtmActorKind created_by_kind = 16;
+  // The words quoted from source_url that back the claim: required for
+  // SOURCED.
+  string excerpt = 17;
 }
 
 // GtmClaimFinding is one candidate claim found in a text and what the
@@ -1284,7 +1942,8 @@ message GtmClaim {
 message GtmClaimFinding {
   GtmClaimFindingKind kind = 1;
   // Which rule found it: number, price, duration, percent, size, multiplier,
-  // free, no_account, license, superlative, competitor, absolute.
+  // free, no_account, license, certification, superlative, competitor,
+  // absolute.
   string mention_kind = 2;
   // The words in the text, e.g. "$5/mo".
   string mention = 3;
@@ -1293,12 +1952,24 @@ message GtmClaimFinding {
   // The registry claim it matched, when it matched one.
   string claim_id = 5;
   string claim_text = 6;
-  // For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
+  // For MATCHED_UNVERIFIED: "unverified", "retired", "recheck overdue", or,
+  // for a SOURCED claim whose class needs a person's verification, a sentence
+  // naming the class.
   // For UNMATCHED_RISKY: "ambiguous negation" when whether the text negates
   // the mention cannot be decided, otherwise empty.
   string reason = 7;
-  // Whether this finding blocks approval (every kind but MATCHED_VERIFIED).
+  // Whether this finding blocks approval (every kind but MATCHED_VERIFIED
+  // and MATCHED_SOURCED).
   bool blocking = 8;
+  // What kind of claim the mention makes: "first_party" (the product's own
+  // features, integrations and licenses, and quantities tied to its own
+  // unit, limit or price: a SOURCED fact backs it), "unqualified" (a
+  // number, percent or multiplier not tied to the product's own unit, limit
+  // or price), "comparison" (a competitor, a superlative or comparative
+  // phrasing), "customer" (customer counts and outcomes) or "third_party"
+  // (numbers from or about others): all but first_party need a VERIFIED
+  // fact.
+  string claim_class = 9;
 }
 
 // GtmRevisionConflict is the error detail of an update that named a revision
@@ -1469,6 +2140,41 @@ message CreateChannelRequest {
       string: {pattern: "^[a-z0-9-]{1,32}$"}
     }
   }];
+  // INTEGRATED gmail only: the send-as alias (a person's to set); empty is
+  // the primary address.
+  string from_address = 10 [(buf.validate.field).string.max_len = 320];
+}
+
+message ListGmailSendAsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The channel being edited: its connection is listed. Empty: a channel
+  // not created yet, listed for connection_id.
+  string channel_id = 2;
+  // Used only without channel_id: the connection to list; empty is the
+  // caller's default Gmail connection.
+  string connection_id = 3;
+}
+
+// GtmSendAs is one address a Gmail mailbox can send as.
+message GtmSendAs {
+  string email = 1;
+  string display_name = 2;
+  bool is_primary = 3;
+  bool is_default = 4;
+  // Gmail's verificationStatus: "accepted" or "pending" (the primary reports
+  // accepted).
+  string verification_status = 5;
+  // Whether a send may go out as it: the primary, or an accepted alias. A
+  // channel set to any other is refused at the send.
+  bool sendable = 6;
+}
+
+message ListGmailSendAsResponse {
+  repeated GtmSendAs addresses = 1;
+  // Whether a person may set a send-as alias on this server
+  // (GTM_SEND_AS_ALIAS_ENABLED). False: addresses is empty, and setting an
+  // alias on a channel or a rule is FailedPrecondition; clearing one works.
+  bool aliases_enabled = 2;
 }
 
 message CreateChannelResponse {
@@ -1501,6 +2207,10 @@ message UpdateChannelRequest {
   optional string key = 10 [(buf.validate.field).string.pattern = "^[a-z0-9-]{1,32}$"];
   // Set: replaces channel_types (empty clears them).
   GtmChannelTypeList channel_types = 11;
+  // Set: replaces the send-as alias (a person's to set); empty clears it, so
+  // the channel sends from the primary address. A change voids every
+  // approval card issued for the channel's emails.
+  optional string from_address = 12 [(buf.validate.field).string.max_len = 320];
 }
 
 message UpdateChannelResponse {
@@ -1904,6 +2614,17 @@ message CreateCampaignRequest {
     defined_only: true
     not_in: [0]
   }];
+  // Set: the campaign starts with this template's steps (a key of
+  // ListCampaignTemplates; one the org does not hold is NotFound), and plans
+  // the template's default formats when planned_formats is empty. Empty:
+  // no steps.
+  string template_key = 10 [(buf.validate.field) = {
+    ignore: IGNORE_IF_ZERO_VALUE
+    string: {pattern: "^[a-z0-9][a-z0-9-]{0,63}$"}
+  }];
+  // The agent direction (GtmCampaign.direction_md). An agent may set it only
+  // on a DRAFT campaign (PermissionDenied otherwise).
+  string direction_md = 11 [(buf.validate.field).string.max_len = 20000];
 }
 
 message CreateCampaignResponse {
@@ -1933,6 +2654,11 @@ message UpdateCampaignRequest {
   // Set: replaces the planned channels / formats (empty clears them).
   GtmChannelIdList planned_channel_ids = 12;
   GtmItemFormatList planned_formats = 13;
+  // Set: replaces the agent direction (empty clears it). An agent may change
+  // it only while the campaign is DRAFT (PermissionDenied otherwise: it
+  // proposes the direction in the chat for a person to apply); a person
+  // always may.
+  optional string direction_md = 14 [(buf.validate.field).string.max_len = 20000];
 }
 
 message UpdateCampaignResponse {
@@ -2054,6 +2780,12 @@ message UpdateItemRequest {
     pattern: "^(https?://.+)?$"
     max_len: 2048
   }];
+  // A person's reason for this change, recorded with the draft feedback it
+  // makes on an agent-drafted item (an edit of its content, sending it back
+  // to DRAFT, an approval); at most 2000 characters. Ignored when the change
+  // makes no feedback. A person's act: an agent sending it is
+  // PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
+  optional string feedback_reason = 30 [(buf.validate.field).string.max_len = 2000];
 }
 
 message UpdateItemResponse {
@@ -2077,6 +2809,58 @@ message ResolveItemSendResponse {
 // ---------------------------------------------------------------------------
 // Positioning.
 // ---------------------------------------------------------------------------
+
+message ListPositioningRevisionsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // page_size is at most 100; 0 is 20.
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  string page_token = 3;
+}
+
+message ListPositioningRevisionsResponse {
+  repeated GtmPositioningRevision revisions = 1;
+  string next_page_token = 2;
+}
+
+message RestorePositioningRevisionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The recorded revision to restore.
+  int32 revision = 2 [(buf.validate.field).int32.gt = 0];
+  // The positioning's current revision, as the caller read it.
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+}
+
+message RestorePositioningRevisionResponse {
+  GtmPositioning positioning = 1;
+}
+
+message GetFirstPartySourcesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetFirstPartySourcesResponse {
+  GtmFirstPartySources sources = 1;
+}
+
+message UpdateFirstPartySourcesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The revision the caller read; 0 when the org has none yet.
+  int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
+  // Replaces the list. Each a bare host ("example.com"); at most 50.
+  repeated string domains = 3 [(buf.validate.field).repeated.max_items = 50];
+  // Replaces the list. Each "host/owner/" or "host/owner/repo/" on
+  // github.com, gitlab.com or bitbucket.org; at most 50.
+  repeated string repos = 4 [(buf.validate.field).repeated.max_items = 50];
+  // Replaces the list. The org's own product names; at most 20.
+  repeated string product_names = 5 [(buf.validate.field).repeated.max_items = 20];
+}
+
+message UpdateFirstPartySourcesResponse {
+  GtmFirstPartySources sources = 1;
+}
 
 message GetPositioningRequest {
   string org_id = 1 [(buf.validate.field).required = true];
@@ -2105,6 +2889,12 @@ message UpdatePositioningRequest {
       }
     }
   }];
+  // The agent tool's statement, in an attended chat, that the person it acts
+  // for said yes to this change. Without it, an agent's write that changes a
+  // non-empty field a person last wrote is refused (FailedPrecondition). No
+  // person is present behind an access token, so a token caller that sets it
+  // is refused (InvalidArgument). A person's write ignores it.
+  bool confirmed_by_person = 7;
 }
 
 message UpdatePositioningResponse {
@@ -2154,8 +2944,9 @@ message UpsertClaimRequest {
     defined_only: true
     not_in: [0]
   }];
-  // VERIFIED (a person only, with the evidence below), UNVERIFIED or RETIRED.
-  // Unset on create: UNVERIFIED.
+  // VERIFIED (a person only, with the evidence below), SOURCED (with
+  // source_url, source_kind and excerpt; an agent may set it), UNVERIFIED or
+  // RETIRED (a person only). Unset on create: UNVERIFIED.
   optional GtmClaimStatus status = 6 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
@@ -2166,6 +2957,8 @@ message UpsertClaimRequest {
   // Clears expires_or_recheck_at (wins over a value in the same request).
   bool clear_expires_or_recheck_at = 10;
   optional string notes = 11;
+  // The words quoted from source_url; required for SOURCED.
+  optional string excerpt = 12 [(buf.validate.field).string.max_len = 2000];
 }
 
 message UpsertClaimResponse {
@@ -2184,4 +2977,272 @@ message CheckClaimsResponse {
   repeated GtmClaimFinding findings = 1;
   // True when any finding blocks approval.
   bool blocking = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Approvals settings: auto-approve rules.
+// ---------------------------------------------------------------------------
+
+// GtmAutoRuleKind is what a rule lets happen without a person. There is no
+// kind for claims (facts) or strategies, and none may be added: only a
+// person verifies a claim or moves a strategy.
+enum GtmAutoRuleKind {
+  GTM_AUTO_RULE_KIND_UNSPECIFIED = 0;
+  // Send an email-type item (EMAIL, COLD_OUTREACH) without an approval card.
+  GTM_AUTO_RULE_KIND_EMAIL_SEND = 1;
+  // Approve a non-email item that reaches REVIEW.
+  GTM_AUTO_RULE_KIND_ITEM_APPROVE = 2;
+}
+
+enum GtmAutoActionKind {
+  GTM_AUTO_ACTION_KIND_UNSPECIFIED = 0;
+  GTM_AUTO_ACTION_KIND_APPROVE = 1;
+  GTM_AUTO_ACTION_KIND_SEND = 2;
+}
+
+enum GtmAutoActionOutcome {
+  GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED = 0;
+  // An auto-approval: the item is APPROVED.
+  GTM_AUTO_ACTION_OUTCOME_APPROVED = 1;
+  // An auto-send claimed and not yet settled.
+  GTM_AUTO_ACTION_OUTCOME_PENDING = 2;
+  GTM_AUTO_ACTION_OUTCOME_SENT = 3;
+  // Certainly not sent (not counted against the caps).
+  GTM_AUTO_ACTION_OUTCOME_NOT_SENT = 4;
+  // May have gone out: the item is held until a person resolves it.
+  GTM_AUTO_ACTION_OUTCOME_IN_DOUBT = 5;
+}
+
+// GtmAutoRule is one of the org's auto-approve rules (gtm_auto_rules).
+message GtmAutoRule {
+  string id = 1;
+  string org_id = 2;
+  string name = 3;
+  GtmAutoRuleKind kind = 4;
+  bool enabled = 5;
+  // Scope: every campaign, or these (an item in no campaign is covered by
+  // all_campaigns only).
+  bool all_campaigns = 6;
+  repeated string campaign_ids = 7;
+  // EMAIL_SEND: EMAIL and/or COLD_OUTREACH. ITEM_APPROVE: non-email formats.
+  repeated GtmItemFormat formats = 8;
+  // EMAIL_SEND: every recipient must be allowed: any, or a domain or an
+  // exact address listed.
+  bool allow_any_recipient = 9;
+  repeated string allowed_domains = 10;
+  repeated string allowed_addresses = 11;
+  // EMAIL_SEND: optional lower limits of the rule's own on the org's
+  // auto-sends per rolling hour and day (0: none, the org's caps apply).
+  // The count is always org-wide.
+  int32 hourly_cap = 12;
+  int32 daily_cap = 13;
+  // EMAIL_SEND: the Gmail account the rule sends from: a send resolving any
+  // other account is refused.
+  string connection_id = 14;
+  string sender_address = 15;
+  // EMAIL_SEND: "send drafts without item review": also covers an email in
+  // REVIEW (approved as it sends). Off: only APPROVED emails.
+  bool send_from_review = 16;
+  string created_by = 17;
+  // Who set the current revision (every edit sets it): the approver of
+  // record of what the rule does.
+  string updated_by = 18;
+  int32 revision = 19;
+  google.protobuf.Timestamp created_at = 20;
+  google.protobuf.Timestamp updated_at = 21;
+  // EMAIL_SEND: the send-as alias the rule sends as; empty is the primary
+  // address only, never any alias.
+  string from_address = 22;
+  // Set when the system switched the rule off (enabled false): Gmail sent
+  // item paused_item_id, which the rule covered, from another address than
+  // its alias. paused_reason says so in words. Cleared when a person turns
+  // the rule back on.
+  string paused_reason = 23;
+  string paused_item_id = 24;
+  google.protobuf.Timestamp paused_at = 25;
+}
+
+// GtmAutoRuleSettings is a rule's settings as a person writes them.
+message GtmAutoRuleSettings {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  bool enabled = 2;
+  bool all_campaigns = 3;
+  repeated string campaign_ids = 4 [(buf.validate.field).repeated.max_items = 100];
+  repeated GtmItemFormat formats = 5 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 8
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  bool allow_any_recipient = 6;
+  repeated string allowed_domains = 7 [(buf.validate.field).repeated.max_items = 100];
+  repeated string allowed_addresses = 8 [(buf.validate.field).repeated.max_items = 200];
+  // Optional lower limits of the rule's own; 0: none (the org's caps).
+  int32 hourly_cap = 9 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
+  int32 daily_cap = 10 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  string connection_id = 11;
+  string sender_address = 12;
+  bool send_from_review = 13;
+  // EMAIL_SEND: the send-as alias the rule sends as. Empty: the primary
+  // address only, never any alias. A send covered by the rule must go out
+  // From exactly this.
+  string from_address = 14 [(buf.validate.field).string.max_len = 320];
+}
+
+// GtmAutoAction is one audit row: what a rule approved or sent.
+message GtmAutoAction {
+  string id = 1;
+  string rule_id = 2;
+  int32 rule_revision = 3;
+  string rule_name = 4;
+  // Who set the rule's revision it acted under: the approver of record.
+  string approver = 5;
+  string item_id = 6;
+  GtmAutoActionKind action = 7;
+  string content_hash = 8;
+  GtmAutoActionOutcome outcome = 9;
+  string gmail_message_id = 10;
+  bool send_from_review = 11;
+  GtmItemStatus from_status = 12;
+  google.protobuf.Timestamp created_at = 13;
+  // "auto-approved under <rule name> (rev N) set by <approver>".
+  string text = 14;
+  // The rule's creator.
+  string rule_created_by = 15;
+  // SEND: the send-as alias it asked to go out as; empty is the primary.
+  string from_address = 16;
+}
+
+message GtmSuppression {
+  string entry = 1;
+  string created_by = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message GetApprovalSettingsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetApprovalSettingsResponse {
+  bool paused = 1;
+  string updated_by = 2;
+  google.protobuf.Timestamp updated_at = 3;
+  repeated GtmAutoRule rules = 4;
+  // The org's auto-send caps, across every rule.
+  int32 hourly_cap = 5;
+  int32 daily_cap = 6;
+}
+
+message SetAutoSendCapsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  int32 hourly_cap = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 1000
+  }];
+  int32 daily_cap = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 10000
+  }];
+}
+
+message SetAutoSendCapsResponse {
+  int32 hourly_cap = 1;
+  int32 daily_cap = 2;
+}
+
+message SetAutoRulesPausedRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  bool paused = 2;
+}
+
+message SetAutoRulesPausedResponse {
+  bool paused = 1;
+}
+
+message CreateAutoRuleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  GtmAutoRuleKind kind = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  GtmAutoRuleSettings settings = 3 [(buf.validate.field).required = true];
+}
+
+message CreateAutoRuleResponse {
+  GtmAutoRule rule = 1;
+}
+
+message UpdateAutoRuleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+  GtmAutoRuleSettings settings = 4 [(buf.validate.field).required = true];
+}
+
+message UpdateAutoRuleResponse {
+  GtmAutoRule rule = 1;
+}
+
+message DeleteAutoRuleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+}
+
+message DeleteAutoRuleResponse {}
+
+message ListSuppressionsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message ListSuppressionsResponse {
+  repeated GtmSuppression suppressions = 1;
+}
+
+message AddSuppressionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // An address ("ann@example.com") or a bare domain ("example.com").
+  string entry = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 320
+  }];
+}
+
+message AddSuppressionResponse {
+  GtmSuppression suppression = 1;
+}
+
+message RemoveSuppressionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string entry = 2 [(buf.validate.field).required = true];
+}
+
+message RemoveSuppressionResponse {}
+
+message ListAutoActionsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // How far back; 0 is 7 days. At most 30.
+  int32 days = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 30
+  }];
+}
+
+message ListAutoActionsResponse {
+  repeated GtmAutoAction actions = 1;
+  // True when there were more than were returned (at most 200).
+  bool truncated = 2;
 }

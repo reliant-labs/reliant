@@ -7369,7 +7369,7 @@ func (m *MockgetWorkflowStore) GetProjectWorkflowsJSONCalls() []MockgetWorkflowS
 var _ getWorkflowStore = (*MockgetWorkflowStore)(nil)
 
 // forge:section MockcreateWorkflowStore
-// forge:hash=7b09c84b10bb678eb6af9c7134fc976157d5e160687e56d3a4dfa17b4e7118e2
+// forge:hash=e1e3957824759cc85dc32580eaffbe1f38add5a98c30451258c63d63c6e53e60
 
 // MockcreateWorkflowStore is a test mock for the createWorkflowStore interface.
 //
@@ -7381,6 +7381,7 @@ var _ getWorkflowStore = (*MockgetWorkflowStore)(nil)
 type MockcreateWorkflowStore struct {
 	contractkit.Recorder
 	GetProjectWorkflowsJSONFunc func(context.Context, string) (*string, error)
+	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -7390,6 +7391,15 @@ func (m *MockcreateWorkflowStore) GetProjectWorkflowsJSON(ctx context.Context, p
 		return m.GetProjectWorkflowsJSONFunc(ctx, projectID)
 	}
 	return nil, contractkit.MockNotSet("MockcreateWorkflowStore", "GetProjectWorkflowsJSON")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockcreateWorkflowStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockcreateWorkflowStore", "GetChat")
 }
 
 // MockcreateWorkflowStoreGetProjectWorkflowsJSONCall is one recorded call of MockcreateWorkflowStore.GetProjectWorkflowsJSON, one
@@ -7407,6 +7417,26 @@ func (m *MockcreateWorkflowStore) GetProjectWorkflowsJSONCalls() []MockcreateWor
 		var r MockcreateWorkflowStoreGetProjectWorkflowsJSONCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockcreateWorkflowStoreGetChatCall is one recorded call of MockcreateWorkflowStore.GetChat, one
+// field per parameter.
+type MockcreateWorkflowStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockcreateWorkflowStore) GetChatCalls() []MockcreateWorkflowStoreGetChatCall {
+	var out []MockcreateWorkflowStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockcreateWorkflowStoreGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

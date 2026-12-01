@@ -213,8 +213,14 @@ func (l *Launcher) replayOfNamedStart(ctx context.Context, ev Event, spec Spec, 
 	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, nil
 	}
-	result := &Result{Chat: chat, WorkflowID: chat.MainThreadID(), EventID: stored.ID}
-	if chat.RunID != nil {
+	workflowID, _ := stored.Payload["workflow_id"].(string)
+	if workflowID == "" {
+		// Compatibility with launch records written before workflow_id
+		// was captured in the same transaction as the seed.
+		workflowID = chat.MainThreadID()
+	}
+	result := &Result{Chat: chat, WorkflowID: workflowID, EventID: stored.ID}
+	if chat.RunID != nil && workflowID == chat.MainThreadID() {
 		result.RunID = *chat.RunID
 	}
 	return result, nil
@@ -501,6 +507,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		Params:          spec.Params,
 		Prompt:          seed.userContent,
 	})
+	eventRow.Payload["workflow_id"] = workflowID
 	if pending != nil {
 		// The adopted row keeps its identity, the time the source says the
 		// event happened and the sender intake recorded; only its payload
@@ -870,6 +877,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 			Params:          spec.Params,
 			Prompt:          seed.userContent,
 		})
+		eventRow.Payload["workflow_id"] = workflowID
 
 		created, err := l.events.InsertTriggerEventIfAbsent(txCtx, eventRow)
 		if err != nil {
@@ -1269,6 +1277,8 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		Definition: ev.Definition,
 		Outcome:    core.TriggerEventLaunched,
 		ChatID:     &chatID,
+		// A manual fire's; the engine records the resolved one otherwise.
+		PlacementPriority: ev.PlacementPriority,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

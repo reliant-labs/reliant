@@ -4,6 +4,7 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -266,6 +267,46 @@ func TestMigrate_GtmTablesHoldTheirInvariants(t *testing.T) {
 		require.NoError(t, raw.QueryRow(`SELECT idea_id, org_id FROM gtm_items WHERE id = 't4'`).Scan(&idea, &org))
 		require.False(t, idea.Valid)
 		require.Equal(t, "org-a", org)
+	})
+
+	// 20261130194500_gtm_sourced_facts_positioning_revisions.
+	t.Run("claims take the SOURCED status and PRODUCT_PAGE kind, and a SOURCED claim carries its evidence", func(t *testing.T) {
+		insert := `INSERT INTO gtm_claims (id, org_id, text, category, status, source_url, source_kind, excerpt) VALUES ($1, 'org-a', $2, 'GTM_CLAIM_CATEGORY_CAPABILITY', $3, $4, $5, $6)`
+		require.NoError(t, exec(insert, "k-up", "an unverified claim", "GTM_CLAIM_STATUS_UNVERIFIED", "", "GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE", ""), "PRODUCT_PAGE is a kind")
+		require.NoError(t, exec(insert, "k-s1", "sourced with evidence", "GTM_CLAIM_STATUS_SOURCED", "https://acme.dev/sso", "GTM_CLAIM_SOURCE_KIND_DOCS", "SAML SSO"), "SOURCED is a status")
+		refused(t, "gtm_claims_sourced_has_evidence", insert, "k-s2", "sourced without a url", "GTM_CLAIM_STATUS_SOURCED", "", "GTM_CLAIM_SOURCE_KIND_DOCS", "SAML SSO")
+		refused(t, "gtm_claims_sourced_has_evidence", insert, "k-s3", "sourced without a kind", "GTM_CLAIM_STATUS_SOURCED", "https://acme.dev/sso", "GTM_CLAIM_SOURCE_KIND_UNSPECIFIED", "SAML SSO")
+		refused(t, "gtm_claims_sourced_has_evidence", insert, "k-s4", "sourced with a blank excerpt", "GTM_CLAIM_STATUS_SOURCED", "https://acme.dev/sso", "GTM_CLAIM_SOURCE_KIND_DOCS", "   ")
+		refused(t, "gtm_claims_sourced_has_evidence", `UPDATE gtm_claims SET status = 'GTM_CLAIM_STATUS_SOURCED' WHERE id = 'k-up'`)
+		refused(t, "gtm_claims_status_check", insert, "k-s5", "an unknown status", "GTM_CLAIM_STATUS_BOGUS", "", "GTM_CLAIM_SOURCE_KIND_UNSPECIFIED", "")
+		refused(t, "gtm_claims_source_kind_check", insert, "k-s6", "an unknown kind", "GTM_CLAIM_STATUS_UNVERIFIED", "", "GTM_CLAIM_SOURCE_KIND_BOGUS", "")
+		refused(t, "gtm_claims_excerpt_len", insert, "k-s7", "a long excerpt", "GTM_CLAIM_STATUS_UNVERIFIED", "", "GTM_CLAIM_SOURCE_KIND_UNSPECIFIED", strings.Repeat("x", 2001))
+	})
+
+	t.Run("who added a claim is a person or an agent, a person by default", func(t *testing.T) {
+		var kind string
+		require.NoError(t, raw.QueryRow(`SELECT created_by_kind FROM gtm_claims WHERE id = 'k-up'`).Scan(&kind))
+		require.Equal(t, "GTM_ACTOR_KIND_PERSON", kind)
+		refused(t, "gtm_claims_created_by_kind_known", `UPDATE gtm_claims SET created_by_kind = 'GTM_ACTOR_KIND_UNSPECIFIED' WHERE id = 'k-up'`)
+		refused(t, "gtm_positioning_updated_by_kind_known", `INSERT INTO gtm_positioning (org_id, updated_by, updated_by_kind) VALUES ('org-k', 'u1', 'GTM_ACTOR_KIND_BOT')`)
+	})
+
+	t.Run("a positioning revision is recorded once, and only an agent's is confirmed", func(t *testing.T) {
+		insert := `INSERT INTO gtm_positioning_revisions (id, org_id, revision, actor_kind, actor_user_id, confirmed_by_person) VALUES ($1, 'org-a', $2, $3, 'u1', $4)`
+		require.NoError(t, exec(insert, "r1", 1, "GTM_ACTOR_KIND_PERSON", false))
+		require.NoError(t, exec(insert, "r2", 2, "GTM_ACTOR_KIND_AGENT", true))
+		refused(t, "gtm_positioning_revisions_org_id_revision_key", insert, "r3", 2, "GTM_ACTOR_KIND_PERSON", false)
+		refused(t, "gtm_positioning_revisions_confirmed_is_agent", insert, "r4", 4, "GTM_ACTOR_KIND_PERSON", true)
+		refused(t, "gtm_positioning_revisions_actor_kind_known", insert, "r5", 5, "GTM_ACTOR_KIND_UNSPECIFIED", false)
+	})
+
+	t.Run("an org holds one bounded set of first-party sources", func(t *testing.T) {
+		require.NoError(t, exec(`INSERT INTO gtm_first_party_sources (org_id, domains, repos, updated_by) VALUES ('org-a', '{acme.dev}', '{github.com/acme/}', 'u1')`))
+		var pg *pgconn.PgError
+		err := exec(`INSERT INTO gtm_first_party_sources (org_id, updated_by) VALUES ('org-a', 'u1')`)
+		require.True(t, errors.As(err, &pg) && pg.Code == "23505", "one row per org: %v", err)
+		refused(t, "gtm_first_party_sources_updated_by_check", `INSERT INTO gtm_first_party_sources (org_id, updated_by) VALUES ('org-b', '')`)
+		refused(t, "gtm_first_party_sources_domains_check", `INSERT INTO gtm_first_party_sources (org_id, domains, updated_by) VALUES ('org-b', array_fill('d.example'::text, ARRAY[51]), 'u1')`)
 	})
 
 	t.Run("deleting a campaign unlinks its rows and keeps their org", func(t *testing.T) {

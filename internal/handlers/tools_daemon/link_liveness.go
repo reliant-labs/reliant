@@ -30,6 +30,18 @@ package tools_daemon
 //
 // The probe is an ordinary daemon command, so it measures what the deferred
 // work would meet: the stream both ways and the daemon's own send backlog.
+//
+// Proof does not last forever. A laptop that sleeps again, or whose network
+// stalls, leaves a proven stream registered for up to the sweeper's 90s while
+// it reads nothing from the daemon. Every command sent into that window spent
+// its whole budget and failed as a timeout: in prod (2026-11-30) one
+// laptop's worktree polls each waited the full 30s, a seventh of all
+// GetWorktreeChanges calls, and the daemon's answers to them arrived in a
+// burst after it woke ("response with no pending request"). So a link that
+// has carried nothing inbound for linkQuietAfter, more than a heartbeat
+// interval, is quiet: a command for it is held, like one for an unproven
+// link, until the daemon is heard from again, and answered
+// ErrDaemonReconnecting, unsent, if it is not.
 
 import (
 	"context"
@@ -47,6 +59,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolexec/transport"
 )
 
 // Link probe timings. Vars so tests can shrink them.
@@ -62,6 +75,12 @@ var (
 	// attempts on a link that is not ready.
 	linkRetryMin = 2 * time.Second
 	linkRetryMax = time.Minute
+	// linkQuietAfter is how long a proven link may carry nothing inbound
+	// before a command waits to hear from the daemon rather than being sent
+	// into it. The daemon heartbeats every transport.DaemonHeartbeatInterval
+	// on every stream (runHeartbeats), so a moving link is never silent
+	// that long; the margin covers a heartbeat delayed in transit.
+	linkQuietAfter = transport.DaemonHeartbeatInterval + 10*time.Second
 )
 
 // reconcileMaxAttempts bounds how many reconcile passes one connection
@@ -77,6 +96,65 @@ type linkState struct {
 	proven       chan struct{} // closed on the first completed round trip
 	provenOnce   sync.Once
 	readyOnce    sync.Once
+
+	// heard is closed, and cleared, by the next message read off the stream
+	// (noteHeard); nil while no command waits for one.
+	heardMu sync.Mutex
+	heard   chan struct{}
+}
+
+// nextHeard returns a channel closed by the next message read off the stream.
+func (l *linkState) nextHeard() <-chan struct{} {
+	l.heardMu.Lock()
+	defer l.heardMu.Unlock()
+	if l.heard == nil {
+		l.heard = make(chan struct{})
+	}
+	return l.heard
+}
+
+// noteHeard releases every command waiting to hear from the daemon.
+func (l *linkState) noteHeard() {
+	l.heardMu.Lock()
+	defer l.heardMu.Unlock()
+	if l.heard != nil {
+		close(l.heard)
+		l.heard = nil
+	}
+}
+
+// noteReceived records that the receive loop read a message from conn's
+// stream at now: the stale-connection sweeper's clock, and the end of any
+// quiet spell commands are held through (awaitLinkForCommand).
+func (s *Service) noteReceived(conn *daemonConnection, now time.Time) {
+	s.mu.Lock()
+	conn.lastActivity = now
+	conn.lastReceived = now
+	s.mu.Unlock()
+	// After lastReceived is written, so a command that registers for the
+	// next message and then reads lastReceived either sees this one or is
+	// released by it (quietLinkHeard).
+	if conn.link != nil {
+		conn.link.noteHeard()
+	}
+}
+
+// quietLinkHeard returns a channel closed when conn's daemon is next heard
+// from, if its link has carried nothing inbound for linkQuietAfter, and nil
+// when the link is not quiet. It registers for the next message BEFORE it
+// reads lastReceived, so a message arriving in between is never missed.
+func (s *Service) quietLinkHeard(conn *daemonConnection) <-chan struct{} {
+	if conn.link == nil {
+		return nil
+	}
+	heard := conn.link.nextHeard()
+	s.mu.RLock()
+	last := conn.lastReceived
+	s.mu.RUnlock()
+	if last.IsZero() || s.now().Sub(last) <= linkQuietAfter {
+		return nil
+	}
+	return heard
 }
 
 func newLinkState(registeredAt time.Time) *linkState {
@@ -120,29 +198,39 @@ func (s *Service) linkAnswered(conn *daemonConnection, commandType string) {
 // nothing about why. Held past half its budget, it is answered
 // toolexec.ErrDaemonReconnecting, never sent; the other half is left for the
 // round trip once the link proves itself.
+//
+// A proven link that has gone quiet (quietLinkHeard) holds a command the same
+// way, until the daemon is next heard from.
 func (s *Service) awaitLinkForCommand(ctx context.Context, conn *daemonConnection, req *reliantv1.DaemonCommandRequest, budget time.Duration) (time.Duration, error) {
-	proven := conn.linkProven()
+	wait, state := conn.linkProven(), "unproven"
 	select {
-	case <-proven:
-		return 0, nil
+	case <-wait:
+		if wait = s.quietLinkHeard(conn); wait == nil {
+			return 0, nil
+		}
+		state = "quiet"
 	default:
 	}
 	span := trace.SpanFromContext(ctx)
-	span.AddEvent("daemon.link.await")
+	span.AddEvent("daemon.link.await", trace.WithAttributes(attribute.String("link", state)))
 	start := time.Now()
 	hold := time.NewTimer(budget / 2)
 	defer hold.Stop()
 	select {
-	case <-proven:
+	case <-wait:
 		held := time.Since(start)
 		observability.DaemonCommandsHeldTotal.WithLabelValues("released").Inc()
 		span.SetAttributes(attribute.Int64("reliant.daemon.command.held_ms", held.Milliseconds()))
 		return held, nil
 	case <-hold.C:
 		observability.DaemonCommandsHeldTotal.WithLabelValues("reconnecting").Inc()
-		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Released a held command unsent: the machine's fresh stream has not answered yet",
+		why := "the machine's fresh stream has not answered yet"
+		if state == "quiet" {
+			why = "the machine's stream has gone quiet"
+		}
+		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Released a held command unsent: "+why,
 			"userID", conn.userID, "daemonID", conn.daemonID, "commandType", req.GetCommandType(),
-			"heldMs", time.Since(start).Milliseconds())
+			"link", state, "heldMs", time.Since(start).Milliseconds())
 		return 0, fmt.Errorf("daemon command %q held %s: %w", req.GetCommandType(), (budget / 2).Round(time.Millisecond), toolexec.ErrDaemonReconnecting)
 	case <-conn.done:
 		// The stream ended before it ever answered; the command was never

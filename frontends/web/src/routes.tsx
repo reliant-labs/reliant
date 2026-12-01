@@ -205,6 +205,8 @@ const WorkloadsPreview = lazyRoute(
   () => import('./components/Forge/Workloads/__preview__/WorkloadsPreview'), 'default')
 const StoragePreview = lazyRoute(
   () => import('./components/Forge/Storage/__preview__/StoragePreview'), 'default')
+const MlPreview = lazyRoute(
+  () => import('./components/Forge/Ml/__preview__/MlPreview'), 'default')
 const SettingsPage = lazyRoute(
   () => import('./components/Settings/SettingsPage'), 'SettingsPage')
 const ConnectorConsentPage = lazyRoute(
@@ -240,6 +242,8 @@ const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmApprovalsPage = lazyRoute(
+  () => import('./components/Gtm/Approvals/ApprovalsPage'), 'ApprovalsPage')
 const UsageBillingPage = lazyRoute(
   () => import('./components/Usage/UsageBillingPage'), 'UsageBillingPage')
 const ConnectorsPage = lazyRoute(
@@ -886,6 +890,15 @@ const forgeMetricsPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><MetricsExplorerPreview /></DevOnlyRoute>,
 })
 
+// The ML tab behind its entitlement gate — the "Reach out to Reliant for
+// access" page, a request, a revocation, and the six pages — in the real
+// console over the shop fixture pack, no control plane.
+const forgeMlPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forge-ml-preview',
+  component: () => <DevOnlyRoute><MlPreview /></DevOnlyRoute>,
+})
+
 // (`/checkout/embed` removed with the embedded-checkout path. It existed to
 // host Stripe's hosted checkout page in a bare Electron BrowserWindow, because
 // payment-method domains are registered by HOSTNAME and app://bundle cannot be
@@ -1049,7 +1062,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   })
 
   // GTM: strategy (with its library, `?view=library`), ideas, campaigns, the
-  // calendar, channels, positioning and facts. Each page
+  // calendar, channels, positioning and facts, and settings (approvals). Each page
   // asks the org gate itself (components/Gtm/shared/GtmShell.tsx); `/gtm`
   // opens Ideas.
   const gtmIndexRoute = createRoute({
@@ -1064,7 +1077,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute] as const
+  const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1413,6 +1427,7 @@ export const routeTree = rootRoute.addChildren([
   forgeDataPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,
+  forgeMlPreviewRoute,
   ...rootRetiredPageRoutes,
   mobileIndexRoute,
   forgeDemoRoute,

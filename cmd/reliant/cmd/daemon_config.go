@@ -149,6 +149,7 @@ func daemonGuards(cfg *config.DaemonConfig) daemonruntime.Guards {
 		HeavyCPUWeight:     int(cfg.GetHeavyCpuWeight()),
 		HeavyMemoryHigh:    memoryHigh,
 		CommandThreads:     int(cfg.GetCommandThreads()),
+		GoTreeCache:        cfg.GetGoTreeCache(),
 		BackgroundIdleReap: idleReap,
 	}
 }

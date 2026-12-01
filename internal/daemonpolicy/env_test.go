@@ -124,6 +124,7 @@ var daemonConfigEnvPassedThrough = map[string]string{
 	"RELIANT_CHROME_BROWSER_URL":                "machine policy",
 	"RELIANT_DISK_RECLAIM_AT":                   "machine policy",
 	"RELIANT_DISK_REFUSE_AT":                    "machine policy",
+	"RELIANT_GO_TREE_CACHE":                     "machine cache policy; nested daemons should use the same per-tree overlay setting",
 	"RELIANT_HEAVY_COMMANDS":                    "machine policy",
 	"RELIANT_HEAVY_SHARE":                       "machine policy",
 	"RELIANT_HEAVY_CPU_WEIGHT":                  "machine policy",
