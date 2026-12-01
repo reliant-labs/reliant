@@ -107,6 +107,12 @@ type ToolContext struct {
 	// and its calls go to the chat's default machine. Set only from the
 	// request's server-built context (toolexec.RunMachineContextKey).
 	RunMachine RunMachine
+
+	// Origin is the run this call belongs to, which the shell tool hands the
+	// daemon with each command so the machine can weigh its CPU
+	// (daemon.RunOrigin). Set only from the request's server-built context
+	// (toolexec.RunOriginContextKey); nil names no run.
+	Origin *daemon.RunOrigin
 }
 
 // RunMachine names the machine a run's selector routes it to.

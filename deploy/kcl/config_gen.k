@@ -706,7 +706,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=bc080a71c4bc3e1dfea75c8205af459cc121689b067c65b3350bb6a0c6006f37
+# forge:hash=e19f76074847c1d5f31d621f1f4393c938f3ab91b2c723a36ff547984d913b7d
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -778,6 +778,8 @@ schema DaemonConfig:
     gate_trusted_go_cache: str = ""
     # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
     auto_update_soak: str = "4h"
+    # Comma-separated workflow:<name>=<weight> or trigger:<id>=<weight> rules: cpu.weight (1-10000, default 100) of the commands of those runs
+    command_cpu_weights: str = ""
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -838,7 +840,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=d592b34d3b15d41311c4e7d9fa753258efe25679bc50ddc8a55c7c61a1aea268
+        # forge:hash=eb4e4c5ffe98b6eb57a0c5cc45deea9b813e02800e861a7ef0c4fe9bebb4dae4
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -874,6 +876,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
+        "RELIANT_COMMAND_CPU_WEIGHTS" = c.command_cpu_weights
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421

@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/heavyjob"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/proctree"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -142,6 +143,12 @@ func daemonGuards(cfg *config.DaemonConfig) daemonruntime.Guards {
 	if err != nil {
 		logging.Warn("Heavy commands keep the default memory bound", "setting", "heavy_memory_high (RELIANT_HEAVY_MEMORY_HIGH)", "error", err)
 	}
+	// A CPU weight rule it cannot read is logged and skipped; the others
+	// apply. A priority is not worth refusing to start over.
+	weights, errs := proctree.ParseCPUWeights(cfg.GetCommandCpuWeights())
+	for _, err := range errs {
+		logging.Warn("A command CPU weight rule is skipped", "error", err)
+	}
 	return daemonruntime.Guards{
 		Disk:               disk,
 		HeavyCommands:      commands,
@@ -149,6 +156,7 @@ func daemonGuards(cfg *config.DaemonConfig) daemonruntime.Guards {
 		HeavyCPUWeight:     int(cfg.GetHeavyCpuWeight()),
 		HeavyMemoryHigh:    memoryHigh,
 		CommandThreads:     int(cfg.GetCommandThreads()),
+		CommandCPUWeights:  weights,
 		BackgroundIdleReap: idleReap,
 	}
 }

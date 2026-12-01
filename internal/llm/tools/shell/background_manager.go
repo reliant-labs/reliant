@@ -435,6 +435,10 @@ type StartProcessOptions struct {
 	// ThreadID and KeepAlive: see BackgroundProcess.
 	ThreadID  string
 	KeepAlive bool
+	// Workflow and TriggerID name the run the process belongs to, which
+	// chooses its cgroup's CPU weight (daemon.RunOrigin, proctree.Owner).
+	Workflow  string
+	TriggerID string
 }
 
 // StartProcess starts a new background process with the given options
@@ -545,7 +549,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// and — where the machine allows — its own cgroup with a process limit,
 	// so a runaway command fails alone (internal/proctree). Last before
 	// Start: everything above may still rewrite what cmd execs.
-	process.tree = proctree.Default().Prepare(cmd, proctree.Owner{ChatID: cmp.Or(opts.AgentID, opts.ChatID), Command: opts.Command})
+	process.tree = proctree.Default().Prepare(cmd, proctree.Owner{
+		ChatID: cmp.Or(opts.AgentID, opts.ChatID), Command: opts.Command,
+		Workflow: opts.Workflow, TriggerID: opts.TriggerID,
+	})
 
 	// Start the command. The child holds its own copies of the sandbox's
 	// descriptors once Start returns.

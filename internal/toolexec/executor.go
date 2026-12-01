@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -93,6 +94,13 @@ type ToolRequest struct {
 	// running it again. It must be unique per execution and match
 	// [A-Za-z0-9_-]{1,128}; anything else is replaced by a fresh id.
 	RequestID string
+
+	// Origin is the run the call belongs to (the chat's root workflow and
+	// the trigger activation that launched the chat), which the daemon
+	// weighs the commands it starts by (daemon.RunOrigin). Set by the
+	// worker from the chat row; it travels in the server-built context map
+	// (RunOriginContextKey), never in ToolInput. Nil names no run.
+	Origin *daemon.RunOrigin
 
 	// BoundParams names the parameters the run's configuration bound for
 	// this call (tools.ApplyBindings already merged their values into

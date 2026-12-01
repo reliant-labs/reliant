@@ -24,7 +24,7 @@ import (
 // guard policy it hands the daemon runtime.
 func guardsFor(t *testing.T, env map[string]string) daemonruntime.Guards {
 	t.Helper()
-	for _, k := range []string{"RELIANT_DISK_RECLAIM_AT", "RELIANT_DISK_REFUSE_AT", "RELIANT_HEAVY_COMMANDS", "RELIANT_HEAVY_SHARE", "RELIANT_HEAVY_CPU_WEIGHT", "RELIANT_HEAVY_MEMORY_HIGH", "RELIANT_COMMAND_THREADS", "RELIANT_BACKGROUND_IDLE_REAP"} {
+	for _, k := range []string{"RELIANT_DISK_RECLAIM_AT", "RELIANT_DISK_REFUSE_AT", "RELIANT_HEAVY_COMMANDS", "RELIANT_HEAVY_SHARE", "RELIANT_HEAVY_CPU_WEIGHT", "RELIANT_HEAVY_MEMORY_HIGH", "RELIANT_COMMAND_THREADS", "RELIANT_COMMAND_CPU_WEIGHTS", "RELIANT_BACKGROUND_IDLE_REAP"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range env {
@@ -77,6 +77,20 @@ func TestDaemonGuards_CommandThreads(t *testing.T) {
 	assert.Equal(t, 4096, g.CommandThreads)
 	assert.Contains(t, proctree.CommandThreadsSetting, "command_threads")
 	assert.Contains(t, proctree.CommandThreadsSetting, "RELIANT_COMMAND_THREADS")
+}
+
+// command_cpu_weights reaches the limiter, read the way `daemon start` reads
+// it: unset is no rule (every command at the kernel's weight), a comma-
+// separated list is its rules, and a rule that does not parse is skipped
+// without stopping the daemon or losing the others.
+func TestDaemonGuards_CommandCPUWeights(t *testing.T) {
+	assert.True(t, guardsFor(t, nil).CommandCPUWeights.Empty(), "unset: every command keeps the kernel's weight")
+
+	g := guardsFor(t, map[string]string{"RELIANT_COMMAND_CPU_WEIGHTS": "workflow:pr=600,trigger:trg-1=800,workflow:rc-train=lots"})
+	assert.Equal(t, 600, g.CommandCPUWeights.For(proctree.Owner{Workflow: "pr"}))
+	assert.Equal(t, 800, g.CommandCPUWeights.For(proctree.Owner{Workflow: "pr", TriggerID: "trg-1"}))
+	assert.Zero(t, g.CommandCPUWeights.For(proctree.Owner{Workflow: "rc-train"}), "the rule that does not parse is skipped")
+	assert.Contains(t, proctree.CPUWeightsSetting, "RELIANT_COMMAND_CPU_WEIGHTS")
 }
 
 // background_idle_reap, loaded the way `daemon start` loads it, reaches the

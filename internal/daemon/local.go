@@ -862,7 +862,8 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// escalation reaches everything it started, wherever it went (below).
 	// After the heavy-slot and sandbox rewrites above, which change what cmd
 	// execs.
-	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command})
+	workflow, triggerID := req.Origin.Fields()
+	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command, Workflow: workflow, TriggerID: triggerID})
 
 	// Cancellation terminates the process GROUP and escalates to a kill only
 	// after ExecGraceDelay, instead of os/exec's default of SIGKILL with no
@@ -971,8 +972,12 @@ func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandReques
 	if err != nil {
 		return "", err
 	}
+	workflow, triggerID := req.Origin.Fields()
 	bgm := shell.GetBackgroundManager()
 	process, err := bgm.StartProcess(ctx, shell.StartProcessOptions{
+		// The run it belongs to, for its cgroup's CPU weight.
+		Workflow:    workflow,
+		TriggerID:   triggerID,
 		Command:     req.Command,
 		WorkingDir:  req.WorkingDir,
 		Env:         req.Env,

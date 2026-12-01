@@ -236,6 +236,7 @@ func (e *RemoteRunExecutor) toolRequest(command, workingDir string, timeoutMs in
 		// timeoutMs (the node's declared timeout) bound it instead of the
 		// model's 10-minute foreground cap. Set here and nowhere else.
 		RunStep: true,
+		Origin:  chatRunOrigin(e.execCtx.chat),
 	}
 	return req, nil
 }

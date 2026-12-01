@@ -329,6 +329,9 @@ type Guards struct {
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
+	// CommandCPUWeights is each named run's commands' cpu.weight; empty
+	// leaves every command at the kernel's.
+	CommandCPUWeights proctree.CPUWeights
 	// BackgroundIdleReap is how long a background process an agent started
 	// may sit idle, once its chat has no run in progress, before the daemon
 	// stops it. Zero is shell.DefaultIdleReap; negative turns it off.
@@ -766,7 +769,9 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// CPU count), and all of them together leave the daemon a reserve of the
 	// user's limit, so one runaway command fails alone instead of exhausting
 	// it for every agent and the daemon (2026-10-30). See internal/proctree.
-	limiter := proctree.New(proctree.Config{CommandThreads: guards.CommandThreads})
+	// Each command cgroup also gets the CPU weight of its run, where the
+	// machine's settings name it (command_cpu_weights).
+	limiter := proctree.New(proctree.Config{CommandThreads: guards.CommandThreads, CPUWeights: guards.CommandCPUWeights})
 	proctree.SetDefault(limiter)
 	logging.Info(logPrefix + " " + limiter.String())
 

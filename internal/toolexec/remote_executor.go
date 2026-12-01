@@ -434,6 +434,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 	if sel := req.DaemonSelector; sel != nil && (sel.ID != "" || sel.Name != "") {
 		contextMap[RunMachineContextKey] = map[string]interface{}{"id": sel.ID, "name": sel.Name}
 	}
+	if o := req.Origin; o != nil && (o.Workflow != "" || o.TriggerID != "") {
+		contextMap[RunOriginContextKey] = map[string]interface{}{"workflow": o.Workflow, "trigger_id": o.TriggerID}
+	}
 	// Server-built from the org's policy (refuseMCPByOrgPolicy,
 	// applyMachinePolicy), never from tool input; absent when no rule is
 	// enforced.
@@ -464,6 +467,25 @@ const RunStepContextKey = "run_step"
 // to the executing tool (rctx.ToolContext.BoundParams). Built here, from the
 // server's capability set; a model's tool input never reaches it.
 const BoundParamsContextKey = "bound_params"
+
+// RunOriginContextKey is the context-map key carrying ToolRequest.Origin to
+// the executing tool (rctx.ToolContext.Origin), which hands it to the daemon
+// with each command it runs (daemon.RunCommandRequest.Origin). Server-built;
+// a daemon older than the key ignores it, and its commands keep the default
+// CPU weight.
+const RunOriginContextKey = "run_origin"
+
+// originFromContext reads RunOriginContextKey back: nil when the request
+// named no run (or came from a server older than the key).
+func originFromContext(contextMap map[string]interface{}) *daemon.RunOrigin {
+	origin, ok := contextMap[RunOriginContextKey].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	workflow, _ := origin["workflow"].(string)
+	triggerID, _ := origin["trigger_id"].(string)
+	return daemon.OriginOf(workflow, triggerID)
+}
 
 // executeOnDaemon dispatches a tool request to the user's daemon and waits for the result.
 // Used for tools that must run in the user's environment (e.g., bash, shell commands).

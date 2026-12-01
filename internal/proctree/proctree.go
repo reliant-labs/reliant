@@ -35,8 +35,16 @@
 //     thread fails; no other command's does. The cgroup also lets a kill
 //     reach every process the command started, including any that left its
 //     process group with setsid (cgroup.kill).
+//     A command entering new namespaces — credsandbox's, which every
+//     `credentials: none` command is — is cloned into its cgroup like any
+//     other (clone3 takes CLONE_INTO_CGROUP with CLONE_NEWUSER); a kernel
+//     that refuses the combination starts it once more without one, and the
+//     daemon stops asking (cloneIntoCgroupRefused).
+//   - Each command cgroup gets the cpu.weight of the run it belongs to,
+//     where the machine's settings name that run (CPUWeights), so a
+//     machine's priority work wins the CPU agents' commands contend for.
 //   - A command that cannot have a cgroup (no delegated subtree, or a
-//     command entering new namespaces) has its RLIMIT_NPROC lowered to
+//     kernel that refused one) has its RLIMIT_NPROC lowered to
 //     CommandsShare of the user's instead, applied with prlimit as soon as it
 //     has started. RLIMIT_NPROC counts every thread of the user — every other
 //     agent's too — so this is no per-command bound, only the daemon's
@@ -47,7 +55,8 @@
 //	/sys/fs/cgroup/daemon/   delegated; the daemon's cgroup's parent
 //	├── self/                the daemon
 //	└── commands/            pids.max: Sizing.Shared, all commands together
-//	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command
+//	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command;
+//	                         cpu.weight: its run's (CPUWeights)
 //
 // A command that reaches a limit is told so in its own output
 // (Tree.LimitNote): which limit, how many threads it refused, and the setting
@@ -73,6 +82,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -183,6 +193,9 @@ type Limiter struct {
 	// nproc is the RLIMIT_NPROC a command with no cgroup gets; 0 leaves it
 	// alone.
 	nproc uint64
+	// weights is each run's cpu.weight (CPUWeights); empty keeps the
+	// kernel's for every command.
+	weights CPUWeights
 }
 
 // cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
@@ -201,6 +214,9 @@ type Config struct {
 	// CgroupRoot overrides the detected delegated cgroup directory; tests
 	// use it. "-" turns cgroups off.
 	CgroupRoot string
+	// CPUWeights gives the commands of the runs it names a cpu.weight in
+	// their cgroup (empty: the kernel's 100 for every command).
+	CPUWeights CPUWeights
 }
 
 var (
@@ -238,6 +254,9 @@ func (l *Limiter) String() string {
 			s += fmt.Sprintf("; all commands together to %d threads (%.0f%% of the user's budget of %d; the rest is the daemon's reserve)",
 				l.size.Shared, CommandsShare*100, l.size.Budget)
 		}
+	}
+	if l.commands != "" && !l.weights.Empty() {
+		s += "; cpu.weight by run: " + l.weights.String() + " (every other command " + strconv.Itoa(KernelCPUWeight) + ")"
 	}
 	if l.nproc > 0 {
 		if l.commands != "" {
@@ -332,6 +351,12 @@ type Owner struct {
 	ChatID string
 	// Command is the command line as the caller gave it.
 	Command string
+	// Workflow is the root workflow of the chat the command runs for, and
+	// TriggerID the trigger activation that launched that chat; "" when
+	// the caller did not say (an older server, a command no chat started).
+	// They choose the command's cpu.weight (CPUWeights).
+	Workflow  string
+	TriggerID string
 }
 
 // Tree is one command's process tree. Its methods are safe on a nil *Tree.
@@ -408,8 +433,17 @@ func (l *Limiter) Reattach(pid int, cgroup string, owner Owner) *Tree {
 // the retry is made only when the cgroup itself is gone, and only once.
 func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
 	err := cmd.Start()
-	if err != nil && t.cgroupVanished(err) {
+	switch {
+	case err == nil:
+	case t.cgroupVanished(err):
 		t.recreateCgroup(cmd, err)
+		renew(ctx, cmd)
+		err = cmd.Start()
+	case t.cloneIntoCgroupFailed(cmd):
+		// A command entering namespaces that the kernel would not clone
+		// into its cgroup starts without one, bounded as it was before
+		// such commands had cgroups: a broken limiter never stops work.
+		t.dropCgroup(cmd, err)
 		renew(ctx, cmd)
 		err = cmd.Start()
 	}

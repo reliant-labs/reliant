@@ -247,6 +247,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		Origin:           chatRunOrigin(tec.chat),
 	}
 }
 

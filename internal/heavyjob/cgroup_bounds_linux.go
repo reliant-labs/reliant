@@ -100,7 +100,7 @@ func lowerBoundsAt(selfCgroup, fsRoot string, b bounds) *cgroupBounds {
 	}
 	c.lease = lease
 	c.dir = dir
-	if b.weight > 0 {
+	if b.weight > 0 && !raisedWeight(dir, state) {
 		c.lower("cpu.weight", uint64(b.weight))
 	}
 	if b.memoryHigh > 0 {
@@ -224,6 +224,30 @@ func writeBoundsState(path string, state boundsState) error {
 		return closeErr
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// raisedWeight reports whether the daemon raised the command cgroup dir's
+// cpu.weight above the kernel's default for the run the command belongs to
+// (internal/proctree, CPUWeights): the weight it had before any heavy command
+// lowered it, as the holders' state recorded it, or as it reads now when no
+// holder lowered it. A heavy slot then leaves it alone. The weight is the
+// machine's ranking of the run against everything else it runs — a review
+// pipeline's check over agents' commands — and a heavy command's job is to
+// yield to the commands of its own rank, not to fall below the ones its run
+// outranks. The slot still queues it, and its share and memory bound still
+// apply.
+func raisedWeight(dir string, state boundsState) bool {
+	was, ok := state.Files["cpu.weight"]
+	cur := was[0]
+	if !ok {
+		data, err := os.ReadFile(filepath.Join(dir, "cpu.weight"))
+		if err != nil {
+			return false
+		}
+		cur = strings.TrimSpace(string(data))
+	}
+	n, ok := cgroupValue(cur)
+	return ok && n > kernelCPUWeight
 }
 
 // lower writes want to dir's interface file name when it reads higher ("max"

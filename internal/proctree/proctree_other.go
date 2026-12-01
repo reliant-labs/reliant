@@ -24,6 +24,11 @@ func (t *Tree) cgroupVanished(error) bool { return false }
 
 func (t *Tree) recreateCgroup(*exec.Cmd, error) {}
 
+// cloneIntoCgroupFailed is false outside Linux: no command has a cgroup.
+func (t *Tree) cloneIntoCgroupFailed(*exec.Cmd) bool { return false }
+
+func (t *Tree) dropCgroup(*exec.Cmd, error) {}
+
 // prepareGoTmp gives a command no GOTMPDIR of its own outside Linux: nothing
 // there proves when its processes are gone.
 func (t *Tree) prepareGoTmp(*exec.Cmd, uint64) {}

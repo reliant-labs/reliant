@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 
+	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -80,4 +81,16 @@ func runMachineSelector(ctx context.Context, worktrees chatWorktreeReader, chat 
 		}
 	}
 	return toolDaemonSelector(owner, chatDaemonSelector(chat, explicit))
+}
+
+// chatRunOrigin is the run a chat's tool calls and commands belong to: its
+// root workflow and the trigger activation that launched it, from the chat
+// row (core.Chat.WorkflowName, TriggerID). Every thread of the chat, a
+// spawned sub-agent's too, belongs to its root's run. The daemon gives the
+// commands of the runs its settings name a CPU weight (daemon.RunOrigin).
+func chatRunOrigin(chat *db.Chat) *daemon.RunOrigin {
+	if chat == nil {
+		return nil
+	}
+	return daemon.OriginOf(ptrValue(chat.WorkflowName), ptrValue(chat.TriggerID))
 }

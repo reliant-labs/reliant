@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/daemon"
 )
 
 // The run's daemon selector crosses to the executing tool in the request's
@@ -24,4 +26,26 @@ func TestRunMachineCrossesInTheToolContext(t *testing.T) {
 
 	_, present := (&ToolRequest{UserID: "u", ChatID: "c"}).toolContextMap()[RunMachineContextKey]
 	assert.False(t, present, "no selector: the chat's default machine, nothing to carry")
+}
+
+// The run a call belongs to crosses to the executing tool in the request's
+// server-built context, in process (a server-placed tool) and as JSON (the
+// daemon wire), so the daemon can weigh the commands it starts.
+func TestRunOriginCrossesInTheToolContext(t *testing.T) {
+	req := &ToolRequest{UserID: "u", ChatID: "c", Origin: &daemon.RunOrigin{Workflow: "pr", TriggerID: "trg-1"}}
+	inProcess := req.toolContextMap()
+	wire, err := json.Marshal(inProcess)
+	require.NoError(t, err)
+	var overJSON map[string]interface{}
+	require.NoError(t, json.Unmarshal(wire, &overJSON))
+	for name, m := range map[string]map[string]interface{}{"in process": inProcess, "over JSON": overJSON} {
+		assert.Equal(t, &daemon.RunOrigin{Workflow: "pr", TriggerID: "trg-1"}, originFromContext(m), name)
+	}
+
+	for _, none := range []*daemon.RunOrigin{nil, {}} {
+		m := (&ToolRequest{UserID: "u", ChatID: "c", Origin: none}).toolContextMap()
+		_, present := m[RunOriginContextKey]
+		assert.False(t, present, "no run named: nothing to carry")
+		assert.Nil(t, originFromContext(m))
+	}
 }
