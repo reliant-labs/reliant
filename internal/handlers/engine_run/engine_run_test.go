@@ -24,6 +24,7 @@ import (
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 )
 
 const (
@@ -45,6 +46,11 @@ type fixture struct {
 	endUsers *engine_run.MockEndUsers
 	// admission admits every org unless a test says otherwise.
 	admission *engine_run.MockAdmission
+	// catalog resolves every ref to its own name, version 1, pinned
+	// "published:<ref>", needing no machine, unless a test says otherwise.
+	catalog *engine_run.MockCatalog
+	// appProjects returns the app project "app-project-<user>".
+	appProjects *engine_run.MockAppProjects
 
 	mu sync.Mutex
 	// v1 is the runs the seam answers for (the caller owns them); recs the
@@ -55,16 +61,32 @@ type fixture struct {
 	// startedFor is the end-user principal each started run's chat was
 	// attributed to (runstart.Options.EndUserID).
 	startedFor map[string]string
+	// startedWith is each started run's request and options, as the seam
+	// received them.
+	startedWith map[string]startCall
+}
+
+// startCall is one start the seam received.
+type startCall struct {
+	msg  *reliantv1.StartRunRequest
+	opts runstart.Options
 }
 
 func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 	t.Helper()
 	f := &fixture{
-		v1:         map[string]*reliantv1.Run{},
-		recs:       map[string]store.EngineRunView{},
-		log:        map[string][]core.RunLogEvent{},
-		startedFor: map[string]string{},
+		v1:          map[string]*reliantv1.Run{},
+		recs:        map[string]store.EngineRunView{},
+		log:         map[string][]core.RunLogEvent{},
+		startedFor:  map[string]string{},
+		startedWith: map[string]startCall{},
 	}
+	f.catalog = &engine_run.MockCatalog{ResolveFunc: func(_ context.Context, _, _, ref string) (*workflowcatalog.Resolved, error) {
+		return &workflowcatalog.Resolved{Name: ref, Version: 1, RootRef: ref, CatalogPin: "published:" + ref}, nil
+	}}
+	f.appProjects = &engine_run.MockAppProjects{EnsureEngineAppProjectFunc: func(_ context.Context, user, org string) (*core.Project, error) {
+		return &core.Project{ID: "app-project-" + user, UserID: user, OrgID: &org}, nil
+	}}
 	f.endUsers = &engine_run.MockEndUsers{ResolveFunc: func(_ context.Context, org, ext string) (*core.EndUser, error) {
 		return &core.EndUser{ID: "eu-" + ext, OrgID: org, ExternalID: ext}, nil
 	}}
@@ -94,6 +116,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 			}
 			f.v1[r.Id] = r
 			f.startedFor[r.Id] = opts.EndUserID
+			f.startedWith[r.Id] = startCall{msg: msg, opts: opts}
 			return r, nil
 		},
 		GetRunFunc: func(_ context.Context, req *connect.Request[reliantv1.GetRunRequest]) (*connect.Response[reliantv1.GetRunResponse], error) {
@@ -156,7 +179,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 }
 
 func (f *fixture) deps() engine_run.Deps {
-	return engine_run.Deps{Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Admission: f.admission, Orgs: f.orgs, EndUsers: f.endUsers}
+	return engine_run.Deps{Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Admission: f.admission, Orgs: f.orgs, EndUsers: f.endUsers, Catalog: f.catalog, AppProjects: f.appProjects}
 }
 
 func (f *fixture) client(t *testing.T) enginev1connect.EngineRunServiceClient {

@@ -527,6 +527,14 @@ Reliant refuses a service account every procedure outside one deny-by-default
 allowlist (`interceptors.serviceAccountProcedures`: the run, trigger and inbox
 RPCs its key scopes reach), so a new RPC is human-only until it is added there.
 
+**The app's project (owner decision, 2026-12-01).** Each service account gets
+one hidden "app project" with no repository (`projects.kind = 'engine_app'`),
+created on its first Engine `StartRun`, which hosts every run it starts
+without naming a project. No person's project list, sidebar or picker shows it
+(`store.ListProjects`, `ListSharedProjects`, `ListTaggedProjectCandidates`).
+A BYOC run that works in a repository names a project the app may write
+(`StartRunRequest.project_id`).
+
 ### 4.2 The end user (decision D3)
 
 | Option | Shape | For | Against |
@@ -690,6 +698,13 @@ data plane in the customer's cloud: worker, Temporal, Postgres. That is an
 enterprise project of months, and not proposed now. Managed runners' node-token
 registration (`control-plane/docs/design/managed-runners.md:37-80, 135-163`) is
 the model for a BYOC node pool.
+
+**Where a headless run lives (owner decision, 2026-12-01).** A no-machine run
+has no checkout, but a chat still needs a project. An app key's run that names
+no project runs in the app's hidden app project (§4.1); a published version
+that needs no machine (`MachineRequirements` empty) runs with no machine when
+`compute` is unset, and `compute.no_machine` is refused (`no_machine`) for one
+that does.
 
 ### 5.2 Sandbox security and egress
 
