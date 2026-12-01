@@ -9,8 +9,9 @@
  *   deploy     GetStatus's verdict for the database deployment (through the
  *              live state): whether the deploy created it and keeps it in step.
  *              This is the deploy's word, not a live health check.
- *   status     the operator's ManagedDatabase phase is not exposed by any RPC:
- *              coming soon.
+ *   status     GetManagedDatabase's phase (databaseStatus-model.ts): the
+ *              operator's word on whether it is serving. Coming soon from a
+ *              control plane that does not answer it.
  *   backups    GetManagedDatabase's backup report (Backups/): the restorable
  *              window, the next and recent base backups, archiving. Coming
  *              soon from a control plane that does not answer it.
@@ -41,7 +42,8 @@ import { useAppLiveState, useWorkloadUsage } from "../LiveState/useAppLiveState"
 import { containerFigures, databasesOf, verdictStatus } from "../Services/servicesModel";
 import { BackupsPanel } from "./Backups/BackupsPanel";
 import { BackupsSummary } from "./Backups/BackupsSummary";
-import { useDatabaseBackups } from "./Backups/useDatabaseBackups";
+import { databaseLiveStatus } from "./databaseStatus-model";
+import { useManagedDatabase, type ManagedDatabaseState } from "./useManagedDatabase";
 
 const RANGE: RangePreset = "24h";
 
@@ -110,8 +112,8 @@ export function DatabaseHome() {
 }
 
 function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry; orgId: string | null; app: string; tablesHref: string | null }) {
-  const backups = useDatabaseBackups({ orgId, project: app, environment: entry.envName, database: entry.name });
-  const unreported = ["live status", ...(backups.state === "ready" ? [] : ["backups"]), "size", "connections"];
+  const database = useManagedDatabase({ orgId, project: app, environment: entry.envName, database: entry.name });
+  const unreported = [...(database.state === "ready" ? [] : ["live status", "backups"]), "size", "connections"];
   return (
     <div className="rounded-xl border border-border bg-surface p-4" data-testid={`data-database-${entry.envName}-${entry.name}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -131,10 +133,10 @@ function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry;
           <Status tone={entry.verdict.tone} label={entry.verdict.label} />
         </Fact>
         <Fact label="Live status">
-          <ComingSoon />
+          <LiveStatus database={database} />
         </Fact>
         <Fact label="Backups">
-          <BackupsSummary backups={backups} />
+          <BackupsSummary database={database} />
         </Fact>
         {entry.instances ? (
           <InstanceFigures workload={entry.instances} envId={entry.envId} orgId={orgId} app={app} />
@@ -154,7 +156,7 @@ function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry;
           ? `CPU and memory are the database instances' busiest container, over the ${RANGE_LABELS[RANGE].toLowerCase()}.`
           : `The platform does not report this database's ${unreported.join(", ")} or CPU and memory yet. They will show here once it does.`}
       </p>
-      {backups.state === "ready" && <BackupsPanel view={backups.view} />}
+      {database.state === "ready" && database.backups.health !== "inactive" && <BackupsPanel view={database.backups} />}
     </div>
   );
 }
@@ -187,6 +189,19 @@ function InstanceFigures({ workload, envId, orgId, app }: { workload: Workload; 
         </span>
       </Fact>
     </>
+  );
+}
+
+/** The operator's word on the database (GetManagedDatabase's phase); Coming soon where the control plane does not say. */
+function LiveStatus({ database }: { database: ManagedDatabaseState }) {
+  if (database.state === "loading") return <span className="inline-block h-4 w-16 animate-pulse rounded-md bg-surface-sunken motion-reduce:animate-none" aria-label="Loading the live status" />;
+  if (database.state === "error") return <span className="text-ink-muted" title={database.error.message}>Couldn&apos;t read it</span>;
+  if (database.state !== "ready") return <ComingSoon />;
+  const status = databaseLiveStatus(database.database);
+  return (
+    <span title={status.detail || undefined} data-testid="database-live-status">
+      <Status tone={status.tone} label={status.label} busy={status.busy} />
+    </span>
   );
 }
 

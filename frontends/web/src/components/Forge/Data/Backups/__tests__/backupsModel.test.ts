@@ -58,7 +58,7 @@ describe("backupsView", () => {
     expect(view.rows[0]!.sizeBytes).toBe(1_048_576);
     expect(view.nextBackup).toBe(new Date(NOW + 22 * HOUR).toISOString());
     expect(view.restored).toBe(false);
-    expect(backupsSummary(view, NOW)).toEqual({ tone: "success", text: "You can restore to any moment since 3 days ago" });
+    expect(backupsSummary(view, NOW)).toEqual({ tone: "success", text: "You can restore to any moment in the last 3 days" });
   });
 
   it("says when archiving is broken, and ends the window at the last completed backup", () => {
@@ -102,6 +102,13 @@ describe("backupsView", () => {
     expect(view.retentionDays).toBe(7);
     expect(windowTicks(view)).toEqual([]);
     expect(backupsSummary(view, NOW)).toEqual({ tone: "success", text: "Last backup 2 hours ago" });
+  });
+
+  it("words a young window in hours, and a minutes-old one by its start", () => {
+    const young = (earliestAgo: number) => backupsSummary(backupsView(db({ earliestRestorableTime: at(earliestAgo), recentBackups: [completed(earliestAgo)], lastBackup: completed(earliestAgo) }), NOW), NOW).text;
+    expect(young(5 * HOUR + 10 * 60_000)).toBe("You can restore to any moment in the last 5 hours");
+    expect(young(DAY)).toBe("You can restore to any moment in the last 1 day");
+    expect(young(20 * 60_000)).toBe("You can restore to any moment since 20 minutes ago");
   });
 
   it("marks a restored copy", () => {

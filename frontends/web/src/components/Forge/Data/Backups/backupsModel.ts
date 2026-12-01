@@ -44,7 +44,8 @@ import {
 } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { formatRelativeTime } from "@/lib/relativeTime";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 export type BackupHealth = "ok" | "warn" | "none" | "not-archiving" | "inactive";
 export type BackupKind = "first" | "scheduled" | "manual" | "unknown";
@@ -191,6 +192,15 @@ export function backupsView(db: ManagedDatabase, now: number = Date.now()): Back
   };
 }
 
+/** "in the last 7 days", "in the last 5 hours", or "since 20 minutes ago" for a window younger than an hour. */
+function windowSpan(window: RestoreWindow, now: number): string {
+  const span = Date.parse(window.latest) - Date.parse(window.earliest);
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (span >= DAY_MS) return `in the last ${plural(window.reachedDays, "day")}`;
+  if (span >= HOUR_MS) return `in the last ${plural(Math.floor(span / HOUR_MS), "hour")}`;
+  return `since ${formatRelativeTime(window.earliest, now)}`;
+}
+
 export type SummaryTone = "success" | "warning" | "danger" | "neutral";
 
 /** The card's one-line answer to "could I restore this?", and its tone. */
@@ -206,7 +216,7 @@ export function backupsSummary(view: BackupsView, now: number = Date.now()): { t
     case "warn":
     case "ok": {
       const tone = view.health === "warn" ? "warning" : "success";
-      if (view.window) return { tone, text: `You can restore to any moment since ${ago(view.window.earliest)}` };
+      if (view.window) return { tone, text: `You can restore to any moment ${windowSpan(view.window, now)}` };
       return { tone, text: `Last backup ${ago(view.lastCompleted!.at)}` };
     }
   }

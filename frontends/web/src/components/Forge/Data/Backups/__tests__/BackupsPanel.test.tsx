@@ -12,7 +12,7 @@ import { mockTransport } from "@/lib/test-utils";
 
 import { BackupsPanel } from "../BackupsPanel";
 import { BackupsSummary } from "../BackupsSummary";
-import { useDatabaseBackups, type DatabaseBackupsTarget } from "../useDatabaseBackups";
+import { useManagedDatabase, type ManagedDatabaseTarget } from "../../useManagedDatabase";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -39,15 +39,15 @@ const HEALTHY = {
   },
 };
 
-const TARGET: DatabaseBackupsTarget = { orgId: "org-1", project: "shop", environment: "prod", database: "db" };
+const TARGET: ManagedDatabaseTarget = { orgId: "org-1", project: "shop", environment: "prod", database: "db" };
 
 /** The card's two halves, wired as DatabaseHome wires them. */
 function Card() {
-  const backups = useDatabaseBackups(TARGET);
+  const database = useManagedDatabase(TARGET);
   return (
     <div>
-      <BackupsSummary backups={backups} />
-      {backups.state === "ready" && <BackupsPanel view={backups.view} />}
+      <BackupsSummary database={database} />
+      {database.state === "ready" && database.backups.health !== "inactive" && <BackupsPanel view={database.backups} />}
     </div>
   );
 }
@@ -85,7 +85,7 @@ describe("a database card's backups", () => {
   it("asks for the database by project, environment and name in the org, and summarises the restorable window", async () => {
     renderCard(() => HEALTHY);
     const summary = await screen.findByTestId("backups-summary");
-    expect(summary).toHaveTextContent("You can restore to any moment since 3 days ago");
+    expect(summary).toHaveTextContent("You can restore to any moment in the last 3 days");
     expect(summary).toHaveAttribute("data-health", "ok");
     expect(requests[0]).toMatchObject({ orgId: "org-1", project: "shop", environment: "prod", database: "db" });
   });
@@ -123,6 +123,7 @@ describe("a database card's backups", () => {
     fireEvent.click(screen.getByRole("button", { name: "Backup details" }));
     expect(screen.getByTestId("backups-panel-body")).toHaveTextContent("Not archiving");
     expect(screen.getByRole("img", { name: /to the last backup, / })).toBeInTheDocument();
+    expect(screen.getByTestId("restore-window-gap")).toHaveTextContent(/^Nothing written after the last backup, .*, can be recovered until archiving works again\.$/);
   });
 
   it("shows the history without a window bar from a control plane that predates the window fields", async () => {
@@ -138,9 +139,10 @@ describe("a database card's backups", () => {
 
   it("says a database that is not backed up is not, with nothing to expand into", async () => {
     renderCard(() => ({ database: { name: "db" } }));
-    expect(await screen.findByTestId("backups-summary")).toHaveTextContent("Not backed up");
-    fireEvent.click(screen.getByRole("button", { name: "Backup details" }));
-    expect(screen.getByTestId("backups-panel-body")).toHaveTextContent("This environment does not back its databases up");
+    const summary = await screen.findByTestId("backups-summary");
+    expect(summary).toHaveTextContent("Not backed up");
+    expect(summary.getAttribute("title")).toContain("This environment does not back its databases up");
+    expect(screen.queryByRole("button", { name: "Backup details" })).toBeNull();
   });
 
   it("keeps Coming soon when the control plane has no such rpc", async () => {

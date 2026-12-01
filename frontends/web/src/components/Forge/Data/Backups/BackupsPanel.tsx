@@ -7,14 +7,14 @@
  * recent base backups. Read-only: restoring is a later change (R-2).
  */
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
-import KeyValueList from "@/components/forge-ui/key_value_list";
 import Status, { type StatusTone } from "@/components/forge-ui/status";
 import Tooltip from "@/components/forge-ui/tooltip";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
+import { cn } from "@/lib/utils";
 
 import { formatBytes } from "../../Observability/format";
 import {
@@ -92,12 +92,12 @@ function BackupsDetails({ view }: { view: BackupsView }) {
   }
   const retention = retentionText(view);
   const archiving = ARCHIVING[view.archiving];
-  const fields = [
+  const fields: { label: string; value: ReactNode; wide?: boolean }[] = [
     { label: "Kept for", value: retention ?? "—" },
     { label: "Next backup", value: view.nextBackup ? <When at={view.nextBackup} /> : "Not scheduled" },
     { label: "Last backup", value: view.lastBackup ? <LastBackup row={view.lastBackup} /> : "None yet" },
     { label: "Continuous archiving", value: <Status tone={archiving.tone} label={archiving.label} /> },
-    ...(view.lastError ? [{ label: "Last error", value: <span className="break-words text-left font-mono text-code">{view.lastError}</span> }] : []),
+    ...(view.lastError ? [{ label: "Last error", value: <span className="break-words font-mono text-code">{view.lastError}</span>, wide: true }] : []),
   ];
   return (
     <>
@@ -110,9 +110,17 @@ function BackupsDetails({ view }: { view: BackupsView }) {
           </p>
         )
       )}
-      <KeyValueList variant="plain" columns={2} groups={[{ fields }]} />
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
+        {fields.map((field) => (
+          <div key={field.label} className={cn("min-w-0 space-y-1", field.wide && "col-span-2 lg:col-span-4")}>
+            <dt className="text-meta text-ink-muted">{field.label}</dt>
+            <dd className="text-ui text-ink">{field.value}</dd>
+          </div>
+        ))}
+      </dl>
       {view.rows.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border border-border">
+        // An inset well, not a card in a card (web-styling, Elevation).
+        <div className="overflow-hidden rounded-xl border border-border/60 bg-surface-sunken">
           <DataTable<TableRow>
             flush
             compact
