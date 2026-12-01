@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -65,6 +66,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -1138,6 +1140,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		SvcGtm:             g.SvcGtm(),
 		ProjectGroup:       g.ProjectGroup(),
 		EngineRun:          g.EngineRun(),
+		EngineWorkflow:     g.EngineWorkflow(),
 	})
 }
 
@@ -2357,4 +2360,40 @@ func (g *Graph) newEngineGate() (*EngineGate, error) {
 		Membership: g.OrgResolver(),
 		Logger:     g.Log,
 	})
+}
+
+// newEngineWorkflow constructs the engine-workflow handler (internal/handlers/engine_workflow).
+func (g *Graph) newEngineWorkflow() (*engine_workflow.Service, error) {
+	return engine_workflow.New(engine_workflow.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Catalog: g.Workflowcatalog(),
+		Gate:    g.EngineGate(),
+		Orgs:    engineOrgs(g.OrgResolver()),
+	})
+}
+
+// newWorkflowcatalog constructs the published workflow catalog
+// (internal/workflowcatalog): Engine's publish, list and resolve, and the
+// resolver an engine run start pins a published version with.
+func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
+	orm := g.Database().ORM()
+	deps := workflowcatalog.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Workflows: store.NewPublishedWorkflowExtStore(orm),
+		Versions:  store.NewPublishedWorkflowVersionExtStore(orm),
+		Labels:    store.NewPublishedWorkflowLabelExtStore(orm),
+		Tx:        orm,
+	}
+	// A deployment with no orgs leaves Orgs a nil interface (every method
+	// is then refused), never a nil *orgs.Resolver.
+	if r := g.OrgResolver(); r != nil {
+		deps.Orgs = r
+	}
+	svc, err := workflowcatalog.New(deps)
+	if err != nil {
+		return nil, err
+	}
+	return workflowcatalog.NewServiceWithForgeMiddleware(svc), nil
 }

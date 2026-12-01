@@ -18,3 +18,6 @@
 
 # --- Runs: start a workflow for an end user, read, cancel, stream events. ---
 export   EngineRunService
+
+# --- Workflows: publish immutable versions, list, read, promote, deprecate. ---
+export   EngineWorkflowService

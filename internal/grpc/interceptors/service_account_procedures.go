@@ -60,6 +60,13 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineRunServiceListRunsProcedure:        true,
 	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
 	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
+	// Its published workflow catalog: the app publishes what it runs.
+	enginev1connect.EngineWorkflowServicePublishWorkflowProcedure:          true,
+	enginev1connect.EngineWorkflowServiceListWorkflowsProcedure:            true,
+	enginev1connect.EngineWorkflowServiceGetWorkflowProcedure:              true,
+	enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure:         true,
+	enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure: true,
+	enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure:   true,
 	// TODO(engine slice 1, stream 3: end users): an end-user-bound token
 	// (an `rlat_` key with an end_user_id binding) is checked first, against
 	// its own deny-by-default list. Of EngineRunService that list holds the

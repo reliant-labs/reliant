@@ -222,6 +222,13 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 		return src, fmt.Errorf("catalog %s is no longer stored", wfCtx.catalogPin)
 	}
 	src.Kind = db.RunSourceUnion
+	if p := catalog.Published; p != nil {
+		src.Kind = db.RunSourcePublished
+		src.Published = &db.RunPublishedVersion{
+			OrgID: p.OrgID, Name: p.Name, Version: p.Version, VersionID: p.VersionID, BundleHash: p.BundleHash,
+		}
+		return src, nil
+	}
 	if catalog.DaemonID != "" {
 		src.Kind, src.DaemonID, src.Repos = db.RunSourceMachine, catalog.DaemonID, catalog.RepoStates
 	}

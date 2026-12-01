@@ -6,6 +6,7 @@ import (
 
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/reliant-labs/reliant/internal/db"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 )
 
@@ -186,9 +187,11 @@ func lateWakeSuccessorInput(input WorkflowInput) WorkflowInput {
 	}
 	// A fresh run loads the definitions as they are now: it pins anew. A
 	// successor that continues the tree (stoppedAgentsSuccessorInput) keeps
-	// the pin through its ResumeInput.
+	// the pin through its ResumeInput. A run of a published version keeps
+	// its version: the version IS its definitions, and nothing else (no
+	// machine's catalog) holds them to pin anew.
 	execCtx := input.ExecContext
-	if execCtx != nil && execCtx.CatalogPin != "" {
+	if execCtx != nil && execCtx.CatalogPin != "" && !db.IsPublishedPin(execCtx.CatalogPin) {
 		execCtx = execCtx.Clone()
 		execCtx.CatalogPin = ""
 	}

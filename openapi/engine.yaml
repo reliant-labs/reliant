@@ -174,6 +174,273 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
+  /engine/v1/workflows:
+    get:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: |-
+        ListWorkflows lists the org's published workflows by name, paged by
+         page_token.
+      description: forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
+      operationId: reliant.engine.v1.EngineWorkflowService.ListWorkflows
+      parameters:
+        - name: pageSize
+          in: query
+          description: 'PageSize is the most workflows to return: 50 when unset, at most 200.'
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: PageToken is a previous response's next_page_token.
+          schema:
+            type: string
+            title: page_token
+            maxLength: 1024
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListWorkflowsResponse'
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: |-
+        PublishWorkflow publishes a bundle as the next version of its root
+         workflow, and returns it.
+      description: |-
+        It returns an existing version instead, with created false, when:
+           - idempotency_key was used within the last 24 hours with the same
+             bundle (a retry): nothing changes;
+           - version names an existing version with exactly this bundle;
+           - no version is named and the bundle is exactly the newest version's
+             (and that version is not deprecated): promote labels still move.
+
+         It is refused with INVALID_ARGUMENT (reason workflow_invalid) for a
+         bundle that fails the gate, ALREADY_EXISTS for a version that exists with
+         other content (reason workflow_version_exists) or an idempotency key
+         reused for another bundle (reason idempotency_key_reused),
+         FAILED_PRECONDITION for a version that is not the next one (reason
+         workflow_version_out_of_order), and RESOURCE_EXHAUSTED past a limit
+         (reason workflow_catalog_limit).
+      operationId: reliant.engine.v1.EngineWorkflowService.PublishWorkflow
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.PublishWorkflowRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.PublishWorkflowResponse'
+  /engine/v1/workflows/{name}:
+    get:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: |-
+        GetWorkflow returns one version of a published workflow with its bundle:
+         the version named, the one a label points at, or (neither) the one a bare
+         name runs.
+      description: forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
+      operationId: reliant.engine.v1.EngineWorkflowService.GetWorkflow
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+            maxLength: 64
+            minLength: 1
+        - name: version
+          in: query
+          schema:
+            type: integer
+            title: version
+            minimum: 1
+            format: int32
+        - name: label
+          in: query
+          schema:
+            type: string
+            title: label
+            maxLength: 64
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetWorkflowResponse'
+  /engine/v1/workflows/{name}/versions/{version}:deprecate:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: DeprecateWorkflowVersion
+      description: |-
+        DeprecateWorkflowVersion deprecates a version: a bare name no longer
+         runs it, and no label can be moved to it. It still runs when named
+         ("triage@v3") or through a label already pointing at it, and every run
+         pinned to it keeps running. Deprecating a deprecated version changes
+         nothing.
+      operationId: reliant.engine.v1.EngineWorkflowService.DeprecateWorkflowVersion
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+            maxLength: 64
+            minLength: 1
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            title: version
+            minimum: 1
+            format: int32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  title: reason
+                  maxLength: 1024
+              title: DeprecateWorkflowVersionRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeprecateWorkflowVersionResponse'
+  /engine/v1/workflows/{name}/versions/{version}:promote:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: PromoteWorkflowVersion
+      description: |-
+        PromoteWorkflowVersion points a label (such as "prod") at a version,
+         moving it from the version it pointed at: "triage@prod" then runs it.
+         Runs already started keep the version they started with.
+      operationId: reliant.engine.v1.EngineWorkflowService.PromoteWorkflowVersion
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+            maxLength: 64
+            minLength: 1
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            title: version
+            minimum: 1
+            format: int32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  title: label
+                  maxLength: 64
+                  minLength: 1
+                  description: |-
+                    Label is the label to point at the version: lowercase, starting with a
+                     letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
+              title: PromoteWorkflowVersionRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.PromoteWorkflowVersionResponse'
+  /engine/v1/workflows:validate:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWorkflowService
+      summary: ValidateWorkflow
+      description: |-
+        ValidateWorkflow runs the publish gate over a bundle without publishing
+         it. A bundle the gate refuses is a response with valid false and its
+         problems, not an error.
+      operationId: reliant.engine.v1.EngineWorkflowService.ValidateWorkflow
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.ValidateWorkflowRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ValidateWorkflowResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -345,6 +612,33 @@ components:
         Compute says where a run's tools execute (D7).
 
         At most one of `noMachine`, `daemonId` may be set.
+    reliant.engine.v1.DeprecateWorkflowVersionRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+          minLength: 1
+        version:
+          type: integer
+          title: version
+          minimum: 1
+          format: int32
+        reason:
+          type: string
+          title: reason
+          maxLength: 1024
+      title: DeprecateWorkflowVersionRequest
+      additionalProperties: false
+    reliant.engine.v1.DeprecateWorkflowVersionResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+      title: DeprecateWorkflowVersionResponse
+      additionalProperties: false
     reliant.engine.v1.GetRunRequest:
       type: object
       properties:
@@ -361,6 +655,48 @@ components:
           title: run
           $ref: '#/components/schemas/reliant.engine.v1.Run'
       title: GetRunResponse
+      additionalProperties: false
+    reliant.engine.v1.GetWorkflowRequest:
+      type: object
+      not:
+        required:
+          - version
+          - label
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+          minLength: 1
+        version:
+          type: integer
+          title: version
+          minimum: 1
+          format: int32
+        label:
+          type: string
+          title: label
+          maxLength: 64
+          minLength: 1
+      title: GetWorkflowRequest
+      additionalProperties: false
+      description: At most one of `version`, `label` may be set.
+    reliant.engine.v1.GetWorkflowResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        bundle:
+          title: bundle
+          description: Bundle is the version's files, as they were published.
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
+        latestVersion:
+          type: integer
+          title: latest_version
+          format: int32
+          description: LatestVersion is the workflow's newest version number.
+      title: GetWorkflowResponse
       additionalProperties: false
     reliant.engine.v1.Heartbeat:
       type: object
@@ -437,6 +773,176 @@ components:
           description: NextPageToken fetches the next page. Empty on the last.
       title: ListRunsResponse
       additionalProperties: false
+    reliant.engine.v1.ListWorkflowsRequest:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most workflows to return: 50 when unset, at most 200.'
+        pageToken:
+          type: string
+          title: page_token
+          maxLength: 1024
+          description: PageToken is a previous response's next_page_token.
+      title: ListWorkflowsRequest
+      additionalProperties: false
+    reliant.engine.v1.ListWorkflowsResponse:
+      type: object
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.PublishedWorkflow'
+          title: workflows
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken fetches the next page. Empty on the last.
+      title: ListWorkflowsResponse
+      additionalProperties: false
+    reliant.engine.v1.PromoteWorkflowVersionRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+          minLength: 1
+        version:
+          type: integer
+          title: version
+          minimum: 1
+          format: int32
+        label:
+          type: string
+          title: label
+          maxLength: 64
+          minLength: 1
+          description: |-
+            Label is the label to point at the version: lowercase, starting with a
+             letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
+      title: PromoteWorkflowVersionRequest
+      additionalProperties: false
+    reliant.engine.v1.PromoteWorkflowVersionResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        previousVersion:
+          type: integer
+          title: previous_version
+          format: int32
+          description: |-
+            PreviousVersion is the version the label pointed at before; 0 when it
+             is new.
+      title: PromoteWorkflowVersionResponse
+      additionalProperties: false
+    reliant.engine.v1.PublishWorkflowRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+          description: |-
+            Name names the bundle's root workflow (its name:). It may be left empty
+             when the bundle holds one workflow.
+        bundle:
+          title: bundle
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+          description: |-
+            IdempotencyKey makes the publish safe to retry: for 24 hours, the same
+             key with the same bundle returns the version the first call published,
+             and the same key with another bundle is refused with ALREADY_EXISTS
+             (reason idempotency_key_reused). Unset makes no promise.
+        version:
+          type:
+            - integer
+            - "null"
+          title: version
+          minimum: 1
+          format: int32
+          description: |-
+            Version, when set, is the version this publish must be: the next one
+             (refused if another publish took it first), or an existing one with
+             exactly this bundle (a no-op).
+        promote:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+            minLength: 1
+          title: promote
+          maxItems: 20
+          description: Promote names labels to point at the published version.
+        description:
+          type: string
+          title: description
+          maxLength: 1024
+      title: PublishWorkflowRequest
+      required:
+        - bundle
+      additionalProperties: false
+    reliant.engine.v1.PublishWorkflowResponse:
+      type: object
+      properties:
+        version:
+          title: version
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        created:
+          type: boolean
+          title: created
+          description: |-
+            Created is false when an existing version was returned (see
+             PublishWorkflow).
+      title: PublishWorkflowResponse
+      additionalProperties: false
+    reliant.engine.v1.PublishedWorkflow:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        latestVersion:
+          type: integer
+          title: latest_version
+          format: int32
+          description: LatestVersion is the newest version number, deprecated or not.
+        current:
+          title: current
+          description: |-
+            Current is the version a bare name runs: the newest that is not
+             deprecated. Unset when every version is deprecated.
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
+        labels:
+          type: object
+          title: labels
+          additionalProperties:
+            type: integer
+            title: value
+            format: int32
+          description: Labels maps each label to the version it points at.
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PublishedWorkflow
+      additionalProperties: false
+      description: PublishedWorkflow is one workflow of the catalog.
     reliant.engine.v1.Run:
       type: object
       properties:
@@ -652,6 +1158,149 @@ components:
       title: StreamRunEventsResponse
       additionalProperties: false
       description: At most one of `event`, `heartbeat` may be set.
+    reliant.engine.v1.ValidateWorkflowRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          maxLength: 64
+        bundle:
+          title: bundle
+          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
+      title: ValidateWorkflowRequest
+      required:
+        - bundle
+      additionalProperties: false
+    reliant.engine.v1.ValidateWorkflowResponse:
+      type: object
+      properties:
+        valid:
+          type: boolean
+          title: valid
+          description: Valid is true when PublishWorkflow would accept the bundle.
+        problems:
+          type: array
+          items:
+            type: string
+          title: problems
+          description: Problems are why it would be refused.
+        name:
+          type: string
+          title: name
+          description: Name is the name it would publish as.
+        bundleHash:
+          type: string
+          title: bundle_hash
+        requiresMachine:
+          type: array
+          items:
+            type: string
+          title: requires_machine
+        sizeBytes:
+          type: integer
+          title: size_bytes
+          format: int32
+      title: ValidateWorkflowResponse
+      additionalProperties: false
+    reliant.engine.v1.WorkflowBundle:
+      type: object
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.WorkflowFile'
+          title: workflows
+          maxItems: 64
+        presets:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.WorkflowFile'
+          title: presets
+          maxItems: 64
+      title: WorkflowBundle
+      additionalProperties: false
+      description: |-
+        WorkflowBundle is what a version holds: the root workflow, the child
+         workflows it runs, and the presets it applies. A child is referenced by its
+         name: as in a project, and resolves within the bundle (or to a builtin).
+    reliant.engine.v1.WorkflowFile:
+      type: object
+      properties:
+        path:
+          type: string
+          title: path
+          maxLength: 512
+          minLength: 1
+          description: |-
+            Path is slash-separated and relative to the directory the file would sit
+             in in a project: .reliant/workflows for a workflow, which sits directly
+             in it ("triage.yaml"), and .reliant/presets for a preset.
+        content:
+          type: string
+          title: content
+          maxLength: 262144
+          description: Content is the file's YAML.
+      title: WorkflowFile
+      additionalProperties: false
+      description: WorkflowFile is one file of a bundle.
+    reliant.engine.v1.WorkflowVersion:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: 'Name is the workflow''s name in the catalog: the slug of its root''s name:.'
+        version:
+          type: integer
+          title: version
+          format: int32
+          description: 'Version is the version number: 1, 2, 3, ... per name.'
+        versionId:
+          type: string
+          title: version_id
+          description: VersionId identifies the version across names.
+        bundleHash:
+          type: string
+          title: bundle_hash
+          description: BundleHash is the sha256 (hex) of the bundle's files.
+        description:
+          type: string
+          title: description
+        labels:
+          type: array
+          items:
+            type: string
+          title: labels
+          description: Labels are the labels pointing at this version.
+        deprecated:
+          type: boolean
+          title: deprecated
+        deprecationReason:
+          type: string
+          title: deprecation_reason
+        deprecateTime:
+          title: deprecate_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        requiresMachine:
+          type: array
+          items:
+            type: string
+          title: requires_machine
+          description: |-
+            RequiresMachine is why a run of it needs a machine (a shell command, a
+             git worktree, ...): such a run needs Compute.daemon_id. Empty when it can
+             run with no machine.
+        sizeBytes:
+          type: integer
+          title: size_bytes
+          format: int32
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: WorkflowVersion
+      additionalProperties: false
+      description: WorkflowVersion is one immutable version of a published workflow.
 security: []
 tags:
   - name: reliant.engine.v1.EngineRunService
@@ -661,3 +1310,21 @@ tags:
 
        The caller is the app: a service account's `rlat_` key, scoped to its org.
        It sees only the runs it started, in its own org.
+  - name: reliant.engine.v1.EngineWorkflowService
+    description: |-
+      EngineWorkflowService is the app's published workflow catalog
+       (dev-docs/design/reliant-engine.md §3.6, D6): workflows published by API,
+       each publish an immutable version, and each run pinned to one version.
+
+       A publish uploads a bundle: the root workflow (the same YAML as a project's
+       .reliant/workflows), the child workflows it runs and the presets it
+       applies. It is checked on arrival by the same static gate as enabling an
+       automation, plus the limits and rules for untrusted definitions (§8.2), and
+       stored as the workflow's next version (v1, v2, ...). A version never
+       changes. StartRun(workflow: "triage") runs the newest version that is not
+       deprecated; "triage@v3" runs that version; "triage@prod" runs the version
+       the label "prod" points at. The run keeps that version to the end, whatever
+       is published after it starts.
+
+       The caller is the app: a service account's `rlat_` key, acting in its org.
+       A workflow, version or label of another org is NOT_FOUND.

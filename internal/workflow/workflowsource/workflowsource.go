@@ -292,7 +292,8 @@ func Sources(ctx context.Context, store Store, opts Options) (workflowref.Source
 // sources is Sources, and whether the project's workflows are opts.DaemonID's
 // own catalog (false: the union of every machine's).
 func sources(ctx context.Context, store Store, opts Options) (workflowref.Sources, bool, error) {
-	if opts.CatalogPin != "" && opts.ProjectID != "" {
+	if opts.CatalogPin != "" && (opts.ProjectID != "" || db.IsPublishedPin(opts.CatalogPin)) {
+		// A published version is its own catalog: it needs no project.
 		// A pinned run reads the catalog it started with, not any machine's
 		// live one.
 		pinned, err := pinnedSources(ctx, store, opts)

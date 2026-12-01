@@ -95,6 +95,14 @@ var engineRows = []scopeRow{
 	{enginev1connect.EngineRunServiceListRunsProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineRunServiceStreamRunEventsProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineRunServiceCancelRunProcedure, fat.ScopeRunsControl},
+	// The published workflow catalog: reads are runs:read, changes to what
+	// runs are triggers:manage.
+	{enginev1connect.EngineWorkflowServiceListWorkflowsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServiceGetWorkflowProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServicePublishWorkflowProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure, fat.ScopeTriggersManage},
 }
 
 var inboxRows = []scopeRow{
@@ -334,23 +342,29 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
-	require.Len(t, procedureScopes, 30, "an entry beyond the 30 documented rpcs widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 36, "an entry beyond the 36 documented rpcs widens what a narrow token reaches")
 }
 
-// Every rpc of EngineRunService has a row, so a new one cannot ship without
-// a decision about its scope.
+// Every rpc of EngineRunService and EngineWorkflowService has a row, so a
+// new one cannot ship without a decision about its scope.
 func TestEngineTableCoversEveryRPC(t *testing.T) {
-	sd := enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService")
-	require.NotNil(t, sd)
 	rows := map[string]bool{}
 	for _, row := range engineRows {
 		rows[row.procedure] = true
 	}
-	for i := 0; i < sd.Methods().Len(); i++ {
-		p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
-		require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
+	methods := 0
+	for _, sd := range []protoreflect.ServiceDescriptor{
+		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
+		enginev1.File_reliant_engine_v1_workflow_proto.Services().ByName("EngineWorkflowService"),
+	} {
+		require.NotNil(t, sd)
+		for i := 0; i < sd.Methods().Len(); i++ {
+			p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
+			require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
+			methods++
+		}
 	}
-	require.Len(t, rows, sd.Methods().Len())
+	require.Len(t, rows, methods)
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new
