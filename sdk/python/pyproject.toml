@@ -1,0 +1,51 @@
+# reliant-forge: forge's one Python package (forge docs/proposals/reliant-for-ml.md
+# decision 26; llm-agent-observability.md decision 11). The name was confirmed
+# by the owner on 2026-11-30. Apache-2.0, 0.x until a design partner confirms
+# the API. Publishing to PyPI is not wired yet.
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reliant-forge"
+dynamic = ["version"]
+description = "forge's Python SDK: OpenTelemetry GenAI span helpers in the shape forge's AI dashboards read."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+authors = [{ name = "Reliant Labs, Inc." }]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Monitoring",
+]
+# The helpers are a thin layer over upstream OpenTelemetry: the API and the
+# SDK (for KeepSampler), nothing else.
+dependencies = [
+  "opentelemetry-api>=1.27,<2",
+  "opentelemetry-sdk>=1.27,<2",
+]
+
+[project.optional-dependencies]
+# configure()'s default exporter: OTLP/HTTP, the protocol `forge obs init` prints.
+otlp = ["opentelemetry-exporter-otlp-proto-http>=1.27,<2"]
+test = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/reliant-labs/forge/tree/main/sdk/python"
+Issues = "https://github.com/reliant-labs/forge/issues"
+
+# OTEL_TRACES_SAMPLER=forge_genai_keep selects KeepSampler under the
+# opentelemetry-instrument agent.
+[project.entry-points.opentelemetry_traces_sampler]
+forge_genai_keep = "reliant_forge.genai._sampler:keep_sampler_from_env"
+
+[tool.hatch.version]
+path = "src/reliant_forge/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reliant_forge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
