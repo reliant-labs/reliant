@@ -2,6 +2,8 @@ package engine_run
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -11,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/engineadmission"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -64,23 +67,35 @@ func (s *Service) StartRun(
 		}
 		endUserID = eu.ID
 	}
+	plan, err := s.planStart(ctx, userID, orgID, req.Msg)
+	if err != nil {
+		return nil, err
+	}
 	start := &reliantv1.StartRunRequest{
-		Workflow:       req.Msg.GetWorkflow(),
+		Workflow:       plan.workflow,
 		Inputs:         req.Msg.GetInputs(),
 		IdempotencyKey: req.Msg.IdempotencyKey,
 	}
-	run, err := s.deps.Runs.Start(ctx, start, runstart.Options{
-		Keyed:     req.Msg,
-		NoMachine: req.Msg.GetCompute().GetNoMachine(),
-		DaemonID:  req.Msg.GetCompute().GetDaemonId(),
-		EndUserID: endUserID,
+	opts := runstart.Options{
+		Keyed:      req.Msg,
+		NoMachine:  plan.noMachine,
+		DaemonID:   req.Msg.GetCompute().GetDaemonId(),
+		EndUserID:  endUserID,
+		ProjectID:  plan.projectID,
+		CatalogPin: plan.catalogPin,
 		Admit: func(ctx context.Context) error {
 			if err := s.deps.Admission.Admit(ctx, orgID); err != nil {
 				return svcerr.Wrap(engineadmission.ServiceError(err))
 			}
 			return nil
 		},
-	})
+	}
+	// The app's own runs are attributed to it for metering; a person with
+	// Engine on starts runs as themselves.
+	if auth.IsServiceAccount(ctx) {
+		opts.EngineAppID = userID
+	}
+	run, err := s.deps.Runs.Start(ctx, start, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -108,3 +123,67 @@ func (s *Service) StartRun(
 	view := store.EngineRunView{EngineRun: rec, EndUserID: endUserID}
 	return connect.NewResponse(&pb.StartRunResponse{Run: runFromV1(run, &view)}), nil
 }
+
+// startPlan is how StartRun launches a request: the workflow ref and catalog
+// pin it runs, whether it runs with no machine, and the project hosting it.
+type startPlan struct {
+	workflow   string
+	catalogPin string
+	noMachine  bool
+	projectID  string
+}
+
+// planStart resolves msg's workflow and where it runs.
+//
+// A published workflow ("name", "name@v3", "name@label") resolves in the
+// app's org to the version the run is pinned to (Deps.Catalog): the run
+// starts the bundle's root and every load reads that version, so a later
+// publish never changes a run already started. A builtin:// ref runs the
+// builtin as it is.
+//
+// Compute: no_machine is refused (reason no_machine) for a version that
+// needs a machine; an unset compute runs a version that needs none with no
+// machine, because a headless app has no machine to wake. A builtin keeps
+// reliant.v1's rule (an unset compute leaves it to the workflow).
+//
+// Project: the request's project_id when it names one (StartChat decides
+// whether the caller may write it), else, for an app key, the app's hidden
+// app project, created on its first run (Deps.AppProjects); a person keeps
+// reliant.v1's default (their most recently active project).
+func (s *Service) planStart(ctx context.Context, userID, orgID string, msg *pb.StartRunRequest) (startPlan, error) {
+	plan := startPlan{workflow: msg.GetWorkflow(), noMachine: msg.GetCompute().GetNoMachine()}
+	if !strings.HasPrefix(plan.workflow, builtinScheme) {
+		resolved, err := s.deps.Catalog.Resolve(ctx, userID, "", plan.workflow)
+		if err != nil {
+			return startPlan{}, svcerr.WrapOr(err, svcerr.Internal("failed to resolve the workflow"))
+		}
+		plan.workflow, plan.catalogPin = resolved.RootRef, resolved.CatalogPin
+		needsMachine := len(resolved.MachineRequirements) > 0
+		switch {
+		case plan.noMachine && needsMachine:
+			return startPlan{}, svcerr.WithReason(svcerr.FailedPrecondition(fmt.Sprintf(
+				"workflow %s@v%d needs a machine (%s); start it on one of the app's machines (compute.daemon_id)",
+				resolved.Name, resolved.Version, strings.Join(resolved.MachineRequirements, ", "))),
+				errreason.NoMachine)
+		case msg.GetCompute().GetTarget() == nil && !needsMachine:
+			plan.noMachine = true
+		}
+	}
+	if msg.ProjectId != nil {
+		plan.projectID = msg.GetProjectId()
+		return plan, nil
+	}
+	if !auth.IsServiceAccount(ctx) {
+		// A person with Engine on: reliant.v1's default project.
+		return plan, nil
+	}
+	project, err := s.deps.AppProjects.EnsureEngineAppProject(ctx, userID, orgID)
+	if err != nil {
+		return startPlan{}, svcerr.WrapOr(err, svcerr.Internal("failed to prepare the app's project"))
+	}
+	plan.projectID = project.ID
+	return plan, nil
+}
+
+// builtinScheme prefixes a builtin workflow ref, which bypasses the catalog.
+const builtinScheme = "builtin://"

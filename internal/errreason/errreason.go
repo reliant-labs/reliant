@@ -92,6 +92,11 @@ const (
 	// been granted Reliant Engine (the org entitlement "engine", D14).
 	// PermissionDenied; access is by request.
 	EngineNotEnabled = "engine_not_enabled"
+	// NoMachine: a reliant.engine.v1 StartRun asked for no machine
+	// (Compute.no_machine) for a published workflow version that needs one
+	// (a shell command, a file edit). FailedPrecondition; start it on the
+	// app's machine (Compute.daemon_id) instead.
+	NoMachine = "no_machine"
 
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride

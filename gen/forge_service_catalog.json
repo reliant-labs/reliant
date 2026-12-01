@@ -2018,6 +2018,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.engine.v1.Compute"
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "StartRunResponse": [
@@ -2278,6 +2283,15 @@
               "name": "compute",
               "kind": "message",
               "type_name": "reliant.engine.v1.Compute"
+            },
+            {
+              "name": "project_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
             }
           ],
           "reliant.engine.v1.StartRunResponse": [
@@ -73087,6 +73101,30 @@
       ],
       "providers": [
         "Engineadmission"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "AppProjects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.AppProjects",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Catalog",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Catalog",
+      "methods": [],
+      "candidates": [
+        "Workflowcatalog"
+      ],
+      "providers": [
+        "Workflowcatalog"
       ],
       "resolution": "composition_expression"
     },

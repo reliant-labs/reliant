@@ -61,7 +61,13 @@ type Project struct {
 	// project belongs to, fixed at creation. nil: written before orgs, or no
 	// org could be resolved; such a project is its UserID's alone, and the
 	// first org-scoped list stamps it with their default org (internal/orgs).
-	OrgID      *string   `json:"org_id,omitempty"`
+	OrgID *string `json:"org_id,omitempty"`
+	// Kind is nil for an ordinary project. ProjectKindEngineApp marks a
+	// Reliant Engine app's hidden app project (projects.kind): no
+	// repository, owned by the app's service account, hosting the runs it
+	// starts without naming a project. No person's project list shows one
+	// (store.ListProjects). Written only on insert.
+	Kind       *string   `json:"kind,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 	LastActive time.Time `json:"last_active"`
@@ -496,6 +502,10 @@ type RepoForgeApp struct {
 }
 
 // ProjectFilters contains options for filtering projects.
+// ProjectKindEngineApp is Project.Kind for a Reliant Engine app's hidden app
+// project (dev-docs/design/reliant-engine.md §11, slice 1).
+const ProjectKindEngineApp = "engine_app"
+
 type ProjectFilters struct {
 	UserID string
 	// Org narrows the list to one organization; nil lists every project

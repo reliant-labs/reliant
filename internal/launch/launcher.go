@@ -353,6 +353,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// The Engine end user the chat is started for; its runs inherit it
 		// on insert (workflows_inherit_chat_org).
 		EndUserID:    spec.EndUserID,
+		EngineAppID:  spec.EngineAppID,
 		WorkflowName: &workflowName,
 		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat

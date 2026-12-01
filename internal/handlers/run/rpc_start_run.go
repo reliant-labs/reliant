@@ -69,6 +69,9 @@ func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opt
 	if msg.GetSessionId() != "" && opts.EndUserID != "" {
 		return nil, svcerr.InvalidArgument("an end user is attributed to a headless run only, not one in a session")
 	}
+	if msg.GetSessionId() != "" && (opts.ProjectID != "" || opts.CatalogPin != "" || opts.EngineAppID != "") {
+		return nil, svcerr.InvalidArgument("a project, published version or Engine app applies to a headless run only, not one in a session")
+	}
 	var (
 		resp *connect.Response[reliantv1.StartRunResponse]
 		err  error
@@ -260,9 +263,14 @@ func (s *Service) startWithNewSession(
 	started func(runID string),
 	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
-	projectID, err := s.defaultProjectID(ctx, userID)
-	if err != nil {
-		return nil, err
+	// A caller that names the project (reliant.engine.v1's StartRun) hosts
+	// the run there; StartChat decides whether the caller may.
+	projectID := opts.ProjectID
+	if projectID == "" {
+		var err error
+		if projectID, err = s.defaultProjectID(ctx, userID); err != nil {
+			return nil, err
+		}
 	}
 
 	create := &reliantv1.StartChatRequest{
@@ -291,6 +299,10 @@ func (s *Service) startWithNewSession(
 	if opts.EndUserID != "" {
 		ctx = runstart.WithEndUser(ctx, opts.EndUserID)
 	}
+	// The published version and the Engine app ride the context the same
+	// way, for the same reason.
+	ctx = runstart.WithCatalogPin(ctx, opts.CatalogPin)
+	ctx = runstart.WithEngineApp(ctx, opts.EngineAppID)
 	for _, notify := range delegating {
 		notify()
 	}

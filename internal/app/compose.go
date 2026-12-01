@@ -2417,6 +2417,9 @@ func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 		Orgs:      engineOrgs(g.OrgResolver()),
 		EndUsers:  g.Endusers(),
 		Admission: g.Engineadmission(),
+		Catalog:   g.Workflowcatalog(),
+		// The app's hidden app project, created on its first run.
+		AppProjects: store.NewEngineAppProjectExtStore(g.Database().ORM()),
 	})
 }
 

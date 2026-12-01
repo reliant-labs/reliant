@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 )
 
 // Runs is reliant.v1's RunService (internal/handlers/run's *Service): THE
@@ -60,4 +61,17 @@ type OrgResolver interface {
 // (engineadmission.Service). A refusal is an *engineadmission.Refusal.
 type Admission interface {
 	Admit(ctx context.Context, orgID string) error
+}
+
+// Catalog resolves a workflow ref ("name", "name@v3", "name@label") to the
+// published version a run is pinned to, in the org the caller acts in
+// (workflowcatalog.Resolver).
+type Catalog interface {
+	Resolve(ctx context.Context, userID, orgID, ref string) (*workflowcatalog.Resolved, error)
+}
+
+// AppProjects returns the app's hidden app project in its org, creating it
+// on first use (store.EnsureEngineAppProject).
+type AppProjects interface {
+	EnsureEngineAppProject(ctx context.Context, userID, orgID string) (*core.Project, error)
 }

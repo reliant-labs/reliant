@@ -751,6 +751,7 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 		Visibility:     visibilityOf(row.Visibility),
 		SharedAt:       row.SharedAt,
 		EndUserID:      row.EndUserID,
+		EngineAppID:    row.EngineAppID,
 	}
 	if row.State != nil {
 		out.State = *row.State
@@ -820,6 +821,8 @@ func chatToRow(chat *core.Chat) *Chat {
 		// started for (internal/endusers). An end-user session reaches only
 		// its own end user's chats (internal/authz).
 		EndUserID: chat.EndUserID,
+		// Insert only: the Engine app that started the chat (attribution).
+		EngineAppID: chat.EngineAppID,
 	}
 	return row
 }

@@ -54,6 +54,12 @@ type Deps struct {
 	// a wallet that cannot cover a node execution. A deployment with no
 	// control plane admits every run (nothing is metered).
 	Admission Admission
+	// Catalog resolves StartRun's workflow to the published version the run
+	// is pinned to (workflowcatalog.Resolver). A builtin:// ref bypasses it.
+	Catalog Catalog
+	// AppProjects hosts a run that names no project in the app's hidden app
+	// project, created on first use (store.ProjectExtStore).
+	AppProjects AppProjects
 	// Orgs names the org a request acts in. Nil is a deployment with no
 	// orgs, where Engine is refused: it is granted to an org.
 	// forge:optional-dep
@@ -86,6 +92,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Admission == nil {
 		return fmt.Errorf("engine_run: Deps.Admission is required")
+	}
+	if d.Catalog == nil {
+		return fmt.Errorf("engine_run: Deps.Catalog is required")
+	}
+	if d.AppProjects == nil {
+		return fmt.Errorf("engine_run: Deps.AppProjects is required")
 	}
 	return nil
 }

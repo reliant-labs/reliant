@@ -2874,8 +2874,21 @@ components:
           title: compute
           description: |-
             Compute says where the run's tools execute. Unset leaves it to the
-             workflow and the app's defaults.
+             workflow and the app's defaults: a published version that needs no
+             machine runs with none.
           $ref: '#/components/schemas/reliant.engine.v1.Compute'
+        projectId:
+          type:
+            - string
+            - "null"
+          title: project_id
+          maxLength: 255
+          minLength: 1
+          description: |-
+            ProjectId hosts the run in a project the app may write: for a run on
+             the app's own machine (Compute.daemon_id) that works in a repository.
+             Unset hosts it in the app's own project, which has no repository and is
+             created on the app's first run.
       title: StartRunRequest
       additionalProperties: false
     reliant.engine.v1.StartRunResponse:

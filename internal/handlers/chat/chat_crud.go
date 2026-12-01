@@ -133,6 +133,14 @@ func (s *Service) startChat(
 		if endUserID, ok := runstart.EndUserFrom(ctx); ok {
 			spec.EndUserID = &endUserID
 		}
+		// The published workflow version it runs, and the Engine app that
+		// started it: put on ctx by the run service, from an Engine start.
+		if pin, ok := runstart.CatalogPinFrom(ctx); ok {
+			spec.CatalogPin = pin
+		}
+		if appID, ok := runstart.EngineAppFrom(ctx); ok {
+			spec.EngineAppID = &appID
+		}
 	}
 
 	// A chat with no machine by design: there is nothing to choose, validate

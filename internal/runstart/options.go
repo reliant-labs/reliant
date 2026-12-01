@@ -27,6 +27,21 @@ type Options struct {
 	// returned for the caller's org, never one a request named unchecked.
 	// Headless starts only (no session_id). "" attributes nothing.
 	EndUserID string
+	// ProjectID hosts the run's new chat. Headless starts only. "" picks the
+	// caller's most recently active project they may write (RunService's
+	// default); reliant.engine.v1's StartRun always names one: the app's
+	// hidden app project, or the project its request names.
+	ProjectID string
+	// CatalogPin pins the run to a published workflow version
+	// (db.PublishedCatalogPin, from workflowcatalog.Resolver.Resolve), which
+	// is then its definition: admission, inputs and every load of the run
+	// read that version's bundle. Headless starts only. "" resolves the
+	// workflow as reliant.v1 does.
+	CatalogPin string
+	// EngineAppID attributes the run's new chat to the Reliant Engine app
+	// (the calling service account's user id) that started it
+	// (chats.engine_app_id), for metering. Headless starts only.
+	EngineAppID string
 
 	// Admit, when set, is asked once the start is known to be a NEW one —
 	// after the idempotency key claims it, or at once for an unkeyed start —
