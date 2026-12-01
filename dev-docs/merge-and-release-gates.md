@@ -1096,3 +1096,99 @@ take seconds to about three minutes.
 DB-backed tests boot forge pgtest's embedded Postgres on the runner: there is
 no Postgres service container and no `DATABASE_URL`.
 
+
+## In brief: landing a PR and testing rules (from the repo notes)
+
+These held in `reliant.md` until 2026-12, when the agent memory file was slimmed to what every
+turn needs. They are the short form of this page, plus testing rules agents apply while iterating.
+
+### Merging to main: the `pr` workflow merges, you open the PR and stop
+
+Two local gates (`dev-docs/merge-and-release-gates.md`): the **merge gate**, `task ci:merge` (`scripts/merge-gate.sh`: affected tests `-short` with direct importers, and transitive ones when they add at most 20 packages, `go build`, a compile of every test package, scoped `forge lint` plus its whole-project graph/closed-sets/proto-format lanes, generate/docs checks when their inputs changed), which is an affected-only local check and the engine whose phases the PR check calls; and the **release gate**, `task release:gate`, before every release.
+
+**There is no GitHub merge queue** (removed 2026-11-28), no self-hosted GitHub runner and no `merge_group` run. `main`'s ruleset
+requires one check, `Reliant review` (the review marker on the exact head; `hold` or `needs:human` turns it red). A PR is landed by control-plane's
+**`pr` workflow** (`.reliant/workflows/pr.yaml`, `docs/pr-pipeline.md`, "How a change lands"):
+`scripts/pr/check.sh` runs on **your head merged onto current main** (formatting, `go vet`, this repo's golangci, lint and
+projectlint phases, generate/docs drift, `go test -short` over the changed packages, the web gate's `tsc -b`, vitest files, demo bundle and
+release build its plan selects, and the slow and script-reader tests the diff reaches), then the head is reviewed, a fixer repairs a
+failure (3 rounds), and on a pass **the Reliant bot squash-merges it directly**. The full suite runs on main after the merge and
+gates the release, never the merge. **Approval is a check, never a label** (owner, 2026-11-20): the `review:*` labels are markers
+only, and a label grants authority (`release:asap`, `merge:priority`, `main-red:fix`) only when the bot or the owner applied it.
+While a `main-red: reliant` issue is open, only a trusted fix or revert merges; your passed PR is held (`red:held`) and merges
+within one reconcile pass of the issue closing, with no re-review. A label `ci:run` (then push) runs the fast tier in GitHub Actions on the PR if you want it.
+
+**GitHub identity (owner, 2026-10-30):** implementation is yours: commit, push
+and open PRs as the user, with plain `git` and `gh`. Every review, label, comment
+on someone else's PR and merge is the Reliant bot's (`reliant-labs[bot]`):
+run it through `reliant github gh --repo <owner/name> -- <gh args>`, or take a
+one-hour token scoped to that repository from `reliant github token --as app
+--repo <owner/name>`. Never review, label or merge as the owner's account
+(`reliant-01`): its ruleset bypass is the owner's alone. Fall back to the user
+only where the bot cannot act at all, and say so.
+
+**Never merge a PR yourself: no `gh pr merge`, `--auto` included, no `--admin`, and no
+label.** Open the PR **non-draft** when it is ready (a draft is never
+reviewed), report its URL and stop. On `review:changes` the workflow's fixer
+fixes and pushes; every push is checked and reviewed again. `hold` keeps a PR out of
+the pipeline, `needs:human` hands it to the owner as an inbox question. Design: control-plane
+`docs/pr-pipeline.md`. `scripts/fastlane.sh` (control-plane) is the owner's emergency path, not a
+way to skip the pipeline.
+
+**Releases are control-plane's `rc-train` workflow's, never a chat's.** It cuts
+a release candidate hourly from green mains, or right after a PR
+labelled **`release:asap`** merges (add that label to ship sooner; it counts only
+from the bot or the owner), holds new cuts until the previous set is promoted, and merges
+reliant's own `chore: release` version-bump PR itself.
+
+### Testing rules
+
+- **Use `task`; there is no Makefile.** Nothing here stops another agent's
+  environment. For the full lane of one package run
+  `task test -- ./internal/<pkg>/...` (no `-short`, `-race`) once at the end;
+  never the unscoped `task test` as a quick check (the whole module, web and
+  electron).
+- **Two gate tiers.** The merge gate (and the `pr` workflow's check, which reuses its phases) runs only what the diff
+  reaches, `-short`: direct importers, plus the transitive ones when they add at
+  most 20 packages, and it compiles every test package. The release gate on main runs
+  everything in full: `-race`, every slow test, integration, e2e. So a slow
+  test, or a package two imports away from a hub you changed, runs only there: when
+  you touch code one covers, run its package with `task test -- ./<pkg>/...`.
+  New and changed tests run 3x in `task test:flake` (run it yourself for a new test; the PR
+  check records the changed packages' tests for flake scoring). A red main opens a
+  `main-red: reliant` issue in control-plane that stops the line until it is fixed or reverted
+  (`gate-health.yml` also keeps a `ci:main-red` issue here). Details:
+  `dev-docs/merge-and-release-gates.md`.
+- **Flaky = delete immediately; rewrite as a new deterministic test if it's
+  worth having** (owner, 2026-11-01: "a flaky test is a broken test, and is
+  less useful than if we just deleted that test"). An existing test that fails
+  intermittently is deleted, not root-caused (the test, or just its flaky
+  assertion), in the same PR that finds it, with an issue labelled
+  `flake:removed` holding the test body and the failure signature. A failure caused by the
+  host (inotify or fd budget exhausted, disk full) makes the test `t.Skip` with
+  a message naming the missing resource, never fail. Never re-run to green: the
+  `Flake report` workflow on main reruns failed tests once and files a
+  `flake:suspected` issue for each that then passes, without turning anything red.
+- **DB-backed tests need no database from you.** They use forge pgtest's
+  shared embedded Postgres (the major `forge.yaml` declares, booted on first
+  use and shared by every test process on the machine; each test gets its own
+  copy of a migrated template), or `FORGE_TEST_POSTGRES_URL` (a maintenance
+  DSN on that major) when you point them at a server of your own. They **never
+  read `DATABASE_URL`**, and they run under `-short` too.
+- No `-count=1` or `-race` in the inner loop — they defeat the test cache,
+  which is correct for hermetic tests. Never set a private `GOCACHE`.
+- The cache only sees files the test process itself reads. A test that execs a
+  child reading repo files (not embedded, not in `t.TempDir()`) must skip under
+  `testing.Short()` or `os.ReadFile` those inputs itself.
+- A new test that takes >2s: first make it fast — a fixed wait on a production
+  timeout or backoff gets a package-level var or option the test shrinks. Only
+  if it is inherently slow (a cluster, a real subprocess) does it call
+  `testkit.Slow(t, "<why>")` first, which moves it off the merge gate into the
+  release gate. Gate it, never weaken the assertion.
+- Anything expected to run >~2 min: `run_in_background` + `shell_wait`.
+- **Never start long work with `nohup`, a trailing `&`, `setsid` or `disown`.**
+  Use `run_in_background`: the daemon then owns the command's whole process
+  group, limits it, and `shell_kill` takes all of it down. What you detach
+  yourself is invisible to the daemon and to every other agent. On 2026-10-30
+  the shared machine ran out of processes (~5,200 bash) and was restarted,
+  killing every agent's work; gates started with `nohup … &` were part of it.

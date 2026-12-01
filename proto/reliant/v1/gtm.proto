@@ -8,6 +8,7 @@ import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_steps.proto";
+import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
@@ -834,6 +835,136 @@ service GtmService {
         }
         scope: "org_id"
       }
+    };
+  }
+
+  // --- Voice and messaging (messages in gtm_voice.proto). ---
+
+  // GetStyleGuides lists the org's style guides: its voice, each channel's
+  // tone, each format's style and each angle's.
+  rpc GetStyleGuides(GetStyleGuidesRequest) returns (GetStyleGuidesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateStyleGuide creates (expected_revision 0) or replaces the org's
+  // guide for one scope. A person's act: an agent is PermissionDenied (it
+  // proposes style rules instead).
+  rpc UpdateStyleGuide(UpdateStyleGuideRequest) returns (UpdateStyleGuideResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_style_guide"
+          id: "response.guide.id"
+        }
+        scope: "org_id"
+        detail: [
+          "scope",
+          "scope_ref"
+        ]
+      }
+    };
+  }
+
+  // ListAngles lists the org's messaging angles by key.
+  rpc ListAngles(ListAnglesRequest) returns (ListAnglesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetAngle returns one angle with its proof facts.
+  rpc GetAngle(GetAngleRequest) returns (GetAngleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org
+  // holds is AlreadyExists, a claim it does not hold NotFound.
+  rpc CreateAngle(CreateAngleRequest) returns (CreateAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_angle"
+          id: "response.angle.id"
+          label: "response.angle.name"
+        }
+        scope: "org_id"
+        detail: ["response.angle.status"]
+      }
+    };
+  }
+
+  // UpdateAngle edits an angle. Unset fields are left alone. An agent edits
+  // DRAFT angles only and never changes an angle's status; ACTIVE and
+  // ARCHIVED are a person's (PermissionDenied).
+  rpc UpdateAngle(UpdateAngleRequest) returns (UpdateAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_angle"
+          id: "id"
+          label: "response.angle.name"
+        }
+        scope: "org_id"
+        detail: ["response.angle.status"]
+      }
+    };
+  }
+
+  // SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
+  // angle a campaign's items are drafted under when they name none, at the
+  // pick's revision read. An agent may only while the campaign is DRAFT; on
+  // any other campaign it is PermissionDenied, and a person applies the
+  // change.
+  rpc SetCampaignDefaultAngle(SetCampaignDefaultAngleRequest) returns (SetCampaignDefaultAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_default_angle"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+        detail: ["angle_id"]
+      }
+    };
+  }
+
+  // GetDraftingBrief assembles what a draft is written from: the org's
+  // guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
+  // facts, the positioning, the channel, and what limits apply. Agents read
+  // it before drafting; the web shows it as "What the agent sees".
+  rpc GetDraftingBrief(GetDraftingBriefRequest) returns (GetDraftingBriefResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetCampaignDefaultAngle returns a campaign's default angle and the
+  // pick's revision (what SetCampaignDefaultAngle names).
+  rpc GetCampaignDefaultAngle(GetCampaignDefaultAngleRequest) returns (GetCampaignDefaultAngleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
     };
   }
 }

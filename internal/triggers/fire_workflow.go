@@ -26,11 +26,25 @@ const defaultTaskQueue = v2workflow.SharedTaskQueue
 const fireWorkflowTimeout = 10 * time.Minute
 
 // nonRetryableFireError is the error type the activity uses for a fire that
-// can never succeed as written — a trigger whose workflow does not exist, or
-// whose model is unavailable. It is listed as non-retryable below so the
+// can never succeed and that nothing recorded (FireRefusedErrorType is the
+// recorded kind). It is listed as non-retryable below so the
 // failure is recorded once and the fire ends, instead of being re-attempted
 // every backoff interval until the workflow times out.
 const nonRetryableFireError = "TriggerFireValidation"
+
+// FireRefusedErrorType is the error type of a fire that can never launch as
+// written AND whose verdict the activity has already recorded on the event
+// (outcome failed, with the reason): a trigger whose inputs cannot be read
+// from the event, whose workflow or daemon is gone, whose creator left the
+// org. The owner sees it on the trigger and in the run log, so it is the
+// owner's to fix, not an operator's: the worker declares the type
+// (temporal.DeclareRecordedFailureType) so the SDK's line about it does not
+// page. Non-retryable by the error itself, as nonRetryableFireError is, so
+// the retry policies below need not list it.
+//
+// nonRetryableFireError stays for the failures nothing records: a malformed
+// fire or one for an event that was never stored is a bug, and pages.
+const FireRefusedErrorType = "TriggerFireRefused"
 
 // FireInput is the fire workflow's and activity's input.
 type FireInput struct {
