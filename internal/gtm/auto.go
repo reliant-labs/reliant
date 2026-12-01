@@ -522,8 +522,10 @@ func recipientAllowed(rule *store.GtmAutoRule, addr string) bool {
 
 // suppressionAddress is addr as suppression matches it: lower-cased, with
 // any +tag dropped from its local part ("Ann+news@Example.com" is
-// "ann@example.com"). Only suppression is this loose; a rule's recipient
-// allowlist matches exactly.
+// "ann@example.com"), and for Gmail's own domains (gmailDomains, where
+// dots in the local part are ignored) its dots dropped too
+// ("a.nn@gmail.com" is "ann@gmail.com"). Only suppression is this loose; a
+// rule's recipient allowlist matches exactly.
 func suppressionAddress(addr string) string {
 	a := strings.ToLower(strings.TrimSpace(addr))
 	local, domain, ok := strings.Cut(a, "@")
@@ -533,8 +535,17 @@ func suppressionAddress(addr string) string {
 	if plus := strings.IndexByte(local, '+'); plus > 0 {
 		local = local[:plus]
 	}
+	if slices.Contains(gmailDomains, domain) {
+		if folded := strings.ReplaceAll(local, ".", ""); folded != "" {
+			local = folded
+		}
+	}
 	return local + "@" + domain
 }
+
+// gmailDomains are the domains whose mailboxes ignore dots in the local
+// part. Only these: elsewhere a dot is part of the address.
+var gmailDomains = []string{"gmail.com", "googlemail.com"}
 
 // suppressedBy reports whether addr is on list: its address
 // (suppressionAddress) is an entry, or an entry is its domain or any parent
@@ -545,7 +556,9 @@ func suppressedBy(list []*store.GtmSuppression, addr string) bool {
 	for _, e := range list {
 		switch {
 		case strings.Contains(e.Entry, "@"):
-			if e.Entry == a {
+			// An entry stored before a matching rule was added (a dotted
+			// Gmail address) is folded as the recipient is.
+			if suppressionAddress(e.Entry) == a {
 				return true
 			}
 		case d == e.Entry || strings.HasSuffix(d, "."+e.Entry):
