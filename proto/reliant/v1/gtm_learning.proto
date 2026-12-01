@@ -1,0 +1,25 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GTM learning: what people change in the drafts agents write
+// (gtm_draft_feedback, internal/gtm/feedback.go). Capture only for now: a
+// later change adds the rpcs that read the feedback and turn it into style
+// rules.
+
+// GtmDraftFeedbackKind is one person act on an agent-drafted item. The
+// table stores each value by its name; UNSPECIFIED is never stored.
+enum GtmDraftFeedbackKind {
+  GTM_DRAFT_FEEDBACK_KIND_UNSPECIFIED = 0;
+  // A person changed the item's content (subject or body).
+  GTM_DRAFT_FEEDBACK_KIND_EDIT = 1;
+  // A person sent it back from review to draft.
+  GTM_DRAFT_FEEDBACK_KIND_REJECT = 2;
+  // A person approved it exactly as the agent wrote it.
+  GTM_DRAFT_FEEDBACK_KIND_APPROVED_AS_IS = 3;
+  // A person approved it after it was changed from what the agent wrote.
+  GTM_DRAFT_FEEDBACK_KIND_APPROVED_AFTER_EDIT = 4;
+}

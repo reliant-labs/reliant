@@ -696,6 +696,9 @@ type UpdateItemInput struct {
 	// PublishedURL, when non-nil, records where it went out (http or
 	// https; "" clears it). A person's act; not a content edit.
 	PublishedURL *string
+	// FeedbackReason is a person's reason for this change, kept with the
+	// draft feedback it makes (feedback.go); an agent's is refused.
+	FeedbackReason *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.

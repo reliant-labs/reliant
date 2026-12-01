@@ -3477,7 +3477,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=431691108f60f62ac62a837cd65616959b8349e863aa6fb2363e52a168f0b54b
+// forge:hash=6898937cb1ad40151d0cf5296a0c9150c6878e3474bb30a3870d9fe00a19f82d
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3603,6 +3603,7 @@ type MockStore struct {
 	CreateCampaignAngleFunc           func(context.Context, *store.GtmCampaignAngle) error
 	UpdateCampaignAngleFunc           func(context.Context, *store.GtmCampaignAngle, int32) error
 	DeleteCampaignAngleFunc           func(context.Context, string, string, string, int32) error
+	CreateDraftFeedbackFunc           func(context.Context, *store.GtmDraftFeedback) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -4638,6 +4639,15 @@ func (m *MockStore) DeleteCampaignAngle(ctx context.Context, orgID string, campa
 		return m.DeleteCampaignAngleFunc(ctx, orgID, campaignID, segment, expected)
 	}
 	return contractkit.MockNotSet("MockStore", "DeleteCampaignAngle")
+}
+
+// CreateDraftFeedback records the call and delegates to CreateDraftFeedbackFunc when set.
+func (m *MockStore) CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error {
+	m.Recorder.Record("CreateDraftFeedback", ctx, row)
+	if m.CreateDraftFeedbackFunc != nil {
+		return m.CreateDraftFeedbackFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateDraftFeedback")
 }
 
 // MockStoreInTxCall is one recorded call of MockStore.InTx, one
@@ -7175,6 +7185,26 @@ func (m *MockStore) DeleteCampaignAngleCalls() []MockStoreDeleteCampaignAngleCal
 		r.CampaignID, _ = c.Args[2].(string)
 		r.Segment, _ = c.Args[3].(string)
 		r.Expected, _ = c.Args[4].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateDraftFeedbackCall is one recorded call of MockStore.CreateDraftFeedback, one
+// field per parameter.
+type MockStoreCreateDraftFeedbackCall struct {
+	Ctx context.Context
+	Row *store.GtmDraftFeedback
+}
+
+// CreateDraftFeedbackCalls returns every recorded CreateDraftFeedback call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateDraftFeedback").
+func (m *MockStore) CreateDraftFeedbackCalls() []MockStoreCreateDraftFeedbackCall {
+	var out []MockStoreCreateDraftFeedbackCall
+	for _, c := range m.Recorder.Calls("CreateDraftFeedback") {
+		var r MockStoreCreateDraftFeedbackCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmDraftFeedback)
 		out = append(out, r)
 	}
 	return out

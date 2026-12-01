@@ -38,6 +38,8 @@ type fakeStore struct {
 	voiceS *fakeVoice
 	// threadsS holds gtm_email_messages (fake_store_threads_test.go).
 	threadsS *fakeThreads
+	// feedback are gtm_draft_feedback rows (fake_store_feedback_test.go).
+	feedback []*store.GtmDraftFeedback
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

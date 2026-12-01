@@ -25110,6 +25110,11 @@
               "Name": "published_url",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "feedback_reason",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateItemResponse": [
@@ -30128,6 +30133,14 @@
               "validate": {
                 "max_len": 2048,
                 "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "feedback_reason",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
               }
             }
           ],
