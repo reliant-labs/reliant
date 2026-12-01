@@ -189,6 +189,60 @@ func TestPrepare_GoCacheOverlayFromTheGoEnvFile(t *testing.T) {
 	}
 }
 
+func TestPrepare_RejectsUnsafeGoCacheOverlays(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		parent  bool
+		mode    os.FileMode
+		symlink bool
+	}{
+		{name: "group writable parent", parent: true, mode: 0o720},
+		{name: "world writable parent", parent: true, mode: 0o702},
+		{name: "group writable overlay", mode: 0o720},
+		{name: "world writable overlay", mode: 0o702},
+		{name: "symlink TREE", symlink: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newGoTreeMachine(t)
+			tree := filepath.Join(m.worktrees, "reliant-labs", "wt-one")
+			parent := filepath.Join(filepath.Dir(m.shared), GoTreeCachesDirName)
+			overlay := filepath.Join(parent, goTreeCacheKey(tree))
+			if err := os.MkdirAll(overlay, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(m.home, "target")
+			const contents = "do not modify\n"
+			if err := os.WriteFile(target, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.symlink {
+				if err := os.Symlink(target, filepath.Join(overlay, GoTreeCacheStamp)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				dir := overlay
+				if tc.parent {
+					dir = parent
+				}
+				if err := os.Chmod(dir, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := prepare(t, m.limiter(t, ""), filepath.Join(tree, "reliant"), m.env("GOCACHEPROG="+forgeProg)); got != "" {
+				t.Fatalf("unsafe overlay assigned: %q", got)
+			}
+			if b, err := os.ReadFile(target); err != nil || string(b) != contents {
+				t.Fatalf("target = %q (%v), want unchanged", b, err)
+			}
+			if !tc.symlink {
+				if _, err := os.Lstat(filepath.Join(overlay, GoTreeCacheStamp)); !os.IsNotExist(err) {
+					t.Fatalf("unsafe overlay stamped: %v", err)
+				}
+			}
+		})
+	}
+}
+
 func TestGoTreeCacheKey(t *testing.T) {
 	a := goTreeCacheKey("/home/w/.reliant/worktrees/p/feat-x")
 	if a != goTreeCacheKey("/home/w/.reliant/worktrees/p/feat-x") {
