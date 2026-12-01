@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -21,6 +22,14 @@ import (
 // metadata is refused like any other different request. A replay records
 // again, which keeps the first record: so a start whose record write failed
 // is repaired by its retry.
+//
+// A new run is admitted first (Deps.Admission, internal/engineadmission): an
+// org with no Engine rate, or a wallet that cannot cover a node execution, is
+// refused with the reason before anything is created. Admission is asked
+// after the caller's access and the Engine switch (admit), and only for a
+// start the idempotency key has not already bound (runstart.Options.Admit):
+// a replay answers with the run it started, even if the wallet has since run
+// dry.
 func (s *Service) StartRun(
 	ctx context.Context,
 	req *connect.Request[pb.StartRunRequest],
@@ -46,6 +55,12 @@ func (s *Service) StartRun(
 		Keyed:     req.Msg,
 		NoMachine: req.Msg.GetCompute().GetNoMachine(),
 		DaemonID:  req.Msg.GetCompute().GetDaemonId(),
+		Admit: func(ctx context.Context) error {
+			if err := s.deps.Admission.Admit(ctx, orgID); err != nil {
+				return svcerr.Wrap(engineadmission.ServiceError(err))
+			}
+			return nil
+		},
 	})
 	if err != nil {
 		return nil, err

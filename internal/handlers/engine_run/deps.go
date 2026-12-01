@@ -47,3 +47,10 @@ type Events interface {
 type OrgResolver interface {
 	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 }
+
+// Admission decides whether an org may start an Engine run now: its Engine
+// rate is configured and its wallet covers a node execution
+// (engineadmission.Service). A refusal is an *engineadmission.Refusal.
+type Admission interface {
+	Admit(ctx context.Context, orgID string) error
+}

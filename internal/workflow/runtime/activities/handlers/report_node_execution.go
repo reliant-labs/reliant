@@ -30,7 +30,8 @@ type ReportNodeExecutionOutput = types.ReportNodeExecutionOutput
 // root loads (LoadWorkflowActivity), so a replay never asks again. An error
 // fails closed: the run is not metered.
 //
-// Stream 1 (the Engine API) owns the switch; until it lands, the worker wires
+// The worker wires the org's "engine" entitlement (internal/app's
+// workerEngineSwitch); a deployment with no control plane wires
 // DenyAllEngineSwitch.
 type EngineSwitch interface {
 	EngineEnabled(ctx context.Context, orgID string) (bool, error)

@@ -713,6 +713,9 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the feature gate call_llm decides gated tools with.
 		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
+		// ... and the token authority whose grants say which orgs' runs
+		// are metered as Engine runs.
+		Authority: g.TokenAuthority(),
 	})
 }
 
@@ -2343,13 +2346,14 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
-		Logger:  g.Log,
-		Config:  g.Cfg,
-		Runs:    g.Run(),
-		Records: store.NewEngineRunExtStore(g.Database().ORM()),
-		Events:  g.Runlog(),
-		Gate:    g.EngineGate(),
-		Orgs:    engineOrgs(g.OrgResolver()),
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Runs:      g.Run(),
+		Records:   store.NewEngineRunExtStore(g.Database().ORM()),
+		Events:    g.Runlog(),
+		Gate:      g.EngineGate(),
+		Admission: g.Engineadmission(),
+		Orgs:      engineOrgs(g.OrgResolver()),
 	})
 }
 

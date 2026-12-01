@@ -46,6 +46,11 @@ type Deps struct {
 	// Gate answers whether an org holds Reliant Engine
 	// (featuregate.NewEntitled over control-plane's org entitlements).
 	Gate featuregate.Gate
+	// Admission admits a new run's org before StartRun starts it
+	// (internal/engineadmission): it refuses an org with no Engine rate or
+	// a wallet that cannot cover a node execution. A deployment with no
+	// control plane admits every run (nothing is metered).
+	Admission Admission
 	// Orgs names the org a request acts in. Nil is a deployment with no
 	// orgs, where Engine is refused: it is granted to an org.
 	// forge:optional-dep
@@ -72,6 +77,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Gate == nil {
 		return fmt.Errorf("engine_run: Deps.Gate is required")
+	}
+	if d.Admission == nil {
+		return fmt.Errorf("engine_run: Deps.Admission is required")
 	}
 	return nil
 }

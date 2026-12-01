@@ -78,6 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/stopnudge"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -867,6 +868,13 @@ type TemporalWorkerDeps struct {
 	// Gate decides which feature-gated tools call_llm offers a run's owner
 	// (NewFeatureGate).
 	Gate featuregate.Gate
+	// Authority is the token authority: control-plane's
+	// AccessTokenInternalService on a hosted deployment, whose
+	// ResolveEntitledOrgs says which orgs hold Reliant Engine, so their runs
+	// are metered (workerEngineSwitch). Nil, or a self-hosted store, meters
+	// nothing.
+	// forge:optional-dep
+	Authority tokenauthority.Authority
 	// OrgMoves is the steps of a project's move to another org; nil, so
 	// the activities are not registered, where NewOrgMoves says.
 	// forge:optional-dep
@@ -1111,7 +1119,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		ServerActions:          serverActions,
 		WriteLedger:            d.WriteLedger,
 		FeatureGate:            d.Gate,
-		EngineSwitch:           workerEngineSwitch(),
+		EngineSwitch:           workerEngineSwitch(d),
 		NodeExecutions:         engineNodeExecutions(d),
 		TriggerPollers:         d.Pollers,
 		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},

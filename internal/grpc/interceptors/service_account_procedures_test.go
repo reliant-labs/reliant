@@ -45,6 +45,7 @@ var serviceAccountServices = map[string]bool{
 	"reliant.v1.RunService":                true,
 	"reliant.v1.TriggerService":            true,
 	"reliant.v1.InboxService":              true,
+	"reliant.engine.v1.EngineRunService":   true,
 	"reliant.engine.v1.EngineUsageService": true,
 }
 
@@ -344,8 +345,8 @@ func TestPersonTokenIsNotRefusedByTheServiceAccountRule(t *testing.T) {
 	}
 }
 
-// The allowlist is exactly the run, trigger, inbox and Engine usage rpcs
-// whose scope a service-account key can hold: every entry names a real rpc (no stale row),
+// The allowlist is exactly the run, trigger, inbox, Engine run and Engine
+// usage rpcs whose scope a service-account key can hold: every entry names a real rpc (no stale row),
 // needs one of those scopes, and every such rpc is on it.
 func TestServiceAccountAllowlistIsTheKeyScopedRPCs(t *testing.T) {
 	real := map[string]bool{}

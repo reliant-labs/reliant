@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
 
@@ -15,11 +16,30 @@ import (
 // when the run's root loads, and where its node executions are reported
 // (handlers.ReportNodeExecutionActivity).
 
-// workerEngineSwitch is the Engine switch the worker meters runs by. Engine
-// is off for every org until the switch exists.
-// TODO(engine stream 1): wire the Engine feature switch here.
-func workerEngineSwitch() handlers.EngineSwitch {
-	return handlers.DenyAllEngineSwitch()
+// workerEngineSwitch is the Engine switch the worker meters runs by: whether
+// the run's org holds the "engine" entitlement, read from the same grants as
+// the api-server's EngineGate (NewEngineGate) — control-plane's
+// ResolveEntitledOrgs through the token authority. It asks about the org
+// alone, never a member: the worker meters an org's runs, whoever started
+// them. A deployment with no control plane meters nothing.
+func workerEngineSwitch(d TemporalWorkerDeps) handlers.EngineSwitch {
+	src, hosted := d.Authority.(featuregate.EntitledOrgs)
+	if !hosted {
+		return handlers.DenyAllEngineSwitch()
+	}
+	return engineSwitch{orgs: featuregate.NewOrgEntitlements(src)}
+}
+
+// engineSwitch adapts featuregate's org-only entitlement to the activity's
+// switch. It fails closed: an error is "off" (the run is not metered).
+type engineSwitch struct{ orgs featuregate.OrgEntitlements }
+
+func (s engineSwitch) EngineEnabled(ctx context.Context, orgID string) (bool, error) {
+	on, err := s.orgs.OrgEntitled(ctx, featuregate.Engine, orgID)
+	if err != nil {
+		return false, err
+	}
+	return on, nil
 }
 
 // engineNodeExecutions is the control plane as the worker's reporter of

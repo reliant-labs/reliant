@@ -47,6 +47,9 @@
         "Database",
         "EngineGate",
         "EngineRun",
+        "EngineUsage",
+        "Engineadmission",
+        "Engineusage",
         "FeatureGate",
         "FileSystem",
         "Forge",
@@ -146,6 +149,13 @@
         {
           "component": "EngineRun",
           "service": "reliant.engine.v1.EngineRunService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "EngineUsage",
+          "service": "reliant.engine.v1.EngineUsageService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -1245,6 +1255,357 @@
           "reliant.engine.v1.RunStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
             "GoName": "RunStatus"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.engine.v1.EngineUsageService",
+      "proto_file": "reliant/engine/v1/usage.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineUsageService/ExportUsage",
+          "name": "ExportUsage",
+          "input": "reliant.engine.v1.ExportUsageRequest",
+          "output": "reliant.engine.v1.ExportUsageResponse",
+          "client_streaming": false,
+          "server_streaming": true,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineUsageService/GetUsage",
+          "name": "GetUsage",
+          "input": "reliant.engine.v1.GetUsageRequest",
+          "output": "reliant.engine.v1.GetUsageResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineUsageService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "GetUsage",
+            "InputType": "GetUsageRequest",
+            "OutputType": "GetUsageResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetUsageRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetUsageResponse",
+            "InputProtoFile": "reliant/engine/v1/usage.proto",
+            "OutputProtoFile": "reliant/engine/v1/usage.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetUsage reads one page of usage rows over [start_time, end_time), keyed\nby the group_by dimensions in order, and paged by page_token."
+          },
+          {
+            "Name": "ExportUsage",
+            "InputType": "ExportUsageRequest",
+            "OutputType": "ExportUsageResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": true,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ExportUsageRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ExportUsageResponse",
+            "InputProtoFile": "reliant/engine/v1/usage.proto",
+            "OutputProtoFile": "reliant/engine/v1/usage.proto",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ExportUsage streams every usage row over [start_time, end_time) as one\nfile, CSV or JSON, in chunks: concatenate each response's data in order.\nThe first response carries content_type. The caller is authorized and\nthe query validated before any data is sent, so a refusal arrives with\nno data; an error after the first chunk means the file is incomplete.\n\nIt is a server stream of plain bytes rather than google.api.HttpBody, so\nit has no REST transcoding and no google.api.http annotation (a REST\nmapping of a stream needs HttpBody). Connect and gRPC callers read it\ndirectly. REST callers page GetUsage until a REST download route exists."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/usage.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ExportUsageRequest": [
+            {
+              "Name": "group_by",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "start_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "end_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "format",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "ExportUsageResponse": [
+            {
+              "Name": "data",
+              "ProtoType": "bytes",
+              "IsOptional": false
+            },
+            {
+              "Name": "content_type",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetUsageRequest": [
+            {
+              "Name": "group_by",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "start_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "end_time",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetUsageResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.UsageRow"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.ExportUsageRequest": [
+            {
+              "name": "group_by",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.UsageGroupBy",
+              "repeated": true
+            },
+            {
+              "name": "start_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "end_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "format",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.UsageFormat"
+            }
+          ],
+          "reliant.engine.v1.ExportUsageResponse": [
+            {
+              "name": "data",
+              "kind": "bytes"
+            },
+            {
+              "name": "content_type",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.GetUsageRequest": [
+            {
+              "name": "group_by",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.UsageGroupBy",
+              "repeated": true
+            },
+            {
+              "name": "start_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "end_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "10000"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "validate": {
+                "max_len": 4096
+              }
+            }
+          ],
+          "reliant.engine.v1.GetUsageResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.UsageRow",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.UsageRow": [
+            {
+              "name": "end_user",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "model",
+              "kind": "string"
+            },
+            {
+              "name": "day",
+              "kind": "string"
+            },
+            {
+              "name": "engine_app_id",
+              "kind": "string"
+            },
+            {
+              "name": "llm_cost_usd_nanos",
+              "kind": "int64"
+            },
+            {
+              "name": "llm_calls",
+              "kind": "int64"
+            },
+            {
+              "name": "input_tokens",
+              "kind": "int64"
+            },
+            {
+              "name": "output_tokens",
+              "kind": "int64"
+            },
+            {
+              "name": "node_executions",
+              "kind": "int64"
+            },
+            {
+              "name": "node_execution_cost_usd_nanos",
+              "kind": "int64"
+            },
+            {
+              "name": "total_cost_usd_nanos",
+              "kind": "int64"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.ExportUsageRequest": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.ExportUsageResponse": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.GetUsageRequest": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.GetUsageResponse": "reliant/engine/v1/usage.proto",
+          "reliant.engine.v1.UsageRow": "reliant/engine/v1/usage.proto"
+        },
+        "Enums": {
+          "reliant.engine.v1.UsageFormat": [
+            "USAGE_FORMAT_UNSPECIFIED",
+            "USAGE_FORMAT_CSV",
+            "USAGE_FORMAT_JSON"
+          ],
+          "reliant.engine.v1.UsageGroupBy": [
+            "USAGE_GROUP_BY_UNSPECIFIED",
+            "USAGE_GROUP_BY_END_USER",
+            "USAGE_GROUP_BY_WORKFLOW",
+            "USAGE_GROUP_BY_RUN",
+            "USAGE_GROUP_BY_MODEL",
+            "USAGE_GROUP_BY_DAY",
+            "USAGE_GROUP_BY_ENGINE_APP"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.engine.v1.UsageFormat": [
+            0,
+            1,
+            2
+          ],
+          "reliant.engine.v1.UsageGroupBy": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.engine.v1.UsageFormat": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "UsageFormat"
+          },
+          "reliant.engine.v1.UsageGroupBy": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "UsageGroupBy"
           }
         }
       }
@@ -66449,6 +66810,92 @@
       "implementation_candidates": []
     },
     {
+      "id": "EngineUsage",
+      "name": "EngineUsage",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_usage.Service",
+      "source": {
+        "path": "internal/handlers/engine_usage/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Engineadmission",
+      "name": "Engineadmission",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/engineadmission.Service",
+      "source": {
+        "path": "internal/engineadmission/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineadmission.MockService",
+          "source": {
+            "path": "internal/engineadmission/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineadmission.forgeMiddlewareService",
+          "source": {
+            "path": "internal/engineadmission/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineadmission.service",
+          "source": {
+            "path": "internal/engineadmission/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "Engineusage",
+      "name": "Engineusage",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/engineusage.Service",
+      "source": {
+        "path": "internal/engineusage/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineusage.MockService",
+          "source": {
+            "path": "internal/engineusage/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineusage.forgeMiddlewareService",
+          "source": {
+            "path": "internal/engineusage/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/engineusage.service",
+          "source": {
+            "path": "internal/engineusage/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "FeatureGate",
       "name": "FeatureGate",
       "kind": "provider",
@@ -69439,6 +69886,19 @@
     },
     {
       "consumer": "EngineRun",
+      "field": "Admission",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Admission",
+      "methods": [],
+      "candidates": [
+        "Engineadmission"
+      ],
+      "providers": [
+        "Engineadmission"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
       "field": "Events",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Events",
       "methods": [],
@@ -69499,6 +69959,71 @@
       ],
       "providers": [
         "Run"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineUsage",
+      "field": "Usage",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.Service",
+      "methods": [],
+      "candidates": [
+        "Engineusage"
+      ],
+      "providers": [
+        "Engineusage"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Engineadmission",
+      "field": "ControlPlane",
+      "interface": "github.com/reliant-labs/reliant/internal/engineadmission.Admitter",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Engineusage",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.CallerOrgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Engineusage",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.RunNames",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Engineusage",
+      "field": "Usage",
+      "interface": "github.com/reliant-labs/reliant/internal/engineusage.UsageReader",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [
+        "InternalControlPlane"
       ],
       "resolution": "composition_expression"
     },
@@ -72081,6 +72606,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
       "methods": [],
@@ -73618,6 +74156,14 @@
       "component": "Daemonmirror.Daemons",
       "source": {
         "path": "internal/daemonmirror/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Engineadmission.ControlPlane",
+      "source": {
+        "path": "internal/engineadmission/service.go",
         "symbol": "New"
       }
     },

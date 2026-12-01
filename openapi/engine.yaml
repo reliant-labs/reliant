@@ -174,6 +174,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
+  /engine/v1/usage:
+    get:
+      tags:
+        - reliant.engine.v1.EngineUsageService
+      summary: |-
+        GetUsage reads one page of usage rows over [start_time, end_time), keyed
+         by the group_by dimensions in order, and paged by page_token.
+      description: forge:custom — a read of control-plane's run-attributed wallet charges, not an entity table
+      operationId: reliant.engine.v1.EngineUsageService.GetUsage
+      parameters:
+        - name: groupBy
+          in: query
+          description: GroupBy is 1 to 3 distinct dimensions; rows are keyed by them in order.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/reliant.engine.v1.UsageGroupBy'
+            title: group_by
+            maxItems: 3
+            minItems: 1
+            uniqueItems: true
+        - name: startTime
+          in: query
+          description: StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+          schema:
+            type: string
+            examples:
+              - "2023-01-15T01:30:15.01Z"
+              - "2024-12-25T12:00:00Z"
+            format: date-time
+        - name: endTime
+          in: query
+          description: A point in time in RFC 3339 format, with up to nanosecond precision. Output uses UTC (`Z`); input may use an offset from UTC.
+          schema:
+            type: string
+            examples:
+              - "2023-01-15T01:30:15.01Z"
+              - "2024-12-25T12:00:00Z"
+            format: date-time
+        - name: pageSize
+          in: query
+          description: 'PageSize is the most rows to return: 1000 when unset, at most 10000.'
+          schema:
+            type: integer
+            title: page_size
+            maximum: 10000
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: PageToken is a previous response's next_page_token, for the same query.
+          schema:
+            type: string
+            title: page_token
+            maxLength: 4096
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetUsageResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -345,6 +413,52 @@ components:
         Compute says where a run's tools execute (D7).
 
         At most one of `noMachine`, `daemonId` may be set.
+    reliant.engine.v1.ExportUsageRequest:
+      type: object
+      properties:
+        groupBy:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.UsageGroupBy'
+          title: group_by
+          maxItems: 3
+          minItems: 1
+          uniqueItems: true
+          description: GroupBy is 1 to 3 distinct dimensions, the file's key columns in order.
+        startTime:
+          title: start_time
+          description: StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        endTime:
+          title: end_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        format:
+          not:
+            enum:
+              - USAGE_FORMAT_UNSPECIFIED
+          title: format
+          $ref: '#/components/schemas/reliant.engine.v1.UsageFormat'
+      title: ExportUsageRequest
+      required:
+        - startTime
+        - endTime
+      additionalProperties: false
+    reliant.engine.v1.ExportUsageResponse:
+      type: object
+      properties:
+        data:
+          type: string
+          title: data
+          format: byte
+          description: Data is the next chunk of the file.
+        contentType:
+          type: string
+          title: content_type
+          description: |-
+            ContentType is the file's media type (text/csv or application/json), set
+             on the first response only.
+      title: ExportUsageResponse
+      additionalProperties: false
     reliant.engine.v1.GetRunRequest:
       type: object
       properties:
@@ -361,6 +475,56 @@ components:
           title: run
           $ref: '#/components/schemas/reliant.engine.v1.Run'
       title: GetRunResponse
+      additionalProperties: false
+    reliant.engine.v1.GetUsageRequest:
+      type: object
+      properties:
+        groupBy:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.UsageGroupBy'
+          title: group_by
+          maxItems: 3
+          minItems: 1
+          uniqueItems: true
+          description: GroupBy is 1 to 3 distinct dimensions; rows are keyed by them in order.
+        startTime:
+          title: start_time
+          description: StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        endTime:
+          title: end_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 10000
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most rows to return: 1000 when unset, at most 10000.'
+        pageToken:
+          type: string
+          title: page_token
+          maxLength: 4096
+          description: PageToken is a previous response's next_page_token, for the same query.
+      title: GetUsageRequest
+      required:
+        - startTime
+        - endTime
+      additionalProperties: false
+    reliant.engine.v1.GetUsageResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.UsageRow'
+          title: rows
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken fetches the next page. Empty on the last.
+      title: GetUsageResponse
       additionalProperties: false
     reliant.engine.v1.Heartbeat:
       type: object
@@ -652,6 +816,87 @@ components:
       title: StreamRunEventsResponse
       additionalProperties: false
       description: At most one of `event`, `heartbeat` may be set.
+    reliant.engine.v1.UsageFormat:
+      type: string
+      title: UsageFormat
+      enum:
+        - USAGE_FORMAT_UNSPECIFIED
+        - USAGE_FORMAT_CSV
+        - USAGE_FORMAT_JSON
+      description: UsageFormat is an export's file format.
+    reliant.engine.v1.UsageGroupBy:
+      type: string
+      title: UsageGroupBy
+      enum:
+        - USAGE_GROUP_BY_UNSPECIFIED
+        - USAGE_GROUP_BY_END_USER
+        - USAGE_GROUP_BY_WORKFLOW
+        - USAGE_GROUP_BY_RUN
+        - USAGE_GROUP_BY_MODEL
+        - USAGE_GROUP_BY_DAY
+        - USAGE_GROUP_BY_ENGINE_APP
+      description: UsageGroupBy is one dimension usage rows are keyed by.
+    reliant.engine.v1.UsageRow:
+      type: object
+      properties:
+        endUser:
+          type: string
+          title: end_user
+        workflow:
+          type: string
+          title: workflow
+        runId:
+          type: string
+          title: run_id
+        model:
+          type: string
+          title: model
+        day:
+          type: string
+          title: day
+          description: Day is the UTC day, YYYY-MM-DD.
+        engineAppId:
+          type: string
+          title: engine_app_id
+        llmCostUsdNanos:
+          type: string
+          title: llm_cost_usd_nanos
+          format: int64
+          description: LlmCostUsdNanos is the cost of the group's LLM calls.
+        llmCalls:
+          type: string
+          title: llm_calls
+          format: int64
+        inputTokens:
+          type: string
+          title: input_tokens
+          format: int64
+        outputTokens:
+          type: string
+          title: output_tokens
+          format: int64
+        nodeExecutions:
+          type: string
+          title: node_executions
+          format: int64
+        nodeExecutionCostUsdNanos:
+          type: string
+          title: node_execution_cost_usd_nanos
+          format: int64
+          description: NodeExecutionCostUsdNanos is the cost of the group's node executions.
+        totalCostUsdNanos:
+          type: string
+          title: total_cost_usd_nanos
+          format: int64
+          description: TotalCostUsdNanos is llm_cost_usd_nanos + node_execution_cost_usd_nanos.
+      title: UsageRow
+      additionalProperties: false
+      description: |-
+        UsageRow is the usage of one group. Only the requested dimensions are set.
+         A requested dimension that is empty is spend with no value for it:
+           - END_USER "" is spend of runs started for no end user;
+           - WORKFLOW "" is spend of runs the org has no workflow for (deleted);
+           - MODEL "" is node executions.
 security: []
 tags:
   - name: reliant.engine.v1.EngineRunService
@@ -661,3 +906,16 @@ tags:
 
        The caller is the app: a service account's `rlat_` key, scoped to its org.
        It sees only the runs it started, in its own org.
+  - name: reliant.engine.v1.EngineUsageService
+    description: |-
+      EngineUsageService reads what the org's Engine runs cost, grouped by end
+       user, workflow, run, model, day or Engine app, so the app can bill its own
+       users (dev-docs/design/reliant-engine.md §6.4).
+
+       The org read is always the caller's: an app key reads the org it is bound
+       to, a person their default org. No request names an org. The caller needs
+       billing:read: on an app (service-account) key as a key scope, for a person
+       as their grant in the org.
+
+       The figures are what Reliant charged the org's wallet for each LLM call and
+       node execution a run made. Costs are USD nanos (1e-9 USD).

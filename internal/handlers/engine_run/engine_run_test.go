@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
@@ -40,6 +41,8 @@ type fixture struct {
 	events  *engine_run.MockEvents
 	orgs    *engine_run.MockOrgResolver
 	gate    *featuregate.MockGate
+	// admission admits every org unless a test says otherwise.
+	admission *engine_run.MockAdmission
 
 	mu sync.Mutex
 	// v1 is the runs the seam answers for (the caller owns them); recs the
@@ -62,9 +65,17 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 	f.gate = &featuregate.MockGate{AllowedFunc: func(_ context.Context, feat featuregate.Feature, user, org string) (bool, error) {
 		return feat == featuregate.Engine && user == appUser && slices.Contains(entitled, org), nil
 	}}
+	f.admission = &engine_run.MockAdmission{AdmitFunc: func(context.Context, string) error { return nil }}
 	n := 0
 	f.runs = &engine_run.MockRuns{
-		StartFunc: func(_ context.Context, msg *reliantv1.StartRunRequest, _ runstart.Options) (*reliantv1.Run, error) {
+		// Every start here is a new one, so it asks opts.Admit first, as
+		// reliant.v1's RunService.Start does.
+		StartFunc: func(ctx context.Context, msg *reliantv1.StartRunRequest, opts runstart.Options) (*reliantv1.Run, error) {
+			if opts.Admit != nil {
+				if err := opts.Admit(ctx); err != nil {
+					return nil, err
+				}
+			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			n++
@@ -134,7 +145,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 }
 
 func (f *fixture) deps() engine_run.Deps {
-	return engine_run.Deps{Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Orgs: f.orgs}
+	return engine_run.Deps{Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Admission: f.admission, Orgs: f.orgs}
 }
 
 func (f *fixture) client(t *testing.T) enginev1connect.EngineRunServiceClient {
@@ -258,6 +269,7 @@ func TestEngineIsOffByDefaultAndRefusesEveryRPC(t *testing.T) {
 			require.Empty(t, f.records.RecordEngineRunCalls())
 			require.Empty(t, f.records.ListEngineRunsCalls())
 			require.Empty(t, f.events.EventsCalls())
+			require.Empty(t, f.admission.AdmitCalls(), "admission is asked only once the Engine switch is on")
 		})
 	}
 }
@@ -376,6 +388,49 @@ func TestStartRunRecordsEndUserAndMetadata(t *testing.T) {
 		require.Equalf(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%s: %v", name, err)
 	}
 	require.Len(t, f.runs.StartCalls(), 1, "an invalid request starts nothing")
+}
+
+// A new run is admitted before it starts, in the org it is charged to: a
+// refusal reaches the caller with its typed reason, and starts and records
+// nothing.
+func TestStartRunAdmitsTheRunsOrg(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		admit  error
+		code   connect.Code
+		reason string
+	}{
+		{"no Engine rate", &engineadmission.Refusal{Reason: engineadmission.ReasonRateNotConfigured},
+			connect.CodeFailedPrecondition, string(engineadmission.ReasonRateNotConfigured)},
+		{"a wallet that cannot cover a node", &engineadmission.Refusal{Reason: engineadmission.ReasonWalletInsufficient, BalanceUSDNanos: 1, NodeExecutionRateUSDNanos: 2000},
+			connect.CodeFailedPrecondition, string(engineadmission.ReasonWalletInsufficient)},
+		{"control plane unreachable", &engineadmission.Refusal{Reason: engineadmission.ReasonUnavailable},
+			connect.CodeUnavailable, string(engineadmission.ReasonUnavailable)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, orgA, orgA)
+			f.admission.AdmitFunc = func(context.Context, string) error { return tc.admit }
+			_, err := f.client(t).StartRun(engine_run.AuthedContext(t), connect.NewRequest(&pb.StartRunRequest{Workflow: "wf"}))
+			require.Equal(t, tc.code, connect.CodeOf(err), "%v", err)
+			require.Equal(t, tc.reason, reasonOf(err))
+			require.Len(t, f.admission.AdmitCalls(), 1)
+			require.Equal(t, orgA, f.admission.AdmitCalls()[0].OrgID, "the run's org is admitted")
+			require.Empty(t, f.v1, "a refused run is never started")
+			require.Empty(t, f.records.RecordEngineRunCalls(), "... nor recorded")
+		})
+	}
+
+	t.Run("admitted", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, orgA, orgA)
+		resp, err := f.client(t).StartRun(engine_run.AuthedContext(t), connect.NewRequest(&pb.StartRunRequest{Workflow: "wf"}))
+		require.NoError(t, err)
+		require.Equal(t, "run-1", resp.Msg.GetRun().GetId())
+		require.Len(t, f.admission.AdmitCalls(), 1)
+		require.Equal(t, orgA, f.admission.AdmitCalls()[0].OrgID)
+	})
 }
 
 func tooMany(n int) map[string]string {
