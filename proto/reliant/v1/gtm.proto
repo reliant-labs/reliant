@@ -2838,6 +2838,12 @@ message UpdateItemRequest {
     pattern: "^(https?://.+)?$"
     max_len: 2048
   }];
+  // A person's reason for this change, recorded with the draft feedback it
+  // makes on an agent-drafted item (an edit of its content, sending it back
+  // to DRAFT, an approval); at most 2000 characters. Ignored when the change
+  // makes no feedback. A person's act: an agent sending it is
+  // PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
+  optional string feedback_reason = 30 [(buf.validate.field).string.max_len = 2000];
 }
 
 message UpdateItemResponse {
