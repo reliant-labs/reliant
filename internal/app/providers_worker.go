@@ -86,6 +86,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggertools"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
+	webhooksender "github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
@@ -871,6 +873,35 @@ type TemporalWorkerDeps struct {
 	// the activities are not registered, where NewOrgMoves says.
 	// forge:optional-dep
 	OrgMoves orgmove.Service
+	// Vault opens webhook endpoints' signing secrets for the webhook delivery
+	// activities; nil registers the delivery workflow without them (a worker
+	// built for a test).
+	// forge:optional-dep
+	Vault vault.Service
+}
+
+// webhookDeliveryActivities are the webhook delivery workflow's activities:
+// the delivery log, the run event log and the endpoints' secrets, sending
+// through the SSRF guard http/request@1 uses (netguard.New: no private,
+// loopback, link-local or metadata destination, whatever the deployment's
+// allow_private_egress says, as for http/request@1).
+func webhookDeliveryActivities(d TemporalWorkerDeps) (*webhookdelivery.Activities, error) {
+	if d.Vault == nil || d.DB == nil {
+		return nil, nil
+	}
+	orm := d.DB.ORM()
+	sender, err := webhooksender.NewInstrumented(webhooksender.Deps{Guard: netguard.New()})
+	if err != nil {
+		return nil, err
+	}
+	return webhookdelivery.NewActivities(webhookdelivery.ActivityDeps{
+		Endpoints:  store.NewWebhookEndpointExtStore(orm),
+		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
+		Deliveries: store.NewWebhookDeliveryExtStore(orm),
+		Events:     store.NewRunEventLogExtStore(orm),
+		Vault:      d.Vault,
+		Sender:     sender,
+	})
 }
 
 // orgAdminNotifier is the control plane as the worker's notifier of an org's
@@ -1084,6 +1115,10 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		return nil, fmt.Errorf("server actions: %w", err)
 	}
 	serverActions.Handlers = handlers
+	webhookActivities, err := webhookDeliveryActivities(d)
+	if err != nil {
+		return nil, fmt.Errorf("webhook deliveries: %w", err)
+	}
 	worker, _, err := workersetup.NewWorker(&workersetup.Config{
 		OrgMoves:               d.OrgMoves,
 		StopNudges:             nudges,
@@ -1115,6 +1150,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},
 		TriggerCredentials:     triggerCredentials(creds),
 		AllowPrivateEgress:     AllowPrivateEgress(d.Network),
+		WebhookDeliveries:      webhookActivities,
 		WorkflowTaskSlots:      int(d.WorkflowTaskSlots),
 		WorkflowTaskPollers:    int(d.WorkflowTaskPollers),
 	})
@@ -1147,6 +1183,23 @@ type WorkflowEventRelayDeps struct {
 func NewWorkflowEventRelay(d WorkflowEventRelayDeps) (*workflowevent.Relay, error) {
 	return workflowevent.NewRelay(store.NewRunEventExtStore(d.DB.ORM()), d.Temporal.Client, v2workflow.SharedTaskQueue).
 		WithRoutes(store.NewTriggerExtStore(d.DB.ORM())), nil
+}
+
+// WebhookRelayDeps is the webhook outbox and the workflows it fans out to.
+type WebhookRelayDeps struct {
+	DB       *db.Repo
+	Temporal *TemporalClient
+}
+
+// NewWebhookRelay fans run events out of the webhook outbox into their
+// endpoints' delivery workflows (internal/webhookout/delivery). Every worker
+// runs a relay; rows are leased with SKIP LOCKED, so they share the queue.
+//
+//forge:root-only worker
+func NewWebhookRelay(d WebhookRelayDeps) (*webhookdelivery.Relay, error) {
+	orm := d.DB.ORM()
+	return webhookdelivery.NewRelay(store.NewWebhookOutboxExtStore(orm), store.NewWebhookEndpointExtStore(orm),
+		store.NewWebhookDeliveryExtStore(orm), d.Temporal.Client, v2workflow.SharedTaskQueue), nil
 }
 
 type TriggerDeliveryRelayDeps struct {

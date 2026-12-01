@@ -108,6 +108,14 @@ var engineRows = []scopeRow{
 	{enginev1connect.EngineWorkflowServicePublishWorkflowProcedure, fat.ScopeTriggersManage},
 	{enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure, fat.ScopeTriggersManage},
 	{enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure, fat.ScopeTriggersManage},
 }
 
 var inboxRows = []scopeRow{
@@ -350,8 +358,8 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for procedure, want := range engineEndUserScopes {
 		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
 	}
-	require.Len(t, procedureScopes, 39+len(engineEndUserScopes),
-		"an entry beyond the 39 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 47+len(engineEndUserScopes),
+		"an entry beyond the 47 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
@@ -366,8 +374,8 @@ var engineEndUserScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
 }
 
-// Every rpc of EngineRunService and EngineWorkflowService has a row, so a
-// new one cannot ship without a decision about its scope.
+// Every rpc of every Engine service has a row, so a new one cannot ship
+// without a decision about its scope.
 func TestEngineTableCoversEveryRPC(t *testing.T) {
 	rows := map[string]bool{}
 	for _, row := range engineRows {
@@ -378,6 +386,7 @@ func TestEngineTableCoversEveryRPC(t *testing.T) {
 		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
 		enginev1.File_reliant_engine_v1_approval_proto.Services().ByName("EngineApprovalService"),
 		enginev1.File_reliant_engine_v1_workflow_proto.Services().ByName("EngineWorkflowService"),
+		enginev1.File_reliant_engine_v1_webhook_proto.Services().ByName("EngineWebhookEndpointService"),
 	} {
 		require.NotNil(t, sd)
 		for i := 0; i < sd.Methods().Len(); i++ {

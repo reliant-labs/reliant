@@ -81,6 +81,17 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure:         true,
 	enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure: true,
 	enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure:   true,
+	// Webhooks out (EngineWebhookEndpointService): the app registers its
+	// own org's endpoints, rotates their secrets and reads their delivery
+	// log (dev-docs/design/webhooks-out.md).
+	enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure:        true,
+	enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure:          true,
+	enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure: true,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure:    true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside

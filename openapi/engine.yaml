@@ -174,19 +174,275 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
-  /engine/v1/workflows:
+  /engine/v1/webhook-deliveries/{deliveryId}:redeliver:
+    post:
+      tags:
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: RedeliverWebhookDelivery
+      description: |-
+        RedeliverWebhookDelivery sends a settled delivery again, with the same
+         webhook-id. A delivery still in flight, or to a disabled endpoint, is
+         FAILED_PRECONDITION.
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.RedeliverWebhookDelivery
+      parameters:
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: delivery_id
+            maxLength: 1024
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orgId:
+                  type: string
+                  title: org_id
+                  maxLength: 255
+              title: RedeliverWebhookDeliveryRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.RedeliverWebhookDeliveryResponse'
+  /engine/v1/webhook-endpoints:
     get:
       tags:
-        - reliant.engine.v1.EngineWorkflowService
-      summary: |-
-        ListWorkflows lists the org's published workflows by name, paged by
-         page_token.
-      description: forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
-      operationId: reliant.engine.v1.EngineWorkflowService.ListWorkflows
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: ListWebhookEndpoints lists the org's endpoints, oldest first.
+      description: forge:custom — webhookout's org-scoped read, not the generated CRUD
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.ListWebhookEndpoints
       parameters:
+        - name: orgId
+          in: query
+          schema:
+            type: string
+            title: org_id
+            maxLength: 255
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListWebhookEndpointsResponse'
+    post:
+      tags:
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: |-
+        CreateWebhookEndpoint registers an endpoint and returns it with its
+         signing secret. The secret is returned only here and by
+         RotateWebhookEndpointSecret: store it, it cannot be read again.
+      description: forge:custom — webhookout creates the endpoint with its sealed secret, not the generated CRUD
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.CreateWebhookEndpoint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.CreateWebhookEndpointRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.CreateWebhookEndpointResponse'
+  /engine/v1/webhook-endpoints/{endpointId}:
+    get:
+      tags:
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: GetWebhookEndpoint returns one endpoint.
+      description: forge:custom — webhookout's org-scoped read, not the generated CRUD
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.GetWebhookEndpoint
+      parameters:
+        - name: endpointId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: endpoint_id
+            maxLength: 255
+            minLength: 1
+        - name: orgId
+          in: query
+          schema:
+            type: string
+            title: org_id
+            maxLength: 255
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetWebhookEndpointResponse'
+    delete:
+      tags:
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: |-
+        DeleteWebhookEndpoint deletes an endpoint with its secrets and its
+         delivery log.
+      description: forge:custom — webhookout deletes the endpoint's secrets and log with it, not the generated CRUD
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.DeleteWebhookEndpoint
+      parameters:
+        - name: endpointId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: endpoint_id
+            maxLength: 255
+            minLength: 1
+        - name: orgId
+          in: query
+          schema:
+            type: string
+            title: org_id
+            maxLength: 255
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeleteWebhookEndpointResponse'
+    patch:
+      tags:
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: |-
+        UpdateWebhookEndpoint changes an endpoint's url, description, filter or
+         enabled flag; an unset field is left as it is. Enabling an endpoint that
+         was disabled clears its failure streak. Disabling one ends its deliveries
+         in flight at their next attempt.
+      description: forge:custom — webhookout's partial update, not the generated CRUD
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.UpdateWebhookEndpoint
+      parameters:
+        - name: endpointId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: endpoint_id
+            maxLength: 255
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orgId:
+                  type: string
+                  title: org_id
+                  maxLength: 255
+                url:
+                  type:
+                    - string
+                    - "null"
+                  title: url
+                  maxLength: 2048
+                description:
+                  type:
+                    - string
+                    - "null"
+                  title: description
+                  maxLength: 500
+                eventTypes:
+                  title: event_types
+                  $ref: '#/components/schemas/reliant.engine.v1.EventTypeFilter'
+                enabled:
+                  type:
+                    - boolean
+                    - "null"
+                  title: enabled
+              title: UpdateWebhookEndpointRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.UpdateWebhookEndpointResponse'
+  /engine/v1/webhook-endpoints/{endpointId}/deliveries:
+    get:
+      tags:
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: |-
+        ListWebhookDeliveries lists an endpoint's deliveries, newest first, each
+         with its latest attempts (status code, latency, error).
+      description: forge:custom — webhookout's delivery log read, not the generated CRUD
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.ListWebhookDeliveries
+      parameters:
+        - name: endpointId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: endpoint_id
+            maxLength: 255
+            minLength: 1
+        - name: orgId
+          in: query
+          schema:
+            type: string
+            title: org_id
+            maxLength: 255
+        - name: status
+          in: query
+          description: Status lists only the deliveries in this status; UNSPECIFIED lists all.
+          schema:
+            title: status
+            $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryStatus'
         - name: pageSize
           in: query
-          description: 'PageSize is the most workflows to return: 50 when unset, at most 200.'
+          description: 'PageSize is the most deliveries to return: 50 when unset, at most 200.'
           schema:
             type: integer
             title: page_size
@@ -212,191 +468,46 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/reliant.engine.v1.ListWorkflowsResponse'
+                $ref: '#/components/schemas/reliant.engine.v1.ListWebhookDeliveriesResponse'
+  /engine/v1/webhook-endpoints/{endpointId}:rotateSecret:
     post:
       tags:
-        - reliant.engine.v1.EngineWorkflowService
-      summary: |-
-        PublishWorkflow publishes a bundle as the next version of its root
-         workflow, and returns it.
+        - reliant.engine.v1.EngineWebhookEndpointService
+      summary: RotateWebhookEndpointSecret
       description: |-
-        It returns an existing version instead, with created false, when:
-           - idempotency_key was used within the last 24 hours with the same
-             bundle (a retry): nothing changes;
-           - version names an existing version with exactly this bundle;
-           - no version is named and the bundle is exactly the newest version's
-             (and that version is not deprecated): promote labels still move.
-
-         It is refused with INVALID_ARGUMENT (reason workflow_invalid) for a
-         bundle that fails the gate, ALREADY_EXISTS for a version that exists with
-         other content (reason workflow_version_exists) or an idempotency key
-         reused for another bundle (reason idempotency_key_reused),
-         FAILED_PRECONDITION for a version that is not the next one (reason
-         workflow_version_out_of_order), and RESOURCE_EXHAUSTED past a limit
-         (reason workflow_catalog_limit).
-      operationId: reliant.engine.v1.EngineWorkflowService.PublishWorkflow
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/reliant.engine.v1.PublishWorkflowRequest'
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.PublishWorkflowResponse'
-  /engine/v1/workflows/{name}:
-    get:
-      tags:
-        - reliant.engine.v1.EngineWorkflowService
-      summary: |-
-        GetWorkflow returns one version of a published workflow with its bundle:
-         the version named, the one a label points at, or (neither) the one a bare
-         name runs.
-      description: forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
-      operationId: reliant.engine.v1.EngineWorkflowService.GetWorkflow
+        RotateWebhookEndpointSecret gives an endpoint a new signing secret and
+         returns it. The previous secret keeps signing until previous_expire_time
+         (the overlap, a day unless the request says otherwise): until then every
+         delivery carries both signatures, so a receiver can switch secrets with
+         no failed verification. An overlap of 0 retires it at once (a leaked
+         secret).
+      operationId: reliant.engine.v1.EngineWebhookEndpointService.RotateWebhookEndpointSecret
       parameters:
-        - name: name
+        - name: endpointId
           in: path
           required: true
           schema:
             type: string
-            title: name
-            maxLength: 64
+            title: endpoint_id
+            maxLength: 255
             minLength: 1
-        - name: version
-          in: query
-          schema:
-            type: integer
-            title: version
-            minimum: 1
-            format: int32
-        - name: label
-          in: query
-          schema:
-            type: string
-            title: label
-            maxLength: 64
-            minLength: 1
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.GetWorkflowResponse'
-  /engine/v1/workflows/{name}/versions/{version}:deprecate:
-    post:
-      tags:
-        - reliant.engine.v1.EngineWorkflowService
-      summary: DeprecateWorkflowVersion
-      description: |-
-        DeprecateWorkflowVersion deprecates a version: a bare name no longer
-         runs it, and no label can be moved to it. It still runs when named
-         ("triage@v3") or through a label already pointing at it, and every run
-         pinned to it keeps running. Deprecating a deprecated version changes
-         nothing.
-      operationId: reliant.engine.v1.EngineWorkflowService.DeprecateWorkflowVersion
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema:
-            type: string
-            title: name
-            maxLength: 64
-            minLength: 1
-        - name: version
-          in: path
-          required: true
-          schema:
-            type: integer
-            title: version
-            minimum: 1
-            format: int32
       requestBody:
         content:
           application/json:
             schema:
               type: object
               properties:
-                reason:
+                orgId:
                   type: string
-                  title: reason
-                  maxLength: 1024
-              title: DeprecateWorkflowVersionRequest
-              additionalProperties: false
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.DeprecateWorkflowVersionResponse'
-  /engine/v1/workflows/{name}/versions/{version}:promote:
-    post:
-      tags:
-        - reliant.engine.v1.EngineWorkflowService
-      summary: PromoteWorkflowVersion
-      description: |-
-        PromoteWorkflowVersion points a label (such as "prod") at a version,
-         moving it from the version it pointed at: "triage@prod" then runs it.
-         Runs already started keep the version they started with.
-      operationId: reliant.engine.v1.EngineWorkflowService.PromoteWorkflowVersion
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema:
-            type: string
-            title: name
-            maxLength: 64
-            minLength: 1
-        - name: version
-          in: path
-          required: true
-          schema:
-            type: integer
-            title: version
-            minimum: 1
-            format: int32
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                label:
-                  type: string
-                  title: label
-                  maxLength: 64
-                  minLength: 1
+                  title: org_id
+                  maxLength: 255
+                overlap:
+                  title: overlap
                   description: |-
-                    Label is the label to point at the version: lowercase, starting with a
-                     letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
-              title: PromoteWorkflowVersionRequest
+                    Overlap is how long the previous secret keeps signing: a day when unset,
+                     at most 7 days, 0 to retire it at once.
+                  $ref: '#/components/schemas/google.protobuf.Duration'
+              title: RotateWebhookEndpointSecretRequest
               additionalProperties: false
         required: true
       responses:
@@ -411,36 +522,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/reliant.engine.v1.PromoteWorkflowVersionResponse'
-  /engine/v1/workflows:validate:
-    post:
-      tags:
-        - reliant.engine.v1.EngineWorkflowService
-      summary: ValidateWorkflow
-      description: |-
-        ValidateWorkflow runs the publish gate over a bundle without publishing
-         it. A bundle the gate refuses is a response with valid false and its
-         problems, not an error.
-      operationId: reliant.engine.v1.EngineWorkflowService.ValidateWorkflow
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/reliant.engine.v1.ValidateWorkflowRequest'
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.ValidateWorkflowResponse'
+                $ref: '#/components/schemas/reliant.engine.v1.RotateWebhookEndpointSecretResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -517,6 +599,10 @@ components:
           description: A URL/resource name that uniquely identifies the type of the serialized message.
       additionalProperties: true
       description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+    google.protobuf.Duration:
+      type: string
+      pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
+      description: A signed duration in seconds, with up to nine fractional digits and an `s` suffix (for example, `3s` or `-0.001s`).
     google.protobuf.ListValue:
       type: array
       items:
@@ -612,33 +698,85 @@ components:
         Compute says where a run's tools execute (D7).
 
         At most one of `noMachine`, `daemonId` may be set.
-    reliant.engine.v1.DeprecateWorkflowVersionRequest:
+    reliant.engine.v1.CreateWebhookEndpointRequest:
       type: object
       properties:
-        name:
+        orgId:
           type: string
-          title: name
-          maxLength: 64
+          title: org_id
+          maxLength: 255
+          description: |-
+            OrgId is the org the endpoint belongs to; empty is the caller's (a key's
+             own org, a person's default).
+        url:
+          type: string
+          title: url
+          maxLength: 2048
           minLength: 1
-        version:
-          type: integer
-          title: version
-          minimum: 1
-          format: int32
-        reason:
+          description: |-
+            Url is an absolute https URL with a public host, no credentials and no
+             fragment.
+        description:
           type: string
-          title: reason
-          maxLength: 1024
-      title: DeprecateWorkflowVersionRequest
+          title: description
+          maxLength: 500
+        eventTypes:
+          type: array
+          items:
+            type: string
+          title: event_types
+          maxItems: 32
+          description: EventTypes is the filter; empty delivers every type.
+        disabled:
+          type: boolean
+          title: disabled
+          description: Disabled creates the endpoint disabled.
+      title: CreateWebhookEndpointRequest
       additionalProperties: false
-    reliant.engine.v1.DeprecateWorkflowVersionResponse:
+    reliant.engine.v1.CreateWebhookEndpointResponse:
       type: object
       properties:
-        version:
-          title: version
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
-      title: DeprecateWorkflowVersionResponse
+        endpoint:
+          title: endpoint
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
+        secret:
+          type: string
+          title: secret
+          description: Secret is the signing secret, "whsec_" + base64. Returned only here.
+      title: CreateWebhookEndpointResponse
       additionalProperties: false
+    reliant.engine.v1.DeleteWebhookEndpointRequest:
+      type: object
+      properties:
+        orgId:
+          type: string
+          title: org_id
+          maxLength: 255
+        endpointId:
+          type: string
+          title: endpoint_id
+          maxLength: 255
+          minLength: 1
+      title: DeleteWebhookEndpointRequest
+      additionalProperties: false
+    reliant.engine.v1.DeleteWebhookEndpointResponse:
+      type: object
+      title: DeleteWebhookEndpointResponse
+      additionalProperties: false
+    reliant.engine.v1.EventTypeFilter:
+      type: object
+      properties:
+        eventTypes:
+          type: array
+          items:
+            type: string
+          title: event_types
+          maxItems: 32
+      title: EventTypeFilter
+      additionalProperties: false
+      description: |-
+        EventTypeFilter is an endpoint's event-type filter, a message so an update
+         can tell "unchanged" (unset) from "every type" (set, empty).
     reliant.engine.v1.GetRunRequest:
       type: object
       properties:
@@ -656,47 +794,27 @@ components:
           $ref: '#/components/schemas/reliant.engine.v1.Run'
       title: GetRunResponse
       additionalProperties: false
-    reliant.engine.v1.GetWorkflowRequest:
+    reliant.engine.v1.GetWebhookEndpointRequest:
       type: object
-      not:
-        required:
-          - version
-          - label
       properties:
-        name:
+        orgId:
           type: string
-          title: name
-          maxLength: 64
-          minLength: 1
-        version:
-          type: integer
-          title: version
-          minimum: 1
-          format: int32
-        label:
+          title: org_id
+          maxLength: 255
+        endpointId:
           type: string
-          title: label
-          maxLength: 64
+          title: endpoint_id
+          maxLength: 255
           minLength: 1
-      title: GetWorkflowRequest
+      title: GetWebhookEndpointRequest
       additionalProperties: false
-      description: At most one of `version`, `label` may be set.
-    reliant.engine.v1.GetWorkflowResponse:
+    reliant.engine.v1.GetWebhookEndpointResponse:
       type: object
       properties:
-        version:
-          title: version
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
-        bundle:
-          title: bundle
-          description: Bundle is the version's files, as they were published.
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
-        latestVersion:
-          type: integer
-          title: latest_version
-          format: int32
-          description: LatestVersion is the workflow's newest version number.
-      title: GetWorkflowResponse
+        endpoint:
+          title: endpoint
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
+      title: GetWebhookEndpointResponse
       additionalProperties: false
     reliant.engine.v1.Heartbeat:
       type: object
@@ -773,176 +891,125 @@ components:
           description: NextPageToken fetches the next page. Empty on the last.
       title: ListRunsResponse
       additionalProperties: false
-    reliant.engine.v1.ListWorkflowsRequest:
+    reliant.engine.v1.ListWebhookDeliveriesRequest:
       type: object
       properties:
+        orgId:
+          type: string
+          title: org_id
+          maxLength: 255
+        endpointId:
+          type: string
+          title: endpoint_id
+          maxLength: 255
+          minLength: 1
+        status:
+          title: status
+          description: Status lists only the deliveries in this status; UNSPECIFIED lists all.
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryStatus'
         pageSize:
           type: integer
           title: page_size
           maximum: 200
           minimum: 0
           format: int32
-          description: 'PageSize is the most workflows to return: 50 when unset, at most 200.'
+          description: 'PageSize is the most deliveries to return: 50 when unset, at most 200.'
         pageToken:
           type: string
           title: page_token
           maxLength: 1024
           description: PageToken is a previous response's next_page_token.
-      title: ListWorkflowsRequest
+      title: ListWebhookDeliveriesRequest
       additionalProperties: false
-    reliant.engine.v1.ListWorkflowsResponse:
+    reliant.engine.v1.ListWebhookDeliveriesResponse:
       type: object
       properties:
-        workflows:
+        deliveries:
           type: array
           items:
-            $ref: '#/components/schemas/reliant.engine.v1.PublishedWorkflow'
-          title: workflows
+            $ref: '#/components/schemas/reliant.engine.v1.WebhookDelivery'
+          title: deliveries
         nextPageToken:
           type: string
           title: next_page_token
           description: NextPageToken fetches the next page. Empty on the last.
-      title: ListWorkflowsResponse
+      title: ListWebhookDeliveriesResponse
       additionalProperties: false
-    reliant.engine.v1.PromoteWorkflowVersionRequest:
+    reliant.engine.v1.ListWebhookEndpointsRequest:
       type: object
       properties:
-        name:
+        orgId:
           type: string
-          title: name
-          maxLength: 64
-          minLength: 1
-        version:
-          type: integer
-          title: version
-          minimum: 1
-          format: int32
-        label:
-          type: string
-          title: label
-          maxLength: 64
-          minLength: 1
-          description: |-
-            Label is the label to point at the version: lowercase, starting with a
-             letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
-      title: PromoteWorkflowVersionRequest
-      additionalProperties: false
-    reliant.engine.v1.PromoteWorkflowVersionResponse:
-      type: object
-      properties:
-        version:
-          title: version
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
-        previousVersion:
-          type: integer
-          title: previous_version
-          format: int32
-          description: |-
-            PreviousVersion is the version the label pointed at before; 0 when it
-             is new.
-      title: PromoteWorkflowVersionResponse
-      additionalProperties: false
-    reliant.engine.v1.PublishWorkflowRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          title: name
-          maxLength: 64
-          description: |-
-            Name names the bundle's root workflow (its name:). It may be left empty
-             when the bundle holds one workflow.
-        bundle:
-          title: bundle
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
-        idempotencyKey:
-          type:
-            - string
-            - "null"
-          title: idempotency_key
+          title: org_id
           maxLength: 255
-          minLength: 1
-          description: |-
-            IdempotencyKey makes the publish safe to retry: for 24 hours, the same
-             key with the same bundle returns the version the first call published,
-             and the same key with another bundle is refused with ALREADY_EXISTS
-             (reason idempotency_key_reused). Unset makes no promise.
-        version:
-          type:
-            - integer
-            - "null"
-          title: version
-          minimum: 1
-          format: int32
-          description: |-
-            Version, when set, is the version this publish must be: the next one
-             (refused if another publish took it first), or an existing one with
-             exactly this bundle (a no-op).
-        promote:
+      title: ListWebhookEndpointsRequest
+      additionalProperties: false
+    reliant.engine.v1.ListWebhookEndpointsResponse:
+      type: object
+      properties:
+        endpoints:
           type: array
           items:
-            type: string
-            maxLength: 64
-            minLength: 1
-          title: promote
-          maxItems: 20
-          description: Promote names labels to point at the published version.
-        description:
+            $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
+          title: endpoints
+      title: ListWebhookEndpointsResponse
+      additionalProperties: false
+    reliant.engine.v1.RedeliverWebhookDeliveryRequest:
+      type: object
+      properties:
+        orgId:
           type: string
-          title: description
+          title: org_id
+          maxLength: 255
+        deliveryId:
+          type: string
+          title: delivery_id
           maxLength: 1024
-      title: PublishWorkflowRequest
-      required:
-        - bundle
+          minLength: 1
+      title: RedeliverWebhookDeliveryRequest
       additionalProperties: false
-    reliant.engine.v1.PublishWorkflowResponse:
+    reliant.engine.v1.RedeliverWebhookDeliveryResponse:
       type: object
       properties:
-        version:
-          title: version
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
-        created:
-          type: boolean
-          title: created
-          description: |-
-            Created is false when an existing version was returned (see
-             PublishWorkflow).
-      title: PublishWorkflowResponse
+        delivery:
+          title: delivery
+          description: Delivery is the delivery, PENDING again.
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookDelivery'
+      title: RedeliverWebhookDeliveryResponse
       additionalProperties: false
-    reliant.engine.v1.PublishedWorkflow:
+    reliant.engine.v1.RotateWebhookEndpointSecretRequest:
       type: object
       properties:
-        name:
+        orgId:
           type: string
-          title: name
-        latestVersion:
-          type: integer
-          title: latest_version
-          format: int32
-          description: LatestVersion is the newest version number, deprecated or not.
-        current:
-          title: current
+          title: org_id
+          maxLength: 255
+        endpointId:
+          type: string
+          title: endpoint_id
+          maxLength: 255
+          minLength: 1
+        overlap:
+          title: overlap
           description: |-
-            Current is the version a bare name runs: the newest that is not
-             deprecated. Unset when every version is deprecated.
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowVersion'
-        labels:
-          type: object
-          title: labels
-          additionalProperties:
-            type: integer
-            title: value
-            format: int32
-          description: Labels maps each label to the version it points at.
-        createTime:
-          title: create_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        updateTime:
-          title: update_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: PublishedWorkflow
+            Overlap is how long the previous secret keeps signing: a day when unset,
+             at most 7 days, 0 to retire it at once.
+          $ref: '#/components/schemas/google.protobuf.Duration'
+      title: RotateWebhookEndpointSecretRequest
       additionalProperties: false
-      description: PublishedWorkflow is one workflow of the catalog.
+    reliant.engine.v1.RotateWebhookEndpointSecretResponse:
+      type: object
+      properties:
+        secret:
+          type: string
+          title: secret
+          description: Secret is the new signing secret. Returned only here.
+        previousExpireTime:
+          title: previous_expire_time
+          description: PreviousExpireTime is when the previous secret stops signing.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: RotateWebhookEndpointSecretResponse
+      additionalProperties: false
     reliant.engine.v1.Run:
       type: object
       properties:
@@ -1158,149 +1225,196 @@ components:
       title: StreamRunEventsResponse
       additionalProperties: false
       description: At most one of `event`, `heartbeat` may be set.
-    reliant.engine.v1.ValidateWorkflowRequest:
+    reliant.engine.v1.UpdateWebhookEndpointRequest:
       type: object
       properties:
-        name:
+        orgId:
           type: string
-          title: name
-          maxLength: 64
-        bundle:
-          title: bundle
-          $ref: '#/components/schemas/reliant.engine.v1.WorkflowBundle'
-      title: ValidateWorkflowRequest
-      required:
-        - bundle
-      additionalProperties: false
-    reliant.engine.v1.ValidateWorkflowResponse:
-      type: object
-      properties:
-        valid:
-          type: boolean
-          title: valid
-          description: Valid is true when PublishWorkflow would accept the bundle.
-        problems:
-          type: array
-          items:
-            type: string
-          title: problems
-          description: Problems are why it would be refused.
-        name:
+          title: org_id
+          maxLength: 255
+        endpointId:
           type: string
-          title: name
-          description: Name is the name it would publish as.
-        bundleHash:
-          type: string
-          title: bundle_hash
-        requiresMachine:
-          type: array
-          items:
-            type: string
-          title: requires_machine
-        sizeBytes:
-          type: integer
-          title: size_bytes
-          format: int32
-      title: ValidateWorkflowResponse
-      additionalProperties: false
-    reliant.engine.v1.WorkflowBundle:
-      type: object
-      properties:
-        workflows:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.WorkflowFile'
-          title: workflows
-          maxItems: 64
-        presets:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.WorkflowFile'
-          title: presets
-          maxItems: 64
-      title: WorkflowBundle
-      additionalProperties: false
-      description: |-
-        WorkflowBundle is what a version holds: the root workflow, the child
-         workflows it runs, and the presets it applies. A child is referenced by its
-         name: as in a project, and resolves within the bundle (or to a builtin).
-    reliant.engine.v1.WorkflowFile:
-      type: object
-      properties:
-        path:
-          type: string
-          title: path
-          maxLength: 512
+          title: endpoint_id
+          maxLength: 255
           minLength: 1
-          description: |-
-            Path is slash-separated and relative to the directory the file would sit
-             in in a project: .reliant/workflows for a workflow, which sits directly
-             in it ("triage.yaml"), and .reliant/presets for a preset.
-        content:
-          type: string
-          title: content
-          maxLength: 262144
-          description: Content is the file's YAML.
-      title: WorkflowFile
+        url:
+          type:
+            - string
+            - "null"
+          title: url
+          maxLength: 2048
+        description:
+          type:
+            - string
+            - "null"
+          title: description
+          maxLength: 500
+        eventTypes:
+          title: event_types
+          $ref: '#/components/schemas/reliant.engine.v1.EventTypeFilter'
+        enabled:
+          type:
+            - boolean
+            - "null"
+          title: enabled
+      title: UpdateWebhookEndpointRequest
       additionalProperties: false
-      description: WorkflowFile is one file of a bundle.
-    reliant.engine.v1.WorkflowVersion:
+    reliant.engine.v1.UpdateWebhookEndpointResponse:
       type: object
       properties:
-        name:
+        endpoint:
+          title: endpoint
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
+      title: UpdateWebhookEndpointResponse
+      additionalProperties: false
+    reliant.engine.v1.WebhookDelivery:
+      type: object
+      properties:
+        id:
           type: string
-          title: name
-          description: 'Name is the workflow''s name in the catalog: the slug of its root''s name:.'
-        version:
+          title: id
+          description: Id is whd-<endpoint>-<run>-<seq>.
+        endpointId:
+          type: string
+          title: endpoint_id
+        runId:
+          type: string
+          title: run_id
+        seq:
+          type: string
+          title: seq
+          format: int64
+          description: Seq is the event's position in its run's log.
+        eventType:
+          type: string
+          title: event_type
+          description: EventType is the run event's type ("run.completed").
+        status:
+          title: status
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryStatus'
+        messageId:
+          type: string
+          title: message_id
+          description: MessageId is the webhook-id header every attempt carries.
+        attemptCount:
           type: integer
-          title: version
+          title: attempt_count
           format: int32
-          description: 'Version is the version number: 1, 2, 3, ... per name.'
-        versionId:
-          type: string
-          title: version_id
-          description: VersionId identifies the version across names.
-        bundleHash:
-          type: string
-          title: bundle_hash
-          description: BundleHash is the sha256 (hex) of the bundle's files.
-        description:
-          type: string
-          title: description
-        labels:
-          type: array
-          items:
-            type: string
-          title: labels
-          description: Labels are the labels pointing at this version.
-        deprecated:
-          type: boolean
-          title: deprecated
-        deprecationReason:
-          type: string
-          title: deprecation_reason
-        deprecateTime:
-          title: deprecate_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        requiresMachine:
-          type: array
-          items:
-            type: string
-          title: requires_machine
-          description: |-
-            RequiresMachine is why a run of it needs a machine (a shell command, a
-             git worktree, ...): such a run needs Compute.daemon_id. Empty when it can
-             run with no machine.
-        sizeBytes:
-          type: integer
-          title: size_bytes
-          format: int32
+          description: AttemptCount is how many attempts were made, redeliveries included.
         createTime:
           title: create_time
           $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: WorkflowVersion
+        completeTime:
+          title: complete_time
+          description: CompleteTime is when the delivery settled; unset while PENDING.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryAttempt'
+          title: attempts
+          description: Attempts are the latest attempts (at most 10), newest first.
+      title: WebhookDelivery
       additionalProperties: false
-      description: WorkflowVersion is one immutable version of a published workflow.
+      description: WebhookDelivery is one run event's delivery to one endpoint.
+    reliant.engine.v1.WebhookDeliveryAttempt:
+      type: object
+      properties:
+        attempt:
+          type: integer
+          title: attempt
+          format: int32
+          description: Attempt is its number in the delivery, from 1.
+        attemptTime:
+          title: attempt_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        statusCode:
+          type:
+            - integer
+            - "null"
+          title: status_code
+          format: int32
+          description: |-
+            StatusCode is the response's; unset when no response came (a refused
+             destination, a failed connection, a timeout).
+        latencyMs:
+          type: integer
+          title: latency_ms
+          format: int32
+        error:
+          type: string
+          title: error
+        succeeded:
+          type: boolean
+          title: succeeded
+      title: WebhookDeliveryAttempt
+      additionalProperties: false
+      description: WebhookDeliveryAttempt is one HTTP attempt of a delivery.
+    reliant.engine.v1.WebhookDeliveryStatus:
+      type: string
+      title: WebhookDeliveryStatus
+      enum:
+        - WEBHOOK_DELIVERY_STATUS_UNSPECIFIED
+        - WEBHOOK_DELIVERY_STATUS_PENDING
+        - WEBHOOK_DELIVERY_STATUS_SUCCEEDED
+        - WEBHOOK_DELIVERY_STATUS_FAILED
+      description: WebhookDeliveryStatus is where a delivery is.
+    reliant.engine.v1.WebhookEndpoint:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        url:
+          type: string
+          title: url
+          description: Url is the absolute https URL deliveries are POSTed to.
+        description:
+          type: string
+          title: description
+        eventTypes:
+          type: array
+          items:
+            type: string
+          title: event_types
+          description: |-
+            EventTypes is the filter: the run event types delivered ("run.completed").
+             Empty delivers every type.
+        enabled:
+          type: boolean
+          title: enabled
+        disabledReason:
+          title: disabled_reason
+          description: |-
+            DisabledReason is why the endpoint is disabled; UNSPECIFIED while it is
+             enabled.
+          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpointDisabledReason'
+        disableTime:
+          title: disable_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        failingSince:
+          title: failing_since
+          description: |-
+            FailingSince is the first failed attempt since the last successful one,
+             unset while the last attempt succeeded.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: WebhookEndpoint
+      additionalProperties: false
+      description: WebhookEndpoint is a URL an org's run events are delivered to.
+    reliant.engine.v1.WebhookEndpointDisabledReason:
+      type: string
+      title: WebhookEndpointDisabledReason
+      enum:
+        - WEBHOOK_ENDPOINT_DISABLED_REASON_UNSPECIFIED
+        - WEBHOOK_ENDPOINT_DISABLED_REASON_USER
+        - WEBHOOK_ENDPOINT_DISABLED_REASON_FAILING
+      description: WebhookEndpointDisabledReason is why an endpoint is disabled.
 security: []
 tags:
   - name: reliant.engine.v1.EngineRunService
@@ -1310,21 +1424,28 @@ tags:
 
        The caller is the app: a service account's `rlat_` key, scoped to its org.
        It sees only the runs it started, in its own org.
-  - name: reliant.engine.v1.EngineWorkflowService
+  - name: reliant.engine.v1.EngineWebhookEndpointService
     description: |-
-      EngineWorkflowService is the app's published workflow catalog
-       (dev-docs/design/reliant-engine.md §3.6, D6): workflows published by API,
-       each publish an immutable version, and each run pinned to one version.
+      EngineWebhookEndpointService registers the URLs an org's run events are
+       delivered to (dev-docs/design/reliant-engine.md §3.4,
+       dev-docs/design/webhooks-out.md).
 
-       A publish uploads a bundle: the root workflow (the same YAML as a project's
-       .reliant/workflows), the child workflows it runs and the presets it
-       applies. It is checked on arrival by the same static gate as enabling an
-       automation, plus the limits and rules for untrusted definitions (§8.2), and
-       stored as the workflow's next version (v1, v2, ...). A version never
-       changes. StartRun(workflow: "triage") runs the newest version that is not
-       deprecated; "triage@v3" runs that version; "triage@prod" runs the version
-       the label "prod" points at. The run keeps that version to the end, whatever
-       is published after it starts.
+       Every event of the org's runs (RunEvent's closed type set: run.started,
+       node.completed, approval.requested, ...) that an endpoint's filter admits
+       is POSTed to it as JSON, signed per the Standard Webhooks specification
+       (https://www.standardwebhooks.com): the webhook-id, webhook-timestamp and
+       webhook-signature headers, v1 (HMAC-SHA256) under the endpoint's secret.
+       Delivery is at least once: a delivery that does not get a 2xx is retried
+       with exponential backoff for 3 days, and a receiver dedupes on webhook-id,
+       which is the same on every attempt and every redelivery of one delivery. An
+       endpoint that fails every attempt for 3 days is disabled.
 
-       The caller is the app: a service account's `rlat_` key, acting in its org.
-       A workflow, version or label of another org is NOT_FOUND.
+       The body is {"type": "<event type>", "timestamp": "<when it occurred,
+       RFC 3339>", "data": {"run_id", "seq", "event_version", "workflow_id",
+       "payload"}}; seq is the event's position in its run's log, from which
+       EngineRunService.StreamRunEvents resumes.
+
+       The caller is the app (a service account's key, which acts in its own org)
+       or an owner or admin of the org signed in to Reliant. Each request may name
+       the org (org_id); a key acts in its own org only, and a person's default org
+       stands in for an empty one. Another org's endpoint or delivery is NOT_FOUND.

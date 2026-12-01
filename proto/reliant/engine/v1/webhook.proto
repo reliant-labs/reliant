@@ -1,0 +1,370 @@
+// Copyright (c) 2025 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.engine.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/engine/v1;enginev1";
+
+// EngineWebhookEndpointService registers the URLs an org's run events are
+// delivered to (dev-docs/design/reliant-engine.md §3.4,
+// dev-docs/design/webhooks-out.md).
+//
+// Every event of the org's runs (RunEvent's closed type set: run.started,
+// node.completed, approval.requested, ...) that an endpoint's filter admits
+// is POSTed to it as JSON, signed per the Standard Webhooks specification
+// (https://www.standardwebhooks.com): the webhook-id, webhook-timestamp and
+// webhook-signature headers, v1 (HMAC-SHA256) under the endpoint's secret.
+// Delivery is at least once: a delivery that does not get a 2xx is retried
+// with exponential backoff for 3 days, and a receiver dedupes on webhook-id,
+// which is the same on every attempt and every redelivery of one delivery. An
+// endpoint that fails every attempt for 3 days is disabled.
+//
+// The body is {"type": "<event type>", "timestamp": "<when it occurred,
+// RFC 3339>", "data": {"run_id", "seq", "event_version", "workflow_id",
+// "payload"}}; seq is the event's position in its run's log, from which
+// EngineRunService.StreamRunEvents resumes.
+//
+// The caller is the app (a service account's key, which acts in its own org)
+// or an owner or admin of the org signed in to Reliant. Each request may name
+// the org (org_id); a key acts in its own org only, and a person's default org
+// stands in for an empty one. Another org's endpoint or delivery is NOT_FOUND.
+service EngineWebhookEndpointService {
+  // CreateWebhookEndpoint registers an endpoint and returns it with its
+  // signing secret. The secret is returned only here and by
+  // RotateWebhookEndpointSecret: store it, it cannot be read again.
+  //
+  // forge:custom — webhookout creates the endpoint with its sealed secret, not the generated CRUD
+  rpc CreateWebhookEndpoint(CreateWebhookEndpointRequest) returns (CreateWebhookEndpointResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/webhook-endpoints"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "create"
+        target: {
+          kind: "webhook_endpoint"
+          id: "response.endpoint.id"
+        }
+      }
+    };
+  }
+
+  // ListWebhookEndpoints lists the org's endpoints, oldest first.
+  //
+  // forge:custom — webhookout's org-scoped read, not the generated CRUD
+  rpc ListWebhookEndpoints(ListWebhookEndpointsRequest) returns (ListWebhookEndpointsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/webhook-endpoints"};
+  }
+
+  // GetWebhookEndpoint returns one endpoint.
+  //
+  // forge:custom — webhookout's org-scoped read, not the generated CRUD
+  rpc GetWebhookEndpoint(GetWebhookEndpointRequest) returns (GetWebhookEndpointResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/webhook-endpoints/{endpoint_id}"};
+  }
+
+  // UpdateWebhookEndpoint changes an endpoint's url, description, filter or
+  // enabled flag; an unset field is left as it is. Enabling an endpoint that
+  // was disabled clears its failure streak. Disabling one ends its deliveries
+  // in flight at their next attempt.
+  //
+  // forge:custom — webhookout's partial update, not the generated CRUD
+  rpc UpdateWebhookEndpoint(UpdateWebhookEndpointRequest) returns (UpdateWebhookEndpointResponse) {
+    option (google.api.http) = {
+      patch: "/engine/v1/webhook-endpoints/{endpoint_id}"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "update"
+        target: {
+          kind: "webhook_endpoint"
+          id: "endpoint_id"
+        }
+      }
+    };
+  }
+
+  // DeleteWebhookEndpoint deletes an endpoint with its secrets and its
+  // delivery log.
+  //
+  // forge:custom — webhookout deletes the endpoint's secrets and log with it, not the generated CRUD
+  rpc DeleteWebhookEndpoint(DeleteWebhookEndpointRequest) returns (DeleteWebhookEndpointResponse) {
+    option (google.api.http) = {delete: "/engine/v1/webhook-endpoints/{endpoint_id}"};
+    option (forge.v1.method) = {
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "webhook_endpoint"
+          id: "endpoint_id"
+        }
+      }
+    };
+  }
+
+  // RotateWebhookEndpointSecret gives an endpoint a new signing secret and
+  // returns it. The previous secret keeps signing until previous_expire_time
+  // (the overlap, a day unless the request says otherwise): until then every
+  // delivery carries both signatures, so a receiver can switch secrets with
+  // no failed verification. An overlap of 0 retires it at once (a leaked
+  // secret).
+  rpc RotateWebhookEndpointSecret(RotateWebhookEndpointSecretRequest) returns (RotateWebhookEndpointSecretResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/webhook-endpoints/{endpoint_id}:rotateSecret"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "rotate"
+        target: {
+          kind: "webhook_endpoint"
+          id: "endpoint_id"
+        }
+      }
+    };
+  }
+
+  // ListWebhookDeliveries lists an endpoint's deliveries, newest first, each
+  // with its latest attempts (status code, latency, error).
+  //
+  // forge:custom — webhookout's delivery log read, not the generated CRUD
+  rpc ListWebhookDeliveries(ListWebhookDeliveriesRequest) returns (ListWebhookDeliveriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/webhook-endpoints/{endpoint_id}/deliveries"};
+  }
+
+  // RedeliverWebhookDelivery sends a settled delivery again, with the same
+  // webhook-id. A delivery still in flight, or to a disabled endpoint, is
+  // FAILED_PRECONDITION.
+  rpc RedeliverWebhookDelivery(RedeliverWebhookDeliveryRequest) returns (RedeliverWebhookDeliveryResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/webhook-deliveries/{delivery_id}:redeliver"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "redeliver"
+        target: {
+          kind: "webhook_delivery"
+          id: "delivery_id"
+        }
+      }
+    };
+  }
+}
+
+// WebhookEndpointDisabledReason is why an endpoint is disabled.
+enum WebhookEndpointDisabledReason {
+  // UNSPECIFIED: the endpoint is enabled.
+  WEBHOOK_ENDPOINT_DISABLED_REASON_UNSPECIFIED = 0;
+  // USER: an UpdateWebhookEndpoint (or a create) disabled it.
+  WEBHOOK_ENDPOINT_DISABLED_REASON_USER = 1;
+  // FAILING: every attempt to it failed for 3 days.
+  WEBHOOK_ENDPOINT_DISABLED_REASON_FAILING = 2;
+}
+
+// WebhookEndpoint is a URL an org's run events are delivered to.
+message WebhookEndpoint {
+  string id = 1;
+  // Url is the absolute https URL deliveries are POSTed to.
+  string url = 2;
+  string description = 3;
+  // EventTypes is the filter: the run event types delivered ("run.completed").
+  // Empty delivers every type.
+  repeated string event_types = 4;
+  bool enabled = 5;
+  // DisabledReason is why the endpoint is disabled; UNSPECIFIED while it is
+  // enabled.
+  WebhookEndpointDisabledReason disabled_reason = 6;
+  google.protobuf.Timestamp disable_time = 7;
+  // FailingSince is the first failed attempt since the last successful one,
+  // unset while the last attempt succeeded.
+  google.protobuf.Timestamp failing_since = 8;
+  google.protobuf.Timestamp create_time = 9;
+  google.protobuf.Timestamp update_time = 10;
+}
+
+// WebhookDeliveryStatus is where a delivery is.
+enum WebhookDeliveryStatus {
+  WEBHOOK_DELIVERY_STATUS_UNSPECIFIED = 0;
+  // PENDING: being delivered (attempting, or waiting to retry).
+  WEBHOOK_DELIVERY_STATUS_PENDING = 1;
+  // SUCCEEDED: an attempt got a 2xx.
+  WEBHOOK_DELIVERY_STATUS_SUCCEEDED = 2;
+  // FAILED: the 3 days of retries ran out, or the endpoint was disabled or
+  // the event was deleted.
+  WEBHOOK_DELIVERY_STATUS_FAILED = 3;
+}
+
+// WebhookDelivery is one run event's delivery to one endpoint.
+message WebhookDelivery {
+  // Id is whd-<endpoint>-<run>-<seq>.
+  string id = 1;
+  string endpoint_id = 2;
+  string run_id = 3;
+  // Seq is the event's position in its run's log.
+  int64 seq = 4;
+  // EventType is the run event's type ("run.completed").
+  string event_type = 5;
+  WebhookDeliveryStatus status = 6;
+  // MessageId is the webhook-id header every attempt carries.
+  string message_id = 7;
+  // AttemptCount is how many attempts were made, redeliveries included.
+  int32 attempt_count = 8;
+  google.protobuf.Timestamp create_time = 9;
+  // CompleteTime is when the delivery settled; unset while PENDING.
+  google.protobuf.Timestamp complete_time = 10;
+  // Attempts are the latest attempts (at most 10), newest first.
+  repeated WebhookDeliveryAttempt attempts = 11;
+}
+
+// WebhookDeliveryAttempt is one HTTP attempt of a delivery.
+message WebhookDeliveryAttempt {
+  // Attempt is its number in the delivery, from 1.
+  int32 attempt = 1;
+  google.protobuf.Timestamp attempt_time = 2;
+  // StatusCode is the response's; unset when no response came (a refused
+  // destination, a failed connection, a timeout).
+  optional int32 status_code = 3;
+  int32 latency_ms = 4;
+  string error = 5;
+  bool succeeded = 6;
+}
+
+message CreateWebhookEndpointRequest {
+  // OrgId is the org the endpoint belongs to; empty is the caller's (a key's
+  // own org, a person's default).
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  // Url is an absolute https URL with a public host, no credentials and no
+  // fragment.
+  string url = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 2048
+  }];
+  string description = 3 [(buf.validate.field).string.max_len = 500];
+  // EventTypes is the filter; empty delivers every type.
+  repeated string event_types = 4 [(buf.validate.field).repeated.max_items = 32];
+  // Disabled creates the endpoint disabled.
+  bool disabled = 5;
+}
+
+message CreateWebhookEndpointResponse {
+  WebhookEndpoint endpoint = 1;
+  // Secret is the signing secret, "whsec_" + base64. Returned only here.
+  string secret = 2 [debug_redact = true];
+}
+
+message ListWebhookEndpointsRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+}
+
+message ListWebhookEndpointsResponse {
+  repeated WebhookEndpoint endpoints = 1;
+}
+
+message GetWebhookEndpointRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  string endpoint_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+message GetWebhookEndpointResponse {
+  WebhookEndpoint endpoint = 1;
+}
+
+// EventTypeFilter is an endpoint's event-type filter, a message so an update
+// can tell "unchanged" (unset) from "every type" (set, empty).
+message EventTypeFilter {
+  repeated string event_types = 1 [(buf.validate.field).repeated.max_items = 32];
+}
+
+message UpdateWebhookEndpointRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  string endpoint_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  optional string url = 3 [(buf.validate.field).string.max_len = 2048];
+  optional string description = 4 [(buf.validate.field).string.max_len = 500];
+  EventTypeFilter event_types = 5;
+  optional bool enabled = 6;
+}
+
+message UpdateWebhookEndpointResponse {
+  WebhookEndpoint endpoint = 1;
+}
+
+message DeleteWebhookEndpointRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  string endpoint_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+message DeleteWebhookEndpointResponse {}
+
+message RotateWebhookEndpointSecretRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  string endpoint_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // Overlap is how long the previous secret keeps signing: a day when unset,
+  // at most 7 days, 0 to retire it at once.
+  google.protobuf.Duration overlap = 3;
+}
+
+message RotateWebhookEndpointSecretResponse {
+  // Secret is the new signing secret. Returned only here.
+  string secret = 1 [debug_redact = true];
+  // PreviousExpireTime is when the previous secret stops signing.
+  google.protobuf.Timestamp previous_expire_time = 2;
+}
+
+message ListWebhookDeliveriesRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  string endpoint_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // Status lists only the deliveries in this status; UNSPECIFIED lists all.
+  WebhookDeliveryStatus status = 3 [(buf.validate.field).enum.defined_only = true];
+  // PageSize is the most deliveries to return: 50 when unset, at most 200.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  // PageToken is a previous response's next_page_token.
+  string page_token = 5 [(buf.validate.field).string.max_len = 1024];
+}
+
+message ListWebhookDeliveriesResponse {
+  repeated WebhookDelivery deliveries = 1;
+  // NextPageToken fetches the next page. Empty on the last.
+  string next_page_token = 2;
+}
+
+message RedeliverWebhookDeliveryRequest {
+  string org_id = 1 [(buf.validate.field).string.max_len = 255];
+  string delivery_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+}
+
+message RedeliverWebhookDeliveryResponse {
+  // Delivery is the delivery, PENDING again.
+  WebhookDelivery delivery = 1;
+}
