@@ -126,6 +126,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -785,6 +786,13 @@ func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	})
 }
 
+func (g *Graph) newRunRetention() (*RunRetention, error) {
+	return NewRunRetention(RunRetentionDeps{
+		DB:                   g.Database(),
+		RunEventLogRetention: g.WorkerConfig.GetRunEventLogRetention().AsDuration(),
+	})
+}
+
 // newDaemonRoutes constructs the daemon-audience route set (routes_gen.go).
 func (g *Graph) newDaemonRoutes() (*DaemonRoutes, error) {
 	return NewDaemonRoutes(DaemonRoutesDeps{
@@ -1300,6 +1308,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
+		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
 		Orgs:      g.OrgResolver(),
 	})
 }
