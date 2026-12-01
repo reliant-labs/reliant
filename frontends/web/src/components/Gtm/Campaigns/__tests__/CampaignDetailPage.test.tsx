@@ -89,7 +89,7 @@ const teammateWf = create(GtmCampaignWorkflowSchema, {
 const wfTemplates = [
   create(GtmWorkflowTemplateSchema, { key: "prospect-finder", name: "Prospect finder", purpose: GtmWorkflowPurpose.PROSPECT_FINDER, available: true, needsMcp: true, needsMachine: true }),
   create(GtmWorkflowTemplateSchema, { key: "reply-watcher", name: "Reply watcher", purpose: GtmWorkflowPurpose.REPLY_WATCHER, available: false, missingTools: ["get_gtm_thread", "record_gtm_reply"] }),
-  create(GtmWorkflowTemplateSchema, { key: "weekly-drafter", name: "Weekly drafter", purpose: GtmWorkflowPurpose.DRAFTER, available: true }),
+  create(GtmWorkflowTemplateSchema, { key: "drafter", name: "Weekly drafter", purpose: GtmWorkflowPurpose.DRAFTER, available: true }),
 ];
 
 const reads = (over: Record<string, unknown> = {}) => ({
@@ -115,6 +115,9 @@ describe("the campaign page's model", () => {
     expect(directionChangedLabel(create(GtmCampaignSchema, {}))).toBe("");
     expect(progressLabel(steps[1]!)).toBe("12/40 researched");
     expect(progressLabel(steps[2]!)).toBe("");
+    // total 0 is a running count with no denominator (a DRAFT step), shown even at none yet.
+    expect(progressLabel({ progress: create(GtmCampaignStepProgressSchema, { done: 5, total: 0, unit: "drafted" }) })).toBe("5 drafted");
+    expect(progressLabel({ progress: create(GtmCampaignStepProgressSchema, { done: 0, total: 0, unit: "drafted" }) })).toBe("0 drafted");
     expect(moveStep(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
     expect(moveStep(["a", "b"], 0, -1)).toEqual(["a", "b"]);
   });

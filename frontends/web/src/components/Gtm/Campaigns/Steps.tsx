@@ -31,11 +31,16 @@ export const STEP_NOTE_MAX = 2000;
 /** A step action's tap target on a phone: at least 32px each way (an xs button is 24px). */
 const TAP = "max-sm:h-8 max-sm:min-w-8";
 
-/** A step's derived counter: "12/40 researched"; empty when the step has none. */
+/**
+ * A step's derived counter: "12/40 researched", or "12 drafted" for a running
+ * count (total 0: no denominator, as the server sends for a DRAFT step);
+ * empty when the step has none.
+ */
 export function progressLabel(step: Pick<GtmCampaignStep, "progress">): string {
   const p = step.progress;
-  if (!p || p.total === 0) return "";
-  return `${p.done}/${p.total}${p.unit ? ` ${p.unit}` : ""}`;
+  if (!p) return "";
+  const unit = p.unit ? ` ${p.unit}` : "";
+  return p.total === 0 ? `${p.done}${unit}` : `${p.done}/${p.total}${unit}`;
 }
 
 /** The order after moving the step at `index` by `delta`; the same order when it cannot move. */
