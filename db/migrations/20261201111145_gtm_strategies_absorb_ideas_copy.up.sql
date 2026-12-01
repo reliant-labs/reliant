@@ -13,7 +13,7 @@
 --
 -- Locks. This file takes no table lock beyond ROW EXCLUSIVE on gtm_strategies
 -- and gtm_idea_strategy_map (which blocks no read and no other write): it
--- inserts rows, and locks (FOR UPDATE) each idea row it copies until it
+-- inserts rows, and locks (FOR NO KEY UPDATE) each idea row it copies until it
 -- commits, so the previous release's edit of an idea being copied waits for
 -- the copy, then carries through the trigger onto the copied strategy. Reads
 -- of every table, and writes of every other row, go on throughout.

@@ -65,7 +65,7 @@
 -- It is installed here, before 20261201111145 copies the existing ideas, so
 -- no write falls between the two: an idea the trigger copied is mapped, and
 -- the copy skips it. gtm_copy_idea_to_strategy locks the idea's row (FOR
--- UPDATE) before it checks the map, so the copy and a concurrent write of the
+-- NO KEY UPDATE) before it checks the map, so the copy and a concurrent write of the
 -- same idea are serialized, never both copying it. A write the trigger cannot
 -- carry (a CHECK refuses it) fails the previous release's own write, loudly.
 --
@@ -182,7 +182,10 @@ DECLARE
     i public.gtm_ideas%ROWTYPE;
     sid TEXT;
 BEGIN
-    SELECT * INTO i FROM public.gtm_ideas WHERE id = p_idea_id FOR UPDATE;
+    -- FOR NO KEY UPDATE serializes with the previous release's UPDATE of
+    -- the idea (non-key columns) without blocking the FOR KEY SHARE of its
+    -- gtm_items.idea_id foreign-key check.
+    SELECT * INTO i FROM public.gtm_ideas WHERE id = p_idea_id FOR NO KEY UPDATE;
     IF NOT FOUND OR EXISTS (SELECT 1 FROM public.gtm_idea_strategy_map m WHERE m.idea_id = p_idea_id) THEN
         RETURN;
     END IF;
@@ -208,15 +211,19 @@ $$;
 -- So, on a mapped idea:
 --   content (title, body_md, evidence, library_key, tailor_answers,
 --   suggested_workflow_md) is carried only while the strategy is still a
---   proposal (stored DRAFT), or when the idea was not PROPOSED before the
+--   proposal (stored DRAFT, or PROPOSED once the cleanup PR renames it),
+--   or when the idea was not PROPOSED before the
 --   edit, which only a person could make. An edit of a PROPOSED idea whose
 --   strategy a person here has moved on (ACTIVE, DONE, REJECTED, ARCHIVED)
 --   may be an agent's, and is not carried: this release would refuse that
 --   agent the same edit. It is still recorded in gtm_ideas.
---   a status change is always carried, mapped as above: only a person makes
---   one, so the latest person's decision stands, on whichever release it was
---   made, as two people's decisions here do; the strategy's revision
---   advances, so an editor holding the old one conflicts.
+--   a status change (an UPDATE's; an INSERT re-creating a mapped id changes
+--   none) is always carried, mapped as above: only a person makes one, so
+--   the latest person's decision stands, on whichever release it was made,
+--   as two people's decisions here do; the strategy's revision advances, so
+--   an editor holding the old one conflicts.
+-- The strategy row is read, and locked, only when there is something to
+-- carry.
 -- The map row takes the idea's kind, status and campaign either way: they
 -- are the idea's own facts (for the cleanup PR), which this release neither
 -- reads nor shows, so recording them bypasses nothing.
@@ -227,7 +234,7 @@ AS $$
 DECLARE
     sid TEXT;
     -- OLD on an UPDATE; all NULL on an INSERT (an id the map already names),
-    -- so every field counts as changed.
+    -- so every content field counts as changed.
     o public.gtm_ideas%ROWTYPE;
     -- The strategy's stored status, read under its row lock.
     stored TEXT;
@@ -243,14 +250,27 @@ BEGIN
     IF TG_OP = 'UPDATE' THEN
         o := OLD;
     END IF;
-    SELECT s.status INTO stored FROM public.gtm_strategies s WHERE s.org_id = NEW.org_id AND s.id = sid FOR UPDATE;
-    carry_content := stored = 'GTM_STRATEGY_STATUS_DRAFT'
-        OR coalesce(o.status, NEW.status) <> 'GTM_IDEA_STATUS_PROPOSED';
     content_changed := NEW.title IS DISTINCT FROM o.title OR NEW.body_md IS DISTINCT FROM o.body_md
         OR NEW.evidence IS DISTINCT FROM o.evidence OR NEW.library_key IS DISTINCT FROM o.library_key
         OR NEW.tailor_answers IS DISTINCT FROM o.tailor_answers
         OR NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md;
-    status_changed := NEW.status IS DISTINCT FROM o.status;
+    -- Only an UPDATE changes a status. An INSERT on an id the map already
+    -- names (its idea deleted and re-created) has no OLD to compare with, and
+    -- must not move a strategy a person here has decided back to DRAFT.
+    status_changed := TG_OP = 'UPDATE' AND NEW.status IS DISTINCT FROM OLD.status;
+    IF content_changed OR status_changed THEN
+        -- FOR NO KEY UPDATE, not FOR UPDATE: it still serializes against
+        -- this release's own writes of the strategy (each an UPDATE of
+        -- non-key columns), but not against the FOR KEY SHARE that a
+        -- foreign-key check takes, so a campaign linked to this strategy is
+        -- written meanwhile without waiting (as internal/store
+        -- chat_repo_ext.go's admission locks).
+        SELECT s.status INTO stored FROM public.gtm_strategies s WHERE s.org_id = NEW.org_id AND s.id = sid FOR NO KEY UPDATE;
+        -- Still a proposal: stored as the legacy DRAFT, or as PROPOSED once
+        -- the cleanup PR renames it.
+        carry_content := stored IN ('GTM_STRATEGY_STATUS_DRAFT', 'GTM_STRATEGY_STATUS_PROPOSED')
+            OR coalesce(o.status, NEW.status) <> 'GTM_IDEA_STATUS_PROPOSED';
+    END IF;
     IF (carry_content AND content_changed) OR status_changed THEN
         UPDATE public.gtm_strategies s SET
             name = CASE WHEN carry_content AND NEW.title IS DISTINCT FROM o.title THEN left(btrim(NEW.title), 200) ELSE s.name END,

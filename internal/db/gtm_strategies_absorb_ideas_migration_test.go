@@ -354,6 +354,62 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		assert.Equal(t, "A person, after the rejection", readStrategy(t, raw, "i-proposed").body)
 	})
 
+	t.Run("re-creating a mapped idea changes no status; its content follows the same rule", func(t *testing.T) {
+		// i-done's strategy is DONE; its idea row is deleted and re-created
+		// under the same id, as a new PROPOSED idea (an agent's, maybe).
+		_, err := raw.Exec(`DELETE FROM gtm_ideas WHERE id = 'i-done'`)
+		require.NoError(t, err)
+		before := readStrategy(t, raw, "i-done")
+		_, err = raw.Exec(`INSERT INTO gtm_ideas (id, org_id, kind, title, status, created_by) VALUES ('i-done', 'org-a', 'GTM_IDEA_KIND_GTM', 'Re-created', 'GTM_IDEA_STATUS_PROPOSED', 'u6')`)
+		require.NoError(t, err)
+		assert.Equal(t, before, readStrategy(t, raw, "i-done"), "a decided strategy is not moved back to DRAFT, nor its content overwritten")
+		var status string
+		require.NoError(t, raw.QueryRow(`SELECT idea_status FROM gtm_idea_strategy_map WHERE idea_id = 'i-done'`).Scan(&status))
+		assert.Equal(t, "GTM_IDEA_STATUS_PROPOSED", status, "the map records the idea")
+
+		// Re-created as an ACCEPTED idea (only a person's): its content is
+		// carried, its status still is not.
+		_, err = raw.Exec(`DELETE FROM gtm_ideas WHERE id = 'i-done'`)
+		require.NoError(t, err)
+		_, err = raw.Exec(`INSERT INTO gtm_ideas (id, org_id, kind, title, status, created_by) VALUES ('i-done', 'org-a', 'GTM_IDEA_KIND_GTM', 'Re-created by a person', 'GTM_IDEA_STATUS_ACCEPTED', 'u6')`)
+		require.NoError(t, err)
+		after := readStrategy(t, raw, "i-done")
+		assert.Equal(t, "Re-created by a person", after.name)
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DONE", after.status)
+		assert.Equal(t, before.revision+1, after.revision)
+	})
+
+	t.Run("a stored PROPOSED (after the cleanup PR's rename) is still a proposal", func(t *testing.T) {
+		_, err := raw.Exec(`UPDATE gtm_strategies SET status = 'GTM_STRATEGY_STATUS_PROPOSED' WHERE id = 'i-collide' OR id = 'idea-i-collide'`)
+		require.NoError(t, err)
+		_, err = raw.Exec(`UPDATE gtm_ideas SET body_md = 'Carried onto PROPOSED' WHERE id = 'i-collide'`)
+		require.NoError(t, err)
+		assert.Equal(t, "Carried onto PROPOSED", readStrategy(t, raw, "idea-i-collide").body)
+	})
+
+	t.Run("carrying an edit does not hold up a campaign linking the strategy", func(t *testing.T) {
+		// The trigger locks the strategy FOR NO KEY UPDATE, which the FOR KEY
+		// SHARE of gtm_campaigns' foreign-key check does not wait for (FOR
+		// UPDATE would block it until the idea's writer commits).
+		tx, err := raw.Begin()
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback() }()
+		_, err = tx.Exec(`UPDATE gtm_ideas SET body_md = 'Held open' WHERE id = 'i-b'`)
+		require.NoError(t, err)
+		var held int
+		require.NoError(t, tx.QueryRow(`SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+			WHERE l.pid = pg_backend_pid() AND c.relname = 'gtm_strategies' AND l.mode = 'RowShareLock'`).Scan(&held))
+		assert.Equal(t, 1, held, "the trigger row-locked the strategy")
+
+		other, err := raw.Begin()
+		require.NoError(t, err)
+		defer func() { _ = other.Rollback() }()
+		_, err = other.Exec(`SET LOCAL lock_timeout = '2s'`)
+		require.NoError(t, err)
+		_, err = other.Exec(`INSERT INTO gtm_campaigns (id, org_id, name, strategy_id) VALUES ('c-b', 'org-b', 'B', 'i-b')`)
+		require.NoError(t, err, "the campaign's foreign-key check does not wait for the trigger's lock")
+	})
+
 	t.Run("the functions pin search_path, so a caller's cannot redirect them", func(t *testing.T) {
 		rows, err := raw.Query(`SELECT proname, coalesce(array_to_string(proconfig, ','), '') FROM pg_proc
 			WHERE pronamespace = 'public'::regnamespace AND proname IN ('gtm_idea_strategy_status', 'gtm_copy_idea_to_strategy', 'gtm_ideas_write_through') ORDER BY proname`)
