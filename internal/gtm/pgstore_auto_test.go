@@ -24,6 +24,24 @@ func TestPGStoreAuto(t *testing.T) {
 	st := NewStore(env.ORM)
 	ctx := context.Background()
 
+	t.Run("suppression enforcement and settings include entries beyond ten thousand", func(t *testing.T) {
+		const org = "suppression-overflow"
+		_, err := env.ORM.Exec(ctx, `INSERT INTO gtm_suppressions (org_id, entry, created_by)
+			SELECT $1, 'a' || lpad(i::text, 5, '0') || '@example.com', 'u'
+			FROM generate_series(1, 10000) AS i`, org)
+		require.NoError(t, err)
+		require.NoError(t, st.AddSuppression(ctx, &store.GtmSuppression{
+			OrgID: org, Entry: "z@example.com", CreatedBy: "u", CreatedAt: time.Now(),
+		}))
+		rows, err := st.ListSuppressions(ctx, org, 0)
+		require.NoError(t, err)
+		require.Len(t, rows, 10001)
+		require.Equal(t, "z@example.com", rows[10000].Entry)
+		svc := &service{store: st}
+		require.ErrorIs(t, svc.checkSuppressed(ctx, org, []string{"Z+news@example.com"}), ErrRecipientSuppressed)
+		require.NoError(t, svc.checkSuppressed(ctx, "another-org", []string{"z@example.com"}))
+	})
+
 	t.Run("the CHECKs admit only the two item rule kinds", func(t *testing.T) {
 		n := 0
 		// insert writes a rule of kind over formats with the fields its kind

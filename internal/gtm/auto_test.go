@@ -259,6 +259,33 @@ func TestAutoSend_NotSentIsNotCounted(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSuppression_BeyondFirstTenThousand(t *testing.T) {
+	f := newFixture(t)
+	f.emailRule(t, nil)
+	it := f.mail(t, FormatEmail, ItemApproved, "")
+	// Obtain a grant before the opt-out: the hold must recheck the complete list.
+	_, err := f.evaluate(it, "c1")
+	require.NoError(t, err)
+	for i := range 10000 {
+		_, err = f.svc.AddSuppression(ctx(), person, fmt.Sprintf("a%05d@example.com", i))
+		require.NoError(t, err)
+	}
+	// A parent domain sorts after the first 10,000 addresses, and covers Ann.
+	_, err = f.svc.AddSuppression(ctx(), person, "example.com")
+	require.NoError(t, err)
+	list, err := f.svc.ListSuppressions(ctx(), person)
+	require.NoError(t, err)
+	require.Len(t, list, 10001)
+	require.Equal(t, "example.com", list[10000].Entry)
+	require.ErrorIs(t, f.svc.CheckSuppression(ctx(), agent, it.ID), ErrRecipientSuppressed)
+	_, err = f.svc.SendItemEmail(ctx(), agent, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run"}})
+	require.ErrorIs(t, err, ErrRecipientSuppressed)
+	_, err = f.autoSend(it, "c1")
+	require.ErrorIs(t, err, ErrRecipientSuppressed)
+	_, err = f.evaluate(it, "c2")
+	assert.Contains(t, refusal(t, err).Reason, "suppression")
+}
+
 func TestAutoSend_Suppression(t *testing.T) {
 	for name, entry := range map[string]string{"address": "Ann@Example.com", "domain": "example.com"} {
 		t.Run(name, func(t *testing.T) {
