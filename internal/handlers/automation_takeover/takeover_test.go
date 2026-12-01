@@ -469,8 +469,33 @@ func TestOfferExpiresAfterSevenDays(t *testing.T) {
 	err = e.accept(e.as(bob), offer.GetId())
 	assert.Equal(t, ReasonOfferNotLive, reason(err))
 	assert.Contains(t, err.Error(), "expired")
-	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status, "a dead offer is settled as it is read")
+	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status, "accepting a dead offer settles it")
 	assert.Empty(t, e.triggers.calls())
+}
+
+// The list rpcs are reads (NO_SIDE_EFFECTS): an expired offer is left out of
+// both and its row is left pending, and declining it afterwards settles it as
+// expired rather than recording a decline.
+func TestListsRecordNothingAndDecliningAnExpiredOfferSaysSo(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	offer := e.offer(t, "orphan", bob)
+	e.now = e.now.Add(OfferTTL)
+
+	listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, listed.Msg.GetOffers())
+	orphans, err := e.list(e.as(ada))
+	require.NoError(t, err)
+	for _, o := range orphans.GetTriggers() {
+		assert.Nil(t, o.GetPendingOffer(), "an expired offer is not pending")
+	}
+	assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
+
+	_, err = e.svc.RevokeTriggerOffer(e.as(bob), connect.NewRequest(&pb.RevokeTriggerOfferRequest{OfferId: offer.GetId()}))
+	assert.Equal(t, ReasonOfferNotLive, reason(err))
+	assert.Contains(t, err.Error(), "expired")
+	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status)
 }
 
 // An offer is revoked when either party leaves the org, and when the trigger
@@ -496,10 +521,11 @@ func TestOfferIsRevokedOnDeparture(t *testing.T) {
 			listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
 			require.NoError(t, err)
 			assert.Empty(t, listed.Msg.GetOffers())
-			got := e.repo.offer(offer.GetId())
-			assert.Equal(t, core.TriggerOfferRevoked, got.Status)
-			assert.Equal(t, tc.reason, got.StatusReason)
+			assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
 			assert.Equal(t, ReasonOfferNotLive, reason(e.accept(e.as(bob), offer.GetId())))
+			got := e.repo.offer(offer.GetId())
+			assert.Equal(t, core.TriggerOfferRevoked, got.Status, "the write that acts on a dead offer settles it")
+			assert.Equal(t, tc.reason, got.StatusReason)
 			assert.Empty(t, e.triggers.calls())
 		})
 	}

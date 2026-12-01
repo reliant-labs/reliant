@@ -69,7 +69,7 @@ func (s *Service) ListOrphanedAutomations(
 		rendered, names := s.deps.Triggers.RenderDefinition(ctx, t)
 		out := &pb.OrphanedTrigger{Trigger: rendered, ParamNames: names, CreatorUserId: t.UserID}
 		if o := pending[t.ID]; o != nil {
-			live, err := s.liveOffer(ctx, o, t)
+			live, err := s.offerIsLive(ctx, o, t)
 			if err != nil {
 				return nil, err
 			}

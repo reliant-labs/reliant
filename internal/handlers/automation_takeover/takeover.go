@@ -128,13 +128,29 @@ func (s *Service) settle(ctx context.Context, o *core.TriggerOffer, status, reas
 }
 
 // liveOffer reads o's state, settles it when it is dead, and reports whether
-// it is still live.
+// it is still live. It is for the writes that act on an offer (accepting it);
+// a read uses offerIsLive, which decides the same thing and records nothing.
 func (s *Service) liveOffer(ctx context.Context, o *core.TriggerOffer, t *core.Trigger) (bool, error) {
 	status, reason, err := s.offerState(ctx, o, t)
 	if err != nil {
 		return false, orgtakeover.Unavailable(ctx, err)
 	}
 	s.settle(ctx, o, status, reason)
+	return status == core.TriggerOfferPending, nil
+}
+
+// offerIsLive reports whether o is still live, read now, without recording a
+// dead one's state: the list rpcs are reads (NO_SIDE_EFFECTS). A dead offer
+// left pending on its row is harmless, because every reader decides liveness
+// again (offerState) and every write that acts on an offer settles it first:
+// accepting (liveOffer), declining or withdrawing (RevokeTriggerOffer), a newer
+// offer (InsertTriggerOffer supersedes it) and an adoption (it revokes the
+// trigger's other offers).
+func (s *Service) offerIsLive(ctx context.Context, o *core.TriggerOffer, t *core.Trigger) (bool, error) {
+	status, _, err := s.offerState(ctx, o, t)
+	if err != nil {
+		return false, orgtakeover.Unavailable(ctx, err)
+	}
 	return status == core.TriggerOfferPending, nil
 }
 

@@ -1950,7 +1950,7 @@
           "output": "reliant.v1.ListOrphanedAutomationsResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -1960,7 +1960,7 @@
           "output": "reliant.v1.ListTriggerOffersResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -1989,7 +1989,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListOrphanedAutomationsRequest",
             "OutputTypeFQ": "reliant.v1.ListOrphanedAutomationsResponse",
             "InputProtoFile": "reliant/v1/automation_takeover.proto",
@@ -2052,7 +2053,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListTriggerOffersRequest",
             "OutputTypeFQ": "reliant.v1.ListTriggerOffersResponse",
             "InputProtoFile": "reliant/v1/automation_takeover.proto",
