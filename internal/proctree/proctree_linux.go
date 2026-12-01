@@ -316,24 +316,36 @@ func enters(cmd *exec.Cmd) bool {
 	return cmd.SysProcAttr != nil && cmd.SysProcAttr.Cloneflags != 0
 }
 
-// cloneIntoCgroupFailed reports whether a failed start of cmd may be the
-// kernel refusing to clone a command entering namespaces into the tree's
-// cgroup, which a start without the cgroup would get past. Any such failure
-// counts — the kernel's answer for the combination varies (EINVAL, EPERM,
-// EBUSY) — and a failure with another cause fails again on the retry, as it
-// would have anyway.
-func (t *Tree) cloneIntoCgroupFailed(cmd *exec.Cmd) bool {
-	return t != nil && t.dir != "" && enters(cmd)
+// cloneIntoCgroupFailed reports a possible clone refusal, not an unrelated
+// exec failure. EAGAIN can be a per-command PID limit: retry it, but never
+// remember it as a missing kernel capability.
+func (t *Tree) cloneIntoCgroupFailed(cmd *exec.Cmd, err error) bool {
+	return t != nil && t.dir != "" && enters(cmd) && cmd.SysProcAttr.UseCgroupFD &&
+		(cgroupCapabilityError(err) || errors.Is(err, syscall.EAGAIN))
+}
+
+func cgroupCapabilityError(err error) bool {
+	return errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.EPERM) ||
+		errors.Is(err, syscall.EBUSY) || errors.Is(err, syscall.ENOSYS) ||
+		errors.Is(err, syscall.EOPNOTSUPP)
 }
 
 // dropCgroup takes the tree's cgroup away from cmd, whose start into it
 // failed (cloneIntoCgroupFailed), so it starts in the daemon's cgroup.
-func (t *Tree) dropCgroup(cmd *exec.Cmd, err error) {
+func (t *Tree) dropCgroup(cmd *exec.Cmd) {
 	gone := t.dir
 	t.closeFD()
 	t.dir = ""
 	cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = false, 0
 	t.l.drop(gone)
+}
+
+// rememberCgroupRefusal is called only after the equivalent uncgrouped start
+// succeeds, distinguishing a capability refusal from a broken command.
+func (t *Tree) rememberCgroupRefusal(err error) {
+	if !cgroupCapabilityError(err) {
+		return
+	}
 	cloneIntoCgroupRefused.Store(true)
 	logging.Warn("proctree: the kernel would not start a command entering namespaces in a cgroup of its own; "+
 		"such commands now run in the daemon's cgroup, bounded only by RLIMIT_NPROC",

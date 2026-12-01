@@ -117,9 +117,8 @@ func TestSandboxedCommandGetsACgroupOfItsOwn(t *testing.T) {
 }
 
 // A command entering namespaces that the kernel will not start in its cgroup
-// starts without one — never not at all — and later such commands are not
-// offered one. A cgroup with pids.max 0 stands in for the kernel refusing the
-// clone.
+// starts without one — never not at all. A cgroup with pids.max 0 stands in
+// for a transient PID-limit refusal, which must not disable later cgroups.
 func TestSandboxedCommandStartsWithoutTheCgroupTheKernelRefused(t *testing.T) {
 	testkit.Slow(t, "starts real processes in new namespaces and cgroups")
 	skipWithoutUserNamespaces(t)
@@ -150,12 +149,11 @@ func TestSandboxedCommandStartsWithoutTheCgroupTheKernelRefused(t *testing.T) {
 	if _, err := os.Stat(refused); !os.IsNotExist(err) {
 		t.Fatalf("the refused cgroup %s was left behind (%v)", refused, err)
 	}
-	if !cloneIntoCgroupRefused.Load() {
-		t.Fatal("the refusal was not remembered")
+	if cloneIntoCgroupRefused.Load() {
+		t.Fatal("a transient PID-limit refusal was remembered as a capability refusal")
 	}
-	if next := l.Prepare(sandboxLike(), Owner{}); next.Cgroup() != "" {
-		next.Release()
-		t.Fatal("a command entering namespaces was offered a cgroup after the kernel refused one")
+	if _, _, next := runIn(t, l, sandboxLike(), Owner{}); next.Cgroup() == "" {
+		t.Fatal("a later sandboxed command lost its cgroup after a transient refusal")
 	}
 	// Commands that enter no namespace still get theirs.
 	if _, _, plain := runIn(t, l, exec.Command("true"), Owner{}); plain.Cgroup() == "" {

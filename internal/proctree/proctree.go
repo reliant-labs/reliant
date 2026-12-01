@@ -428,13 +428,17 @@ func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
 		t.recreateCgroup(cmd, err)
 		renew(ctx, cmd)
 		err = cmd.Start()
-	case t.cloneIntoCgroupFailed(cmd):
+	case ctx.Err() == nil && t.cloneIntoCgroupFailed(cmd, err):
 		// A command entering namespaces that the kernel would not clone
 		// into its cgroup starts without one, bounded as it was before
 		// such commands had cgroups: a broken limiter never stops work.
-		t.dropCgroup(cmd, err)
+		cloneErr := err
+		t.dropCgroup(cmd)
 		renew(ctx, cmd)
 		err = cmd.Start()
+		if err == nil {
+			t.rememberCgroupRefusal(cloneErr)
+		}
 	}
 	pid := 0
 	if err == nil {
