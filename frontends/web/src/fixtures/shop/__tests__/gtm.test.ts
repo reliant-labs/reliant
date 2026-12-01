@@ -33,6 +33,7 @@ import {
   GtmStrategyCategory,
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 
@@ -784,6 +785,11 @@ describe("the writes", () => {
       deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
       addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
       listAutoActions: () => client.listAutoActions(other), listGmailSendAs: () => client.listGmailSendAs(other),
+      listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
+      unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
+      listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "drafter" }),
+      upsertWorkflowTemplate: () => client.upsertWorkflowTemplate({ ...other, key: "x", name: "x", purpose: GtmWorkflowPurpose.OTHER, definition: "x" }),
       // Campaign steps and templates (N5).
       listCampaignTemplates: () => client.listCampaignTemplates(other),
       upsertCampaignTemplate: () => client.upsertCampaignTemplate({ ...other, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }] }),
@@ -795,9 +801,9 @@ describe("the writes", () => {
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; approvals added ten,
-    // send-as aliases one, and N5 the seven campaign steps and templates
-    // rpcs (gtm_steps.proto).
-    expect(GtmService.methods.length).toBe(55);
+    // send-as aliases one, N5 the seven campaign steps and templates rpcs,
+    // and N6 six linked-workflow rpcs.
+    expect(GtmService.methods.length).toBe(61);
   });
 
   it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {

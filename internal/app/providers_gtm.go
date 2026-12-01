@@ -31,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
 // GTM's providers: the feature gate every GTM surface asks, and the GTM
@@ -113,6 +114,8 @@ type GtmDomainDeps struct {
 	// NewInputOptions does); without Connections it is unavailable.
 	Connections  *APIConnections
 	ControlPlane *configv1.ControlPlaneConfig
+	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
+	WorkflowDrafts workflowdrafts.Service
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -130,6 +133,10 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		SendAs:      sendAs,
+		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:       gtmMachinePools{db: d.DB.ORM()},
+		Tools:       gtmToolCatalog{},
 	})}, nil
 }
 
@@ -177,6 +184,8 @@ type WorkerGtmDomainDeps struct {
 	Gtm    *configv1.GtmConfig
 	Logger *slog.Logger
 	Assets *GtmAssets
+	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
+	WorkflowDrafts workflowdrafts.Service
 }
 
 // NewWorkerGtmDomain builds the worker's domain. Analytics is off without a
@@ -195,6 +204,10 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
+		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:       gtmMachinePools{db: d.DB.ORM()},
+		Tools:       gtmToolCatalog{},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
