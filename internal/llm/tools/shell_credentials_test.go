@@ -64,6 +64,27 @@ func TestShellTool_CredentialsNoneReachesTheDaemon(t *testing.T) {
 	}
 }
 
+// The run's CPU weight (server-built, rctx.CPUWeight) reaches the daemon with
+// the command, foreground and background, for its cgroup; a call whose run
+// declared none sends none.
+func TestShellTool_SendsTheRunsCPUWeight(t *testing.T) {
+	for _, bg := range []bool{false, true} {
+		d := &requestRecordingDaemon{}
+		tc := &rctx.ToolContext{Context: context.Background(), ChatID: "chat-1", Project: &rctx.Project{ID: "p", Checkout: "/work/p"}, Daemon: d, CPUWeight: 600}
+		if _, err := (&shellTool{}).Execute(tc, ShellParams{Command: "ls", RunInBackground: bg}); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.reqs) != 1 || d.reqs[0].CPUWeight != 600 {
+			t.Fatalf("background=%v: requests %+v, want one with cpu weight 600", bg, d.reqs)
+		}
+	}
+	d, _ := runShellParams(t, ShellParams{Command: "ls"})
+	raw, _ := json.Marshal(d.reqs[0])
+	if strings.Contains(string(raw), `"cpu_weight"`) {
+		t.Fatalf("a call whose run declared no weight sent one: %s", raw)
+	}
+}
+
 func TestShellTool_DefaultSendsNoCredentialsSetting(t *testing.T) {
 	d, _ := runShellParams(t, ShellParams{Command: "ls", Env: map[string]string{"A": "b"}})
 	// The caller's env, plus the chat the command runs for (ChatIDEnv) and

@@ -595,6 +595,34 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		return paths
 	}
+	if name == "worktree.create" {
+		// It writes the new checkout (worktreeCreatePath, under its
+		// workspace's root) and the repository it is added from: a fetch,
+		// a seed commit, the branch and the linked worktree's registration,
+		// all in that repository's checkout and git directories
+		// (gitCheckoutScope). Unscoped, creating a workspace was refused for
+		// as long as the reclaim sweep finalized ANY worktree on the
+		// machine, and on a busy machine gave up after minutes (obs
+		// 2144bc07: "busy finalizing another workspace's removal for over
+		// 2m30s"). A payload whose paths cannot be told stays unknown.
+		var req struct {
+			ProjectPath string `json:"project_path"`
+			WorkspaceID string `json:"workspace_id"`
+			SubPath     string `json:"sub_path"`
+		}
+		if json.Unmarshal(payload, &req) != nil || req.WorkspaceID == "" {
+			return nil
+		}
+		dest, err := worktreeCreatePath(req.WorkspaceID, req.SubPath)
+		if err != nil {
+			return nil
+		}
+		repo := gitCheckoutScope(req.ProjectPath)
+		if repo == nil {
+			return nil
+		}
+		return append([]string{dest}, repo...)
+	}
 	if field, ok := singleCheckoutCommandField[name]; ok {
 		// It runs git (or gh) in the one checkout it names and writes there
 		// and into that checkout's git directories (a linked worktree's own
@@ -630,18 +658,21 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		if json.Unmarshal(payload, &req) == nil {
 			switch name {
 			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
-				daemon.UploadBeginCommand:
+				daemon.UploadBeginCommand, daemon.ReadRangeCommand, daemon.ArchivePrepareCommand:
 				if req.Path != "" {
 					paths = []string{req.Path}
 				}
 			case daemon.UploadChunkCommand, daemon.UploadCommitCommand, daemon.UploadAbortCommand, daemon.UploadStatusCommand,
+				daemon.ArchiveStatusCommand, daemon.ArchiveReadCommand, daemon.ArchiveReleaseCommand,
 				daemon.UserUploadBeginCommand:
 				// A session is bound to the workspace root it was begun
 				// for (its handlers refuse any other), and the only place
 				// it writes outside the staging directory is the commit's
-				// destination, inside that root. A user upload's session
-				// is bound to its root the same way; its file goes to the
-				// uploads folder, which no worktree recovery touches.
+				// destination, inside that root. A folder archive is bound
+				// to its root the same way, and its commands touch only
+				// the archive directory. A user upload's session is also
+				// bound to its root; its file goes to the uploads folder,
+				// which no worktree recovery touches.
 				if req.Root != "" {
 					paths = []string{req.Root}
 				}

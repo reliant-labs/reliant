@@ -171,11 +171,16 @@ func admitsNext(ctx context.Context, queue CapacityStore, t *core.Trigger, limit
 	if err != nil {
 		return true
 	}
-	next, err := queue.NextAdmissibleTriggerCapacityEvent(ctx, scope, limits)
+	heads, err := queue.NextAdmissibleTriggerCapacityEvents(ctx, scope, limits)
 	if err != nil {
 		return true
 	}
-	return next != nil && next.ID == eventID
+	for _, next := range heads {
+		if next.ID == eventID {
+			return true
+		}
+	}
+	return false
 }
 
 // handPoolTurn fires the firings of the trigger's pool that a slot is free

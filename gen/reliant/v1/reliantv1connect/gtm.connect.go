@@ -58,6 +58,9 @@ const (
 	// GtmServiceUpdateChannelProcedure is the fully-qualified name of the GtmService's UpdateChannel
 	// RPC.
 	GtmServiceUpdateChannelProcedure = "/reliant.v1.GtmService/UpdateChannel"
+	// GtmServiceListGmailSendAsProcedure is the fully-qualified name of the GtmService's
+	// ListGmailSendAs RPC.
+	GtmServiceListGmailSendAsProcedure = "/reliant.v1.GtmService/ListGmailSendAs"
 	// GtmServiceListAssetsProcedure is the fully-qualified name of the GtmService's ListAssets RPC.
 	GtmServiceListAssetsProcedure = "/reliant.v1.GtmService/ListAssets"
 	// GtmServiceGetAssetProcedure is the fully-qualified name of the GtmService's GetAsset RPC.
@@ -201,6 +204,42 @@ const (
 	// GtmServiceGetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
 	// GetCampaignDefaultAngle RPC.
 	GtmServiceGetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/GetCampaignDefaultAngle"
+	// GtmServiceGetApprovalSettingsProcedure is the fully-qualified name of the GtmService's
+	// GetApprovalSettings RPC.
+	GtmServiceGetApprovalSettingsProcedure = "/reliant.v1.GtmService/GetApprovalSettings"
+	// GtmServiceSetAutoRulesPausedProcedure is the fully-qualified name of the GtmService's
+	// SetAutoRulesPaused RPC.
+	GtmServiceSetAutoRulesPausedProcedure = "/reliant.v1.GtmService/SetAutoRulesPaused"
+	// GtmServiceSetAutoSendCapsProcedure is the fully-qualified name of the GtmService's
+	// SetAutoSendCaps RPC.
+	GtmServiceSetAutoSendCapsProcedure = "/reliant.v1.GtmService/SetAutoSendCaps"
+	// GtmServiceCreateAutoRuleProcedure is the fully-qualified name of the GtmService's CreateAutoRule
+	// RPC.
+	GtmServiceCreateAutoRuleProcedure = "/reliant.v1.GtmService/CreateAutoRule"
+	// GtmServiceUpdateAutoRuleProcedure is the fully-qualified name of the GtmService's UpdateAutoRule
+	// RPC.
+	GtmServiceUpdateAutoRuleProcedure = "/reliant.v1.GtmService/UpdateAutoRule"
+	// GtmServiceDeleteAutoRuleProcedure is the fully-qualified name of the GtmService's DeleteAutoRule
+	// RPC.
+	GtmServiceDeleteAutoRuleProcedure = "/reliant.v1.GtmService/DeleteAutoRule"
+	// GtmServiceListSuppressionsProcedure is the fully-qualified name of the GtmService's
+	// ListSuppressions RPC.
+	GtmServiceListSuppressionsProcedure = "/reliant.v1.GtmService/ListSuppressions"
+	// GtmServiceAddSuppressionProcedure is the fully-qualified name of the GtmService's AddSuppression
+	// RPC.
+	GtmServiceAddSuppressionProcedure = "/reliant.v1.GtmService/AddSuppression"
+	// GtmServiceRemoveSuppressionProcedure is the fully-qualified name of the GtmService's
+	// RemoveSuppression RPC.
+	GtmServiceRemoveSuppressionProcedure = "/reliant.v1.GtmService/RemoveSuppression"
+	// GtmServiceListAutoActionsProcedure is the fully-qualified name of the GtmService's
+	// ListAutoActions RPC.
+	GtmServiceListAutoActionsProcedure = "/reliant.v1.GtmService/ListAutoActions"
+	// GtmServiceGetItemThreadProcedure is the fully-qualified name of the GtmService's GetItemThread
+	// RPC.
+	GtmServiceGetItemThreadProcedure = "/reliant.v1.GtmService/GetItemThread"
+	// GtmServiceDismissItemResponseProcedure is the fully-qualified name of the GtmService's
+	// DismissItemResponse RPC.
+	GtmServiceDismissItemResponseProcedure = "/reliant.v1.GtmService/DismissItemResponse"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -253,6 +292,14 @@ type GtmServiceClient interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -507,6 +554,44 @@ type GtmServiceClient interface {
 	// GetCampaignDefaultAngle returns a campaign's default angle and the
 	// pick's revision (what SetCampaignDefaultAngle names).
 	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
+	// GetItemThread returns a sent email's stored thread, oldest message
+	// first, and its reply state. With refresh, and only for the person who
+	// sent it, it first reads the thread from their own Gmail connection
+	// (read-only), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and refresh_note. A
+	// view by the sender also fills in the thread id of an email sent before
+	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
+	// DismissItemResponse is a person's "no response needed" on a sent
+	// email: needs_response clears until a newer reply arrives. A person's
+	// (PermissionDenied for an agent).
+	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -577,6 +662,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceUpdateChannelProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+			connect.WithClientOptions(opts...),
+		),
+		listGmailSendAs: connect.NewClient[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse](
+			httpClient,
+			baseURL+GtmServiceListGmailSendAsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listAssets: connect.NewClient[v1.ListAssetsRequest, v1.ListAssetsResponse](
@@ -926,6 +1018,81 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getApprovalSettings: connect.NewClient[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse](
+			httpClient,
+			baseURL+GtmServiceGetApprovalSettingsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetApprovalSettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setAutoRulesPaused: connect.NewClient[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse](
+			httpClient,
+			baseURL+GtmServiceSetAutoRulesPausedProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
+			connect.WithClientOptions(opts...),
+		),
+		setAutoSendCaps: connect.NewClient[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse](
+			httpClient,
+			baseURL+GtmServiceSetAutoSendCapsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAutoSendCaps")),
+			connect.WithClientOptions(opts...),
+		),
+		createAutoRule: connect.NewClient[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAutoRule: connect.NewClient[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAutoRule: connect.NewClient[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		listSuppressions: connect.NewClient[v1.ListSuppressionsRequest, v1.ListSuppressionsResponse](
+			httpClient,
+			baseURL+GtmServiceListSuppressionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSuppressions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		addSuppression: connect.NewClient[v1.AddSuppressionRequest, v1.AddSuppressionResponse](
+			httpClient,
+			baseURL+GtmServiceAddSuppressionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddSuppression")),
+			connect.WithClientOptions(opts...),
+		),
+		removeSuppression: connect.NewClient[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse](
+			httpClient,
+			baseURL+GtmServiceRemoveSuppressionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RemoveSuppression")),
+			connect.WithClientOptions(opts...),
+		),
+		listAutoActions: connect.NewClient[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse](
+			httpClient,
+			baseURL+GtmServiceListAutoActionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAutoActions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getItemThread: connect.NewClient[v1.GetItemThreadRequest, v1.GetItemThreadResponse](
+			httpClient,
+			baseURL+GtmServiceGetItemThreadProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetItemThread")),
+			connect.WithClientOptions(opts...),
+		),
+		dismissItemResponse: connect.NewClient[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse](
+			httpClient,
+			baseURL+GtmServiceDismissItemResponseProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -940,6 +1107,7 @@ type gtmServiceClient struct {
 	getChannel                 *connect.Client[v1.GetChannelRequest, v1.GetChannelResponse]
 	createChannel              *connect.Client[v1.CreateChannelRequest, v1.CreateChannelResponse]
 	updateChannel              *connect.Client[v1.UpdateChannelRequest, v1.UpdateChannelResponse]
+	listGmailSendAs            *connect.Client[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse]
 	listAssets                 *connect.Client[v1.ListAssetsRequest, v1.ListAssetsResponse]
 	getAsset                   *connect.Client[v1.GetAssetRequest, v1.GetAssetResponse]
 	createAssetUpload          *connect.Client[v1.CreateAssetUploadRequest, v1.CreateAssetUploadResponse]
@@ -994,6 +1162,18 @@ type gtmServiceClient struct {
 	setCampaignDefaultAngle    *connect.Client[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse]
 	getDraftingBrief           *connect.Client[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse]
 	getCampaignDefaultAngle    *connect.Client[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse]
+	getApprovalSettings        *connect.Client[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse]
+	setAutoRulesPaused         *connect.Client[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse]
+	setAutoSendCaps            *connect.Client[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse]
+	createAutoRule             *connect.Client[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse]
+	updateAutoRule             *connect.Client[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse]
+	deleteAutoRule             *connect.Client[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse]
+	listSuppressions           *connect.Client[v1.ListSuppressionsRequest, v1.ListSuppressionsResponse]
+	addSuppression             *connect.Client[v1.AddSuppressionRequest, v1.AddSuppressionResponse]
+	removeSuppression          *connect.Client[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse]
+	listAutoActions            *connect.Client[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse]
+	getItemThread              *connect.Client[v1.GetItemThreadRequest, v1.GetItemThreadResponse]
+	dismissItemResponse        *connect.Client[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1039,6 +1219,11 @@ func (c *gtmServiceClient) CreateChannel(ctx context.Context, req *connect.Reque
 // UpdateChannel calls reliant.v1.GtmService.UpdateChannel.
 func (c *gtmServiceClient) UpdateChannel(ctx context.Context, req *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return c.updateChannel.CallUnary(ctx, req)
+}
+
+// ListGmailSendAs calls reliant.v1.GtmService.ListGmailSendAs.
+func (c *gtmServiceClient) ListGmailSendAs(ctx context.Context, req *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return c.listGmailSendAs.CallUnary(ctx, req)
 }
 
 // ListAssets calls reliant.v1.GtmService.ListAssets.
@@ -1311,6 +1496,66 @@ func (c *gtmServiceClient) GetCampaignDefaultAngle(ctx context.Context, req *con
 	return c.getCampaignDefaultAngle.CallUnary(ctx, req)
 }
 
+// GetApprovalSettings calls reliant.v1.GtmService.GetApprovalSettings.
+func (c *gtmServiceClient) GetApprovalSettings(ctx context.Context, req *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
+	return c.getApprovalSettings.CallUnary(ctx, req)
+}
+
+// SetAutoRulesPaused calls reliant.v1.GtmService.SetAutoRulesPaused.
+func (c *gtmServiceClient) SetAutoRulesPaused(ctx context.Context, req *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
+	return c.setAutoRulesPaused.CallUnary(ctx, req)
+}
+
+// SetAutoSendCaps calls reliant.v1.GtmService.SetAutoSendCaps.
+func (c *gtmServiceClient) SetAutoSendCaps(ctx context.Context, req *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error) {
+	return c.setAutoSendCaps.CallUnary(ctx, req)
+}
+
+// CreateAutoRule calls reliant.v1.GtmService.CreateAutoRule.
+func (c *gtmServiceClient) CreateAutoRule(ctx context.Context, req *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {
+	return c.createAutoRule.CallUnary(ctx, req)
+}
+
+// UpdateAutoRule calls reliant.v1.GtmService.UpdateAutoRule.
+func (c *gtmServiceClient) UpdateAutoRule(ctx context.Context, req *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error) {
+	return c.updateAutoRule.CallUnary(ctx, req)
+}
+
+// DeleteAutoRule calls reliant.v1.GtmService.DeleteAutoRule.
+func (c *gtmServiceClient) DeleteAutoRule(ctx context.Context, req *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error) {
+	return c.deleteAutoRule.CallUnary(ctx, req)
+}
+
+// ListSuppressions calls reliant.v1.GtmService.ListSuppressions.
+func (c *gtmServiceClient) ListSuppressions(ctx context.Context, req *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error) {
+	return c.listSuppressions.CallUnary(ctx, req)
+}
+
+// AddSuppression calls reliant.v1.GtmService.AddSuppression.
+func (c *gtmServiceClient) AddSuppression(ctx context.Context, req *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error) {
+	return c.addSuppression.CallUnary(ctx, req)
+}
+
+// RemoveSuppression calls reliant.v1.GtmService.RemoveSuppression.
+func (c *gtmServiceClient) RemoveSuppression(ctx context.Context, req *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error) {
+	return c.removeSuppression.CallUnary(ctx, req)
+}
+
+// ListAutoActions calls reliant.v1.GtmService.ListAutoActions.
+func (c *gtmServiceClient) ListAutoActions(ctx context.Context, req *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
+	return c.listAutoActions.CallUnary(ctx, req)
+}
+
+// GetItemThread calls reliant.v1.GtmService.GetItemThread.
+func (c *gtmServiceClient) GetItemThread(ctx context.Context, req *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error) {
+	return c.getItemThread.CallUnary(ctx, req)
+}
+
+// DismissItemResponse calls reliant.v1.GtmService.DismissItemResponse.
+func (c *gtmServiceClient) DismissItemResponse(ctx context.Context, req *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
+	return c.dismissItemResponse.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -1361,6 +1606,14 @@ type GtmServiceHandler interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -1615,6 +1868,44 @@ type GtmServiceHandler interface {
 	// GetCampaignDefaultAngle returns a campaign's default angle and the
 	// pick's revision (what SetCampaignDefaultAngle names).
 	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
+	// GetItemThread returns a sent email's stored thread, oldest message
+	// first, and its reply state. With refresh, and only for the person who
+	// sent it, it first reads the thread from their own Gmail connection
+	// (read-only), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and refresh_note. A
+	// view by the sender also fills in the thread id of an email sent before
+	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
+	// DismissItemResponse is a person's "no response needed" on a sent
+	// email: needs_response clears until a newer reply arrives. A person's
+	// (PermissionDenied for an agent).
+	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1681,6 +1972,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceUpdateChannelProcedure,
 		svc.UpdateChannel,
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListGmailSendAsHandler := connect.NewUnaryHandler(
+		GtmServiceListGmailSendAsProcedure,
+		svc.ListGmailSendAs,
+		connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceListAssetsHandler := connect.NewUnaryHandler(
@@ -2030,6 +2328,81 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetApprovalSettingsHandler := connect.NewUnaryHandler(
+		GtmServiceGetApprovalSettingsProcedure,
+		svc.GetApprovalSettings,
+		connect.WithSchema(gtmServiceMethods.ByName("GetApprovalSettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAutoRulesPausedHandler := connect.NewUnaryHandler(
+		GtmServiceSetAutoRulesPausedProcedure,
+		svc.SetAutoRulesPaused,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAutoSendCapsHandler := connect.NewUnaryHandler(
+		GtmServiceSetAutoSendCapsProcedure,
+		svc.SetAutoSendCaps,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAutoSendCaps")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAutoRuleProcedure,
+		svc.CreateAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateAutoRuleProcedure,
+		svc.UpdateAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteAutoRuleProcedure,
+		svc.DeleteAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListSuppressionsHandler := connect.NewUnaryHandler(
+		GtmServiceListSuppressionsProcedure,
+		svc.ListSuppressions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSuppressions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddSuppressionHandler := connect.NewUnaryHandler(
+		GtmServiceAddSuppressionProcedure,
+		svc.AddSuppression,
+		connect.WithSchema(gtmServiceMethods.ByName("AddSuppression")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRemoveSuppressionHandler := connect.NewUnaryHandler(
+		GtmServiceRemoveSuppressionProcedure,
+		svc.RemoveSuppression,
+		connect.WithSchema(gtmServiceMethods.ByName("RemoveSuppression")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAutoActionsHandler := connect.NewUnaryHandler(
+		GtmServiceListAutoActionsProcedure,
+		svc.ListAutoActions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAutoActions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetItemThreadHandler := connect.NewUnaryHandler(
+		GtmServiceGetItemThreadProcedure,
+		svc.GetItemThread,
+		connect.WithSchema(gtmServiceMethods.ByName("GetItemThread")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDismissItemResponseHandler := connect.NewUnaryHandler(
+		GtmServiceDismissItemResponseProcedure,
+		svc.DismissItemResponse,
+		connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -2050,6 +2423,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceCreateChannelHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateChannelProcedure:
 			gtmServiceUpdateChannelHandler.ServeHTTP(w, r)
+		case GtmServiceListGmailSendAsProcedure:
+			gtmServiceListGmailSendAsHandler.ServeHTTP(w, r)
 		case GtmServiceListAssetsProcedure:
 			gtmServiceListAssetsHandler.ServeHTTP(w, r)
 		case GtmServiceGetAssetProcedure:
@@ -2158,6 +2533,30 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetDraftingBriefHandler.ServeHTTP(w, r)
 		case GtmServiceGetCampaignDefaultAngleProcedure:
 			gtmServiceGetCampaignDefaultAngleHandler.ServeHTTP(w, r)
+		case GtmServiceGetApprovalSettingsProcedure:
+			gtmServiceGetApprovalSettingsHandler.ServeHTTP(w, r)
+		case GtmServiceSetAutoRulesPausedProcedure:
+			gtmServiceSetAutoRulesPausedHandler.ServeHTTP(w, r)
+		case GtmServiceSetAutoSendCapsProcedure:
+			gtmServiceSetAutoSendCapsHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAutoRuleProcedure:
+			gtmServiceCreateAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateAutoRuleProcedure:
+			gtmServiceUpdateAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteAutoRuleProcedure:
+			gtmServiceDeleteAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceListSuppressionsProcedure:
+			gtmServiceListSuppressionsHandler.ServeHTTP(w, r)
+		case GtmServiceAddSuppressionProcedure:
+			gtmServiceAddSuppressionHandler.ServeHTTP(w, r)
+		case GtmServiceRemoveSuppressionProcedure:
+			gtmServiceRemoveSuppressionHandler.ServeHTTP(w, r)
+		case GtmServiceListAutoActionsProcedure:
+			gtmServiceListAutoActionsHandler.ServeHTTP(w, r)
+		case GtmServiceGetItemThreadProcedure:
+			gtmServiceGetItemThreadHandler.ServeHTTP(w, r)
+		case GtmServiceDismissItemResponseProcedure:
+			gtmServiceDismissItemResponseHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2201,6 +2600,10 @@ func (UnimplementedGtmServiceHandler) CreateChannel(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateChannel is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListGmailSendAs is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error) {
@@ -2417,4 +2820,52 @@ func (UnimplementedGtmServiceHandler) GetDraftingBrief(context.Context, *connect
 
 func (UnimplementedGtmServiceHandler) GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignDefaultAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetApprovalSettings is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoRulesPaused is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoSendCaps is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSuppressions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddSuppression is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RemoveSuppression is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAutoActions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetItemThread is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DismissItemResponse is not implemented"))
 }

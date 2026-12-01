@@ -100,3 +100,16 @@ func TestStepRetentionLiteralsMatchTheEnums(t *testing.T) {
 		t.Errorf("prunable activities %v, want model.InternalActivities %v", got, want)
 	}
 }
+
+func TestRunLogRetentionLiteralsMatchTheEnums(t *testing.T) {
+	t.Parallel()
+	if int32(reliantv1.WorkflowState_WORKFLOW_STATE_STOPPED) != 3 ||
+		int32(reliantv1.WorkflowStopReason_WORKFLOW_STOP_REASON_COMPLETED) != 1 ||
+		int32(reliantv1.WorkflowStopReason_WORKFLOW_STOP_REASON_FAILED) != 2 ||
+		int32(reliantv1.WorkflowStopReason_WORKFLOW_STOP_REASON_CANCELLED) != 4 {
+		t.Fatal("runLogRetentionPageSQL spells STOPPED as 3, COMPLETED 1, FAILED 2, CANCELLED 4")
+	}
+	if !strings.Contains(runLogRetentionPageSQL, "w.state = 3 AND w.stop_reason IN (1, 2, 4) AND w.completed_at < ?0") {
+		t.Fatal("the run-state predicate changed: re-check it against the enums above")
+	}
+}

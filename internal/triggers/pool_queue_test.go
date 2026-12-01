@@ -17,6 +17,28 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
+type poolTurnCapacityHeads struct {
+	CapacityStore
+	heads []*core.TriggerEvent
+}
+
+func (c poolTurnCapacityHeads) NextAdmissibleTriggerCapacityEvents(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) ([]*core.TriggerEvent, error) {
+	return c.heads, nil
+}
+
+func TestPoolTurnAdmitsEachPlacementTargetsHead(t *testing.T) {
+	queue := poolTurnCapacityHeads{heads: []*core.TriggerEvent{{ID: "first-pool"}, {ID: "second-pool"}}}
+	trigger := &core.Trigger{UserID: "owner", ProjectID: "project", Workflow: "workflow"}
+	for _, id := range []string{"first-pool", "second-pool"} {
+		if !admitsNext(context.Background(), queue, trigger, store.TriggerCapacityLimits{}, id) {
+			t.Errorf("placement target head %q must keep its pool turn", id)
+		}
+	}
+	if admitsNext(context.Background(), queue, trigger, store.TriggerCapacityLimits{}, "behind-head") {
+		t.Fatal("a firing behind its placement target's head must leave the pool queue")
+	}
+}
+
 // fakeWaiters is a machinepool.WaiterStore over a slice. A firing waits
 // while its event in repo is pending and its trigger is on the pool, as the
 // store's liveness says.
@@ -349,11 +371,11 @@ type nextRepo struct {
 	next string
 }
 
-func (r *nextRepo) NextAdmissibleTriggerCapacityEvent(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) (*core.TriggerEvent, error) {
+func (r *nextRepo) NextAdmissibleTriggerCapacityEvents(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) ([]*core.TriggerEvent, error) {
 	if r.next == "" {
 		return nil, nil
 	}
-	return &core.TriggerEvent{ID: r.next}, nil
+	return []*core.TriggerEvent{{ID: r.next}}, nil
 }
 
 // A capped firing holds a place in its pool's queue only while its own

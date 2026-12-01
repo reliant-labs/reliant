@@ -82,6 +82,13 @@ type Verified struct {
 	Principal *fat.Principal
 }
 
+// IsServiceAccount reports whether v is an access token acting as a service
+// account (JWTClaims.ServiceAccount). Every other credential is false.
+func (v *Verified) IsServiceAccount() bool {
+	return v != nil && v.Principal != nil && v.Claims != nil &&
+		v.Claims.Credential == CredentialAccessToken && v.Claims.ServiceAccount
+}
+
 // CredentialFrom is the credential the request with header h presents, and
 // the channel it arrived on (CredentialFromHeader, with the plain-named
 // cookie only in local development).
@@ -256,9 +263,10 @@ func identityClaims(c *forgeauth.Claims) *JWTClaims {
 
 // Bind returns ctx carrying v: the caller (WithUser), the Credential
 // (WithCredential), forge's authn.Method (authn.AuthMethod reads it), the
-// access token's principal, and the user on the request's telemetry. It also
-// counts the credential in reliant_auth_credentials_total. Every serving path
-// installs a verified caller through it.
+// access token's principal (and, for a service account's, IsServiceAccount),
+// and the user on the request's telemetry. It also counts the credential in
+// reliant_auth_credentials_total. Every serving path installs a verified
+// caller through it.
 func (v *Verified) Bind(ctx context.Context) context.Context {
 	c := v.Claims
 	ctx = WithUser(ctx, c.Sub, c.Role, c.Email)
@@ -266,6 +274,9 @@ func (v *Verified) Bind(ctx context.Context) context.Context {
 	ctx = authn.ContextWithAuthMethod(ctx, v.Method)
 	if v.Principal != nil {
 		ctx = WithMachineToken(ctx, v.Principal)
+		if v.IsServiceAccount() {
+			ctx = withServiceAccount(ctx)
+		}
 	}
 	authmetrics.CredentialsTotal.WithLabelValues(c.Credential.Label(), string(v.Source), v.Method.Channel.String()).Inc()
 	return telemetry.BindUser(ctx, c.Sub)

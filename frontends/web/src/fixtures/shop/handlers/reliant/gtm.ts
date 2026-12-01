@@ -39,6 +39,9 @@
  *   - there is no bucket in the preview: CreateAssetUpload and
  *     ConfirmAssetUpload are Unavailable, and GetAssetDownload answers an
  *     inline image as its download_url;
+ *   - approvals: the kill switch, the rules and the suppression list live in
+ *     memory and start empty; no rule ever acts here (nothing is sent), so
+ *     ListAutoActions is always empty;
  *   - CheckClaims is a small deterministic stand-in for the Go claim checker:
  *     it flags prices, percentages, durations, "free" and absolutes, and
  *     matches each against the registry;
@@ -75,6 +78,10 @@ import {
   GtmClaimCategory,
   GtmClaimFindingKind,
   GtmClaimFindingSchema,
+  GtmAutoRuleKind,
+  GtmAutoRuleSchema,
+  GtmSuppressionSchema,
+  GtmSendAsSchema,
   GtmClaimSchema,
   GtmClaimSourceKind,
   GtmClaimStatus,
@@ -95,6 +102,8 @@ import {
   GtmStrategySchema,
   GtmStrategyCategory,
   GtmStrategyStatus,
+  type GtmAutoRule,
+  type GtmAutoRuleSettings,
   type GtmCampaign,
   type GtmChannel,
   type GtmClaim,
@@ -118,6 +127,13 @@ import {
   type GtmBriefGuide,
   type GtmStyleGuide,
 } from "@/gen/reliant/v1/gtm_voice_pb";
+import {
+  GtmEmailDirection,
+  GtmEmailIngestedVia,
+  GtmEmailMessageSchema,
+  GtmItemThreadStateSchema,
+  type GtmItemThreadState,
+} from "@/gen/reliant/v1/gtm_outcomes_pb";
 import {
   GtmCampaignWorkflowSchema,
   GtmWorkflowPurpose,
@@ -172,6 +188,13 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/SetAutoRulesPaused",
+  "reliant.v1.GtmService/SetAutoSendCaps",
+  "reliant.v1.GtmService/CreateAutoRule",
+  "reliant.v1.GtmService/UpdateAutoRule",
+  "reliant.v1.GtmService/DeleteAutoRule",
+  "reliant.v1.GtmService/AddSuppression",
+  "reliant.v1.GtmService/RemoveSuppression",
   // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
   "reliant.v1.GtmService/LinkCampaignWorkflow",
   "reliant.v1.GtmService/UnlinkCampaignWorkflow",
@@ -187,6 +210,9 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/CreateAngle",
   "reliant.v1.GtmService/UpdateAngle",
   "reliant.v1.GtmService/SetCampaignDefaultAngle",
+  // Outcomes (gtm_outcomes.proto): a refresh stores what it reads, so it counts as a write.
+  "reliant.v1.GtmService/GetItemThread",
+  "reliant.v1.GtmService/DismissItemResponse",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -432,6 +458,11 @@ const byCreated = <T extends { createdAt?: Timestamp }>(a: T, b: T) => ms(b.crea
 const isEmailType = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 /** A send started and its outcome is unknown: the item is frozen until a person resolves it. */
 const isHeld = (item: GtmItem) => item.approvalHash !== "" && item.status !== GtmItemStatus.SENT;
+/** A sent email's reply state, from its item (GetItemThread, DismissItemResponse). */
+const threadState = (i: GtmItem): GtmItemThreadState => create(GtmItemThreadStateSchema, {
+  itemId: i.id, gmailThreadId: i.gmailThreadId, needsResponse: i.needsResponse, lastInboundAt: i.lastInboundAt,
+  responseDismissedAt: i.responseDismissedAt, responseDismissedBy: i.responseDismissedBy, sentBy: i.sentBy,
+});
 const draftish = (s: GtmItemStatus) => s === GtmItemStatus.DRAFT || s === GtmItemStatus.REVIEW;
 const statusWord = (s: GtmItemStatus) => (GtmItemStatus[s] ?? "unknown").toLowerCase();
 
@@ -567,6 +598,20 @@ export function gtmHandlers() {
     if (mode === GtmChannelMode.INTEGRATED && !integrationKind) throw invalid("integration_kind", "an integrated channel needs its integration (a catalog id)");
     if (mode === GtmChannelMode.MANUAL && (integrationKind || connectionId)) throw invalid("integration_kind", "a manual channel has no integration or connection");
   };
+  /** A channel's send-as alias: lower-cased, a bare address, on an integrated gmail channel only ("" is the primary). */
+  const checkFromAddress = (mode: GtmChannelMode, integrationKind: string, from: string) => {
+    const addr = from.trim().toLowerCase();
+    if (!addr) return "";
+    if (mode !== GtmChannelMode.INTEGRATED || integrationKind !== "gmail") throw invalid("from_address", "only an integrated gmail channel sends from an alias");
+    if (!/^[^@\s,]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(addr)) throw invalid("from_address", "a bare email address the Gmail account can send as");
+    return addr;
+  };
+  /** The preview mailbox's send-as list: the primary, an accepted alias and one still pending verification. */
+  const SEND_AS = [
+    { email: "founder@grindhouse.example", displayName: "", isPrimary: true, isDefault: true, verificationStatus: "accepted", sendable: true },
+    { email: "hello@grindhouse.example", displayName: "Grindhouse", isPrimary: false, isDefault: false, verificationStatus: "accepted", sendable: true },
+    { email: "press@grindhouse.example", displayName: "", isPrimary: false, isDefault: false, verificationStatus: "pending", sendable: false },
+  ];
   /** Display only: an integrated channel on the default connection is connected when another channel of the same integration is. */
   const connectionFor = (channels: GtmChannel[], integrationKind: string, connectionId: string): GtmConnectionState =>
     connectionId ? GtmConnectionState.UNKNOWN : channels.some((c) => c.integrationKind === integrationKind && c.connectionState === GtmConnectionState.CONNECTED) ? GtmConnectionState.CONNECTED : GtmConnectionState.NOT_CONNECTED;
@@ -588,6 +633,32 @@ export function gtmHandlers() {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
 
+  // Approvals: the org's kill switch, rules and suppression list.
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
+  const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
+    org(orgId);
+    if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
+    if (!s.allCampaigns && s.campaignIds.length === 0) throw invalid("settings.campaign_ids", "every campaign, or at least one");
+    for (const id of s.campaignIds) campaign(orgId, id);
+    const email = kind === GtmAutoRuleKind.EMAIL_SEND;
+    if (s.formats.length === 0 || s.formats.some((f) => isEmailType(f) !== email)) throw invalid("settings.formats", email ? "email formats only" : "non-email formats only");
+    if (email && (!s.connectionId || !s.senderAddress)) throw invalid("settings.connection_id", "a send rule needs the Gmail account it sends from");
+    return create(GtmAutoRuleSchema, {
+      ...(existing ?? { id: nextId("gtm-rule"), orgId, kind, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+      name: s.name.trim(), enabled: s.enabled, allCampaigns: s.allCampaigns, campaignIds: s.allCampaigns ? [] : s.campaignIds, formats: s.formats,
+      allowAnyRecipient: email && s.allowAnyRecipient, allowedDomains: email ? s.allowedDomains : [], allowedAddresses: email ? s.allowedAddresses : [],
+      hourlyCap: email ? s.hourlyCap : 0, dailyCap: email ? s.dailyCap : 0,
+      connectionId: email ? s.connectionId : "", senderAddress: email ? s.senderAddress : "", sendFromReview: email && s.sendFromReview,
+      fromAddress: email ? s.fromAddress.trim().toLowerCase() : "",
+      // A person turning a rule on clears why the system paused it.
+      ...(s.enabled ? { pausedReason: "", pausedItemId: "", pausedAt: undefined } : {}),
+      updatedBy: GTM_SAMPLE_PERSON, revision: (existing?.revision ?? 0) + 1, updatedAt: nowTs(),
+    });
+  };
+  const rule = (orgId: string, id: string) => {
+    org(orgId);
+    return find(approvals.rules, id, "rule");
+  };
   // ── Campaign steps and templates (N5) ────────────────────────────────────
   let templates: GtmCampaignTemplate[] | null = null;
   /** The org's templates by key, seeded with the two generic ones on first use. */
@@ -723,6 +794,65 @@ export function gtmHandlers() {
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
 
+    // ── Approvals ────────────────────────────────────────────────────────────
+    getApprovalSettings: (req) => {
+      org(req.orgId);
+      return { paused: approvals.paused, hourlyCap: approvals.hourlyCap, dailyCap: approvals.dailyCap, updatedBy: GTM_SAMPLE_PERSON, rules: [...approvals.rules].reverse() };
+    },
+    setAutoSendCaps: (req) => {
+      org(req.orgId);
+      if (req.hourlyCap < 1 || req.dailyCap < 1 || req.hourlyCap > req.dailyCap) throw invalid("hourly_cap", "from 1, and at most the daily cap");
+      approvals.hourlyCap = req.hourlyCap;
+      approvals.dailyCap = req.dailyCap;
+      return { hourlyCap: req.hourlyCap, dailyCap: req.dailyCap };
+    },
+    setAutoRulesPaused: (req) => {
+      org(req.orgId);
+      approvals.paused = req.paused;
+      return { paused: req.paused };
+    },
+    createAutoRule: (req) => ({ rule: put(approvals.rules, ruleOf(req.orgId, req.kind, req.settings)) }),
+    updateAutoRule: (req) => {
+      const current = rule(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      return { rule: put(approvals.rules, ruleOf(req.orgId, current.kind, req.settings, current)) };
+    },
+    deleteAutoRule: (req) => {
+      rule(req.orgId, req.id);
+      approvals.rules = approvals.rules.filter((r) => r.id !== req.id);
+      return {};
+    },
+    listSuppressions: (req) => {
+      org(req.orgId);
+      return { suppressions: [...approvals.suppressions].sort().map((entry) => create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON })) };
+    },
+    addSuppression: (req) => {
+      org(req.orgId);
+      const entry = req.entry.trim().toLowerCase();
+      if (!/^([^@\s]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(entry)) throw invalid("entry", "an address or a bare domain");
+      if (!approvals.suppressions.includes(entry)) approvals.suppressions.push(entry);
+      return { suppression: create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }) };
+    },
+    removeSuppression: (req) => {
+      org(req.orgId);
+      const entry = req.entry.trim().toLowerCase();
+      if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
+      approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
+      return {};
+    },
+    listAutoActions: (req) => {
+      org(req.orgId);
+      return { actions: [], truncated: false };
+    },
+    listGmailSendAs: (req) => {
+      org(req.orgId);
+      if (req.channelId) {
+        const ch = channel(req.orgId, req.channelId);
+        if (ch.mode !== GtmChannelMode.INTEGRATED || ch.integrationKind !== "gmail") throw invalid("channel_id", "only an integrated gmail channel sends from an alias");
+      }
+      return { addresses: SEND_AS.map((a) => create(GtmSendAsSchema, a)), aliasesEnabled: true };
+    },
+
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {
       const rows = org(req.orgId).strategies.filter((s) => req.status === undefined || s.status === req.status).sort(byCreated);
@@ -775,10 +905,11 @@ export function gtmHandlers() {
       if (!req.name) throw invalid("name", "required");
       if (req.mode === GtmChannelMode.UNSPECIFIED) throw invalid("mode", "required");
       checkChannelShape(req.mode, req.integrationKind, req.connectionId);
+      const fromAddress = checkFromAddress(req.mode, req.integrationKind, req.fromAddress);
       checkChannelTypes(req.channelTypes);
       if (all.channels.some((c) => c.key === req.key)) throw new ConnectError("a channel with this key already exists", Code.AlreadyExists);
       const created = create(GtmChannelSchema, {
-        id: nextId("gtm-ch"), orgId: req.orgId, key: req.key, name: req.name, mode: req.mode, integrationKind: req.integrationKind, connectionId: req.connectionId,
+        id: nextId("gtm-ch"), orgId: req.orgId, key: req.key, name: req.name, mode: req.mode, integrationKind: req.integrationKind, connectionId: req.connectionId, fromAddress,
         manualInstructionsMd: req.manualInstructionsMd, status: req.status ?? GtmChannelStatus.ACTIVE, source: GtmChannelSource.PERSON, createdBy: GTM_SAMPLE_PERSON,
         channelTypes: req.channelTypes, connectionState: req.mode === GtmChannelMode.INTEGRATED ? connectionFor(all.channels, req.integrationKind, req.connectionId) : GtmConnectionState.UNSPECIFIED,
         revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
@@ -799,11 +930,12 @@ export function gtmHandlers() {
       const integrationKind = mode === GtmChannelMode.MANUAL ? (req.integrationKind ?? "") : (req.integrationKind ?? current.integrationKind);
       const connectionId = mode === GtmChannelMode.MANUAL ? (req.connectionId ?? "") : (req.connectionId ?? current.connectionId);
       checkChannelShape(mode, integrationKind, connectionId);
+      const fromAddress = checkFromAddress(mode, integrationKind, req.fromAddress ?? current.fromAddress);
       const next = create(GtmChannelSchema, {
         ...current,
         key: req.key ?? current.key,
         name: req.name ?? current.name,
-        mode, integrationKind, connectionId,
+        mode, integrationKind, connectionId, fromAddress,
         manualInstructionsMd: req.manualInstructionsMd ?? current.manualInstructionsMd,
         status: req.status ?? current.status,
         channelTypes: req.channelTypes ? req.channelTypes.types : current.channelTypes,
@@ -1196,6 +1328,29 @@ export function gtmHandlers() {
       return { item: put(state().items, next) };
     },
 
+    // ── Outcomes: a sent email's thread ──────────────────────────────────────
+    // The preview never reads Gmail: a sent email's thread is its own message,
+    // and a refresh says so.
+    getItemThread: (req) => {
+      const current = item(req.orgId, req.itemId);
+      const sent = current.status === GtmItemStatus.SENT;
+      const messages = sent
+        ? [create(GtmEmailMessageSchema, {
+          id: `${current.id}-out`, itemId: current.id, gmailMessageId: current.gmailMessageId, gmailThreadId: current.gmailThreadId,
+          direction: GtmEmailDirection.OUTBOUND, toAddrs: current.emailTo, subject: current.emailSubject, snippet: current.bodyMd.slice(0, 200),
+          bodyText: current.bodyMd, sentAt: current.sentAt, ingestedVia: GtmEmailIngestedVia.SEND,
+        })]
+        : [];
+      const canRefresh = sent && current.sentBy === GTM_SAMPLE_PERSON;
+      const refreshNote = !req.refresh ? "" : !sent ? "This email has not been sent, so it has no replies yet." : canRefresh ? "The preview does not read Gmail; this is the stored copy." : "Only the person who sent this email can check Gmail for its replies; this is the stored copy.";
+      return { state: threadState(current), messages, canRefresh, refreshed: false, refreshNote };
+    },
+    dismissItemResponse: (req) => {
+      const current = item(req.orgId, req.itemId);
+      if (current.status !== GtmItemStatus.SENT) throw precondition("the item is not a sent email, so it has no replies");
+      const next = create(GtmItemSchema, { ...current, needsResponse: false, responseDismissedAt: nowTs(), responseDismissedBy: GTM_SAMPLE_PERSON });
+      return { state: threadState(put(state().items, next)) };
+    },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),
     updatePositioning: (req) => {

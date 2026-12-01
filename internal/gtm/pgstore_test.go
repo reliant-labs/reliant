@@ -107,19 +107,27 @@ func TestPGStore(t *testing.T) {
 		assert.Equal(t, int32(1), got.Revision, "a hold never moves the revision")
 		assert.True(t, got.UpdatedAt.Equal(heldAt), "the hold is stamped with its own time: %s", got.UpdatedAt)
 
-		require.ErrorIs(t, st.ReleaseItemSend(ctx, orgA, row.ID, 1, "h2", now, true), ErrRevisionConflict, "approval_hash = the hold's hash")
-		require.ErrorIs(t, st.ReleaseItemSend(ctx, orgA, row.ID, 2, "h1", now, true), ErrRevisionConflict, "revision must match")
-		require.NoError(t, st.ReleaseItemSend(ctx, orgA, row.ID, 1, "h1", now, true))
+		require.ErrorIs(t, st.ReleaseItemSend(ctx, orgA, row.ID, 1, "h2", now, true, ItemApproved), ErrRevisionConflict, "approval_hash = the hold's hash")
+		require.ErrorIs(t, st.ReleaseItemSend(ctx, orgA, row.ID, 2, "h1", now, true, ItemApproved), ErrRevisionConflict, "revision must match")
+		require.NoError(t, st.ReleaseItemSend(ctx, orgA, row.ID, 1, "h1", now, true, ItemApproved))
 		got, err = st.GetItem(ctx, orgA, row.ID)
 		require.NoError(t, err)
 		assert.Empty(t, got.ApprovalHash)
 		assert.Equal(t, int32(2), got.Revision, "an invalidating release moves the revision")
 
 		require.NoError(t, st.HoldItemSend(ctx, orgA, row.ID, 2, "h3", now))
-		require.NoError(t, st.ReleaseItemSend(ctx, orgA, row.ID, 2, "h3", now, false))
+		require.NoError(t, st.ReleaseItemSend(ctx, orgA, row.ID, 2, "h3", now, false, ItemApproved))
 		got, err = st.GetItem(ctx, orgA, row.ID)
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), got.Revision, "a plain release does not")
+
+		// An auto-send's hold taken from REVIEW is released to REVIEW.
+		require.NoError(t, st.HoldItemSend(ctx, orgA, row.ID, 2, "h4", now))
+		require.NoError(t, st.ReleaseItemSend(ctx, orgA, row.ID, 2, "h4", now, false, ItemReview))
+		got, err = st.GetItem(ctx, orgA, row.ID)
+		require.NoError(t, err)
+		assert.Equal(t, string(ItemReview), got.Status)
+		assert.Empty(t, got.ApprovalHash)
 
 		draft := &store.GtmItem{OrgID: orgA, Format: string(FormatEmail), Title: "D", Status: string(ItemDraft), Revision: 1, CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.CreateItem(ctx, draft))

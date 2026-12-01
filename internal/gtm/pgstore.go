@@ -45,7 +45,9 @@ var (
 		store.GtmItemFieldTitle, store.GtmItemFieldBodyMd, store.GtmItemFieldStatus, store.GtmItemFieldScheduledAt,
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
-		store.GtmItemFieldPublishedURL,
+		store.GtmItemFieldPublishedURL, store.GtmItemFieldSentFrom, store.GtmItemFieldSentNote,
+		store.GtmItemFieldGmailThreadID, store.GtmItemFieldGmailConnectionID,
+		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -55,7 +57,7 @@ var (
 	channelUpdateCols = []string{
 		store.GtmChannelFieldKey, store.GtmChannelFieldName, store.GtmChannelFieldMode, store.GtmChannelFieldIntegrationKind,
 		store.GtmChannelFieldConnectionID, store.GtmChannelFieldManualInstructionsMd, store.GtmChannelFieldStatus,
-		store.GtmChannelFieldChannelTypes,
+		store.GtmChannelFieldChannelTypes, store.GtmChannelFieldFromAddress,
 		store.GtmChannelFieldRevision,
 	}
 	firstPartySourceUpdateCols = []string{
@@ -191,14 +193,14 @@ func (p pgStore) HoldItemSend(ctx context.Context, orgID, id string, revision in
 	return execUpdated(res, err, "hold gtm item send")
 }
 
-func (p pgStore) ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error {
+func (p pgStore) ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error {
 	bump := 0
 	if invalidate {
 		bump = 1
 	}
-	res, err := p.db.Exec(ctx, `UPDATE gtm_items SET approval_hash = '', revision = revision + $1, updated_at = $2
+	res, err := p.db.Exec(ctx, `UPDATE gtm_items SET approval_hash = '', revision = revision + $1, updated_at = $2, status = $8
 		WHERE org_id = $3 AND id = $4 AND revision = $5 AND status = $6 AND approval_hash = $7`,
-		bump, at, orgID, id, revision, string(ItemApproved), hash)
+		bump, at, orgID, id, revision, string(ItemApproved), hash, string(status))
 	return execUpdated(res, err, "release gtm item send")
 }
 

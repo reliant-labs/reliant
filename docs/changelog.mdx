@@ -13,6 +13,42 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.47.0" description="December 1, 2026">
+### 3 new features, 12 fixes and 5 other changes
+
+Every pull request merged since v1.46.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **daemon: per-tree Go build cache overlays for worktree and scratch builds, reclaimed with the tree** [#4138](https://github.com/reliant-labs/reliant/pull/4138)
+- **gtm: style guides, angles and the drafting brief (N3-lite)** [#4141](https://github.com/reliant-labs/reliant/pull/4141)
+- **gtm: agent-written positioning and SOURCED facts with first-party evidence** [#4167](https://github.com/reliant-labs/reliant/pull/4167)
+
+#### Changed
+
+- **web: sampleScope.enumeration warms its chunks once and waits for each step's target, not ten quiet ticks** [#4150](https://github.com/reliant-labs/reliant/pull/4150)
+- **refactor(workflow): write transition notes through message service (#4126)** [#4132](https://github.com/reliant-labs/reliant/pull/4132)
+- **pin: @reliantlabs/forge-web-runtime@0.14.2, as promoted in v1.46.0-rc.3** [#4155](https://github.com/reliant-labs/reliant/pull/4155)
+- **agents: preload forge's start-here only for agents that write code at a forge root, and start coding presets on tag:coding:core** [#4156](https://github.com/reliant-labs/reliant/pull/4156)
+- **fix(test): internal/db and internal/handlers/chat finish well inside the -short timeout at the gate's GOMAXPROCS (#4169)** [#4175](https://github.com/reliant-labs/reliant/pull/4175)
+
+#### Fixed
+
+- **daemonruntime: reading the background-process registry is answered during a worktree recovery finalization** [#4146](https://github.com/reliant-labs/reliant/pull/4146)
+- **terminal: a reconnecting machine or a worktree recovery refusal is a machine state, not a failed terminal create** [#4147](https://github.com/reliant-labs/reliant/pull/4147)
+- **toolexec: IsDaemonOnline with no selector asks about the user's default machine, as sends do** [#4148](https://github.com/reliant-labs/reliant/pull/4148)
+- **cli: the agent-shell trigger refusal names the tool for update and says sub-agents cannot load it** [#4149](https://github.com/reliant-labs/reliant/pull/4149)
+- **triggers: a refused fire the event records does not page** [#4151](https://github.com/reliant-labs/reliant/pull/4151)
+- **test-affected: proto-vendor/controlplane/SOURCE no longer makes the Go and web lanes FULL** [#4154](https://github.com/reliant-labs/reliant/pull/4154)
+- **runs: plan a live-states ListRuns from the ACTIVE workflows** [#4161](https://github.com/reliant-labs/reliant/pull/4161)
+- **demo: keep GTM out of the public demo bundle** [#4173](https://github.com/reliant-labs/reliant/pull/4173)
+- **shell: a background process the daemon stops reads killed, with why, from the moment it ends** [#4168](https://github.com/reliant-labs/reliant/pull/4168)
+- **test: internal/db and internal/handlers/chat finish well inside the -short timeout at the gate's GOMAXPROCS** [#4169](https://github.com/reliant-labs/reliant/pull/4169)
+- **stopcause: a daemon systemd runs names its unit's stop job as the likely sender of a stop** [#4172](https://github.com/reliant-labs/reliant/pull/4172)
+- **settings: GetConfigHealth reports a legacy Reliant key without replacing it, so it declares NO_SIDE_EFFECTS** [#4162](https://github.com/reliant-labs/reliant/pull/4162)
+
+</Update>
+
 <Update label="v1.46.0" description="December 1, 2026">
 ### 3 new features and 1 other change
 
