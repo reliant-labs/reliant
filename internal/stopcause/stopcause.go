@@ -55,6 +55,11 @@ type Report struct {
 	Suspects    []Proc
 	// Truncated counts descendants left out past maxDescendants.
 	Truncated int
+	// Unit is the systemd service this process runs as, when systemd is its
+	// parent: then a stop with no sender in view is nearly always that
+	// unit's own stop job (`systemctl stop` or `restart`), which systemd's
+	// journal and the host's auth log name. "" otherwise.
+	Unit string
 }
 
 const (
@@ -113,7 +118,42 @@ func Capture(sig os.Signal, procRoot string, self int, started, now time.Time) R
 			r.Suspects = append(r.Suspects, p)
 		}
 	}
+	if underSystemd(r.Parent) {
+		r.Unit = systemdUnit(procRoot, self)
+	}
 	return r
+}
+
+// underSystemd reports whether parent is a systemd service manager: the
+// system one (pid 1) or a user's (`systemd --user`).
+func underSystemd(parent Proc) bool {
+	return parent.PID == 1 || strings.Contains(parent.Cmdline, "systemd")
+}
+
+// systemdUnit is the innermost .service in self's cgroup path, the unit
+// systemd runs it as ("reliant-daemon.service"); "" when there is none.
+func systemdUnit(procRoot string, self int) string {
+	data, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(self), "cgroup"))
+	if err != nil {
+		return ""
+	}
+	unit := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		// "0::/system.slice/x.service" (v2) or "1:name=systemd:/…" (v1).
+		parts := strings.SplitN(line, ":", 3)
+		if len(parts) != 3 || (parts[0] != "0" && parts[1] != "name=systemd") {
+			continue
+		}
+		for _, elem := range strings.Split(parts[2], "/") {
+			if strings.HasSuffix(elem, ".service") {
+				unit = elem
+			}
+		}
+		if unit != "" {
+			return unit
+		}
+	}
+	return ""
 }
 
 // String renders the report as the lines a person reads in the daemon log.
@@ -122,6 +162,10 @@ func (r Report) String() string {
 	fmt.Fprintf(&b, "Stop signal %s after %s up; sent by an unknown process (Go cannot read the sender's pid). Evidence:\n",
 		orUnknown(r.Signal), r.Uptime.Truncate(time.Second))
 	fmt.Fprintf(&b, "  parent: %s\n", r.Parent)
+	if r.Unit != "" {
+		fmt.Fprintf(&b, "  supervisor: systemd runs this daemon as %s; with no sender in view below, the likely one is that unit's own stop job "+
+			"(`systemctl stop` or `restart`): `journalctl -u %s` shows the job, and the host's auth log shows who ran it\n", r.Unit, r.Unit)
+	}
 	if len(r.Suspects) == 0 {
 		b.WriteString("  processes that could have sent it: none still running\n")
 	} else {
