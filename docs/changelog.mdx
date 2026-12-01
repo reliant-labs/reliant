@@ -13,6 +13,29 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.50.0" description="December 1, 2026">
+### 3 new features, 2 fixes and 2 other changes
+
+Every pull request merged since v1.49.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: a hosted database's backups on the Data page** [#4124](https://github.com/reliant-labs/reliant/pull/4124)
+- **gtm: prospects — accounts, contacts and per-campaign contact status (N4)** [#4181](https://github.com/reliant-labs/reliant/pull/4181)
+- **engine: idempotency_key on RunService.StartRun** [#4107](https://github.com/reliant-labs/reliant/pull/4107)
+
+#### Changed
+
+- **db: ListReposByProject leaves the facade; its consumers read repos through rowreads** [#4204](https://github.com/reliant-labs/reliant/pull/4204)
+- **fix(test): internal/db and internal/handlers/chat finish well inside the -short timeout at the gate's GOMAXPROCS (#4169)** [#4176](https://github.com/reliant-labs/reliant/pull/4176)
+
+#### Fixed
+
+- **provetest: a compiler diagnostic counts only at the start of an output line** [#4163](https://github.com/reliant-labs/reliant/pull/4163)
+- **projects: the machine reports a checkout's git flag in its config sync, so GetProject declares NO_SIDE_EFFECTS** [#4200](https://github.com/reliant-labs/reliant/pull/4200)
+
+</Update>
+
 <Update label="v1.47.0" description="December 1, 2026">
 ### 3 new features, 12 fixes and 5 other changes
 

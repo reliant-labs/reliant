@@ -1,0 +1,25 @@
+version: "v1.50.0"
+date: "2026-12-01"
+title: "3 new features, 2 fixes and 2 other changes"
+summary: "Every pull request merged since v1.49.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "web: a hosted database's backups on the Data page"
+        description: "[#4124](https://github.com/reliant-labs/reliant/pull/4124)"
+      - title: "gtm: prospects — accounts, contacts and per-campaign contact status (N4)"
+        description: "[#4181](https://github.com/reliant-labs/reliant/pull/4181)"
+      - title: "engine: idempotency_key on RunService.StartRun"
+        description: "[#4107](https://github.com/reliant-labs/reliant/pull/4107)"
+  - title: "Changed"
+    items:
+      - title: "db: ListReposByProject leaves the facade; its consumers read repos through rowreads"
+        description: "[#4204](https://github.com/reliant-labs/reliant/pull/4204)"
+      - title: "fix(test): internal/db and internal/handlers/chat finish well inside the -short timeout at the gate's GOMAXPROCS (#4169)"
+        description: "[#4176](https://github.com/reliant-labs/reliant/pull/4176)"
+  - title: "Fixed"
+    items:
+      - title: "provetest: a compiler diagnostic counts only at the start of an output line"
+        description: "[#4163](https://github.com/reliant-labs/reliant/pull/4163)"
+      - title: "projects: the machine reports a checkout's git flag in its config sync, so GetProject declares NO_SIDE_EFFECTS"
+        description: "[#4200](https://github.com/reliant-labs/reliant/pull/4200)"
