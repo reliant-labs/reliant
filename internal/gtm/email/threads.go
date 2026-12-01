@@ -9,6 +9,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"golang.org/x/net/html"
@@ -181,11 +182,41 @@ func addrList(h string) []string {
 	return out
 }
 
-// htmlText is an HTML-only message's text: its text nodes, with a line
-// break at each block element, scripts and styles left out.
+// htmlText is an HTML-only message's text: its text nodes as HTML renders
+// them (every run of white space, &nbsp; included, is one space, kept
+// across inline tags so "do <b>not</b> send" stays three words), a line
+// break at each <br> and between block elements, scripts and styles left
+// out.
 func htmlText(src string) string {
 	z := html.NewTokenizer(strings.NewReader(src))
 	var b strings.Builder
+	// space is a white-space run waiting for the next word on the line.
+	space := false
+	text := func(s string) {
+		for _, r := range s {
+			if unicode.IsSpace(r) {
+				space = true
+				continue
+			}
+			if space && b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
+				b.WriteByte(' ')
+			}
+			space = false
+			b.WriteRune(r)
+		}
+	}
+	// lineBreak is a <br>; block starts or ends a block element, once:
+	// adjacent blocks are one line break, not a blank line.
+	lineBreak := func() {
+		b.WriteByte('\n')
+		space = false
+	}
+	block := func() {
+		if b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
+			b.WriteByte('\n')
+		}
+		space = false
+	}
 	skip := 0
 	for {
 		switch z.Next() {
@@ -193,15 +224,17 @@ func htmlText(src string) string {
 			return strings.TrimSpace(collapseBlankLines(b.String()))
 		case html.TextToken:
 			if skip == 0 {
-				b.WriteString(strings.Join(strings.Fields(string(z.Text())), " "))
+				text(string(z.Text()))
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, _ := z.TagName()
 			switch string(name) {
 			case "script", "style", "head":
 				skip++
-			case "br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "blockquote":
-				b.WriteByte('\n')
+			case "br":
+				lineBreak()
+			case "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "hr", "pre":
+				block()
 			}
 		case html.EndTagToken:
 			name, _ := z.TagName()
@@ -210,8 +243,8 @@ func htmlText(src string) string {
 				if skip > 0 {
 					skip--
 				}
-			case "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "blockquote":
-				b.WriteByte('\n')
+			case "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "pre":
+				block()
 			}
 		}
 	}
