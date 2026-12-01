@@ -35,6 +35,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant daemon logs`](#reliant-daemon-logs) | Tail daemon logs |
 | [`reliant daemon ls`](#reliant-daemon-ls) | List every daemon instance on this machine |
 | [`reliant daemon register`](#reliant-daemon-register) | Register this machine as a daemon |
+| [`reliant daemon restart`](#reliant-daemon-restart) | Restart the tools daemon onto the installed binary, optionally letting running commands finish |
 | [`reliant daemon start`](#reliant-daemon-start) | Start the tools daemon |
 | [`reliant daemon status`](#reliant-daemon-status) | Check daemon status |
 | [`reliant daemon stop`](#reliant-daemon-stop) | Stop the tools daemon |
@@ -1063,6 +1064,7 @@ reliant daemon
 | [`logs`](#reliant-daemon-logs) | Tail daemon logs |
 | [`ls`](#reliant-daemon-ls) | List every daemon instance on this machine |
 | [`register`](#reliant-daemon-register) | Register this machine as a daemon |
+| [`restart`](#reliant-daemon-restart) | Restart the tools daemon onto the installed binary, optionally letting running commands finish |
 | [`start`](#reliant-daemon-start) | Start the tools daemon |
 | [`status`](#reliant-daemon-status) | Check daemon status |
 | [`stop`](#reliant-daemon-stop) | Stop the tools daemon |
@@ -1142,6 +1144,53 @@ reliant daemon register [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--account` | `string` | - | Account (user id) to register; separate accounts on one server keep separate credentials [env: RELIANT_INSTANCE_ACCOUNT] |
+
+---
+
+### reliant daemon restart
+
+Restart the tools daemon onto the installed binary, optionally letting running commands finish
+
+Asks the running tools daemon to restart, and waits until a new daemon has
+started. Run it after 'reliant update' to move a daemon onto the new binary.
+
+With --drain the daemon first stops taking new tool calls (they are sent again
+once it is back) and lets the running tool calls and commands finish, for at
+most --timeout (10 minutes, also the most allowed). Without --drain it restarts
+at once, interrupting them as a stop would. Either way background processes end
+with the daemon, as at any stop.
+
+The daemon exits with status 75, and what started it starts it again: a systemd
+service with Restart=on-failure (or always), or the desktop app. So restart
+refuses a daemon nothing would start again — one run in a terminal, tmux or
+nohup — and stops nothing; stop and start that one yourself. A daemon whose
+supervisor is something else (runit, a container restart policy) can declare it
+with RELIANT_SUPERVISOR=`<name>` in its environment.
+
+Like stop, restart refuses the daemon this command runs inside and a managed
+(cloud) daemon. A daemon from before this command is refused too, with nothing
+stopped. Run it as the user the daemon runs as (it writes the request into that
+user's daemon data directory): for a system service with User=, sudo -u `<user>`.
+
+Exit status:
+  0  the daemon restarted: a new daemon process is running
+  1  refused or failed; the daemon was not stopped
+  3  the daemon exited for the restart, but no new daemon started within a minute
+  4  the daemon did not exit by its drain deadline
+
+```
+reliant daemon restart [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--account` | `string` | - | Account (user id) this daemon runs as; selects among several accounts on one server [env: RELIANT_INSTANCE_ACCOUNT] |
+| `--data-dir` | `string` | - | Data directory (default: this instance's directory under ~/.reliant/instances) [env: DAEMON_DATA_DIR] |
+| `--drain` | `bool` | - | Let running tool calls and commands finish first (new ones are refused and sent again after the restart) |
+| `--timeout` | `duration` | `0s` | With --drain, the longest to wait for running work (default and maximum 10m) |
+| `--workspace` | `string` | - | Workspace this daemon serves (defaults to the git worktree root of the current directory) [env: RELIANT_INSTANCE_WORKSPACE] |
 
 ---
 
@@ -27634,7 +27683,8 @@ Windows yet; --check works there.
 The new binary is checked before anything changes (it must run 'version'),
 and the old one is kept under ~/.reliant/upgrade/previous. After the swap the
 new binary starts and confirms itself; one that does not is put back. A
-running daemon keeps its version until it restarts, or updates itself when it
+running daemon keeps its version until it restarts ('reliant daemon restart
+--drain' lets its running commands finish first), or updates itself when it
 was started with --auto-update.
 
 --check reports what an update would do, and changes nothing.

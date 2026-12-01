@@ -375,7 +375,9 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			return true // the runtime is stopping for the swap
 		}
 		u.mu.Lock()
-		u.draining = false
+		// An owner's restart that arrived meanwhile keeps its drain
+		// (upgrade_owner.go).
+		u.draining = u.ownerDraining
 		u.mu.Unlock()
 		if ctx.Err() != nil {
 			return true
