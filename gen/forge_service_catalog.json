@@ -47001,7 +47001,7 @@
           "output": "reliant.v1.GetConfigHealthResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -47882,7 +47882,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetConfigHealthRequest",
             "OutputTypeFQ": "reliant.v1.GetConfigHealthResponse",
             "InputProtoFile": "reliant/v1/settings.proto",
