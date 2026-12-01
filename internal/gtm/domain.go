@@ -229,6 +229,8 @@ type Item struct {
 	Revision     int32
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// ContactID is the contact it is for; "" for none.
+	ContactID string
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
@@ -500,6 +502,10 @@ type CreateItemInput struct {
 	// EmailTo and EmailSubject are for an email-type item only.
 	EmailTo      []string
 	EmailSubject string
+	// ContactID is a contact of the org the item is for; "" for none. An
+	// email-type item with no EmailTo gets the contact's address, and one
+	// for a suppressed contact is ErrContactSuppressed.
+	ContactID string
 }
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
@@ -526,6 +532,9 @@ type UpdateItemInput struct {
 	// PublishedURL, when non-nil, records where it went out (http or
 	// https; "" clears it). A person's act; not a content edit.
 	PublishedURL *string
+	// ContactID, when non-nil, links that contact; "" unlinks it. As on
+	// CreateItemInput.
+	ContactID *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.

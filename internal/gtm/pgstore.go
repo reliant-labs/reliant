@@ -45,7 +45,7 @@ var (
 		store.GtmItemFieldTitle, store.GtmItemFieldBodyMd, store.GtmItemFieldStatus, store.GtmItemFieldScheduledAt,
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
-		store.GtmItemFieldPublishedURL,
+		store.GtmItemFieldPublishedURL, store.GtmItemFieldContactID,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -360,6 +360,8 @@ func classify(err error, op string) error {
 		return &LinkError{Field: "strategy_id"}
 	case store.GtmAssetConstraintItemSameOrgFkey:
 		return &LinkError{Field: "item_id"}
+	case store.GtmItemConstraintContactSameOrgFkey:
+		return &LinkError{Field: "contact_id"}
 	case store.GtmChannelConstraintOrgIDKeyKey:
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:

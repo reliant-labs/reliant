@@ -45,6 +45,9 @@ var featureGatedTools = map[string]featuregate.Feature{
 	// GTM outreach (gtm_outreach_tools.go).
 	ToolListGtmCampaignSteps:  featuregate.GTM,
 	ToolUpdateGtmCampaignStep: featuregate.GTM,
+	ToolSaveGtmProspect:       featuregate.GTM,
+	ToolListGtmProspects:      featuregate.GTM,
+	ToolSetGtmProspectStatus:  featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

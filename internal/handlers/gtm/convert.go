@@ -386,6 +386,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		CreatedAt:      timeOut(i.CreatedAt),
 		UpdatedAt:      timeOut(i.UpdatedAt),
 		PublishedUrl:   i.PublishedURL,
+		ContactId:      i.ContactID,
 	}
 }
 

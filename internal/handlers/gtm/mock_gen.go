@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=f0a5b94b4b8217c38d741cec271f9ef5cb60dbc68a5dd2f9e0cb0b5f58c57d4f
+// forge:hash=98432d7fa6b38609d5ab4fa1e8173140950549a0feddfe4e0ace75f991ad5413
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -27,60 +27,68 @@ import (
 // canonical "MockServiceService.<Method>Func not set" error.
 type MockServiceService struct {
 	contractkit.Recorder
-	CheckClaimsFunc             func(context.Context, gtm.Actor, gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
-	ConfirmAssetUploadFunc      func(context.Context, gtm.Actor, gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
-	CreateAssetUploadFunc       func(context.Context, gtm.Actor, gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
-	CreateCampaignFunc          func(context.Context, gtm.Actor, gtm.CreateCampaignInput) (gtm.Campaign, error)
-	CreateChannelFunc           func(context.Context, gtm.Actor, gtm.CreateChannelInput) (gtm.Channel, error)
-	CreateIdeaFunc              func(context.Context, gtm.Actor, gtm.CreateIdeaInput) (gtm.Idea, error)
-	CreateItemFunc              func(context.Context, gtm.Actor, gtm.CreateItemInput) (gtm.Item, error)
-	CreateStrategyFunc          func(context.Context, gtm.Actor, gtm.CreateStrategyInput) (gtm.Strategy, error)
-	DeleteAssetFunc             func(context.Context, gtm.Actor, gtm.DeleteAssetInput) error
-	GetAccessFunc               func(context.Context, gtm.Actor) (gtm.Access, error)
-	GetAssetFunc                func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
-	GetAssetDownloadFunc        func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
-	GetCampaignFunc             func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
-	GetChannelFunc              func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
-	GetIdeaFunc                 func(context.Context, gtm.Actor, gtm.GetIdeaInput) (gtm.Idea, error)
-	GetItemFunc                 func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
-	GetPositioningFunc          func(context.Context, gtm.Actor) (gtm.Positioning, error)
-	GetStrategyFunc             func(context.Context, gtm.Actor, gtm.GetStrategyInput) (gtm.StrategyDetail, error)
-	GetStrategyLibraryEntryFunc func(context.Context, gtm.Actor, gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)
-	ListAssetsFunc              func(context.Context, gtm.Actor, gtm.ListAssetsInput) (gtm.ListAssetsResult, error)
-	ListCampaignsFunc           func(context.Context, gtm.Actor, gtm.ListCampaignsInput) (gtm.ListCampaignsResult, error)
-	ListChannelsFunc            func(context.Context, gtm.Actor, gtm.ListChannelsInput) (gtm.ListChannelsResult, error)
-	ListClaimsFunc              func(context.Context, gtm.Actor, gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
-	ListIdeasFunc               func(context.Context, gtm.Actor, gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
-	ListItemsFunc               func(context.Context, gtm.Actor, gtm.ListItemsInput) (gtm.ListItemsResult, error)
-	ListStrategiesFunc          func(context.Context, gtm.Actor, gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
-	ListStrategyLibraryFunc     func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
-	ResolveInDoubtSendFunc      func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
-	GetApprovalSettingsFunc     func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
-	SetAutoRulesPausedFunc      func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
-	SetAutoSendCapsFunc         func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
-	CreateAutoRuleFunc          func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
-	UpdateAutoRuleFunc          func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
-	DeleteAutoRuleFunc          func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
-	ListSuppressionsFunc        func(context.Context, gtm.Actor) ([]gtm.Suppression, error)
-	AddSuppressionFunc          func(context.Context, gtm.Actor, string) (gtm.Suppression, error)
-	RemoveSuppressionFunc       func(context.Context, gtm.Actor, string) error
-	ListAutoActionsFunc         func(context.Context, gtm.Actor, gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
-	SetIdeaStatusFunc           func(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
-	UpdateCampaignFunc          func(context.Context, gtm.Actor, gtm.UpdateCampaignInput) (gtm.Campaign, error)
-	UpdateChannelFunc           func(context.Context, gtm.Actor, gtm.UpdateChannelInput) (gtm.Channel, error)
-	UpdateIdeaFunc              func(context.Context, gtm.Actor, gtm.UpdateIdeaInput) (gtm.Idea, error)
-	UpdateItemFunc              func(context.Context, gtm.Actor, gtm.UpdateItemInput) (gtm.Item, error)
-	UpdatePositioningFunc       func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
-	UpdateStrategyFunc          func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
-	UpsertClaimFunc             func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
-	UseLibraryStrategyFunc      func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
-	ListCampaignTemplatesFunc   func(context.Context, gtm.Actor) (gtm.ListCampaignTemplatesResult, error)
-	UpsertCampaignTemplateFunc  func(context.Context, gtm.Actor, gtm.UpsertCampaignTemplateInput) (gtm.UpsertCampaignTemplateResult, error)
-	ApplyCampaignTemplateFunc   func(context.Context, gtm.Actor, gtm.ApplyCampaignTemplateInput) ([]gtm.CampaignStep, error)
-	ListCampaignStepsFunc       func(context.Context, gtm.Actor, gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
-	UpdateCampaignStepFunc      func(context.Context, gtm.Actor, gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
-	ReorderCampaignStepsFunc    func(context.Context, gtm.Actor, gtm.ReorderCampaignStepsInput) ([]gtm.CampaignStep, error)
-	AddCampaignStepFunc         func(context.Context, gtm.Actor, gtm.AddCampaignStepInput) (gtm.CampaignStep, error)
+	CheckClaimsFunc              func(context.Context, gtm.Actor, gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
+	ConfirmAssetUploadFunc       func(context.Context, gtm.Actor, gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
+	CreateAssetUploadFunc        func(context.Context, gtm.Actor, gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
+	CreateCampaignFunc           func(context.Context, gtm.Actor, gtm.CreateCampaignInput) (gtm.Campaign, error)
+	CreateChannelFunc            func(context.Context, gtm.Actor, gtm.CreateChannelInput) (gtm.Channel, error)
+	CreateIdeaFunc               func(context.Context, gtm.Actor, gtm.CreateIdeaInput) (gtm.Idea, error)
+	CreateItemFunc               func(context.Context, gtm.Actor, gtm.CreateItemInput) (gtm.Item, error)
+	CreateStrategyFunc           func(context.Context, gtm.Actor, gtm.CreateStrategyInput) (gtm.Strategy, error)
+	DeleteAssetFunc              func(context.Context, gtm.Actor, gtm.DeleteAssetInput) error
+	GetAccessFunc                func(context.Context, gtm.Actor) (gtm.Access, error)
+	GetAssetFunc                 func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
+	GetAssetDownloadFunc         func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
+	GetCampaignFunc              func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
+	GetChannelFunc               func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
+	GetIdeaFunc                  func(context.Context, gtm.Actor, gtm.GetIdeaInput) (gtm.Idea, error)
+	GetItemFunc                  func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
+	GetPositioningFunc           func(context.Context, gtm.Actor) (gtm.Positioning, error)
+	GetStrategyFunc              func(context.Context, gtm.Actor, gtm.GetStrategyInput) (gtm.StrategyDetail, error)
+	GetStrategyLibraryEntryFunc  func(context.Context, gtm.Actor, gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)
+	ListAssetsFunc               func(context.Context, gtm.Actor, gtm.ListAssetsInput) (gtm.ListAssetsResult, error)
+	ListCampaignsFunc            func(context.Context, gtm.Actor, gtm.ListCampaignsInput) (gtm.ListCampaignsResult, error)
+	ListChannelsFunc             func(context.Context, gtm.Actor, gtm.ListChannelsInput) (gtm.ListChannelsResult, error)
+	ListClaimsFunc               func(context.Context, gtm.Actor, gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
+	ListIdeasFunc                func(context.Context, gtm.Actor, gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
+	ListItemsFunc                func(context.Context, gtm.Actor, gtm.ListItemsInput) (gtm.ListItemsResult, error)
+	ListStrategiesFunc           func(context.Context, gtm.Actor, gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
+	ListStrategyLibraryFunc      func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
+	ResolveInDoubtSendFunc       func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	GetApprovalSettingsFunc      func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
+	SetAutoRulesPausedFunc       func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
+	SetAutoSendCapsFunc          func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
+	CreateAutoRuleFunc           func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
+	UpdateAutoRuleFunc           func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
+	DeleteAutoRuleFunc           func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
+	ListSuppressionsFunc         func(context.Context, gtm.Actor) ([]gtm.Suppression, error)
+	AddSuppressionFunc           func(context.Context, gtm.Actor, string) (gtm.Suppression, error)
+	RemoveSuppressionFunc        func(context.Context, gtm.Actor, string) error
+	ListAutoActionsFunc          func(context.Context, gtm.Actor, gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
+	SetIdeaStatusFunc            func(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
+	UpdateCampaignFunc           func(context.Context, gtm.Actor, gtm.UpdateCampaignInput) (gtm.Campaign, error)
+	UpdateChannelFunc            func(context.Context, gtm.Actor, gtm.UpdateChannelInput) (gtm.Channel, error)
+	UpdateIdeaFunc               func(context.Context, gtm.Actor, gtm.UpdateIdeaInput) (gtm.Idea, error)
+	UpdateItemFunc               func(context.Context, gtm.Actor, gtm.UpdateItemInput) (gtm.Item, error)
+	UpdatePositioningFunc        func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
+	UpdateStrategyFunc           func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
+	UpsertClaimFunc              func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	UseLibraryStrategyFunc       func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
+	ListCampaignTemplatesFunc    func(context.Context, gtm.Actor) (gtm.ListCampaignTemplatesResult, error)
+	UpsertCampaignTemplateFunc   func(context.Context, gtm.Actor, gtm.UpsertCampaignTemplateInput) (gtm.UpsertCampaignTemplateResult, error)
+	ApplyCampaignTemplateFunc    func(context.Context, gtm.Actor, gtm.ApplyCampaignTemplateInput) ([]gtm.CampaignStep, error)
+	ListCampaignStepsFunc        func(context.Context, gtm.Actor, gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
+	UpdateCampaignStepFunc       func(context.Context, gtm.Actor, gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
+	ReorderCampaignStepsFunc     func(context.Context, gtm.Actor, gtm.ReorderCampaignStepsInput) ([]gtm.CampaignStep, error)
+	AddCampaignStepFunc          func(context.Context, gtm.Actor, gtm.AddCampaignStepInput) (gtm.CampaignStep, error)
+	ListAccountsFunc             func(context.Context, gtm.Actor, gtm.ListAccountsInput) (gtm.ListAccountsResult, error)
+	UpsertAccountFunc            func(context.Context, gtm.Actor, gtm.UpsertAccountInput) (gtm.UpsertAccountResult, error)
+	ListContactsFunc             func(context.Context, gtm.Actor, gtm.ListContactsInput) (gtm.ListContactsResult, error)
+	UpsertContactFunc            func(context.Context, gtm.Actor, gtm.UpsertContactInput) (gtm.UpsertContactResult, error)
+	DeleteContactFunc            func(context.Context, gtm.Actor, gtm.DeleteContactInput) (gtm.DeleteContactResult, error)
+	AddContactsToCampaignFunc    func(context.Context, gtm.Actor, gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error)
+	SetCampaignContactStatusFunc func(context.Context, gtm.Actor, gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
+	ImportContactsCSVFunc        func(context.Context, gtm.Actor, gtm.ImportContactsCSVInput) (gtm.ImportContactsCSVResult, error)
 }
 
 // CheckClaims records the call and delegates to CheckClaimsFunc when set.
@@ -567,6 +575,78 @@ func (m *MockServiceService) AddCampaignStep(ctx context.Context, actor gtm.Acto
 		return m.AddCampaignStepFunc(ctx, actor, in)
 	}
 	return *new(gtm.CampaignStep), contractkit.MockNotSet("MockServiceService", "AddCampaignStep")
+}
+
+// ListAccounts records the call and delegates to ListAccountsFunc when set.
+func (m *MockServiceService) ListAccounts(ctx context.Context, actor gtm.Actor, in gtm.ListAccountsInput) (gtm.ListAccountsResult, error) {
+	m.Recorder.Record("ListAccounts", ctx, actor, in)
+	if m.ListAccountsFunc != nil {
+		return m.ListAccountsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListAccountsResult), contractkit.MockNotSet("MockServiceService", "ListAccounts")
+}
+
+// UpsertAccount records the call and delegates to UpsertAccountFunc when set.
+func (m *MockServiceService) UpsertAccount(ctx context.Context, actor gtm.Actor, in gtm.UpsertAccountInput) (gtm.UpsertAccountResult, error) {
+	m.Recorder.Record("UpsertAccount", ctx, actor, in)
+	if m.UpsertAccountFunc != nil {
+		return m.UpsertAccountFunc(ctx, actor, in)
+	}
+	return *new(gtm.UpsertAccountResult), contractkit.MockNotSet("MockServiceService", "UpsertAccount")
+}
+
+// ListContacts records the call and delegates to ListContactsFunc when set.
+func (m *MockServiceService) ListContacts(ctx context.Context, actor gtm.Actor, in gtm.ListContactsInput) (gtm.ListContactsResult, error) {
+	m.Recorder.Record("ListContacts", ctx, actor, in)
+	if m.ListContactsFunc != nil {
+		return m.ListContactsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListContactsResult), contractkit.MockNotSet("MockServiceService", "ListContacts")
+}
+
+// UpsertContact records the call and delegates to UpsertContactFunc when set.
+func (m *MockServiceService) UpsertContact(ctx context.Context, actor gtm.Actor, in gtm.UpsertContactInput) (gtm.UpsertContactResult, error) {
+	m.Recorder.Record("UpsertContact", ctx, actor, in)
+	if m.UpsertContactFunc != nil {
+		return m.UpsertContactFunc(ctx, actor, in)
+	}
+	return *new(gtm.UpsertContactResult), contractkit.MockNotSet("MockServiceService", "UpsertContact")
+}
+
+// DeleteContact records the call and delegates to DeleteContactFunc when set.
+func (m *MockServiceService) DeleteContact(ctx context.Context, actor gtm.Actor, in gtm.DeleteContactInput) (gtm.DeleteContactResult, error) {
+	m.Recorder.Record("DeleteContact", ctx, actor, in)
+	if m.DeleteContactFunc != nil {
+		return m.DeleteContactFunc(ctx, actor, in)
+	}
+	return *new(gtm.DeleteContactResult), contractkit.MockNotSet("MockServiceService", "DeleteContact")
+}
+
+// AddContactsToCampaign records the call and delegates to AddContactsToCampaignFunc when set.
+func (m *MockServiceService) AddContactsToCampaign(ctx context.Context, actor gtm.Actor, in gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error) {
+	m.Recorder.Record("AddContactsToCampaign", ctx, actor, in)
+	if m.AddContactsToCampaignFunc != nil {
+		return m.AddContactsToCampaignFunc(ctx, actor, in)
+	}
+	return *new(gtm.AddContactsToCampaignResult), contractkit.MockNotSet("MockServiceService", "AddContactsToCampaign")
+}
+
+// SetCampaignContactStatus records the call and delegates to SetCampaignContactStatusFunc when set.
+func (m *MockServiceService) SetCampaignContactStatus(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error) {
+	m.Recorder.Record("SetCampaignContactStatus", ctx, actor, in)
+	if m.SetCampaignContactStatusFunc != nil {
+		return m.SetCampaignContactStatusFunc(ctx, actor, in)
+	}
+	return *new(gtm.CampaignContact), contractkit.MockNotSet("MockServiceService", "SetCampaignContactStatus")
+}
+
+// ImportContactsCSV records the call and delegates to ImportContactsCSVFunc when set.
+func (m *MockServiceService) ImportContactsCSV(ctx context.Context, actor gtm.Actor, in gtm.ImportContactsCSVInput) (gtm.ImportContactsCSVResult, error) {
+	m.Recorder.Record("ImportContactsCSV", ctx, actor, in)
+	if m.ImportContactsCSVFunc != nil {
+		return m.ImportContactsCSVFunc(ctx, actor, in)
+	}
+	return *new(gtm.ImportContactsCSVResult), contractkit.MockNotSet("MockServiceService", "ImportContactsCSV")
 }
 
 // MockServiceServiceCheckClaimsCall is one recorded call of MockServiceService.CheckClaims, one
@@ -1744,6 +1824,182 @@ func (m *MockServiceService) AddCampaignStepCalls() []MockServiceServiceAddCampa
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.AddCampaignStepInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListAccountsCall is one recorded call of MockServiceService.ListAccounts, one
+// field per parameter.
+type MockServiceServiceListAccountsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListAccountsInput
+}
+
+// ListAccountsCalls returns every recorded ListAccounts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAccounts").
+func (m *MockServiceService) ListAccountsCalls() []MockServiceServiceListAccountsCall {
+	var out []MockServiceServiceListAccountsCall
+	for _, c := range m.Recorder.Calls("ListAccounts") {
+		var r MockServiceServiceListAccountsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListAccountsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpsertAccountCall is one recorded call of MockServiceService.UpsertAccount, one
+// field per parameter.
+type MockServiceServiceUpsertAccountCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpsertAccountInput
+}
+
+// UpsertAccountCalls returns every recorded UpsertAccount call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertAccount").
+func (m *MockServiceService) UpsertAccountCalls() []MockServiceServiceUpsertAccountCall {
+	var out []MockServiceServiceUpsertAccountCall
+	for _, c := range m.Recorder.Calls("UpsertAccount") {
+		var r MockServiceServiceUpsertAccountCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpsertAccountInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListContactsCall is one recorded call of MockServiceService.ListContacts, one
+// field per parameter.
+type MockServiceServiceListContactsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListContactsInput
+}
+
+// ListContactsCalls returns every recorded ListContacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListContacts").
+func (m *MockServiceService) ListContactsCalls() []MockServiceServiceListContactsCall {
+	var out []MockServiceServiceListContactsCall
+	for _, c := range m.Recorder.Calls("ListContacts") {
+		var r MockServiceServiceListContactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListContactsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpsertContactCall is one recorded call of MockServiceService.UpsertContact, one
+// field per parameter.
+type MockServiceServiceUpsertContactCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpsertContactInput
+}
+
+// UpsertContactCalls returns every recorded UpsertContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertContact").
+func (m *MockServiceService) UpsertContactCalls() []MockServiceServiceUpsertContactCall {
+	var out []MockServiceServiceUpsertContactCall
+	for _, c := range m.Recorder.Calls("UpsertContact") {
+		var r MockServiceServiceUpsertContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpsertContactInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceDeleteContactCall is one recorded call of MockServiceService.DeleteContact, one
+// field per parameter.
+type MockServiceServiceDeleteContactCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.DeleteContactInput
+}
+
+// DeleteContactCalls returns every recorded DeleteContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteContact").
+func (m *MockServiceService) DeleteContactCalls() []MockServiceServiceDeleteContactCall {
+	var out []MockServiceServiceDeleteContactCall
+	for _, c := range m.Recorder.Calls("DeleteContact") {
+		var r MockServiceServiceDeleteContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.DeleteContactInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceAddContactsToCampaignCall is one recorded call of MockServiceService.AddContactsToCampaign, one
+// field per parameter.
+type MockServiceServiceAddContactsToCampaignCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.AddContactsToCampaignInput
+}
+
+// AddContactsToCampaignCalls returns every recorded AddContactsToCampaign call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddContactsToCampaign").
+func (m *MockServiceService) AddContactsToCampaignCalls() []MockServiceServiceAddContactsToCampaignCall {
+	var out []MockServiceServiceAddContactsToCampaignCall
+	for _, c := range m.Recorder.Calls("AddContactsToCampaign") {
+		var r MockServiceServiceAddContactsToCampaignCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.AddContactsToCampaignInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetCampaignContactStatusCall is one recorded call of MockServiceService.SetCampaignContactStatus, one
+// field per parameter.
+type MockServiceServiceSetCampaignContactStatusCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.SetCampaignContactStatusInput
+}
+
+// SetCampaignContactStatusCalls returns every recorded SetCampaignContactStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetCampaignContactStatus").
+func (m *MockServiceService) SetCampaignContactStatusCalls() []MockServiceServiceSetCampaignContactStatusCall {
+	var out []MockServiceServiceSetCampaignContactStatusCall
+	for _, c := range m.Recorder.Calls("SetCampaignContactStatus") {
+		var r MockServiceServiceSetCampaignContactStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.SetCampaignContactStatusInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceImportContactsCSVCall is one recorded call of MockServiceService.ImportContactsCSV, one
+// field per parameter.
+type MockServiceServiceImportContactsCSVCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ImportContactsCSVInput
+}
+
+// ImportContactsCSVCalls returns every recorded ImportContactsCSV call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ImportContactsCSV").
+func (m *MockServiceService) ImportContactsCSVCalls() []MockServiceServiceImportContactsCSVCall {
+	var out []MockServiceServiceImportContactsCSVCall
+	for _, c := range m.Recorder.Calls("ImportContactsCSV") {
+		var r MockServiceServiceImportContactsCSVCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ImportContactsCSVInput)
 		out = append(out, r)
 	}
 	return out

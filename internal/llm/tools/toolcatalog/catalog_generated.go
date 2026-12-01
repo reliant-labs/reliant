@@ -993,6 +993,18 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_gtm_prospects": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"id":          {},
+			"page_token":  {},
+			"q":           {},
+			"segment":     {},
+			"source_ref":  {},
+			"status":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_gtm_strategies": {
 		Bindable: map[string]struct{}{
 			"id":         {},
@@ -1317,6 +1329,7 @@ var generatedToolParams = map[string]ToolParams{
 			"campaign_id":        {},
 			"channel_id":         {},
 			"clear_scheduled_at": {},
+			"contact_id":         {},
 			"email_subject":      {},
 			"email_to":           {},
 			"expected_revision":  {},
@@ -1326,6 +1339,13 @@ var generatedToolParams = map[string]ToolParams{
 			"scheduled_at":       {},
 			"status":             {},
 			"title":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_prospect": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"prospects":   {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1413,6 +1433,16 @@ var generatedToolParams = map[string]ToolParams{
 	"sentry__project_list": {
 		Bindable: map[string]struct{}{
 			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"set_gtm_prospect_status": {
+		Bindable: map[string]struct{}{
+			"campaign_id":       {},
+			"contact_id":        {},
+			"expected_revision": {},
+			"reason":            {},
+			"status":            {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1815,6 +1845,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_campaigns":        "gtm",
 	"list_gtm_channels":         "gtm",
 	"list_gtm_ideas":            "gtm",
+	"list_gtm_prospects":        "gtm",
 	"list_gtm_strategies":       "gtm",
 	"list_gtm_strategy_library": "gtm",
 	"read_product_analytics":    "gtm",
@@ -1822,8 +1853,10 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_channel":          "gtm",
 	"save_gtm_idea":             "gtm",
 	"save_gtm_item":             "gtm",
+	"save_gtm_prospect":         "gtm",
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
+	"set_gtm_prospect_status":   "gtm",
 	"update_gtm_campaign_step":  "gtm",
 }
 

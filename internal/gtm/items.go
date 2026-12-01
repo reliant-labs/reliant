@@ -124,6 +124,12 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			Revision:     1,
 			CreatedAt:    now,
 			UpdatedAt:    now,
+			ContactID:    strPtrOrNil(in.ContactID),
+		}
+		// The contact it is for: the org's, not suppressed for an email, and
+		// the email's recipient when it names none.
+		if err := s.itemContact(ctx, actor.OrgID, row, false); err != nil {
+			return err
 		}
 		// An ITEM_APPROVE rule approves an item created in REVIEW, in this
 		// transaction.
@@ -135,6 +141,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			return err
 		}
 		if err := s.recordAutoApprove(ctx, auto, row.ID); err != nil {
+			return err
+		}
+		if err := s.draftedForContact(ctx, actor, row); err != nil {
 			return err
 		}
 		out = itemFromRow(row)
@@ -182,6 +191,11 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		}
 		before := itemContent(row)
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
+			return err
+		}
+		// Before the content compare: a contact's address filled in as the
+		// recipient is a content change like any other.
+		if err := s.itemContact(ctx, actor.OrgID, row, in.Status != nil && *in.Status == ItemPaused); err != nil {
 			return err
 		}
 		// After every field is applied, so a format change to an email
@@ -232,6 +246,9 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 		}
 		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		if err := s.draftedForContact(ctx, actor, row); err != nil {
 			return err
 		}
 		return s.recordAutoApprove(ctx, auto, row.ID)
@@ -371,6 +388,10 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	}
 	if in.EmailSubject != nil {
 		row.EmailSubject = *in.EmailSubject
+	}
+	if in.ContactID != nil {
+		// itemContact checks the link, in the same transaction.
+		row.ContactID = strPtrOrNil(*in.ContactID)
 	}
 	return nil
 }

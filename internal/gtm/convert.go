@@ -135,6 +135,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		Revision:       r.Revision,
 		CreatedAt:      r.CreatedAt,
 		UpdatedAt:      r.UpdatedAt,
+		ContactID:      deref(r.ContactID),
 	}
 }
 

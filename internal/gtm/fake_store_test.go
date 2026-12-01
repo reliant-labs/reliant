@@ -28,6 +28,8 @@ type fakeStore struct {
 	auto *fakeAuto
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
 	stepsS *fakeSteps
+	// pros holds the prospects tables (fake_store_prospects_test.go).
+	pros *fakeProspects
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 }

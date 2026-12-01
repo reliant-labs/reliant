@@ -135,7 +135,18 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	row.SentAt = &now
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
-	return s.writeItem(ctx, actor.OrgID, row, expected)
+	out, err := s.writeItem(ctx, actor.OrgID, row, expected)
+	if err != nil {
+		return Item{}, err
+	}
+	// The contact it went to is SENT in its campaign, in the record's
+	// transaction (after the hold; the send itself is outside any).
+	if row.ContactID != nil && row.CampaignID != nil {
+		if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectSent); err != nil {
+			return Item{}, err
+		}
+	}
+	return out, nil
 }
 
 // holdMayBeInFlight reports whether row's hold is young enough that the send
