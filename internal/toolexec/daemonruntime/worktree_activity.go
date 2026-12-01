@@ -630,18 +630,21 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		if json.Unmarshal(payload, &req) == nil {
 			switch name {
 			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
-				daemon.UploadBeginCommand:
+				daemon.UploadBeginCommand, daemon.ReadRangeCommand, daemon.ArchivePrepareCommand:
 				if req.Path != "" {
 					paths = []string{req.Path}
 				}
 			case daemon.UploadChunkCommand, daemon.UploadCommitCommand, daemon.UploadAbortCommand, daemon.UploadStatusCommand,
+				daemon.ArchiveStatusCommand, daemon.ArchiveReadCommand, daemon.ArchiveReleaseCommand,
 				daemon.UserUploadBeginCommand:
 				// A session is bound to the workspace root it was begun
 				// for (its handlers refuse any other), and the only place
 				// it writes outside the staging directory is the commit's
-				// destination, inside that root. A user upload's session
-				// is bound to its root the same way; its file goes to the
-				// uploads folder, which no worktree recovery touches.
+				// destination, inside that root. A folder archive is bound
+				// to its root the same way, and its commands touch only
+				// the archive directory. A user upload's session is also
+				// bound to its root; its file goes to the uploads folder,
+				// which no worktree recovery touches.
 				if req.Root != "" {
 					paths = []string{req.Root}
 				}
