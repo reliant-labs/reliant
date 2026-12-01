@@ -54,12 +54,16 @@ export function workflowState(w: Pick<GtmCampaignWorkflow, "workflowMissing" | "
   return { label: "Not enabled", variant: "neutral" };
 }
 
-/** The menu's line for a template: its name, or what it waits for. */
+/** The menu's short trailing line for a template: where it runs, or (under "Coming soon") what it waits for. */
 export function templateHint(t: Pick<GtmWorkflowTemplate, "available" | "missingTools" | "needsMcp" | "needsMachine">): string {
-  if (!t.available) return `Coming soon: needs ${t.missingTools.join(", ") || "tools not here yet"}`;
-  if (t.needsMcp) return "Runs on a machine (MCP)";
-  if (t.needsMachine) return "Runs on a machine";
-  return "No machine needed";
+  // The first missing tool and a count, so the template's name keeps room on a phone.
+  if (!t.available) {
+    const [first, ...rest] = t.missingTools;
+    return first ? `needs ${first}${rest.length > 0 ? ` +${rest.length}` : ""}` : "needs tools not here yet";
+  }
+  if (t.needsMcp) return "Machine, MCP";
+  if (t.needsMachine) return "Machine";
+  return "No machine";
 }
 
 /** The person's machines and pools, when they can be read: either one lets a machine-bound workflow run. */
@@ -105,24 +109,27 @@ export function WorkflowsPanel({ campaign }: { campaign: GtmCampaign }) {
         <DropdownMenu
           align="right"
           label="Create a tailored workflow"
-          menuClassName="w-80"
+          menuClassName="w-96 max-w-[calc(100vw-2rem)]"
           trigger={(props) => (
             <Button {...props} variant="primary" size="sm" leftIcon={<WorkflowIcon />} rightIcon={<ChevronDown />} loading={starting} disabled={templatesQ.isPending || templates.length === 0}>
               Create a tailored workflow
             </Button>
           )}
           groups={[
-            {
-              label: "From a template",
-              items: templates.map((t) => ({
-                label: `${purposeLabel(t.purpose)}: ${t.name}`,
+            { label: "From a template", items: templates.filter((t) => t.available) },
+            { label: "Coming soon", items: templates.filter((t) => !t.available) },
+          ]
+            .filter((g) => g.items.length > 0)
+            .map((g) => ({
+              label: g.label,
+              items: g.items.map((t) => ({
+                label: t.name,
                 hint: templateHint(t),
                 disabled: !t.available,
                 onClick: () => create(t),
                 testId: `gtm-workflow-template-${t.key}`,
               })),
-            },
-          ]}
+            }))}
         />
       </div>
       {hasMachine === false && machineBound.length > 0 && (

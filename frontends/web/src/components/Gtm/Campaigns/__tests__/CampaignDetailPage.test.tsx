@@ -124,9 +124,9 @@ describe("the campaign page's model", () => {
     expect(workflowState(teammateWf).label).toBe("Paused");
     expect(workflowState({ ...teammateWf, activationCount: 0, complete: false }).label).toBe("Draft");
     expect(workflowState({ ...teammateWf, workflowMissing: true }).label).toBe("Missing");
-    expect(templateHint(wfTemplates[1]!)).toBe("Coming soon: needs get_gtm_thread, record_gtm_reply");
-    expect(templateHint(wfTemplates[0]!)).toBe("Runs on a machine (MCP)");
-    expect(templateHint(wfTemplates[2]!)).toBe("No machine needed");
+    expect(templateHint(wfTemplates[1]!)).toBe("needs get_gtm_thread +1");
+    expect(templateHint(wfTemplates[0]!)).toBe("Machine, MCP");
+    expect(templateHint(wfTemplates[2]!)).toBe("No machine");
   });
 });
 
@@ -261,7 +261,8 @@ describe("Workflows", () => {
     fireEvent.click(trigger);
     const unavailable = await screen.findByRole("menuitem", { name: /Reply watcher/ });
     expect(unavailable).toHaveAttribute("aria-disabled", "true");
-    expect(unavailable).toHaveTextContent("Coming soon: needs get_gtm_thread, record_gtm_reply");
+    expect(unavailable).toHaveTextContent("needs get_gtm_thread +1");
+    expect(screen.getByText("Coming soon")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /Weekly drafter/ })).not.toHaveAttribute("aria-disabled", "true");
   });
 

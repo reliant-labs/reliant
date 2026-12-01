@@ -128,7 +128,8 @@ function StepRow({
   const id = `gtm-step-${step.id}`;
   return (
     <li className="px-4 py-3" data-testid="gtm-step" aria-label={step.title}>
-      <div className="flex items-start gap-3">
+      {/* On a phone the actions drop under the text, so the text keeps the row's width. */}
+      <div className="flex flex-wrap items-start gap-x-3 sm:flex-nowrap">
         <input
           id={id}
           type="checkbox"
@@ -160,7 +161,7 @@ function StepRow({
           )}
           {noting ? <NoteEditor step={step} onClose={() => setNoting(false)} /> : step.note && <p className="mt-1 whitespace-pre-wrap rounded-md bg-surface-sunken px-2 py-1 text-xs text-ink">{step.note}</p>}
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5 max-sm:mt-1 max-sm:basis-full max-sm:pl-5">
           <Button variant="ghost" size="xs" onClick={() => setNoting((v) => !v)} aria-label={`Note: ${step.title}`} disabled={busy}>
             <StickyNote className="size-3.5" aria-hidden="true" />
           </Button>
