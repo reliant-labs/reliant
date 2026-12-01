@@ -208,3 +208,54 @@ func TestVoiceListOrder(t *testing.T) {
 	require.Len(t, angles, 2)
 	assert.Equal(t, []string{"alpha", "zeta"}, []string{angles[0].Key, angles[1].Key})
 }
+
+// With an item, its own campaign decides which angles serve: another
+// campaign named beside it is refused (it could be a DRAFT one, opening
+// DRAFT angles to a live campaign's item), and the item's own DRAFT angle
+// is not served while that campaign is live.
+func TestDraftingBriefItemCampaign(t *testing.T) {
+	ctx := context.Background()
+	st := newFakeStore()
+	svc := New(Deps{Store: st, Gate: allowGate(orgA)})
+	strategy, err := svc.CreateStrategy(ctx, person, CreateStrategyInput{Name: "Grow"})
+	require.NoError(t, err)
+	live, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "Live", StrategyID: strategy.ID, Status: CampaignActive})
+	require.NoError(t, err)
+	setup, err := svc.CreateCampaign(ctx, agent, CreateCampaignInput{Name: "Setup", StrategyID: strategy.ID})
+	require.NoError(t, err)
+	draftAngle, err := svc.CreateAngle(ctx, agent, CreateAngleInput{Key: "unvetted", Name: "Unvetted"})
+	require.NoError(t, err)
+
+	item, err := svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatShortPost, Title: "Post", CampaignID: live.ID})
+	require.NoError(t, err)
+	st.items[item.ID].AngleID = &draftAngle.ID
+
+	b, err := svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: item.ID})
+	require.NoError(t, err)
+	assert.Nil(t, b.Angle, "the item's own DRAFT angle is not served on a live campaign")
+	assert.Empty(t, b.AngleFrom)
+	assert.Equal(t, angleNotActive, b.AngleNote)
+
+	_, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: item.ID, CampaignID: setup.ID})
+	var ve *ValidationError
+	require.ErrorAs(t, err, &ve, "a DRAFT campaign named beside a live campaign's item")
+	assert.Equal(t, "campaign_id", ve.Field)
+
+	b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: item.ID, CampaignID: live.ID})
+	require.NoError(t, err, "naming the item's own campaign is fine")
+	assert.Nil(t, b.Angle)
+
+	loose, err := svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatShortPost, Title: "Loose"})
+	require.NoError(t, err)
+	_, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: loose.ID, CampaignID: setup.ID})
+	require.ErrorAs(t, err, &ve, "an item with no campaign is not briefed under one")
+
+	// The same DRAFT angle serves an item of the DRAFT campaign being set up.
+	setupItem, err := svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatShortPost, Title: "Setup post", CampaignID: setup.ID})
+	require.NoError(t, err)
+	st.items[setupItem.ID].AngleID = &draftAngle.ID
+	b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: setupItem.ID})
+	require.NoError(t, err)
+	require.NotNil(t, b.Angle)
+	assert.Equal(t, AngleFromItem, b.AngleFrom)
+}

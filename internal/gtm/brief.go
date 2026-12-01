@@ -68,8 +68,8 @@ const (
 
 // GetDraftingBriefInput is the input to Service.GetDraftingBrief: what the
 // draft is for, all optional. An item brings its campaign, channel, format
-// and angle; a campaign its default angle. A field set here wins over what
-// the item brings.
+// and angle; a campaign its default angle. ChannelID and Format set here win
+// over the item's; CampaignID, with an item, must be the item's own (or "").
 type GetDraftingBriefInput struct {
 	CampaignID string
 	ItemID     string
@@ -233,9 +233,14 @@ func (s *service) draftingBrief(ctx context.Context, orgID string, in GetDraftin
 		if err != nil {
 			return DraftingBrief{}, s.notFound(ctx, err, "item", in.ItemID)
 		}
-		if in.CampaignID == "" {
-			in.CampaignID = deref(item.CampaignID)
+		// The item's own campaign decides which angles it may draft under
+		// (a DRAFT one only while that campaign is a DRAFT): another
+		// campaign named beside it is refused, never trusted.
+		own := deref(item.CampaignID)
+		if in.CampaignID != "" && in.CampaignID != own {
+			return DraftingBrief{}, invalid("campaign_id", "not the item's campaign; omit it to brief the item under its own")
 		}
+		in.CampaignID = own
 		if in.ChannelID == "" {
 			in.ChannelID = deref(item.ChannelID)
 		}

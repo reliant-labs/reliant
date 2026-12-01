@@ -724,8 +724,10 @@ export type GetDraftingBriefRequest = Message<"reliant.v1.GetDraftingBriefReques
 
   /**
    * What the draft is for; all optional. An item brings its campaign,
-   * channel, format and angle; a campaign its default angle. A field set
-   * here wins over what the item or campaign brings.
+   * channel, format and angle; a campaign its default angle. channel_id
+   * and format set here win over the item's; with item_id, campaign_id is
+   * the item's own campaign or empty (another is InvalidArgument), since
+   * that campaign decides which angles the item may draft under.
    *
    * @generated from field: string campaign_id = 2;
    */

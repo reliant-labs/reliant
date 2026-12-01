@@ -1004,7 +1004,8 @@ export function gtmHandlers() {
       const all = org(req.orgId);
       const v = voiceOf(req.orgId);
       const it = req.itemId ? item(req.orgId, req.itemId) : undefined;
-      const campaignId = req.campaignId || it?.campaignId || "";
+      if (it && req.campaignId && req.campaignId !== it.campaignId) throw invalid("campaign_id", "not the item's campaign");
+      const campaignId = it ? it.campaignId : req.campaignId;
       const c = campaignId ? campaign(req.orgId, campaignId) : undefined;
       const channelId = req.channelId || it?.channelId || "";
       const ch = channelId ? channel(req.orgId, channelId) : undefined;

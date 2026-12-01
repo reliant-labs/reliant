@@ -1586,8 +1586,10 @@ type GetDraftingBriefRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// What the draft is for; all optional. An item brings its campaign,
-	// channel, format and angle; a campaign its default angle. A field set
-	// here wins over what the item or campaign brings.
+	// channel, format and angle; a campaign its default angle. channel_id
+	// and format set here win over the item's; with item_id, campaign_id is
+	// the item's own campaign or empty (another is InvalidArgument), since
+	// that campaign decides which angles the item may draft under.
 	CampaignId string `protobuf:"bytes,2,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
 	ItemId     string `protobuf:"bytes,3,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	ChannelId  string `protobuf:"bytes,4,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`

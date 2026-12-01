@@ -301,8 +301,10 @@ message SetCampaignDefaultAngleResponse {
 message GetDraftingBriefRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   // What the draft is for; all optional. An item brings its campaign,
-  // channel, format and angle; a campaign its default angle. A field set
-  // here wins over what the item or campaign brings.
+  // channel, format and angle; a campaign its default angle. channel_id
+  // and format set here win over the item's; with item_id, campaign_id is
+  // the item's own campaign or empty (another is InvalidArgument), since
+  // that campaign decides which angles the item may draft under.
   string campaign_id = 2;
   string item_id = 3;
   string channel_id = 4;
