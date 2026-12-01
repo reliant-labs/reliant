@@ -155,6 +155,8 @@ CREATE TABLE gtm_campaign_angles (
     updated_by TEXT NOT NULL CHECK (updated_by <> ''),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A cleared pick retains its revision to reject stale writers after recreation.
+    cleared BOOLEAN NOT NULL DEFAULT false,
     CONSTRAINT gtm_campaign_angles_campaign_same_org_fkey FOREIGN KEY (org_id, campaign_id)
         REFERENCES gtm_campaigns (org_id, id) ON DELETE CASCADE,
     CONSTRAINT gtm_campaign_angles_angle_same_org_fkey FOREIGN KEY (org_id, angle_id)

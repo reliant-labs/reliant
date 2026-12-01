@@ -358,7 +358,17 @@ func TestPGStoreVoice(t *testing.T) {
 		got, err = svc.GetCampaignDefaultAngle(ctx, agent, GetCampaignDefaultAngleInput{CampaignID: c.ID})
 		require.NoError(t, err)
 		assert.Nil(t, got.Angle)
-		assert.Zero(t, got.Revision)
+		assert.Equal(t, int32(3), got.Revision)
+		set, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: angle.ID, ExpectedRevision: got.Revision})
+		require.NoError(t, err)
+		assert.Equal(t, int32(4), set.Revision)
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: draftAngle.ID, ExpectedRevision: 1})
+		require.ErrorAs(t, err, &rc, "the original revision stays stale after clear and recreate")
+		assert.Equal(t, int32(4), rc.Current)
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, ExpectedRevision: 1})
+		require.ErrorAs(t, err, &rc, "a stale clear also conflicts after recreation")
+
+		require.NoError(t, st.DeleteCampaignAngle(ctx, orgA, c.ID, "", 4))
 
 		row := &store.GtmCampaignAngle{ID: "race", OrgID: orgA, CampaignID: c.ID, AngleID: angle.ID, Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.CreateCampaignAngle(ctx, row))

@@ -2,11 +2,15 @@ package daemon_registry_test
 
 import (
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/tdd"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -14,6 +18,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	daemon_registry "github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func TestSetMachineLabels(t *testing.T) {
@@ -65,6 +71,12 @@ func TestPutAndListMachinePools(t *testing.T) {
 		},
 		ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) {
 			return []*core.MachinePool{put}, nil
+		},
+		GetMachinePoolByNameFunc: func(context.Context, string, string) (*core.MachinePool, error) {
+			if put == nil {
+				return nil, core.ErrMachinePoolNotFound
+			}
+			return put, nil
 		},
 		ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 			return []core.MachinePoolMemberRow{{DaemonID: "d-1", Name: "cicd", Phase: "connected", LiveRuns: 2}}, nil
@@ -167,6 +179,14 @@ func TestPoolMembersTakeTheMemberIdleTimeout(t *testing.T) {
 		ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) {
 			return pools, nil
 		},
+		GetMachinePoolByNameFunc: func(_ context.Context, _, name string) (*core.MachinePool, error) {
+			for _, p := range pools {
+				if p.Name == name {
+					return p, nil
+				}
+			}
+			return nil, core.ErrMachinePoolNotFound
+		},
 		ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 			return nil, nil
 		},
@@ -193,5 +213,105 @@ func TestPoolMembersTakeTheMemberIdleTimeout(t *testing.T) {
 	}
 	if len(set.set) != 1 || set.set["d-ci"] != "10m" {
 		t.Fatalf("after SetMachineLabels: set %v, want only d-ci at 10m", set.set)
+	}
+}
+
+// PutMachinePool's reservation: present sets it (0 clears), absent keeps what
+// the pool stores (an older client sends it absent), an invalid one is
+// refused with what to change, and ListMachinePools always reports both.
+func TestPutMachinePoolReservedSlots(t *testing.T) {
+	t.Parallel()
+	stored := map[string]*core.MachinePool{}
+	pools := &daemon_registry.MockPools{
+		GetMachinePoolByNameFunc: func(_ context.Context, _, name string) (*core.MachinePool, error) {
+			if p, ok := stored[name]; ok {
+				copied := *p
+				return &copied, nil
+			}
+			return nil, core.ErrMachinePoolNotFound
+		},
+		PutMachinePoolFunc: func(_ context.Context, p *core.MachinePool, _ string, _ time.Time) (*core.MachinePool, error) {
+			copied := *p
+			if current := stored[p.Name]; current != nil {
+				if p.KeepReservedSlots {
+					copied.ReservedSlots = current.ReservedSlots
+				}
+				if p.KeepReservedMinPriority {
+					copied.ReservedMinPriority = current.ReservedMinPriority
+				}
+			}
+			if err := machinepool.ValidateReservation(&copied); err != nil {
+				return nil, err
+			}
+			copied.ID = "pool-" + p.Name
+			stored[p.Name] = &copied
+			return &copied, nil
+		},
+		ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
+			return []core.MachinePoolMemberRow{{DaemonID: "d-1", Phase: "connected"}}, nil
+		},
+		ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) {
+			return []*core.MachinePool{stored["pipeline"]}, nil
+		},
+	}
+	svc := daemon_registry.NewTestDaemonRegistry(t, daemon_registry.WithDaemonRegistryDeps(daemon_registry.Deps{
+		Logger: slog.New(slog.DiscardHandler), Config: &config.Config{}, Mirror: &daemon_registry.MockMirror{},
+		Repo: &daemon_registry.MockRepository{}, Pools: pools,
+	}))
+	put := func(spec *pb.MachinePoolSpec) (*pb.MachinePoolSpec, error) {
+		spec.Name = "pipeline"
+		resp, err := svc.PutMachinePool(personContext(t), connect.NewRequest(&pb.PutMachinePoolRequest{Pool: spec}))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetPool().GetSpec(), nil
+	}
+	reservation := func(spec *pb.MachinePoolSpec) [2]int64 {
+		return [2]int64{int64(spec.GetReservedSlots()), int64(spec.GetReservedMinPriority())}
+	}
+
+	// A new pool without the fields reserves nothing, and says so.
+	got, err := put(&pb.MachinePoolSpec{MaxRunsPerMember: 10})
+	if err != nil || got.ReservedSlots == nil || got.ReservedMinPriority == nil || reservation(got) != [2]int64{0, 0} {
+		t.Fatalf("new pool = %v, %v; want reserved_slots and reserved_min_priority set to 0", got, err)
+	}
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 10, ReservedSlots: proto.Uint32(2), ReservedMinPriority: proto.Int32(10)}); err != nil || reservation(got) != [2]int64{2, 10} {
+		t.Fatalf("reserve 2 for >= 10 = %v, %v", got, err)
+	}
+	// An older client's put (no reservation fields) keeps it.
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12}); err != nil || reservation(got) != [2]int64{2, 10} || got.GetMaxRunsPerMember() != 12 {
+		t.Fatalf("put without the fields = %v, %v; want the reservation kept", got, err)
+	}
+	// One field alone keeps the other.
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12, ReservedMinPriority: proto.Int32(5)}); err != nil || reservation(got) != [2]int64{2, 5} {
+		t.Fatalf("put of reserved_min_priority alone = %v, %v", got, err)
+	}
+
+	for name, tc := range map[string]struct {
+		spec *pb.MachinePoolSpec
+		want string
+	}{
+		"no run limit":            {&pb.MachinePoolSpec{ReservedSlots: proto.Uint32(1), ReservedMinPriority: proto.Int32(1)}, "needs max_runs_per_member"},
+		"every slot reserved":     {&pb.MachinePoolSpec{MaxRunsPerMember: 2, ReservedSlots: proto.Uint32(2), ReservedMinPriority: proto.Int32(1)}, "must be below max_runs_per_member (2)"},
+		"no priority to use them": {&pb.MachinePoolSpec{MaxRunsPerMember: 4, ReservedSlots: proto.Uint32(1), ReservedMinPriority: proto.Int32(0)}, "reserved_min_priority of at least 1"},
+		// The stored reservation (2) no longer fits a limit an older client lowered.
+		"kept reservation no longer fits": {&pb.MachinePoolSpec{MaxRunsPerMember: 2}, "must be below max_runs_per_member (2)"},
+	} {
+		_, err := put(tc.spec)
+		if svcerr.Code(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: PutMachinePool = %v, want InvalidArgument containing %q", name, err, tc.want)
+		}
+	}
+
+	// 0 clears it.
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12, ReservedSlots: proto.Uint32(0)}); err != nil || got.GetReservedSlots() != 0 {
+		t.Fatalf("clear = %v, %v", got, err)
+	}
+	list, err := svc.ListMachinePools(personContext(t), connect.NewRequest(&pb.ListMachinePoolsRequest{}))
+	if err != nil || len(list.Msg.GetPools()) != 1 {
+		t.Fatalf("ListMachinePools = %v, %v", list, err)
+	}
+	if spec := list.Msg.GetPools()[0].GetSpec(); spec.ReservedSlots == nil || spec.ReservedMinPriority == nil {
+		t.Fatalf("ListMachinePools spec = %v; want both reservation fields set", spec)
 	}
 }

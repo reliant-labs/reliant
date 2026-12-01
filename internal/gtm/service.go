@@ -32,6 +32,11 @@ type service struct {
 	// limits is the drafting brief's view of the sending limits; nil
 	// leaves them out.
 	limits BriefLimits
+	// workflows, triggers and pools are the linked workflows' (workflows.go).
+	workflows WorkflowCatalog
+	triggers  TriggerStatus
+	pools     MachinePools
+	tools     ToolCatalog
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -55,6 +60,10 @@ func New(deps Deps) Service {
 		assets:      deps.Assets,
 		attachments: deps.Attachments,
 		limits:      deps.BriefLimits,
+		workflows:   deps.Workflows,
+		triggers:    deps.Triggers,
+		pools:       deps.Pools,
+		tools:       deps.Tools,
 		log:         slog.Default(),
 		sendTimeout: EmailSendTimeout,
 	}

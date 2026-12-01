@@ -1391,7 +1391,7 @@ type GetCampaignDefaultAngleResponse struct {
 	CampaignId string                 `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
 	// The campaign's default angle; unset for none.
 	Angle *GtmAngle `protobuf:"bytes,2,opt,name=angle,proto3" json:"angle,omitempty"`
-	// The pick's revision, what SetCampaignDefaultAngle names; 0 for none.
+	// The pick's revision, what SetCampaignDefaultAngle names; 0 if never set.
 	Revision      int32 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1455,8 +1455,8 @@ type SetCampaignDefaultAngleRequest struct {
 	// An angle of the org that is not ARCHIVED (FailedPrecondition); empty
 	// clears the campaign's default.
 	AngleId string `protobuf:"bytes,3,opt,name=angle_id,json=angleId,proto3" json:"angle_id,omitempty"`
-	// The pick's revision read (GetCampaignDefaultAngle); 0 when the campaign
-	// has none. A pick that moved since is Aborted with its current revision.
+	// The pick's revision read (GetCampaignDefaultAngle); 0 if never set.
+	// A pick that moved since is Aborted with its current revision, even after clearing.
 	ExpectedRevision int32 `protobuf:"varint,4,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -1525,7 +1525,7 @@ type SetCampaignDefaultAngleResponse struct {
 	CampaignId string                 `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
 	// The campaign's default angle now; unset when cleared.
 	Angle *GtmAngle `protobuf:"bytes,2,opt,name=angle,proto3" json:"angle,omitempty"`
-	// The pick's revision now; 0 when cleared.
+	// The pick's revision now; clearing also increments it.
 	Revision      int32 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

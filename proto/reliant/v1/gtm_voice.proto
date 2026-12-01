@@ -271,7 +271,7 @@ message GetCampaignDefaultAngleResponse {
   string campaign_id = 1;
   // The campaign's default angle; unset for none.
   GtmAngle angle = 2;
-  // The pick's revision, what SetCampaignDefaultAngle names; 0 for none.
+  // The pick's revision, what SetCampaignDefaultAngle names; 0 if never set.
   int32 revision = 3;
 }
 
@@ -281,8 +281,8 @@ message SetCampaignDefaultAngleRequest {
   // An angle of the org that is not ARCHIVED (FailedPrecondition); empty
   // clears the campaign's default.
   string angle_id = 3;
-  // The pick's revision read (GetCampaignDefaultAngle); 0 when the campaign
-  // has none. A pick that moved since is Aborted with its current revision.
+  // The pick's revision read (GetCampaignDefaultAngle); 0 if never set.
+  // A pick that moved since is Aborted with its current revision, even after clearing.
   int32 expected_revision = 4 [(buf.validate.field).int32.gte = 0];
 }
 
@@ -290,7 +290,7 @@ message SetCampaignDefaultAngleResponse {
   string campaign_id = 1;
   // The campaign's default angle now; unset when cleared.
   GtmAngle angle = 2;
-  // The pick's revision now; 0 when cleared.
+  // The pick's revision now; clearing also increments it.
   int32 revision = 3;
 }
 

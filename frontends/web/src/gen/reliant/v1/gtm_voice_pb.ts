@@ -630,7 +630,7 @@ export type GetCampaignDefaultAngleResponse = Message<"reliant.v1.GetCampaignDef
   angle?: GtmAngle | undefined;
 
   /**
-   * The pick's revision, what SetCampaignDefaultAngle names; 0 for none.
+   * The pick's revision, what SetCampaignDefaultAngle names; 0 if never set.
    *
    * @generated from field: int32 revision = 3;
    */
@@ -667,8 +667,8 @@ export type SetCampaignDefaultAngleRequest = Message<"reliant.v1.SetCampaignDefa
   angleId: string;
 
   /**
-   * The pick's revision read (GetCampaignDefaultAngle); 0 when the campaign
-   * has none. A pick that moved since is Aborted with its current revision.
+   * The pick's revision read (GetCampaignDefaultAngle); 0 if never set.
+   * A pick that moved since is Aborted with its current revision, even after clearing.
    *
    * @generated from field: int32 expected_revision = 4;
    */
@@ -699,7 +699,7 @@ export type SetCampaignDefaultAngleResponse = Message<"reliant.v1.SetCampaignDef
   angle?: GtmAngle | undefined;
 
   /**
-   * The pick's revision now; 0 when cleared.
+   * The pick's revision now; clearing also increments it.
    *
    * @generated from field: int32 revision = 3;
    */

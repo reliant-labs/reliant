@@ -127,6 +127,9 @@ const (
 	GtmServiceUpsertClaimProcedure = "/reliant.v1.GtmService/UpsertClaim"
 	// GtmServiceCheckClaimsProcedure is the fully-qualified name of the GtmService's CheckClaims RPC.
 	GtmServiceCheckClaimsProcedure = "/reliant.v1.GtmService/CheckClaims"
+	// GtmServiceListCampaignWorkflowsProcedure is the fully-qualified name of the GtmService's
+	// ListCampaignWorkflows RPC.
+	GtmServiceListCampaignWorkflowsProcedure = "/reliant.v1.GtmService/ListCampaignWorkflows"
 	// GtmServiceListCampaignTemplatesProcedure is the fully-qualified name of the GtmService's
 	// ListCampaignTemplates RPC.
 	GtmServiceListCampaignTemplatesProcedure = "/reliant.v1.GtmService/ListCampaignTemplates"
@@ -139,9 +142,24 @@ const (
 	// GtmServiceListCampaignStepsProcedure is the fully-qualified name of the GtmService's
 	// ListCampaignSteps RPC.
 	GtmServiceListCampaignStepsProcedure = "/reliant.v1.GtmService/ListCampaignSteps"
+	// GtmServiceLinkCampaignWorkflowProcedure is the fully-qualified name of the GtmService's
+	// LinkCampaignWorkflow RPC.
+	GtmServiceLinkCampaignWorkflowProcedure = "/reliant.v1.GtmService/LinkCampaignWorkflow"
 	// GtmServiceUpdateCampaignStepProcedure is the fully-qualified name of the GtmService's
 	// UpdateCampaignStep RPC.
 	GtmServiceUpdateCampaignStepProcedure = "/reliant.v1.GtmService/UpdateCampaignStep"
+	// GtmServiceUnlinkCampaignWorkflowProcedure is the fully-qualified name of the GtmService's
+	// UnlinkCampaignWorkflow RPC.
+	GtmServiceUnlinkCampaignWorkflowProcedure = "/reliant.v1.GtmService/UnlinkCampaignWorkflow"
+	// GtmServiceListWorkflowTemplatesProcedure is the fully-qualified name of the GtmService's
+	// ListWorkflowTemplates RPC.
+	GtmServiceListWorkflowTemplatesProcedure = "/reliant.v1.GtmService/ListWorkflowTemplates"
+	// GtmServiceGetWorkflowTemplateProcedure is the fully-qualified name of the GtmService's
+	// GetWorkflowTemplate RPC.
+	GtmServiceGetWorkflowTemplateProcedure = "/reliant.v1.GtmService/GetWorkflowTemplate"
+	// GtmServiceUpsertWorkflowTemplateProcedure is the fully-qualified name of the GtmService's
+	// UpsertWorkflowTemplate RPC.
+	GtmServiceUpsertWorkflowTemplateProcedure = "/reliant.v1.GtmService/UpsertWorkflowTemplate"
 	// GtmServiceReorderCampaignStepsProcedure is the fully-qualified name of the GtmService's
 	// ReorderCampaignSteps RPC.
 	GtmServiceReorderCampaignStepsProcedure = "/reliant.v1.GtmService/ReorderCampaignSteps"
@@ -370,6 +388,11 @@ type GtmServiceClient interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListCampaignWorkflows lists the workflows linked to a campaign
+	// (gtm_workflows.proto), each with whether an activation is enabled and
+	// how its latest firing went. The run itself is linked for the
+	// workflow's owner only.
+	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
 	// first template read or use. Declared NO_SIDE_EFFECTS though that read
@@ -387,12 +410,30 @@ type GtmServiceClient interface {
 	// ListCampaignSteps lists a campaign's steps in order, each with its
 	// derived progress counter.
 	ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error)
+	// LinkCampaignWorkflow links one of the caller's readable saved workflows
+	// to a campaign. A workflow with no org is given the campaign's; one of
+	// another org is FailedPrecondition. Linking never enables it. A workflow
+	// already linked to the campaign returns that link (created false).
+	LinkCampaignWorkflow(context.Context, *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error)
 	// UpdateCampaignStep edits a step. Unset fields are left alone. An agent
 	// only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
 	// DOING -> DONE) and sets its note. A step's title, description and kind,
 	// a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
 	// (reopening it, or its note) are a person's (PermissionDenied).
 	UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error)
+	// UnlinkCampaignWorkflow removes a workflow's link to a campaign. The
+	// workflow and its activations are untouched.
+	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults first.
+	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
+	// GetWorkflowTemplate returns one template by key, seeding as
+	// ListWorkflowTemplates does.
+	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
+	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
+	// A person's act: an agent is PermissionDenied. The definition must be
+	// workflow YAML that declares inputs.campaign_id.
+	UpsertWorkflowTemplate(context.Context, *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error)
 	// ReorderCampaignSteps puts a campaign's steps in a new order: every step,
 	// each once, at the revision read. A person's act: an agent is
 	// PermissionDenied.
@@ -686,6 +727,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listCampaignWorkflows: connect.NewClient[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse](
+			httpClient,
+			baseURL+GtmServiceListCampaignWorkflowsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListCampaignWorkflows")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listCampaignTemplates: connect.NewClient[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse](
 			httpClient,
 			baseURL+GtmServiceListCampaignTemplatesProcedure,
@@ -712,10 +760,40 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		linkCampaignWorkflow: connect.NewClient[v1.LinkCampaignWorkflowRequest, v1.LinkCampaignWorkflowResponse](
+			httpClient,
+			baseURL+GtmServiceLinkCampaignWorkflowProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("LinkCampaignWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
 		updateCampaignStep: connect.NewClient[v1.UpdateCampaignStepRequest, v1.UpdateCampaignStepResponse](
 			httpClient,
 			baseURL+GtmServiceUpdateCampaignStepProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateCampaignStep")),
+			connect.WithClientOptions(opts...),
+		),
+		unlinkCampaignWorkflow: connect.NewClient[v1.UnlinkCampaignWorkflowRequest, v1.UnlinkCampaignWorkflowResponse](
+			httpClient,
+			baseURL+GtmServiceUnlinkCampaignWorkflowProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UnlinkCampaignWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
+		listWorkflowTemplates: connect.NewClient[v1.ListWorkflowTemplatesRequest, v1.ListWorkflowTemplatesResponse](
+			httpClient,
+			baseURL+GtmServiceListWorkflowTemplatesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
+			connect.WithClientOptions(opts...),
+		),
+		getWorkflowTemplate: connect.NewClient[v1.GetWorkflowTemplateRequest, v1.GetWorkflowTemplateResponse](
+			httpClient,
+			baseURL+GtmServiceGetWorkflowTemplateProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
+			connect.WithClientOptions(opts...),
+		),
+		upsertWorkflowTemplate: connect.NewClient[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertWorkflowTemplateProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertWorkflowTemplate")),
 			connect.WithClientOptions(opts...),
 		),
 		reorderCampaignSteps: connect.NewClient[v1.ReorderCampaignStepsRequest, v1.ReorderCampaignStepsResponse](
@@ -831,11 +909,17 @@ type gtmServiceClient struct {
 	listClaims              *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
 	upsertClaim             *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
 	checkClaims             *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	listCampaignWorkflows   *connect.Client[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse]
 	listCampaignTemplates   *connect.Client[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse]
 	upsertCampaignTemplate  *connect.Client[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse]
 	applyCampaignTemplate   *connect.Client[v1.ApplyCampaignTemplateRequest, v1.ApplyCampaignTemplateResponse]
 	listCampaignSteps       *connect.Client[v1.ListCampaignStepsRequest, v1.ListCampaignStepsResponse]
+	linkCampaignWorkflow    *connect.Client[v1.LinkCampaignWorkflowRequest, v1.LinkCampaignWorkflowResponse]
 	updateCampaignStep      *connect.Client[v1.UpdateCampaignStepRequest, v1.UpdateCampaignStepResponse]
+	unlinkCampaignWorkflow  *connect.Client[v1.UnlinkCampaignWorkflowRequest, v1.UnlinkCampaignWorkflowResponse]
+	listWorkflowTemplates   *connect.Client[v1.ListWorkflowTemplatesRequest, v1.ListWorkflowTemplatesResponse]
+	getWorkflowTemplate     *connect.Client[v1.GetWorkflowTemplateRequest, v1.GetWorkflowTemplateResponse]
+	upsertWorkflowTemplate  *connect.Client[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse]
 	reorderCampaignSteps    *connect.Client[v1.ReorderCampaignStepsRequest, v1.ReorderCampaignStepsResponse]
 	addCampaignStep         *connect.Client[v1.AddCampaignStepRequest, v1.AddCampaignStepResponse]
 	getStyleGuides          *connect.Client[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse]
@@ -1034,6 +1118,11 @@ func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request
 	return c.checkClaims.CallUnary(ctx, req)
 }
 
+// ListCampaignWorkflows calls reliant.v1.GtmService.ListCampaignWorkflows.
+func (c *gtmServiceClient) ListCampaignWorkflows(ctx context.Context, req *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {
+	return c.listCampaignWorkflows.CallUnary(ctx, req)
+}
+
 // ListCampaignTemplates calls reliant.v1.GtmService.ListCampaignTemplates.
 func (c *gtmServiceClient) ListCampaignTemplates(ctx context.Context, req *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error) {
 	return c.listCampaignTemplates.CallUnary(ctx, req)
@@ -1054,9 +1143,34 @@ func (c *gtmServiceClient) ListCampaignSteps(ctx context.Context, req *connect.R
 	return c.listCampaignSteps.CallUnary(ctx, req)
 }
 
+// LinkCampaignWorkflow calls reliant.v1.GtmService.LinkCampaignWorkflow.
+func (c *gtmServiceClient) LinkCampaignWorkflow(ctx context.Context, req *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error) {
+	return c.linkCampaignWorkflow.CallUnary(ctx, req)
+}
+
 // UpdateCampaignStep calls reliant.v1.GtmService.UpdateCampaignStep.
 func (c *gtmServiceClient) UpdateCampaignStep(ctx context.Context, req *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error) {
 	return c.updateCampaignStep.CallUnary(ctx, req)
+}
+
+// UnlinkCampaignWorkflow calls reliant.v1.GtmService.UnlinkCampaignWorkflow.
+func (c *gtmServiceClient) UnlinkCampaignWorkflow(ctx context.Context, req *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error) {
+	return c.unlinkCampaignWorkflow.CallUnary(ctx, req)
+}
+
+// ListWorkflowTemplates calls reliant.v1.GtmService.ListWorkflowTemplates.
+func (c *gtmServiceClient) ListWorkflowTemplates(ctx context.Context, req *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error) {
+	return c.listWorkflowTemplates.CallUnary(ctx, req)
+}
+
+// GetWorkflowTemplate calls reliant.v1.GtmService.GetWorkflowTemplate.
+func (c *gtmServiceClient) GetWorkflowTemplate(ctx context.Context, req *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error) {
+	return c.getWorkflowTemplate.CallUnary(ctx, req)
+}
+
+// UpsertWorkflowTemplate calls reliant.v1.GtmService.UpsertWorkflowTemplate.
+func (c *gtmServiceClient) UpsertWorkflowTemplate(ctx context.Context, req *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error) {
+	return c.upsertWorkflowTemplate.CallUnary(ctx, req)
 }
 
 // ReorderCampaignSteps calls reliant.v1.GtmService.ReorderCampaignSteps.
@@ -1311,6 +1425,11 @@ type GtmServiceHandler interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListCampaignWorkflows lists the workflows linked to a campaign
+	// (gtm_workflows.proto), each with whether an activation is enabled and
+	// how its latest firing went. The run itself is linked for the
+	// workflow's owner only.
+	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
 	// first template read or use. Declared NO_SIDE_EFFECTS though that read
@@ -1328,12 +1447,30 @@ type GtmServiceHandler interface {
 	// ListCampaignSteps lists a campaign's steps in order, each with its
 	// derived progress counter.
 	ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error)
+	// LinkCampaignWorkflow links one of the caller's readable saved workflows
+	// to a campaign. A workflow with no org is given the campaign's; one of
+	// another org is FailedPrecondition. Linking never enables it. A workflow
+	// already linked to the campaign returns that link (created false).
+	LinkCampaignWorkflow(context.Context, *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error)
 	// UpdateCampaignStep edits a step. Unset fields are left alone. An agent
 	// only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
 	// DOING -> DONE) and sets its note. A step's title, description and kind,
 	// a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
 	// (reopening it, or its note) are a person's (PermissionDenied).
 	UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error)
+	// UnlinkCampaignWorkflow removes a workflow's link to a campaign. The
+	// workflow and its activations are untouched.
+	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults first.
+	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
+	// GetWorkflowTemplate returns one template by key, seeding as
+	// ListWorkflowTemplates does.
+	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
+	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
+	// A person's act: an agent is PermissionDenied. The definition must be
+	// workflow YAML that declares inputs.campaign_id.
+	UpsertWorkflowTemplate(context.Context, *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error)
 	// ReorderCampaignSteps puts a campaign's steps in a new order: every step,
 	// each once, at the revision read. A person's act: an agent is
 	// PermissionDenied.
@@ -1623,6 +1760,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListCampaignWorkflowsHandler := connect.NewUnaryHandler(
+		GtmServiceListCampaignWorkflowsProcedure,
+		svc.ListCampaignWorkflows,
+		connect.WithSchema(gtmServiceMethods.ByName("ListCampaignWorkflows")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceListCampaignTemplatesHandler := connect.NewUnaryHandler(
 		GtmServiceListCampaignTemplatesProcedure,
 		svc.ListCampaignTemplates,
@@ -1649,10 +1793,40 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceLinkCampaignWorkflowHandler := connect.NewUnaryHandler(
+		GtmServiceLinkCampaignWorkflowProcedure,
+		svc.LinkCampaignWorkflow,
+		connect.WithSchema(gtmServiceMethods.ByName("LinkCampaignWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceUpdateCampaignStepHandler := connect.NewUnaryHandler(
 		GtmServiceUpdateCampaignStepProcedure,
 		svc.UpdateCampaignStep,
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateCampaignStep")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUnlinkCampaignWorkflowHandler := connect.NewUnaryHandler(
+		GtmServiceUnlinkCampaignWorkflowProcedure,
+		svc.UnlinkCampaignWorkflow,
+		connect.WithSchema(gtmServiceMethods.ByName("UnlinkCampaignWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListWorkflowTemplatesHandler := connect.NewUnaryHandler(
+		GtmServiceListWorkflowTemplatesProcedure,
+		svc.ListWorkflowTemplates,
+		connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetWorkflowTemplateHandler := connect.NewUnaryHandler(
+		GtmServiceGetWorkflowTemplateProcedure,
+		svc.GetWorkflowTemplate,
+		connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertWorkflowTemplateHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertWorkflowTemplateProcedure,
+		svc.UpsertWorkflowTemplate,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertWorkflowTemplate")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceReorderCampaignStepsHandler := connect.NewUnaryHandler(
@@ -1802,6 +1976,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertClaimHandler.ServeHTTP(w, r)
 		case GtmServiceCheckClaimsProcedure:
 			gtmServiceCheckClaimsHandler.ServeHTTP(w, r)
+		case GtmServiceListCampaignWorkflowsProcedure:
+			gtmServiceListCampaignWorkflowsHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignTemplatesProcedure:
 			gtmServiceListCampaignTemplatesHandler.ServeHTTP(w, r)
 		case GtmServiceUpsertCampaignTemplateProcedure:
@@ -1810,8 +1986,18 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceApplyCampaignTemplateHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignStepsProcedure:
 			gtmServiceListCampaignStepsHandler.ServeHTTP(w, r)
+		case GtmServiceLinkCampaignWorkflowProcedure:
+			gtmServiceLinkCampaignWorkflowHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateCampaignStepProcedure:
 			gtmServiceUpdateCampaignStepHandler.ServeHTTP(w, r)
+		case GtmServiceUnlinkCampaignWorkflowProcedure:
+			gtmServiceUnlinkCampaignWorkflowHandler.ServeHTTP(w, r)
+		case GtmServiceListWorkflowTemplatesProcedure:
+			gtmServiceListWorkflowTemplatesHandler.ServeHTTP(w, r)
+		case GtmServiceGetWorkflowTemplateProcedure:
+			gtmServiceGetWorkflowTemplateHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertWorkflowTemplateProcedure:
+			gtmServiceUpsertWorkflowTemplateHandler.ServeHTTP(w, r)
 		case GtmServiceReorderCampaignStepsProcedure:
 			gtmServiceReorderCampaignStepsHandler.ServeHTTP(w, r)
 		case GtmServiceAddCampaignStepProcedure:
@@ -1991,6 +2177,10 @@ func (UnimplementedGtmServiceHandler) CheckClaims(context.Context, *connect.Requ
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CheckClaims is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignWorkflows is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignTemplates is not implemented"))
 }
@@ -2007,8 +2197,28 @@ func (UnimplementedGtmServiceHandler) ListCampaignSteps(context.Context, *connec
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignSteps is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) LinkCampaignWorkflow(context.Context, *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.LinkCampaignWorkflow is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateCampaignStep is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UnlinkCampaignWorkflow is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListWorkflowTemplates is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetWorkflowTemplate is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertWorkflowTemplate(context.Context, *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertWorkflowTemplate is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ReorderCampaignSteps(context.Context, *connect.Request[v1.ReorderCampaignStepsRequest]) (*connect.Response[v1.ReorderCampaignStepsResponse], error) {

@@ -147,7 +147,7 @@ type SetCampaignDefaultAngleInput struct {
 	CampaignID string
 	AngleID    string
 	// ExpectedRevision is the pick's revision read
-	// (GetCampaignDefaultAngle); 0 when the campaign has none.
+	// (GetCampaignDefaultAngle); 0 if never set, retained across clearing.
 	ExpectedRevision int32
 }
 
@@ -158,7 +158,7 @@ type GetCampaignDefaultAngleInput struct {
 }
 
 // CampaignDefaultAngle is a campaign's default angle pick: the angle (nil
-// for none) and the pick's revision (0 for none).
+// for none) and the pick's revision (0 only if never set).
 type CampaignDefaultAngle struct {
 	CampaignID string
 	Angle      *Angle
@@ -372,6 +372,10 @@ func (s *service) GetCampaignDefaultAngle(ctx context.Context, actor Actor, in G
 	case err != nil:
 		return CampaignDefaultAngle{}, err
 	}
+	out.Revision = pick.Revision
+	if pick.Cleared {
+		return out, nil
+	}
 	a, err := s.angle(ctx, actor.OrgID, pick.AngleID)
 	if err != nil {
 		return CampaignDefaultAngle{}, err
@@ -432,9 +436,11 @@ func (s *service) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in S
 			if pick == nil {
 				return nil
 			}
-			if err := s.store.DeleteCampaignAngle(ctx, actor.OrgID, in.CampaignID, defaultSegment, in.ExpectedRevision); err != nil {
+			pick.Cleared, pick.UpdatedBy, pick.UpdatedAt = true, actor.UserID, s.now()
+			if err := s.store.UpdateCampaignAngle(ctx, pick, in.ExpectedRevision); err != nil {
 				return s.writeErr(err, in.CampaignID, in.ExpectedRevision, revision)
 			}
+			out.Revision = in.ExpectedRevision + 1
 			return nil
 		}
 		row, err := s.store.GetAngle(ctx, actor.OrgID, in.AngleID)
@@ -454,7 +460,7 @@ func (s *service) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in S
 				AngleID: in.AngleID, Revision: 1, CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
 			})
 		} else {
-			pick.AngleID, pick.UpdatedBy, pick.UpdatedAt = in.AngleID, actor.UserID, now
+			pick.AngleID, pick.Cleared, pick.UpdatedBy, pick.UpdatedAt = in.AngleID, false, actor.UserID, now
 			err = s.store.UpdateCampaignAngle(ctx, pick, in.ExpectedRevision)
 		}
 		if err != nil {
@@ -486,6 +492,9 @@ func (s *service) campaignDefaultAngleID(ctx context.Context, orgID, campaignID 
 	}
 	if err != nil {
 		return "", err
+	}
+	if row.Cleared {
+		return "", nil
 	}
 	return row.AngleID, nil
 }

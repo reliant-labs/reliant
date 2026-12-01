@@ -740,6 +740,11 @@ message Trigger {
   // Read-only: that pool's name.
   string machine_pool_name = 34;
 
+  // The placement priority of the runs this activation launches on a
+  // machine pool; see TriggerDefinition.placement_priority. Unset: the
+  // workflow's `placement.priority` (0 when it declares none).
+  optional int32 placement_priority = 39;
+
   // Read-only: how this trigger's recent firings went.
   TriggerHealth health = 15;
 
@@ -959,6 +964,12 @@ message TriggerEvent {
   // recorded without one (an ad hoc start, or one recorded before firings
   // carried it).
   optional TriggerEventDefinition definition = 12;
+
+  // Read-only: the placement priority this firing was resolved to on a
+  // machine pool, once (FireTriggerRequest.placement_priority, else the
+  // trigger's, else the workflow's `placement.priority`). Unset until the
+  // firing needed one, and for a firing that never did.
+  optional int32 placement_priority = 13;
 }
 
 // TriggerEventDefinition is the workflow definition one firing resolved, so
@@ -1084,6 +1095,17 @@ message TriggerDefinition {
   // for the run's life. Exactly one of daemon_id, no_machine and
   // machine_pool_id is set. See dev-docs/design/machine-pools.md.
   string machine_pool_id = 26;
+
+  // Orders this activation's runs against every other run waiting for the
+  // same machine pool: higher places first, equal priorities first come,
+  // first served, and a pool's reserved slots go only to runs at or above
+  // its reserved_min_priority. Overrides the workflow's `placement.priority`
+  // for this activation; unset uses it (0 when it declares none). Means
+  // nothing without machine_pool_id or a workflow `daemon: {pool: …}`.
+  //
+  // Unlike the rest of this message, unset on UpdateTrigger keeps the stored
+  // value (a client that predates the field sends it unset); set replaces it.
+  optional int32 placement_priority = 29;
 
   // Send an OS notification when a run completes successfully
   // (Trigger.notify_on_complete); never an Inbox item. Replaced on update, like every
@@ -1311,6 +1333,12 @@ message EnableWorkflowRequest {
   bool no_machine = 5;
   string machine_pool_id = 15;
 
+  // The placement priority of every activation's runs, as
+  // TriggerDefinition.placement_priority. Unset keeps an existing
+  // activation's stored value (a new one gets none: the workflow's
+  // `placement.priority`).
+  optional int32 placement_priority = 17;
+
   // The connection each integration trigger listens through, keyed by
   // integration id (e.g. "github"). One entry serves every trigger of that
   // integration. An integration with no entry keeps the connection an
@@ -1374,6 +1402,10 @@ message WorkflowTriggerOverride {
   optional string daemon_id = 3;
   optional bool no_machine = 4;
   optional string machine_pool_id = 8;
+
+  // Replaces the shared placement priority for this trigger
+  // (EnableWorkflowRequest.placement_priority).
+  optional int32 placement_priority = 10;
 
   // Replaces the shared connection for this integration trigger.
   optional string connection_id = 5;
@@ -1486,6 +1518,12 @@ message TriggerFailure {
 message FireTriggerRequest {
   // Id of the trigger to run now.
   string id = 1;
+  // The placement priority of this one run, over the trigger's and its
+  // workflow's (TriggerDefinition.placement_priority): e.g. to put an urgent
+  // manual run at the head of its machine pool's queue. Recorded on the
+  // event it creates (TriggerEvent.placement_priority). Unset uses the
+  // trigger's.
+  optional int32 placement_priority = 2;
 }
 
 // FireTriggerResponse is the response for FireTrigger.

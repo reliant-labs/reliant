@@ -33,6 +33,7 @@ import {
   GtmStrategyCategory,
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 
@@ -777,6 +778,11 @@ describe("the writes", () => {
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
+      listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
+      unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
+      listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "drafter" }),
+      upsertWorkflowTemplate: () => client.upsertWorkflowTemplate({ ...other, key: "x", name: "x", purpose: GtmWorkflowPurpose.OTHER, definition: "x" }),
       // Campaign steps and templates (N5).
       listCampaignTemplates: () => client.listCampaignTemplates(other),
       upsertCampaignTemplate: () => client.upsertCampaignTemplate({ ...other, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }] }),
@@ -792,9 +798,9 @@ describe("the writes", () => {
       setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; N5 added the seven
-    // campaign steps and templates rpcs (gtm_steps.proto); N3 the nine voice rpcs (gtm_voice.proto).
-    expect(GtmService.methods.length).toBe(53);
+    // r4 dropped the five import, prune and audit rpcs; N5 added seven
+    // campaign steps and templates rpcs, N3 nine voice rpcs, and N6 six linked-workflow rpcs.
+    expect(GtmService.methods.length).toBe(59);
   });
 
   it("answers campaign steps and templates: seeds, apply, the derived counters, edits and reorder, and the direction stamp", async () => {
@@ -962,5 +968,13 @@ describe("voice and messaging", () => {
     await client.updateAngle({ ...org, id: draft.id, expectedRevision: draft.revision, status: GtmAngleStatus.ACTIVE });
     const live = (await client.getDraftingBrief({ ...org, campaignId })).brief!;
     expect([live.angle?.id, live.angleFrom]).toEqual([draft.id, "campaign"]);
+    const cleared = await client.setCampaignDefaultAngle({ ...org, campaignId, expectedRevision: set.revision });
+    expect(cleared.revision).toBe(2);
+    expect((await client.getCampaignDefaultAngle({ ...org, campaignId })).angle).toBeUndefined();
+    expect((await client.getDraftingBrief({ ...org, campaignId })).brief?.angle).toBeUndefined();
+    const recreated = await client.setCampaignDefaultAngle({ ...org, campaignId, angleId: draft.id, expectedRevision: cleared.revision });
+    expect(recreated.revision).toBe(3);
+    expect((await rejection(client.setCampaignDefaultAngle({ ...org, campaignId, angleId: draft.id, expectedRevision: set.revision }))).code).toBe(Code.Aborted);
+    expect((await rejection(client.setCampaignDefaultAngle({ ...org, campaignId, expectedRevision: set.revision }))).code).toBe(Code.Aborted);
   });
 });

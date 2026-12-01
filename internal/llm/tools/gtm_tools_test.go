@@ -111,7 +111,7 @@ var gtmToolNames = []string{
 	ToolListGtmIdeas, ToolSaveGtmIdea, ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
-	ToolSendGtmEmail,
+	ToolSendGtmEmail, ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 }
@@ -119,7 +119,7 @@ var gtmToolNames = []string{
 var gtmReadTools = map[string]bool{
 	ToolListGtmIdeas: true, ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true, ToolListGtmCampaignSteps: true,
+	ToolReadProductAnalytics: true, ToolListGtmCampaignSteps: true, ToolGetGtmWorkflowTemplate: true,
 	ToolGetGtmDraftingBrief: true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
 }
 
@@ -159,8 +159,9 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolSaveGtmItem: NewSaveGtmItemTool, ToolListGtmChannels: NewListGtmChannelsTool,
 		ToolSaveGtmChannel: NewSaveGtmChannelTool, ToolGetGtmPositioning: NewGetGtmPositioningTool,
 		ToolCheckGtmClaims: NewCheckGtmClaimsTool, ToolReadProductAnalytics: NewReadProductAnalyticsTool,
-		ToolAttachGtmAsset:       NewAttachGtmAssetTool,
-		ToolListGtmCampaignSteps: NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
+		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolLinkGtmWorkflow: NewLinkGtmWorkflowTool,
+		ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
+		ToolListGtmCampaignSteps:   NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
 		ToolGetGtmDraftingBrief: NewGetGtmDraftingBriefTool, ToolGetGtmCampaignBrief: NewGetGtmCampaignBriefTool,
 		ToolListGtmAngles: NewListGtmAnglesTool, ToolSaveGtmAngle: NewSaveGtmAngleTool,
 	}[name]

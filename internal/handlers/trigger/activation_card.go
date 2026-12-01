@@ -2,6 +2,7 @@ package trigger
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -421,6 +422,9 @@ func (c activationCard) details() []string {
 	}
 	if c.Pool != nil {
 		out = append(out, c.Pool.detail())
+	}
+	if c.Row.PlacementPriority != nil {
+		out = append(out, fmt.Sprintf("Placement priority: %d (orders its runs on a machine pool; over the workflow's placement.priority)", *c.Row.PlacementPriority))
 	}
 	out = append(out, "Integration identity: "+string(c.Row.ActingIdentity.OrOwner()))
 	if c.Connection != nil {

@@ -25,7 +25,7 @@ var (
 		store.GtmAngleFieldUpdatedBy, store.GtmAngleFieldRevision,
 	}
 	campaignAngleUpdateCols = []string{
-		store.GtmCampaignAngleFieldAngleID, store.GtmCampaignAngleFieldUpdatedBy, store.GtmCampaignAngleFieldRevision,
+		store.GtmCampaignAngleFieldAngleID, store.GtmCampaignAngleFieldCleared, store.GtmCampaignAngleFieldUpdatedBy, store.GtmCampaignAngleFieldRevision,
 	}
 )
 
