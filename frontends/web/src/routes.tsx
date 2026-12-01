@@ -5,7 +5,7 @@ import './components/Onboarding/journeys/catalog'
 import { ActiveOrgBinding } from './components/Orgs/ActiveOrgBinding'
 import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
-import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
@@ -446,7 +446,13 @@ const rootRoute = createRootRoute({
   // With the flag web.org_routes on, an org-scoped page's org-less path (`/`,
   // `/inbox`, an old bookmark) redirects into the tab's org (lib/orgRouting.ts,
   // the table in lib/paths/legacy.ts). Off: a no-op.
-  beforeLoad: ({ location }) => forwardIntoOrg(location),
+  // On the public demo, an old link of its host (`/forge/demo?section=…`,
+  // `/demo`) first resolves to the page it showed (lib/demoLayer.ts legacyHref).
+  beforeLoad: ({ location }) => {
+    const legacy = demoLayer()?.legacyHref(location.pathname, (location.search ?? {}) as Record<string, unknown>)
+    if (legacy) throw redirect({ href: legacy, replace: true })
+    return forwardIntoOrg(location)
+  },
   // Keep `?tour=` across navigations that don't name it (retainTourParam).
   // The root has no search schema, so its middleware type is `{}`-shaped.
   // The shell's scope (`?projects=`, `?focus=`) rides on every page the same
@@ -1168,7 +1174,9 @@ const orgOrgScopedRoutes = createOrgScopedRoutes(() => orgAppLayoutRoute, () => 
 // landing page's `?journey=forge` (ForgeShell/ForgeLandingJourney) continue there.
 // Public, at the root and outside every guard (components/Forge/Demo/demoHandoff.ts).
 // Signed in, they open the sample app in the shell instead, where the forge
-// journey walks it (components/Forge/Sample/ForgeDemoEntry.ts).
+// journey walks it (components/Forge/Sample/ForgeDemoEntry.ts). On the public
+// demo itself (the demo layer on) neither runs: the root resolves both in
+// place first (src/demoLayer/legacyLinks.ts).
 const [forgeDemoRoute, forgeDemoRedirectRoute] = createForgeDemoHandoffRoutes(() => rootRoute, enterForgeDemo)
 
 // How it was built (lib/demoLayer.ts DEMO_BUILT_PATH): the recorded forge run

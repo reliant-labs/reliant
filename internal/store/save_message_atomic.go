@@ -267,6 +267,10 @@ func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 		if err := ApplyChatUpdateHead(txCtx, db, update); err != nil {
 			return err
 		}
+		// And the run event log, from the write itself: no parse.
+		if err := projectSavedMessage(txCtx, db, w, update); err != nil {
+			return err
+		}
 		result.ChatUpdate = core.ChatUpdate{
 			ID:             update.ID,
 			ChatID:         update.ChatID,

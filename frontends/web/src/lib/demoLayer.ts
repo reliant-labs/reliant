@@ -32,7 +32,11 @@
  *                    components/App.tsx once the boot has settled).
  *   routes.tsx       the How it was built route, the shell's floating card
  *                    (the frame's guide slot), the layer's overlay, and the
- *                    pages a phone keeps on the shell (holdsPhoneHandoff).
+ *                    pages a phone keeps on the shell (holdsPhoneHandoff);
+ *                    and the root's beforeLoad, which resolves the old demo
+ *                    host's links in place (legacyHref).
+ *   lib/shell.ts     demoAppOrigin(): the page's own origin, so nothing leaves
+ *                    for the old demo host.
  *   the tour         the whole-product journey `demo` (src/demoLayer/tour.tsx),
  *                    registered by install.ts; it replaces the app's two
  *                    journeys on the demo (Onboarding/journeys/registry.ts).
@@ -101,6 +105,13 @@ export interface DemoLayer {
    * its welcome and How it was built.
    */
   holdsPhoneHandoff(pathname: string): boolean;
+  /**
+   * Where an old link of the demo host (the demo bundle's `/forge/demo?…`,
+   * `/demo`, …) resolves here, or null when `pathname` + `search` is not one.
+   * The root route asks on every navigation, before any route sees it
+   * (src/demoLayer/legacyLinks.ts).
+   */
+  legacyHref(pathname: string, search: Record<string, unknown>): string | null;
 }
 
 /**

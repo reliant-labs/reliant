@@ -1,7 +1,7 @@
 # Fixture for cmd/reliant/cmd TestOrgConnectionsGateReachesTheConnectionService:
 # the API server's env as a deployment projects it, at the schema default (the
 # rollout gate off, as every env ships until the fleet and the rollback target
-# read org connections), as this repo's dev and demo envs render it, and with
+# read org connections), as this repo's dev env renders it, and with
 # orgs.connections_enabled set. It goes through the same
 # config_gen.workloadEnvMap and workloads.api_server binding every env uses, so
 # a default that flips, an env-map entry that drops, or the variable leaving
@@ -14,7 +14,6 @@
 import config_gen
 import workloads
 import dev.config as devcfg
-import demo.config as democfg
 
 _process = lambda api: config_gen.ApiServerConfig -> config_gen.ReliantProcess {
     config_gen.ReliantProcess {
@@ -27,5 +26,4 @@ _process = lambda api: config_gen.ApiServerConfig -> config_gen.ReliantProcess {
 
 gate_default = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {}), workloads.api_server)
 dev_api = config_gen.workloadEnvMap(devcfg.reliant_process, workloads.api_server)
-demo_api = config_gen.workloadEnvMap(democfg.reliant_process, workloads.api_server)
 gate_on = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {orgs = {connections_enabled = True}}), workloads.api_server)

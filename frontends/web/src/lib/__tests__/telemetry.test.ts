@@ -605,6 +605,40 @@ describe("the demo layer", () => {
     expect(runtime.disableTelemetry).not.toHaveBeenCalled();
   });
 
+  it("restores the held landing query despite the sample user's disabled privacy settings", async () => {
+    stubConfig(LAYER);
+    privacy.state.crashReportingEnabled = false;
+    privacy.state.analyticsEnabled = false;
+    const search = "?rid=v_landing_123456&utm_source=reddit";
+    holdLandingAttribution(search);
+    window.history.replaceState(null, "", "/");
+    expect(window.location.search).toBe("");
+
+    expect(await initTelemetry()).toBe(true);
+    expect(runtime.enableAttribution).toHaveBeenCalledWith({ search });
+    expect(runtime.enableAttribution.mock.invocationCallOrder[0]).toBeLessThan(
+      runtime.initBrowserTelemetry.mock.invocationCallOrder[0],
+    );
+    expect(localStorage.getItem(LANDING_ATTRIBUTION_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["DNT", { doNotTrack: "1" }, {}],
+    ["GPC", { globalPrivacyControl: true }, {}],
+    ["DEMO_TELEMETRY=off", {}, { DEMO_TELEMETRY: "off" }],
+  ])("does not restore the held query with %s", async (_name, signal, config) => {
+    stubConfig({ ...LAYER, ...config });
+    setNavigator(signal);
+    privacy.state.crashReportingEnabled = false;
+    privacy.state.analyticsEnabled = false;
+    holdLandingAttribution("?rid=v_landing_123456&utm_source=reddit");
+    window.history.replaceState(null, "", "/");
+
+    expect(await initTelemetry()).toBe(false);
+    expect(runtime.enableAttribution).not.toHaveBeenCalled();
+    expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
+  });
+
   it("never names the fixture pack's user", () => {
     stubConfig(LAYER);
     setTelemetryUserId({ id: "user-acme" });
