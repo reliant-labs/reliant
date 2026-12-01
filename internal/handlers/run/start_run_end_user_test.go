@@ -37,3 +37,42 @@ func TestStartCarriesTheEndUserToTheNewChat(t *testing.T) {
 	_, err = f.svc.Start(run.AuthedContext(t), req, runstart.Options{EndUserID: "eu-1"})
 	require.True(t, svcerr.IsInvalidArgument(err), "%v", err)
 }
+
+// A Reliant Engine start names its project, the published version it runs
+// and the app that started it: the project rides the StartChatRequest (so
+// StartChat decides whether the caller may write it), the version and the app
+// ride the context (runstart.WithCatalogPin, WithEngineApp), never a public
+// request field. A start in a session takes none of them.
+func TestStartCarriesTheEngineLaunchToTheNewChat(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	req := keyedStart("unused")
+	req.IdempotencyKey = nil
+
+	_, err := f.svc.Start(run.AuthedContext(t), req, runstart.Options{
+		ProjectID: "app-project", CatalogPin: "published:ver-1", EngineAppID: "svc-1",
+	})
+	require.NoError(t, err)
+	calls := f.chats.StartChatCalls()
+	require.Len(t, calls, 1)
+	require.Equal(t, "app-project", calls[0].Req.Msg.GetProjectId())
+	pin, ok := runstart.CatalogPinFrom(calls[0].Ctx)
+	require.True(t, ok)
+	require.Equal(t, "published:ver-1", pin)
+	app, ok := runstart.EngineAppFrom(calls[0].Ctx)
+	require.True(t, ok)
+	require.Equal(t, "svc-1", app)
+
+	_, err = f.svc.Start(run.AuthedContext(t), req, runstart.Options{})
+	require.NoError(t, err)
+	_, ok = runstart.CatalogPinFrom(f.chats.StartChatCalls()[1].Ctx)
+	require.False(t, ok)
+	_, ok = runstart.EngineAppFrom(f.chats.StartChatCalls()[1].Ctx)
+	require.False(t, ok)
+
+	req.SessionId = "chat-1"
+	for _, opts := range []runstart.Options{{ProjectID: "p"}, {CatalogPin: "published:v"}, {EngineAppID: "svc-1"}} {
+		_, err = f.svc.Start(run.AuthedContext(t), req, opts)
+		require.True(t, svcerr.IsInvalidArgument(err), "%+v: %v", opts, err)
+	}
+}
