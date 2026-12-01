@@ -12,8 +12,6 @@ import (
 // UpdateItem edits an item, its schedule or its status along the lifecycle;
 // unset fields are left alone, clear_scheduled_at wins over scheduled_at, and
 // a set recipient list replaces the stored one.
-//
-//nolint:staticcheck // Preserve deprecated v1 idea links.
 func (s *Service) UpdateItem(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateItemRequest],
@@ -35,12 +33,12 @@ func (s *Service) UpdateItem(
 		BodyMD:           m.BodyMd,
 		ChannelID:        m.ChannelId,
 		CampaignID:       m.CampaignId,
-		IdeaID:           m.IdeaId,
 		ScheduledAt:      scheduled,
 		ClearScheduledAt: m.GetClearScheduledAt(),
 		EmailSubject:     m.EmailSubject,
 		Status:           optEnumIn[gtmsvc.ItemStatus](m.Status),
 		PublishedURL:     m.PublishedUrl,
+		FeedbackReason:   m.FeedbackReason,
 	}
 	if m.GetEmailTo() != nil {
 		to := append([]string{}, m.GetEmailTo().GetAddresses()...)

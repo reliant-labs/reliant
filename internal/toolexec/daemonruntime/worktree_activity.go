@@ -595,6 +595,34 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		return paths
 	}
+	if name == "worktree.create" {
+		// It writes the new checkout (worktreeCreatePath, under its
+		// workspace's root) and the repository it is added from: a fetch,
+		// a seed commit, the branch and the linked worktree's registration,
+		// all in that repository's checkout and git directories
+		// (gitCheckoutScope). Unscoped, creating a workspace was refused for
+		// as long as the reclaim sweep finalized ANY worktree on the
+		// machine, and on a busy machine gave up after minutes (obs
+		// 2144bc07: "busy finalizing another workspace's removal for over
+		// 2m30s"). A payload whose paths cannot be told stays unknown.
+		var req struct {
+			ProjectPath string `json:"project_path"`
+			WorkspaceID string `json:"workspace_id"`
+			SubPath     string `json:"sub_path"`
+		}
+		if json.Unmarshal(payload, &req) != nil || req.WorkspaceID == "" {
+			return nil
+		}
+		dest, err := worktreeCreatePath(req.WorkspaceID, req.SubPath)
+		if err != nil {
+			return nil
+		}
+		repo := gitCheckoutScope(req.ProjectPath)
+		if repo == nil {
+			return nil
+		}
+		return append([]string{dest}, repo...)
+	}
 	if field, ok := singleCheckoutCommandField[name]; ok {
 		// It runs git (or gh) in the one checkout it names and writes there
 		// and into that checkout's git directories (a linked worktree's own

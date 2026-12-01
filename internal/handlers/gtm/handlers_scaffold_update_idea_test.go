@@ -28,19 +28,16 @@ func TestUpdateIdea_Generated(t *testing.T) {
 			Req:  connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: testOrg, Id: "i1", ExpectedRevision: 1}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.UpdateIdeaFunc = func(context.Context, gtmsvc.Actor, gtmsvc.UpdateIdeaInput) (gtmsvc.Idea, error) {
-					return gtmsvc.Idea{ID: "i1"}, nil
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{Enabled: true}, nil }
 			},
+			WantErr: connect.CodeUnimplemented,
 		},
 		{
 			Name: "a caller GTM refuses gets NotFound",
 			Req:  connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: testOrg, Id: "i1", ExpectedRevision: 1}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.UpdateIdeaFunc = func(context.Context, gtmsvc.Actor, gtmsvc.UpdateIdeaInput) (gtmsvc.Idea, error) {
-					return gtmsvc.Idea{}, gtmsvc.ErrNotFound
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{}, nil }
 			},
 			WantErr: connect.CodeNotFound,
 		},

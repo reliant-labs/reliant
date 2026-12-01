@@ -17,20 +17,22 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261201145813_gtm_strategies_absorb_ideas (the catalog, with the
-// write-through trigger) and 20261201145814_gtm_strategies_absorb_ideas_copy
+// 20261201160214_gtm_strategies_absorb_ideas (the catalog, with the
+// write-through trigger) and 20261201160215_gtm_strategies_absorb_ideas_copy
 // (the data) fold GTM ideas into strategies. These tests build the schema as
 // it was before (create_gtm and everything up to it), seed the rows prod's
 // allowlisted tenant could hold, and run the current binary's migrator over
 // them; some stop between the two, as a rollout may.
 const (
-	absorbIdeasVersion     = 20261201145813
-	absorbIdeasCopyVersion = 20261201145814
-	absorbIdeasCopyFile    = "20261201145814_gtm_strategies_absorb_ideas_copy.up.sql"
+	absorbIdeasVersion     = 20261201160214
+	absorbIdeasCopyVersion = 20261201160215
+	absorbIdeasCopyFile    = "20261201160215_gtm_strategies_absorb_ideas_copy.up.sql"
 )
 
 // manualCopyBatch is the copy migration's documented manual path, one batch.
@@ -246,16 +248,48 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err)
 		_, err = raw.Exec(`UPDATE gtm_campaigns SET strategy_id = NULL WHERE id = 'c1'`)
 		require.NoError(t, err)
-		// The previous binary's non-pointer field decodes NULL as "" and
-		// writes it on ordinary edits. The compatibility trigger must admit it.
-		_, err = raw.Exec(`UPDATE gtm_campaigns SET name = 'Old binary edit', strategy_id = '' WHERE id = 'c-alone'`)
-		require.NoError(t, err)
-		var unlinked bool
-		require.NoError(t, raw.QueryRow(`SELECT strategy_id IS NULL FROM gtm_campaigns WHERE id = 'c-alone'`).Scan(&unlinked))
-		assert.True(t, unlinked)
 		refused(t, "gtm_campaigns_strategy_same_org_fkey", `UPDATE gtm_campaigns SET strategy_id = 'i-b' WHERE id = 'c1'`)
 		_, err = raw.Exec(`UPDATE gtm_campaigns SET strategy_id = 'i-proposed' WHERE id = 'c1'`)
 		require.NoError(t, err, "a campaign may move under a strategy that was an idea")
+	})
+
+	t.Run("the previous release reads a standalone campaign and edits it, writing '' back, stored as NULL", func(t *testing.T) {
+		// The previous release's campaign model and write, as generated at
+		// main before this change (internal/store/gtm_campaign_orm_gen.go:
+		// StrategyID string `bun:"strategy_id,notnull"`; internal/gtm's
+		// campaignUpdateCols names strategy_id on every campaign write), over
+		// the same bun.
+		type previousCampaign struct {
+			bun.BaseModel `bun:"table:gtm_campaigns"`
+			ID            string `bun:"id,pk"`
+			OrgID         string `bun:"org_id,notnull"`
+			Name          string `bun:"name,notnull"`
+			Status        string `bun:"status,notnull,nullzero"`
+			Revision      int32  `bun:"revision,notnull,nullzero"`
+			StrategyID    string `bun:"strategy_id,notnull"`
+		}
+		ctx := context.Background()
+		bdb := bun.NewDB(raw, pgdialect.New())
+		var c previousCampaign
+		require.NoError(t, bdb.NewSelect().Model(&c).Where("id = ?", "c-alone").Scan(ctx), "bun reads a NULL strategy_id into a string")
+		assert.Equal(t, "", c.StrategyID)
+		c.Name, c.Revision = "Standalone, renamed on an old pod", c.Revision+1
+		_, err := bdb.NewUpdate().Model(&c).Column("name", "status", "revision", "strategy_id").WherePK().Exec(ctx)
+		require.NoError(t, err, "the foreign key does not refuse the previous release's ''")
+		var name string
+		var strategy sql.NullString
+		require.NoError(t, raw.QueryRow(`SELECT name, strategy_id FROM gtm_campaigns WHERE id = 'c-alone'`).Scan(&name, &strategy))
+		assert.Equal(t, "Standalone, renamed on an old pod", name)
+		assert.False(t, strategy.Valid, "'' is stored as NULL")
+
+		_, err = raw.Exec(`INSERT INTO gtm_campaigns (id, org_id, name, strategy_id) VALUES ('c-empty', 'org-a', 'Empty', '')`)
+		require.NoError(t, err, "an INSERT of '' is stored as NULL too")
+		require.NoError(t, raw.QueryRow(`SELECT strategy_id FROM gtm_campaigns WHERE id = 'c-empty'`).Scan(&strategy))
+		assert.False(t, strategy.Valid)
+		refused(t, "gtm_campaigns_strategy_same_org_fkey", `UPDATE gtm_campaigns SET strategy_id = 'no-such' WHERE id = 'c-alone'`)
+		var linked string
+		require.NoError(t, raw.QueryRow(`SELECT strategy_id FROM gtm_campaigns WHERE id = 'c1'`).Scan(&linked))
+		assert.Equal(t, "i-proposed", linked, "a set strategy_id is left alone")
 	})
 
 	t.Run("re-running the copy (the documented manual batch) is a no-op", func(t *testing.T) {
@@ -292,7 +326,7 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err)
 		before := readStrategy(t, raw, "i-accepted")
 
-		_, err = raw.Exec(`UPDATE gtm_ideas SET title = 'Dark mode, everywhere', status = 'GTM_IDEA_STATUS_DONE', campaign_id = 'c1', revision = revision + 1, updated_at = now() WHERE id = 'i-accepted'`)
+		_, err = raw.Exec(`UPDATE gtm_ideas SET title = 'Dark mode, everywhere', status = 'GTM_IDEA_STATUS_DONE', campaign_id = 'c1', revision = revision + 1, updated_at = '2026-11-30T12:00:00Z' WHERE id = 'i-accepted'`)
 		require.NoError(t, err)
 		after := readStrategy(t, raw, "i-accepted")
 		assert.Equal(t, "Dark mode, everywhere", after.name)
@@ -318,23 +352,6 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		assert.Equal(t, again.revision, readStrategy(t, raw, "i-accepted").revision, "an edit of no carried field leaves the strategy alone")
 	})
 
-	t.Run("strategy edits synchronize the deprecated idea and advance its revision", func(t *testing.T) {
-		_, err := raw.Exec(`INSERT INTO gtm_ideas (id, org_id, kind, title, status, created_by) VALUES ('i-reverse', 'org-a', 'GTM_IDEA_KIND_GTM', 'Before', 'GTM_IDEA_STATUS_PROPOSED', 'u1')`)
-		require.NoError(t, err)
-		_, err = raw.Exec(`UPDATE gtm_strategies SET name = 'After', body_md = 'Shared body', status = 'GTM_STRATEGY_STATUS_ACTIVE', revision = revision + 1 WHERE id = 'i-reverse'`)
-		require.NoError(t, err)
-		var title, body, status string
-		var revision int
-		require.NoError(t, raw.QueryRow(`SELECT title, body_md, status, revision FROM gtm_ideas WHERE id = 'i-reverse'`).Scan(&title, &body, &status, &revision))
-		assert.Equal(t, "After", title)
-		assert.Equal(t, "Shared body", body)
-		assert.Equal(t, "GTM_IDEA_STATUS_ACCEPTED", status)
-		assert.Equal(t, 2, revision)
-		_, err = raw.Exec(`UPDATE gtm_ideas SET body_md = 'Legacy edit' WHERE id = 'i-reverse'`)
-		require.NoError(t, err)
-		assert.Equal(t, "Legacy edit", readStrategy(t, raw, "i-reverse").body)
-	})
-
 	t.Run("an edit of a proposed idea is not carried onto a strategy a person moved on; a status change is", func(t *testing.T) {
 		mapRow := func(t *testing.T) (kind, status, campaign string) {
 			t.Helper()
@@ -346,15 +363,6 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "Agent, v2", readStrategy(t, raw, "i-proposed").body)
 
-		// Model a stale legacy proposal left by an older writer that did not
-		// mirror strategy updates. Keep this defense-in-depth case even though
-		// the current reverse trigger normally keeps the idea status in sync.
-		_, err = raw.Exec(`ALTER TABLE gtm_strategies DISABLE TRIGGER gtm_strategy_idea_compat`)
-		require.NoError(t, err)
-		defer func() {
-			_, err := raw.Exec(`ALTER TABLE gtm_strategies ENABLE TRIGGER gtm_strategy_idea_compat`)
-			require.NoError(t, err)
-		}()
 		for _, moved := range []string{"ACTIVE", "DONE", "REJECTED", "ARCHIVED"} {
 			// A person here moves the strategy on.
 			_, err := raw.Exec(`UPDATE gtm_strategies SET status = $1, revision = revision + 1 WHERE id = 'i-proposed'`, "GTM_STRATEGY_STATUS_"+moved)
@@ -445,7 +453,7 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 
 	t.Run("the functions pin search_path, so a caller's cannot redirect them", func(t *testing.T) {
 		rows, err := raw.Query(`SELECT proname, coalesce(array_to_string(proconfig, ','), '') FROM pg_proc
-			WHERE pronamespace = 'public'::regnamespace AND proname IN ('gtm_idea_strategy_status', 'gtm_copy_idea_to_strategy', 'gtm_ideas_write_through') ORDER BY proname`)
+			WHERE pronamespace = 'public'::regnamespace AND proname IN ('gtm_idea_strategy_status', 'gtm_copy_idea_to_strategy', 'gtm_ideas_write_through', 'gtm_campaigns_no_strategy_is_null') ORDER BY proname`)
 		require.NoError(t, err)
 		defer rows.Close()
 		got := map[string]string{}
@@ -456,7 +464,7 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		}
 		require.NoError(t, rows.Err())
 		want := "search_path=public, pg_temp"
-		assert.Equal(t, map[string]string{"gtm_copy_idea_to_strategy": want, "gtm_idea_strategy_status": want, "gtm_ideas_write_through": want}, got)
+		assert.Equal(t, map[string]string{"gtm_campaigns_no_strategy_is_null": want, "gtm_copy_idea_to_strategy": want, "gtm_idea_strategy_status": want, "gtm_ideas_write_through": want}, got)
 
 		tx, err := raw.Begin()
 		require.NoError(t, err)

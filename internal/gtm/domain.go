@@ -148,7 +148,6 @@ type Campaign struct {
 // MaxCampaignItems.
 type CampaignDetail struct {
 	Campaign Campaign
-	Ideas    []Idea
 	// Items are scheduled ones soonest first, then the rest newest first.
 	Items []Item
 	// Truncated is true when the items held more than the cap; ListItems
@@ -167,7 +166,6 @@ type Item struct {
 	OrgID string
 	// CampaignID is "" for none.
 	CampaignID string
-	IdeaID     string
 	Format     ItemFormat
 	// ChannelID is the channel it goes out on; "" for none yet.
 	ChannelID   string
@@ -354,6 +352,10 @@ type Claim struct {
 	Revision      int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	// SourceRevoked, set by ListClaims, marks a SOURCED claim whose source is
+	// no longer one of the org's first-party sources: claim checks treat it as
+	// unverified.
+	SourceRevoked bool
 }
 
 // ClaimFinding is one mention claimcheck found in a text, and its outcome.
@@ -519,7 +521,6 @@ type CreateItemInput struct {
 	ChannelID string
 	// CampaignID links a campaign of the org; "" for none.
 	CampaignID  string
-	IdeaID      string
 	ScheduledAt *time.Time
 	// EmailTo and EmailSubject are for an email-type item only.
 	EmailTo      []string
@@ -538,7 +539,6 @@ type UpdateItemInput struct {
 	ChannelID *string
 	// CampaignID, when non-nil, links that campaign; "" unlinks.
 	CampaignID       *string
-	IdeaID           *string
 	ScheduledAt      *time.Time
 	ClearScheduledAt bool
 	// EmailTo, when non-nil, replaces the recipients.
@@ -550,6 +550,9 @@ type UpdateItemInput struct {
 	// PublishedURL, when non-nil, records where it went out (http or
 	// https; "" clears it). A person's act; not a content edit.
 	PublishedURL *string
+	// FeedbackReason is a person's reason for this change, kept with the
+	// draft feedback it makes (feedback.go); an agent's is refused.
+	FeedbackReason *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.

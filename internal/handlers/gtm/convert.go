@@ -109,7 +109,7 @@ func strategyOut(s gtmsvc.Strategy) *pb.GtmStrategy {
 		TargetMetric: s.TargetMetric,
 		PeriodStart:  s.PeriodStart,
 		PeriodEnd:    s.PeriodEnd,
-		Status:       enumOut[pb.GtmStrategyStatus](gtmsvc.StrategyStatus(storedWireStrategyStatus(s.Status)), pb.GtmStrategyStatus_value),
+		Status:       enumOut[pb.GtmStrategyStatus](s.Status, pb.GtmStrategyStatus_value),
 		Revision:     s.Revision,
 		CreatedBy:    s.CreatedBy,
 		UpdatedBy:    s.UpdatedBy,
@@ -340,13 +340,11 @@ func coverageOut(rows []gtmsvc.CoverageRow) []*pb.GtmCoverageRow {
 	return out
 }
 
-//nolint:staticcheck // Preserve deprecated v1 idea links.
 func itemOut(i gtmsvc.Item) *pb.GtmItem {
 	return &pb.GtmItem{
 		Id:             i.ID,
 		OrgId:          i.OrgID,
 		CampaignId:     i.CampaignID,
-		IdeaId:         i.IdeaID,
 		Format:         enumOut[pb.GtmItemFormat](i.Format, pb.GtmItemFormat_value),
 		ChannelId:      i.ChannelID,
 		Title:          i.Title,

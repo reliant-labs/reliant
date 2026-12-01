@@ -52,8 +52,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // approved email path.
 //
 // Ideas are folded into strategies. The idea rpcs, messages and enums are
-// deprecated but remain operational for v1 callers alongside strategies.
-// Mapped ideas and strategies synchronize their shared fields.
+// deprecated: every idea rpc answers Unimplemented (NotFound for an org GTM
+// refuses). The gtm_ideas cleanup PR removes them (a breaking change that needs
+// approval) or keeps them as reserved stubs.
 service GtmService {
   // GetGtmAccess reports whether GTM is enabled for the org. It is the one
   // rpc an org without access gets an answer from (enabled = false); the web
@@ -343,7 +344,9 @@ service GtmService {
   }
 
   // ListIdeas lists the org's ideas, newest first.
-  // Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc ListIdeas(ListIdeasRequest) returns (ListIdeasResponse) {
     option deprecated = true;
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -354,7 +357,9 @@ service GtmService {
   }
 
   // GetIdea returns one idea.
-  // Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc GetIdea(GetIdeaRequest) returns (GetIdeaResponse) {
     option deprecated = true;
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -368,7 +373,9 @@ service GtmService {
   // are the caller's. An idea drawn from the idea bank names its entry
   // (library_key) and answers that entry's tailor_questions
   // (tailor_answers).
-  // Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc CreateIdea(CreateIdeaRequest) returns (CreateIdeaResponse) {
     option deprecated = true;
     option (forge.v1.method) = {
@@ -387,7 +394,9 @@ service GtmService {
 
   // UpdateIdea edits an idea's content and campaign link. Unset fields are
   // left alone. Its status moves only through SetIdeaStatus.
-  // Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc UpdateIdea(UpdateIdeaRequest) returns (UpdateIdeaResponse) {
     option deprecated = true;
     option (forge.v1.method) = {
@@ -406,7 +415,9 @@ service GtmService {
 
   // SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
   // REJECTED. ACCEPTED and REJECTED are a person's decision.
-  // Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc SetIdeaStatus(SetIdeaStatusRequest) returns (SetIdeaStatusResponse) {
     option deprecated = true;
     option (forge.v1.method) = {
@@ -2613,7 +2624,9 @@ message GetCampaignRequest {
 
 message GetCampaignResponse {
   GtmCampaign campaign = 1;
-  // Deprecated: prefer strategies. Still populated for v1 callers.
+  // Deprecated: ideas are folded into strategies; always empty. The
+  // gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
+  // change that needs approval) or keeps it, empty.
   repeated GtmIdea ideas = 2 [deprecated = true];
   // The items linked to it: scheduled ones soonest first, then the rest
   // newest first.
@@ -2760,7 +2773,9 @@ message CreateItemRequest {
   string channel_id = 5;
   // Empty: no campaign.
   string campaign_id = 6;
-  // Deprecated: prefer strategies. The v1 idea link is still accepted.
+  // Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+  // cleanup PR removes it (reserving its number and name; a breaking change
+  // that needs approval) or keeps it, ignored.
   string idea_id = 7 [deprecated = true];
   google.protobuf.Timestamp scheduled_at = 8;
   // Email-type only.
@@ -2802,7 +2817,9 @@ message UpdateItemRequest {
   optional string channel_id = 7;
   // Set: links the campaign; empty unlinks it.
   optional string campaign_id = 8;
-  // Deprecated: prefer strategies. The v1 idea link is still accepted.
+  // Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+  // cleanup PR removes it (reserving its number and name; a breaking change
+  // that needs approval) or keeps it, ignored.
   optional string idea_id = 9 [deprecated = true];
   google.protobuf.Timestamp scheduled_at = 10;
   // Takes the item off the calendar (wins over scheduled_at).
@@ -2821,6 +2838,12 @@ message UpdateItemRequest {
     pattern: "^(https?://.+)?$"
     max_len: 2048
   }];
+  // A person's reason for this change, recorded with the draft feedback it
+  // makes on an agent-drafted item (an edit of its content, sending it back
+  // to DRAFT, an approval); at most 2000 characters. Ignored when the change
+  // makes no feedback. A person's act: an agent sending it is
+  // PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
+  optional string feedback_reason = 30 [(buf.validate.field).string.max_len = 2000];
 }
 
 message UpdateItemResponse {

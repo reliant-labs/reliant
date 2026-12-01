@@ -7374,7 +7374,9 @@ func (x *GetCampaignRequest) GetId() string {
 type GetCampaignResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Campaign *GtmCampaign           `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
-	// Deprecated: prefer strategies. Still populated for v1 callers.
+	// Deprecated: ideas are folded into strategies; always empty. The
+	// gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
+	// change that needs approval) or keeps it, empty.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	Ideas []*GtmIdea `protobuf:"bytes,2,rep,name=ideas,proto3" json:"ideas,omitempty"`
@@ -8107,7 +8109,9 @@ type CreateItemRequest struct {
 	ChannelId string `protobuf:"bytes,5,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	// Empty: no campaign.
 	CampaignId string `protobuf:"bytes,6,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
-	// Deprecated: prefer strategies. The v1 idea link is still accepted.
+	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, ignored.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      string                 `protobuf:"bytes,7,opt,name=idea_id,json=ideaId,proto3" json:"idea_id,omitempty"`
@@ -8331,7 +8335,9 @@ type UpdateItemRequest struct {
 	ChannelId *string `protobuf:"bytes,7,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
 	// Set: links the campaign; empty unlinks it.
 	CampaignId *string `protobuf:"bytes,8,opt,name=campaign_id,json=campaignId,proto3,oneof" json:"campaign_id,omitempty"`
-	// Deprecated: prefer strategies. The v1 idea link is still accepted.
+	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, ignored.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      *string                `protobuf:"bytes,9,opt,name=idea_id,json=ideaId,proto3,oneof" json:"idea_id,omitempty"`
@@ -8345,9 +8351,15 @@ type UpdateItemRequest struct {
 	Status *GtmItemStatus `protobuf:"varint,14,opt,name=status,proto3,enum=reliant.v1.GtmItemStatus,oneof" json:"status,omitempty"`
 	// Set: records where it went out (http or https); empty clears it. Not a
 	// content edit. A person's act.
-	PublishedUrl  *string `protobuf:"bytes,15,opt,name=published_url,json=publishedUrl,proto3,oneof" json:"published_url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PublishedUrl *string `protobuf:"bytes,15,opt,name=published_url,json=publishedUrl,proto3,oneof" json:"published_url,omitempty"`
+	// A person's reason for this change, recorded with the draft feedback it
+	// makes on an agent-drafted item (an edit of its content, sending it back
+	// to DRAFT, an approval); at most 2000 characters. Ignored when the change
+	// makes no feedback. A person's act: an agent sending it is
+	// PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
+	FeedbackReason *string `protobuf:"bytes,30,opt,name=feedback_reason,json=feedbackReason,proto3,oneof" json:"feedback_reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateItemRequest) Reset() {
@@ -8482,6 +8494,13 @@ func (x *UpdateItemRequest) GetStatus() GtmItemStatus {
 func (x *UpdateItemRequest) GetPublishedUrl() string {
 	if x != nil && x.PublishedUrl != nil {
 		return *x.PublishedUrl
+	}
+	return ""
+}
+
+func (x *UpdateItemRequest) GetFeedbackReason() string {
+	if x != nil && x.FeedbackReason != nil {
+		return *x.FeedbackReason
 	}
 	return ""
 }
@@ -12065,7 +12084,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x12CreateItemResponse\x12'\n" +
 	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"2\n" +
 	"\x12GtmEmailRecipients\x12\x1c\n" +
-	"\taddresses\x18\x01 \x03(\tR\taddresses\"\xcc\x06\n" +
+	"\taddresses\x18\x01 \x03(\tR\taddresses\"\x98\a\n" +
 	"\x11UpdateItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -12087,7 +12106,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\remail_subject\x18\r \x01(\tH\x06R\femailSubject\x88\x01\x01\x12B\n" +
 	"\x06status\x18\x0e \x01(\x0e2\x19.reliant.v1.GtmItemStatusB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\aR\x06status\x88\x01\x01\x12D\n" +
-	"\rpublished_url\x18\x0f \x01(\tB\x1a\xbaH\x17r\x15\x18\x80\x102\x10^(https?://.+)?$H\bR\fpublishedUrl\x88\x01\x01B\t\n" +
+	"\rpublished_url\x18\x0f \x01(\tB\x1a\xbaH\x17r\x15\x18\x80\x102\x10^(https?://.+)?$H\bR\fpublishedUrl\x88\x01\x01\x126\n" +
+	"\x0ffeedback_reason\x18\x1e \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fH\tR\x0efeedbackReason\x88\x01\x01B\t\n" +
 	"\a_formatB\b\n" +
 	"\x06_titleB\n" +
 	"\n" +
@@ -12098,7 +12118,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\b_idea_idB\x10\n" +
 	"\x0e_email_subjectB\t\n" +
 	"\a_statusB\x10\n" +
-	"\x0e_published_url\"=\n" +
+	"\x0e_published_urlB\x12\n" +
+	"\x10_feedback_reason\"=\n" +
 	"\x12UpdateItemResponse\x12'\n" +
 	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\xc9\x01\n" +
 	"\x16ResolveItemSendRequest\x12\x1d\n" +

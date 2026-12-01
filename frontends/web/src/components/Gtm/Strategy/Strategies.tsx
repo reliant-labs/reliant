@@ -55,10 +55,6 @@ import { useStrategyNav } from "./nav";
 /** A tab of the list, and the status it shows. */
 export type StrategyTab = "proposed" | "active" | "done";
 
-function proposalStatus(status: GtmStrategyStatus): GtmStrategyStatus {
-  return status === GtmStrategyStatus.DRAFT ? GtmStrategyStatus.PROPOSED : status;
-}
-
 export const STRATEGY_TABS: { id: StrategyTab; label: string; status: GtmStrategyStatus }[] = [
   { id: "proposed", label: "Proposed", status: GtmStrategyStatus.PROPOSED },
   { id: "active", label: "Active", status: GtmStrategyStatus.ACTIVE },
@@ -70,7 +66,7 @@ const CLOSED = [GtmStrategyStatus.REJECTED, GtmStrategyStatus.ARCHIVED];
 /** The tab the URL names; else Proposed while anything waits for a decision, else Active. */
 export function strategyTabOf(param: unknown, strategies: readonly Pick<GtmStrategy, "status">[]): StrategyTab {
   if (param === "proposed" || param === "active" || param === "done") return param;
-  return strategies.some((s) => proposalStatus(s.status) === GtmStrategyStatus.PROPOSED) || !strategies.some((s) => proposalStatus(s.status) === GtmStrategyStatus.ACTIVE) ? "proposed" : "active";
+  return strategies.some((s) => s.status === GtmStrategyStatus.PROPOSED) || !strategies.some((s) => s.status === GtmStrategyStatus.ACTIVE) ? "proposed" : "active";
 }
 
 /** A strategy's period: "Oct 27 – Apr 25", "From Oct 27", or "Open". Its dates are YYYY-MM-DD. */
@@ -96,8 +92,8 @@ export function StrategiesView() {
   const tab = strategyTabOf(search.tab, all);
   const showClosed = search.closed === "1";
   const setSearch = (patch: Record<string, unknown>) => void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace: true } as never);
-  const count = (status: GtmStrategyStatus) => all.filter((s) => proposalStatus(s.status) === status).length;
-  const shown = all.filter((s) => proposalStatus(s.status) === STRATEGY_TABS.find((t) => t.id === tab)!.status);
+  const count = (status: GtmStrategyStatus) => all.filter((s) => s.status === status).length;
+  const shown = all.filter((s) => s.status === STRATEGY_TABS.find((t) => t.id === tab)!.status);
   const closed = all.filter((s) => CLOSED.includes(s.status));
   const firstRun = q.isSuccess && all.length === 0;
 
@@ -328,7 +324,7 @@ function StatusMoves({ strategy, withTag = false }: { strategy: GtmStrategy; wit
   const pending = update.isPending ? update.variables?.status : undefined;
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Decide: ${strategy.name}`} data-testid="gtm-strategy-status">
-      {MOVES.filter((m) => m.from.includes(proposalStatus(strategy.status))).map((m) => (
+      {MOVES.filter((m) => m.from.includes(strategy.status)).map((m) => (
         <Button
           key={m.to}
           variant={m.to === GtmStrategyStatus.ACTIVE ? "primary" : m.to === GtmStrategyStatus.ARCHIVED ? "ghost" : "outline"}

@@ -10,8 +10,6 @@ import (
 )
 
 // CreateItem adds a DRAFT or REVIEW item.
-//
-//nolint:staticcheck // Preserve deprecated v1 idea links.
 func (s *Service) CreateItem(
 	ctx context.Context,
 	req *connect.Request[pb.CreateItemRequest],
@@ -32,7 +30,6 @@ func (s *Service) CreateItem(
 		BodyMD:       m.GetBodyMd(),
 		ChannelID:    m.GetChannelId(),
 		CampaignID:   m.GetCampaignId(),
-		IdeaID:       m.GetIdeaId(),
 		ScheduledAt:  scheduled,
 		EmailTo:      m.GetEmailTo(),
 		EmailSubject: m.GetEmailSubject(),

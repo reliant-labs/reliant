@@ -11,8 +11,6 @@ import (
 
 // GetCampaign returns a campaign with its items (capped) and its
 // coverage over all its items.
-//
-//nolint:staticcheck // Preserve the deprecated v1 campaign ideas response.
 func (s *Service) GetCampaign(
 	ctx context.Context,
 	req *connect.Request[pb.GetCampaignRequest],
@@ -28,7 +26,6 @@ func (s *Service) GetCampaign(
 	}
 	return connect.NewResponse(&pb.GetCampaignResponse{
 		Campaign:  campaignOut(d.Campaign),
-		Ideas:     ideasOut(d.Ideas),
 		Items:     itemsOut(d.Items),
 		Truncated: d.Truncated,
 		Coverage:  coverageOut(d.Coverage),

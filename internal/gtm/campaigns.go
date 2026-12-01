@@ -52,16 +52,6 @@ func (s *service) GetCampaign(ctx context.Context, actor Actor, in GetCampaignIn
 	if err != nil {
 		return CampaignDetail{}, s.notFound(ctx, err, "campaign", in.ID)
 	}
-	ideaRows, err := s.store.ListIdeas(ctx, IdeaFilter{OrgID: actor.OrgID, CampaignID: &in.ID, Limit: MaxCampaignIdeas + 1})
-	if err != nil {
-		return CampaignDetail{}, err
-	}
-	ideasTruncated := len(ideaRows) > MaxCampaignIdeas
-	ideaRows = ideaRows[:min(len(ideaRows), MaxCampaignIdeas)]
-	ideas, err := ideasFromRows(ideaRows)
-	if err != nil {
-		return CampaignDetail{}, err
-	}
 	// One row past the cap says whether the list was cut.
 	itemRows, err := s.store.ListItems(ctx, ItemFilter{OrgID: actor.OrgID, CampaignID: &in.ID, Limit: MaxCampaignItems + 1})
 	if err != nil {
@@ -77,8 +67,7 @@ func (s *service) GetCampaign(ctx context.Context, actor Actor, in GetCampaignIn
 	return CampaignDetail{
 		Campaign:  campaign,
 		Items:     itemsFromRows(itemRows),
-		Ideas:     ideas,
-		Truncated: truncated || ideasTruncated,
+		Truncated: truncated,
 		Coverage:  coverage(campaign.PlannedChannelIDs, campaign.PlannedFormats, counts),
 	}, nil
 }

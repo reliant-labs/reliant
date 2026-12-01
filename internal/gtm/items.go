@@ -104,7 +104,6 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		if err := firstErr(
 			s.checkCampaignLink(ctx, actor.OrgID, in.CampaignID),
-			s.checkIdeaLink(ctx, actor.OrgID, in.IdeaID),
 			s.checkChannelLink(ctx, actor.OrgID, in.ChannelID),
 		); err != nil {
 			return err
@@ -112,7 +111,6 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		row := &store.GtmItem{
 			OrgID:        actor.OrgID,
 			CampaignID:   strPtrOrNil(in.CampaignID),
-			IdeaID:       strPtrOrNil(in.IdeaID),
 			Format:       string(in.Format),
 			ChannelID:    strPtrOrNil(in.ChannelID),
 			Title:        in.Title,
@@ -124,6 +122,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			Revision:     1,
 			CreatedAt:    now,
 			UpdatedAt:    now,
+		}
+		if err := s.snapshotAgentDraft(ctx, actor, row); err != nil {
+			return err
 		}
 		// An ITEM_APPROVE rule approves an item created in REVIEW, in this
 		// transaction.
@@ -180,7 +181,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if in.PublishedURL != nil && !actor.Person() {
 			return personOnly("record where an item was published")
 		}
-		before := itemContent(row)
+		before, prev := itemContent(row), *row
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
 			return err
 		}
@@ -221,6 +222,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 			return invalid("scheduled_at", "a scheduled item needs a date")
 		}
+		// What this change teaches (feedback.go): before any auto-approval,
+		// which is no person's act.
+		feedback, err := s.itemFeedback(ctx, actor, &prev, row, in.FeedbackReason)
+		if err != nil {
+			return err
+		}
 		// An ITEM_APPROVE rule approves an item this write puts in REVIEW,
 		// or whose content it changes while there, in this transaction. A
 		// person sending an approved item back to REVIEW unchanged is not
@@ -232,6 +239,9 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 		}
 		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		if err := s.recordFeedback(ctx, feedback); err != nil {
 			return err
 		}
 		return s.recordAutoApprove(ctx, auto, row.ID)
@@ -266,6 +276,9 @@ func checkItemUpdate(in UpdateItemInput) error {
 	}
 	if in.EmailTo != nil {
 		checks = append(checks, checkRecipients(*in.EmailTo))
+	}
+	if in.FeedbackReason != nil {
+		checks = append(checks, checkLen("feedback_reason", *in.FeedbackReason, 0, MaxFeedbackReasonLen))
 	}
 	return firstErr(checks...)
 }
@@ -353,12 +366,6 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 			return err
 		}
 		row.CampaignID = strPtrOrNil(*in.CampaignID)
-	}
-	if in.IdeaID != nil {
-		if err := s.checkIdeaLink(ctx, orgID, *in.IdeaID); err != nil {
-			return err
-		}
-		row.IdeaID = strPtrOrNil(*in.IdeaID)
 	}
 	switch {
 	case in.ClearScheduledAt:

@@ -199,7 +199,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       { scope: "inbox:manage", label: "Dismiss and restore inbox items" },
       { scope: "approvals:decide", label: "Approve or deny pending approvals" },
       { scope: "questions:answer", label: "Answer questions agents asked you" },
-      { scope: "connections:manage", label: "List, create, test, rename, set defaults and delete your own OAuth and API key connections" },
+      { scope: "connections:manage", label: "Add, test and remove your own OAuth and API-key connections" },
     ],
   },
   {

@@ -340,12 +340,16 @@ type GtmServiceClient interface {
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
@@ -353,19 +357,25 @@ type GtmServiceClient interface {
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
@@ -1626,12 +1636,16 @@ type GtmServiceHandler interface {
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
@@ -1639,19 +1653,25 @@ type GtmServiceHandler interface {
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
-	// Deprecated: prefer strategies. This v1 compatibility RPC remains operational.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
 	//
 	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)

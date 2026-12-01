@@ -21350,7 +21350,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "ListIdeas lists the org's ideas, newest first.\nDeprecated: prefer strategies. This v1 compatibility RPC remains operational."
+            "Description": "ListIdeas lists the org's ideas, newest first.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "GetIdea",
@@ -21373,7 +21373,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "GetIdea returns one idea.\nDeprecated: prefer strategies. This v1 compatibility RPC remains operational."
+            "Description": "GetIdea returns one idea.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "CreateIdea",
@@ -21397,7 +21397,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator\nare the caller's. An idea drawn from the idea bank names its entry\n(library_key) and answers that entry's tailor_questions\n(tailor_answers).\nDeprecated: prefer strategies. This v1 compatibility RPC remains operational."
+            "Description": "CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator\nare the caller's. An idea drawn from the idea bank names its entry\n(library_key) and answers that entry's tailor_questions\n(tailor_answers).\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "UpdateIdea",
@@ -21421,7 +21421,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateIdea edits an idea's content and campaign link. Unset fields are\nleft alone. Its status moves only through SetIdeaStatus.\nDeprecated: prefer strategies. This v1 compatibility RPC remains operational."
+            "Description": "UpdateIdea edits an idea's content and campaign link. Unset fields are\nleft alone. Its status moves only through SetIdeaStatus.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "SetIdeaStatus",
@@ -21445,7 +21445,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "SetIdeaStatus moves an idea: PROPOSED -\u003e ACCEPTED -\u003e DONE, or to\nREJECTED. ACCEPTED and REJECTED are a person's decision.\nDeprecated: prefer strategies. This v1 compatibility RPC remains operational."
+            "Description": "SetIdeaStatus moves an idea: PROPOSED -\u003e ACCEPTED -\u003e DONE, or to\nREJECTED. ACCEPTED and REJECTED are a person's decision.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "ListCampaigns",
@@ -24930,6 +24930,11 @@
             },
             {
               "Name": "published_url",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "feedback_reason",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -29732,6 +29737,14 @@
               "validate": {
                 "max_len": 2048,
                 "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "feedback_reason",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
               }
             }
           ],
