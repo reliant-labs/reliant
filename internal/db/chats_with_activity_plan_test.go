@@ -4,10 +4,13 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	forgedb "github.com/reliant-labs/reliant/db"
 )
 
 // The chat reads go through chats_with_activity, whose per-chat facts (a live
@@ -62,6 +65,30 @@ FROM chats WHERE id LIKE 'plan-c-%' AND id LIKE '%9';
 ANALYZE projects, chats, workflows, trigger_events, approvals, questions, messages, provider_backoff;
 `
 
+// chatListPlanDB returns a database of this test's own holding the migrated,
+// seeded template plus chatListPlanSeed, analyzed. The seed is ~40k rows and
+// took ~18s to insert on every run of each test that wanted it; as a template
+// of its own it is built once between every process on the server that wants
+// it, and each test copies it like any other test database. The copy carries
+// the template's statistics, so the planner sees what it would have after the
+// seed's own ANALYZE.
+func chatListPlanDB(t *testing.T) *sql.DB {
+	t.Helper()
+	key, err := testTemplateKey("reliant_plan_", forgedb.Source(), ".", testSeedSQL+chatListPlanSeed)
+	require.NoError(t, err)
+	raw, _, cleanup := cloneTestTemplate(t, key, func(dsn string, build *sql.DB) error {
+		if err := buildMigratedTemplate(dsn, build); err != nil {
+			return err
+		}
+		if _, err := build.Exec(chatListPlanSeed); err != nil {
+			return fmt.Errorf("plan seed: %w", err)
+		}
+		return nil
+	})
+	t.Cleanup(cleanup)
+	return raw
+}
+
 // chatListStatements are the chat list reads as the store issues them: the
 // sidebar's one project (store.ListChats, LIMIT 100) and all projects (LIMIT
 // 300), the archived list (store.ListArchivedChats) and one chat by id.
@@ -88,12 +115,8 @@ ORDER BY k.updated_at DESC, k.id DESC LIMIT 51`,
 func TestChatListReadsProbePerChat(t *testing.T) {
 	t.Parallel()
 
-	_, raw, cleanup := SetupTestDBWithRawDB(t)
-	defer cleanup()
-
+	raw := chatListPlanDB(t)
 	ctx := context.Background()
-	_, err := raw.ExecContext(ctx, chatListPlanSeed)
-	require.NoError(t, err)
 
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 		for name, stmt := range chatListStatements {
@@ -133,12 +156,8 @@ func TestChatListReadsProbePerChat(t *testing.T) {
 func TestArchivedChatsPageReadsItsIndex(t *testing.T) {
 	t.Parallel()
 
-	_, raw, cleanup := SetupTestDBWithRawDB(t)
-	defer cleanup()
-
+	raw := chatListPlanDB(t)
 	ctx := context.Background()
-	_, err := raw.ExecContext(ctx, chatListPlanSeed)
-	require.NoError(t, err)
 
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 		t.Run(mode, func(t *testing.T) {
