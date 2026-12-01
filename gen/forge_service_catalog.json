@@ -49390,7 +49390,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "StartRun starts a workflow execution and returns immediately with its id.\n\nDeliberately does NOT require a message. Today both start-capable RPCs\nreject an empty one, but that is a handler-layer rejection rather than an\nengine invariant: WorkflowInput carries no message field, and the start\nevent is emitted with no content. A message reaches the agent as thread\nhistory, which is a property of running WITH a session."
+            "Description": "StartRun starts a workflow execution and returns immediately with its id.\n\nDeliberately does NOT require a message. Today both start-capable RPCs\nreject an empty one, but that is a handler-layer rejection rather than an\nengine invariant: WorkflowInput carries no message field, and the start\nevent is emitted with no content. A message reaches the agent as thread\nhistory, which is a property of running WITH a session.\n\nA service account's key is limited in how many runs it, and its org's\nkeys together, may start per minute and have pending or active at once.\nOver a limit the start is refused with RESOURCE_EXHAUSTED (reason\nrate_limited) carrying a Retry-After header and a google.rpc.RetryInfo\ndetail; nothing was started. A person's credential is not limited."
           },
           {
             "Name": "SignalRun",
@@ -79349,6 +79349,17 @@
       "consumer": "Run",
       "field": "StartKeys",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.StartKeys",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Run",
+      "field": "StartLimits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/run.StartLimits",
       "methods": [],
       "candidates": [],
       "providers": [

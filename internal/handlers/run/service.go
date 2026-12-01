@@ -43,6 +43,13 @@ type Deps struct {
 	// names a key with UNIMPLEMENTED, never starts it unkeyed.
 	// forge:optional-dep
 	StartKeys StartKeys
+	// StartLimits admits the run starts a service account's key makes
+	// (internal/runlimit): its start rate and active runs, and its org's.
+	// The API root wires it. Nil refuses a service account's start with
+	// UNIMPLEMENTED, never starts it unlimited; every other caller is never
+	// limited, wired or not.
+	// forge:optional-dep
+	StartLimits StartLimits
 	// Orgs says which organization a create acts in and verifies the org a
 	// list names (internal/orgs). Nil, or a nil *orgs.Resolver, is a
 	// deployment with no orgs: rows are created with none and lists ignore
