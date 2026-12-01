@@ -25,7 +25,15 @@ import (
 // errAgentCannotEnable is what create, update, enable and activate say when an
 // agent's shell runs them. Enabling an automation is the user's act: in the
 // app, or by approving an agent's create_trigger_activation request in chat.
-var errAgentCannotEnable = fmt.Errorf("an agent cannot create or enable automations from its shell: request it with the create_trigger_activation tool (the user approves it in chat), or ask the user to turn it on in the app (Workflows, open the workflow, Enable)")
+//
+// It names every approval-backed tool, not only create: `trigger update` and
+// `enable` are refused too. Those tools sit at the orchestrator permission
+// tier (tools.MinimumPermissionForTool), so a sub-agent or a preset below it cannot load
+// them; the message says so, or an agent searches for a tool it can never get.
+var errAgentCannotEnable = fmt.Errorf("an agent cannot create, update or enable automations from its shell: " +
+	"request it with the create_trigger_activation, update_trigger_activation or enable_trigger tool (load_tool loads them; the user approves the change in chat). " +
+	"Those tools need the orchestrator permission tier, so a sub-agent or a preset below it cannot load them: hand the request to your parent agent, " +
+	"or ask the user to turn it on in the app (Workflows, open the workflow, Enable)")
 
 // refuseFromAgentShell is the PreRunE of the commands that start something
 // running on its own. See daemonpolicy.AgentShellEnv for why this is a
