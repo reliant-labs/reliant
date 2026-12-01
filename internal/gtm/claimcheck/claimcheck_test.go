@@ -749,3 +749,168 @@ func TestCheckListOfNegatedAbsolutes(t *testing.T) {
 		t.Fatalf("a hedged absolute must stay flagged: %+v", fs)
 	}
 }
+
+// The acceptance matrix: each claim class against each registry status. A
+// SOURCED fact backs a first-party claim and nothing else; a VERIFIED one
+// backs every class; anything else blocks.
+func TestMatch_ClassByStatus(t *testing.T) {
+	cases := []struct {
+		class claimcheck.ClaimClass
+		text  string
+		claim string
+	}{
+		{claimcheck.ClassFirstParty, "Hosting costs $5 a month.", "Hosting costs $5 a month."},
+		{claimcheck.ClassFirstParty, "Acme Studio is Apache-2.0 licensed.", "Acme Studio is Apache-2.0 licensed."},
+		{claimcheck.ClassFirstParty, "Deploys finish in 36 hours.", "Deploys finish in 36 hours."},
+		{claimcheck.ClassFirstParty, "Acme works with Kubernetes and is free.", "Acme works with Kubernetes and is free."},
+		{claimcheck.ClassComparison, "Acme is the fastest way to ship.", "Acme is the fastest way to ship."},
+		{claimcheck.ClassComparison, "Unlike Vercel, Acme hosts databases.", "Unlike Vercel, Acme hosts databases."},
+		{claimcheck.ClassComparison, "Vercel takes 10 minutes to deploy.", "Vercel takes 10 minutes to deploy."},
+		{claimcheck.ClassCustomer, "Trusted by 500 teams.", "Trusted by 500 teams."},
+		{claimcheck.ClassCustomer, "Acme cuts build time by 40%.", "Acme cuts build time by 40%."},
+		{claimcheck.ClassThirdParty, "According to a survey, 70% of teams deploy weekly.", "According to a survey, 70% of teams deploy weekly."},
+		// First-party quantities: a product unit in a limit frame, a size, a price on our plan.
+		{claimcheck.ClassFirstParty, "The Pro plan supports 50 concurrent builds.", "The Pro plan supports 50 concurrent builds."},
+		{claimcheck.ClassFirstParty, "Uploads hold up to 10 GB.", "Uploads hold up to 10 GB."},
+		{claimcheck.ClassFirstParty, "The Pro plan costs $20/month.", "The Pro plan costs $20/month."},
+		{claimcheck.ClassFirstParty, "The free plan includes 3 projects.", "The free plan includes 3 projects."},
+		// Fail closed: none of these is backed by a SOURCED fact, only a verified one.
+		{claimcheck.ClassCustomer, "Over 10,000 developers ship with Acme.", "Over 10,000 developers ship with Acme."},
+		{claimcheck.ClassCustomer, "500 companies rely on Acme.", "500 companies rely on Acme."},
+		{claimcheck.ClassCustomer, "Acme powers 2,000 startups.", "Acme powers 2,000 startups."},
+		{claimcheck.ClassCustomer, "More than 1,200 teams deploy on Acme every day.", "More than 1,200 teams deploy on Acme every day."},
+		{claimcheck.ClassCustomer, "Half of the Fortune 500 run on Acme.", "Half of the Fortune 500 run on Acme."},
+		{claimcheck.ClassComparison, "Acme replaces Jenkins for 800 teams.", "Acme replaces Jenkins for 800 teams."},
+		{claimcheck.ClassCustomer, "Builds are 40% shorter with Acme.", "Builds are 40% shorter with Acme."},
+		{claimcheck.ClassCustomer, "Teams ship 5x more often.", "Teams ship 5x more often."},
+		{claimcheck.ClassComparison, "Unlike Render, deploys take 2 minutes.", "Unlike Render, deploys take 2 minutes."},
+		{claimcheck.ClassComparison, "Compared to Northflank, builds finish in 90 seconds.", "Compared to Northflank, builds finish in 90 seconds."},
+		{claimcheck.ClassThirdParty, "Render charges $25/mo for the same plan.", "Render charges $25/mo for the same plan."},
+		{claimcheck.ClassUnqualified, "Uptime is 99.9%.", "Uptime is 99.9%."},
+		{claimcheck.ClassUnqualified, "Acme handles 40,000 a day.", "Acme handles 40,000 a day."},
+		// A quantity said of anything but our products is someone else's, whatever its unit.
+		{claimcheck.ClassThirdParty, "Render takes 10 minutes to deploy.", "Render takes 10 minutes to deploy."},
+		{claimcheck.ClassThirdParty, "Render is free.", "Render is free."},
+		{claimcheck.ClassThirdParty, "Render requires no account.", "Render requires no account."},
+		{claimcheck.ClassThirdParty, "Render is Apache-2.0 licensed.", "Render is Apache-2.0 licensed."},
+		{claimcheck.ClassThirdParty, "Northflank builds take 12 minutes.", "Northflank builds take 12 minutes."},
+		{claimcheck.ClassThirdParty, "Competitor X limits builds to 45 minutes.", "Competitor X limits builds to 45 minutes."},
+		{claimcheck.ClassThirdParty, "Render's free tier sleeps after 15 minutes.", "Render's free tier sleeps after 15 minutes."},
+		{claimcheck.ClassThirdParty, "Northflank's Pro plan is $20/mo.", "Northflank's Pro plan is $20/mo."},
+		{claimcheck.ClassThirdParty, "On Render, hosting is $25/mo.", "On Render, hosting is $25/mo."},
+		{claimcheck.ClassThirdParty, "Render's plan is $25 per month.", "Render's plan is $25 per month."},
+		{claimcheck.ClassThirdParty, "Fly users pay $30/mo for this.", "Fly users pay $30/mo for this."},
+		// Ours, by name or by a generic own subject.
+		{claimcheck.ClassFirstParty, "Acme costs $20/mo.", "Acme costs $20/mo."},
+		{claimcheck.ClassFirstParty, "Acme Cloud costs $20 per month.", "Acme Cloud costs $20 per month."},
+		{claimcheck.ClassFirstParty, "Deploys in under 60 seconds.", "Deploys in under 60 seconds."},
+		{claimcheck.ClassFirstParty, "The free plan includes 25 projects.", "The free plan includes 25 projects."},
+		// "more than" is a quantity, not a comparison; "faster than" still compares.
+		{claimcheck.ClassFirstParty, "Acme supports more than 50 integrations.", "Acme supports more than 50 integrations."},
+		{claimcheck.ClassComparison, "Deploys take 2 minutes, faster than before.", "Deploys take 2 minutes, faster than before."},
+		// A certification is an auditor's word, not the product's.
+		{claimcheck.ClassThirdParty, "Acme is SOC 2 Type II certified.", "Acme is SOC 2 Type II certified."},
+		{claimcheck.ClassThirdParty, "Acme Cloud is HIPAA compliant and ISO 27001 certified.", "Acme Cloud is HIPAA compliant and ISO 27001 certified."},
+	}
+	want := map[claimcheck.Status]func(claimcheck.ClaimClass) claimcheck.FindingKind{
+		claimcheck.StatusVerified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedVerified },
+		claimcheck.StatusSourced: func(c claimcheck.ClaimClass) claimcheck.FindingKind {
+			if c == claimcheck.ClassFirstParty {
+				return claimcheck.MatchedSourced
+			}
+			return claimcheck.MatchedUnverified
+		},
+		claimcheck.StatusUnverified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedUnverified },
+		claimcheck.StatusRetired:    func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedUnverified },
+	}
+	ex := claimcheck.Rules{Products: []string{"Acme", "Acme Cloud", "Acme Studio"}}
+	for _, tc := range cases {
+		for status, kind := range want {
+			t.Run(string(tc.class)+"/"+string(status)+"/"+tc.text, func(t *testing.T) {
+				fs := claimcheck.Check(ex, tc.text, []claimcheck.Claim{{ID: "c1", Text: tc.claim, Status: status}}, now)
+				if len(fs) == 0 {
+					t.Fatalf("no mention found in %q", tc.text)
+				}
+				for _, f := range fs {
+					if f.Class != tc.class {
+						t.Errorf("%q: class %q, want %q", f.Mention.Text, f.Class, tc.class)
+					}
+					if f.Kind != kind(tc.class) {
+						t.Errorf("%q: kind %q, want %q (reason %q)", f.Mention.Text, f.Kind, kind(tc.class), f.Reason)
+					}
+					if blocks := f.Kind != claimcheck.MatchedVerified && f.Kind != claimcheck.MatchedSourced; f.Blocking() != blocks {
+						t.Errorf("%q: blocking %v", f.Mention.Text, f.Blocking())
+					}
+					if status == claimcheck.StatusSourced && tc.class != claimcheck.ClassFirstParty &&
+						f.Reason != claimcheck.ReasonSourcedInsufficient(tc.class) {
+						t.Errorf("%q: reason %q", f.Mention.Text, f.Reason)
+					}
+				}
+			})
+		}
+	}
+	t.Run("a feature or an integration names no quantity, so never blocks", func(t *testing.T) {
+		for _, text := range []string{"Acme supports SSO.", "Acme works with GitHub."} {
+			if fs := claimcheck.Check(ex, text, nil, now); claimcheck.Blocking(fs) {
+				t.Errorf("%q blocks: %+v", text, fs)
+			}
+		}
+	})
+	t.Run("the tenant's competitor names make a quantity a comparison", func(t *testing.T) {
+		text := "Northpole deploys in 2 minutes."
+		claims := []claimcheck.Claim{{ID: "c1", Text: text, Status: claimcheck.StatusSourced}}
+		if fs := claimcheck.Check(ex, text, claims, now); len(fs) != 1 || fs[0].Class != claimcheck.ClassThirdParty || !fs[0].Blocking() {
+			t.Fatalf("a name that is not ours fails closed: %+v", fs)
+		}
+		fs := claimcheck.Check(claimcheck.Rules{Competitors: []string{"Northpole"}}, text, claims, now)
+		if len(fs) != 1 || fs[0].Class != claimcheck.ClassComparison || !fs[0].Blocking() {
+			t.Fatalf("with the name: %+v", fs)
+		}
+	})
+	t.Run("with no product names, our own name fails closed too", func(t *testing.T) {
+		for _, text := range []string{"Acme costs $20/mo.", "Acme Cloud costs $20 per month."} {
+			fs := claimcheck.Check(claimcheck.Rules{}, text, []claimcheck.Claim{{ID: "c1", Text: text, Status: claimcheck.StatusSourced}}, now)
+			if len(fs) != 1 || fs[0].Class != claimcheck.ClassThirdParty || !fs[0].Blocking() {
+				t.Errorf("%q: %+v", text, fs)
+			}
+		}
+		fs := claimcheck.Check(claimcheck.Rules{}, "Deploys in under 60 seconds.", []claimcheck.Claim{{ID: "c1", Text: "Deploys in under 60 seconds.", Status: claimcheck.StatusSourced}}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedSourced {
+			t.Errorf("a generic own subject needs no name: %+v", fs)
+		}
+	})
+	t.Run("a certification mention is its own kind", func(t *testing.T) {
+		for _, text := range []string{"SOC 2", "SOC2", "ISO 27001", "HIPAA", "GDPR", "PCI DSS", "FedRAMP"} {
+			ms := claimcheck.Rules{}.Extract("Acme is " + text + " compliant.")
+			if len(ms) != 1 || ms[0].Kind != claimcheck.KindCertification || ms[0].Text != text {
+				t.Errorf("%q: %+v", text, ms)
+			}
+		}
+	})
+	t.Run("a registry comparison is a comparison whatever the text", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "c1", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced, Class: claimcheck.ClassComparison},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedUnverified || fs[0].Class != claimcheck.ClassComparison {
+			t.Fatalf("got %+v", fs)
+		}
+	})
+	t.Run("a verified duplicate outranks a sourced one", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "s", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced},
+			{ID: "v", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusVerified},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedVerified || fs[0].Claim.ID != "v" {
+			t.Fatalf("got %+v", fs)
+		}
+	})
+	t.Run("a sourced cover outranks an unverified duplicate", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "u", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusUnverified},
+			{ID: "s", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedSourced || fs[0].Claim.ID != "s" {
+			t.Fatalf("got %+v", fs)
+		}
+	})
+}

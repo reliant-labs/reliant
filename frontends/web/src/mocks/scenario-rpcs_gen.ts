@@ -244,7 +244,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=4cc77248dc9939e16c515ba167f201ddf47cbbedea7195349bec7b04f32714f5
+  // forge:hash=6ef9b6b9a820dce88746b7798d589f6cd508988146f74b9cf3c8871488171a9f
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -280,9 +280,35 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ResolveItemSend"?: (req: import("@/gen/reliant/v1/gtm_pb").ResolveItemSendRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ResolveItemSendResponseSchema>>;
     "reliant.v1.GtmService/GetPositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").GetPositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetPositioningResponseSchema>>;
     "reliant.v1.GtmService/UpdatePositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdatePositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdatePositioningResponseSchema>>;
+    "reliant.v1.GtmService/ListPositioningRevisions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsResponseSchema>>;
+    "reliant.v1.GtmService/RestorePositioningRevision"?: (req: import("@/gen/reliant/v1/gtm_pb").RestorePositioningRevisionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").RestorePositioningRevisionResponseSchema>>;
+    "reliant.v1.GtmService/GetFirstPartySources"?: (req: import("@/gen/reliant/v1/gtm_pb").GetFirstPartySourcesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetFirstPartySourcesResponseSchema>>;
+    "reliant.v1.GtmService/UpdateFirstPartySources"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateFirstPartySourcesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateFirstPartySourcesResponseSchema>>;
     "reliant.v1.GtmService/ListClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").ListClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListClaimsResponseSchema>>;
     "reliant.v1.GtmService/UpsertClaim"?: (req: import("@/gen/reliant/v1/gtm_pb").UpsertClaimRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpsertClaimResponseSchema>>;
     "reliant.v1.GtmService/CheckClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").CheckClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CheckClaimsResponseSchema>>;
+    "reliant.v1.GtmService/ListCampaignWorkflows"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsResponseSchema>>;
+    "reliant.v1.GtmService/ListCampaignTemplates"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesResponseSchema>>;
+    "reliant.v1.GtmService/UpsertCampaignTemplate"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").UpsertCampaignTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").UpsertCampaignTemplateResponseSchema>>;
+    "reliant.v1.GtmService/ApplyCampaignTemplate"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ApplyCampaignTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ApplyCampaignTemplateResponseSchema>>;
+    "reliant.v1.GtmService/ListCampaignSteps"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignStepsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignStepsResponseSchema>>;
+    "reliant.v1.GtmService/LinkCampaignWorkflow"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").LinkCampaignWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").LinkCampaignWorkflowResponseSchema>>;
+    "reliant.v1.GtmService/UpdateCampaignStep"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").UpdateCampaignStepRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").UpdateCampaignStepResponseSchema>>;
+    "reliant.v1.GtmService/UnlinkCampaignWorkflow"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").UnlinkCampaignWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").UnlinkCampaignWorkflowResponseSchema>>;
+    "reliant.v1.GtmService/ListWorkflowTemplates"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListWorkflowTemplatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListWorkflowTemplatesResponseSchema>>;
+    "reliant.v1.GtmService/GetWorkflowTemplate"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").GetWorkflowTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").GetWorkflowTemplateResponseSchema>>;
+    "reliant.v1.GtmService/UpsertWorkflowTemplate"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").UpsertWorkflowTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").UpsertWorkflowTemplateResponseSchema>>;
+    "reliant.v1.GtmService/ReorderCampaignSteps"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ReorderCampaignStepsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ReorderCampaignStepsResponseSchema>>;
+    "reliant.v1.GtmService/AddCampaignStep"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").AddCampaignStepRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").AddCampaignStepResponseSchema>>;
+    "reliant.v1.GtmService/GetStyleGuides"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").GetStyleGuidesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").GetStyleGuidesResponseSchema>>;
+    "reliant.v1.GtmService/UpdateStyleGuide"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").UpdateStyleGuideRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").UpdateStyleGuideResponseSchema>>;
+    "reliant.v1.GtmService/ListAngles"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").ListAnglesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").ListAnglesResponseSchema>>;
+    "reliant.v1.GtmService/GetAngle"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").GetAngleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").GetAngleResponseSchema>>;
+    "reliant.v1.GtmService/CreateAngle"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").CreateAngleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").CreateAngleResponseSchema>>;
+    "reliant.v1.GtmService/UpdateAngle"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").UpdateAngleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").UpdateAngleResponseSchema>>;
+    "reliant.v1.GtmService/SetCampaignDefaultAngle"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").SetCampaignDefaultAngleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").SetCampaignDefaultAngleResponseSchema>>;
+    "reliant.v1.GtmService/GetDraftingBrief"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").GetDraftingBriefRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").GetDraftingBriefResponseSchema>>;
+    "reliant.v1.GtmService/GetCampaignDefaultAngle"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").GetCampaignDefaultAngleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").GetCampaignDefaultAngleResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

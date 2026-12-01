@@ -27,10 +27,17 @@ export type DemoSection = (typeof DEMO_SECTIONS)[number];
 export const demoSectionHref = (section: DemoSection) => `${FORGE_DEMO_PATH}?section=${section}`;
 
 /**
+ * Why a control the app shows is disabled in the demo (its `title`): the
+ * account's pages and anything that needs one stay on screen, grayed out
+ * (the nav's `disabled`, demoNavConfig.ts; the palette's disabled commands).
+ */
+export const DEMO_UNAVAILABLE = "Not available in the demo";
+
+/**
  * Console pages the demo does not serve, because the sample shop has nothing
  * to show on them: it has no hosting bill, so Usage would only say its costs
- * cannot be read. The nav has no row for them (demoNavConfig.ts), no tip explains
- * them, and their URLs land on the Overview (demoShellRoutes.tsx). Site
+ * cannot be read. The nav draws their rows disabled (demoNavConfig.ts), no tip
+ * explains them, and their URLs land on the Overview (demoShellRoutes.tsx). Site
  * insights is served: the shop pack measures its routes' page loads
  * (fixtures/shop/handlers/speedInsights.ts).
  */

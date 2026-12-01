@@ -49,6 +49,7 @@ import { createPortal } from "react-dom";
 import Popover, { type PopoverProps, type PopoverTriggerProps } from "@/components/forge-ui/popover";
 import { useModalDialog } from "@/components/forge-ui/modal";
 import { useStartBuildingApp } from "@/components/Apps/startBuilding";
+import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
 import { useProjects } from "@/hooks/project-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
@@ -90,6 +91,8 @@ export interface ProjectSelectorLeadItem {
   selected?: boolean;
   onSelect: () => void;
   testId?: string;
+  /** Shown but not pickable, with this as its title (why). */
+  disabledReason?: string;
 }
 
 /** What a caller says about one project row: a hint beside it, or why it cannot be picked. */
@@ -147,6 +150,7 @@ const LIST_MAX = 400;
 function selectable(item: Item): boolean {
   if (item.type === "header") return false;
   if (item.type === "row") return !item.state?.disabled;
+  if (item.type === "lead") return !item.lead.disabledReason;
   return true;
 }
 
@@ -289,6 +293,8 @@ export function ProjectSelectorPanel({
 }: ProjectSelectorPanelProps & { onClose: () => void; inputRef?: React.RefObject<HTMLInputElement | null> }) {
   const navigate = useNavigate();
   const startBuilding = useStartBuildingApp();
+  // No account to add a project or an app to (the public demo): the footer's buttons stay, disabled.
+  const unavailable = useObsReadOnly().unavailableReason;
   const { catalog, loading } = useSelectorCatalog(orgId);
   const { prefs } = useSidebarProjectPrefs();
   const [query, setQuery] = useState("");
@@ -532,6 +538,7 @@ export function ProjectSelectorPanel({
                   role="option"
                   aria-selected={selected}
                   aria-disabled={disabled || undefined}
+                  title={item.type === "lead" ? item.lead.disabledReason : undefined}
                   data-testid={testIdOf(item)}
                   data-active={isActive || undefined}
                   style={style}
@@ -555,7 +562,7 @@ export function ProjectSelectorPanel({
                     <Check aria-hidden className={cn("h-3.5 w-3.5 shrink-0 text-primary-ink", !selected && "invisible")} />
                   )}
                   {item.type === "lead" ? (
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "text-muted-foreground")}>
                       {item.lead.icon}
                       <span className="truncate">{item.lead.label}</span>
                     </span>
@@ -601,6 +608,7 @@ export function ProjectSelectorPanel({
             <FooterButton
               icon={<FolderPlus aria-hidden className="h-3.5 w-3.5" />}
               testId="project-selector-new-project"
+              unavailable={unavailable}
               onClick={() => {
                 onClose();
                 openAddProject();
@@ -613,6 +621,7 @@ export function ProjectSelectorPanel({
             <FooterButton
               icon={<Plus aria-hidden className="h-3.5 w-3.5" />}
               testId="project-selector-add-app"
+              unavailable={unavailable}
               onClick={() => {
                 onClose();
                 startBuilding();
@@ -637,13 +646,32 @@ export function ProjectSelectorPanel({
   );
 }
 
-function FooterButton({ icon, onClick, testId, children }: { icon: React.ReactNode; onClick: () => void; testId: string; children: React.ReactNode }) {
+function FooterButton({
+  icon,
+  onClick,
+  testId,
+  unavailable,
+  children,
+}: {
+  icon: React.ReactNode;
+  onClick: () => void;
+  testId: string;
+  /** Shown but inert, with this as its title (useObsReadOnly's unavailableReason). */
+  unavailable?: string;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
       data-testid={testId}
-      onClick={onClick}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-ui text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      aria-disabled={unavailable ? true : undefined}
+      title={unavailable}
+      onClick={unavailable ? undefined : onClick}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-ui focus-visible:ring-2 focus-visible:ring-ring",
+        // Already muted when live, so disabled is a step quieter: the token a disabled menu item uses (forge-ui dropdown_menu).
+        unavailable ? "cursor-not-allowed text-ink-subtle" : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+      )}
     >
       {icon}
       {children}

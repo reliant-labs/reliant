@@ -79,6 +79,11 @@ export const MAX_ATTEMPTS = 2;
  * copy of that work on the database exactly when it is slowest, and
  * browser-only ListInbox spans of 6.00s (the hedge, aborted at the 10s
  * budget) showed the hedges were firing.
+ *
+ * ListRuns left it on 2026-12-01: server p95 1.5s / p99 3.6s (24h), with
+ * traces of 8-10s, all one query over a heavy account's chats (prod obs
+ * f0bf5f96, the side nav's live-run count). A hedge at 4s doubled that
+ * query's load exactly when it was slowest.
  */
 const FAST_READS: ReadonlySet<string> = new Set([
   "reliant.v1.DaemonRegistryService/ListDaemons",
@@ -91,7 +96,6 @@ const FAST_READS: ReadonlySet<string> = new Set([
   "reliant.v1.QuestionService/ListPendingQuestions",
   "reliant.v1.PlanService/GetPlanByChatId",
   "reliant.v1.TaskService/ListTasks",
-  "reliant.v1.RunService/ListRuns",
   "reliant.v1.WorkflowService/GetWorkflow",
   "reliant.v1.ProjectService/ListProjects",
   "reliant.v1.SettingsService/GetProviderStatuses",

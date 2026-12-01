@@ -111,6 +111,7 @@ type Deps struct {
 	// Sign supplies a fresh internal-service token per call.
 	Sign Signer
 	// HTTPClient performs the calls. nil uses a client with a 10s timeout.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
 

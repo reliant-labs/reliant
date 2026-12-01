@@ -314,6 +314,38 @@ func (s *service) ListWorkflowDraftsByUser(ctx context.Context, userID string) (
 	return authz.Visible(ctx, userID, drafts, authz.CanReadWorkflow), nil
 }
 
+// AssignOrg gives ownerID's workflow workflowID orgID when it has no org yet
+// (written before orgs, or where no org was known), under the owner's org
+// lock, and returns its org afterwards: orgID, or the one it already had,
+// which is never replaced. A workflow that is missing or not ownerID's is
+// NotFound; an owner who is not a live member of orgID (or a membership that
+// cannot be checked) is PermissionDenied, and nothing is written.
+func (s *service) AssignOrg(ctx context.Context, ownerID, workflowID, orgID string) (string, error) {
+	if ownerID == "" || workflowID == "" || orgID == "" {
+		return "", svcerr.InvalidArgument("owner, workflow and org are required")
+	}
+	// The owner acts in orgID only while a live member of it, whoever calls.
+	if err := authz.OrgMemberDenial(ctx, ownerID, orgID); err != nil {
+		return "", svcerr.WithCause(svcerr.PermissionDenied("the workflow's owner is not a member of the organization"), err)
+	}
+	var org string
+	err := s.run(ctx, func(txCtx context.Context) error {
+		if err := s.deps.Locks.LockUserOrgs(txCtx, ownerID); err != nil {
+			return err
+		}
+		got, err := s.deps.Drafts.SetWorkflowDraftOrg(txCtx, workflowID, ownerID, orgID)
+		if err != nil {
+			return err
+		}
+		org = got
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return org, nil
+}
+
 // UpdateWorkflowDraft rewrites a draft's editable fields.
 func (s *service) UpdateWorkflowDraft(ctx context.Context, draft *core.WorkflowDraft) error {
 	if draft == nil {
