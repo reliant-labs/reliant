@@ -582,8 +582,11 @@ type Store interface {
 	// records why (reason, naming item itemID) and when, moving its
 	// revision and updated_at but not updated_by: the system paused it (an
 	// auto-send it covered went out from another address than its alias).
-	// A missing rule is ErrNotFound.
-	PauseAutoRule(ctx context.Context, orgID, id string, at time.Time, itemID, reason string) error
+	// It pauses the rule only while its from_address is still alias, the
+	// one Gmail rewrote: a rule a person has since pointed at another alias
+	// (and turned back on) is left as it is. A missing rule, or one whose
+	// alias changed, is ErrNotFound.
+	PauseAutoRule(ctx context.Context, orgID, id, alias string, at time.Time, itemID, reason string) error
 	// RecordSentFrom writes the From a SENT item went out with as Gmail
 	// recorded it, and a note about it, without moving its revision: the
 	// read-back after the send, apart from the SENT record. An item that is

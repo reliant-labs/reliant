@@ -148,11 +148,11 @@ func (m *sendRow) store() *gtm.MockStore {
 			}
 			return &g, nil
 		},
-		PauseAutoRuleFunc: func(_ context.Context, _, id string, at time.Time, _, _ string) error {
+		PauseAutoRuleFunc: func(_ context.Context, _, id, alias string, at time.Time, _, _ string) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			for i := range m.rules {
-				if m.rules[i].ID == id {
+				if m.rules[i].ID == id && m.rules[i].FromAddress == alias {
 					m.rules[i].Enabled, m.rules[i].UpdatedAt = false, at
 					m.rules[i].Revision++
 					return nil

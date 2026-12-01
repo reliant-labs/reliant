@@ -267,6 +267,21 @@ describe("the rules", () => {
     expect(note).toHaveTextContent("Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test");
   });
 
+  it("shows no pause reason on a rule that is on, even one a server left behind", async () => {
+    const stale = create(GtmAutoRuleSchema, {
+      ...sendRule,
+      enabled: true,
+      fromAddress: "news@acme.test",
+      pausedReason: "Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test",
+      pausedItemId: "item-7",
+      pausedAt: timestampFromMs(Date.UTC(2026, 10, 30, 12)),
+    });
+    renderGtm(<ApprovalsView />, reads({ "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [stale] } } }), at);
+    const rules = await screen.findByTestId("gtm-approvals-rules");
+    await within(rules).findByText("Launch list");
+    expect(within(rules).queryByTestId("gtm-rule-paused-reason")).not.toBeInTheDocument();
+  });
+
   it("edits a rule on the revision it read, its kind fixed", async () => {
     const updated = vi.fn((req: UpdateAutoRuleRequest) => ({ rule: create(GtmAutoRuleSchema, { ...sendRule, sendFromReview: req.settings?.sendFromReview ?? false }) }));
     renderGtm(<ApprovalsView />, reads({ "GtmService.UpdateAutoRule": updated }), at);

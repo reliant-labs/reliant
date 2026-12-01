@@ -412,6 +412,36 @@ func TestAutoSend_Alias(t *testing.T) {
 		assert.True(t, on.PausedAt.IsZero())
 	})
 
+	t.Run("a late pause leaves a rule a person has since pointed at another alias", func(t *testing.T) {
+		f := newFixture(t)
+		rb := f.withReadBack(autoSender) // Gmail rewrites the alias
+		ch := f.aliasChannel(t, autoConn, aliasAddr)
+		rule := f.emailRule(t, func(s *AutoRuleSettings) { s.FromAddress = aliasAddr })
+		it := f.channelMail(t, ch.ID)
+		_, err := evaluateAs(f, it, "c1", aliasAddr)
+		require.NoError(t, err)
+		// Between the send and its read-back, a person moves the rule to
+		// another alias (its new revision is theirs).
+		var moved AutoRule
+		rb.onRead = func() {
+			set := rule.AutoRuleSettings
+			set.FromAddress = "other@reliant.test"
+			var err error
+			moved, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+			require.NoError(t, err)
+		}
+		sent, err := sendAs(f, it, "c1", aliasAddr)
+		require.NoError(t, err)
+		assert.NotEmpty(t, sent.SentNote, "the item still says Gmail rewrote it")
+		set, err := f.svc.GetApprovalSettings(ctx(), person)
+		require.NoError(t, err)
+		require.Len(t, set.Rules, 1)
+		got := set.Rules[0]
+		assert.True(t, got.Enabled, "not paused: the rule is no longer the rewritten alias's")
+		assert.Equal(t, moved.Revision, got.Revision)
+		assert.Empty(t, got.PausedReason)
+	})
+
 	t.Run("an approve rule has no alias", func(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.CreateAutoRule(ctx(), person, CreateAutoRuleInput{Kind: AutoRuleItemApprove, Settings: AutoRuleSettings{

@@ -114,10 +114,19 @@ func TestPGStoreAlias(t *testing.T) {
 		assert.Empty(t, stored.PausedReason)
 		assert.Nil(t, stored.PausedAt)
 
-		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, time.Now(), "i", "r"))
-		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, time.Now(), "i", "r"), "pausing a paused rule is a no-op success")
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgA, rule.ID, time.Now(), "i", "r"), ErrNotFound, "another org's rule")
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, "no-such-rule", time.Now(), "i", "r"), ErrNotFound)
+		// A late pause for another alias than the rule's now leaves it on.
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, rule.ID, "old@reliant.test", time.Now(), "i", "r"), ErrNotFound, "the rule's alias changed")
+		still, err := st.GetAutoRule(ctx, orgB, rule.ID)
+		require.NoError(t, err)
+		assert.True(t, still.Enabled)
+		assert.Equal(t, stored.Revision, still.Revision)
+		assert.Empty(t, still.PausedReason)
+
+		const alias = "alias@reliant.test"
+		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, alias, time.Now(), "i", "r"))
+		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, alias, time.Now(), "i", "r"), "pausing a paused rule is a no-op success")
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgA, rule.ID, alias, time.Now(), "i", "r"), ErrNotFound, "another org's rule")
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, "no-such-rule", alias, time.Now(), "i", "r"), ErrNotFound)
 		_, err = env.ORM.Exec(ctx, `UPDATE gtm_auto_rules SET paused_reason = '' WHERE id = $1`, rule.ID)
 		assert.Error(t, err, "a reason and its time go together")
 

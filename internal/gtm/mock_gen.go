@@ -3328,7 +3328,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=ff62da032329dd76a2f15f67e59baef26cf1acbc76b530ac27f441d0a2cb077e
+// forge:hash=3ae429b1ae59dde41e0a742e0eabc7e3cc9b9823f060d7e9e75293317e5f2bed
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3358,7 +3358,7 @@ type MockStore struct {
 	PutAutoSettingsFunc               func(context.Context, *store.GtmAutoSetting) error
 	ListAutoRulesFunc                 func(context.Context, string, AutoRuleKind) ([]*store.GtmAutoRule, error)
 	GetAutoRuleFunc                   func(context.Context, string, string) (*store.GtmAutoRule, error)
-	PauseAutoRuleFunc                 func(context.Context, string, string, time.Time, string, string) error
+	PauseAutoRuleFunc                 func(context.Context, string, string, string, time.Time, string, string) error
 	RecordSentFromFunc                func(context.Context, string, string, string, string) error
 	CreateAutoRuleFunc                func(context.Context, *store.GtmAutoRule) error
 	UpdateAutoRuleFunc                func(context.Context, *store.GtmAutoRule, int32) error
@@ -3622,10 +3622,10 @@ func (m *MockStore) GetAutoRule(ctx context.Context, orgID string, id string) (*
 }
 
 // PauseAutoRule records the call and delegates to PauseAutoRuleFunc when set.
-func (m *MockStore) PauseAutoRule(ctx context.Context, orgID string, id string, at time.Time, itemID string, reason string) error {
-	m.Recorder.Record("PauseAutoRule", ctx, orgID, id, at, itemID, reason)
+func (m *MockStore) PauseAutoRule(ctx context.Context, orgID string, id string, alias string, at time.Time, itemID string, reason string) error {
+	m.Recorder.Record("PauseAutoRule", ctx, orgID, id, alias, at, itemID, reason)
 	if m.PauseAutoRuleFunc != nil {
-		return m.PauseAutoRuleFunc(ctx, orgID, id, at, itemID, reason)
+		return m.PauseAutoRuleFunc(ctx, orgID, id, alias, at, itemID, reason)
 	}
 	return contractkit.MockNotSet("MockStore", "PauseAutoRule")
 }
@@ -4859,6 +4859,7 @@ type MockStorePauseAutoRuleCall struct {
 	Ctx    context.Context
 	OrgID  string
 	ID     string
+	Alias  string
 	At     time.Time
 	ItemID string
 	Reason string
@@ -4873,9 +4874,10 @@ func (m *MockStore) PauseAutoRuleCalls() []MockStorePauseAutoRuleCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ID, _ = c.Args[2].(string)
-		r.At, _ = c.Args[3].(time.Time)
-		r.ItemID, _ = c.Args[4].(string)
-		r.Reason, _ = c.Args[5].(string)
+		r.Alias, _ = c.Args[3].(string)
+		r.At, _ = c.Args[4].(time.Time)
+		r.ItemID, _ = c.Args[5].(string)
+		r.Reason, _ = c.Args[6].(string)
 		out = append(out, r)
 	}
 	return out
