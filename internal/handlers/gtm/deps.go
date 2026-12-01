@@ -14,6 +14,10 @@ import (
 // (forge fix narrow-deps). Add a method when the package calls one.
 type ServiceService interface {
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
+	ListPositioningRevisions(ctx context.Context, actor gtm.Actor, in gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
+	RestorePositioningRevision(ctx context.Context, actor gtm.Actor, in gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)
+	GetFirstPartySources(ctx context.Context, actor gtm.Actor) (gtm.FirstPartySources, error)
+	UpdateFirstPartySources(ctx context.Context, actor gtm.Actor, in gtm.UpdateFirstPartySourcesInput) (gtm.FirstPartySources, error)
 	ConfirmAssetUpload(ctx context.Context, actor gtm.Actor, in gtm.ConfirmAssetUploadInput) (gtm.Asset, error)
 	CreateAssetUpload(ctx context.Context, actor gtm.Actor, in gtm.CreateAssetUploadInput) (gtm.AssetUpload, error)
 	CreateCampaign(ctx context.Context, actor gtm.Actor, in gtm.CreateCampaignInput) (gtm.Campaign, error)

@@ -11,6 +11,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
   GtmAssetStatus,
@@ -35,7 +36,6 @@ import {
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
-import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
@@ -573,6 +573,60 @@ describe("the writes", () => {
     expect((await rejection(client.updatePositioning({ ...org, expectedRevision: positioning!.revision, positioningMd: "Stale." }))).code).toBe(Code.Aborted);
   });
 
+  it("records every positioning revision, newest first, and restores one as a new revision", async () => {
+    const client = gtmClient();
+    const before = (await client.getPositioning(org)).positioning!;
+    expect((await client.listPositioningRevisions(org)).revisions.map((r) => r.revision)).toEqual([before.revision]);
+    const edited = (await client.updatePositioning({ ...org, expectedRevision: before.revision, positioningMd: "Edited.", audiences: before.audiences })).positioning!;
+    expect(edited.updatedByKind).toBe(GtmActorKind.PERSON);
+    const { revisions } = await client.listPositioningRevisions(org);
+    expect(revisions.map((r) => [r.revision, r.positioningMd])).toEqual([[edited.revision, "Edited."], [before.revision, before.positioningMd]]);
+
+    const restored = (await client.restorePositioningRevision({ ...org, revision: before.revision, expectedRevision: edited.revision })).positioning!;
+    expect([restored.revision, restored.positioningMd]).toEqual([edited.revision + 1, before.positioningMd]);
+    expect((await client.listPositioningRevisions(org)).revisions[0]).toMatchObject({ revision: restored.revision, restoredFromRevision: before.revision, actorKind: GtmActorKind.PERSON });
+    expect((await rejection(client.restorePositioningRevision({ ...org, revision: before.revision, expectedRevision: edited.revision }))).code).toBe(Code.Aborted);
+    expect((await rejection(client.restorePositioningRevision({ ...org, revision: 99, expectedRevision: restored.revision }))).code).toBe(Code.NotFound);
+  });
+
+  it("holds SOURCED evidence to the org's first-party sources, which a person sets", async () => {
+    const client = gtmClient();
+    const { sources } = await client.getFirstPartySources(org);
+    expect([sources?.domains, sources?.repos]).toEqual([["example.com"], ["github.com/example/"]]);
+    const fact = { ...org, category: GtmClaimCategory.CAPABILITY, status: GtmClaimStatus.SOURCED, excerpt: "Grinds on request." };
+    const pinned = "https://github.com/example/shop/blob/0123456789abcdef0123456789abcdef01234567/grind.ts#L4-L9";
+    expect((await client.upsertClaim({ ...fact, text: "Sample grinds on request.", sourceKind: GtmClaimSourceKind.CODE, sourceUrl: pinned })).claim?.status).toBe(GtmClaimStatus.SOURCED);
+    for (const [why, sourceUrl, sourceKind] of [
+      ["an unlisted repo", "https://github.com/other/shop/blob/0123456789abcdef0123456789abcdef01234567/grind.ts#L4", GtmClaimSourceKind.CODE],
+      ["a third-party site", "https://blog.other.example/grind", GtmClaimSourceKind.DOCS],
+      ["userinfo before the host", "https://example.com@evil.example/grind", GtmClaimSourceKind.DOCS],
+      ["an IP literal", "https://192.0.2.1/grind", GtmClaimSourceKind.DOCS],
+      ["a blame link", "https://github.com/example/shop/blame/0123456789abcdef0123456789abcdef01234567/grind.ts#L4", GtmClaimSourceKind.CODE],
+    ] as const) {
+      expect((await rejection(client.upsertClaim({ ...fact, text: `Sample claim ${why}.`, sourceKind, sourceUrl }))).code, why).toBe(Code.InvalidArgument);
+    }
+    const cleared = (await client.updateFirstPartySources({ ...org, expectedRevision: sources!.revision, domains: [], repos: [] })).sources!;
+    const none = await rejection(client.upsertClaim({ ...fact, text: "Sample docs fact.", sourceKind: GtmClaimSourceKind.DOCS, sourceUrl: "https://example.com/docs" }));
+    expect([none.code, none.rawMessage]).toEqual([Code.FailedPrecondition, "a person must set your first-party domains and repos in Positioning & facts first"]);
+    const set = (await client.updateFirstPartySources({ ...org, expectedRevision: cleared.revision, domains: ["https://Docs.Example.com/"], repos: ["GitHub.com/Example"] })).sources!;
+    expect([set.domains, set.repos, set.revision]).toEqual([["docs.example.com"], ["github.com/example/"], cleared.revision + 1]);
+    expect((await rejection(client.updateFirstPartySources({ ...org, expectedRevision: set.revision, domains: ["github.com"] }))).code).toBe(Code.InvalidArgument);
+  });
+
+  it("holds a SOURCED fact to its evidence, and checks it as first-party only", async () => {
+    const client = gtmClient();
+    const fact = { ...org, text: "Sample exports finish in 47 minutes.", category: GtmClaimCategory.LIMIT, status: GtmClaimStatus.SOURCED, sourceKind: GtmClaimSourceKind.DOCS };
+    expect((await rejection(client.upsertClaim({ ...fact, sourceUrl: "https://example.com/sample/limits" }))).code, "no excerpt").toBe(Code.InvalidArgument);
+    expect((await rejection(client.upsertClaim({ ...fact, sourceUrl: "http://example.com/sample/limits", excerpt: "47 minutes" }))).code, "not https").toBe(Code.InvalidArgument);
+    const branch = { ...fact, sourceKind: GtmClaimSourceKind.CODE, sourceUrl: "https://github.com/acme/app/blob/main/export.go#L10", excerpt: "47" };
+    expect((await rejection(client.upsertClaim(branch))).code, "a branch link").toBe(Code.InvalidArgument);
+    const made = (await client.upsertClaim({ ...fact, sourceUrl: "https://example.com/sample/limits", excerpt: "An export finishes in 47 minutes." })).claim!;
+    expect([made.status, made.excerpt, made.createdByKind]).toEqual([GtmClaimStatus.SOURCED, "An export finishes in 47 minutes.", GtmActorKind.PERSON]);
+
+    const [finding] = (await client.checkClaims({ ...org, text: "Your export is done in 47 minutes." })).findings.filter((f) => f.claimId === made.id);
+    expect(finding).toMatchObject({ kind: GtmClaimFindingKind.MATCHED_SOURCED, blocking: false, claimClass: "first_party" });
+  });
+
   it("verifies a claim only with its evidence, and a comparison claim only with a third party's", async () => {
     const client = gtmClient();
     const claims = (await client.listClaims(org)).claims;
@@ -778,6 +832,10 @@ describe("the writes", () => {
       updateItem: () => client.updateItem({ ...other, id: "x", expectedRevision: 1 }), resolveItemSend: () => client.resolveItemSend({ ...other, id: "x", approvalHash: "x" }),
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
+      listPositioningRevisions: () => client.listPositioningRevisions(other),
+      getFirstPartySources: () => client.getFirstPartySources(other),
+      updateFirstPartySources: () => client.updateFirstPartySources({ ...other, expectedRevision: 0 }),
+      restorePositioningRevision: () => client.restorePositioningRevision({ ...other, revision: 1, expectedRevision: 1 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
       getApprovalSettings: () => client.getApprovalSettings(other), setAutoRulesPaused: () => client.setAutoRulesPaused({ ...other, paused: true }),
       setAutoSendCaps: () => client.setAutoSendCaps({ ...other, hourlyCap: 1, dailyCap: 1 }),
@@ -808,8 +866,8 @@ describe("the writes", () => {
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; approvals added ten,
     // N5 the seven campaign steps and templates rpcs, N3 nine voice rpcs,
-    // and N6 six linked-workflow rpcs.
-    expect(GtmService.methods.length).toBe(69);
+    // N6 six linked-workflow rpcs, and wave 5 four positioning and first-party rpcs.
+    expect(GtmService.methods.length).toBe(73);
   });
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {

@@ -328,7 +328,10 @@ var generatedToolParams = map[string]ToolParams{
 		Unbindable: map[string]string{},
 	},
 	"get_gtm_positioning": {
-		Bindable:   map[string]struct{}{},
+		Bindable: map[string]struct{}{
+			"history":      {},
+			"history_text": {},
+		},
 		Unbindable: map[string]string{},
 	},
 	"get_gtm_workflow_template": {
@@ -1021,6 +1024,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_gtm_facts": {
+		Bindable: map[string]struct{}{
+			"category":   {},
+			"page_size":  {},
+			"page_token": {},
+			"search":     {},
+			"status":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_gtm_ideas": {
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
@@ -1352,6 +1365,20 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"save_gtm_fact": {
+		Bindable: map[string]struct{}{
+			"category":          {},
+			"citation":          {},
+			"excerpt":           {},
+			"expected_revision": {},
+			"id":                {},
+			"source_kind":       {},
+			"source_url":        {},
+			"status":            {},
+			"text":              {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"save_gtm_idea": {
 		Bindable: map[string]struct{}{
 			"body_md":               {},
@@ -1382,6 +1409,17 @@ var generatedToolParams = map[string]ToolParams{
 			"scheduled_at":       {},
 			"status":             {},
 			"title":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_positioning": {
+		Bindable: map[string]struct{}{
+			"audiences":           {},
+			"business_models":     {},
+			"business_type":       {},
+			"confirmed_by_person": {},
+			"expected_revision":   {},
+			"positioning_md":      {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1877,6 +1915,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_campaign_steps":   "gtm",
 	"list_gtm_campaigns":        "gtm",
 	"list_gtm_channels":         "gtm",
+	"list_gtm_facts":            "gtm",
 	"list_gtm_ideas":            "gtm",
 	"list_gtm_strategies":       "gtm",
 	"list_gtm_strategy_library": "gtm",
@@ -1884,8 +1923,10 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_angle":            "gtm",
 	"save_gtm_campaign":         "gtm",
 	"save_gtm_channel":          "gtm",
+	"save_gtm_fact":             "gtm",
 	"save_gtm_idea":             "gtm",
 	"save_gtm_item":             "gtm",
+	"save_gtm_positioning":      "gtm",
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
 	"update_gtm_campaign_step":  "gtm",
