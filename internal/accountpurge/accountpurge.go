@@ -410,6 +410,10 @@ var purgeSteps = []step{
 	{"integration_writes", `DELETE FROM integration_writes WHERE user_id = $1`},
 	// Video generation jobs: the provider's job id and the attachment made.
 	{"video_generation_jobs", `DELETE FROM video_generation_jobs WHERE user_id = $1`},
+	// The idempotency keys the person's StartRun calls named
+	// (internal/runstart), with the runs they are bound to. Kept 24 hours
+	// otherwise.
+	{"run_start_idempotency_keys", `DELETE FROM run_start_idempotency_keys WHERE user_id = $1`},
 }
 
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted

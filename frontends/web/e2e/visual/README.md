@@ -39,6 +39,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `chat-scope` | project groups Platform, Web and Mobile, four more projects, and the fixture chat started on Platform (the new chat's scope picker, a group chat's composer) |
 | `new-chat-installs` | where Alex's projects are checked out, for the phone's new chat |
 | `chat-agents` | a chat opened by URL, never listed: one turn that starts twelve sub-agents (8 done, 3 running, 1 failed) |
+| `chat-image-scroll` | two long chats opened by URL, never listed: one where most turns carry an image (generated, presented, markdown) served slowly as real PNGs, and a text-only control. Used by `chat-image-scroll.measure.ts` only, not by a screenshot |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |
 | `sandboxes-dashboard` | the platform's Sandboxes dashboard, opened by URL, every panel answered |
 | `pending:reliant.v1.ChatService/ListChats` | the harness's own self-test: the chat list never answers |
@@ -209,3 +210,18 @@ see, a named overlay in `src/fixtures/shop/overlays.ts`. Then capture it with
 `--update-snapshots`. Run the suite twice more without
 `--update-snapshots`: a surface that fails a clean re-run is not deterministic
 yet, and must not merge.
+
+## Measurements: `*.measure.ts`
+
+`chat-image-scroll.measure.ts` is a measurement, not a gate: it wheels through
+the `chat-image-scroll` overlay's image chat and its text-only control, and
+prints one `MEASURE_JSON` line per chat (rows that remount at the wrong height,
+GetAttachment calls, frames where visible text moved off the wheel's path). It
+asserts only that the scroll covered the chat. Neither playwright config
+collects it; `playwright.measure.config.ts` does.
+
+```bash
+RELEASE_VERSION=0.0.0-visual pnpm exec vite build   # it serves dist/: rebuild after any src/ change
+e2e/visual/run-measure.sh                           # docker, the pinned Playwright image
+MEASURE_STEP=100 MEASURE_FRAMES=6 e2e/visual/run-measure.sh -g images
+```
