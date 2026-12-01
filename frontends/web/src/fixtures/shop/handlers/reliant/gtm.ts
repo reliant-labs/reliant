@@ -54,9 +54,11 @@
  *     else the campaign's default, a DRAFT angle only for a DRAFT campaign),
  *     without its size budget.
  *
- * App layer only (../../app.ts): the demo pack never imports this.
+ * App layer only (../../app.ts): the demo pack never imports this, and the
+ * public demo's build replaces it with ./gtm.demo.ts (GTM never ships in the
+ * demo; vite-plugin-demo-bundle.ts DEMO_FORBIDDEN).
  */
-import { create } from "@bufbuild/protobuf";
+import { create, type DescService } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -181,6 +183,9 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateAngle",
   "reliant.v1.GtmService/SetCampaignDefaultAngle",
 ] as const;
+
+/** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
+export const GTM_SERVICES: readonly DescService[] = [GtmService];
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
 /** A campaign template's key (gtm_campaign_templates.key). */
