@@ -28,14 +28,24 @@ type fakeStore struct {
 	seq        int
 	// r2s holds the r2/r3 tables (fake_store_r2_test.go).
 	r2s *fakeR2
+	// auto holds the auto-approve tables (fake_store_auto_test.go).
+	auto *fakeAuto
 	// wfs holds the linked-workflow tables (fake_store_workflows_test.go).
 	wfs *fakeWorkflows
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
 	stepsS *fakeSteps
 	// voiceS holds the voice tables (fake_store_voice_test.go).
 	voiceS *fakeVoice
+	// threadsS holds gtm_email_messages (fake_store_threads_test.go).
+	threadsS *fakeThreads
+	// feedback are gtm_draft_feedback rows (fake_store_feedback_test.go).
+	feedback []*store.GtmDraftFeedback
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
+	// failRelease, when set, is returned by the next ReleaseItemSend.
+	failRelease error
+	// failRecordSentFrom, when set, is every RecordSentFrom's error.
+	failRecordSentFrom error
 }
 
 func newFakeStore() *fakeStore {
@@ -45,6 +55,7 @@ func newFakeStore() *fakeStore {
 		items:       map[string]*store.GtmItem{},
 		positioning: map[string]*store.GtmPositioning{},
 		claims:      map[string]*store.GtmClaim{},
+		auto:        newFakeAuto(),
 		revisions:   map[string]map[int32]*store.GtmPositioningRevision{},
 		firstParty:  map[string]*store.GtmFirstPartySource{},
 	}
@@ -206,12 +217,16 @@ func (f *fakeStore) HoldItemSend(_ context.Context, orgID, id string, revision i
 	return nil
 }
 
-func (f *fakeStore) ReleaseItemSend(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error {
+func (f *fakeStore) ReleaseItemSend(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error {
+	if err := f.failRelease; err != nil {
+		f.failRelease = nil
+		return err
+	}
 	r, ok := f.items[id]
 	if !ok || r.OrgID != orgID || r.Revision != revision || r.Status != string(ItemApproved) || r.ApprovalHash != hash {
 		return ErrRevisionConflict
 	}
-	r.ApprovalHash, r.UpdatedAt = "", at
+	r.ApprovalHash, r.UpdatedAt, r.Status = "", at, string(status)
 	if invalidate {
 		r.Revision++
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	run "github.com/reliant-labs/reliant/internal/handlers/run"
+	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -238,6 +239,30 @@ func TestStartRun_AFailedStartReleasesTheKey(t *testing.T) {
 	require.Len(t, releases, 1)
 	require.Equal(t, "g1", releases[0].Generation)
 	require.Empty(t, f.keys.CompleteRunStartKeyCalls())
+}
+
+func TestStartRun_DelegatedRefusalReleasesOnlyDefinitiveValidation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		err     error
+		release bool
+	}{
+		{"invalid input", svcerr.InvalidArgument("missing user message"), true},
+		{"launch validation", &launch.ValidationError{Kind: launch.ValidationFailedPrecondition, Reason: "invalid workflow"}, true},
+		{"uncertain precondition", svcerr.FailedPrecondition("acceptance unknown"), false},
+		{"uncertain internal", svcerr.Internal("read-back failed"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newStartFixture(t, proceedUnder("g1"), tc.err, nil)
+			req := keyedStart("k1")
+			req.SessionId = "chat-1"
+			_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(req))
+			require.Error(t, err)
+			require.Equal(t, tc.release, len(f.keys.ReleaseRunStartKeyCalls()) == 1)
+			require.Empty(t, f.keys.CompleteRunStartKeyCalls())
+		})
+	}
 }
 
 // A run that started but could not be read back stays bound: a retry

@@ -221,6 +221,16 @@ func (s *Service) triggerFromDefinition(
 	if trigger.PlacementPriority == nil && existing != nil {
 		trigger.PlacementPriority = existing.PlacementPriority
 	}
+	// A patch over the stored overrides, field by field (unset keeps, 0
+	// clears, above 0 sets), so a client that predates the field, or names
+	// one cap, never clears the others.
+	var stored core.TriggerConcurrency
+	if existing != nil {
+		stored = existing.Concurrency
+	}
+	if trigger.Concurrency, err = triggers.ApplyConcurrency(stored, def.Concurrency); err != nil {
+		return nil, svcerr.InvalidArgument(err.Error())
+	}
 	if src.Kind.IsEventDriven() {
 		if err := s.applyInboundDefinition(ctx, userID, def, src, trigger, existing); err != nil {
 			return nil, err

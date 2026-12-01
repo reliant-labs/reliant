@@ -99,7 +99,33 @@ func sendable(row *store.GtmItem, expected int32) error {
 // sendRecord is what markSent writes.
 type sendRecord struct {
 	GmailMessageID string
-	ApprovalHash   string
+	// GmailThreadID is the thread the send went out in ("" when unknown:
+	// a person's resolve, or Gmail did not say).
+	GmailThreadID string
+	// GmailConnectionID is the connection it went out on ("" for the
+	// owner's default, or unknown).
+	GmailConnectionID string
+	ApprovalHash      string
+	// SentFrom is the mailbox's own address for a send with no alias ("":
+	// an alias send's is checkSentFrom's to record).
+	SentFrom string
+}
+
+// autoSendable is sendable for an auto-send: an email-type item never sent,
+// at the revision evaluated, APPROVED or (when its rule sends from review,
+// which autoSendCheck decides) in REVIEW.
+func autoSendable(row *store.GtmItem, expected int32) error {
+	switch {
+	case ItemStatus(row.Status) == ItemSent:
+		return ErrAlreadySent
+	case row.Revision != expected:
+		return conflict(row.ID, expected, row.Revision)
+	case !ItemFormat(row.Format).EmailType():
+		return ErrNotApproved
+	case ItemStatus(row.Status) != ItemApproved && ItemStatus(row.Status) != ItemReview:
+		return ErrNotApproved
+	}
+	return nil
 }
 
 // markSent writes row's send record, in the caller's transaction. The row
@@ -115,9 +141,12 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	now := s.now()
 	row.Status = string(ItemSent)
 	row.GmailMessageID = rec.GmailMessageID
+	row.GmailThreadID = rec.GmailThreadID
+	row.GmailConnectionID = rec.GmailConnectionID
 	row.SentAt = &now
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
+	row.SentFrom = rec.SentFrom
 	return s.writeItem(ctx, actor.OrgID, row, expected)
 }
 
@@ -163,7 +192,17 @@ func (s *service) checkSendChannel(ctx context.Context, orgID string, row *store
 // sendRun is the run a send goes through: in's, on the channel's Gmail
 // connection when the channel names one. A run that names another is
 // ErrChannelNotSendable: the channel decides which mailbox it sends from.
+// The run's From must be the channel's send-as alias as it is now ("" for
+// none, and for no channel): one resolved against another (the alias
+// changed since the card or the rule's evaluation) is ErrApprovalMismatch.
 func sendRun(in EmailRun, ch *store.GtmChannel) (EmailRun, error) {
+	var from string
+	if ch != nil {
+		from = deref(ch.FromAddress)
+	}
+	if in.From != from {
+		return EmailRun{}, ErrApprovalMismatch
+	}
 	if ch == nil || deref(ch.ConnectionID) == "" {
 		return in, nil
 	}
@@ -191,7 +230,9 @@ func sendRun(in EmailRun, ch *store.GtmChannel) (EmailRun, error) {
 //     (the same card may try again); any other error, a timeout included,
 //     may have sent, so the hold stays.
 //  3. Record SENT in a second transaction, detached from ctx's cancellation
-//     so a caller that gives up after the send still gets it recorded. If
+//     so a caller that gives up after the send still gets it recorded,
+//     with the Gmail thread and the thread's first stored message (OUTBOUND,
+//     as approved), all or nothing. If
 //     that fails the error is a *SentUnrecordedError naming the Gmail
 //     message: never retried, and the hold stays.
 //
@@ -228,7 +269,10 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 	// 1. Hold.
 	var msg EmailMessage
 	var run EmailRun
+	// auto is an auto-send's PENDING audit row, claimed in the hold.
+	var auto *store.GtmAutoAction
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		auto = nil
 		row, err := s.store.GetItem(ctx, org, id)
 		if err != nil {
 			return s.notFound(ctx, err, "item", id)
@@ -236,7 +280,12 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if held(row) {
 			return s.inDoubt(row)
 		}
-		if err := sendable(row, rev); err != nil {
+		if in.Auto != nil {
+			err = autoSendable(row, rev)
+		} else {
+			err = sendable(row, rev)
+		}
+		if err != nil {
 			return err
 		}
 		ch, err := s.checkSendChannel(ctx, org, row)
@@ -261,14 +310,34 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := checkEmailNormalized(row.EmailSubject, row.BodyMd); err != nil {
 			return err
 		}
-		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd}
-		if err := s.store.HoldItemSend(ctx, org, id, rev, hash, s.now()); err != nil {
+		// Every send, card or auto: no suppressed recipient, as the list
+		// stands now (an entry added after the card was approved counts).
+		if err := s.checkSuppressed(ctx, org, row.EmailTo); err != nil {
+			return err
+		}
+		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From}
+		hold := s.store.HoldItemSend
+		if in.Auto != nil {
+			// Every auto-send guardrail, again, on the row as it is now and
+			// under the org's settings row lock: the kill switch and the
+			// rule at the moment of action, and the caps counted with this
+			// send's claim in the same transaction.
+			if auto, err = s.autoSendClaim(ctx, actor, row, in, run); err != nil {
+				return err
+			}
+			if ItemStatus(row.Status) == ItemReview {
+				hold = s.store.AutoHoldItemSend
+			}
+		}
+		if err := hold(ctx, org, id, rev, hash, s.now()); err != nil {
 			if errors.Is(err, ErrRevisionConflict) {
 				return &SendInDoubtError{ItemID: id, MayBeInFlight: true}
 			}
 			return err
 		}
-		return nil
+		// The connection the send is pinned to, with the hold: SENT keeps
+		// it, and a person's resolve of a held send still knows it.
+		return s.store.RecordSendConnection(ctx, org, id, hash, run.ConnectionID)
 	})
 	if err != nil {
 		return Item{}, err
@@ -276,25 +345,43 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 
 	// 2. Send.
 	sendCtx, cancel := context.WithTimeout(ctx, s.sendTimeout)
-	sentID, err := s.email.Send(sendCtx, actor, run, msg)
+	sent, err := s.email.Send(sendCtx, actor, run, msg)
 	cancel()
+	sentID := sent.MessageID
 	detached := context.WithoutCancel(ctx)
 	if err != nil {
 		if errors.Is(err, ErrEmailNotSent) {
 			s.log.WarnContext(ctx, "gtm: email not sent; releasing the hold", "item_id", id, "error", err)
+			// An auto-send that held the item from REVIEW puts it back in
+			// REVIEW: nothing went out, and nobody approved it.
+			status := ItemApproved
+			if auto != nil && ItemStatus(auto.FromStatus) == ItemReview {
+				status = ItemReview
+			}
 			if relErr := s.store.InTx(detached, func(ctx context.Context) error {
-				return s.store.ReleaseItemSend(ctx, org, id, rev, hash, s.now(), false)
+				return s.store.ReleaseItemSend(ctx, org, id, rev, hash, s.now(), false, status)
 			}); relErr != nil {
 				// A hold that stays costs a person's resolve, never a resend.
+				// Its audit row stays PENDING: the item is still held, and
+				// ResolveInDoubtSend settles the row with the person's answer.
 				s.log.WarnContext(ctx, "gtm: releasing a send hold failed", "item_id", id, "error", relErr)
+				return Item{}, ErrEmailNotSent
+			}
+			s.settleAuto(detached, auto, AutoOutcomeNotSent, "")
+			if errors.Is(err, ErrFromNotSendable) {
+				// The one not-sent a person must act on outside the
+				// item: the alias needs verifying, or changing.
+				return Item{}, ErrFromNotSendable
 			}
 			return Item{}, ErrEmailNotSent
 		}
 		s.log.ErrorContext(ctx, "gtm: email send failed; the send is in doubt and the item held", "item_id", id, "error", err)
+		s.settleAuto(detached, auto, AutoOutcomeInDoubt, "")
 		return Item{}, &SendInDoubtError{ItemID: id, MayBeInFlight: true}
 	}
 	if sentID == "" {
 		s.log.ErrorContext(ctx, "gtm: the email client returned no message id; the item is held", "item_id", id)
+		s.settleAuto(detached, auto, AutoOutcomeInDoubt, "")
 		return Item{}, &SendInDoubtError{ItemID: id, MayBeInFlight: true}
 	}
 
@@ -305,10 +392,25 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err != nil {
 			return err
 		}
-		out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: sentID, ApprovalHash: hash})
+		// With no alias the email goes out from the mailbox itself: its
+		// address is recorded as is, with no read-back.
+		from := ""
+		if run.From == "" {
+			from = strings.ToLower(run.SenderAddress)
+		}
+		out, err = s.markSent(ctx, actor, row, sendRecord{
+			GmailMessageID: sentID, GmailThreadID: sent.ThreadID, GmailConnectionID: run.ConnectionID, ApprovalHash: hash, SentFrom: from,
+		})
+		if err != nil {
+			return err
+		}
+		// The thread's first stored message, in the same transaction as
+		// SENT: the subject and body exactly as approved and sent.
+		_, err = s.store.PutEmailMessages(ctx, []*store.GtmEmailMessage{s.outboundMessage(org, id, sent, run, msg)})
 		return err
 	})
 	if err != nil {
+		s.settleAuto(detached, auto, AutoOutcomeInDoubt, sentID)
 		attrs := []any{"item_id", id, "gmail_message_id", sentID, "error", err}
 		switch {
 		case errors.Is(err, ErrAlreadySent):
@@ -320,7 +422,69 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		}
 		return Item{}, &SentUnrecordedError{ItemID: id, GmailMessageID: sentID}
 	}
+	// The audit's outcome is settled apart: a failure to settle it must
+	// never undo the item's SENT record.
+	s.settleAuto(detached, auto, AutoOutcomeSent, sentID)
+	// Only after SENT is recorded, and best effort: what an alias send went
+	// out from. The read-back must never delay the SENT record past the
+	// hold's in-flight window (holdMayBeInFlight), where a person could
+	// release the hold and send the email again.
+	if run.From != "" {
+		out = s.checkSentFrom(detached, actor, run, auto, out)
+	}
 	return out, nil
+}
+
+// checkSentFrom reads back the From an alias send (run.From) went out with,
+// when Email can (SentFromReader), bounded by the send timeout, and records
+// it on the SENT item (sent_from), in a transaction of its own. When Gmail
+// sent it from another address (it rewrites an alias it will not send as
+// to the primary), the item keeps SENT with a note (sent_note), and the
+// auto-send rule that sent it, if one did, is paused with the reason. Every
+// failure here is logged and changes nothing else: the email was sent, and
+// recorded SENT, either way. It returns sent as it now reads.
+func (s *service) checkSentFrom(ctx context.Context, actor Actor, run EmailRun, auto *store.GtmAutoAction, sent Item) Item {
+	reader, ok := s.email.(SentFromReader)
+	if !ok {
+		return sent
+	}
+	readCtx, cancel := context.WithTimeout(ctx, s.sendTimeout)
+	got, err := reader.SentFrom(readCtx, actor, run, sent.GmailMessageID)
+	cancel()
+	attrs := []any{"item_id", sent.ID, "gmail_message_id", sent.GmailMessageID}
+	if err != nil {
+		s.log.WarnContext(ctx, "gtm: reading back a sent email's From failed", append(attrs, "error", err)...)
+		return sent
+	}
+	got = strings.ToLower(strings.TrimSpace(got))
+	note := ""
+	if got != run.From {
+		note = "sent from the primary address " + got + ", not the alias " + run.From
+		s.log.WarnContext(ctx, "gtm: Gmail sent an email from another address than the channel's alias", append(attrs, "alias", run.From, "sent_from", got)...)
+	}
+	if err := s.store.InTx(ctx, func(ctx context.Context) error {
+		return s.store.RecordSentFrom(ctx, actor.OrgID, sent.ID, got, note)
+	}); err != nil {
+		s.log.WarnContext(ctx, "gtm: recording a sent email's From failed", append(attrs, "error", err)...)
+	} else {
+		sent.SentFrom, sent.SentNote = got, note
+	}
+	if note != "" && auto != nil {
+		reason := "Gmail sent item " + sent.ID + " from " + got + " instead of the alias " + run.From
+		err := s.store.InTx(ctx, func(ctx context.Context) error {
+			return s.store.PauseAutoRule(ctx, actor.OrgID, auto.RuleID, auto.RuleRevision, s.now(), sent.ID, reason)
+		})
+		switch {
+		case errors.Is(err, ErrNotFound):
+			// Deleted, or a person has changed it since the send was
+			// claimed under it: that revision is theirs, and this send says
+			// nothing of it.
+			s.log.InfoContext(ctx, "gtm: not pausing the auto-send rule: it is gone or was changed since the send", append(attrs, "rule_id", auto.RuleID, "rule_revision", auto.RuleRevision)...)
+		case err != nil:
+			s.log.ErrorContext(ctx, "gtm: pausing the auto-send rule whose send went out from another address failed", append(attrs, "rule_id", auto.RuleID, "error", err)...)
+		}
+	}
+	return sent
 }
 
 // ResolveInDoubtSend settles a held item, a person's call after checking
@@ -368,14 +532,39 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		if subtle.ConstantTimeCompare([]byte(row.ApprovalHash), []byte(in.ApprovalHash)) != 1 {
 			return ErrApprovalMismatch
 		}
-		if in.GmailMessageID != nil {
-			out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: *in.GmailMessageID, ApprovalHash: in.ApprovalHash})
+		// The auto-send that took the hold, if one did: a hold it took from
+		// REVIEW is released back to REVIEW, whatever its audit row says
+		// (a row already settled NOT_SENT whose release failed still names
+		// the status the hold took the item from), and the row is settled
+		// with the person's answer only while it is unsettled (PENDING or
+		// IN_DOUBT).
+		auto, err := s.store.LatestAutoSend(ctx, actor.OrgID, row.ID, row.ApprovalHash)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			auto = nil
+		case err != nil:
 			return err
+		}
+		unsettled := auto != nil && (AutoActionOutcome(auto.Outcome) == AutoOutcomePending || AutoActionOutcome(auto.Outcome) == AutoOutcomeInDoubt)
+		if in.GmailMessageID != nil {
+			// The connection the hold recorded, when it did.
+			rec := sendRecord{GmailMessageID: *in.GmailMessageID, GmailConnectionID: row.GmailConnectionID, ApprovalHash: in.ApprovalHash}
+			if out, err = s.markSent(ctx, actor, row, rec); err != nil {
+				return err
+			}
+			if unsettled {
+				return s.store.SettleAutoAction(ctx, actor.OrgID, auto.ID, AutoOutcomeSent, *in.GmailMessageID, s.now())
+			}
+			return nil
 		}
 		if s.holdMayBeInFlight(row) {
 			return &SendInFlightError{ItemID: row.ID, HeldSince: row.UpdatedAt, ReleasableAt: row.UpdatedAt.Add(2 * s.sendTimeout)}
 		}
-		if err := s.store.ReleaseItemSend(ctx, actor.OrgID, row.ID, row.Revision, row.ApprovalHash, s.now(), true); err != nil {
+		status := ItemApproved
+		if auto != nil && ItemStatus(auto.FromStatus) == ItemReview {
+			status = ItemReview
+		}
+		if err := s.store.ReleaseItemSend(ctx, actor.OrgID, row.ID, row.Revision, row.ApprovalHash, s.now(), true, status); err != nil {
 			return s.writeErr(err, row.ID, row.Revision, func() (int32, error) {
 				cur, err := s.store.GetItem(ctx, actor.OrgID, row.ID)
 				if err != nil {
@@ -383,6 +572,11 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 				}
 				return cur.Revision, nil
 			})
+		}
+		if unsettled {
+			if err := s.store.SettleAutoAction(ctx, actor.OrgID, auto.ID, AutoOutcomeNotSent, "", s.now()); err != nil {
+				return err
+			}
 		}
 		stored, err := s.store.GetItem(ctx, actor.OrgID, row.ID)
 		if err != nil {

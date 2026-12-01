@@ -244,9 +244,22 @@ type Item struct {
 	ApprovalHash   string
 	// PublishedURL is where it went out, recorded by a person; "" for none.
 	PublishedURL string
-	Revision     int32
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// SentFrom is the address an email went out from, as Gmail recorded it;
+	// SentNote a warning about that send (Gmail sent it from the primary
+	// address, not the channel's alias). Both "" until SENT.
+	SentFrom string
+	SentNote string
+	// The reply state of a SENT email (ThreadState): its Gmail thread ("" until
+	// known), whether it waits on a response, the newest reply, and a
+	// person's "no response needed".
+	GmailThreadID       string
+	NeedsResponse       bool
+	LastInboundAt       *time.Time
+	ResponseDismissedAt *time.Time
+	ResponseDismissedBy string
+	Revision            int32
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
@@ -413,6 +426,10 @@ type Claim struct {
 	Revision      int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	// SourceRevoked, set by ListClaims, marks a SOURCED claim whose source is
+	// no longer one of the org's first-party sources: claim checks treat it as
+	// unverified.
+	SourceRevoked bool
 }
 
 // ClaimFinding is one mention claimcheck found in a text, and its outcome.
@@ -679,6 +696,9 @@ type UpdateItemInput struct {
 	// PublishedURL, when non-nil, records where it went out (http or
 	// https; "" clears it). A person's act; not a content edit.
 	PublishedURL *string
+	// FeedbackReason is a person's reason for this change, kept with the
+	// draft feedback it makes (feedback.go); an agent's is refused.
+	FeedbackReason *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.
@@ -704,6 +724,10 @@ type SendItemEmailInput struct {
 	ApprovalHash string
 	// Run is the credential context the email is sent with.
 	Run EmailRun
+	// Auto, when set, sends under the auto rule EvaluateAutoSend bound for
+	// Run's call instead of a person's approval card (ApprovalHash is then
+	// the item part of the bound card hash).
+	Auto *AutoSendInput
 }
 
 // EmailRun is the run an email is sent from: the Gmail credential is the
@@ -715,6 +739,14 @@ type EmailRun struct {
 	// ConnectionID names a Gmail connection of the owner's; "" is their
 	// default.
 	ConnectionID string
+	// From is the send-as alias the caller resolved the send to go out as
+	// ("" the primary address): SendItemEmail refuses the send unless it is
+	// the item's channel's from_address as the hold reads it.
+	From string
+	// SenderAddress is the mailbox's own address as the caller resolved
+	// it, recorded as the item's sent_from of a send with no alias
+	// (display only: it decides nothing about the send).
+	SenderAddress string
 }
 
 // EmailMessage is one email to send.
@@ -723,6 +755,8 @@ type EmailMessage struct {
 	Subject string
 	// BodyMD is the body, markdown.
 	BodyMD string
+	// From is the send-as alias it goes out as; "" is the primary address.
+	From string
 }
 
 // UpdatePositioningInput is the input to Service.UpdatePositioning.

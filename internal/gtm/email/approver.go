@@ -5,6 +5,7 @@ package email
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"strings"
 	"time"
 
@@ -39,6 +40,9 @@ var (
 // Items is the part of gtm.Service the send path calls. gtm.Service
 // satisfies it.
 type Items interface {
+	EvaluateAutoSend(ctx context.Context, actor gtm.Actor, in gtm.EvaluateAutoSendInput) (gtm.AutoSendDecision, error)
+	GetAutoSendGrant(ctx context.Context, actor gtm.Actor, run gtm.EmailRun) (gtm.AutoSendGrant, error)
+	CheckSuppression(ctx context.Context, actor gtm.Actor, itemID string) error
 	GetItem(ctx context.Context, actor gtm.Actor, in gtm.GetItemInput) (gtm.Item, error)
 	GetChannel(ctx context.Context, actor gtm.Actor, in gtm.GetChannelInput) (gtm.Channel, error)
 	SendItemEmail(ctx context.Context, actor gtm.Actor, in gtm.SendItemEmailInput) (gtm.Item, error)
@@ -66,54 +70,149 @@ func NewApprover(items Items, accounts Accounts) *Approver {
 	return &Approver{items: items, accounts: accounts}
 }
 
-// Prepare is the card for req, for PrepareAutomation: a send ALWAYS needs
-// one when attended, and is refused (ErrUnattended) when unattended, before
-// anything is read.
+// Prepare is PrepareFor with no call to bind an auto-send to: always the
+// card path.
+func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest, unattended bool) (Card, error) {
+	return a.PrepareFor(ctx, actor, req, unattended, gtm.EmailRun{})
+}
+
+// PrepareFor is what PrepareAutomation shows for req in run's call.
 //
 // It reads the item fresh as actor and refuses, as SendItemEmail would, so
-// that no card is raised for an item that cannot be sent: unless it is an
-// email-type item (EMAIL or COLD_OUTREACH), APPROVED by a person, never SENT,
-// not held by an earlier send (*gtm.SendInDoubtError), at exactly
-// req.ExpectedRevision, and its channel, when it has one, is an ACTIVE,
-// INTEGRATED gmail channel (gtm.ErrChannelNotSendable).
+// that nothing is raised for an item that cannot be sent: unless it is an
+// email-type item (EMAIL or COLD_OUTREACH), never SENT, not held by an
+// earlier send (*gtm.SendInDoubtError), at exactly req.ExpectedRevision,
+// and its channel, when it has one, is an ACTIVE, INTEGRATED gmail channel
+// (gtm.ErrChannelNotSendable), and none of its recipients is on the org's
+// suppression list (gtm.ErrRecipientSuppressed). The sender is resolved here
+// and shown by address: the channel's pinned connection, else the actor's
+// default Gmail connection. One whose address cannot be told is
+// ErrNoGmailAccount.
 //
-// The sender is resolved here and shown by address: the channel's pinned
-// connection, else the actor's default Gmail connection. One whose address
-// cannot be told is ErrNoGmailAccount, and no card is shown. The card shows
-// the stored recipients, subject and body and the sender's address, and its
-// Hash is CardHash of the item and the sender.
-func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest, unattended bool) (Card, error) {
-	if unattended {
+// With run's ids set, it first asks whether an auto-send rule covers the
+// send (gtm.Service.EvaluateAutoSend, which records the grant binding the
+// card hash: content and account). Covered, the Card carries Auto and needs
+// no approval card, attended or not. Not covered, an attended call gets the
+// card (for an APPROVED item only, gtm.ErrNotApproved otherwise) and an
+// unattended one is refused (*UnattendedError, naming why no rule covered
+// it). With no run, an unattended call is refused before anything is read.
+func (a *Approver) PrepareFor(ctx context.Context, actor gtm.Actor, req SendRequest, unattended bool, run gtm.EmailRun) (Card, error) {
+	canAuto := strings.TrimSpace(run.RunID) != "" && strings.TrimSpace(run.ToolCallID) != ""
+	if unattended && !canAuto {
 		return Card{}, ErrUnattended
 	}
-	it, ch, from, err := a.read(ctx, actor, req)
+	it, ch, from, err := a.readFor(ctx, actor, req, canAuto)
 	if err != nil {
 		return Card{}, err
 	}
-	return BuildCard(it, ch, from)
+	// No card, and no rule, for an email to a suppressed recipient: a
+	// person must take the entry off the list first
+	// (gtm.ErrRecipientSuppressed). The send's hold checks it again.
+	if err := a.items.CheckSuppression(ctx, actor, req.ItemID); err != nil {
+		return Card{}, err
+	}
+	card, err := BuildCard(it, ch, from)
+	if err != nil {
+		return Card{}, err
+	}
+	var refusal *gtm.AutoRefusalError
+	if canAuto {
+		dec, err := a.items.EvaluateAutoSend(ctx, actor, gtm.EvaluateAutoSendInput{
+			ItemID: req.ItemID, ExpectedRevision: req.ExpectedRevision,
+			ConnectionID: from.ConnectionID, SenderAddress: from.Address, FromAddress: from.FromAddress, CardHash: card.Hash, Run: run,
+		})
+		switch {
+		case err == nil:
+			card.Auto = &AutoCover{RuleID: dec.RuleID, RuleName: dec.RuleName, Approver: dec.Approver, Text: dec.Text()}
+			return card, nil
+		case errors.As(err, &refusal):
+		default:
+			return Card{}, err
+		}
+	}
+	if unattended {
+		return Card{}, &UnattendedError{Refusal: refusal}
+	}
+	if it.Status != gtm.ItemApproved {
+		return Card{}, gtm.ErrNotApproved
+	}
+	return card, nil
+}
+
+// AutoCover is the auto-send rule that covers a send, on its Card: no
+// approval card is needed.
+type AutoCover struct {
+	RuleID   string
+	RuleName string
+	Approver string
+	// Text is the approver-of-record line: "auto-approved under <rule> set
+	// by <person>".
+	Text string
+}
+
+// UnattendedError is an unattended send no auto-send rule covers: it needs a
+// card, and nobody can see one. It is ErrUnattended and, when a rule was
+// asked, its *gtm.AutoRefusalError (which names why none covered it).
+type UnattendedError struct {
+	// Refusal is why no rule covered it (nil when none was asked).
+	Refusal *gtm.AutoRefusalError
+}
+
+// Error implements error.
+func (e *UnattendedError) Error() string {
+	if e.Refusal == nil {
+		return ErrUnattended.Error()
+	}
+	return ErrUnattended.Error() + ". No auto-send rule covers it: " + e.Refusal.Reason
+}
+
+// Unwrap returns ErrUnattended and the refusal.
+func (e *UnattendedError) Unwrap() []error {
+	if e.Refusal == nil {
+		return []error{ErrUnattended}
+	}
+	return []error{ErrUnattended, e.Refusal}
 }
 
 // Execute sends req's item, for the tool's execution after the runtime
-// asked for the card. Everything it trusts comes from the runtime, never the
-// model: whether the run is unattended and the hash the owner approved for
-// this call (automationpolicy.From(ctx), keyed by run.ToolCallID).
+// asked for the card. It is ExecuteText without the approver line.
+func (a *Approver) Execute(ctx context.Context, actor gtm.Actor, req SendRequest, run gtm.EmailRun) (gtm.Item, error) {
+	it, _, err := a.ExecuteText(ctx, actor, req, run)
+	return it, err
+}
+
+// ExecuteText sends req's item and says who approved it: "" for a person's
+// card, the approver-of-record line for an auto-send. Everything it trusts
+// comes from the runtime, never the model: whether the run is unattended
+// and the hash the owner approved for this call (automationpolicy.From(ctx),
+// keyed by run.ToolCallID), or the grant an auto-send rule's evaluation
+// recorded for this call.
 //
-// It refuses an unattended run and a call with no approved card. Then it
+// A call with an approved card (attended only) takes the card path: it
 // re-reads the item and applies Prepare's checks again (a SENT item is
 // gtm.ErrAlreadySent, so a second send is refused), resolves the sender
 // again, and refuses with ErrCardStale unless the approved hash is the
 // CardHash of both as they are now: an email that changed, a renderer that
 // did (RenderVersion), or a sender that did (another default connection, a
 // reconnect to another Google account, a channel re-pointed to another
-// connection), voids the card.
+// connection, or its send-as alias changed), voids the card.
 //
-// Last it sends through gtm.Service.SendItemEmail with the item part of the
-// APPROVED hash (not one recomputed here), so the service's own
-// ErrApprovalMismatch check is a second, independent guard on the email;
-// that checks it all once more under the item's send hold, sends as actor
-// and records SENT with the item hash. The send is pinned to the account
-// resolved and checked here: run.ConnectionID is set to it, and a run that
-// names another is refused (gtm.ErrChannelNotSendable).
+// A call with no card takes the auto path when its evaluation recorded a
+// grant: the card hash computed now must be the one bound at evaluation
+// (ErrCardStale: the content or the account changed since), and
+// SendItemEmail(Auto) re-checks every guardrail, the kill switch and the
+// rule at the moment of the send under the org's lock. A rule paused,
+// switched off, changed or deleted since evaluation is *gtm.AutoRefusalError
+// with InFlight: nothing is sent, and a new call shows the card. With no
+// grant either, an unattended call is ErrUnattended and an attended one
+// ErrNoApproval.
+//
+// Either way it sends through gtm.Service.SendItemEmail with the item part
+// of the APPROVED (or bound) hash, not one recomputed here, so the
+// service's own ErrApprovalMismatch check is a second, independent guard on
+// the email. The send is pinned to the account resolved and checked here:
+// run.ConnectionID is set to it, and a run that names another is refused
+// (gtm.ErrChannelNotSendable).
 //
 // The window left: a sender that changes after this resolution and before
 // the send's own credential lookup (milliseconds) is not caught here; the
@@ -125,51 +224,94 @@ func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest
 // gtm.ErrEmailNotSent left nothing and releases the item: a new call (and
 // its own card) may send it. Any other send failure leaves the item held
 // (*gtm.SendInDoubtError) until a person resolves it.
-func (a *Approver) Execute(ctx context.Context, actor gtm.Actor, req SendRequest, run gtm.EmailRun) (gtm.Item, error) {
+func (a *Approver) ExecuteText(ctx context.Context, actor gtm.Actor, req SendRequest, run gtm.EmailRun) (gtm.Item, string, error) {
 	exec := automationpolicy.From(ctx)
-	if exec.Unattended {
-		return gtm.Item{}, ErrUnattended
-	}
 	if strings.TrimSpace(run.ToolCallID) == "" {
-		return gtm.Item{}, ErrNoApproval
+		if exec.Unattended {
+			return gtm.Item{}, "", ErrUnattended
+		}
+		return gtm.Item{}, "", ErrNoApproval
 	}
-	approved := exec.Approvals[run.ToolCallID]
-	if approved == "" {
-		return gtm.Item{}, ErrNoApproval
+	if approved := exec.Approvals[run.ToolCallID]; approved != "" && !exec.Unattended {
+		it, ch, from, err := a.read(ctx, actor, req)
+		if err != nil {
+			return gtm.Item{}, "", err
+		}
+		card, err := BuildCard(it, ch, from)
+		if err != nil {
+			return gtm.Item{}, "", err
+		}
+		itemHash, _, ok := splitCardHash(approved)
+		if !ok || subtle.ConstantTimeCompare([]byte(card.Hash), []byte(approved)) != 1 {
+			return gtm.Item{}, "", ErrCardStale
+		}
+		sent, err := a.send(ctx, actor, req, run, from, itemHash, nil)
+		return sent, "", err
 	}
-	it, ch, from, err := a.read(ctx, actor, req)
+	if a == nil || a.items == nil {
+		return gtm.Item{}, "", gtm.ErrEmailUnavailable
+	}
+	grant, err := a.items.GetAutoSendGrant(ctx, actor, run)
+	switch {
+	case errors.Is(err, gtm.ErrNotFound):
+		if exec.Unattended {
+			return gtm.Item{}, "", ErrUnattended
+		}
+		return gtm.Item{}, "", ErrNoApproval
+	case err != nil:
+		return gtm.Item{}, "", err
+	case grant.ItemID != req.ItemID || grant.ItemRevision != req.ExpectedRevision:
+		return gtm.Item{}, "", ErrCardStale
+	}
+	it, ch, from, err := a.readFor(ctx, actor, req, true)
 	if err != nil {
-		return gtm.Item{}, err
+		return gtm.Item{}, "", err
 	}
 	card, err := BuildCard(it, ch, from)
 	if err != nil {
-		return gtm.Item{}, err
+		return gtm.Item{}, "", err
 	}
-	itemHash, _, ok := splitCardHash(approved)
-	if !ok || subtle.ConstantTimeCompare([]byte(card.Hash), []byte(approved)) != 1 {
-		return gtm.Item{}, ErrCardStale
+	itemHash, _, ok := splitCardHash(grant.CardHash)
+	if !ok || subtle.ConstantTimeCompare([]byte(card.Hash), []byte(grant.CardHash)) != 1 {
+		return gtm.Item{}, "", ErrCardStale
 	}
-	return a.send(ctx, actor, req, run, from, itemHash)
+	sent, err := a.send(ctx, actor, req, run, from, itemHash, &gtm.AutoSendInput{SenderAddress: from.Address})
+	if err != nil {
+		return gtm.Item{}, "", err
+	}
+	return sent, grant.Text(), nil
 }
 
 // send is Execute's last step: SendItemEmail under the approved card's item
-// hash, pinned to from's connection.
-func (a *Approver) send(ctx context.Context, actor gtm.Actor, req SendRequest, run gtm.EmailRun, from Account, itemHash string) (gtm.Item, error) {
+// hash (an auto-send when auto is set), pinned to from's connection.
+func (a *Approver) send(ctx context.Context, actor gtm.Actor, req SendRequest, run gtm.EmailRun, from Account, itemHash string, auto *gtm.AutoSendInput) (gtm.Item, error) {
 	if run.ConnectionID != "" && run.ConnectionID != from.ConnectionID {
 		return gtm.Item{}, gtm.ErrChannelNotSendable
 	}
 	run.ConnectionID = from.ConnectionID
+	// The alias the card (or the grant) bound; the hold refuses it unless
+	// it is still the channel's.
+	run.From = from.FromAddress
+	run.SenderAddress = from.Address
 	return a.items.SendItemEmail(ctx, actor, gtm.SendItemEmailInput{
 		ItemID:           req.ItemID,
 		ExpectedRevision: req.ExpectedRevision,
 		ApprovalHash:     itemHash,
 		Run:              run,
+		Auto:             auto,
 	})
 }
 
-// read is the item, its channel (nil for none) and the account it goes out
-// from, checked sendable at req's revision.
+// read is readFor of an APPROVED item only: the card path.
 func (a *Approver) read(ctx context.Context, actor gtm.Actor, req SendRequest) (gtm.Item, *gtm.Channel, Account, error) {
+	return a.readFor(ctx, actor, req, false)
+}
+
+// readFor is the item, its channel (nil for none) and the account it goes
+// out from, checked sendable at req's revision: APPROVED, or also REVIEW
+// when review is set (an auto-send rule may send from review; the rule
+// decides).
+func (a *Approver) readFor(ctx context.Context, actor gtm.Actor, req SendRequest, review bool) (gtm.Item, *gtm.Channel, Account, error) {
 	if a == nil || a.items == nil || a.accounts == nil {
 		return gtm.Item{}, nil, Account{}, gtm.ErrEmailUnavailable
 	}
@@ -196,7 +338,9 @@ func (a *Approver) read(ctx context.Context, actor gtm.Actor, req SendRequest) (
 		return gtm.Item{}, nil, Account{}, &gtm.SendInDoubtError{ItemID: it.ID, MayBeInFlight: time.Since(it.UpdatedAt) < 2*gtm.EmailSendTimeout}
 	case it.Revision != req.ExpectedRevision:
 		return gtm.Item{}, nil, Account{}, &gtm.RevisionConflictError{ID: it.ID, Expected: req.ExpectedRevision, Current: it.Revision}
-	case !it.Format.EmailType() || it.Status != gtm.ItemApproved:
+	case !it.Format.EmailType():
+		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
+	case it.Status != gtm.ItemApproved && (!review || it.Status != gtm.ItemReview):
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
 	}
 	var ch *gtm.Channel
@@ -217,6 +361,11 @@ func (a *Approver) read(ctx context.Context, actor gtm.Actor, req SendRequest) (
 	}
 	if from.ConnectionID == "" || (pinned != "" && from.ConnectionID != pinned) {
 		return gtm.Item{}, nil, Account{}, ErrNoGmailAccount
+	}
+	// The channel's send-as alias: shown on the card, bound by its hash,
+	// and the From the send asks Gmail for.
+	if ch != nil {
+		from.FromAddress = ch.FromAddress
 	}
 	return it, ch, from, nil
 }

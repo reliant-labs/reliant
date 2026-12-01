@@ -82,6 +82,35 @@ var (
 	// trims it, which is a content change, so it needs a new approval.
 	ErrEmailNotNormalized = svcerr.FailedPrecondition("the email's subject or body has leading or trailing white space that sending would drop, so it would not go out exactly as approved; save the item again (which trims it) and approve it again")
 
+	// ErrAutoNotApplied is a send or approval no auto rule covers
+	// (FailedPrecondition). *AutoRefusalError names why; the send falls back
+	// to the owner's approval card.
+	ErrAutoNotApplied = svcerr.FailedPrecondition("no auto-approve rule covers this")
+
+	// ErrFromNotSendable is a send whose channel's send-as alias the Gmail
+	// account cannot send as: pending verification, or not one of its
+	// addresses (FailedPrecondition). Gmail's own check refused it before
+	// anything was sent.
+	ErrFromNotSendable = svcerr.FailedPrecondition("the channel's send-as alias is not an address this Gmail account can send as (it is pending verification, or not one of its aliases), so nothing was sent; a person must finish verifying it in Gmail (Settings, Accounts, Send mail as) or change the channel's alias")
+
+	// ErrSendAsAliasesOff is setting a send-as alias on a channel or an
+	// auto-send rule while aliases are off on this server
+	// (FailedPrecondition): not every worker enforces them yet.
+	ErrSendAsAliasesOff = svcerr.FailedPrecondition("sending from a Gmail send-as alias is not turned on for this server yet, so a channel or rule cannot name one; leave it on the mailbox's own address (an operator turns aliases on with GTM_SEND_AS_ALIAS_ENABLED)")
+
+	// ErrSendAsUnavailable is ListGmailSendAs on a server that cannot read
+	// Gmail settings (Unavailable).
+	ErrSendAsUnavailable = svcerr.Unavailable("listing Gmail send-as addresses is not available on this server")
+
+	// ErrNotSentEmail is a reply-state change (DismissItemResponse) on an
+	// item that is not a SENT email (FailedPrecondition).
+	ErrNotSentEmail = svcerr.FailedPrecondition("the item is not a sent email, so it has no replies")
+
+	// ErrRecipientSuppressed is a send to an email-type item one of whose
+	// recipients is on the org's suppression list (FailedPrecondition):
+	// card or auto, nothing is sent until a person removes the entry.
+	ErrRecipientSuppressed = svcerr.FailedPrecondition("a recipient is on the org's suppression list, so nothing was sent; a person must remove the entry in GTM Settings > Approvals before this email can go to them")
+
 	// ErrAnalyticsFailed is a product-analytics query the client could not
 	// answer (Unavailable). The client's error is logged, never returned.
 	ErrAnalyticsFailed = svcerr.Unavailable("the product analytics query failed")
@@ -361,3 +390,37 @@ func personOnly(action string) error { return &PersonOnlyError{Action: action} }
 func conflict(id string, expected, current int32) error {
 	return &RevisionConflictError{ID: id, Expected: expected, Current: current}
 }
+
+// AutoRefusalError is a send an auto rule does not cover. Reason says why,
+// in words fit for the agent and the owner (no recipient, subject or body).
+// InFlight is true when a rule covered it at evaluation and no longer does
+// at the moment of the send (the kill switch, the rule switched off,
+// changed or deleted). It is ErrAutoNotApplied.
+type AutoRefusalError struct {
+	Reason   string
+	InFlight bool
+}
+
+// Error implements error.
+func (e *AutoRefusalError) Error() string {
+	if e.InFlight {
+		return "the auto-send rule no longer applies (" + e.Reason + "); nothing was sent. Sending it now needs the owner's approval card"
+	}
+	return "no auto-send rule covers this email: " + e.Reason
+}
+
+// Unwrap returns ErrAutoNotApplied.
+func (e *AutoRefusalError) Unwrap() error { return ErrAutoNotApplied }
+
+// CallerDetail implements CallerDetailError: the reason, and what happens
+// next. Fixed text: it never names a recipient, subject or body.
+func (e *AutoRefusalError) CallerDetail() string {
+	if e.InFlight {
+		return "the auto-send rule that covered it no longer applies (" + e.Reason + "); nothing was sent. Call send_gtm_email again: it will ask the owner with an approval card"
+	}
+	return e.Reason
+}
+
+func autoRefused(reason string) error { return &AutoRefusalError{Reason: reason} }
+
+func autoInFlight(reason string) error { return &AutoRefusalError{Reason: reason, InFlight: true} }

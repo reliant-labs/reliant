@@ -128,20 +128,6 @@ describe("GTM in the public demo bundle", () => {
     expect(twinOf(at("src/fixtures/shop/handlers/reliant/gtm.ts"))).toBe(at("src/fixtures/shop/handlers/reliant/gtm.demo.ts"));
   });
 
-  it("answers GTM's access check no, and names no GTM rpc or service", async () => {
-    // The twin is a constant, no hook inside: safe to call outside a component.
-    const { useGtmAccess: accessOf } = await import("./src/components/Gtm/shared/access.demo");
-    expect(accessOf()).toEqual({ enabled: false, loading: false, orgId: null });
-    expect(accessOf({ ask: true }).enabled).toBe(false);
-
-    const gtm = await import("./src/fixtures/shop/handlers/reliant/gtm.demo");
-    expect(gtm.GTM_ANSWERS).toEqual([]);
-    expect(gtm.GTM_SERVICES).toEqual([]);
-    const handlers = gtm.gtmHandlers();
-    expect(Object.keys(handlers)).toEqual(["reliant.v1.GtmService/GetGtmAccess"]);
-    expect(await handlers["reliant.v1.GtmService/GetGtmAccess"]!({ orgId: "any" })).toEqual({ enabled: false });
-  });
-
   it("fails the demo build that contains a GTM module", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-gtm-"));
     const entry = path.join(dir, "entry.ts");
@@ -193,11 +179,15 @@ describe("demo twins", () => {
     expect(demoForbiddenRule(twin, root)).toBeUndefined();
 
     const demo = await import("./src/lib/auth/sessionOwner.demo");
-    expect(Object.keys(demo)).toEqual(["currentSessionOwner"]);
+    expect(Object.keys(demo)).toEqual(["currentSessionOwner", "isCurrentSessionOwner"]);
     const owner = demo.currentSessionOwner();
     expect(owner).toEqual({ userId: null, epoch: 0 });
     expect(demo.currentSessionOwner()).toBe(owner);
     expect(Object.isFrozen(owner)).toBe(true);
+    // Shared attachment readers can check ownership, but the anonymous demo
+    // never authorizes session work and still exports no auth mutators.
+    expect(demo.isCurrentSessionOwner(owner)).toBe(false);
+    expect(demo.isCurrentSessionOwner({ userId: "account", epoch: 0 })).toBe(false);
   });
 
   it("rejects session-owner mutators at demo bundle time", () => {

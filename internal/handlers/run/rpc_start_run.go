@@ -2,6 +2,9 @@ package run
 
 import (
 	"context"
+	"errors"
+
+	"github.com/reliant-labs/reliant/internal/launch"
 
 	"github.com/reliant-labs/reliant/internal/authz"
 
@@ -146,7 +149,9 @@ func (s *Service) startIdempotent(
 	// The key's writes outlive the caller: a start whose caller went away
 	// still started a run, or failed to, and its retry must see which.
 	keyCtx := context.WithoutCancel(ctx)
+	accepted := false
 	started := func(id string) {
+		accepted = true
 		// A failed write leaves the key leased: once the lease runs out, a
 		// retry re-takes it under the same generation and the start's own
 		// dedupe on the derived client_message_id answers with this run.
@@ -156,9 +161,12 @@ func (s *Service) startIdempotent(
 	}
 	delegated := false
 	resp, err := s.start(ctx, userID, msg, opts, claim.ClientMessageID, started, func() { delegated = true })
-	// Only local pre-delegation failures prove no start was accepted. Any
-	// delegated error is uncertain and must retain the generation for recovery.
-	if err != nil && !delegated {
+	// Local failures and delegated input validation refusals prove no start
+	// was accepted. Do not infer this from arbitrary error codes (a timeout,
+	// internal error or failed precondition may follow acceptance).
+	var validation *launch.ValidationError
+	refused := errors.As(err, &validation) || svcerr.Code(err) == connect.CodeInvalidArgument
+	if err != nil && !accepted && (!delegated || refused) {
 		if relErr := s.deps.StartKeys.Release(keyCtx, userID, key, claim.Generation); relErr != nil {
 			s.deps.Logger.WarnContext(ctx, "failed to release the idempotency key of a failed start", "error", relErr)
 		}

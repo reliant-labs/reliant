@@ -75,5 +75,19 @@ func TestUpdateItem_Generated(t *testing.T) {
 			},
 			WantErr: connect.CodeFailedPrecondition,
 		},
+		{
+			Name: "a person's feedback reason reaches the service",
+			Req: connect.NewRequest(&pb.UpdateItemRequest{
+				OrgId: testOrg, Id: "it1", ExpectedRevision: 1, Status: pb.GtmItemStatus_GTM_ITEM_STATUS_DRAFT.Enum(),
+				FeedbackReason: proto.String("too pushy"),
+			}),
+			Ctx: gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.UpdateItemFunc = func(_ context.Context, _ gtmsvc.Actor, in gtmsvc.UpdateItemInput) (gtmsvc.Item, error) {
+					assert.Equal(t, "too pushy", *in.FeedbackReason)
+					return gtmsvc.Item{ID: "it1", Status: gtmsvc.ItemDraft}, nil
+				}
+			},
+		},
 	}, svc.UpdateItem)
 }

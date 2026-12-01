@@ -811,6 +811,52 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		// A certification is an auditor's word, not the product's.
 		{claimcheck.ClassThirdParty, "Acme is SOC 2 Type II certified.", "Acme is SOC 2 Type II certified."},
 		{claimcheck.ClassThirdParty, "Acme Cloud is HIPAA compliant and ISO 27001 certified.", "Acme Cloud is HIPAA compliant and ISO 27001 certified."},
+		// An all-caps name off the competitor lists is a name; a unit or an acronym is not.
+		{claimcheck.ClassThirdParty, "IBM charges $99/mo.", "IBM charges $99/mo."},
+		{claimcheck.ClassThirdParty, "OVH is open source.", "OVH is open source."},
+		{claimcheck.ClassThirdParty, "OVH charges €3 per month.", "OVH charges €3 per month."},
+		{claimcheck.ClassThirdParty, "SAP takes 10 minutes to deploy.", "SAP takes 10 minutes to deploy."},
+		{claimcheck.ClassThirdParty, "HPE is free.", "HPE is free."},
+		{claimcheck.ClassFirstParty, "Uploads hold up to 10 GB in the EU region.", "Uploads hold up to 10 GB in the EU region."},
+		{claimcheck.ClassFirstParty, "The REST API allows 100 requests per second.", "The REST API allows 100 requests per second."},
+		{claimcheck.ClassFirstParty, "TLS certificates are free.", "TLS certificates are free."},
+		{claimcheck.ClassFirstParty, "Use the API for free.", "Use the API for free."},
+		// A name is a name in any script.
+		{claimcheck.ClassThirdParty, "Österreich Hosting costs €5 a month.", "Österreich Hosting costs €5 a month."},
+		{claimcheck.ClassThirdParty, "Übercloud is free.", "Übercloud is free."},
+		// Calls to action and sentence starters are not names.
+		{claimcheck.ClassFirstParty, "Get started for free.", "Get started for free."},
+		{claimcheck.ClassFirstParty, "Start for free.", "Start for free."},
+		{claimcheck.ClassFirstParty, "Try it free.", "Try it free."},
+		{claimcheck.ClassFirstParty, "Always free for students.", "Always free for students."},
+		{claimcheck.ClassFirstParty, "Sign up for free.", "Sign up for free."},
+		{claimcheck.ClassFirstParty, "Self-hosting is free.", "Self-hosting is free."},
+		{claimcheck.ClassFirstParty, "Single sign-on is free.", "Single sign-on is free."},
+		{claimcheck.ClassFirstParty, "Custom domains are free.", "Custom domains are free."},
+		{claimcheck.ClassFirstParty, "Cron jobs run every 1 minute.", "Cron jobs run every 1 minute."},
+		{claimcheck.ClassFirstParty, "Roll back a deploy in 30 seconds.", "Roll back a deploy in 30 seconds."},
+		{claimcheck.ClassFirstParty, "Bills are $10 per seat each month.", "Bills are $10 per seat each month."},
+		// Every licence in the sentence is set aside, not only the mention's own.
+		{claimcheck.ClassFirstParty, "Open source, MIT licensed.", "Open source, MIT licensed."},
+		{claimcheck.ClassFirstParty, "Licensed under MIT.", "Licensed under MIT."},
+		{claimcheck.ClassFirstParty, "Acme is free and Apache-2.0 licensed.", "Acme is free and Apache-2.0 licensed."},
+		{claimcheck.ClassThirdParty, "IBM Cloud is open source.", "IBM Cloud is open source."},
+		// Each part of a hyphenated word is its own: an own word before a name hides nothing.
+		{claimcheck.ClassThirdParty, "Self-Render is free.", "Self-Render is free."},
+		{claimcheck.ClassThirdParty, "Get-Render is free.", "Get-Render is free."},
+		{claimcheck.ClassThirdParty, "Single-Northflank is free.", "Single-Northflank is free."},
+		{claimcheck.ClassThirdParty, "Custom-Render hosting costs $5/mo.", "Custom-Render hosting costs $5/mo."},
+		{claimcheck.ClassFirstParty, "Single-sign-on is free.", "Single-sign-on is free."},
+		// Mixed case is a name; a trailing version is stripped only off a real acronym.
+		{claimcheck.ClassThirdParty, "OVHcloud is free.", "OVHcloud is free."},
+		{claimcheck.ClassThirdParty, "OVHcloud charges $5/mo.", "OVHcloud charges $5/mo."},
+		{claimcheck.ClassThirdParty, "AWSome is free.", "AWSome is free."},
+		{claimcheck.ClassThirdParty, "GPT-4o is free.", "GPT-4o is free."},
+		{claimcheck.ClassThirdParty, "AI21 is free.", "AI21 is free."},
+		{claimcheck.ClassThirdParty, "AI21 charges $5/mo.", "AI21 charges $5/mo."},
+		{claimcheck.ClassThirdParty, "ARM charges $5/mo.", "ARM charges $5/mo."},
+		{claimcheck.ClassFirstParty, "The APIs allow 100 requests per second.", "The APIs allow 100 requests per second."},
+		{claimcheck.ClassFirstParty, "Each plan includes 50 HTTP2 requests.", "Each plan includes 50 HTTP2 requests."},
 	}
 	want := map[claimcheck.Status]func(claimcheck.ClaimClass) claimcheck.FindingKind{
 		claimcheck.StatusVerified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedVerified },
@@ -885,6 +931,14 @@ func TestMatch_ClassByStatus(t *testing.T) {
 			if len(ms) != 1 || ms[0].Kind != claimcheck.KindCertification || ms[0].Text != text {
 				t.Errorf("%q: %+v", text, ms)
 			}
+		}
+	})
+	t.Run("a sourced fact whose source was revoked says so, and blocks", func(t *testing.T) {
+		fs := claimcheck.Check(ex, "Hosting costs $5 a month.", []claimcheck.Claim{
+			{ID: "c1", Text: "Hosting costs $5 a month.", Status: claimcheck.StatusSourced, SourceRevoked: true},
+		}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedUnverified || fs[0].Reason != claimcheck.ReasonSourceRevoked || !fs[0].Blocking() {
+			t.Fatalf("got %+v", fs)
 		}
 	})
 	t.Run("a registry comparison is a comparison whatever the text", func(t *testing.T) {
