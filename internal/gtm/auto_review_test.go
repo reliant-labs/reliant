@@ -119,6 +119,8 @@ func TestSuppression_EverySendAndLooseMatching(t *testing.T) {
 		{"example.com", "bo@mail.example.com"},
 		{"example.com", "bo@example.com"},
 		{"ann+old@example.com", "ann@example.com"},
+		{"ann@gmail.com", "a.nn@gmail.com"},
+		{"a.n.n@googlemail.com", "ann+x@googlemail.com"},
 	} {
 		t.Run(tc.entry+" blocks "+tc.to, func(t *testing.T) {
 			f := newFixture(t)
@@ -134,6 +136,8 @@ func TestSuppression_EverySendAndLooseMatching(t *testing.T) {
 		{"example.com", "bo@notexample.com"},
 		{"mail.example.com", "bo@example.com"},
 		{"ann@example.com", "anne@example.com"},
+		{"ann@example.com", "a.nn@example.com"},
+		{"ann@gmail.com", "ann@googlemail.com"},
 	} {
 		t.Run(tc.entry+" does not block "+tc.to, func(t *testing.T) {
 			f := newFixture(t)
