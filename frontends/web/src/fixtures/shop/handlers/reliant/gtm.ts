@@ -39,6 +39,9 @@
  *   - there is no bucket in the preview: CreateAssetUpload and
  *     ConfirmAssetUpload are Unavailable, and GetAssetDownload answers an
  *     inline image as its download_url;
+ *   - approvals: the kill switch, the rules and the suppression list live in
+ *     memory and start empty; no rule ever acts here (nothing is sent), so
+ *     ListAutoActions is always empty;
  *   - CheckClaims is a small deterministic stand-in for the Go claim checker:
  *     it flags prices, percentages, durations, "free" and absolutes, and
  *     matches each against the registry;
@@ -54,12 +57,15 @@
  *     else the campaign's default, a DRAFT angle only for a DRAFT campaign),
  *     without its size budget.
  *
- * App layer only (../../app.ts): the demo pack never imports this.
+ * App layer only (../../app.ts): the demo pack never imports this, and the
+ * public demo's build replaces it with ./gtm.demo.ts (GTM never ships in the
+ * demo; vite-plugin-demo-bundle.ts DEMO_FORBIDDEN).
  */
-import { create } from "@bufbuild/protobuf";
+import { create, type DescService } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmBusinessModel,
   GtmBusinessType,
@@ -72,6 +78,10 @@ import {
   GtmClaimCategory,
   GtmClaimFindingKind,
   GtmClaimFindingSchema,
+  GtmAutoRuleKind,
+  GtmAutoRuleSchema,
+  GtmSuppressionSchema,
+  GtmSendAsSchema,
   GtmClaimSchema,
   GtmClaimSourceKind,
   GtmClaimStatus,
@@ -84,17 +94,22 @@ import {
   GtmItemSchema,
   GtmItemStatus,
   GtmItemStatusCountSchema,
+  GtmFirstPartySourcesSchema,
+  GtmPositioningRevisionSchema,
   GtmPositioningSchema,
   GtmRevisionConflictSchema,
   GtmService,
   GtmStrategySchema,
   GtmStrategyCategory,
   GtmStrategyStatus,
+  type GtmAutoRule,
+  type GtmAutoRuleSettings,
   type GtmCampaign,
   type GtmChannel,
   type GtmClaim,
   type GtmClaimFinding,
   type GtmCoverageRow,
+  type GtmFirstPartySources,
   type GtmItem,
   type GtmPositioning,
   type GtmStrategyLibraryEntry,
@@ -113,6 +128,13 @@ import {
   type GtmStyleGuide,
 } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
+  GtmEmailDirection,
+  GtmEmailIngestedVia,
+  GtmEmailMessageSchema,
+  GtmItemThreadStateSchema,
+  type GtmItemThreadState,
+} from "@/gen/reliant/v1/gtm_outcomes_pb";
+import {
   GtmCampaignWorkflowSchema,
   GtmWorkflowPurpose,
   GtmWorkflowTemplateSchema,
@@ -121,7 +143,6 @@ import {
   type GtmWorkflowTemplate,
 } from "@/gen/reliant/v1/gtm_workflows_pb";
 
-import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmCampaignStepKind,
   GtmCampaignStepProgressSchema,
@@ -164,7 +185,16 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/UpdatePositioning",
+  "reliant.v1.GtmService/RestorePositioningRevision",
+  "reliant.v1.GtmService/UpdateFirstPartySources",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/SetAutoRulesPaused",
+  "reliant.v1.GtmService/SetAutoSendCaps",
+  "reliant.v1.GtmService/CreateAutoRule",
+  "reliant.v1.GtmService/UpdateAutoRule",
+  "reliant.v1.GtmService/DeleteAutoRule",
+  "reliant.v1.GtmService/AddSuppression",
+  "reliant.v1.GtmService/RemoveSuppression",
   // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
   "reliant.v1.GtmService/LinkCampaignWorkflow",
   "reliant.v1.GtmService/UnlinkCampaignWorkflow",
@@ -180,7 +210,13 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/CreateAngle",
   "reliant.v1.GtmService/UpdateAngle",
   "reliant.v1.GtmService/SetCampaignDefaultAngle",
+  // Outcomes (gtm_outcomes.proto): a refresh stores what it reads, so it counts as a write.
+  "reliant.v1.GtmService/GetItemThread",
+  "reliant.v1.GtmService/DismissItemResponse",
 ] as const;
+
+/** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
+export const GTM_SERVICES: readonly DescService[] = [GtmService];
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
 /** A campaign template's key (gtm_campaign_templates.key). */
@@ -319,6 +355,74 @@ const notFound = (what: string) => new ConnectError(`${what} not found`, Code.No
 const invalid = (field: string, reason: string) => new ConnectError(`${field}: ${reason}`, Code.InvalidArgument);
 const precondition = (message: string) => new ConnectError(message, Code.FailedPrecondition);
 
+// A SOURCED claim's evidence (the domain's checkSourced): first-party kinds, an excerpt, and an https URL on the org's
+// first-party sources: a page on one of its domains, or a commit-pinned permalink with a line range under one of its repos.
+const SOURCED_KINDS = [GtmClaimSourceKind.CODE, GtmClaimSourceKind.DOCS, GtmClaimSourceKind.PRICING_CATALOG, GtmClaimSourceKind.PRODUCT_PAGE];
+const SHA = /^[0-9a-f]{40}$/;
+const MAX_EXCERPT_LEN = 2000;
+const NO_FIRST_PARTY = "a person must set your first-party domains and repos in Positioning & facts first";
+
+const isCodeHost = (h: string) =>
+  ["github.com", "githubusercontent.com", "bitbucket.org", "gitlab.com"].some((c) => h === c || h.endsWith(`.${c}`)) || h.split(".")[0] === "gitlab" || h.includes(".gitlab.");
+
+/** The repo ("github.com/acme/app/") a commit-pinned blob permalink with a line range points into, or "" for any other code-host link. */
+function permalinkRepo(host: string, u: URL): string {
+  if (u.search) return "";
+  const segs = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
+  const frag = u.hash.replace(/^#/, "");
+  if ((host === "github.com" || host === "www.github.com") && segs.length >= 5 && segs[2] === "blob" && SHA.test(segs[3]!) && /^L\d+(?:-L\d+)?$/.test(frag)) {
+    return `github.com/${segs[0]!.toLowerCase()}/${segs[1]!.toLowerCase()}/`;
+  }
+  if (host === "bitbucket.org" && segs.length >= 5 && segs[2] === "src" && SHA.test(segs[3]!) && /^lines-\d+(?::\d+)?$/.test(frag)) {
+    return `${host}/${segs.slice(0, 2).join("/").toLowerCase()}/`;
+  }
+  const dash = segs.indexOf("-");
+  if (isCodeHost(host) && !host.endsWith("github.com") && !host.endsWith("githubusercontent.com") && host !== "bitbucket.org" && dash >= 2 && segs[dash + 1] === "blob" && SHA.test(segs[dash + 2] ?? "") && segs.length >= dash + 4 && /^L\d+(?:-\d+)?$/.test(frag)) {
+    return `${host}/${segs.slice(0, dash).join("/").toLowerCase()}/`;
+  }
+  return "";
+}
+
+function checkSourced(sourceUrl: string, sourceKind: GtmClaimSourceKind, excerpt: string, sources: GtmFirstPartySources) {
+  if (!sourceUrl) throw invalid("source_url", "a sourced claim needs its evidence URL");
+  if (!SOURCED_KINDS.includes(sourceKind)) throw invalid("source_kind", "a sourced claim needs CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE evidence");
+  if (!excerpt.trim()) throw invalid("excerpt", "a sourced claim needs the words quoted from its evidence");
+  if (sources.domains.length === 0 && sources.repos.length === 0) throw precondition(NO_FIRST_PARTY);
+  let u: URL;
+  try {
+    u = new URL(sourceUrl);
+  } catch {
+    throw invalid("source_url", "a sourced claim's evidence URL must be https");
+  }
+  const host = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (u.protocol !== "https:") throw invalid("source_url", "a sourced claim's evidence URL must be https");
+  if (u.username || u.password) throw invalid("source_url", "evidence URL must not carry a user name or password");
+  if (u.port || /^[\d.]+$/.test(host) || host.startsWith("[")) throw invalid("source_url", "evidence URL must be on a first-party domain, not an IP address or port");
+  if (isCodeHost(host)) {
+    const repo = permalinkRepo(host, u);
+    if (!repo) throw invalid("source_url", "a link into a repo must be a permalink pinned to a full commit SHA, with a line range");
+    if (sourceKind !== GtmClaimSourceKind.CODE) throw invalid("source_kind", "a repo permalink is CODE evidence");
+    if (!sources.repos.some((r) => repo.startsWith(r))) throw invalid("source_url", "the repo is not one of your first-party repos (Positioning & facts)");
+    return;
+  }
+  if (sourceKind === GtmClaimSourceKind.CODE) throw invalid("source_url", "CODE evidence must be a commit-pinned permalink into one of your first-party repos");
+  if (!sources.domains.some((d) => host === d || host.endsWith(`.${d}`))) throw invalid("source_url", "the page is not on one of your first-party domains (Positioning & facts)");
+}
+
+/** A first-party domain or repo as stored: lower-cased, scheme and trailing slashes dropped; a repo keeps one trailing slash. */
+function normalizeSource(field: "domains" | "repos", v: string): string {
+  const s = v.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (field === "domains") {
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(s) || isCodeHost(s)) throw invalid("domains", `"${v}": a bare host, like example.com`);
+    return s;
+  }
+  const [host, ...path] = s.split("/");
+  if (!["github.com", "gitlab.com", "bitbucket.org"].includes(host!) || path.length === 0 || path.length > (host === "gitlab.com" ? 5 : 2) || path.some((p) => !/^[a-z0-9][a-z0-9._-]*$/.test(p))) {
+    throw invalid("repos", `"${v}": a repo on github.com, gitlab.com or bitbucket.org, like github.com/acme/`);
+  }
+  return `${s}/`;
+}
+
 function conflict(id: string, expected: number, current: number): ConnectError {
   return new ConnectError(`${id} changed since it was read (revision ${current}, not ${expected})`, Code.Aborted, undefined, [
     { desc: GtmRevisionConflictSchema, value: { id, expectedRevision: expected, currentRevision: current } },
@@ -354,6 +458,11 @@ const byCreated = <T extends { createdAt?: Timestamp }>(a: T, b: T) => ms(b.crea
 const isEmailType = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 /** A send started and its outcome is unknown: the item is frozen until a person resolves it. */
 const isHeld = (item: GtmItem) => item.approvalHash !== "" && item.status !== GtmItemStatus.SENT;
+/** A sent email's reply state, from its item (GetItemThread, DismissItemResponse). */
+const threadState = (i: GtmItem): GtmItemThreadState => create(GtmItemThreadStateSchema, {
+  itemId: i.id, gmailThreadId: i.gmailThreadId, needsResponse: i.needsResponse, lastInboundAt: i.lastInboundAt,
+  responseDismissedAt: i.responseDismissedAt, responseDismissedBy: i.responseDismissedBy, sentBy: i.sentBy,
+});
 const draftish = (s: GtmItemStatus) => s === GtmItemStatus.DRAFT || s === GtmItemStatus.REVIEW;
 const statusWord = (s: GtmItemStatus) => (GtmItemStatus[s] ?? "unknown").toLowerCase();
 
@@ -424,6 +533,25 @@ export function gtmHandlers() {
     return next;
   };
 
+  /** Write the positioning as the shop person and record the revision (the domain's writePositioning). */
+  const writePositioning = (
+    orgId: string,
+    src: Pick<GtmPositioning, "positioningMd" | "audiences" | "businessType" | "businessModels">,
+    restoredFrom: number,
+  ): GtmPositioning => {
+    const all = state();
+    const next = create(GtmPositioningSchema, {
+      orgId, positioningMd: src.positioningMd, audiences: src.audiences, businessType: src.businessType, businessModels: src.businessModels,
+      updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, revision: all.positioning.revision + 1, updatedAt: nowTs(),
+    });
+    all.positioning = next;
+    all.positioningRevisions.push(create(GtmPositioningRevisionSchema, {
+      orgId, revision: next.revision, positioningMd: next.positioningMd, audiences: next.audiences, businessType: next.businessType, businessModels: next.businessModels,
+      actorKind: GtmActorKind.PERSON, actorUserId: GTM_SAMPLE_PERSON, restoredFromRevision: restoredFrom, createdAt: next.updatedAt,
+    }));
+    return next;
+  };
+
   const sortedItems = (items: GtmItem[]) => {
     const scheduled = items.filter((i) => i.scheduledAt).sort((a, b) => ms(a.scheduledAt) - ms(b.scheduledAt));
     const unscheduled = items.filter((i) => !i.scheduledAt).sort(byCreated);
@@ -470,6 +598,20 @@ export function gtmHandlers() {
     if (mode === GtmChannelMode.INTEGRATED && !integrationKind) throw invalid("integration_kind", "an integrated channel needs its integration (a catalog id)");
     if (mode === GtmChannelMode.MANUAL && (integrationKind || connectionId)) throw invalid("integration_kind", "a manual channel has no integration or connection");
   };
+  /** A channel's send-as alias: lower-cased, a bare address, on an integrated gmail channel only ("" is the primary). */
+  const checkFromAddress = (mode: GtmChannelMode, integrationKind: string, from: string) => {
+    const addr = from.trim().toLowerCase();
+    if (!addr) return "";
+    if (mode !== GtmChannelMode.INTEGRATED || integrationKind !== "gmail") throw invalid("from_address", "only an integrated gmail channel sends from an alias");
+    if (!/^[^@\s,]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(addr)) throw invalid("from_address", "a bare email address the Gmail account can send as");
+    return addr;
+  };
+  /** The preview mailbox's send-as list: the primary, an accepted alias and one still pending verification. */
+  const SEND_AS = [
+    { email: "founder@grindhouse.example", displayName: "", isPrimary: true, isDefault: true, verificationStatus: "accepted", sendable: true },
+    { email: "hello@grindhouse.example", displayName: "Grindhouse", isPrimary: false, isDefault: false, verificationStatus: "accepted", sendable: true },
+    { email: "press@grindhouse.example", displayName: "", isPrimary: false, isDefault: false, verificationStatus: "pending", sendable: false },
+  ];
   /** Display only: an integrated channel on the default connection is connected when another channel of the same integration is. */
   const connectionFor = (channels: GtmChannel[], integrationKind: string, connectionId: string): GtmConnectionState =>
     connectionId ? GtmConnectionState.UNKNOWN : channels.some((c) => c.integrationKind === integrationKind && c.connectionState === GtmConnectionState.CONNECTED) ? GtmConnectionState.CONNECTED : GtmConnectionState.NOT_CONNECTED;
@@ -491,6 +633,32 @@ export function gtmHandlers() {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
 
+  // Approvals: the org's kill switch, rules and suppression list.
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
+  const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
+    org(orgId);
+    if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
+    if (!s.allCampaigns && s.campaignIds.length === 0) throw invalid("settings.campaign_ids", "every campaign, or at least one");
+    for (const id of s.campaignIds) campaign(orgId, id);
+    const email = kind === GtmAutoRuleKind.EMAIL_SEND;
+    if (s.formats.length === 0 || s.formats.some((f) => isEmailType(f) !== email)) throw invalid("settings.formats", email ? "email formats only" : "non-email formats only");
+    if (email && (!s.connectionId || !s.senderAddress)) throw invalid("settings.connection_id", "a send rule needs the Gmail account it sends from");
+    return create(GtmAutoRuleSchema, {
+      ...(existing ?? { id: nextId("gtm-rule"), orgId, kind, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+      name: s.name.trim(), enabled: s.enabled, allCampaigns: s.allCampaigns, campaignIds: s.allCampaigns ? [] : s.campaignIds, formats: s.formats,
+      allowAnyRecipient: email && s.allowAnyRecipient, allowedDomains: email ? s.allowedDomains : [], allowedAddresses: email ? s.allowedAddresses : [],
+      hourlyCap: email ? s.hourlyCap : 0, dailyCap: email ? s.dailyCap : 0,
+      connectionId: email ? s.connectionId : "", senderAddress: email ? s.senderAddress : "", sendFromReview: email && s.sendFromReview,
+      fromAddress: email ? s.fromAddress.trim().toLowerCase() : "",
+      // A person turning a rule on clears why the system paused it.
+      ...(s.enabled ? { pausedReason: "", pausedItemId: "", pausedAt: undefined } : {}),
+      updatedBy: GTM_SAMPLE_PERSON, revision: (existing?.revision ?? 0) + 1, updatedAt: nowTs(),
+    });
+  };
+  const rule = (orgId: string, id: string) => {
+    org(orgId);
+    return find(approvals.rules, id, "rule");
+  };
   // ── Campaign steps and templates (N5) ────────────────────────────────────
   let templates: GtmCampaignTemplate[] | null = null;
   /** The org's templates by key, seeded with the two generic ones on first use. */
@@ -626,6 +794,65 @@ export function gtmHandlers() {
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
 
+    // ── Approvals ────────────────────────────────────────────────────────────
+    getApprovalSettings: (req) => {
+      org(req.orgId);
+      return { paused: approvals.paused, hourlyCap: approvals.hourlyCap, dailyCap: approvals.dailyCap, updatedBy: GTM_SAMPLE_PERSON, rules: [...approvals.rules].reverse() };
+    },
+    setAutoSendCaps: (req) => {
+      org(req.orgId);
+      if (req.hourlyCap < 1 || req.dailyCap < 1 || req.hourlyCap > req.dailyCap) throw invalid("hourly_cap", "from 1, and at most the daily cap");
+      approvals.hourlyCap = req.hourlyCap;
+      approvals.dailyCap = req.dailyCap;
+      return { hourlyCap: req.hourlyCap, dailyCap: req.dailyCap };
+    },
+    setAutoRulesPaused: (req) => {
+      org(req.orgId);
+      approvals.paused = req.paused;
+      return { paused: req.paused };
+    },
+    createAutoRule: (req) => ({ rule: put(approvals.rules, ruleOf(req.orgId, req.kind, req.settings)) }),
+    updateAutoRule: (req) => {
+      const current = rule(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      return { rule: put(approvals.rules, ruleOf(req.orgId, current.kind, req.settings, current)) };
+    },
+    deleteAutoRule: (req) => {
+      rule(req.orgId, req.id);
+      approvals.rules = approvals.rules.filter((r) => r.id !== req.id);
+      return {};
+    },
+    listSuppressions: (req) => {
+      org(req.orgId);
+      return { suppressions: [...approvals.suppressions].sort().map((entry) => create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON })) };
+    },
+    addSuppression: (req) => {
+      org(req.orgId);
+      const entry = req.entry.trim().toLowerCase();
+      if (!/^([^@\s]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(entry)) throw invalid("entry", "an address or a bare domain");
+      if (!approvals.suppressions.includes(entry)) approvals.suppressions.push(entry);
+      return { suppression: create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }) };
+    },
+    removeSuppression: (req) => {
+      org(req.orgId);
+      const entry = req.entry.trim().toLowerCase();
+      if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
+      approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
+      return {};
+    },
+    listAutoActions: (req) => {
+      org(req.orgId);
+      return { actions: [], truncated: false };
+    },
+    listGmailSendAs: (req) => {
+      org(req.orgId);
+      if (req.channelId) {
+        const ch = channel(req.orgId, req.channelId);
+        if (ch.mode !== GtmChannelMode.INTEGRATED || ch.integrationKind !== "gmail") throw invalid("channel_id", "only an integrated gmail channel sends from an alias");
+      }
+      return { addresses: SEND_AS.map((a) => create(GtmSendAsSchema, a)), aliasesEnabled: true };
+    },
+
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {
       const rows = org(req.orgId).strategies.filter((s) => req.status === undefined || s.status === req.status).sort(byCreated);
@@ -678,10 +905,11 @@ export function gtmHandlers() {
       if (!req.name) throw invalid("name", "required");
       if (req.mode === GtmChannelMode.UNSPECIFIED) throw invalid("mode", "required");
       checkChannelShape(req.mode, req.integrationKind, req.connectionId);
+      const fromAddress = checkFromAddress(req.mode, req.integrationKind, req.fromAddress);
       checkChannelTypes(req.channelTypes);
       if (all.channels.some((c) => c.key === req.key)) throw new ConnectError("a channel with this key already exists", Code.AlreadyExists);
       const created = create(GtmChannelSchema, {
-        id: nextId("gtm-ch"), orgId: req.orgId, key: req.key, name: req.name, mode: req.mode, integrationKind: req.integrationKind, connectionId: req.connectionId,
+        id: nextId("gtm-ch"), orgId: req.orgId, key: req.key, name: req.name, mode: req.mode, integrationKind: req.integrationKind, connectionId: req.connectionId, fromAddress,
         manualInstructionsMd: req.manualInstructionsMd, status: req.status ?? GtmChannelStatus.ACTIVE, source: GtmChannelSource.PERSON, createdBy: GTM_SAMPLE_PERSON,
         channelTypes: req.channelTypes, connectionState: req.mode === GtmChannelMode.INTEGRATED ? connectionFor(all.channels, req.integrationKind, req.connectionId) : GtmConnectionState.UNSPECIFIED,
         revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
@@ -702,11 +930,12 @@ export function gtmHandlers() {
       const integrationKind = mode === GtmChannelMode.MANUAL ? (req.integrationKind ?? "") : (req.integrationKind ?? current.integrationKind);
       const connectionId = mode === GtmChannelMode.MANUAL ? (req.connectionId ?? "") : (req.connectionId ?? current.connectionId);
       checkChannelShape(mode, integrationKind, connectionId);
+      const fromAddress = checkFromAddress(mode, integrationKind, req.fromAddress ?? current.fromAddress);
       const next = create(GtmChannelSchema, {
         ...current,
         key: req.key ?? current.key,
         name: req.name ?? current.name,
-        mode, integrationKind, connectionId,
+        mode, integrationKind, connectionId, fromAddress,
         manualInstructionsMd: req.manualInstructionsMd ?? current.manualInstructionsMd,
         status: req.status ?? current.status,
         channelTypes: req.channelTypes ? req.channelTypes.types : current.channelTypes,
@@ -1099,6 +1328,29 @@ export function gtmHandlers() {
       return { item: put(state().items, next) };
     },
 
+    // ── Outcomes: a sent email's thread ──────────────────────────────────────
+    // The preview never reads Gmail: a sent email's thread is its own message,
+    // and a refresh says so.
+    getItemThread: (req) => {
+      const current = item(req.orgId, req.itemId);
+      const sent = current.status === GtmItemStatus.SENT;
+      const messages = sent
+        ? [create(GtmEmailMessageSchema, {
+          id: `${current.id}-out`, itemId: current.id, gmailMessageId: current.gmailMessageId, gmailThreadId: current.gmailThreadId,
+          direction: GtmEmailDirection.OUTBOUND, toAddrs: current.emailTo, subject: current.emailSubject, snippet: current.bodyMd.slice(0, 200),
+          bodyText: current.bodyMd, sentAt: current.sentAt, ingestedVia: GtmEmailIngestedVia.SEND,
+        })]
+        : [];
+      const canRefresh = sent && current.sentBy === GTM_SAMPLE_PERSON;
+      const refreshNote = !req.refresh ? "" : !sent ? "This email has not been sent, so it has no replies yet." : canRefresh ? "The preview does not read Gmail; this is the stored copy." : "Only the person who sent this email can check Gmail for its replies; this is the stored copy.";
+      return { state: threadState(current), messages, canRefresh, refreshed: false, refreshNote };
+    },
+    dismissItemResponse: (req) => {
+      const current = item(req.orgId, req.itemId);
+      if (current.status !== GtmItemStatus.SENT) throw precondition("the item is not a sent email, so it has no replies");
+      const next = create(GtmItemSchema, { ...current, needsResponse: false, responseDismissedAt: nowTs(), responseDismissedBy: GTM_SAMPLE_PERSON });
+      return { state: threadState(put(state().items, next)) };
+    },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),
     updatePositioning: (req) => {
@@ -1106,12 +1358,32 @@ export function gtmHandlers() {
       checkRevision("positioning", req.expectedRevision, current.revision);
       checkBusiness(req.businessType, req.businessModels);
       // The update replaces the whole record, its business profile included: a caller reads, modifies and writes.
-      const next: GtmPositioning = create(GtmPositioningSchema, {
-        orgId: req.orgId, positioningMd: req.positioningMd, audiences: req.audiences, businessType: req.businessType, businessModels: req.businessModels,
-        updatedBy: GTM_SAMPLE_PERSON, revision: current.revision + 1, updatedAt: nowTs(),
+      return { positioning: writePositioning(req.orgId, req, 0) };
+    },
+    listPositioningRevisions: (req) => {
+      const rows = [...org(req.orgId).positioningRevisions].sort((a, b) => b.revision - a.revision);
+      const { rows: revisions, next } = page(rows, req.pageSize, 20, req.pageToken);
+      return { revisions, nextPageToken: next };
+    },
+    restorePositioningRevision: (req) => {
+      const all = org(req.orgId);
+      checkRevision("positioning", req.expectedRevision, all.positioning.revision);
+      const rev = all.positioningRevisions.find((r) => r.revision === req.revision);
+      if (!rev) throw notFound("positioning revision");
+      // A restore never rewinds: it writes the recorded snapshot back as a new revision.
+      return { positioning: writePositioning(req.orgId, rev, rev.revision) };
+    },
+    getFirstPartySources: (req) => ({ sources: org(req.orgId).firstPartySources }),
+    updateFirstPartySources: (req) => {
+      const all = org(req.orgId);
+      checkRevision("first-party sources", req.expectedRevision, all.firstPartySources.revision);
+      const norm = (field: "domains" | "repos", vs: string[]) => [...new Set(vs.filter((v) => v.trim()).map((v) => normalizeSource(field, v)))];
+      const names = [...new Map(req.productNames.map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean).map((n) => [n.toLowerCase(), n] as const)).values()];
+      all.firstPartySources = create(GtmFirstPartySourcesSchema, {
+        orgId: req.orgId, domains: norm("domains", req.domains), repos: norm("repos", req.repos), productNames: names,
+        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
       });
-      state().positioning = next;
-      return { positioning: next };
+      return { sources: all.firstPartySources };
     },
 
     // ── Claims ───────────────────────────────────────────────────────────────
@@ -1138,6 +1410,9 @@ export function gtmHandlers() {
       const status = req.status ?? existing?.status ?? GtmClaimStatus.UNVERIFIED;
       const sourceUrl = req.sourceUrl ?? existing?.sourceUrl ?? "";
       const sourceKind = req.sourceKind ?? existing?.sourceKind ?? GtmClaimSourceKind.UNSPECIFIED;
+      const excerpt = req.excerpt ?? existing?.excerpt ?? "";
+      if (excerpt.length > MAX_EXCERPT_LEN) throw invalid("excerpt", `at most ${MAX_EXCERPT_LEN} characters`);
+      if (status === GtmClaimStatus.SOURCED) checkSourced(sourceUrl, sourceKind, excerpt, all.firstPartySources);
 
       const textNorm = text.toLowerCase().replace(/\s+/g, " ").trim();
       if (all.claims.some((c) => c.id !== existing?.id && c.textNorm === textNorm)) throw new ConnectError("the org already holds this claim", Code.AlreadyExists);
@@ -1151,8 +1426,9 @@ export function gtmHandlers() {
       }
 
       const next = create(GtmClaimSchema, {
-        ...(existing ?? { id: nextId("gtm-claim"), orgId: req.orgId, createdAt: nowTs() }),
-        text, textNorm, category, status, sourceUrl, sourceKind,
+        // The shop's writer is a person: the fixture never acts as an agent.
+        ...(existing ?? { id: nextId("gtm-claim"), orgId: req.orgId, createdAt: nowTs(), createdByKind: GtmActorKind.PERSON }),
+        text, textNorm, category, status, sourceUrl, sourceKind, excerpt,
         verifiedAt: status !== GtmClaimStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
         verifiedBy: status !== GtmClaimStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
         expiresOrRecheckAt: req.clearExpiresOrRecheckAt ? undefined : (req.expiresOrRecheckAt ?? existing?.expiresOrRecheckAt),
@@ -1364,15 +1640,18 @@ function sentenceAt(text: string, index: number): string {
 }
 
 const rank = (claim: GtmClaim, now: number): number => {
-  if (claim.status !== GtmClaimStatus.VERIFIED) return claim.status === GtmClaimStatus.UNVERIFIED ? 1 : 0;
-  return claim.expiresOrRecheckAt && ms(claim.expiresOrRecheckAt) < now ? 2 : 3;
+  if (claim.status !== GtmClaimStatus.VERIFIED && claim.status !== GtmClaimStatus.SOURCED) return claim.status === GtmClaimStatus.UNVERIFIED ? 1 : 0;
+  if (claim.expiresOrRecheckAt && ms(claim.expiresOrRecheckAt) < now) return 2;
+  return claim.status === GtmClaimStatus.VERIFIED ? 4 : 3;
 };
 
 /**
  * A deterministic stand-in for the registry check: every risky mention is
  * matched against the claims whose text contains it, preferring a verified
- * claim whose recheck is not overdue. Verified matches do not block; an
- * unverified, retired or overdue match, and a mention no claim holds, do.
+ * claim whose recheck is not overdue. Verified matches do not block, nor does
+ * a sourced one about the product itself; a sourced match about another
+ * company (a COMPARISON claim), an unverified, retired or overdue match, and
+ * a mention no claim holds, do.
  */
 export function checkClaims(text: string, claims: readonly GtmClaim[], now: number): GtmClaimFinding[] {
   const findings: GtmClaimFinding[] = [];
@@ -1391,11 +1670,15 @@ export function checkClaims(text: string, claims: readonly GtmClaim[], now: numb
         continue;
       }
       const level = rank(best, now);
-      const reason = level === 3 ? "" : level === 2 ? "recheck overdue" : best.status === GtmClaimStatus.RETIRED ? "retired" : "unverified";
+      const claimClass = best.category === GtmClaimCategory.COMPARISON ? "comparison" : "first_party";
+      const sourcedOk = level === 3 && claimClass === "first_party";
+      const reason = level === 4 || sourcedOk ? ""
+        : level === 3 ? `a sourced fact backs only first-party claims; a ${claimClass} claim needs a verified one`
+        : level === 2 ? "recheck overdue" : best.status === GtmClaimStatus.RETIRED ? "retired" : "unverified";
       findings.push(
         create(GtmClaimFindingSchema, {
-          kind: level === 3 ? GtmClaimFindingKind.MATCHED_VERIFIED : GtmClaimFindingKind.MATCHED_UNVERIFIED,
-          mentionKind: kind, mention, context, claimId: best.id, claimText: best.text, reason, blocking: level !== 3,
+          kind: level === 4 ? GtmClaimFindingKind.MATCHED_VERIFIED : sourcedOk ? GtmClaimFindingKind.MATCHED_SOURCED : GtmClaimFindingKind.MATCHED_UNVERIFIED,
+          mentionKind: kind, mention, context, claimId: best.id, claimText: best.text, reason, blocking: level !== 4 && !sourcedOk, claimClass,
         }),
       );
     }

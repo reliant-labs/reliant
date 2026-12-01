@@ -134,6 +134,30 @@ time.
 The account purge (`internal/accountpurge`) and the project delete
 (`store.DeleteUserProject`, including a thinning slice) delete both tables by
 chat_id beside `chat_updates`. Ledger compaction does not touch the run log (it
-is the point of having one). There is no retention of `run_event_log` yet: a
-follow-up should prune runs that ended more than N days ago (Engine's retention
-policy decides N).
+is the point of having one).
+
+Run retention (`internal/db/run_retention.go`, the worker's hourly
+`run_retention` loop) deletes a run's log once the run **finished** more than
+`run_event_log_retention` ago (worker config, default `2160h`, 90 days, the
+pinned catalog's `store.CatalogSnapshotRetention`; `0` turns it off).
+"Finished" is judged on two signals, both required:
+
+- the root run's `workflows` row, the run's record: STOPPED with reason
+  completed, failed or cancelled (never paused, running or pending), and
+  `completed_at` before the cutoff;
+- the log's own newest event is older than the cutoff too, so an event
+  projected after the run stopped holds the log as long.
+
+The log's lifecycle (`run_event_log_counters.lifecycle`) is not used: runs that
+started before the log existed have none. Each pass reads the counters a page at
+a time, deletes a due run's rows in batches up to the seq it judged (an event
+appended meanwhile is kept), lowest first, and records nothing: a run whose log
+is gone is no longer due, and a part-pruned one still is.
+
+**The counter row is kept.** A chat's root run id is reused: a follow-up message
+reactivates the same root workflow (`WorkflowStatusActivity`), whose events land
+in the same log. With the counter deleted, the next event would take seq 1 again
+and a reader resuming from an old seq would silently skip events. Kept, seq
+carries on at `last_seq + 1`; a reader of a pruned run sees its events start
+above 1. A counter row is a few dozen bytes per root run and leaves with its chat
+in the purges.

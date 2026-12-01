@@ -73,12 +73,17 @@ describe("Wake now", () => {
     expect(screen.getByTestId("env-wake-blocked").textContent).toContain("waking never undoes a stop");
     await userEvent.click(wake);
     expect(wakeEnvironment).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("env-wake-requested")).toBeNull();
   });
 
-  it("is off for a billing hold, naming the fix", () => {
+  it("is off for a billing hold, naming the fix", async () => {
     wrap(<EnvLifecycleControls environmentId="env_1" envName="staging" status={status([asleep("api"), asleep("worker", { suspend_reason: "no_compute_plan" })])} />);
-    expect((screen.getByTestId("env-action-wake") as HTMLButtonElement).disabled).toBe(true);
+    const wake = screen.getByTestId("env-action-wake") as HTMLButtonElement;
+    expect(wake.disabled).toBe(true);
     expect(screen.getByTestId("env-wake-blocked").textContent).toContain("Enable independent app hosting billing");
+    await userEvent.click(wake);
+    expect(wakeEnvironment).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("env-wake-requested")).toBeNull();
   });
 
   it("shows a FailedPrecondition refusal verbatim, inline", async () => {

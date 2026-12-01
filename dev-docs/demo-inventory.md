@@ -251,7 +251,15 @@ views are allowed, because the demo mounts them. The forbidden list is `DEMO_FOR
   Sandboxes' machine list and cards (`Settings/cloud/machines.tsx` and its pieces);
 - Reliant's onboarding (`components/OnboardingFlow/`, the wizard and the checklist),
   except three chat-setup decision modules (`onboardingGatePolicy.ts`, `usableDaemon.ts`,
-  `useChatSetup.ts`).
+  `useChatSetup.ts`);
+- GTM, which is early access and never in the public demo: its pages (`components/Gtm/`),
+  routes (`src/gtm*`), generated service and hooks (`gen/reliant/v1/gtm*`, `hooks/gtm*`),
+  and the shop pack's GTM handlers, data, overlays and assets (`gtm*` under
+  `fixtures/shop/handlers/reliant/`, `data/`, `overlays/`, `assets/`). The rules are
+  prefixes, so a GTM file added later is covered. Two twins answer GTM as for an org
+  without it: `Gtm/shared/access.demo.ts` (not enabled, nothing asked) and
+  `fixtures/shop/handlers/reliant/gtm.demo.ts` (GetGtmAccess says not enabled; no GTM
+  rpc is a read-only exception).
 
 A module with a demo twin (`x.demo.ts(x)`) is the demo's own code and never matches.
 When an allowed module imports a forbidden one, the build names each crossing

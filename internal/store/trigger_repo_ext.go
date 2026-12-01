@@ -41,6 +41,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -197,6 +198,7 @@ var triggerDefinitionColumns = []string{
 	TriggerFieldConfig, TriggerFieldDaemonID, TriggerFieldNotifyOnComplete,
 	TriggerFieldFilter, TriggerFieldConnectionID, TriggerFieldWorkflowTrigger, TriggerFieldNoMachine,
 	TriggerFieldMachinePoolID, TriggerFieldActingIdentity, TriggerFieldPlacementPriority,
+	TriggerFieldConcurrencyMaxRunning, TriggerFieldConcurrencyMaxRunningPerKey, TriggerFieldConcurrencyPerMember,
 }
 
 // ReplaceTrigger rewrites a trigger's definition and stamps updated_at, or
@@ -506,6 +508,11 @@ func triggerFromCore(t *core.Trigger) (*Trigger, error) {
 		NoMachine:         t.NoMachine,
 		ActingIdentity:    t.ActingIdentity.OrOwner(),
 		PlacementPriority: t.PlacementPriority,
+		// 0 (no override) is NULL, which triggers_concurrency_overrides_positive
+		// requires.
+		ConcurrencyMaxRunning:       concurrencyColumn(t.Concurrency.MaxRunning),
+		ConcurrencyMaxRunningPerKey: concurrencyColumn(t.Concurrency.MaxRunningPerKey),
+		ConcurrencyPerMember:        concurrencyColumn(t.Concurrency.PerMember),
 	}
 	// A no-machine trigger's empty daemon is NULL, which is what
 	// triggers_no_machine_names_no_daemon_check pairs with no_machine.
@@ -564,6 +571,11 @@ func triggerToCore(row *Trigger) (*core.Trigger, error) {
 		NotifyOnComplete:  row.NotifyOnComplete,
 		WorkflowTrigger:   row.WorkflowTrigger,
 		PlacementPriority: row.PlacementPriority,
+		Concurrency: core.TriggerConcurrency{
+			MaxRunning:       concurrencyValue(row.ConcurrencyMaxRunning),
+			MaxRunningPerKey: concurrencyValue(row.ConcurrencyMaxRunningPerKey),
+			PerMember:        concurrencyValue(row.ConcurrencyPerMember),
+		},
 	}
 	if row.DaemonID != nil {
 		t.DaemonID = *row.DaemonID
@@ -581,6 +593,29 @@ func triggerToCore(row *Trigger) (*core.Trigger, error) {
 		t.PausedAt, t.PauseNoticeFor = row.PausedAt, row.PauseNoticeFor
 	}
 	return t, nil
+}
+
+// concurrencyColumn stores one concurrency override: 0 (none) is NULL. A cap
+// above the column's range is stored as its largest value: no pool runs that
+// many runs, so it caps nothing either way (the handler refuses it first).
+func concurrencyColumn(v uint32) *int32 {
+	if v == 0 {
+		return nil
+	}
+	if v > math.MaxInt32 {
+		v = math.MaxInt32
+	}
+	n := int32(v)
+	return &n
+}
+
+// concurrencyValue reads one concurrency override back: NULL (and anything
+// the CHECK would have refused) is 0, no override.
+func concurrencyValue(v *int32) uint32 {
+	if v == nil || *v <= 0 {
+		return 0
+	}
+	return uint32(*v)
 }
 
 func triggersToCore(rows []*Trigger) ([]*core.Trigger, error) {

@@ -35,7 +35,6 @@ const (
 	gtmAngleStatus = "GTM_ANGLE_STATUS_"
 	gtmAngleSource = "GTM_ANGLE_SOURCE_"
 	gtmStyleScope  = "GTM_STYLE_SCOPE_"
-	gtmClaimStatus = "GTM_CLAIM_STATUS_"
 )
 
 // gtmBriefFirst is what every voice tool's description says.
@@ -46,7 +45,8 @@ const gtmBriefFirst = " Every drafting task starts with get_gtm_drafting_brief (
 type gtmAngleProofView struct {
 	ClaimID string `json:"claim_id"`
 	Text    string `json:"text"`
-	// Status is the claim's: only VERIFIED passes check_gtm_claims as is.
+	// Status is the claim's: check_gtm_claims passes a VERIFIED fact, and a
+	// SOURCED one for first-party product claims only.
 	Status string `json:"status"`
 }
 
@@ -186,7 +186,8 @@ const getGtmCampaignBriefDescription = "Read a GTM campaign's brief first, befor
 
 // The campaign direction's delimiters: the direction is set off from
 // everything else the model reads, and a line in it that spells the end
-// marker is defused, so it cannot close its own block.
+// marker is defused, so it cannot close its own block. The begin marker
+// names who wrote it (gtmDirectionBeginFor).
 const (
 	gtmDirectionBegin = "-----BEGIN CAMPAIGN DIRECTION (written by an org member)-----"
 	gtmDirectionEnd   = "-----END CAMPAIGN DIRECTION-----"
@@ -219,9 +220,28 @@ var gtmDirectionMarker = func() *regexp.Regexp {
 // NFKC-normalized (fullwidth ＥＮＤ reads as END), and every marker
 // lookalike replaced, so the text cannot close its own block or open
 // another.
+//
+// Every run of three or more dashes is then broken up ("- - -"), so no line
+// can mimic a fence whatever its letters say (Cyrillic lookalikes, "E.N.D").
 func gtmDisarmDirectionMarkers(s string) string {
 	s = norm.NFKC.String(gtm.BriefText(s))
-	return gtmDirectionMarker.ReplaceAllString(s, "[campaign direction marker removed]")
+	s = gtmDirectionMarker.ReplaceAllString(s, "[campaign direction marker removed]")
+	return gtmDashRun.ReplaceAllStringFunc(s, func(run string) string { return strings.Join(strings.Split(run, ""), " ") })
+}
+
+// gtmDashRun is three or more dashes in a row, of any dash kind.
+var gtmDashRun = regexp.MustCompile(`\p{Pd}{3,}`)
+
+// gtmDirectionBeginFor is the begin marker naming who wrote the direction: a
+// person or an agent, else an org member.
+func gtmDirectionBeginFor(kind gtm.ActorKind) string {
+	switch kind {
+	case gtm.ActorPerson:
+		return "-----BEGIN CAMPAIGN DIRECTION (written by a person)-----"
+	case gtm.ActorAgent:
+		return "-----BEGIN CAMPAIGN DIRECTION (written by an agent)-----"
+	}
+	return gtmDirectionBegin
 }
 
 func gtmDirection(d *gtm.CampaignDirection) *gtmDirectionView {
@@ -231,7 +251,7 @@ func gtmDirection(d *gtm.CampaignDirection) *gtmDirectionView {
 	body := gtmDisarmDirectionMarkers(d.Markdown)
 	v := &gtmDirectionView{
 		About: gtmDirectionAbout, WrittenByUser: d.UpdatedBy, WrittenAt: gtmTimeOut(d.UpdatedAt),
-		Text: gtmDirectionBegin + "\n" + body + "\n" + gtmDirectionEnd,
+		Text: gtmDirectionBeginFor(d.UpdatedByKind) + "\n" + body + "\n" + gtmDirectionEnd,
 	}
 	if d.UpdatedByKind != 0 {
 		v.WrittenBy = d.UpdatedByKind.String()
@@ -251,7 +271,9 @@ type gtmBriefStepView struct {
 
 func gtmBriefStep(s gtm.CampaignStep) gtmBriefStepView {
 	v := gtmStep(s)
-	return gtmBriefStepView{Title: v.Title, Kind: v.Kind, Status: v.Status, Progress: v.Progress}
+	// A step's title is org-written text the brief puts before a model:
+	// cleaned like the rest of it.
+	return gtmBriefStepView{Title: gtm.BriefText(v.Title), Kind: v.Kind, Status: v.Status, Progress: v.Progress}
 }
 
 func getGtmCampaignBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p GetGtmCampaignBriefParams) ToolResponse {
@@ -277,9 +299,6 @@ func getGtmCampaignBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p
 		Campaign: gtmCampaign(b.Campaign), Direction: gtmDirection(b.Direction), Steps: []gtmBriefStepView{},
 		MainChannelID: b.ChannelID, MainFormat: gtmShort(gtmItemFormat, string(b.Format)), DraftingBrief: gtmBrief(b.Brief),
 	}
-	// The direction is org-written guidance: it is read only from its own
-	// delimited, attributed block, never inline with the campaign's fields.
-	out.Campaign.DirectionMD = ""
 	for _, st := range b.Steps {
 		out.Steps = append(out.Steps, gtmBriefStep(st))
 	}
@@ -304,7 +323,7 @@ type ListGtmAnglesParams struct {
 	Status string `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=ACTIVE,enum=ARCHIVED,description=Only angles in this status; omit for all."`
 }
 
-const listGtmAnglesDescription = "List the org's messaging angles (at most 200, by key): each angle's name, who it speaks to (audience_md), its key points, do's and don'ts, its proof facts (claims, with each one's status: only VERIFIED ones pass check_gtm_claims as they stand), status (DRAFT, ACTIVE or ARCHIVED) and revision. Drafts follow ACTIVE angles (a DRAFT angle only in a DRAFT campaign's brief); a campaign's default angle reaches you through the briefs, and only a person sets it once the campaign is past DRAFT." + gtmBriefFirst + " Read-only."
+const listGtmAnglesDescription = "List the org's messaging angles (at most 200, by key): each angle's name, who it speaks to (audience_md), its key points, do's and don'ts, its proof facts (claims, with each one's status: check_gtm_claims passes VERIFIED facts, and SOURCED ones for first-party product claims only), status (DRAFT, ACTIVE or ARCHIVED) and revision. Drafts follow ACTIVE angles (a DRAFT angle only in a DRAFT campaign's brief); a campaign's default angle reaches you through the briefs, and only a person sets it once the campaign is past DRAFT." + gtmBriefFirst + " Read-only."
 
 func listGtmAngles(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGtmAnglesParams) ToolResponse {
 	status := gtm.AngleStatus(gtmLong(gtmAngleStatus, p.Status))

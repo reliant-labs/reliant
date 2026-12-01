@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -100,7 +101,7 @@ func branchCopyService(probe *storetest.TxProbe) *Service {
 	repo, orm := probe.Repo, probe.ORM
 	return &Service{
 		deps: Deps{
-			Repo: repo, Chats: chataccesstest.For(repo),
+			Repo: rowreads.WithRepo(repo), Chats: chataccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(orm),
 			Worktrees:   store.NewWorktreeExtStore(orm),
 			ProjectRows: store.NewProjectExtStore(orm), TriggerEvents: store.NewTriggerEventExtStore(orm),

@@ -39,6 +39,7 @@ func (s *Service) UpdateItem(
 		EmailSubject:     m.EmailSubject,
 		Status:           optEnumIn[gtmsvc.ItemStatus](m.Status),
 		PublishedURL:     m.PublishedUrl,
+		FeedbackReason:   m.FeedbackReason,
 	}
 	if m.GetEmailTo() != nil {
 		to := append([]string{}, m.GetEmailTo().GetAddresses()...)
