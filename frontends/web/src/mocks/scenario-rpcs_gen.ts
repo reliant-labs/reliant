@@ -235,7 +235,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=6ef9b6b9a820dce88746b7798d589f6cd508988146f74b9cf3c8871488171a9f
+  // forge:hash=6b91407e5bb166327a4a44eaad744a897d0fd79ab0cf8eb81535e57925a4eb22
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -291,6 +291,16 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/UpsertWorkflowTemplate"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").UpsertWorkflowTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").UpsertWorkflowTemplateResponseSchema>>;
     "reliant.v1.GtmService/ReorderCampaignSteps"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ReorderCampaignStepsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ReorderCampaignStepsResponseSchema>>;
     "reliant.v1.GtmService/AddCampaignStep"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").AddCampaignStepRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").AddCampaignStepResponseSchema>>;
+    "reliant.v1.GtmService/GetApprovalSettings"?: (req: import("@/gen/reliant/v1/gtm_pb").GetApprovalSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetApprovalSettingsResponseSchema>>;
+    "reliant.v1.GtmService/SetAutoRulesPaused"?: (req: import("@/gen/reliant/v1/gtm_pb").SetAutoRulesPausedRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").SetAutoRulesPausedResponseSchema>>;
+    "reliant.v1.GtmService/SetAutoSendCaps"?: (req: import("@/gen/reliant/v1/gtm_pb").SetAutoSendCapsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").SetAutoSendCapsResponseSchema>>;
+    "reliant.v1.GtmService/CreateAutoRule"?: (req: import("@/gen/reliant/v1/gtm_pb").CreateAutoRuleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CreateAutoRuleResponseSchema>>;
+    "reliant.v1.GtmService/UpdateAutoRule"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateAutoRuleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateAutoRuleResponseSchema>>;
+    "reliant.v1.GtmService/DeleteAutoRule"?: (req: import("@/gen/reliant/v1/gtm_pb").DeleteAutoRuleRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").DeleteAutoRuleResponseSchema>>;
+    "reliant.v1.GtmService/ListSuppressions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListSuppressionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListSuppressionsResponseSchema>>;
+    "reliant.v1.GtmService/AddSuppression"?: (req: import("@/gen/reliant/v1/gtm_pb").AddSuppressionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").AddSuppressionResponseSchema>>;
+    "reliant.v1.GtmService/RemoveSuppression"?: (req: import("@/gen/reliant/v1/gtm_pb").RemoveSuppressionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").RemoveSuppressionResponseSchema>>;
+    "reliant.v1.GtmService/ListAutoActions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListAutoActionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListAutoActionsResponseSchema>>;
     "reliant.v1.GtmService/GetStyleGuides"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").GetStyleGuidesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").GetStyleGuidesResponseSchema>>;
     "reliant.v1.GtmService/UpdateStyleGuide"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").UpdateStyleGuideRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").UpdateStyleGuideResponseSchema>>;
     "reliant.v1.GtmService/ListAngles"?: (req: import("@/gen/reliant/v1/gtm_voice_pb").ListAnglesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_voice_pb").ListAnglesResponseSchema>>;

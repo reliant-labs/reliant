@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
+	"github.com/reliant-labs/reliant/internal/gtm/library"
 	handlergtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -315,6 +316,81 @@ func TestGTMIntegration_OnlyTheAllowlistedOrgSeesGTM(t *testing.T) {
 	})
 }
 
+// A proposal is stored as the legacy DRAFT until the gtm_ideas cleanup PR.
+// The previous release, still serving during a rollout or after a rollback,
+// lets an agent edit a strategy only when its stored status is DRAFT, and
+// knows no PROPOSED. Every way this release writes a proposal leaves a row
+// that precondition admits, and a DRAFT row the previous release wrote reads,
+// filters and edits as PROPOSED.
+func TestGTMIntegration_ProposalStoredAsLegacyDraft(t *testing.T) {
+	s := newGTMStack(t)
+	stored := func(t *testing.T, id string) string {
+		t.Helper()
+		var status string
+		require.NoError(t, s.env.SQL.QueryRowContext(context.Background(), `SELECT status FROM gtm_strategies WHERE id = $1`, id).Scan(&status))
+		return status
+	}
+	// The previous release's precondition for an agent's edit.
+	previousReleaseAgentMayEdit := func(t *testing.T, id string) bool {
+		t.Helper()
+		return stored(t, id) == "GTM_STRATEGY_STATUS_DRAFT"
+	}
+	agentCtx := accessToken(alice, allowedOrg)
+	proposed := pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED
+
+	byAgent, err := s.handler.CreateStrategy(agentCtx, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: allowedOrg, Name: "Host a meetup"}))
+	require.NoError(t, err)
+	agentStrategy := byAgent.Msg.GetStrategy()
+	assert.Equal(t, proposed, agentStrategy.GetStatus())
+	assert.True(t, previousReleaseAgentMayEdit(t, agentStrategy.GetId()), "an agent's proposal")
+
+	byPerson, err := s.handler.CreateStrategy(session(alice), connect.NewRequest(&pb.CreateStrategyRequest{OrgId: allowedOrg, Name: "Founder outreach", Status: proposed.Enum()}))
+	require.NoError(t, err)
+	assert.True(t, previousReleaseAgentMayEdit(t, byPerson.Msg.GetStrategy().GetId()), "a person's proposal")
+
+	used, err := s.handler.UseLibraryStrategy(session(alice), connect.NewRequest(&pb.UseLibraryStrategyRequest{OrgId: allowedOrg, LibraryKey: library.All()[0].Key}))
+	require.NoError(t, err)
+	assert.Equal(t, proposed, used.Msg.GetStrategy().GetStatus())
+	assert.True(t, previousReleaseAgentMayEdit(t, used.Msg.GetStrategy().GetId()), "a proposal from the library")
+
+	body := "Why now."
+	edited, err := s.handler.UpdateStrategy(agentCtx, connect.NewRequest(&pb.UpdateStrategyRequest{
+		OrgId: allowedOrg, Id: agentStrategy.GetId(), ExpectedRevision: agentStrategy.GetRevision(), BodyMd: &body,
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, proposed, edited.Msg.GetStrategy().GetStatus())
+	assert.True(t, previousReleaseAgentMayEdit(t, agentStrategy.GetId()), "an agent's edit of a proposal")
+
+	// A DRAFT the previous release wrote during the rollout.
+	_, err = s.env.SQL.ExecContext(context.Background(), `INSERT INTO gtm_strategies (id, org_id, name, status, created_by, updated_by)
+		VALUES ('old-draft', $1, 'Written by the previous release', 'GTM_STRATEGY_STATUS_DRAFT', $2, $2)`, allowedOrg, alice)
+	require.NoError(t, err)
+	old, err := s.handler.GetStrategy(session(alice), connect.NewRequest(&pb.GetStrategyRequest{OrgId: allowedOrg, Id: "old-draft"}))
+	require.NoError(t, err)
+	assert.Equal(t, proposed, old.Msg.GetStrategy().GetStatus())
+	list, err := s.handler.ListStrategies(session(alice), connect.NewRequest(&pb.ListStrategiesRequest{OrgId: allowedOrg, Status: proposed.Enum()}))
+	require.NoError(t, err)
+	var ids []string
+	for _, st := range list.Msg.GetStrategies() {
+		assert.Equal(t, proposed, st.GetStatus())
+		ids = append(ids, st.GetId())
+	}
+	assert.ElementsMatch(t, []string{agentStrategy.GetId(), byPerson.Msg.GetStrategy().GetId(), used.Msg.GetStrategy().GetId(), "old-draft"}, ids)
+	_, err = s.handler.UpdateStrategy(agentCtx, connect.NewRequest(&pb.UpdateStrategyRequest{
+		OrgId: allowedOrg, Id: "old-draft", ExpectedRevision: old.Msg.GetStrategy().GetRevision(), BodyMd: &body,
+	}))
+	require.NoError(t, err, "an agent edits the previous release's DRAFT")
+	assert.True(t, previousReleaseAgentMayEdit(t, "old-draft"))
+
+	// Every other status is stored as it is.
+	active, err := s.handler.UpdateStrategy(session(alice), connect.NewRequest(&pb.UpdateStrategyRequest{
+		OrgId: allowedOrg, Id: agentStrategy.GetId(), ExpectedRevision: edited.Msg.GetStrategy().GetRevision(), Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum(),
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "GTM_STRATEGY_STATUS_ACTIVE", stored(t, active.Msg.GetStrategy().GetId()))
+	assert.False(t, previousReleaseAgentMayEdit(t, active.Msg.GetStrategy().GetId()))
+}
+
 // An rlat_ access token is never a Person: the CLI login every agent shell
 // inherits is one. On a Person-only rpc it gets the agent's refusal; the same
 // person signed in to the app is allowed.
@@ -362,18 +438,24 @@ func TestGTMIntegration_AccessTokenActsAsAgent(t *testing.T) {
 	assert.Contains(t, edit.Content, "person")
 }
 
-// send_gtm_email is refused in an unattended run before it reads anything:
-// no card can be shown there, so nothing is sent.
+// send_gtm_email in an unattended run sends only under an auto-send rule:
+// with no call to bind a rule's evaluation to it is refused before it reads
+// anything, and otherwise anything the send would refuse is the refusal.
 func TestGTMIntegration_SendEmailRefusedUnattended(t *testing.T) {
 	s := newGTMStack(t)
 	tool, ok := s.factory.GetToolByName(tools.ToolSendGtmEmail, nil).(tools.AutomationApprovalTool)
 	require.True(t, ok, "send_gtm_email is an approval tool")
 
 	ctx := rctx.NewToolContext(tools.WithCapabilities(context.Background(), s.caps(t, alice, allowedOrg, tools.ToolSendGtmEmail)), s.chats[alice], "thread-1", nil, nil)
-	_, needsApproval, err := tool.PrepareAutomation(ctx, tools.ToolCall{ID: "call-1", Name: tools.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":1}`}, true)
+	_, needsApproval, err := tool.PrepareAutomation(ctx, tools.ToolCall{Name: tools.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":1}`}, true)
 	require.Error(t, err)
 	assert.False(t, needsApproval)
 	assert.Equal(t, email.ErrUnattended.Error(), tools.ActivationRefusalReason(err))
+
+	_, needsApproval, err = tool.PrepareAutomation(ctx, tools.ToolCall{ID: "call-1", Name: tools.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":1}`}, true)
+	require.Error(t, err)
+	assert.False(t, needsApproval)
+	assert.Contains(t, tools.ActivationRefusalReason(err), `No GTM item "item-1"`)
 }
 
 // analyticsToken is the GTM analytics token the fake control plane expects.

@@ -326,7 +326,7 @@ func (s *service) UseLibraryStrategy(ctx context.Context, actor Actor, in UseLib
 			Name:         clip(entry.Name, maxStrategyNameLen),
 			GoalMd:       clip(joinNonEmpty("\n\n", entry.SummaryMD, objectiveLine(entry.Objective)), MaxBodyLen),
 			TargetMetric: clip(strings.Join(entry.KPIs, ", "), maxTargetMetricLen),
-			Status:       string(StrategyProposed),
+			Status:       storedStrategyStatus(StrategyProposed),
 			Category:     strPtrOrNil(string(entry.Category)),
 			LibraryKey:   strPtrOrNil(entry.Key),
 			Evidence:     evidence,

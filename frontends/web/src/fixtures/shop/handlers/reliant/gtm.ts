@@ -40,6 +40,9 @@
  *   - there is no bucket in the preview: CreateAssetUpload and
  *     ConfirmAssetUpload are Unavailable, and GetAssetDownload answers an
  *     inline image as its download_url;
+ *   - approvals: the kill switch, the rules and the suppression list live in
+ *     memory and start empty; no rule ever acts here (nothing is sent), so
+ *     ListAutoActions is always empty;
  *   - CheckClaims is a small deterministic stand-in for the Go claim checker:
  *     it flags prices, percentages, durations, "free" and absolutes, and
  *     matches each against the registry;
@@ -76,6 +79,9 @@ import {
   GtmClaimCategory,
   GtmClaimFindingKind,
   GtmClaimFindingSchema,
+  GtmAutoRuleKind,
+  GtmAutoRuleSchema,
+  GtmSuppressionSchema,
   GtmClaimSchema,
   GtmClaimSourceKind,
   GtmClaimStatus,
@@ -94,6 +100,8 @@ import {
   GtmStrategyCategory,
   GtmStrategySource,
   GtmStrategyStatus,
+  type GtmAutoRule,
+  type GtmAutoRuleSettings,
   type GtmCampaign,
   type GtmChannel,
   type GtmClaim,
@@ -172,6 +180,13 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/SetAutoRulesPaused",
+  "reliant.v1.GtmService/SetAutoSendCaps",
+  "reliant.v1.GtmService/CreateAutoRule",
+  "reliant.v1.GtmService/UpdateAutoRule",
+  "reliant.v1.GtmService/DeleteAutoRule",
+  "reliant.v1.GtmService/AddSuppression",
+  "reliant.v1.GtmService/RemoveSuppression",
   // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
   "reliant.v1.GtmService/LinkCampaignWorkflow",
   "reliant.v1.GtmService/UnlinkCampaignWorkflow",
@@ -596,6 +611,29 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
 
+  // Approvals: the org's kill switch, rules and suppression list.
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
+  const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
+    org(orgId);
+    if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
+    if (!s.allCampaigns && s.campaignIds.length === 0) throw invalid("settings.campaign_ids", "every campaign, or at least one");
+    for (const id of s.campaignIds) campaign(orgId, id);
+    const email = kind === GtmAutoRuleKind.EMAIL_SEND;
+    if (s.formats.length === 0 || s.formats.some((f) => isEmailType(f) !== email)) throw invalid("settings.formats", email ? "email formats only" : "non-email formats only");
+    if (email && (!s.connectionId || !s.senderAddress)) throw invalid("settings.connection_id", "a send rule needs the Gmail account it sends from");
+    return create(GtmAutoRuleSchema, {
+      ...(existing ?? { id: nextId("gtm-rule"), orgId, kind, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+      name: s.name.trim(), enabled: s.enabled, allCampaigns: s.allCampaigns, campaignIds: s.allCampaigns ? [] : s.campaignIds, formats: s.formats,
+      allowAnyRecipient: email && s.allowAnyRecipient, allowedDomains: email ? s.allowedDomains : [], allowedAddresses: email ? s.allowedAddresses : [],
+      hourlyCap: email ? s.hourlyCap : 0, dailyCap: email ? s.dailyCap : 0,
+      connectionId: email ? s.connectionId : "", senderAddress: email ? s.senderAddress : "", sendFromReview: email && s.sendFromReview,
+      updatedBy: GTM_SAMPLE_PERSON, revision: (existing?.revision ?? 0) + 1, updatedAt: nowTs(),
+    });
+  };
+  const rule = (orgId: string, id: string) => {
+    org(orgId);
+    return find(approvals.rules, id, "rule");
+  };
   // ── Campaign steps and templates (N5) ────────────────────────────────────
   let templates: GtmCampaignTemplate[] | null = null;
   /** The org's templates by key, seeded with the two generic ones on first use. */
@@ -737,6 +775,57 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
 
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
+
+    // ── Approvals ────────────────────────────────────────────────────────────
+    getApprovalSettings: (req) => {
+      org(req.orgId);
+      return { paused: approvals.paused, hourlyCap: approvals.hourlyCap, dailyCap: approvals.dailyCap, updatedBy: GTM_SAMPLE_PERSON, rules: [...approvals.rules].reverse() };
+    },
+    setAutoSendCaps: (req) => {
+      org(req.orgId);
+      if (req.hourlyCap < 1 || req.dailyCap < 1 || req.hourlyCap > req.dailyCap) throw invalid("hourly_cap", "from 1, and at most the daily cap");
+      approvals.hourlyCap = req.hourlyCap;
+      approvals.dailyCap = req.dailyCap;
+      return { hourlyCap: req.hourlyCap, dailyCap: req.dailyCap };
+    },
+    setAutoRulesPaused: (req) => {
+      org(req.orgId);
+      approvals.paused = req.paused;
+      return { paused: req.paused };
+    },
+    createAutoRule: (req) => ({ rule: put(approvals.rules, ruleOf(req.orgId, req.kind, req.settings)) }),
+    updateAutoRule: (req) => {
+      const current = rule(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      return { rule: put(approvals.rules, ruleOf(req.orgId, current.kind, req.settings, current)) };
+    },
+    deleteAutoRule: (req) => {
+      rule(req.orgId, req.id);
+      approvals.rules = approvals.rules.filter((r) => r.id !== req.id);
+      return {};
+    },
+    listSuppressions: (req) => {
+      org(req.orgId);
+      return { suppressions: [...approvals.suppressions].sort().map((entry) => create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON })) };
+    },
+    addSuppression: (req) => {
+      org(req.orgId);
+      const entry = req.entry.trim().toLowerCase();
+      if (!/^([^@\s]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(entry)) throw invalid("entry", "an address or a bare domain");
+      if (!approvals.suppressions.includes(entry)) approvals.suppressions.push(entry);
+      return { suppression: create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }) };
+    },
+    removeSuppression: (req) => {
+      org(req.orgId);
+      const entry = req.entry.trim().toLowerCase();
+      if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
+      approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
+      return {};
+    },
+    listAutoActions: (req) => {
+      org(req.orgId);
+      return { actions: [], truncated: false };
+    },
 
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {

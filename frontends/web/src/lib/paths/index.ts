@@ -155,6 +155,11 @@ export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
   return withOrg(page ? `/gtm/${page}` : "/gtm", ctx);
 }
 
+/** GTM › Settings › Approvals: the org's auto-approve rules, kill switch, suppression list and what the rules did. */
+export function gtmApprovalsPath(ctx?: PathContext): string {
+  return `${gtmPath("settings", ctx)}/approvals`;
+}
+
 /** One campaign's page (`/gtm/campaigns/<id>`), open on a tab when given (`?tab=workflows`). */
 export function gtmCampaignPath(campaignId: Segment, tab?: "overview" | "workflows", ctx?: PathContext): string {
   return withSearch(withOrg(`/gtm/campaigns/${seg(campaignId)}`, ctx), { tab: tab && tab !== "overview" ? tab : undefined });

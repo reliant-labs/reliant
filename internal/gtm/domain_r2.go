@@ -38,9 +38,10 @@ const (
 	StrategyDone     StrategyStatus = "GTM_STRATEGY_STATUS_DONE"
 	StrategyRejected StrategyStatus = "GTM_STRATEGY_STATUS_REJECTED"
 	StrategyArchived StrategyStatus = "GTM_STRATEGY_STATUS_ARCHIVED"
-	// StrategyLegacyDraft is PROPOSED's old name. The previous release
-	// writes it during a rollout; it is read, and taken in an input, as
-	// StrategyProposed, and never written.
+	// StrategyLegacyDraft is PROPOSED's old name, and its stored form until
+	// the gtm_ideas cleanup PR: a proposal is written as DRAFT (the previous
+	// release edits a stored DRAFT, and knows no PROPOSED), and a stored or
+	// input DRAFT is read as StrategyProposed. It never reaches the wire.
 	StrategyLegacyDraft StrategyStatus = "GTM_STRATEGY_STATUS_DRAFT"
 )
 
@@ -602,7 +603,8 @@ type UseLibraryStrategyResult struct {
 // StrategyFilter selects strategies for Store.ListStrategies.
 type StrategyFilter struct {
 	OrgID string
-	// Status PROPOSED also matches StrategyLegacyDraft rows.
+	// Status PROPOSED matches StrategyLegacyDraft rows, its stored form
+	// (and PROPOSED rows, which nothing writes until the cleanup PR).
 	Status StrategyStatus
 	Limit  int
 	Offset int

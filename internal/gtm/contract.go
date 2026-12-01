@@ -109,6 +109,51 @@ type Service interface {
 	// approval card is void. An item that is not held is ErrNotHeld.
 	ResolveInDoubtSend(ctx context.Context, actor Actor, in ResolveInDoubtSendInput) (Item, error)
 
+	// EvaluateAutoSend reports the auto-send rule that covers sending the
+	// item at the revision named from the account named, and records what it
+	// bound (the rule and its revision, the item revision and the card hash)
+	// for in.Run's call, which SendItemEmail's auto path re-checks. Every
+	// guardrail is evaluated on the current row: the kill switch, the rule
+	// on, its campaign, format and recipient scope, the item's status (and
+	// the rule's send-from-review toggle), the suppression list, a COLD
+	// OUTREACH unsubscribe line, no blocking claim finding, the bound
+	// account, and the caps. A send no rule covers is *AutoRefusalError
+	// (ErrAutoNotApplied) naming why: the caller falls back to the card.
+	EvaluateAutoSend(ctx context.Context, actor Actor, in EvaluateAutoSendInput) (AutoSendDecision, error)
+	// GetAutoSendGrant is what EvaluateAutoSend recorded for run's call;
+	// ErrNotFound when none.
+	GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error)
+	// CheckSuppression refuses (*SuppressedError, ErrRecipientSuppressed)
+	// an email-type item one of whose recipients is on the org's
+	// suppression list: no send reaches one, card or auto, until a person
+	// removes the entry. The approval card asks it before it is raised.
+	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+
+	// Approvals settings. Every one is a person's: an agent is
+	// *PersonOnlyError (there is no agent tool for any of them).
+	//
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(ctx context.Context, actor Actor) (ApprovalSettings, error)
+	// SetAutoRulesPaused flips the kill switch.
+	SetAutoRulesPaused(ctx context.Context, actor Actor, paused bool) (ApprovalSettings, error)
+	// SetAutoSendCaps sets the org's auto-send caps (per rolling hour and
+	// day, across every rule).
+	SetAutoSendCaps(ctx context.Context, actor Actor, hourly, daily int32) (ApprovalSettings, error)
+	// CreateAutoRule adds a rule; its creator is its approver of record.
+	CreateAutoRule(ctx context.Context, actor Actor, in CreateAutoRuleInput) (AutoRule, error)
+	// UpdateAutoRule replaces a rule's settings; its kind is fixed.
+	UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAutoRuleInput) (AutoRule, error)
+	// DeleteAutoRule removes a rule; its audit rows stay.
+	DeleteAutoRule(ctx context.Context, actor Actor, in DeleteAutoRuleInput) error
+	// ListSuppressions lists the suppression list.
+	ListSuppressions(ctx context.Context, actor Actor) ([]Suppression, error)
+	// AddSuppression adds an address or a bare domain (lower-cased).
+	AddSuppression(ctx context.Context, actor Actor, entry string) (Suppression, error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(ctx context.Context, actor Actor, entry string) error
+	// ListAutoActions lists what the rules did, newest first.
+	ListAutoActions(ctx context.Context, actor Actor, in ListAutoActionsInput) (ListAutoActionsResult, error)
+
 	// GetPositioning returns the org's positioning; revision 0 when it has none.
 	GetPositioning(ctx context.Context, actor Actor) (Positioning, error)
 	// UpdatePositioning replaces the org's positioning whole, its business
@@ -463,10 +508,63 @@ type Store interface {
 	// or in doubt. A row not in that state is ErrRevisionConflict.
 	HoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
 	// ReleaseItemSend lifts the hold `hash` from an APPROVED item at
-	// revision: approval_hash = '' and updated_at = at. With invalidate it
-	// also advances the revision, so every card issued before stops
-	// matching ApprovalHash. A row not in that state is ErrRevisionConflict.
-	ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error
+	// revision: approval_hash = '' and updated_at = at, and status = status
+	// (APPROVED, or REVIEW for an auto-send that held it from REVIEW). With
+	// invalidate it also advances the revision, so every card issued before
+	// stops matching ApprovalHash. A row not in that state is
+	// ErrRevisionConflict.
+	ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error
+	// AutoHoldItemSend is HoldItemSend for an auto-send under a rule that
+	// sends from review: a REVIEW or APPROVED, unheld item at revision
+	// becomes APPROVED and held under hash, its revision unchanged (the hash
+	// covers it). A row not in that state is ErrRevisionConflict.
+	AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
+
+	// GetAutoSettings returns orgID's approvals settings; an org with no row
+	// gets the defaults (not paused, DefaultAutoHourlyCap, DefaultAutoDailyCap).
+	GetAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error)
+	// LockAutoSettings is GetAutoSettings holding the org's row lock (FOR
+	// UPDATE, creating the row first) until the transaction ends: what every
+	// auto-send of the org serializes on while it counts its caps.
+	LockAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error)
+	// PutAutoSettings writes row (insert or update).
+	PutAutoSettings(ctx context.Context, row *store.GtmAutoSetting) error
+	// ListAutoRules returns orgID's rules of kind ("" for all), oldest first.
+	ListAutoRules(ctx context.Context, orgID string, kind AutoRuleKind) ([]*store.GtmAutoRule, error)
+	// GetAutoRule returns orgID's rule id.
+	GetAutoRule(ctx context.Context, orgID, id string) (*store.GtmAutoRule, error)
+	// CreateAutoRule inserts row, assigning its ID when empty.
+	CreateAutoRule(ctx context.Context, row *store.GtmAutoRule) error
+	// UpdateAutoRule is UpdateIdea for a rule (its kind is never written).
+	UpdateAutoRule(ctx context.Context, row *store.GtmAutoRule, expected int32) error
+	// DeleteAutoRule deletes orgID's rule id; a missing one is ErrNotFound.
+	DeleteAutoRule(ctx context.Context, orgID, id string) error
+	// ListSuppressions returns orgID's suppression list, by entry.
+	ListSuppressions(ctx context.Context, orgID string, limit int) ([]*store.GtmSuppression, error)
+	// AddSuppression inserts row; an entry already there is left as it is.
+	AddSuppression(ctx context.Context, row *store.GtmSuppression) error
+	// RemoveSuppression deletes orgID's entry; a missing one is ErrNotFound.
+	RemoveSuppression(ctx context.Context, orgID, entry string) error
+	// CreateAutoAction inserts an audit row, assigning its ID when empty.
+	CreateAutoAction(ctx context.Context, row *store.GtmAutoAction) error
+	// SettleAutoAction sets orgID's audit row id's outcome (and Gmail
+	// message id when not "").
+	SettleAutoAction(ctx context.Context, orgID, id string, outcome AutoActionOutcome, gmailMessageID string, at time.Time) error
+	// ListAutoActions returns orgID's audit rows since, newest first.
+	ListAutoActions(ctx context.Context, orgID string, since time.Time, limit int) ([]*store.GtmAutoAction, error)
+	// CountAutoSends counts orgID's SEND audit rows since that may have sent
+	// (every outcome but NOT_SENT).
+	CountAutoSends(ctx context.Context, orgID string, since time.Time) (int, error)
+	// PutAutoSendGrant writes row, replacing one for the same call.
+	PutAutoSendGrant(ctx context.Context, row *store.GtmAutoSendGrant) error
+	// GetAutoSendGrant returns the grant for orgID's run and call.
+	GetAutoSendGrant(ctx context.Context, orgID, runID, toolCallID string) (*store.GtmAutoSendGrant, error)
+	// PruneAutoSendGrants deletes at most limit of orgID's grants written
+	// before before, and returns how many.
+	PruneAutoSendGrants(ctx context.Context, orgID string, before time.Time, limit int) (int, error)
+	// LatestAutoSend returns orgID's newest SEND audit row for item itemID
+	// under contentHash (the hold's hash); ErrNotFound when none.
+	LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error)
 	// CreateItem inserts row, assigning its ID when empty.
 	CreateItem(ctx context.Context, row *store.GtmItem) error
 	// UpdateItem is UpdateStrategy for an item.

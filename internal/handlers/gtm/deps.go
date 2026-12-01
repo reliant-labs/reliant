@@ -46,6 +46,16 @@ type ServiceService interface {
 	ListStrategyLibrary(ctx context.Context, actor gtm.Actor, in gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
 	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSend(ctx context.Context, actor gtm.Actor, in gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error)
+	SetAutoRulesPaused(ctx context.Context, actor gtm.Actor, paused bool) (gtm.ApprovalSettings, error)
+	SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly, daily int32) (gtm.ApprovalSettings, error)
+	CreateAutoRule(ctx context.Context, actor gtm.Actor, in gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
+	UpdateAutoRule(ctx context.Context, actor gtm.Actor, in gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
+	DeleteAutoRule(ctx context.Context, actor gtm.Actor, in gtm.DeleteAutoRuleInput) error
+	ListSuppressions(ctx context.Context, actor gtm.Actor) ([]gtm.Suppression, error)
+	AddSuppression(ctx context.Context, actor gtm.Actor, entry string) (gtm.Suppression, error)
+	RemoveSuppression(ctx context.Context, actor gtm.Actor, entry string) error
+	ListAutoActions(ctx context.Context, actor gtm.Actor, in gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
 	UnlinkCampaignWorkflow(ctx context.Context, actor gtm.Actor, in gtm.UnlinkCampaignWorkflowInput) error
 	UpdateCampaign(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignInput) (gtm.Campaign, error)
 	UpdateChannel(ctx context.Context, actor gtm.Actor, in gtm.UpdateChannelInput) (gtm.Channel, error)
