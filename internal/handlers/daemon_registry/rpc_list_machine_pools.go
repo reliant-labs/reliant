@@ -3,9 +3,11 @@ package daemon_registry
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -53,7 +55,9 @@ func (s *Service) poolToProto(ctx context.Context, p *core.MachinePool) (*pb.Mac
 			Name: p.Name, Selector: p.Selector,
 			MinMembers: uint32(p.MinMembers), MaxMembers: uint32(p.MaxMembers),
 			MemberSize: p.MemberSize, MaxRunsPerMember: uint32(p.MaxRunsPerMember),
-			MemberIdleTimeout: p.MemberIdleTimeout,
+			MemberIdleTimeout:   p.MemberIdleTimeout,
+			ReservedSlots:       proto.Uint32(uint32(max(p.ReservedSlots, 0))),
+			ReservedMinPriority: proto.Int32(int32(min(max(p.ReservedMinPriority, math.MinInt32), math.MaxInt32))),
 		},
 		CreatedAt: timestamppb.New(p.CreatedAt),
 		UpdatedAt: timestamppb.New(p.UpdatedAt),

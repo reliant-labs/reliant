@@ -32,6 +32,7 @@ export const GTM_PAGE_LABELS: Record<GtmPage, string> = {
   calendar: "Calendar",
   channels: "Channels",
   positioning: "Positioning & facts",
+  settings: "Settings",
 };
 
 const GtmOrgContext = createContext<string | null>(null);

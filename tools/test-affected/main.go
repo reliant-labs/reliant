@@ -763,6 +763,9 @@ func (r *runner) steps(pl *Plan, enabled map[lane]bool) []step {
 			out = append(out, step{name: "npm lockfile in sync (" + lc.Dir + ")", dir: filepath.Join(r.root, lc.Dir), argv: lockfileArgv(lc.Lockfile), prerequisite: true})
 		}
 	}
+	// Then the node_modules the selected lanes run against, when missing or
+	// older than their lockfile (nodedeps.go).
+	out = append(out, r.installSteps(pl, enabled)...)
 	// Cheapest of all (a fetch and a directory listing) and the one that
 	// matters most before a merge: a migration below main's newest is never
 	// applied, and no test notices.

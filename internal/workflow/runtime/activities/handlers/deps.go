@@ -446,6 +446,13 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
+// RunSourceRecorder records where a run's definitions came from (db.Repo).
+// LoadWorkflowActivity records through it when its store has it; a store
+// without it (a scenario's, a test's) records nothing.
+type RunSourceRecorder interface {
+	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).
@@ -603,6 +610,10 @@ type MachinePause interface {
 // WorkflowStatusDeps is what NewWorkflowStatusActivity takes.
 type WorkflowStatusDeps struct {
 	Repo WorkflowStatusStore
+	// Messages writes the best-effort transition note. Nil skips the note.
+	//
+	// forge:optional-dep
+	Messages TransitionMessageWriter
 	// MachinePause records the daemon-offline breaker mark; nil skips the
 	// best-effort mark (for callers that do not manage machines).
 	//
@@ -664,7 +675,6 @@ type WorkflowStatusStore interface {
 	PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error)
 	threads.Repository
 	ChatTransitioner
-	TransitionMessageWriter
 }
 
 // MessageSaver writes a message through the threads service: the allocation

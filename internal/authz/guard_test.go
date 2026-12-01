@@ -292,6 +292,8 @@ var shareGuard = struct {
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
 		"internal/handlers/streaming/rpc_stream_chat_updates.go":       "StreamChatUpdates (messageproto.ViewerChatUpdate; re-reads the row every tick)",
+		// GTM linking a teammate's workflow shared with the org.
+		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
 		// control-plane docs/design/chat-collaboration.md §2.2, §3.2.
 		"internal/handlers/sharing/rpc_list_chat_members.go": "ListChatMembers: the member list shaped for the caller's level, ids only",
 		"internal/handlers/sharing/members.go":               "decides who may change a chat's members (authz.ChatMemberChange)",

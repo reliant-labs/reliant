@@ -313,7 +313,7 @@ nodes:
           cd {{inputs.working_directory}} && reliant forge agent skill load migration
           ```
           plus the shape-specific skill (`migration-service` / `migration-cli`)
-          and `services`, `contracts`. Follow the skill's recommended
+          and `forge/services`, `contracts`. Follow the skill's recommended
           migration order for the scaffold steps ONLY:
 
           1. Scaffold the project at the target directory recorded in

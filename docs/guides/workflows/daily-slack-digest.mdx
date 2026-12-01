@@ -180,7 +180,7 @@ By the end of this guide a workflow posts a short digest of the pull requests me
     A failed Slack call doesn't fail the run on its own: it sets `is_error`. The `bot_not_in_channel` scenario mocks `post` with `is_error: true` and checks that the run ends at `failed`, so a missed digest shows up in your Inbox. See [Test workflows with scenarios](/guides/workflows/test-workflows-with-scenarios).
   </Step>
   <Step title="Enable it with no machine">
-    Commit the workflow. In the app, open **Workflows → Library**, open **daily-slack-digest**, choose **Enable**, set **Runs on** to **No machine**, and fill in `repo` and `channel`. From a terminal:
+    Commit the workflow, or save it as one of your own in the builder (mark it complete). Saved as one of your own, it needs nothing synced from a machine. In the app, open **Workflows → Library**, open **daily-slack-digest**, choose **Enable**, set **Runs on** to **No machine**, and fill in `repo` and `channel`. From a terminal:
 
     ```bash terminal
     reliant trigger activate --workflow daily-slack-digest --no-machine \

@@ -86,6 +86,8 @@ type Claim struct {
 	Outcome Outcome
 	// Generation is the binding to Complete or Release (Proceed only).
 	Generation string
+	// Recovering retains uncertainty from an earlier attempt; it must not be released.
+	Recovering bool
 	// ClientMessageID is the client_message_id to delegate the start with
 	// (Proceed only): the same for every retry under one generation.
 	ClientMessageID string
@@ -131,7 +133,7 @@ func (k *Keys) Claim(ctx context.Context, userID, key string, req proto.Message)
 	}
 	switch got.Outcome {
 	case store.RunStartKeyProceed:
-		return Claim{Outcome: Proceed, Generation: got.Generation, ClientMessageID: ClientMessageID(userID, key, got.Generation)}, nil
+		return Claim{Outcome: Proceed, Generation: got.Generation, Recovering: got.Recovering, ClientMessageID: ClientMessageID(userID, key, got.Generation)}, nil
 	case store.RunStartKeyReplay:
 		return Claim{Outcome: Replay, RunID: got.RunID}, nil
 	case store.RunStartKeyConflict:

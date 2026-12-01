@@ -13,9 +13,13 @@ import (
 )
 
 // forgeDemoCutoverDoc is the runbook whose commands an operator pastes into
-// prod: moving demo.reliantlabs.io between control-plane's prod and reliant's
-// demo env, and back.
+// prod: binding demo.reliantlabs.io to control-plane prod's forge-demo, and
+// rolling the demo back.
 const forgeDemoCutoverDoc = "../../../dev-docs/forge-demo-cutover.md"
+
+// retiredDemoEnv is reliant's own demo env, deploy/kcl/demo, retired once
+// prod's forge-demo served demo.reliantlabs.io.
+const retiredDemoEnv = "demo"
 
 // envAssignment is a leading `NAME=value` on a shell line.
 var envAssignment = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*=\S*$`)
@@ -85,7 +89,8 @@ func isDomainCommand(args []string) bool {
 // forge.yaml pins): the subcommand exists, every flag exists, the positional
 // arguments fit, `--env` is given, and a bind names exactly one of --target
 // and --redirect-to. Nothing runs: a renamed command or flag fails here, not
-// in the middle of a prod domain move.
+// in the middle of a prod domain move. reliant's own `demo` env is retired, so
+// a command that still names it fails too.
 func TestForgeDemoCutoverDomainCommandsParse(t *testing.T) {
 	path := filepath.FromSlash(forgeDemoCutoverDoc)
 	cmds := forgeDocCommands(t, path)
@@ -106,10 +111,16 @@ func TestForgeDemoCutoverDomainCommandsParse(t *testing.T) {
 			t.Errorf("%s:%d: `forge %s`: %v", path, c.line, strings.Join(c.args, " "), err)
 			continue
 		}
+		if args := sub.Flags().Args(); sub.Name() == "status" && len(args) > 0 && args[0] == retiredDemoEnv {
+			t.Errorf("%s:%d: `forge %s` names the retired %q env", path, c.line, strings.Join(c.args, " "), retiredDemoEnv)
+		}
 		if !isDomainCommand(c.args) {
 			continue
 		}
 		env, _ := sub.Flags().GetString("env")
+		if env == retiredDemoEnv {
+			t.Errorf("%s:%d: `forge %s` names the retired %q env", path, c.line, strings.Join(c.args, " "), retiredDemoEnv)
+		}
 		if env == "" {
 			t.Errorf("%s:%d: `forge %s` names no --env: forge refuses it", path, c.line, strings.Join(c.args, " "))
 		}
@@ -122,8 +133,8 @@ func TestForgeDemoCutoverDomainCommandsParse(t *testing.T) {
 			binds[env+"/"+target] = true
 		}
 	}
-	// Not vacuous: the page carries the move into prod and the rollback to demo.
-	for _, want := range []string{"prod/forge-demo", "demo/forge-demo"} {
+	// Not vacuous: the page carries the bind to prod.
+	for _, want := range []string{"prod/forge-demo"} {
 		if !binds[want] {
 			t.Errorf("%s: no `forge cloud domain bind … --env %s --target %s` found; parsed %d commands",
 				path, strings.Split(want, "/")[0], strings.Split(want, "/")[1], len(cmds))

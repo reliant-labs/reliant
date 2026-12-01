@@ -13,9 +13,15 @@ import (
 
 var (
 	claimCategories = []ClaimCategory{ClaimPricing, ClaimCapability, ClaimLimit, ClaimLicense, ClaimTiming, ClaimComparison}
-	claimStatuses   = []ClaimStatus{ClaimVerified, ClaimUnverified, ClaimRetired}
-	claimSources    = []ClaimSourceKind{ClaimSourceNone, ClaimSourceDocs, ClaimSourcePricingCatalog, ClaimSourceCode, ClaimSourcePrimaryThirdParty}
+	claimStatuses   = []ClaimStatus{ClaimVerified, ClaimUnverified, ClaimRetired, ClaimSourced}
+	claimSources    = []ClaimSourceKind{ClaimSourceNone, ClaimSourceDocs, ClaimSourcePricingCatalog, ClaimSourceCode, ClaimSourcePrimaryThirdParty, ClaimSourceProductPage}
+	// sourcedKinds are the first-party evidence a SOURCED claim may rest on.
+	sourcedKinds = []ClaimSourceKind{ClaimSourceCode, ClaimSourceDocs, ClaimSourcePricingCatalog, ClaimSourceProductPage}
 )
+
+// agentStatuses are the statuses an agent may set: it proposes and sources
+// facts, and never vouches for or retires one.
+var agentStatuses = []ClaimStatus{ClaimUnverified, ClaimSourced}
 
 const maxClaimSearchLen = 200
 
@@ -45,7 +51,17 @@ func (s *service) ListClaims(ctx context.Context, actor Actor, in ListClaimsInpu
 		return ListClaimsResult{}, err
 	}
 	rows, next := nextToken(rows, limit, offset)
-	return ListClaimsResult{Claims: claimsFromRows(rows), NextPageToken: next}, nil
+	claims := claimsFromRows(rows)
+	if slices.ContainsFunc(claims, func(c Claim) bool { return c.Status == ClaimSourced }) {
+		src, err := s.firstPartySources(ctx, actor.OrgID)
+		if err != nil {
+			return ListClaimsResult{}, err
+		}
+		for i, r := range rows {
+			claims[i].SourceRevoked = claims[i].Status == ClaimSourced && checkSourced(r, src) != nil
+		}
+	}
+	return ListClaimsResult{Claims: claims, NextPageToken: next}, nil
 }
 
 // UpsertClaim creates or changes a claim. Only a person verifies, and a
@@ -58,9 +74,10 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 	if err := checkClaimInput(in); err != nil {
 		return UpsertClaimResult{}, err
 	}
-	// An agent drafts the registry: it creates and edits UNVERIFIED claims,
-	// and never verifies, retires or touches a verified or retired one.
-	if in.Status != nil && *in.Status != ClaimUnverified && !actor.Person() {
+	// An agent drafts the registry: it creates and edits UNVERIFIED and
+	// SOURCED claims, and never verifies, retires or touches a verified or
+	// retired one.
+	if in.Status != nil && !slices.Contains(agentStatuses, *in.Status) && !actor.Person() {
 		if *in.Status == ClaimVerified {
 			return UpsertClaimResult{}, personOnly("verify a claim")
 		}
@@ -88,7 +105,12 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 			return invalid("category", "a claim's category never changes; create a new claim")
 		}
 		evidence := in.SourceURL != nil || in.SourceKind != nil || in.ExpiresOrRecheckAt != nil || in.ClearExpiresOrRecheckAt
-		if !actor.Person() && ClaimStatus(row.Status) != ClaimUnverified {
+		// An agent edits only the facts an agent added: a person's notes
+		// and evidence are theirs. It proposes a change to one in the chat.
+		if !actor.Person() && WrittenBy(row.CreatedByKind) != WrittenByAgent {
+			return personOnly("edit a fact a person added (propose the change to them instead)")
+		}
+		if !actor.Person() && !slices.Contains(agentStatuses, ClaimStatus(row.Status)) {
 			return personOnly("change a claim that is " + strings.ToLower(strings.TrimPrefix(row.Status, "GTM_CLAIM_STATUS_")))
 		}
 		becomesVerified := in.Status != nil && *in.Status == ClaimVerified && ClaimStatus(row.Status) != ClaimVerified
@@ -101,6 +123,12 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 			row.VerifiedAt = &now
 		}
 		if err := checkVerified(row); err != nil {
+			return err
+		}
+		if err := s.checkSourcedEvidence(ctx, actor.OrgID, row); err != nil {
+			return err
+		}
+		if err := checkAgentSourced(actor, row); err != nil {
 			return err
 		}
 		row.UpdatedAt = s.now()
@@ -144,12 +172,19 @@ func (s *service) createClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
+	row.CreatedByKind = string(actor.writtenBy())
 	applyClaimUpdate(row, in)
 	if ClaimStatus(row.Status) == ClaimVerified {
 		row.VerifiedBy = actor.UserID
 		row.VerifiedAt = &now
 	}
 	if err := checkVerified(row); err != nil {
+		return UpsertClaimResult{}, err
+	}
+	if err := s.checkSourcedEvidence(ctx, actor.OrgID, row); err != nil {
+		return UpsertClaimResult{}, err
+	}
+	if err := checkAgentSourced(actor, row); err != nil {
 		return UpsertClaimResult{}, err
 	}
 	var out Claim
@@ -199,6 +234,11 @@ func checkClaimInput(in UpsertClaimInput) error {
 			return err
 		}
 	}
+	if in.Excerpt != nil {
+		if err := checkLen("excerpt", *in.Excerpt, 0, MaxExcerptLen); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -220,6 +260,9 @@ func applyClaimUpdate(row *store.GtmClaim, in UpsertClaimInput) {
 	}
 	if in.Notes != nil {
 		row.Notes = *in.Notes
+	}
+	if in.Excerpt != nil {
+		row.Excerpt = *in.Excerpt
 	}
 }
 
@@ -243,6 +286,17 @@ func checkVerified(row *store.GtmClaim) error {
 	return nil
 }
 
+// checkAgentSourced is the rule for an agent's claims: an agent proposes
+// facts, never vouches for them, so every claim it creates or edits carries
+// where it came from: a source_url, or for a source with no URL a citation in
+// notes. A person's unverified claim may have neither yet.
+func checkAgentSourced(actor Actor, row *store.GtmClaim) error {
+	if actor.Person() || row.SourceURL != "" || strings.TrimSpace(row.Notes) != "" {
+		return nil
+	}
+	return invalid("source_url", "an agent's claim needs its source: a source_url, or a citation in notes")
+}
+
 // CheckClaims runs claimcheck over text against the org's registry.
 func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsInput) (CheckClaimsResult, error) {
 	if err := s.admit(ctx, actor); err != nil {
@@ -251,7 +305,13 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 	if err := checkLen("text", in.Text, 0, MaxCheckTextLen); err != nil {
 		return CheckClaimsResult{}, err
 	}
-	var ex claimcheck.Rules
+	// The org's product names: a quantity in a sentence naming anything else
+	// is someone else's (with none, every name fails closed).
+	src, err := s.firstPartySources(ctx, actor.OrgID)
+	if err != nil {
+		return CheckClaimsResult{}, err
+	}
+	ex := claimcheck.Rules{Products: src.ProductNames}
 	mentions := ex.Extract(in.Text)
 	rows, err := s.store.ListClaims(ctx, ClaimFilter{OrgID: actor.OrgID, Limit: MaxCheckedClaims})
 	if err != nil {
@@ -259,11 +319,16 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 	}
 	registry := make([]claimcheck.Claim, 0, len(rows))
 	for _, r := range rows {
+		status := checkStatus(ClaimStatus(r.Status))
 		registry = append(registry, claimcheck.Claim{
 			ID:        r.ID,
 			Text:      r.Text,
-			Status:    checkStatus(ClaimStatus(r.Status)),
+			Status:    status,
+			Class:     checkClass(ClaimCategory(r.Category)),
 			RecheckAt: r.ExpiresOrRecheckAt,
+			// A SOURCED fact whose source the org no longer lists vouches
+			// for nothing, and says why.
+			SourceRevoked: status == claimcheck.StatusSourced && checkSourced(r, src) != nil,
 		})
 	}
 	found := claimcheck.Match(ex, mentions, registry, s.now())
@@ -276,6 +341,7 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 			Context:     f.Mention.Context,
 			Reason:      f.Reason,
 			Blocking:    f.Blocking(),
+			ClaimClass:  string(f.Class),
 		}
 		if f.Claim != nil {
 			cf.ClaimID, cf.ClaimText = f.Claim.ID, f.Claim.Text
@@ -293,14 +359,27 @@ func checkStatus(st ClaimStatus) claimcheck.Status {
 		return claimcheck.StatusVerified
 	case ClaimRetired:
 		return claimcheck.StatusRetired
+	case ClaimSourced:
+		return claimcheck.StatusSourced
 	}
 	return claimcheck.StatusUnverified
+}
+
+// checkClass is the claim class a registry claim's category implies: a
+// claim recorded as a comparison is one, whatever the text says.
+func checkClass(c ClaimCategory) claimcheck.ClaimClass {
+	if c == ClaimComparison {
+		return claimcheck.ClassComparison
+	}
+	return ""
 }
 
 func findingKind(k claimcheck.FindingKind) ClaimFindingKind {
 	switch k {
 	case claimcheck.MatchedVerified:
 		return FindingMatchedVerified
+	case claimcheck.MatchedSourced:
+		return FindingMatchedSourced
 	case claimcheck.MatchedUnverified:
 		return FindingMatchedUnverified
 	}

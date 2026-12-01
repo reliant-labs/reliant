@@ -67,9 +67,11 @@ var unattendedWithheld = []struct {
 	},
 	{
 		// A GTM email goes out under the user's name to people outside
-		// Reliant, and every send needs the owner's approval card, which an
-		// unattended run cannot show; the tool refuses an unattended call
-		// even when a step names it (internal/gtm/email).
+		// Reliant. A send needs the owner's approval card, which an
+		// unattended run cannot show, unless an auto-send rule a person set
+		// covers it (internal/gtm/auto.go). Named by a step, the tool still
+		// refuses an unattended call no rule covers (internal/gtm/email); not
+		// named, it is never reached, so no rule is ever evaluated for it.
 		withholds: toolNamed(ToolSendGtmEmail),
 		reason:    "unattended runs can't send GTM emails",
 	},

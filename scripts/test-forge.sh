@@ -24,8 +24,15 @@ other=v1.2.2
 
 # The tools forge.sh itself needs, and nothing that could be a forge.
 mkdir -p "$tmp/tools"
-for t in bash sed head tr dirname env find uname mkdir chmod mktemp mv rm cat wc; do
+for t in bash sed head tr dirname env find uname mkdir chmod mktemp mv rm cat wc ln tar gzip awk; do
   ln -s "$(command -v "$t")" "$tmp/tools/$t"
+done
+# One sha256 tool, whichever this machine has (step 4b verifies with it).
+for t in sha256sum shasum; do
+  if command -v "$t" >/dev/null 2>&1; then
+    ln -s "$(command -v "$t")" "$tmp/tools/$t"
+    break
+  fi
 done
 
 # fake <dir> <name> <version>: a program that reports the version and echoes
@@ -59,7 +66,7 @@ mkdir -p "$tmp/go"
 cat >"$tmp/go/go" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >>"$tmp/go.calls"
-[ "\${1:-} \${2:-}" = "install github.com/reliant-labs/forge/cmd/forge@$pin" ] || { echo "fake go: unexpected \$*" >&2; exit 2; }
+[[ "\${1:-} \${2:-}" == "install github.com/reliant-labs/forge/cmd/forge@v"* ]] || { echo "fake go: unexpected \$*" >&2; exit 2; }
 [ -n "\${GOBIN:-}" ] && [ "\${GOFLAGS:-}" = -trimpath ] || { echo "fake go: GOBIN or GOFLAGS unset" >&2; exit 1; }
 [ -z "\${FAKE_GO_FAIL:-}" ] || { echo "fake go: build failed" >&2; exit 1; }
 cat >"\$GOBIN/forge" <<'FORGE'
@@ -194,5 +201,114 @@ set -e
 [ "$rc" -ne 0 ] || fail "go install fails: exit status 0"
 case "$out" in *"go install"*"failed"*) ;; *) fail "go install fails: message '$out' does not say so" ;; esac
 [ ! -e "$installed" ] || fail "go install fails: a binary was cached anyway"
+
+# A released pin (4b): its signed release binary, downloaded once into
+# forge's cache of pinned forges, verified against the checksums the npm
+# package of that version carries; never a build. A fake curl serves the
+# release and the package from $tmp/srv.
+released=v1.2.4
+relproj=$tmp/relproj
+mkdir -p "$relproj/scripts"
+printf 'forge_version: %s\n' "$released" >"$relproj/forge.yaml"
+cp "$src" "$relproj/scripts/forge.sh"
+case "$(uname -s)" in Darwin) goos=darwin ;; *) goos=linux ;; esac
+case "$(uname -m)" in aarch64 | arm64) goarch=arm64 ;; *) goarch=amd64 ;; esac
+asset=forge_${goos}_${goarch}.tar.gz
+srv=$tmp/srv
+mkdir -p "$srv/r/download/$released" "$srv/@reliantlabs/forge/-" "$tmp/archive" "$tmp/npm/package/lib"
+cat >"$tmp/archive/forge" <<'EOF'
+#!/usr/bin/env bash
+echo "released $*"
+case "${1:-}" in exit3) exit 3 ;; esac
+exit 0
+EOF
+chmod +x "$tmp/archive/forge"
+tar -czf "$srv/r/download/$released/$asset" -C "$tmp/archive" forge
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
+digest=$(sha "$srv/r/download/$released/$asset")
+zeros=0000000000000000000000000000000000000000000000000000000000000000
+signed() { # write the npm package, its release-checksums.txt naming $1
+  printf '%s  forge_other_arch.tar.gz\n%s  %s\n' "$zeros" "$1" "$asset" >"$tmp/npm/package/lib/release-checksums.txt"
+  tar -czf "$srv/@reliantlabs/forge/-/forge-${released#v}.tgz" -C "$tmp/npm" package
+}
+signed "$digest"
+printf '%s  %s\n' "$digest" "$asset" >"$srv/r/download/$released/checksums.txt"
+mkdir -p "$tmp/curl"
+cat >"$tmp/curl/curl" <<EOF
+#!/usr/bin/env bash
+out= url=
+while [ \$# -gt 0 ]; do
+  case "\$1" in -o) out=\$2; shift 2 ;; *) url=\$1; shift ;; esac
+done
+echo "\$url" >>"$tmp/curl.calls"
+f=$srv/\${url#https://*/}
+[ -f "\$f" ] || exit 22
+cat "\$f" >"\$out"
+EOF
+chmod +x "$tmp/curl/curl"
+relrun() { # PATH extra, then forge.sh's args, run in the released project
+  local extra=$1
+  shift
+  (cd "$relproj" && env -u FORGE_BIN FORGE_PINNED_CACHE="$relcache" FORGE_REQUIRE_SIGNATURE="${require:-}" \
+    FORGE_RELEASE_BASE_URL=https://rel.example/r FORGE_NPM_REGISTRY=https://npm.example \
+    PATH="$tmp/tools:$extra" "$relproj/scripts/forge.sh" "$@")
+}
+relcache=$tmp/release-cache
+unsignedbin=$relcache/$released/$goos-$goarch/forge
+relbin=$relcache/$released/$goos-$goarch/verified/forge
+rm -rf "$relcache" "$tmp/go.calls" "$tmp/curl.calls"
+check "$relbin" "$(relrun "$tmp/curl:$tmp/go" --which 2>/dev/null)" "released pin: the release binary in forge's pinned cache"
+[ ! -e "$tmp/go.calls" ] || fail "released pin: built with go install: $(cat "$tmp/go.calls")"
+calls=$(wc -l <"$tmp/curl.calls" | tr -d ' ')
+check "released lint --quiet" "$(relrun "$tmp/curl:$tmp/go" lint --quiet)" "released pin: arguments"
+check "$relbin" "$(require=1 relrun "$tmp/curl:$tmp/go" --which)" "strict policy: reuse verified download"
+set +e
+relrun "$tmp/curl" exit3 >/dev/null 2>&1
+rc=$?
+set -e
+check 3 "$rc" "released pin: forge's exit status"
+check "$calls" "$(wc -l <"$tmp/curl.calls" | tr -d ' ')" "released pin: downloaded once, then reused"
+check "" "$(find "$relcache" -name '.stage.*')" "released pin: no staging directory left behind"
+# Without the npm package: the release's own checksums.txt, with a warning;
+# FORGE_REQUIRE_SIGNATURE=1 refuses.
+rm -rf "$relcache"
+mv "$srv/@reliantlabs" "$tmp/npm-away"
+out=$(relrun "$tmp/curl" --which 2>&1 >/dev/null)
+case "$out" in *"warning: the checksums signed for $released"*) ;; *) fail "unsigned checksums: no warning in '$out'" ;; esac
+[ -x "$unsignedbin" ] || fail "unsigned checksums: not installed"
+# Do not clear the cache: strict policy must refuse the existing unsigned
+# download, not just refuse a fresh installation.
+set +e
+out=$(require=1 relrun "$tmp/curl:$tmp/go" --which 2>&1)
+rc=$?
+set -e
+[ "$rc" = 1 ] || fail "FORGE_REQUIRE_SIGNATURE=1 without the npm package: exit $rc, want 1 ($out)"
+case "$out" in *"FORGE_REQUIRE_SIGNATURE=1 refuses an unverified forge"*) ;; *) fail "strict policy: no refusal in '$out'" ;; esac
+{ [ ! -e "$relbin" ] && [ ! -e "$tmp/go.calls" ]; } || fail "FORGE_REQUIRE_SIGNATURE=1: installed or built anyway"
+[ -x "$unsignedbin" ] || fail "strict policy removed the unsigned cache entry"
+mv "$tmp/npm-away" "$srv/@reliantlabs"
+check "$relbin" "$(require=1 relrun "$tmp/curl" --which 2>/dev/null)" "strict policy: upgrade unsigned cache through verification"
+rm -rf "$relcache"
+# A download its signed checksum does not match: refused, never built.
+signed "$(printf '%s' "$zeros" | tr 0 a)"
+set +e
+out=$(relrun "$tmp/curl:$tmp/go" --which 2>&1)
+rc=$?
+set -e
+[ "$rc" = 1 ] || fail "checksum mismatch: exit $rc, want 1"
+case "$out" in *"sha256 mismatch for $asset"*) ;; *) fail "checksum mismatch: message '$out'" ;; esac
+{ [ ! -e "$relbin" ] && [ ! -e "$tmp/go.calls" ]; } || fail "checksum mismatch: installed or built anyway"
+signed "$digest"
+# No release to download (or no curl): go install, saying why.
+out=$(relrun "$tmp/go" lint 2>&1)
+case "$out" in *"curl is not installed"*"go-installed lint"*) ;; *) fail "no curl: '$out'" ;; esac
+rm -rf "$XDG_CACHE_HOME/reliant-forge" "$tmp/go.calls"
+rm "$srv/r/download/$released/$asset"
+out=$(relrun "$tmp/curl:$tmp/go" lint 2>&1)
+case "$out" in *"could not download"*"go-installed lint"*) ;; *) fail "no release: '$out'" ;; esac
+# The pseudo-version pin never downloads.
+rm -f "$tmp/curl.calls"
+(cd "$proj" && env -u FORGE_BIN PATH="$tmp/tools:$tmp/curl:$tmp/go" "$script" --which >/dev/null 2>&1)
+[ ! -e "$tmp/curl.calls" ] || fail "a pseudo-version pin downloaded: $(cat "$tmp/curl.calls")"
 
 echo "PASS: forge.sh"

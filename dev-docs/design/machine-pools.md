@@ -97,6 +97,29 @@ The migration is backward-compatible. A release that does not know the column
 sees a pool-bound trigger with no daemon, and fails it loudly ("trigger's
 daemon no longer exists") instead of running it on some other machine.
 
+Migration `20261130155200_machine_pool_priority` (reliant#4091, priority
+placement):
+
+- `machine_pools.reserved_slots`, `reserved_min_priority` (default 0): on
+  every member, a run whose placement priority is below
+  `reserved_min_priority` may use at most `max_runs_per_member -
+  reserved_slots` slots. A CHECK requires a run limit, `reserved_slots <
+  max_runs_per_member` and `reserved_min_priority >= 1` when anything is
+  reserved. `PutMachinePool` keeps the stored values when a request leaves
+  them unset (a client that predates them).
+- `triggers.placement_priority` (NULL: the workflow's `placement.priority`)
+  and `trigger_events.placement_priority` (the priority a firing was
+  resolved to, once; a `FireTrigger` request's own is written at creation).
+- `machine_pool_waiters`: the pool's queue, one row per waiting firing
+  (`event:<id>`) or workflow-placed run (`run:<workflow_id>/<scope>`),
+  ordered by `priority DESC, seq`.
+
+A workflow declares its priority with `placement: {priority: <int | CEL over
+trigger>}`. It is not `concurrency.priority`: that orders one workflow's own
+waiting firings for its own cap; `placement.priority` orders the runs of every
+workflow sharing a pool for the pool's slots, and decides which may use its
+reserved slots.
+
 ## Placement
 
 `internal/machinepool`: `Decide(pool, members)` is the whole policy, as a pure

@@ -160,7 +160,7 @@ func buildMessage(ctx context.Context, dbMsg *db.Message, blocks []*db.MessageCo
 func userImageReference(attachmentID, mimeType string) string {
 	return fmt.Sprintf(
 		"[Attached image (attachment_id=%s, %s). To copy the original file into the workspace, use save_attachment "+
-			"with this attachment_id and a file extension that matches %s. A sub-agent cannot see this image: "+
+			"with this attachment_id and a file extension that matches %s (load_tool it first if you were not handed it). A sub-agent cannot see this image: "+
 			"to delegate work on it, pass the attachment_id in the sub-agent's prompt, or save the file first and pass its path.]",
 		attachmentID, mimeType, mimeType)
 }
@@ -282,7 +282,7 @@ func ContentBlockToPart(ctx context.Context, chatID string, block *db.MessageCon
 				Text: fmt.Sprintf(
 					"[Attached document: %s (attachment_id=%s). Use the read_attachment tool with this "+
 						"attachment_id to read it. For PDFs, pass a pages range (e.g. pages=\"1-5\"). "+
-						"To copy the file into the workspace, use save_attachment with this attachment_id.]",
+						"To copy the file into the workspace, use save_attachment with this attachment_id. Load either tool with load_tool first if you were not handed it.]",
 					attachment.FileName, attachmentID),
 			}
 		}

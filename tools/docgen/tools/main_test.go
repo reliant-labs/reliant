@@ -29,3 +29,17 @@ func TestReferenceSkipsFeatureGatedTools(t *testing.T) {
 		t.Fatalf("the rendered reference has a section for the gated tool")
 	}
 }
+
+// A tag made only of feature-gated tools (gtm) is not in the public
+// reference's tag table, nor anywhere in the rendered page.
+func TestReferenceSkipsFeatureGatedTags(t *testing.T) {
+	toolInfos, tagInfos := extractFromRegistry()
+	for _, info := range tagInfos {
+		if info.Name == string(tools.TagGTM) {
+			t.Fatalf("the reference lists the gated tag %q", info.Name)
+		}
+	}
+	if markdown := generateMarkdown(toolInfos, tagInfos, true); strings.Contains(markdown, "tag:gtm") || strings.Contains(markdown, "`gtm`") {
+		t.Fatalf("the rendered reference names the gated tag")
+	}
+}

@@ -61,7 +61,7 @@ func newPausedFixture(t *testing.T) pausedFixture {
 
 func (f pausedFixture) markBreakerPause(t *testing.T) {
 	t.Helper()
-	changed, err := f.repo.SetChatPausedForMachine(f.ctx, f.chatID, true)
+	changed, err := store.SetChatPausedForMachine(f.ctx, f.repo.ORM(), f.chatID, true)
 	require.NoError(t, err)
 	require.True(t, changed)
 }
