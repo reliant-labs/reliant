@@ -72,27 +72,37 @@ func pausedReasonLabel(t *reliantv1.Trigger) string {
 	}
 }
 
-// onlyFundingChanged reports whether --org-accounts-only is the one
-// definition flag an update was given, so the rest of the definition is the
-// stored one rather than a full replacement from flags.
-func onlyFundingChanged(cmd *cobra.Command) bool {
-	if !cmd.Flags().Changed(orgAccountsOnlyFlag) {
-		return false
-	}
-	// Inherited flags (--daemon-session, the connection's) choose how to
-	// connect, not what to write.
-	others := false
+// patchFlags are update's flags that each change one stored value and keep
+// the rest: --org-accounts-only, --placement-priority and the concurrency
+// caps (trigger_concurrency.go).
+var patchFlags = map[string]bool{
+	orgAccountsOnlyFlag: true, placementFlag: true,
+	maxRunningFlag: true, maxRunningPerKeyFlag: true, perMemberFlag: true,
+}
+
+// onlyPatchFlagsChanged reports whether every definition flag an update was
+// given is a patch flag (and it was given one), so the rest of the definition
+// is the stored one rather than a full replacement from flags.
+func onlyPatchFlagsChanged(cmd *cobra.Command) bool {
+	patched, others := false, false
 	cmd.Flags().Visit(func(f *pflag.Flag) {
-		if f.Name != orgAccountsOnlyFlag && cmd.InheritedFlags().Lookup(f.Name) == nil {
+		switch {
+		case patchFlags[f.Name]:
+			patched = true
+		case cmd.InheritedFlags().Lookup(f.Name) == nil:
+			// Inherited flags (--daemon-session, the connection's) choose
+			// how to connect, not what to write.
 			others = true
 		}
 	})
-	return !others
+	return patched && !others
 }
 
 // updateDefinition is what `trigger update` sends: the stored definition when
-// --org-accounts-only is the only flag, else the full replacement from flags
-// (fromFlags), with the stamp set to ORG_ONLY whenever the flag was given.
+// only patch flags were given (onlyPatchFlagsChanged), else the full
+// replacement from flags (fromFlags), with the stamp set to ORG_ONLY whenever
+// --org-accounts-only was given, and --placement-priority and the concurrency
+// caps written over it when passed.
 func updateDefinition(
 	cmd *cobra.Command,
 	orgAccountsOnly bool,
@@ -104,7 +114,7 @@ func updateDefinition(
 		return nil, errLoosenInApp
 	}
 	var def *reliantv1.TriggerDefinition
-	if onlyFundingChanged(cmd) {
+	if onlyPatchFlagsChanged(cmd) {
 		def = triggers.StoredDefinition(existing)
 	} else {
 		var err error
@@ -114,6 +124,9 @@ func updateDefinition(
 	}
 	if changed {
 		def.UnattendedFunding = reliantv1.UnattendedFunding_UNATTENDED_FUNDING_ORG_ONLY
+	}
+	if err := applyActivationPatches(cmd.Flags(), def); err != nil {
+		return nil, err
 	}
 	return def, nil
 }
