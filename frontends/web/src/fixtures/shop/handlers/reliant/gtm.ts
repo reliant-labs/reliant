@@ -885,8 +885,9 @@ export function gtmHandlers() {
       const all = org(req.orgId);
       checkRevision("first-party sources", req.expectedRevision, all.firstPartySources.revision);
       const norm = (field: "domains" | "repos", vs: string[]) => [...new Set(vs.filter((v) => v.trim()).map((v) => normalizeSource(field, v)))];
+      const names = [...new Map(req.productNames.map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean).map((n) => [n.toLowerCase(), n] as const)).values()];
       all.firstPartySources = create(GtmFirstPartySourcesSchema, {
-        orgId: req.orgId, domains: norm("domains", req.domains), repos: norm("repos", req.repos),
+        orgId: req.orgId, domains: norm("domains", req.domains), repos: norm("repos", req.repos), productNames: names,
         revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
       });
       return { sources: all.firstPartySources };

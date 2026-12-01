@@ -40,9 +40,11 @@
 --
 -- gtm_first_party_sources is one row per org, written only by a person: the
 -- domains (each covering its subdomains) and repos ("github.com/acme/") that
--- are the org's own. A SOURCED claim's evidence must be on one of them: a
--- docs, product or pricing page on a first-party domain, a code permalink
--- under a first-party repo. With no row, nothing can be SOURCED.
+-- are the org's own, and its product names. A SOURCED claim's evidence must
+-- be on one of them: a docs, product or pricing page on a first-party
+-- domain, a code permalink under a first-party repo. With no row, nothing
+-- can be SOURCED. Claim checks read the product names: a quantity in a
+-- sentence that names any other company or product needs a verified fact.
 --
 -- Every ADD COLUMN has a constant default: a catalog change, no rewrite. The
 -- new and widened CHECKs are validated against the existing rows under the
@@ -108,6 +110,9 @@ CREATE TABLE gtm_first_party_sources (
     org_id TEXT PRIMARY KEY CHECK (org_id <> ''),
     domains TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(domains) <= 50),
     repos TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(repos) <= 50),
+    -- The org's own product names ("Acme", "Acme Cloud"), as a person
+    -- writes them.
+    product_names TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(product_names) <= 20),
     updated_by TEXT NOT NULL CHECK (updated_by <> ''),
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()

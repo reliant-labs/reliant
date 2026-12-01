@@ -425,11 +425,12 @@ func positioningRevisionOut(orgID string, r gtmsvc.PositioningRevision) *pb.GtmP
 
 func firstPartySourcesOut(f gtmsvc.FirstPartySources) *pb.GtmFirstPartySources {
 	out := &pb.GtmFirstPartySources{
-		OrgId:     f.OrgID,
-		Domains:   f.Domains,
-		Repos:     f.Repos,
-		Revision:  f.Revision,
-		UpdatedBy: f.UpdatedBy,
+		OrgId:        f.OrgID,
+		Domains:      f.Domains,
+		Repos:        f.Repos,
+		Revision:     f.Revision,
+		ProductNames: f.ProductNames,
+		UpdatedBy:    f.UpdatedBy,
 	}
 	if f.Revision > 0 {
 		out.UpdatedAt = timeOut(f.UpdatedAt)

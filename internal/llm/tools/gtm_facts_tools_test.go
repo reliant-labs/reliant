@@ -421,6 +421,45 @@ func TestSaveGtmPositioning_ConfirmedNeedsAnAttendedChat(t *testing.T) {
 	assert.True(t, m.revisions[2].ConfirmedByPerson)
 }
 
+// confirmed_by_person is the chat's top-level agent's: a sub-agent, a
+// workflow node and a thread that cannot be read are refused; the root and a
+// fork the person continues may.
+func TestSaveGtmPositioning_ConfirmedIsTheTopLevelAgents(t *testing.T) {
+	input := `{"expected_revision":1,"positioning_md":"agent's","confirmed_by_person":true}`
+	run := func(t *testing.T, thread string) (*memRegistry, ToolResponse) {
+		m := newMemRegistry()
+		svc := m.service()
+		_, err := svc.UpdatePositioning(context.Background(), gtm.Actor{Kind: gtm.ActorPerson, UserID: gtmTestUser, OrgID: gtmTestOrg}, gtm.UpdatePositioningInput{PositioningMD: "v1"})
+		require.NoError(t, err)
+		tool := newGTMTestTool(ToolSaveGtmPositioning, svc, nil)
+		resp, err := tool.Run(rctx.NewToolContext(context.Background(), gtmTestChat, thread, nil, nil), ToolCall{ID: "call-1", Name: tool.Name(), Input: input})
+		require.NoError(t, err)
+		return m, resp
+	}
+	for _, thread := range []string{"thread-sub", "thread-node", "thread-missing", ""} {
+		t.Run("refused on "+thread, func(t *testing.T) {
+			m, resp := run(t, thread)
+			assert.True(t, resp.IsError)
+			assert.Contains(t, resp.Content, "a sub-agent cannot have heard their yes")
+			assert.Equal(t, "v1", m.pos.PositioningMd, "nothing was written")
+		})
+	}
+	for _, thread := range []string{"thread-1", "thread-fork"} {
+		t.Run("allowed on "+thread, func(t *testing.T) {
+			m, resp := run(t, thread)
+			require.False(t, resp.IsError, resp.Content)
+			assert.Equal(t, "agent's", m.pos.PositioningMd)
+		})
+	}
+	t.Run("without the flag a sub-agent saves what needs no yes", func(t *testing.T) {
+		m := newMemRegistry()
+		tool := newGTMTestTool(ToolSaveGtmPositioning, m.service(), nil)
+		resp, err := tool.Run(rctx.NewToolContext(context.Background(), gtmTestChat, "thread-sub", nil, nil), ToolCall{ID: "call-1", Name: tool.Name(), Input: `{"expected_revision":0,"positioning_md":"first draft"}`})
+		require.NoError(t, err)
+		require.False(t, resp.IsError, resp.Content)
+	})
+}
+
 // list_gtm_facts shows the first-party sources a SOURCED fact must be on.
 func TestListGtmFacts_ShowsFirstPartySources(t *testing.T) {
 	m := newMemRegistry()

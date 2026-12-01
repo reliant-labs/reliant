@@ -24,6 +24,7 @@ func (s *Service) UpdateFirstPartySources(
 		ExpectedRevision: m.GetExpectedRevision(),
 		Domains:          m.GetDomains(),
 		Repos:            m.GetRepos(),
+		ProductNames:     m.GetProductNames(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

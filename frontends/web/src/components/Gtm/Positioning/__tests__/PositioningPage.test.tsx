@@ -47,7 +47,7 @@ const sourced = create(GtmClaimSchema, {
   excerpt: "func EnableSAML(", createdByKind: GtmActorKind.AGENT,
 });
 
-const sources = create(GtmFirstPartySourcesSchema, { orgId: TEST_ORG, domains: ["acme.dev"], repos: ["github.com/acme/"], revision: 2 });
+const sources = create(GtmFirstPartySourcesSchema, { orgId: TEST_ORG, domains: ["acme.dev"], repos: ["github.com/acme/"], productNames: ["Acme"], revision: 2 });
 
 const reads = {
   "GtmService.GetPositioning": { response: { positioning } },
@@ -195,18 +195,20 @@ describe("PositioningView", () => {
   it("shows the first-party sources, and a person replaces them", async () => {
     const update = vi.fn((input: unknown) => {
       const req = input as UpdateFirstPartySourcesRequest;
-      return { sources: create(GtmFirstPartySourcesSchema, { ...sources, domains: req.domains, repos: req.repos, revision: 3 }) };
+      return { sources: create(GtmFirstPartySourcesSchema, { ...sources, domains: req.domains, repos: req.repos, productNames: req.productNames, revision: 3 }) };
     });
     renderGtm(<PositioningView />, { ...reads, "GtmService.UpdateFirstPartySources": update }, { path: "/gtm/positioning" });
     const listed = await screen.findByTestId("gtm-first-party-sources");
     expect(within(listed).getByText("acme.dev")).toBeInTheDocument();
     expect(within(listed).getByText("github.com/acme/")).toBeInTheDocument();
+    expect(within(listed).getByText("Acme")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit first-party sources" }));
     fireEvent.change(screen.getByLabelText(/^Domains/), { target: { value: "acme.dev\ndocs.acme.io" } });
     fireEvent.change(screen.getByLabelText(/^Repos/), { target: { value: "github.com/acme/, gitlab.com/acme/" } });
+    fireEvent.change(screen.getByLabelText(/^Product names/), { target: { value: "Acme\nAcme Cloud" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(update).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, expectedRevision: 2, domains: ["acme.dev", "docs.acme.io"], repos: ["github.com/acme/", "gitlab.com/acme/"] })),
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, expectedRevision: 2, domains: ["acme.dev", "docs.acme.io"], repos: ["github.com/acme/", "gitlab.com/acme/"], productNames: ["Acme", "Acme Cloud"] })),
     );
   });
 

@@ -21648,6 +21648,11 @@
               "Name": "repos",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "product_names",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "UpdateFirstPartySourcesResponse": [
@@ -23161,6 +23166,11 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "product_names",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.GtmIdea": [
@@ -24350,6 +24360,11 @@
             },
             {
               "name": "repos",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "product_names",
               "kind": "string",
               "repeated": true
             }

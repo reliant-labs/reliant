@@ -25,20 +25,21 @@ func TestUpdateFirstPartySources_Generated(t *testing.T) {
 		{
 			Name: "a person replaces the lists",
 			Req: connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{
-				OrgId: testOrg, ExpectedRevision: 1, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"},
+				OrgId: testOrg, ExpectedRevision: 1, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, ProductNames: []string{"Acme"},
 			}),
 			Ctx: gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
 				m.UpdateFirstPartySourcesFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.UpdateFirstPartySourcesInput) (gtmsvc.FirstPartySources, error) {
 					asPerson(t, a)
-					assert.Equal(t, gtmsvc.UpdateFirstPartySourcesInput{ExpectedRevision: 1, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}}, in)
-					return gtmsvc.FirstPartySources{OrgID: testOrg, Domains: in.Domains, Repos: in.Repos, Revision: 2, UpdatedBy: "test-user"}, nil
+					assert.Equal(t, gtmsvc.UpdateFirstPartySourcesInput{ExpectedRevision: 1, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, ProductNames: []string{"Acme"}}, in)
+					return gtmsvc.FirstPartySources{OrgID: testOrg, Domains: in.Domains, Repos: in.Repos, ProductNames: in.ProductNames, Revision: 2, UpdatedBy: "test-user"}, nil
 				}
 			},
 			Check: func(t *testing.T, resp *connect.Response[pb.UpdateFirstPartySourcesResponse]) {
 				assert.Equal(t, int32(2), resp.Msg.GetSources().GetRevision())
 				assert.Equal(t, []string{"acme.dev"}, resp.Msg.GetSources().GetDomains())
 				assert.Equal(t, []string{"github.com/acme/"}, resp.Msg.GetSources().GetRepos())
+				assert.Equal(t, []string{"Acme"}, resp.Msg.GetSources().GetProductNames())
 			},
 		},
 		{

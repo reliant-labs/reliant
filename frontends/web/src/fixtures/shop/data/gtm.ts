@@ -686,7 +686,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
   ];
 
   const firstPartySources = create(GtmFirstPartySourcesSchema, {
-    orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
+    orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Sample Roasters"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
   });
 
   return { strategies, channels, ideas, campaigns, items, assets, library, positioning, positioningRevisions, firstPartySources, claims };

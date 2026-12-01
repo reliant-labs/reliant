@@ -8,10 +8,15 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -25,13 +30,18 @@ type FirstPartySources struct {
 	Domains []string
 	// Repos are "host/owner/" or "host/owner/repo/" prefixes on github.com,
 	// gitlab.com or bitbucket.org, lower-cased.
-	Repos     []string
-	Revision  int32
-	UpdatedBy string
-	UpdatedAt time.Time
+	Repos []string
+	// ProductNames are the org's own product names ("Acme", "Acme Cloud"):
+	// claim checks treat a quantity in a sentence naming anything else as
+	// someone else's.
+	ProductNames []string
+	Revision     int32
+	UpdatedBy    string
+	UpdatedAt    time.Time
 }
 
-// Empty reports whether the org has named no first-party source.
+// Empty reports whether the org has named no first-party domain or repo:
+// nothing can be SOURCED. Product names alone are no evidence.
 func (f FirstPartySources) Empty() bool { return len(f.Domains) == 0 && len(f.Repos) == 0 }
 
 // UpdateFirstPartySourcesInput is the input to
@@ -41,10 +51,17 @@ type UpdateFirstPartySourcesInput struct {
 	ExpectedRevision int32
 	Domains          []string
 	Repos            []string
+	ProductNames     []string
 }
 
 // MaxFirstPartySources caps each of the domain and repo lists.
 const MaxFirstPartySources = 50
+
+// MaxProductNames caps the product names, and maxProductNameLen each one.
+const (
+	MaxProductNames   = 20
+	maxProductNameLen = 100
+)
 
 // GetFirstPartySources returns the org's own domains and repos; revision 0,
 // with empty lists, when none are set.
@@ -58,7 +75,7 @@ func (s *service) GetFirstPartySources(ctx context.Context, actor Actor) (FirstP
 func (s *service) firstPartySources(ctx context.Context, orgID string) (FirstPartySources, error) {
 	row, err := s.store.GetFirstPartySources(ctx, orgID)
 	if errors.Is(err, ErrNotFound) {
-		return FirstPartySources{OrgID: orgID, Domains: []string{}, Repos: []string{}}, nil
+		return FirstPartySources{OrgID: orgID, Domains: []string{}, Repos: []string{}, ProductNames: []string{}}, nil
 	}
 	if err != nil {
 		return FirstPartySources{}, err
@@ -86,8 +103,12 @@ func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in U
 	if err != nil {
 		return FirstPartySources{}, err
 	}
+	names, err := normalizeProductNames(in.ProductNames)
+	if err != nil {
+		return FirstPartySources{}, err
+	}
 	org := actor.OrgID
-	row := &store.GtmFirstPartySource{OrgID: org, Domains: domains, Repos: repos, UpdatedBy: actor.UserID, UpdatedAt: s.now()}
+	row := &store.GtmFirstPartySource{OrgID: org, Domains: domains, Repos: repos, ProductNames: names, UpdatedBy: actor.UserID, UpdatedAt: s.now()}
 	current := func() (int32, error) {
 		cur, err := s.store.GetFirstPartySources(ctx, org)
 		if errors.Is(err, ErrNotFound) {
@@ -138,6 +159,31 @@ func normalizeList(field string, in []string, norm func(string) (string, error))
 	return out, nil
 }
 
+// normalizeProductNames is the product names as stored: spacing collapsed,
+// each with a letter and at most maxProductNameLen long, each once ignoring
+// case (the first spelling kept), at most MaxProductNames.
+func normalizeProductNames(in []string) ([]string, error) {
+	out := []string{}
+	for _, v := range in {
+		n := strings.Join(strings.Fields(v), " ")
+		switch {
+		case n == "":
+			continue
+		case utf8.RuneCountInString(n) > maxProductNameLen:
+			return nil, invalid("product_names", fmt.Sprintf("%q: at most %d characters", clip(n, 40), maxProductNameLen))
+		case !strings.ContainsFunc(n, unicode.IsLetter):
+			return nil, invalid("product_names", fmt.Sprintf("%q: a name, with a letter in it", n))
+		case slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, n) }):
+			continue
+		}
+		out = append(out, n)
+	}
+	if len(out) > MaxProductNames {
+		return nil, invalid("product_names", fmt.Sprintf("at most %d", MaxProductNames))
+	}
+	return out, nil
+}
+
 var (
 	reHostname = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$`)
 	reRepoPart = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
@@ -173,6 +219,11 @@ func normalizeDomain(v string) (string, error) {
 		return "", errors.New("not a host name")
 	case codeHost(d):
 		return "", errors.New("a code host is not a first-party domain; list the repo under repos")
+	}
+	// A public suffix (com, co.uk, github.io, vercel.app) is many orgs'
+	// domain, never one's: a subdomain of it can be.
+	if ps, _ := publicsuffix.PublicSuffix(d); ps == d {
+		return "", errors.New("a public suffix, like co.uk or github.io, is not one org's domain; list your own name under it")
 	}
 	return d, nil
 }
@@ -218,6 +269,32 @@ func codeHost(host string) bool {
 func gitLabHost(host string) bool {
 	first, _, _ := strings.Cut(host, ".")
 	return host == "gitlab.com" || strings.HasSuffix(host, ".gitlab.com") || first == "gitlab" || strings.Contains(host, ".gitlab.")
+}
+
+// cleanPath reports whether u's path, decoded, is what it says: no "." or
+// ".." segment (url.Parse decodes %2e), no encoded slash or backslash that
+// would move a segment boundary, and path.Clean of it is itself (one
+// trailing slash allowed). A link that walks out of a listed repo or domain
+// path ("…/blob/<sha>/../../../evil/…") is not first-party evidence.
+func cleanPath(u *url.URL) bool {
+	raw := strings.ToLower(u.EscapedPath())
+	if strings.Contains(raw, "%2f") || strings.Contains(raw, "%5c") || strings.Contains(u.Path, `\`) {
+		return false
+	}
+	p := u.Path
+	if p == "" {
+		return true
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	trimmed := p
+	if len(p) > 1 {
+		trimmed = strings.TrimSuffix(p, "/")
+	}
+	return path.Clean(trimmed) == trimmed
 }
 
 // repoPermalink is the repo a commit-pinned blob permalink with a line
@@ -297,6 +374,8 @@ func checkSourced(row *store.GtmClaim, src FirstPartySources) error {
 		return invalid("source_url", "evidence URL must name a host, and no port")
 	case net.ParseIP(host) != nil:
 		return invalid("source_url", "evidence URL must be on a first-party domain, not an IP address")
+	case !cleanPath(u):
+		return invalid("source_url", "evidence URL's path must be plain: no . or .. segments (encoded or not), encoded slashes, backslashes or doubled slashes")
 	}
 	if codeHost(host) {
 		repo, ok := repoPermalink(host, u)
@@ -321,11 +400,12 @@ func checkSourced(row *store.GtmClaim, src FirstPartySources) error {
 
 func firstPartySourcesFromRow(r *store.GtmFirstPartySource) FirstPartySources {
 	return FirstPartySources{
-		OrgID:     r.OrgID,
-		Domains:   append([]string{}, r.Domains...),
-		Repos:     append([]string{}, r.Repos...),
-		Revision:  r.Revision,
-		UpdatedBy: r.UpdatedBy,
-		UpdatedAt: r.UpdatedAt,
+		OrgID:        r.OrgID,
+		Domains:      append([]string{}, r.Domains...),
+		Repos:        append([]string{}, r.Repos...),
+		ProductNames: append([]string{}, r.ProductNames...),
+		Revision:     r.Revision,
+		UpdatedBy:    r.UpdatedBy,
+		UpdatedAt:    r.UpdatedAt,
 	}
 }

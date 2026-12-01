@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,6 +32,8 @@ func TestCheckSourced_FirstPartyEvidence(t *testing.T) {
 		"a docs page on a listed domain":         row("https://acme.dev/docs/sso", ClaimSourceDocs),
 		"a docs page on a subdomain":             row("https://docs.acme.dev/sso", ClaimSourceDocs),
 		"the pricing page":                       row("https://acme.dev/pricing", ClaimSourcePricingCatalog),
+		"a docs page with a trailing slash":      row("https://acme.dev/docs/sso/", ClaimSourceDocs),
+		"a docs root":                            row("https://docs.acme.dev", ClaimSourceDocs),
 		"a product page with an upper-case host": row("https://WWW.Acme.Dev/features", ClaimSourceProductPage),
 	}
 	for name, r := range accepted {
@@ -39,36 +42,45 @@ func TestCheckSourced_FirstPartyEvidence(t *testing.T) {
 		})
 	}
 	refused := map[string]*store.GtmClaim{
-		"a third-party host":                      row("https://docs.other.example/sso", ClaimSourceDocs),
-		"a lookalike suffix":                      row("https://acme.dev.evil.example/sso", ClaimSourceDocs),
-		"a lookalike prefix":                      row("https://evilacme.dev/sso", ClaimSourceDocs),
-		"userinfo before the host":                row("https://github.com@evil.example/acme/app", ClaimSourceDocs),
-		"userinfo on a listed domain":             row("https://user:pass@acme.dev/docs", ClaimSourceDocs),
-		"an IPv4 literal":                         row("https://127.0.0.1/docs", ClaimSourceDocs),
-		"an IPv6 literal":                         row("https://[::1]/docs", ClaimSourceDocs),
-		"a port":                                  row("https://acme.dev:8443/docs", ClaimSourceDocs),
-		"plain http":                              row("http://acme.dev/docs", ClaimSourceDocs),
-		"a branch link":                           row("https://github.com/acme/app/blob/main/sso.go#L1-L2", ClaimSourceCode),
-		"a case-variant branch link":              row("https://GitHub.com/acme/app/blob/Main/sso.go#L1-L2", ClaimSourceCode),
-		"a branch link filed as docs":             row("https://github.com/acme/app/blob/main/sso.go#L1-L2", ClaimSourceDocs),
-		"an upper-case blob segment":              row("https://github.com/acme/app/BLOB/"+sha+"/sso.go#L1", ClaimSourceCode),
-		"an upper-case sha":                       row("https://github.com/acme/app/blob/0123456789ABCDEF0123456789ABCDEF01234567/sso.go#L1", ClaimSourceCode),
-		"a short sha":                             row("https://github.com/acme/app/blob/0123456/sso.go#L1-L2", ClaimSourceCode),
-		"a permalink with no lines":               row("https://github.com/acme/app/blob/"+sha+"/sso.go", ClaimSourceCode),
-		"a permalink with a query":                row("https://github.com/acme/app/blob/"+sha+"/sso.go?plain=1#L1", ClaimSourceCode),
-		"a blame link":                            row("https://github.com/acme/app/blame/"+sha+"/sso.go#L1", ClaimSourceCode),
-		"a tree link":                             row("https://github.com/acme/app/tree/"+sha+"/sso", ClaimSourceCode),
-		"a wiki page":                             row("https://github.com/acme/app/wiki/SSO", ClaimSourceDocs),
-		"a gist":                                  row("https://gist.github.com/acme/abcdef", ClaimSourceCode),
-		"a raw file":                              row("https://raw.githubusercontent.com/acme/app/"+sha+"/sso.go", ClaimSourceCode),
-		"a gitlab branch link":                    row("https://gitlab.com/acme/app/-/blob/main/sso.go#L1", ClaimSourceCode),
-		"a self-hosted gitlab branch link":        row("https://gitlab.acme.dev/acme/app/-/blob/main/sso.go#L1", ClaimSourceDocs),
-		"a bitbucket branch link":                 row("https://bitbucket.org/acme/app/src/main/sso.go#lines-1", ClaimSourceCode),
-		"a pinned permalink in an unlisted repo":  row("https://github.com/other/app/blob/"+sha+"/sso.go#L1-L2", ClaimSourceCode),
-		"a repo whose owner extends a listed one": row("https://github.com/acme-evil/app/blob/"+sha+"/sso.go#L1-L2", ClaimSourceCode),
-		"a bitbucket repo beside the listed one":  row("https://bitbucket.org/acme/other/src/"+sha+"/sso.go#lines-1", ClaimSourceCode),
-		"a pinned permalink filed as docs":        row("https://github.com/acme/app/blob/"+sha+"/sso.go#L1-L2", ClaimSourceDocs),
-		"code on a docs domain":                   row("https://acme.dev/sso.go", ClaimSourceCode),
+		"a third-party host":                        row("https://docs.other.example/sso", ClaimSourceDocs),
+		"a lookalike suffix":                        row("https://acme.dev.evil.example/sso", ClaimSourceDocs),
+		"a lookalike prefix":                        row("https://evilacme.dev/sso", ClaimSourceDocs),
+		"userinfo before the host":                  row("https://github.com@evil.example/acme/app", ClaimSourceDocs),
+		"userinfo on a listed domain":               row("https://user:pass@acme.dev/docs", ClaimSourceDocs),
+		"an IPv4 literal":                           row("https://127.0.0.1/docs", ClaimSourceDocs),
+		"an IPv6 literal":                           row("https://[::1]/docs", ClaimSourceDocs),
+		"a port":                                    row("https://acme.dev:8443/docs", ClaimSourceDocs),
+		"plain http":                                row("http://acme.dev/docs", ClaimSourceDocs),
+		"a branch link":                             row("https://github.com/acme/app/blob/main/sso.go#L1-L2", ClaimSourceCode),
+		"a case-variant branch link":                row("https://GitHub.com/acme/app/blob/Main/sso.go#L1-L2", ClaimSourceCode),
+		"a branch link filed as docs":               row("https://github.com/acme/app/blob/main/sso.go#L1-L2", ClaimSourceDocs),
+		"an upper-case blob segment":                row("https://github.com/acme/app/BLOB/"+sha+"/sso.go#L1", ClaimSourceCode),
+		"an upper-case sha":                         row("https://github.com/acme/app/blob/0123456789ABCDEF0123456789ABCDEF01234567/sso.go#L1", ClaimSourceCode),
+		"a short sha":                               row("https://github.com/acme/app/blob/0123456/sso.go#L1-L2", ClaimSourceCode),
+		"a permalink with no lines":                 row("https://github.com/acme/app/blob/"+sha+"/sso.go", ClaimSourceCode),
+		"a permalink with a query":                  row("https://github.com/acme/app/blob/"+sha+"/sso.go?plain=1#L1", ClaimSourceCode),
+		"a blame link":                              row("https://github.com/acme/app/blame/"+sha+"/sso.go#L1", ClaimSourceCode),
+		"a tree link":                               row("https://github.com/acme/app/tree/"+sha+"/sso", ClaimSourceCode),
+		"a wiki page":                               row("https://github.com/acme/app/wiki/SSO", ClaimSourceDocs),
+		"a gist":                                    row("https://gist.github.com/acme/abcdef", ClaimSourceCode),
+		"a raw file":                                row("https://raw.githubusercontent.com/acme/app/"+sha+"/sso.go", ClaimSourceCode),
+		"a gitlab branch link":                      row("https://gitlab.com/acme/app/-/blob/main/sso.go#L1", ClaimSourceCode),
+		"a self-hosted gitlab branch link":          row("https://gitlab.acme.dev/acme/app/-/blob/main/sso.go#L1", ClaimSourceDocs),
+		"a bitbucket branch link":                   row("https://bitbucket.org/acme/app/src/main/sso.go#lines-1", ClaimSourceCode),
+		"a pinned permalink in an unlisted repo":    row("https://github.com/other/app/blob/"+sha+"/sso.go#L1-L2", ClaimSourceCode),
+		"a repo whose owner extends a listed one":   row("https://github.com/acme-evil/app/blob/"+sha+"/sso.go#L1-L2", ClaimSourceCode),
+		"a bitbucket repo beside the listed one":    row("https://bitbucket.org/acme/other/src/"+sha+"/sso.go#lines-1", ClaimSourceCode),
+		"a pinned permalink filed as docs":          row("https://github.com/acme/app/blob/"+sha+"/sso.go#L1-L2", ClaimSourceDocs),
+		"code on a docs domain":                     row("https://acme.dev/sso.go", ClaimSourceCode),
+		"dot segments out of a listed repo":         row("https://github.com/acme/r/blob/"+sha+"/../../../evil/r/blob/"+sha+"/x.go#L1-L2", ClaimSourceCode),
+		"encoded dot segments out of a listed repo": row("https://github.com/acme/r/blob/"+sha+"/%2e%2e/%2E%2E/%2e%2e/evil/r/blob/"+sha+"/x.go#L1-L2", ClaimSourceCode),
+		"a single dot segment":                      row("https://github.com/acme/r/blob/"+sha+"/./x.go#L1-L2", ClaimSourceCode),
+		"an encoded slash":                          row("https://github.com/acme/r%2Fblob/"+sha+"/x.go#L1-L2", ClaimSourceCode),
+		"a doubled slash":                           row("https://github.com/acme//r/blob/"+sha+"/x.go#L1-L2", ClaimSourceCode),
+		"dot segments in a docs page":               row("https://acme.dev/docs/../../evil", ClaimSourceDocs),
+		"encoded dot segments in a product page":    row("https://acme.dev/%2e%2e/evil", ClaimSourceProductPage),
+		"a dot segment in the pricing page":         row("https://acme.dev/./pricing", ClaimSourcePricingCatalog),
+		"a backslash in a docs page":                row(`https://acme.dev/docs\..\evil`, ClaimSourceDocs),
 	}
 	for name, r := range refused {
 		t.Run("refused/"+name, func(t *testing.T) {
@@ -109,6 +121,11 @@ func TestFirstPartySources(t *testing.T) {
 			{Domains: []string{"gitlab.acme.dev"}},
 			{Domains: []string{"*.acme.dev"}},
 			{Domains: []string{"acme.dev/docs"}},
+			{Domains: []string{"co.uk"}},
+			{Domains: []string{"github.io"}},
+			{Domains: []string{"com"}},
+			{ProductNames: []string{strings.Repeat("A", 101)}},
+			{ProductNames: []string{"123"}},
 			{Repos: []string{"evil.example/acme"}},
 			{Repos: []string{"github.com"}},
 			{Repos: []string{"github.com/acme/app/extra"}},
@@ -125,12 +142,14 @@ func TestFirstPartySources(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidArgument)
 
 		set, err := f.svc.UpdateFirstPartySources(ctx(), person, UpdateFirstPartySourcesInput{
-			Domains: []string{"https://Docs.Acme.dev/", "acme.dev", "acme.dev", " "},
-			Repos:   []string{"https://github.com/Acme", "gitlab.com/acme/group/app/"},
+			Domains:      []string{"https://Docs.Acme.dev/", "acme.dev", "acme.dev", " ", "acme.github.io"},
+			Repos:        []string{"https://github.com/Acme", "gitlab.com/acme/group/app/"},
+			ProductNames: []string{" Acme  Cloud ", "Acme", "acme cloud", ""},
 		})
 		require.NoError(t, err)
 		assert.Equal(t, int32(1), set.Revision)
-		assert.Equal(t, []string{"docs.acme.dev", "acme.dev"}, set.Domains)
+		assert.Equal(t, []string{"docs.acme.dev", "acme.dev", "acme.github.io"}, set.Domains, "a subdomain of a public suffix is a domain")
+		assert.Equal(t, []string{"Acme Cloud", "Acme"}, set.ProductNames, "spacing collapsed, duplicates dropped ignoring case")
 		assert.Equal(t, []string{"github.com/acme/", "gitlab.com/acme/group/app/"}, set.Repos)
 		assert.Equal(t, person.UserID, set.UpdatedBy)
 
@@ -227,4 +246,26 @@ func TestPositioning_HistoryIsBounded(t *testing.T) {
 	assert.NotContains(t, kept, int32(51))
 	assert.Contains(t, kept, int32(52))
 	assert.Contains(t, kept, int32(251))
+}
+
+// CheckClaims reads the org's product names: its own name backs a SOURCED
+// price; with none set, the name fails closed.
+func TestCheckClaims_ProductNames(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.svc.UpsertClaim(ctx(), agent, sourced("Acme costs $20/mo.", "https://acme.dev/pricing", ClaimSourcePricingCatalog, "$20/mo"))
+	require.NoError(t, err)
+	res, err := f.svc.CheckClaims(ctx(), agent, CheckClaimsInput{Text: "Acme costs $20/mo."})
+	require.NoError(t, err)
+	require.Len(t, res.Findings, 1)
+	assert.Equal(t, "third_party", res.Findings[0].ClaimClass, "no product names: the name is someone else's")
+	assert.True(t, res.Blocking)
+
+	f.store.firstParty[orgA].ProductNames = []string{"Acme"}
+	res, err = f.svc.CheckClaims(ctx(), agent, CheckClaimsInput{Text: "Acme costs $20/mo. Render costs $25/mo."})
+	require.NoError(t, err)
+	require.Len(t, res.Findings, 2)
+	assert.Equal(t, FindingMatchedSourced, res.Findings[0].Kind)
+	assert.Equal(t, "first_party", res.Findings[0].ClaimClass)
+	assert.Equal(t, "third_party", res.Findings[1].ClaimClass)
+	assert.True(t, res.Blocking, "the other company's price still blocks")
 }

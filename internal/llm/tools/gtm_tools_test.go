@@ -124,6 +124,24 @@ var gtmReadTools = map[string]bool{
 // that is not allowlisted.
 type gtmChats struct{}
 
+// GetThread is the chat's threads: thread-1 its root, thread-fork a fork the
+// person continues, thread-sub a spawned sub-agent, thread-node a workflow
+// node's.
+func (gtmChats) GetThread(_ context.Context, id string) (*db.Thread, error) {
+	root := "thread-1"
+	switch id {
+	case "thread-1":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, Origin: db.ThreadOriginMain}, nil
+	case "thread-fork":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginFork}, nil
+	case "thread-sub":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginSpawn}, nil
+	case "thread-node":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginNode}, nil
+	}
+	return nil, errors.New("thread not found")
+}
+
 func (gtmChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
 	org := map[string]string{gtmTestChat: gtmTestOrg, gtmOtherChat: gtmOtherOrg}[id]
 	if org == "" {

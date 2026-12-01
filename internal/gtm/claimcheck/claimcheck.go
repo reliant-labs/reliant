@@ -23,18 +23,22 @@ import (
 
 // Mention kinds. A Mention's Kind says which rule found it.
 const (
-	KindPrice       = "price"
-	KindDuration    = "duration"
-	KindPercent     = "percent"
-	KindSize        = "size"
-	KindMultiplier  = "multiplier"
-	KindNumber      = "number"
-	KindFree        = "free"
-	KindNoAccount   = "no_account"
-	KindLicense     = "license"
-	KindSuperlative = "superlative"
-	KindCompetitor  = "competitor"
-	KindAbsolute    = "absolute"
+	KindPrice      = "price"
+	KindDuration   = "duration"
+	KindPercent    = "percent"
+	KindSize       = "size"
+	KindMultiplier = "multiplier"
+	KindNumber     = "number"
+	KindFree       = "free"
+	KindNoAccount  = "no_account"
+	KindLicense    = "license"
+	// KindCertification is a compliance certification or regime (SOC 2,
+	// ISO 27001, HIPAA, GDPR, PCI DSS, FedRAMP): an auditor's word, so it
+	// needs a verified fact.
+	KindCertification = "certification"
+	KindSuperlative   = "superlative"
+	KindCompetitor    = "competitor"
+	KindAbsolute      = "absolute"
 )
 
 // Mention is one candidate claim in a text.
@@ -154,7 +158,7 @@ func ReasonSourcedInsufficient(c ClaimClass) string {
 	what := map[ClaimClass]string{
 		ClassComparison:  "a comparison with others (a competitor, a superlative or comparative phrasing)",
 		ClassCustomer:    "a customer count or outcome",
-		ClassThirdParty:  "a number from or about a third party",
+		ClassThirdParty:  "a third party's word (a number from or about another company or product, or a certification)",
 		ClassUnqualified: "a number not tied to the product's own unit, limit or price",
 	}[c]
 	if what == "" {
@@ -230,22 +234,31 @@ func Match(ex Extractor, mentions []Mention, claims []Claim, now time.Time) []Fi
 	}
 	// A sentence that compares (a competitor, a superlative or comparative
 	// phrasing in it) is about others: every claim in it is a comparison.
-	// The tenant's competitor names count when ex is its Rules.
+	// One that says something of someone else ("Render's free tier sleeps
+	// after 15 minutes") is theirs: its first-party claims are third-party.
+	// The tenant's competitor and product names count when ex is its Rules.
 	rules, _ := ex.(Rules)
+	cl := rules.classifier()
 	classes := make([]ClaimClass, len(mentions))
-	comparing := map[string]bool{}
+	comparing, others := map[string]bool{}, map[string]bool{}
 	for i, m := range mentions {
-		classes[i] = rules.Classify(m)
-		if classes[i] == ClassComparison {
+		classes[i] = cl.classify(m)
+		switch classes[i] {
+		case ClassComparison:
 			comparing[m.Context] = true
+		case ClassThirdParty:
+			others[m.Context] = true
 		}
 	}
 	var out []Finding
 	cache := map[string][]tok{}
 	for i, m := range mentions {
 		class := classes[i]
-		if comparing[m.Context] {
+		switch {
+		case comparing[m.Context]:
 			class = ClassComparison
+		case others[m.Context] && class == ClassFirstParty:
+			class = ClassThirdParty
 		}
 		out = append(out, match(m, class, views, cache, now))
 	}
@@ -791,13 +804,10 @@ var (
 	reThirdPartyWords = regexp.MustCompile(`(?i)\b(according to|surveys?|study|studies|reports?|industry|market|analysts?|gartner|forrester|on average|average)\b`)
 	// reComparisonPhrase is comparative phrasing: a sentence holding it is a
 	// comparison whether or not it names a known competitor.
+	// "than" compares unless it follows more, less or fewer ("more than 50
+	// integrations" is a quantity): comparing checks the word before it.
 	reComparisonPhrase = regexp.MustCompile(`(?i)\b(?:unlike|compared\s+(?:to|with)|comparison|than|vs|versus|instead\s+of|alternatives?\s+to|replac(?:e|es|ed|ing)|better|faster|cheaper|slower|quicker|switch(?:ed|ing)?\s+from|outperforms?|beats)\b`)
-	// reAttributed is a price said of another company: a capitalized subject
-	// (with an optional "'s plan") and a pricing verb, as in "Render charges
-	// $25/mo" or "Northflank's Pro plan costs $20". The product's own name is
-	// not known here, so "Acme costs $20" reads as attributed too: it fails
-	// closed, and needs a verified fact.
-	reAttributed = regexp.MustCompile(`\b([A-Z][\w.&-]*(?:\s+[A-Z][\w.&-]*)*)(?:['’]s(?:\s+[\w-]+){0,3})?\s+(?:charges?|bills?|asks?|lists?|prices?|priced|costs?|sells?|starts?\s+at)\b`)
+	reQuantityThan     = regexp.MustCompile(`(?i)\b(?:more|less|fewer)\s+$`)
 	// reCustomerCount is a count of people or organizations: what follows a
 	// number that counts customers, not product units.
 	reCustomerCount = regexp.MustCompile(`(?i)^\s*\+?\s*(?:(?:happy|paying|active|monthly|daily|weekly|enterprise|fortune|developer|engineering|small|large)\s+)*(?:developers?|engineers?|teams?|companies|company|startups?|customers?|users?|organi[sz]ations?|orgs?|businesses|enterprises?|brands?|agencies|people|makers?|creators?|founders?|devs?|shops?|stores?|merchants?)\b`)
@@ -810,27 +820,88 @@ var (
 	rePriceFrame = regexp.MustCompile(`(?i)\b(?:costs?|priced|pricing|plans?|tiers?|starts?\s+at|per|monthly|annually|a\s+(?:month|year|seat|user)|our|we)\b|/`)
 )
 
-// ownSubjects are the capitalized words that open a sentence about the
-// product itself, not another company ("The Pro plan costs", "Hosting
-// costs", "Each seat costs").
-var ownSubjects = map[string]bool{
-	"our": true, "we": true, "it": true, "its": true, "this": true, "that": true, "these": true,
-	"each": true, "every": true, "the": true, "a": true, "an": true, "all": true, "any": true,
-	"plans": true, "plan": true, "pricing": true, "hosting": true, "storage": true, "bandwidth": true,
-	"compute": true, "usage": true, "support": true, "seats": true, "builds": true, "extra": true,
-	"additional": true, "everything": true, "pro": true, "team": true, "starter": true,
-	"hobby": true, "free": true, "enterprise": true, "business": true, "basic": true, "premium": true,
+// ownWords are the capitalized words that name nobody else: determiners,
+// pronouns and prepositions that open a sentence, generic own-product
+// subjects ("Builds take", "The free plan", "Uploads hold"), plan names,
+// months and days. Any other capitalized word in a quantity's sentence is a
+// name, and a name that is not one of the org's products is someone else.
+var ownWords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`the a an our we it its this that these those each every all any your you i my
+		some most many no both half on in at for with by from to of over under up after before since during within
+		about around nearly almost just only now today currently more less fewer plus also and or but so then
+		plan plans pricing price prices hosting storage bandwidth compute usage support seat seats build builds
+		deploy deploys deployment deployments upload uploads export exports import imports backup backups restores
+		request requests job jobs run runs page pages site sites app apps project projects preview previews log logs
+		query queries sync syncs webhook webhooks email emails message messages file files workflow workflows
+		pipeline pipelines worker workers function functions database databases user users team teams member members
+		account accounts uptime latency startup setup install installs everything extra additional type
+		free pro starter hobby enterprise business basic premium standard growth scale
+		supports includes works ships handles scales starts costs stores keeps sends gives lets
+		january february march april may june july august september october november december
+		monday tuesday wednesday thursday friday saturday sunday`) {
+		m[w] = true
+	}
+	return m
+}()
+
+// reCapitalized is a capitalized word with a lower-case letter after its
+// first ("Render", "Northflank's"); an all-caps token (GB, SSO, API) is a
+// unit or an acronym, not a name.
+var reCapitalized = regexp.MustCompile(`\b[A-Z][a-z][\w&.-]*`)
+
+// classifier is Rules compiled for classifying many mentions.
+type classifier struct {
+	rules      Rules
+	products   *regexp.Regexp
+	tenantComp *regexp.Regexp
 }
 
-// attributedElsewhere reports whether ctx says a quantity of another
-// company: a capitalized subject that is not one of ownSubjects, before a
-// pricing or measuring verb.
-func attributedElsewhere(ctx string) bool {
-	for _, g := range reAttributed.FindAllStringSubmatch(ctx, -1) {
-		first := strings.ToLower(strings.Fields(g[1])[0])
-		if !ownSubjects[first] {
+func (r Rules) classifier() classifier {
+	c := classifier{rules: r, tenantComp: competitorRE(r.Competitors)}
+	var parts []string
+	for _, p := range r.Products {
+		if f := strings.Fields(p); len(f) > 0 {
+			q := make([]string, len(f))
+			for i, w := range f {
+				q[i] = regexp.QuoteMeta(w)
+			}
+			parts = append(parts, strings.Join(q, `\s+`))
+		}
+	}
+	if len(parts) > 0 {
+		slices.SortFunc(parts, func(a, b string) int { return len(b) - len(a) })
+		c.products = regexp.MustCompile(`(?i)\b(?:` + strings.Join(parts, "|") + `)\b`)
+	}
+	return c
+}
+
+// namesOther reports whether ctx names anyone but the org: a capitalized
+// word, after its product names are set aside, that is not one of
+// ownWords. A possessive ("Render's"), "On Render," and a capitalized
+// subject before any verb ("Render takes") all name one. With no product
+// names, the product's own name is a name too: it fails closed.
+func (c classifier) namesOther(ctx string) bool {
+	if c.products != nil {
+		ctx = c.products.ReplaceAllStringFunc(ctx, func(m string) string { return strings.Repeat(" ", len(m)) })
+	}
+	for _, w := range reCapitalized.FindAllString(ctx, -1) {
+		w = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(w, ".-"), "'s"), "’s")
+		if !ownWords[strings.ToLower(w)] {
 			return true
 		}
+	}
+	return false
+}
+
+// comparing reports whether ctx holds comparative phrasing; "than" after
+// more, less or fewer is a quantity, not a comparison.
+func comparing(ctx string) bool {
+	for _, loc := range reComparisonPhrase.FindAllStringIndex(ctx, -1) {
+		if strings.EqualFold(ctx[loc[0]:loc[1]], "than") && reQuantityThan.MatchString(ctx[:loc[0]]) {
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -841,37 +912,46 @@ func Classify(m Mention) ClaimClass { return Rules{}.Classify(m) }
 // Classify is a mention's claim class, from its kind and its sentence (Match
 // also makes every mention in a sentence that compares a comparison). It
 // fails closed: a mention is first-party only when its kind says so (a
-// feature, a license, "free") or it is a quantity tied to the product
-// itself. In order:
+// feature, a license, "free") or it is a quantity tied to the org's own
+// product. In order:
 //
-//   - a competitor, a superlative, comparative phrasing, or a quantity in a
-//     sentence naming a competitor (built-in or r.Competitors) is a
-//     comparison;
+//   - a competitor, a superlative, comparative phrasing ("than" after more,
+//     less or fewer excepted), or a quantity in a sentence naming a
+//     competitor (built-in or r.Competitors) is a comparison;
+//   - a certification (SOC 2, ISO 27001, HIPAA, ...) is third-party;
 //   - any other non-quantity is first-party;
-//   - a quantity someone else measured, or said of another company
-//     ("Render charges $25/mo"), is third-party;
+//   - a quantity someone else measured is third-party;
 //   - a quantity said of customers or their outcomes is a customer claim;
+//   - a quantity in a sentence naming anything but r.Products ("Render
+//     takes 10 minutes", "Northflank's Pro plan is $20/mo", "On Render,
+//     hosting is $25/mo") is third-party, whatever its unit;
 //   - a duration or size is first-party (it carries a product unit); a price
 //     is first-party in a price frame ("costs", "/month", "plan");
 //   - a bare count is first-party only with a product unit after it and a
 //     limit frame ("supports 50 concurrent builds", "includes 10 projects");
 //     a count of people or organizations is a customer claim;
 //   - anything else (a percent, a multiplier, a bare count) is unqualified.
-func (r Rules) Classify(m Mention) ClaimClass {
+func (r Rules) Classify(m Mention) ClaimClass { return r.classifier().classify(m) }
+
+func (c classifier) classify(m Mention) ClaimClass {
 	numeric := numericKinds[m.Kind]
 	switch {
 	case m.Kind == KindCompetitor || m.Kind == KindSuperlative:
 		return ClassComparison
-	case reComparisonPhrase.MatchString(m.Context):
+	case comparing(m.Context):
 		return ClassComparison
-	case numeric && r.namesCompetitor(m.Context):
+	case numeric && c.namesCompetitor(m.Context):
 		return ClassComparison
+	case m.Kind == KindCertification:
+		return ClassThirdParty
 	case !numeric:
 		return ClassFirstParty
-	case reThirdPartyWords.MatchString(m.Context), attributedElsewhere(m.Context):
+	case reThirdPartyWords.MatchString(m.Context):
 		return ClassThirdParty
 	case reCustomerWords.MatchString(m.Context), reOutcomeWords.MatchString(m.Context):
 		return ClassCustomer
+	case c.namesOther(m.Context):
+		return ClassThirdParty
 	}
 	after := m.Context
 	if at := mentionAt(m); at >= 0 {
@@ -896,13 +976,9 @@ func (r Rules) Classify(m Mention) ClaimClass {
 }
 
 // namesCompetitor reports whether ctx names a built-in competitor or one of
-// r.Competitors.
-func (r Rules) namesCompetitor(ctx string) bool {
-	if builtinCompetitorRE.MatchString(ctx) {
-		return true
-	}
-	re := competitorRE(r.Competitors)
-	return re != nil && re.MatchString(ctx)
+// the tenant's.
+func (c classifier) namesCompetitor(ctx string) bool {
+	return builtinCompetitorRE.MatchString(ctx) || (c.tenantComp != nil && c.tenantComp.MatchString(ctx))
 }
 
 // mentionAt is the offset of m.Text in m.Context: At when it fits, else the
@@ -1046,6 +1122,10 @@ type Rules struct {
 	// Competitors are extra names to flag, on top of the built-in list. Like the
 	// built-in names they flag only in a comparison ("better than X", "X vs Y").
 	Competitors []string
+	// Products are the org's own product names ("Acme", "Acme Cloud"): a
+	// quantity in a sentence naming anything else is someone else's. With
+	// none, every name is someone else's: it fails closed.
+	Products []string
 }
 
 // contextWindow is how many bytes of a sentence are kept on each side of a
@@ -1056,26 +1136,27 @@ const numWord = `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven
 const monthName = `(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`
 
 var (
-	rePrice      = regexp.MustCompile(`(?i)[$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmM]\b)?(?:\s?(?:/|per\s)\s?(?:mo(?:nth)?|yr|year|hr|hour|day|week|seat|user|gb|gib)\b)?`)
-	reSpelled    = regexp.MustCompile(`(?i)\b(?:a\s+)?` + numWord + `(?:[\s-]+(?:and\s+)?` + numWord + `)*\s+(?:per\s?cent|percent|times|dollars?|bucks|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b`)
-	reDuration   = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?[\s-]?(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\b|\b\d+(?:s|m|h|d)\b`)
-	rePercent    = regexp.MustCompile(`\b\d+(?:\.\d+)?\s?%`)
-	reSize       = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?\s?(?:kb|mb|gb|tb|kib|mib|gib|tib|vcpus?|cpus?|cores?)\b`)
-	reMultiplier = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?\s?(?:x|×)(?:\s|$|[.,;)])`)
-	reNumber     = regexp.MustCompile(`\b\d[\d,]*(?:\.\d+)?\b`)
-	reFree       = regexp.MustCompile(`(?i)\bfree(?:\s+forever)?\b|\bfreemium\b|\bat no cost\b|\bno cost\b|\bzero cost\b|\$0\b`)
-	reNoAccount  = regexp.MustCompile(`(?i)\bno[\s-](?:account|signup|sign-up|sign\s+up|card|credit\s+card|login|registration)\b|\bwithout\s+(?:an?\s+)?(?:account|signup|sign-up|credit\s+card|card)\b`)
-	reLicense    = regexp.MustCompile(`(?i)\b(?:apache[\s-]?(?:license[\s,]*)?(?:version\s+)?2(?:\.0)?|mit(?:\s+licen[sc]ed?)?|bsl(?:[\s-]?1\.1)?|business\s+source(?:\s+licen[sc]e)?|gpl(?:v?[23](?:\.0)?)?|agpl|lgpl|mpl[\s-]?2(?:\.0)?|bsd(?:[\s-][23]-clause)?|sspl|source[\s-]available|open[\s-]source|osi[\s-]approved)\b`)
-	reSuper      = regexp.MustCompile(`(?i)\b(?:best|fastest|cheapest|leading|number\s+one|the\s+only|the\s+first\s+(?:ever|to|and\s+only)|first[\s-]ever|the\s+most\s+\w+|most\s+(?:reliable|secure|powerful|popular|advanced|affordable|complete|trusted|capable|flexible|scalable|efficient)|unmatched|unrivall?ed|industry[\s-]leading|world[\s-]class|better\s+than|faster\s+than|cheaper\s+than|beats|outperforms?|guaranteed?|unlimited|zero\s+(?:downtime|latency|risk)|instant(?:ly)?)\b|#1`)
-	reAbsolute   = regexp.MustCompile(`(?i)\b(?:never|always|every\s+time|no\s+limits?|impossible|without\s+exception)\b`)
-	reDate       = regexp.MustCompile(`(?i)\b` + monthName + `\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+` + monthName + `\.?(?:,?\s+\d{4})?\b|\b` + monthName + `\.?,?\s+\d{4}\b|\b\d{4}-\d{2}-\d{2}\b`)
-	reYear       = regexp.MustCompile(`^(?:19|20)\d\d$`)
-	reFence      = regexp.MustCompile("(?s)```.*?```")
-	reInlineCode = regexp.MustCompile("`[^`\\n]*`")
-	reURL        = regexp.MustCompile(`https?://[^\s)>\]]+`)
-	reSentence   = regexp.MustCompile(`(?s)(?:[^.!?\n]|[.!?][^\s])+(?:[.!?]+(?:\s|$)|\n|$)`)
-	reFeelFree   = regexp.MustCompile(`(?i)feel\s+$`)
-	reBestSkip   = regexp.MustCompile(`(?i)^(?:\s+|-)(?:practices?|efforts?|regards|wishes|guess|case|fit|of\s+luck)\b`)
+	rePrice         = regexp.MustCompile(`(?i)[$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmM]\b)?(?:\s?(?:/|per\s)\s?(?:mo(?:nth)?|yr|year|hr|hour|day|week|seat|user|gb|gib)\b)?`)
+	reSpelled       = regexp.MustCompile(`(?i)\b(?:a\s+)?` + numWord + `(?:[\s-]+(?:and\s+)?` + numWord + `)*\s+(?:per\s?cent|percent|times|dollars?|bucks|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b`)
+	reDuration      = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?[\s-]?(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\b|\b\d+(?:s|m|h|d)\b`)
+	rePercent       = regexp.MustCompile(`\b\d+(?:\.\d+)?\s?%`)
+	reSize          = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?\s?(?:kb|mb|gb|tb|kib|mib|gib|tib|vcpus?|cpus?|cores?)\b`)
+	reMultiplier    = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?\s?(?:x|×)(?:\s|$|[.,;)])`)
+	reNumber        = regexp.MustCompile(`\b\d[\d,]*(?:\.\d+)?\b`)
+	reFree          = regexp.MustCompile(`(?i)\bfree(?:\s+forever)?\b|\bfreemium\b|\bat no cost\b|\bno cost\b|\bzero cost\b|\$0\b`)
+	reNoAccount     = regexp.MustCompile(`(?i)\bno[\s-](?:account|signup|sign-up|sign\s+up|card|credit\s+card|login|registration)\b|\bwithout\s+(?:an?\s+)?(?:account|signup|sign-up|credit\s+card|card)\b`)
+	reCertification = regexp.MustCompile(`(?i)\b(?:soc\s?[123](?:\s+type\s+(?:ii|i|1|2))?|iso[\s/-]?27001|iso[\s/-]?27701|hipaa|gdpr|pci[\s-]?dss|fedramp)\b`)
+	reLicense       = regexp.MustCompile(`(?i)\b(?:apache[\s-]?(?:license[\s,]*)?(?:version\s+)?2(?:\.0)?|mit(?:\s+licen[sc]ed?)?|bsl(?:[\s-]?1\.1)?|business\s+source(?:\s+licen[sc]e)?|gpl(?:v?[23](?:\.0)?)?|agpl|lgpl|mpl[\s-]?2(?:\.0)?|bsd(?:[\s-][23]-clause)?|sspl|source[\s-]available|open[\s-]source|osi[\s-]approved)\b`)
+	reSuper         = regexp.MustCompile(`(?i)\b(?:best|fastest|cheapest|leading|number\s+one|the\s+only|the\s+first\s+(?:ever|to|and\s+only)|first[\s-]ever|the\s+most\s+\w+|most\s+(?:reliable|secure|powerful|popular|advanced|affordable|complete|trusted|capable|flexible|scalable|efficient)|unmatched|unrivall?ed|industry[\s-]leading|world[\s-]class|better\s+than|faster\s+than|cheaper\s+than|beats|outperforms?|guaranteed?|unlimited|zero\s+(?:downtime|latency|risk)|instant(?:ly)?)\b|#1`)
+	reAbsolute      = regexp.MustCompile(`(?i)\b(?:never|always|every\s+time|no\s+limits?|impossible|without\s+exception)\b`)
+	reDate          = regexp.MustCompile(`(?i)\b` + monthName + `\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+` + monthName + `\.?(?:,?\s+\d{4})?\b|\b` + monthName + `\.?,?\s+\d{4}\b|\b\d{4}-\d{2}-\d{2}\b`)
+	reYear          = regexp.MustCompile(`^(?:19|20)\d\d$`)
+	reFence         = regexp.MustCompile("(?s)```.*?```")
+	reInlineCode    = regexp.MustCompile("`[^`\\n]*`")
+	reURL           = regexp.MustCompile(`https?://[^\s)>\]]+`)
+	reSentence      = regexp.MustCompile(`(?s)(?:[^.!?\n]|[.!?][^\s])+(?:[.!?]+(?:\s|$)|\n|$)`)
+	reFeelFree      = regexp.MustCompile(`(?i)feel\s+$`)
+	reBestSkip      = regexp.MustCompile(`(?i)^(?:\s+|-)(?:practices?|efforts?|regards|wishes|guess|case|fit|of\s+luck)\b`)
 	// A competitor is named in a comparison, not in passing.
 	reComparative = regexp.MustCompile(`(?i)\b(?:better|worse|faster|slower|cheaper|pricier|more|less|fewer|simpler|easier|harder|than|unlike|versus|vs\.?|alternatives?\s+to|instead\s+of|compared?\s+(?:to|with)|comparison|switch(?:ed|ing)?\s+from|replaces?|beats|outperforms?|competitors?|rivals?)\b`)
 )
@@ -1147,6 +1228,7 @@ func (r Rules) Extract(text string) []Mention {
 			hits = append(hits, hit{loc[0], loc[1], k, norm})
 		}
 	}
+	add(reCertification, KindCertification)
 	add(reLicense, KindLicense)
 	add(reNoAccount, KindNoAccount)
 	add(reFree, KindFree)

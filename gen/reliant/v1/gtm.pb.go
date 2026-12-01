@@ -3284,9 +3284,13 @@ type GtmFirstPartySources struct {
 	// bitbucket.org, lower-cased.
 	Repos []string `protobuf:"bytes,3,rep,name=repos,proto3" json:"repos,omitempty"`
 	// 0 when the org has set none.
-	Revision      int32                  `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
-	UpdatedBy     string                 `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Revision  int32                  `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	UpdatedBy string                 `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// The org's own product names ("Acme", "Acme Cloud"). Claim checks treat
+	// a quantity in a sentence that names anything else (another company or
+	// product) as not first-party; with none set, any name fails closed.
+	ProductNames  []string `protobuf:"bytes,7,rep,name=product_names,json=productNames,proto3" json:"product_names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3359,6 +3363,13 @@ func (x *GtmFirstPartySources) GetUpdatedBy() string {
 func (x *GtmFirstPartySources) GetUpdatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetProductNames() []string {
+	if x != nil {
+		return x.ProductNames
 	}
 	return nil
 }
@@ -3550,7 +3561,8 @@ type GtmClaimFinding struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  GtmClaimFindingKind    `protobuf:"varint,1,opt,name=kind,proto3,enum=reliant.v1.GtmClaimFindingKind" json:"kind,omitempty"`
 	// Which rule found it: number, price, duration, percent, size, multiplier,
-	// free, no_account, license, superlative, competitor, absolute.
+	// free, no_account, license, certification, superlative, competitor,
+	// absolute.
 	MentionKind string `protobuf:"bytes,2,opt,name=mention_kind,json=mentionKind,proto3" json:"mention_kind,omitempty"`
 	// The words in the text, e.g. "$5/mo".
 	Mention string `protobuf:"bytes,3,opt,name=mention,proto3" json:"mention,omitempty"`
@@ -8441,7 +8453,9 @@ type UpdateFirstPartySourcesRequest struct {
 	Domains []string `protobuf:"bytes,3,rep,name=domains,proto3" json:"domains,omitempty"`
 	// Replaces the list. Each "host/owner/" or "host/owner/repo/" on
 	// github.com, gitlab.com or bitbucket.org; at most 50.
-	Repos         []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
+	Repos []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
+	// Replaces the list. The org's own product names; at most 20.
+	ProductNames  []string `protobuf:"bytes,5,rep,name=product_names,json=productNames,proto3" json:"product_names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8500,6 +8514,13 @@ func (x *UpdateFirstPartySourcesRequest) GetDomains() []string {
 func (x *UpdateFirstPartySourcesRequest) GetRepos() []string {
 	if x != nil {
 		return x.Repos
+	}
+	return nil
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetProductNames() []string {
+	if x != nil {
+		return x.ProductNames
 	}
 	return nil
 }
@@ -9433,7 +9454,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12.\n" +
-	"\x13confirmed_by_person\x18\v \x01(\bR\x11confirmedByPerson\"\xd3\x01\n" +
+	"\x13confirmed_by_person\x18\v \x01(\bR\x11confirmedByPerson\"\xf8\x01\n" +
 	"\x14GtmFirstPartySources\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x18\n" +
 	"\adomains\x18\x02 \x03(\tR\adomains\x12\x14\n" +
@@ -9442,7 +9463,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\x05 \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
-	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xe1\x05\n" +
+	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
+	"\rproduct_names\x18\a \x03(\tR\fproductNames\"\xe1\x05\n" +
 	"\bGtmClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -9962,12 +9984,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x1bGetFirstPartySourcesRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"Z\n" +
 	"\x1cGetFirstPartySourcesResponse\x12:\n" +
-	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"\xb9\x01\n" +
+	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"\xe8\x01\n" +
 	"\x1eUpdateFirstPartySourcesRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x124\n" +
 	"\x11expected_revision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\x12\"\n" +
 	"\adomains\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\adomains\x12\x1e\n" +
-	"\x05repos\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\x05repos\"]\n" +
+	"\x05repos\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\x05repos\x12-\n" +
+	"\rproduct_names\x18\x05 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10\x14R\fproductNames\"]\n" +
 	"\x1fUpdateFirstPartySourcesResponse\x12:\n" +
 	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"6\n" +
 	"\x15GetPositioningRequest\x12\x1d\n" +

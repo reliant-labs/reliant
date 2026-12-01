@@ -57,7 +57,7 @@ var (
 		store.GtmChannelFieldRevision,
 	}
 	firstPartySourceUpdateCols = []string{
-		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos,
+		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos, store.GtmFirstPartySourceFieldProductNames,
 		store.GtmFirstPartySourceFieldUpdatedBy, store.GtmFirstPartySourceFieldRevision,
 		store.GtmFirstPartySourceFieldUpdatedAt,
 	}

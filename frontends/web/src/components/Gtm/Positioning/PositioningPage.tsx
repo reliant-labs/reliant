@@ -368,20 +368,22 @@ function FirstPartySourcesCard() {
   const [editing, setEditing] = useState(false);
   const [domains, setDomains] = useState("");
   const [repos, setRepos] = useState("");
+  const [products, setProducts] = useState("");
   const onError = useGtmWriteError();
   const update = useUpdateFirstPartySources({ onSuccess: () => setEditing(false), onError });
   const edit = () => {
     setDomains((sources?.domains ?? []).join("\n"));
     setRepos((sources?.repos ?? []).join("\n"));
+    setProducts((sources?.productNames ?? []).join("\n"));
     setEditing(true);
   };
-  const empty = !sources || (sources.domains.length === 0 && sources.repos.length === 0);
+  const empty = !sources || (sources.domains.length === 0 && sources.repos.length === 0 && sources.productNames.length === 0);
 
   return (
     <Card>
       <CardHeader
         title="First-party sources"
-        description="Your own domains and repos. A sourced fact's evidence must be on one of them."
+        description="Your own domains, repos and product names. A sourced fact's evidence must be on one of your domains or repos; a claim check treats a number said of any other name as someone else's."
         actions={
           editing ? (
             <div className="flex gap-2">
@@ -392,7 +394,9 @@ function FirstPartySourcesCard() {
                 variant="primary"
                 size="sm"
                 loading={update.isPending}
-                onClick={() => update.mutate({ orgId, expectedRevision: sources?.revision ?? 0, domains: splitList(domains), repos: splitList(repos) })}
+                onClick={() =>
+                  update.mutate({ orgId, expectedRevision: sources?.revision ?? 0, domains: splitList(domains), repos: splitList(repos), productNames: splitList(products) })
+                }
               >
                 Save
               </Button>
@@ -406,7 +410,7 @@ function FirstPartySourcesCard() {
       />
       <CardBody>
         {editing ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-domains">
               <span className="block font-medium text-ink">
                 Domains <span className="font-normal text-ink-muted">(one per line; each covers its subdomains)</span>
@@ -418,6 +422,12 @@ function FirstPartySourcesCard() {
                 Repos <span className="font-normal text-ink-muted">(one per line)</span>
               </span>
               <Textarea id="gtm-first-party-repos" value={repos} onChange={(e) => setRepos(e.target.value)} rows={4} placeholder="github.com/acme/" />
+            </label>
+            <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-products">
+              <span className="block font-medium text-ink">
+                Product names <span className="font-normal text-ink-muted">(one per line)</span>
+              </span>
+              <Textarea id="gtm-first-party-products" value={products} onChange={(e) => setProducts(e.target.value)} rows={4} placeholder="Acme" />
             </label>
           </div>
         ) : sourcesQ.isError ? (
@@ -432,6 +442,10 @@ function FirstPartySourcesCard() {
             <dd className="flex flex-wrap gap-1.5">{sources.domains.length ? sources.domains.map((d) => <Tag key={d}>{d}</Tag>) : <span className="text-ink-muted">None</span>}</dd>
             <dt className="text-ink-muted">Repos</dt>
             <dd className="flex flex-wrap gap-1.5">{sources.repos.length ? sources.repos.map((r) => <Tag key={r}>{r}</Tag>) : <span className="text-ink-muted">None</span>}</dd>
+            <dt className="text-ink-muted">Product names</dt>
+            <dd className="flex flex-wrap gap-1.5">
+              {sources.productNames.length ? sources.productNames.map((n) => <Tag key={n}>{n}</Tag>) : <span className="text-ink-muted">None: any name fails a claim check</span>}
+            </dd>
           </dl>
         )}
       </CardBody>

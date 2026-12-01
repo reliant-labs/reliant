@@ -1364,6 +1364,10 @@ message GtmFirstPartySources {
   int32 revision = 4;
   string updated_by = 5;
   google.protobuf.Timestamp updated_at = 6;
+  // The org's own product names ("Acme", "Acme Cloud"). Claim checks treat
+  // a quantity in a sentence that names anything else (another company or
+  // product) as not first-party; with none set, any name fails closed.
+  repeated string product_names = 7;
 }
 
 // GtmClaim is one fact an item may state (gtm_claims). text_norm is the
@@ -1400,7 +1404,8 @@ message GtmClaim {
 message GtmClaimFinding {
   GtmClaimFindingKind kind = 1;
   // Which rule found it: number, price, duration, percent, size, multiplier,
-  // free, no_account, license, superlative, competitor, absolute.
+  // free, no_account, license, certification, superlative, competitor,
+  // absolute.
   string mention_kind = 2;
   // The words in the text, e.g. "$5/mo".
   string mention = 3;
@@ -2250,6 +2255,8 @@ message UpdateFirstPartySourcesRequest {
   // Replaces the list. Each "host/owner/" or "host/owner/repo/" on
   // github.com, gitlab.com or bitbucket.org; at most 50.
   repeated string repos = 4 [(buf.validate.field).repeated.max_items = 50];
+  // Replaces the list. The org's own product names; at most 20.
+  repeated string product_names = 5 [(buf.validate.field).repeated.max_items = 20];
 }
 
 message UpdateFirstPartySourcesResponse {

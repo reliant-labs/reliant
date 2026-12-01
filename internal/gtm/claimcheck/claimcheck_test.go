@@ -778,7 +778,7 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		{claimcheck.ClassCustomer, "Over 10,000 developers ship with Acme.", "Over 10,000 developers ship with Acme."},
 		{claimcheck.ClassCustomer, "500 companies rely on Acme.", "500 companies rely on Acme."},
 		{claimcheck.ClassCustomer, "Acme powers 2,000 startups.", "Acme powers 2,000 startups."},
-		{claimcheck.ClassComparison, "More than 1,200 teams deploy on Acme every day.", "More than 1,200 teams deploy on Acme every day."},
+		{claimcheck.ClassCustomer, "More than 1,200 teams deploy on Acme every day.", "More than 1,200 teams deploy on Acme every day."},
 		{claimcheck.ClassCustomer, "Half of the Fortune 500 run on Acme.", "Half of the Fortune 500 run on Acme."},
 		{claimcheck.ClassComparison, "Acme replaces Jenkins for 800 teams.", "Acme replaces Jenkins for 800 teams."},
 		{claimcheck.ClassCustomer, "Builds are 40% shorter with Acme.", "Builds are 40% shorter with Acme."},
@@ -788,6 +788,26 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		{claimcheck.ClassThirdParty, "Render charges $25/mo for the same plan.", "Render charges $25/mo for the same plan."},
 		{claimcheck.ClassUnqualified, "Uptime is 99.9%.", "Uptime is 99.9%."},
 		{claimcheck.ClassUnqualified, "Acme handles 40,000 a day.", "Acme handles 40,000 a day."},
+		// A quantity said of anything but our products is someone else's, whatever its unit.
+		{claimcheck.ClassThirdParty, "Render takes 10 minutes to deploy.", "Render takes 10 minutes to deploy."},
+		{claimcheck.ClassThirdParty, "Northflank builds take 12 minutes.", "Northflank builds take 12 minutes."},
+		{claimcheck.ClassThirdParty, "Competitor X limits builds to 45 minutes.", "Competitor X limits builds to 45 minutes."},
+		{claimcheck.ClassThirdParty, "Render's free tier sleeps after 15 minutes.", "Render's free tier sleeps after 15 minutes."},
+		{claimcheck.ClassThirdParty, "Northflank's Pro plan is $20/mo.", "Northflank's Pro plan is $20/mo."},
+		{claimcheck.ClassThirdParty, "On Render, hosting is $25/mo.", "On Render, hosting is $25/mo."},
+		{claimcheck.ClassThirdParty, "Render's plan is $25 per month.", "Render's plan is $25 per month."},
+		{claimcheck.ClassThirdParty, "Fly users pay $30/mo for this.", "Fly users pay $30/mo for this."},
+		// Ours, by name or by a generic own subject.
+		{claimcheck.ClassFirstParty, "Acme costs $20/mo.", "Acme costs $20/mo."},
+		{claimcheck.ClassFirstParty, "Acme Cloud costs $20 per month.", "Acme Cloud costs $20 per month."},
+		{claimcheck.ClassFirstParty, "Deploys in under 60 seconds.", "Deploys in under 60 seconds."},
+		{claimcheck.ClassFirstParty, "The free plan includes 25 projects.", "The free plan includes 25 projects."},
+		// "more than" is a quantity, not a comparison; "faster than" still compares.
+		{claimcheck.ClassFirstParty, "Acme supports more than 50 integrations.", "Acme supports more than 50 integrations."},
+		{claimcheck.ClassComparison, "Deploys take 2 minutes, faster than before.", "Deploys take 2 minutes, faster than before."},
+		// A certification is an auditor's word, not the product's.
+		{claimcheck.ClassThirdParty, "Acme is SOC 2 Type II certified.", "Acme is SOC 2 Type II certified."},
+		{claimcheck.ClassThirdParty, "Acme Cloud is HIPAA compliant and ISO 27001 certified.", "Acme Cloud is HIPAA compliant and ISO 27001 certified."},
 	}
 	want := map[claimcheck.Status]func(claimcheck.ClaimClass) claimcheck.FindingKind{
 		claimcheck.StatusVerified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedVerified },
@@ -800,7 +820,7 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		claimcheck.StatusUnverified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedUnverified },
 		claimcheck.StatusRetired:    func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedUnverified },
 	}
-	ex := claimcheck.Rules{}
+	ex := claimcheck.Rules{Products: []string{"Acme", "Acme Cloud", "Acme Studio"}}
 	for _, tc := range cases {
 		for status, kind := range want {
 			t.Run(string(tc.class)+"/"+string(status)+"/"+tc.text, func(t *testing.T) {
@@ -836,12 +856,32 @@ func TestMatch_ClassByStatus(t *testing.T) {
 	t.Run("the tenant's competitor names make a quantity a comparison", func(t *testing.T) {
 		text := "Northpole deploys in 2 minutes."
 		claims := []claimcheck.Claim{{ID: "c1", Text: text, Status: claimcheck.StatusSourced}}
-		if fs := claimcheck.Check(ex, text, claims, now); len(fs) != 1 || fs[0].Kind != claimcheck.MatchedSourced {
-			t.Fatalf("without the name: %+v", fs)
+		if fs := claimcheck.Check(ex, text, claims, now); len(fs) != 1 || fs[0].Class != claimcheck.ClassThirdParty || !fs[0].Blocking() {
+			t.Fatalf("a name that is not ours fails closed: %+v", fs)
 		}
 		fs := claimcheck.Check(claimcheck.Rules{Competitors: []string{"Northpole"}}, text, claims, now)
 		if len(fs) != 1 || fs[0].Class != claimcheck.ClassComparison || !fs[0].Blocking() {
 			t.Fatalf("with the name: %+v", fs)
+		}
+	})
+	t.Run("with no product names, our own name fails closed too", func(t *testing.T) {
+		for _, text := range []string{"Acme costs $20/mo.", "Acme Cloud costs $20 per month."} {
+			fs := claimcheck.Check(claimcheck.Rules{}, text, []claimcheck.Claim{{ID: "c1", Text: text, Status: claimcheck.StatusSourced}}, now)
+			if len(fs) != 1 || fs[0].Class != claimcheck.ClassThirdParty || !fs[0].Blocking() {
+				t.Errorf("%q: %+v", text, fs)
+			}
+		}
+		fs := claimcheck.Check(claimcheck.Rules{}, "Deploys in under 60 seconds.", []claimcheck.Claim{{ID: "c1", Text: "Deploys in under 60 seconds.", Status: claimcheck.StatusSourced}}, now)
+		if len(fs) != 1 || fs[0].Kind != claimcheck.MatchedSourced {
+			t.Errorf("a generic own subject needs no name: %+v", fs)
+		}
+	})
+	t.Run("a certification mention is its own kind", func(t *testing.T) {
+		for _, text := range []string{"SOC 2", "SOC2", "ISO 27001", "HIPAA", "GDPR", "PCI DSS", "FedRAMP"} {
+			ms := claimcheck.Rules{}.Extract("Acme is " + text + " compliant.")
+			if len(ms) != 1 || ms[0].Kind != claimcheck.KindCertification || ms[0].Text != text {
+				t.Errorf("%q: %+v", text, ms)
+			}
 		}
 	})
 	t.Run("a registry comparison is a comparison whatever the text", func(t *testing.T) {

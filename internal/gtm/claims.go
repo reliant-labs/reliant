@@ -295,7 +295,13 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 	if err := checkLen("text", in.Text, 0, MaxCheckTextLen); err != nil {
 		return CheckClaimsResult{}, err
 	}
-	var ex claimcheck.Rules
+	// The org's product names: a quantity in a sentence naming anything else
+	// is someone else's (with none, every name fails closed).
+	src, err := s.firstPartySources(ctx, actor.OrgID)
+	if err != nil {
+		return CheckClaimsResult{}, err
+	}
+	ex := claimcheck.Rules{Products: src.ProductNames}
 	mentions := ex.Extract(in.Text)
 	rows, err := s.store.ListClaims(ctx, ClaimFilter{OrgID: actor.OrgID, Limit: MaxCheckedClaims})
 	if err != nil {
