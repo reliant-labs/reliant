@@ -26,6 +26,10 @@ type fakeStore struct {
 	r2s *fakeR2
 	// auto holds the auto-approve tables (fake_store_auto_test.go).
 	auto *fakeAuto
+	// wfs holds the linked-workflow tables (fake_store_workflows_test.go).
+	wfs *fakeWorkflows
+	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
+	stepsS *fakeSteps
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

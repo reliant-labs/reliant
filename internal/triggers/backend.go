@@ -31,6 +31,6 @@ func NewBackend(schedules ScheduleClient, starter WorkflowStarter, repo Repo, ta
 }
 
 // StartManualFire runs the trigger now, returning the fire workflow id.
-func (b *Backend) StartManualFire(ctx context.Context, triggerID string) (string, error) {
-	return StartManualFire(ctx, b.starter, triggerID, b.taskQueue)
+func (b *Backend) StartManualFire(ctx context.Context, triggerID string, opts ManualFireOptions) (string, error) {
+	return StartManualFire(ctx, b.starter, triggerID, b.taskQueue, opts)
 }

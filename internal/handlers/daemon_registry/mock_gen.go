@@ -221,7 +221,7 @@ func (m *MockRepository) SetDefaultDaemonCalls() []MockRepositorySetDefaultDaemo
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockPools
-// forge:hash=077b181377158fa97174d8fdd993586f50c17875881ca1ef086d76916a09b1e9
+// forge:hash=9a052d1408a677077c2b64375f0f61393cde389f53cd074fc6abe5be936d4ec0
 
 // MockPools is a test mock for the Pools interface.
 //
@@ -234,6 +234,7 @@ type MockPools struct {
 	contractkit.Recorder
 	SetDaemonLabelsFunc         func(context.Context, string, string, map[string]string) (bool, error)
 	ListMachinePoolsForUserFunc func(context.Context, string) ([]*core.MachinePool, error)
+	GetMachinePoolByNameFunc    func(context.Context, string, string) (*core.MachinePool, error)
 	PutMachinePoolFunc          func(context.Context, *core.MachinePool, string, time.Time) (*core.MachinePool, error)
 	DeleteMachinePoolByNameFunc func(context.Context, string, string) error
 	ListMachinePoolMembersFunc  func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error)
@@ -255,6 +256,15 @@ func (m *MockPools) ListMachinePoolsForUser(ctx context.Context, userID string) 
 		return m.ListMachinePoolsForUserFunc(ctx, userID)
 	}
 	return nil, contractkit.MockNotSet("MockPools", "ListMachinePoolsForUser")
+}
+
+// GetMachinePoolByName records the call and delegates to GetMachinePoolByNameFunc when set.
+func (m *MockPools) GetMachinePoolByName(ctx context.Context, userID string, name string) (*core.MachinePool, error) {
+	m.Recorder.Record("GetMachinePoolByName", ctx, userID, name)
+	if m.GetMachinePoolByNameFunc != nil {
+		return m.GetMachinePoolByNameFunc(ctx, userID, name)
+	}
+	return nil, contractkit.MockNotSet("MockPools", "GetMachinePoolByName")
 }
 
 // PutMachinePool records the call and delegates to PutMachinePoolFunc when set.
@@ -323,6 +333,28 @@ func (m *MockPools) ListMachinePoolsForUserCalls() []MockPoolsListMachinePoolsFo
 		var r MockPoolsListMachinePoolsForUserCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPoolsGetMachinePoolByNameCall is one recorded call of MockPools.GetMachinePoolByName, one
+// field per parameter.
+type MockPoolsGetMachinePoolByNameCall struct {
+	Ctx    context.Context
+	UserID string
+	Name   string
+}
+
+// GetMachinePoolByNameCalls returns every recorded GetMachinePoolByName call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetMachinePoolByName").
+func (m *MockPools) GetMachinePoolByNameCalls() []MockPoolsGetMachinePoolByNameCall {
+	var out []MockPoolsGetMachinePoolByNameCall
+	for _, c := range m.Recorder.Calls("GetMachinePoolByName") {
+		var r MockPoolsGetMachinePoolByNameCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Name, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

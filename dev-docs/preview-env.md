@@ -42,7 +42,19 @@ scenario does nothing. When it is on, `fixturesBoot.ts` also loads
 `src/demoLayer` before the first render. It adds:
 
 - a welcome page at `/`, with the tour and "explore on your own";
+- the tour: one walk through the whole product on the shop story, ending on
+  How it was built (`src/demoLayer/tour.tsx`, JOURNEYS.md "The public demo's
+  tour"). It replaces the app's two journeys there, and old `?tour=forge:…`
+  links open its matching stop;
 - the How it was built page, `/how-it-was-built`, in the nav;
+- the old demo host's links, resolved in place so demo.reliantlabs.io can move
+  to this build without breaking one (`src/demoLayer/legacyLinks.ts`):
+  `/forge/demo` and `/demo` with `section=home` (or none) open the welcome,
+  `section=built` How it was built, `section=releases` shop's Releases,
+  `section=agents` the workflow library, `view=`/`trace=`/`issue=` that view of
+  shop's console, and an old `tour=` its stop's page; `/forge/p/sample_shop/…`
+  opens shop's same page. Attribution (`journey`, `utm_*`) rides along, and
+  `demoAppOrigin()` is the page's own origin, so nothing leaves for another host;
 - a call to action in place of every sign-up, sign-in, onboarding, billing and
   settings entry. Each one links to the real app's sign-up, `DEMO_SIGNUP_URL`
   (default `https://app.reliantlabs.io/auth`). It is a link the visitor
@@ -130,7 +142,16 @@ tests cannot see. The post-merge check of #3453 covers it.
 
 The longer-term answer is a bundle with no sign-in code at all, built for the
 preview after phase 3's session port:
-https://github.com/reliant-labs/reliant/issues/3459.
+https://github.com/reliant-labs/reliant/issues/3459. The public demo
+(demo.reliantlabs.io, `WEB_BUILD_TARGET=demo`) is that kind of bundle, and it now
+shows the same app surfaces on the same shop data (chats, Inbox, Workflows,
+Connectors, Sandboxes, the app's nav, "Acme · Starter"), as a fixed signed-in visitor
+with no token. Its build guard (`vite-plugin-demo-bundle.ts` `DEMO_FORBIDDEN`) fails the
+build if Supabase, `lib/auth`, the auth store, billing or the Settings page's account
+sections reach it, so unlike this env its inertness is a property of the bundle, not
+of a config. It serves the app layer (`fixtures/shop/app.ts`) without fixture mode's
+install or fake Supabase. See `demo-inventory.md`, "The bundle guard". This env stays
+as the check that prod's own build, sign-in code included, is inert on fixtures.
 
 ## Not indexed
 
