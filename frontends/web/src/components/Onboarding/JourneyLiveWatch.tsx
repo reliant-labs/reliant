@@ -24,6 +24,19 @@ export function liveJourneyOf(tour: unknown): JourneyId | null {
   return resolved?.kind === "step" ? resolved.journey : null;
 }
 
+/**
+ * Whether `?tour=` holds a journey whose steps a phone draws over the shell
+ * (`Journey.phoneSheet`, without a `phone` presentation of its own): while it
+ * runs, the phone stays on the shell's pages rather than handing off to the
+ * phone surface, where the steps' anchors are not (routes.tsx).
+ */
+export function tourKeepsShell(tour: unknown): boolean {
+  const live = liveJourneyOf(tour);
+  if (!live) return false;
+  const journey = getJourney(live);
+  return journey.phoneSheet === true && !journey.phone;
+}
+
 function notify(journey: JourneyId, live: boolean): void {
   try {
     getJourney(journey).onLiveChange?.(live);

@@ -680,27 +680,28 @@ func (g *Graph) newAccountRecorder() (*AccountRecorder, error) {
 
 func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 	return NewTemporalWorker(TemporalWorkerDeps{
-		Checks:           g.RecordOnlyChecks(),
-		ConnectionVault:  g.CredentialsConnectionvault(),
-		Updates:          g.chatUpdates(),
-		ProviderAccounts: g.CredentialsProvideraccounts(),
-		OrgAccounts:      g.CredentialsOrgaccounts(),
-		Temporal:         g.TemporalClient(),
-		Streaming:        g.StreamingHub(),
-		Tools:            g.WorkerToolsFactory(),
-		Executor:         g.RemoteExecutor(),
-		Router:           g.WorkerDaemonRouter(),
-		ConfigProvider:   g.StoredConfigProvider(),
-		Launcher:         g.RunLauncher(),
-		Runs:             g.RunLifecycle(),
-		Credentials:      g.WorkerIntegrationCredentials(),
-		WriteLedger:      g.IntegrationsWriteledger(),
-		Pollers:          g.TriggerPollers(),
-		ControlPlane:     g.ServerProcessConfig.GetControlPlane(),
-		Network:          g.ServerProcessConfig.GetNetwork(),
-		Pipeline:         g.ServerProcessConfig.GetPipeline(),
-		Recorder:         g.AccountRecorder(),
-		DB:               g.Database(),
+		Checks:             g.RecordOnlyChecks(),
+		ConnectionVault:    g.CredentialsConnectionvault(),
+		Updates:            g.chatUpdates(),
+		TransitionMessages: g.Messagewrite(),
+		ProviderAccounts:   g.CredentialsProvideraccounts(),
+		OrgAccounts:        g.CredentialsOrgaccounts(),
+		Temporal:           g.TemporalClient(),
+		Streaming:          g.StreamingHub(),
+		Tools:              g.WorkerToolsFactory(),
+		Executor:           g.RemoteExecutor(),
+		Router:             g.WorkerDaemonRouter(),
+		ConfigProvider:     g.StoredConfigProvider(),
+		Launcher:           g.RunLauncher(),
+		Runs:               g.RunLifecycle(),
+		Credentials:        g.WorkerIntegrationCredentials(),
+		WriteLedger:        g.IntegrationsWriteledger(),
+		Pollers:            g.TriggerPollers(),
+		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
+		Network:            g.ServerProcessConfig.GetNetwork(),
+		Pipeline:           g.ServerProcessConfig.GetPipeline(),
+		Recorder:           g.AccountRecorder(),
+		DB:                 g.Database(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
@@ -2235,6 +2236,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Gate:            g.FeatureGate(),
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Assets:          g.GtmAssets(),
+		WorkflowDrafts:  g.Workflowdrafts(),
 	})
 }
 
@@ -2269,6 +2271,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
 		Assets:          g.GtmAssets(),
+		WorkflowDrafts:  g.Workflowdrafts(),
 	})
 }
 

@@ -44,6 +44,7 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `check` | WorkflowCheck | No | *A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending (success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, head_sha, output, timeout}. See WorkflowCheck below.* |
 | `observe` | NodeObserve | No | *The default observe block for every node of this graph ({attributes, events, metrics}, templates over each node's `output` and `node`), merged with a node's own: attributes by key and metrics by name (the node wins), events concatenated. Not inherited by sub-workflows. See the nodes reference, Observability. This release reads and validates it and records nothing yet.* |
 | `timeout` | string | No | *Bounds a run, as a literal Go duration more than zero and at most 168h (7 days), e.g. `timeout: 3h`, counted from the run's start and across continue-as-new; it keeps counting while the run is paused or waits for an approval, a question, a machine or capacity. When it passes the run is stopped like a user stop and ends FAILED with "run timeout <d> exceeded" (failure.error_code `run_timeout`); on_failure and finally still run, outside it. Only the run's root workflow's applies. Unset: no bound.* |
+| `placement` | WorkflowPlacement | No | *How the workflow's runs queue for a slot on a machine pool: {priority: <int \| CEL>}. It orders runs of EVERY workflow sharing the pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.* |
 
 ---
 
@@ -90,6 +91,18 @@ A trigger admission policy (`concurrency:`), not a worker task limit. Pooled per
 | `priority` | string | No | *A CEL expression over `trigger` (no `{{ }}`) yielding an integer, evaluated once when a firing starts waiting, e.g. `"'main-red' in trigger.payload.labels ? 10 : 0"`. Waiting firings are admitted highest priority first, then in arrival order; running runs are never preempted. Unset, or a firing whose expression fails: 0. A low-priority firing can wait behind higher ones until it expires, a day after it arrived.* |
 | `max_running_per_key` | integer | No | *How many runs of one key (`key`, required) run at once, e.g. 1 for one run per pull request; the key's later firings wait. A firing whose key is at its cap does not hold back firings of other keys behind it. With max_running or per_member too, both caps apply; alone, only this one does. A run waiting on a provider gives back its max_running slot but keeps its key's.* |
 | `cancel_running` | enum | No | *Lets a newer firing of a key stop the run holding the key's slot instead of waiting behind it (requires `key` and `max_running_per_key: 1`). `never` (the default) leaves running runs alone; `on_new_key_event` cancels on every newer firing of the key; `on_new_head` cancels only when the firing carries a GitHub pull request head (`trigger.payload.data.pull_request.head.sha`) that differs from the running run's firing's, so a comment, or a firing on the same head, never cancels. The cancel is a user stop's: the run's `finally:` runs, its firing records run status cancelled and "superseded by event <id>", and the new firing takes the slot under `waiting`.* |
+
+---
+
+## WorkflowPlacement
+
+How a workflow's runs queue for a machine pool (`placement:`), for a trigger bound to a pool or a `daemon: {pool: ...}`. Not concurrency.priority: concurrency orders the waiting firings of ONE workflow for its own cap; placement orders the runs of every workflow sharing a pool for that pool's slots (max_runs_per_member), and decides which may use the slots it reserves for high priority (reserved_slots, reserved_min_priority). Example, release fixes ahead of reviews on a shared CI pool: `placement: {priority: 10}`.
+
+### Fields
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `priority` | string | No | *An integer (`priority: 10`) or a CEL expression over `trigger` (no `{{ }}`) yielding one, e.g. `"'main-red:fix' in trigger.payload.labels ? 10 : 0"`, evaluated once per firing when it first needs a pool slot. When the pool is full, waiting runs take freed slots highest priority first, then first come; a run that has waited long gains priority, so none starves. Only a run at or above the pool's reserved_min_priority may use its reserved slots. A trigger activation's placement_priority, or a manual fire's, overrides it. Unset, or an expression that fails: 0. Running runs are never preempted.* |
 
 ---
 

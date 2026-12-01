@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mergequeue/candidate"
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 // The merge queue's job caches (cmd_pipeline_job.go: one bare git cache per
@@ -38,9 +39,24 @@ var pipelineJobUrgentPolicy = candidate.PrunePolicy{
 }
 
 // registerOwnCaches registers the caches this daemon alone creates with its
-// disk watcher.
+// disk watcher: the merge queue's job caches, and the per-tree Go build cache
+// overlays its commands build into (proctree, gotreecache.go), whether or not
+// go_tree_cache is on now, so overlays an earlier run made still go.
 func registerOwnCaches(w *diskwatch.Watcher) {
 	w.RegisterOwnCache(pipelineJobCache(pipelineJobs()))
+	if dir := proctree.DaemonGoTreeCachesDir(); dir != "" {
+		w.RegisterOwnCache(w.GoTreeCaches(dir))
+	}
+}
+
+// goTreeRoots is the one root root returns, for proctree's Config; none when
+// it cannot be resolved ($HOME unset).
+func goTreeRoots(root func() (string, error)) []string {
+	r, err := root()
+	if err != nil || r == "" {
+		return nil
+	}
+	return []string{r}
 }
 
 // pipelineJobCache is h's job caches as a disk watcher own cache.

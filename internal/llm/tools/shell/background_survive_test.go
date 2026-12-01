@@ -494,7 +494,8 @@ func TestBackgroundFailedHandOffOfALiveProcessIsStoppedByItsOneReaper(t *testing
 	rec := readJournalRecord(t, dir, proc.ID)
 	require.False(t, rec.HandedOff)
 	require.Equal(t, "killed", rec.Status)
-	require.Equal(t, []string{"one"}, texts(t, m, proc.ID, 0))
+	// Its output says the update stopped it, so the agent re-runs it.
+	require.Equal(t, []string{"one", updateStopNote}, texts(t, m, proc.ID, 0))
 }
 
 // A process that exits inside the window of a handoff the journal refuses is

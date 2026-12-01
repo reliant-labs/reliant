@@ -208,11 +208,15 @@ interface HeldJourney {
   at: number;
 }
 
-/** The `journey` param in search, when it names a known journey. Pure. */
+/**
+ * The `journey` param in search, when it names a known journey a landing page
+ * offers. Pure. The public demo's own tour (`demo`) is not one: it runs only
+ * on the demo, which a landing page links to directly.
+ */
 export function journeyFromSearch(search: string): JourneyId | undefined {
   try {
     const value = new URLSearchParams(search).get("journey")?.trim();
-    return isJourneyId(value) ? value : undefined;
+    return isJourneyId(value) && value !== "demo" ? value : undefined;
   } catch {
     return undefined;
   }
