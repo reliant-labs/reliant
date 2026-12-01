@@ -7,6 +7,7 @@ import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
+import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
@@ -1202,6 +1203,39 @@ service GtmService {
       activity: {none: "read-only"}
     };
   }
+
+  // --- Outcomes (messages in gtm_outcomes.proto). ---
+
+  // GetItemThread returns a sent email's stored thread, oldest message
+  // first, and its reply state. With refresh, and only for the person who
+  // sent it, it first reads the thread from their own Gmail connection
+  // (read-only), stores the messages it has not seen and recomputes
+  // needs_response; anyone else gets the stored copy and refresh_note. A
+  // view by the sender also fills in the thread id of an email sent before
+  // threads were recorded. Not idempotent: a refresh stores what it reads.
+  rpc GetItemThread(GetItemThreadRequest) returns (GetItemThreadResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "reads the caller's own Gmail and stores the thread's new messages; nothing leaves Reliant"}
+    };
+  }
+
+  // DismissItemResponse is a person's "no response needed" on a sent
+  // email: needs_response clears until a newer reply arrives. A person's
+  // (PermissionDenied for an agent).
+  rpc DismissItemResponse(DismissItemResponseRequest) returns (DismissItemResponseResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "dismiss_response"
+        target: {
+          kind: "gtm_item"
+          id: "item_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1844,6 +1878,19 @@ message GtmItem {
   // Email-type, once SENT: a warning about the send, e.g. that Gmail sent it
   // from the primary address rather than the channel's alias. Empty: none.
   string sent_note = 22;
+  // 23 is reserved for contact_id (prospects).
+  // Email-type, once SENT: the Gmail thread it went out in; empty until it
+  // is known (GetItemThread).
+  string gmail_thread_id = 24;
+  // Email-type, once SENT: the thread's newest reply (not an auto-reply) is
+  // newer than our newest message and than any "no response needed"
+  // (GtmItemThreadState).
+  bool needs_response = 25;
+  // When the newest reply (not an auto-reply) arrived; unset for none.
+  google.protobuf.Timestamp last_inbound_at = 26;
+  // A person's "no response needed" (DismissItemResponse): when and who.
+  google.protobuf.Timestamp response_dismissed_at = 27;
+  string response_dismissed_by = 28;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.

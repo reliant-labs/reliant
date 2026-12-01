@@ -36,6 +36,8 @@ type fakeStore struct {
 	stepsS *fakeSteps
 	// voiceS holds the voice tables (fake_store_voice_test.go).
 	voiceS *fakeVoice
+	// threadsS holds gtm_email_messages (fake_store_threads_test.go).
+	threadsS *fakeThreads
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

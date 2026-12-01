@@ -46,6 +46,7 @@ var (
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
 		store.GtmItemFieldPublishedURL, store.GtmItemFieldSentFrom, store.GtmItemFieldSentNote,
+		store.GtmItemFieldGmailThreadID,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,

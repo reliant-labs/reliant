@@ -239,7 +239,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=263f9a9934b9098baf41df858db6514aaa0287cc30a3aff64df65231cd2cffc9
+  // forge:hash=0aa4f7fd2a893ed86101d7b6ffc7adb4bd83f6b0ade9b3a92978c55a3ba40333
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -315,6 +315,8 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/AddSuppression"?: (req: import("@/gen/reliant/v1/gtm_pb").AddSuppressionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").AddSuppressionResponseSchema>>;
     "reliant.v1.GtmService/RemoveSuppression"?: (req: import("@/gen/reliant/v1/gtm_pb").RemoveSuppressionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").RemoveSuppressionResponseSchema>>;
     "reliant.v1.GtmService/ListAutoActions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListAutoActionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListAutoActionsResponseSchema>>;
+    "reliant.v1.GtmService/GetItemThread"?: (req: import("@/gen/reliant/v1/gtm_outcomes_pb").GetItemThreadRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_outcomes_pb").GetItemThreadResponseSchema>>;
+    "reliant.v1.GtmService/DismissItemResponse"?: (req: import("@/gen/reliant/v1/gtm_outcomes_pb").DismissItemResponseRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_outcomes_pb").DismissItemResponseResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

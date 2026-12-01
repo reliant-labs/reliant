@@ -126,7 +126,7 @@ type GtmDomainDeps struct {
 //
 //forge:root-only api
 func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
-	sendAs, err := gtmSendAs(d)
+	sendAs, threads, err := gtmGmailReaders(d)
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +136,7 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		SendAs:      sendAs,
+		Threads:     threads,
 		// Off until every worker enforces aliases (GTM_SEND_AS_ALIAS_ENABLED).
 		SendAsAliases: d.Gtm.GetSendAsAliasEnabled(),
 		Workflows:     gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
@@ -145,24 +146,30 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 	})}, nil
 }
 
-// gtmSendAs is the reader of a person's Gmail send-as addresses, through the
-// same credential rules a picker's reads follow (credwire, ForUser: the
-// caller's own connection only), or nil (ListGmailSendAs unavailable)
+// gtmGmailReaders are the readers of a person's Gmail send-as addresses
+// and of a sent email's thread, through the same credential rules a
+// picker's reads follow (credwire, ForUser: the caller's own connection
+// only), or nil (ListGmailSendAs unavailable, GetItemThread stored-only)
 // without the connection tokens.
-func gtmSendAs(d GtmDomainDeps) (gtmsvc.SendAs, error) {
+func gtmGmailReaders(d GtmDomainDeps) (gtmsvc.SendAs, gtmsvc.Threads, error) {
 	if d.Connections == nil || d.Connections.Tokens == nil || d.DB == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	repo := d.DB
 	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	reader, err := email.NewSendAsReader(email.SendAsDeps{Runner: httpaction.NewRunner(netguard.New()), Credentials: creds})
+	runner := httpaction.NewRunner(netguard.New())
+	sendAs, err := email.NewSendAsReader(email.SendAsDeps{Runner: runner, Credentials: creds})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return reader, nil
+	threads, err := email.NewThreadReader(email.ThreadDeps{Runner: runner, Credentials: creds})
+	if err != nil {
+		return nil, nil, err
+	}
+	return sendAs, threads, nil
 }
 
 // WorkerGtmDomain is the worker's GTM domain, which the agent's GTM tools

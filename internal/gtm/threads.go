@@ -1,0 +1,419 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+// A sent email's thread: the stored copy of its messages and its reply
+// state (the plan's N1). The send stores its own message (send.go); the
+// sender's refresh reads the rest from their Gmail. Every member GTM admits
+// reads the stored copy. Gmail is read only as the person who sent the
+// email, through their own connection (Threads, connauth's ForUser), and
+// only for a Person actor: an agent (the get_gtm_thread tool, a CLI token)
+// reads the stored copy and never reaches Gmail from here.
+
+// Bounds on what a thread stores and returns.
+const (
+	// maxThreadMessages is how many stored messages GetItemThread returns.
+	maxThreadMessages = 200
+	// threadReadTimeout bounds one Gmail read of a view.
+	threadReadTimeout = 30 * time.Second
+	maxSnippetChars   = 500
+	maxSubjectChars   = 998
+	maxHeaderChars    = 1000
+	maxThreadAddrs    = 100
+)
+
+// Refresh notes: why a refresh read nothing, or did not complete.
+const (
+	noteNotSent     = "This email has not been sent, so it has no replies yet."
+	noteNotSender   = "Only the person who sent this email can check Gmail for its replies; this is the stored copy."
+	noteNoThreads   = "Checking Gmail for replies is not available on this server; this is the stored copy."
+	noteNoThreadID  = "Could not find this email's thread in your Gmail; this is the stored copy. Reconnect Gmail and try again."
+	noteGmailFailed = "Could not read the thread from your Gmail; this is the stored copy. Reconnect Gmail if it keeps failing, and try again."
+	noteStoreFailed = "Read the thread from Gmail, but could not store it; try again."
+)
+
+// GetItemThread implements Service.GetItemThread.
+func (s *service) GetItemThread(ctx context.Context, actor Actor, in GetItemThreadInput) (ItemThread, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return ItemThread{}, err
+	}
+	if err := checkID("item_id", in.ItemID); err != nil {
+		return ItemThread{}, err
+	}
+	org, id := actor.OrgID, in.ItemID
+	row, err := s.store.GetItem(ctx, org, id)
+	if err != nil {
+		return ItemThread{}, s.notFound(ctx, err, "item", id)
+	}
+	var out ItemThread
+	sent := ItemStatus(row.Status) == ItemSent && row.GmailMessageID != ""
+	out.CanRefresh = sent && actor.Person() && refreshesAsSender(row, actor)
+	if out.CanRefresh && s.threads != nil {
+		conn := s.threadConnection(ctx, org, row)
+		if row.GmailThreadID == "" {
+			// An email sent before threads were recorded: its thread, from
+			// the sent message, on the sender's first view.
+			s.backfillThreadID(ctx, actor, row, conn)
+		}
+		if in.Refresh {
+			out.Refreshed, out.RefreshNote = s.refreshThread(ctx, actor, row, conn)
+		}
+	}
+	if in.Refresh && !out.Refreshed && out.RefreshNote == "" {
+		switch {
+		case !sent:
+			out.RefreshNote = noteNotSent
+		case !out.CanRefresh:
+			out.RefreshNote = noteNotSender
+		default:
+			out.RefreshNote = noteNoThreads
+		}
+	}
+	if out.Refreshed {
+		// Re-read the reply state the refresh wrote.
+		if row, err = s.store.GetItem(ctx, org, id); err != nil {
+			return ItemThread{}, s.notFound(ctx, err, "item", id)
+		}
+	}
+	msgs, err := s.store.ListEmailMessages(ctx, org, id, maxThreadMessages)
+	if err != nil {
+		return ItemThread{}, err
+	}
+	out.State = threadStateFromRow(row)
+	out.Messages = make([]ThreadMessage, 0, len(msgs))
+	for _, m := range msgs {
+		out.Messages = append(out.Messages, threadMessageFromRow(m))
+	}
+	return out, nil
+}
+
+// refreshesAsSender reports whether actor is the person who sent row: a
+// refresh reads the caller's OWN mailbox (Threads, through connauth's
+// ForUser), which holds the thread only for the sender. Every member may
+// already read the stored copy, so this decides whose Gmail is read, not
+// who may see the thread.
+func refreshesAsSender(row *store.GtmItem, actor Actor) bool {
+	return row.SentBy != "" && row.SentBy == actor.UserID
+}
+
+// threadConnection is the Gmail connection a send of row went out on: its
+// channel's, "" (the sender's default) for none.
+func (s *service) threadConnection(ctx context.Context, orgID string, row *store.GtmItem) string {
+	if row.ChannelID == nil {
+		return ""
+	}
+	ch, err := s.store.GetChannel(ctx, orgID, *row.ChannelID)
+	if err != nil {
+		return ""
+	}
+	return deref(ch.ConnectionID)
+}
+
+// backfillThreadID reads the thread of row's sent message from the
+// sender's Gmail and records it; a failure is logged and leaves it "".
+func (s *service) backfillThreadID(ctx context.Context, actor Actor, row *store.GtmItem, conn string) {
+	readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
+	threadID, err := s.threads.MessageThreadID(readCtx, actor.UserID, conn, row.GmailMessageID)
+	cancel()
+	attrs := []any{"item_id", row.ID, "gmail_message_id", row.GmailMessageID}
+	if err != nil || threadID == "" {
+		s.log.WarnContext(ctx, "gtm: reading a sent email's thread id failed", append(attrs, "error", err)...)
+		return
+	}
+	if err := s.store.InTx(ctx, func(ctx context.Context) error {
+		return s.store.RecordThreadID(ctx, actor.OrgID, row.ID, threadID)
+	}); err != nil {
+		s.log.WarnContext(ctx, "gtm: recording a sent email's thread id failed", append(attrs, "error", err)...)
+		return
+	}
+	row.GmailThreadID = threadID
+}
+
+// refreshThread reads row's thread from the sender's Gmail, stores the
+// messages not stored yet and recomputes the reply state. It reports
+// whether it did, or why not.
+func (s *service) refreshThread(ctx context.Context, actor Actor, row *store.GtmItem, conn string) (bool, string) {
+	if row.GmailThreadID == "" {
+		return false, noteNoThreadID
+	}
+	readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
+	thread, err := s.threads.GetThread(readCtx, actor.UserID, conn, row.GmailThreadID)
+	cancel()
+	attrs := []any{"item_id", row.ID, "gmail_thread_id", row.GmailThreadID}
+	if err != nil {
+		s.log.WarnContext(ctx, "gtm: reading a sent email's thread from Gmail failed", append(attrs, "error", err)...)
+		return false, noteGmailFailed
+	}
+	rows := make([]*store.GtmEmailMessage, 0, len(thread.Messages))
+	for _, m := range thread.Messages {
+		if m.ID == "" {
+			continue
+		}
+		rows = append(rows, s.fetchedMessage(actor.OrgID, row.ID, row.GmailThreadID, m))
+	}
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
+		if _, err := s.store.PutEmailMessages(ctx, rows); err != nil {
+			return err
+		}
+		return s.recomputeReplyState(ctx, actor.OrgID, row.ID)
+	})
+	if err != nil {
+		s.log.WarnContext(ctx, "gtm: storing a sent email's thread failed", append(attrs, "error", err)...)
+		return false, noteStoreFailed
+	}
+	return true, ""
+}
+
+// recomputeReplyState writes an item's needs_response and last_inbound_at
+// from its stored messages, in the caller's transaction.
+func (s *service) recomputeReplyState(ctx context.Context, orgID, itemID string) error {
+	item, err := s.store.GetItem(ctx, orgID, itemID)
+	if err != nil {
+		return err
+	}
+	msgs, err := s.store.ListEmailMessages(ctx, orgID, itemID, 0)
+	if err != nil {
+		return err
+	}
+	needs, last := replyState(msgs, item.ResponseDismissedAt)
+	return s.store.SetItemReplyState(ctx, orgID, itemID, needs, last)
+}
+
+// replyState is a thread's reply state from its messages: lastInbound is
+// the newest reply that is not an auto-reply, and the thread needs a
+// response when that reply is newer than both our newest message and a
+// person's dismissal.
+func replyState(msgs []*store.GtmEmailMessage, dismissedAt *time.Time) (needs bool, lastInbound *time.Time) {
+	var lastOutbound *time.Time
+	for _, m := range msgs {
+		at := m.SentAt
+		switch EmailDirection(m.Direction) {
+		case EmailOutbound:
+			if lastOutbound == nil || at.After(*lastOutbound) {
+				lastOutbound = &at
+			}
+		case EmailInbound:
+			if m.AutoReply {
+				continue
+			}
+			if lastInbound == nil || at.After(*lastInbound) {
+				lastInbound = &at
+			}
+		}
+	}
+	needs = lastInbound != nil &&
+		(lastOutbound == nil || lastInbound.After(*lastOutbound)) &&
+		(dismissedAt == nil || lastInbound.After(*dismissedAt))
+	return needs, lastInbound
+}
+
+// DismissItemResponse implements Service.DismissItemResponse.
+func (s *service) DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return ThreadState{}, err
+	}
+	if !actor.Person() {
+		return ThreadState{}, personOnly("mark an email as needing no response")
+	}
+	if err := checkID("item_id", in.ItemID); err != nil {
+		return ThreadState{}, err
+	}
+	var out ThreadState
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		row, err := s.store.GetItem(ctx, actor.OrgID, in.ItemID)
+		if err != nil {
+			return s.notFound(ctx, err, "item", in.ItemID)
+		}
+		if ItemStatus(row.Status) != ItemSent {
+			return ErrNotSentEmail
+		}
+		if err := s.store.DismissItemResponse(ctx, actor.OrgID, row.ID, actor.UserID, s.now()); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return ErrNotSentEmail
+			}
+			return err
+		}
+		stored, err := s.store.GetItem(ctx, actor.OrgID, row.ID)
+		if err != nil {
+			return err
+		}
+		out = threadStateFromRow(stored)
+		return nil
+	})
+	return out, err
+}
+
+// outboundMessage is the stored copy of a send: the subject and body as
+// approved, from the alias or the mailbox's own address.
+func (s *service) outboundMessage(orgID, itemID string, sent SendResult, run EmailRun, msg EmailMessage) *store.GtmEmailMessage {
+	from := msg.From
+	if from == "" {
+		from = strings.ToLower(run.SenderAddress)
+	}
+	body, cut := clipChars(cleanText(msg.BodyMD), MaxThreadBodyChars)
+	return &store.GtmEmailMessage{
+		ID:             ulid.Make().String(),
+		OrgID:          orgID,
+		ItemID:         itemID,
+		GmailMessageID: sent.MessageID,
+		GmailThreadID:  sent.ThreadID,
+		Direction:      string(EmailOutbound),
+		FromAddr:       clipHeader(from),
+		ToAddrs:        clipAddrs(msg.To),
+		CcAddrs:        []string{},
+		Subject:        clipText(msg.Subject, maxSubjectChars),
+		Snippet:        clipText(strings.Join(strings.Fields(msg.BodyMD), " "), maxSnippetChars),
+		BodyText:       &body,
+		BodyTruncated:  cut,
+		SentAt:         s.now(),
+		IngestedVia:    string(IngestedViaSend),
+	}
+}
+
+// fetchedMessage is the stored copy of a message the sender's refresh read
+// from Gmail: OUTBOUND when the mailbox sent it (Gmail's SENT label).
+func (s *service) fetchedMessage(orgID, itemID, threadID string, m GmailThreadMessage) *store.GtmEmailMessage {
+	dir := EmailInbound
+	if slices.Contains(m.LabelIDs, "SENT") {
+		dir = EmailOutbound
+	}
+	var body *string
+	cut := m.BodyTruncated
+	if m.Body != "" {
+		b, c := clipChars(cleanText(m.Body), MaxThreadBodyChars)
+		body, cut = &b, cut || c
+	}
+	at := m.ReceivedAt
+	if at.IsZero() {
+		at = s.now()
+	}
+	if m.ThreadID != "" {
+		threadID = m.ThreadID
+	}
+	return &store.GtmEmailMessage{
+		ID:              ulid.Make().String(),
+		OrgID:           orgID,
+		ItemID:          itemID,
+		GmailMessageID:  clipText(m.ID, 128),
+		GmailThreadID:   clipText(threadID, 128),
+		Direction:       string(dir),
+		FromAddr:        clipHeader(m.From),
+		ToAddrs:         clipAddrs(m.To),
+		CcAddrs:         clipAddrs(m.Cc),
+		Subject:         clipText(m.Subject, maxSubjectChars),
+		Snippet:         clipText(m.Snippet, maxSnippetChars),
+		BodyText:        body,
+		BodyTruncated:   cut,
+		AutoReply:       dir == EmailInbound && IsAutoReply(m.AutoSubmitted, m.Precedence, m.Subject),
+		Rfc822MessageID: clipHeader(m.RFC822MessageID),
+		SentAt:          at,
+		IngestedVia:     string(IngestedViaFetch),
+	}
+}
+
+// autoReplySubjects open the subject of a common auto-reply or
+// out-of-office answer, lower-cased.
+var autoReplySubjects = []string{
+	"automatic reply", "auto reply", "auto-reply", "autoreply", "auto:", "out of office", "out of the office",
+	"ooo:", "away from the office", "abwesenheitsnotiz", "réponse automatique", "respuesta automática",
+}
+
+// IsAutoReply reports whether a message is an auto-reply or out-of-office
+// answer: an Auto-Submitted header other than "no" (RFC 3834), a Precedence
+// of auto_reply, bulk or junk, or a subject that opens like one.
+func IsAutoReply(autoSubmitted, precedence, subject string) bool {
+	if a := strings.ToLower(strings.TrimSpace(autoSubmitted)); a != "" && a != "no" {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(precedence)) {
+	case "auto_reply", "bulk", "junk":
+		return true
+	}
+	sub := strings.ToLower(strings.TrimSpace(subject))
+	for _, p := range autoReplySubjects {
+		if strings.HasPrefix(sub, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func threadStateFromRow(r *store.GtmItem) ThreadState {
+	return ThreadState{
+		ItemID:              r.ID,
+		GmailThreadID:       r.GmailThreadID,
+		NeedsResponse:       r.NeedsResponse,
+		LastInboundAt:       r.LastInboundAt,
+		ResponseDismissedAt: r.ResponseDismissedAt,
+		ResponseDismissedBy: r.ResponseDismissedBy,
+		SentBy:              r.SentBy,
+	}
+}
+
+func threadMessageFromRow(r *store.GtmEmailMessage) ThreadMessage {
+	return ThreadMessage{
+		ID:              r.ID,
+		ItemID:          r.ItemID,
+		GmailMessageID:  r.GmailMessageID,
+		GmailThreadID:   r.GmailThreadID,
+		Direction:       EmailDirection(r.Direction),
+		From:            r.FromAddr,
+		To:              slices.Clone(r.ToAddrs),
+		Cc:              slices.Clone(r.CcAddrs),
+		Subject:         r.Subject,
+		Snippet:         r.Snippet,
+		BodyText:        deref(r.BodyText),
+		BodyTruncated:   r.BodyTruncated,
+		BodyPurged:      r.BodyPurgedAt != nil,
+		AutoReply:       r.AutoReply,
+		SentAt:          r.SentAt,
+		IngestedVia:     EmailIngestedVia(r.IngestedVia),
+		RFC822MessageID: r.Rfc822MessageID,
+	}
+}
+
+// cleanText is s as Postgres TEXT takes it: valid UTF-8 with no NUL.
+func cleanText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
+}
+
+// clipChars cuts s to n characters and reports whether it did.
+func clipChars(s string, n int) (string, bool) {
+	if utf8.RuneCountInString(s) <= n {
+		return s, false
+	}
+	return string([]rune(s)[:n]), true
+}
+
+func clipText(s string, n int) string {
+	out, _ := clipChars(cleanText(s), n)
+	return out
+}
+
+func clipHeader(s string) string { return clipText(strings.TrimSpace(s), maxHeaderChars) }
+
+func clipAddrs(addrs []string) []string {
+	out := make([]string, 0, min(len(addrs), maxThreadAddrs))
+	for _, a := range addrs {
+		if len(out) == maxThreadAddrs {
+			break
+		}
+		if a = clipHeader(a); a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}

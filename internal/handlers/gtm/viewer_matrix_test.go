@@ -307,6 +307,15 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListGmailSendAs(ctx, connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: org}))
 			return err
 		},
+		// A sent email's thread (gtm_outcomes.proto).
+		"GetItemThread": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetItemThread(ctx, connect.NewRequest(&pb.GetItemThreadRequest{OrgId: org, ItemId: id, Refresh: true}))
+			return err
+		},
+		"DismissItemResponse": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DismissItemResponse(ctx, connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: org, ItemId: id}))
+			return err
+		},
 		// Campaign steps and templates (gtm_steps.proto).
 		"ListCampaignTemplates": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListCampaignTemplates(ctx, connect.NewRequest(&pb.ListCampaignTemplatesRequest{OrgId: org}))
@@ -598,6 +607,27 @@ func TestGtmViewerMatrix(t *testing.T) {
 		v, derr := ce.Details()[0].Value()
 		require.NoError(t, derr)
 		assert.True(t, proto.Equal(&pb.GtmRevisionConflict{Id: ideaID, ExpectedRevision: 1, CurrentRevision: 2}, v), "%v", v)
+	})
+
+	t.Run("an email's thread: every member of its org reads it, nobody else; only a person dismisses", func(t *testing.T) {
+		item, err := svc.CreateItem(alice, connect.NewRequest(&pb.CreateItemRequest{
+			OrgId: orgA, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_EMAIL, Title: "Mail", EmailTo: []string{"ann@example.com"}, EmailSubject: "News",
+		}))
+		require.NoError(t, err)
+		itemID := item.Msg.GetItem().GetId()
+		for _, who := range []context.Context{alice, sessionCtx(t, "dave")} {
+			got, err := svc.GetItemThread(who, connect.NewRequest(&pb.GetItemThreadRequest{OrgId: orgA, ItemId: itemID, Refresh: true}))
+			require.NoError(t, err)
+			assert.Empty(t, got.Msg.GetMessages())
+			assert.False(t, got.Msg.GetCanRefresh(), "not sent: nothing to read from Gmail")
+			assert.NotEmpty(t, got.Msg.GetRefreshNote())
+		}
+		_, err = svc.GetItemThread(sessionCtx(t, "bob"), connect.NewRequest(&pb.GetItemThreadRequest{OrgId: orgB, ItemId: itemID}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.DismissItemResponse(tokenCtx("alice", orgA), connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: orgA, ItemId: itemID}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not dismiss")
+		_, err = svc.DismissItemResponse(alice, connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: orgA, ItemId: itemID}))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not sent")
 	})
 
 	t.Run("an access token is an Agent; a session is a Person", func(t *testing.T) {

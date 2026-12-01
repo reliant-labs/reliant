@@ -33,6 +33,8 @@ type service struct {
 	sendAs SendAs
 	// aliases lets a person set a send-as alias (Deps.SendAsAliases).
 	aliases bool
+	// threads reads a sent email's thread as its sender (nil: stored only).
+	threads Threads
 	// limits is the drafting brief's view of the sending limits; nil
 	// leaves them out.
 	limits BriefLimits
@@ -65,6 +67,7 @@ func New(deps Deps) Service {
 		attachments: deps.Attachments,
 		sendAs:      deps.SendAs,
 		aliases:     deps.SendAsAliases,
+		threads:     deps.Threads,
 		limits:      deps.BriefLimits,
 		workflows:   deps.Workflows,
 		triggers:    deps.Triggers,

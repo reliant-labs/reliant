@@ -1,0 +1,78 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+// --- email threads ---
+
+func (p pgStore) PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	for _, r := range rows {
+		// A nil list is NULL to the driver; the columns are NOT NULL.
+		if r.ToAddrs == nil {
+			r.ToAddrs = []string{}
+		}
+		if r.CcAddrs == nil {
+			r.CcAddrs = []string{}
+		}
+	}
+	// A message stored already (the send's own, met again by a refresh) is
+	// left as it is, but for the Message-ID header the send could not know.
+	res, err := p.db.Bun().NewInsert().Model(&rows).
+		On("CONFLICT (org_id, gmail_message_id) DO UPDATE").
+		Set("rfc822_message_id = EXCLUDED.rfc822_message_id, updated_at = now()").
+		Where("gtm_email_messages.rfc822_message_id = '' AND EXCLUDED.rfc822_message_id <> '' AND gtm_email_messages.item_id = EXCLUDED.item_id").
+		Exec(ctx)
+	if err != nil {
+		if orm.ConstraintName(err) == store.GtmEmailMessageConstraintItemSameOrgFkey {
+			return 0, &LinkError{Field: "item_id"}
+		}
+		return 0, classify(err, "put gtm email messages")
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("put gtm email messages: %w", err)
+	}
+	return int(n), nil
+}
+
+func (p pgStore) ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error) {
+	rows, err := store.ListGtmEmailMessage(ctx, p.db,
+		orm.WhereEq(store.GtmEmailMessageFieldOrgID, orgID),
+		orm.WhereEq(store.GtmEmailMessageFieldItemID, itemID),
+		orm.WithOrderBy("sent_at ASC, id ASC", orm.Asc), pageOpts(limit, 0))
+	if err != nil {
+		return nil, fmt.Errorf("list gtm email messages: %w", err)
+	}
+	return rows, nil
+}
+
+func (p pgStore) RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error {
+	_, err := p.db.Exec(ctx, `UPDATE gtm_items SET gmail_thread_id = $1
+		WHERE org_id = $2 AND id = $3 AND status = $4 AND gmail_thread_id = ''`,
+		threadID, orgID, itemID, string(ItemSent))
+	return classify(err, "record gtm item thread id")
+}
+
+func (p pgStore) SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_items SET needs_response = $1, last_inbound_at = $2
+		WHERE org_id = $3 AND id = $4`, needsResponse, lastInboundAt, orgID, itemID)
+	return deleted(res, err, "set gtm item reply state")
+}
+
+func (p pgStore) DismissItemResponse(ctx context.Context, orgID, itemID, by string, at time.Time) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_items SET needs_response = false, response_dismissed_at = $1, response_dismissed_by = $2
+		WHERE org_id = $3 AND id = $4 AND status = $5`, at, by, orgID, itemID, string(ItemSent))
+	return deleted(res, err, "dismiss gtm item response")
+}
