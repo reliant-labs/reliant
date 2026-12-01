@@ -844,7 +844,7 @@ describe("the writes", () => {
       updateAutoRule: () => client.updateAutoRule({ ...other, id: "x", expectedRevision: 1, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
       deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
       addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
-      listAutoActions: () => client.listAutoActions(other),
+      listAutoActions: () => client.listAutoActions(other), listGmailSendAs: () => client.listGmailSendAs(other),
       listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
       linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
       unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
@@ -875,8 +875,23 @@ describe("the writes", () => {
     // r4 dropped the five import, prune and audit rpcs; approvals added ten,
     // N5 the seven campaign steps and templates rpcs, N3 nine voice rpcs,
     // N6 six linked-workflow rpcs, wave 5 four positioning and first-party
-    // rpcs, and N4 the eight prospects rpcs (gtm_prospects.proto).
-    expect(GtmService.methods.length).toBe(81);
+    // rpcs, N4 the eight prospects rpcs, and send-as aliases one.
+    expect(GtmService.methods.length).toBe(82);
+  });
+
+  it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {
+    const client = gtmClient();
+    const { addresses } = await client.listGmailSendAs(org);
+    expect(addresses.map((a) => [a.email, a.sendable])).toEqual([
+      ["founder@grindhouse.example", true],
+      ["hello@grindhouse.example", true],
+      ["press@grindhouse.example", false],
+    ]);
+    const made = (await client.createChannel({ ...org, key: "news", name: "News", mode: GtmChannelMode.INTEGRATED, integrationKind: "gmail", fromAddress: "Hello@Grindhouse.example" })).channel!;
+    expect(made.fromAddress).toBe("hello@grindhouse.example");
+    const cleared = (await client.updateChannel({ ...org, id: made.id, expectedRevision: made.revision, fromAddress: "" })).channel!;
+    expect(cleared.fromAddress).toBe("");
+    expect((await rejection(client.createChannel({ ...org, key: "blogx", name: "Blog", mode: GtmChannelMode.MANUAL, fromAddress: "a@b.example" }))).code).toBe(Code.InvalidArgument);
   });
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {

@@ -149,6 +149,9 @@ func (s *service) CreateAutoRule(ctx context.Context, actor Actor, in CreateAuto
 	if err != nil {
 		return AutoRule{}, err
 	}
+	if set.FromAddress != "" && !s.aliases {
+		return AutoRule{}, ErrSendAsAliasesOff
+	}
 	now := s.now()
 	row := autoRuleRow(set)
 	row.OrgID, row.Kind = actor.OrgID, string(in.Kind)
@@ -189,12 +192,22 @@ func (s *service) UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAuto
 		if err != nil {
 			return err
 		}
+		// Off, no new alias: clearing it, or keeping the one it has, is
+		// fine.
+		if set.FromAddress != "" && set.FromAddress != cur.FromAddress && !s.aliases {
+			return ErrSendAsAliasesOff
+		}
 		if err := s.checkRuleCampaigns(ctx, actor.OrgID, set.CampaignIDs); err != nil {
 			return err
 		}
 		row := autoRuleRow(set)
 		row.ID, row.OrgID, row.Kind = cur.ID, cur.OrgID, cur.Kind
 		row.CreatedBy, row.CreatedAt = cur.CreatedBy, cur.CreatedAt
+		// Why the system paused it stays on the rule until a person turns
+		// it back on.
+		if !set.Enabled {
+			row.PausedReason, row.PausedItemID, row.PausedAt = cur.PausedReason, cur.PausedItemID, cur.PausedAt
+		}
 		row.UpdatedBy, row.UpdatedAt = actor.UserID, s.now()
 		if err := s.store.UpdateAutoRule(ctx, row, in.ExpectedRevision); err != nil {
 			return s.writeErr(err, in.ID, in.ExpectedRevision, func() (int32, error) {
@@ -269,8 +282,8 @@ func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings) (AutoRuleSett
 	}
 	if kind == AutoRuleItemApprove {
 		if in.AllowAnyRecipient || len(in.AllowedDomains)+len(in.AllowedAddresses) > 0 || in.HourlyCap != 0 || in.DailyCap != 0 ||
-			in.ConnectionID != "" || in.SenderAddress != "" || in.SendFromReview {
-			return out, invalid("kind", "recipients, caps, the sending account and sending from review are an email-send rule's")
+			in.ConnectionID != "" || in.SenderAddress != "" || in.SendFromReview || strings.TrimSpace(in.FromAddress) != "" {
+			return out, invalid("kind", "recipients, caps, the sending account, its send-as alias and sending from review are an email-send rule's")
 		}
 		return out, nil
 	}
@@ -308,6 +321,11 @@ func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings) (AutoRuleSett
 	out.SenderAddress = strings.ToLower(strings.TrimSpace(in.SenderAddress))
 	if checkRecipients([]string{out.SenderAddress}) != nil || out.SenderAddress == "" {
 		return out, invalid("sender_address", "the sending account's address")
+	}
+	// The alias a covered send goes out as: "" the primary address only.
+	out.FromAddress = strings.ToLower(strings.TrimSpace(in.FromAddress))
+	if out.FromAddress != "" && (len(out.FromAddress) > maxFromAddressLen || checkRecipients([]string{out.FromAddress}) != nil) {
+		return out, invalid("from_address", "a bare email address the sending account can send as, or empty for its primary address")
 	}
 	return out, nil
 }
@@ -361,6 +379,7 @@ func autoRuleRow(s AutoRuleSettings) *store.GtmAutoRule {
 		Formats: formats, AllowAnyRecipient: s.AllowAnyRecipient, AllowedDomains: nonNil(s.AllowedDomains),
 		AllowedAddresses: nonNil(s.AllowedAddresses), HourlyCap: s.HourlyCap, DailyCap: s.DailyCap,
 		ConnectionID: s.ConnectionID, SenderAddress: s.SenderAddress, SendFromReview: s.SendFromReview,
+		FromAddress: s.FromAddress,
 	}
 }
 
@@ -376,8 +395,10 @@ func autoRuleFromRow(r *store.GtmAutoRule) AutoRule {
 			Formats: formats, AllowAnyRecipient: r.AllowAnyRecipient, AllowedDomains: slices.Clone(r.AllowedDomains),
 			AllowedAddresses: slices.Clone(r.AllowedAddresses), HourlyCap: r.HourlyCap, DailyCap: r.DailyCap,
 			ConnectionID: r.ConnectionID, SenderAddress: r.SenderAddress, SendFromReview: r.SendFromReview,
+			FromAddress: r.FromAddress,
 		},
 		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		PausedReason: r.PausedReason, PausedItemID: r.PausedItemID, PausedAt: derefTime(r.PausedAt),
 	}
 }
 
@@ -479,7 +500,7 @@ func autoActionFromRow(r *store.GtmAutoAction) AutoAction {
 	return AutoAction{
 		ID: r.ID, RuleID: r.RuleID, RuleRevision: r.RuleRevision, RuleName: r.RuleName, Approver: r.ApproverUserID, RuleCreatedBy: r.RuleCreatedBy,
 		ItemID: r.ItemID, Action: AutoActionKind(r.Action), ContentHash: r.ContentHash, Outcome: AutoActionOutcome(r.Outcome),
-		GmailMessageID: r.GmailMessageID, SendFromReview: r.SendFromReview, FromStatus: ItemStatus(r.FromStatus), CreatedAt: r.CreatedAt,
+		GmailMessageID: r.GmailMessageID, SendFromReview: r.SendFromReview, FromStatus: ItemStatus(r.FromStatus), FromAddress: r.FromAddress, CreatedAt: r.CreatedAt,
 	}
 }
 
@@ -648,7 +669,7 @@ func (s *service) claimsBlock(ctx context.Context, orgID, text string) (bool, er
 // autoSendCheck is every per-rule guardrail of an auto-send of row from the
 // account (connectionID, address): "" when rule covers it, else why not. The
 // kill switch, the rule's state and revision are the callers'.
-func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *store.GtmAutoRule, connectionID, address string) (string, error) {
+func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *store.GtmAutoRule, connectionID, address, from string) (string, error) {
 	switch {
 	case !inFormatScope(rule, row.Format):
 		return "the rule does not cover this format", nil
@@ -660,6 +681,8 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 		return "the email is not approved", nil
 	case connectionID != rule.ConnectionID || !strings.EqualFold(address, rule.SenderAddress):
 		return "it would go out from another Gmail account than the rule's", nil
+	case from != rule.FromAddress:
+		return "it would go out from another send-as address than the rule's", nil
 	}
 	for _, to := range row.EmailTo {
 		if !recipientAllowed(rule, to) {
@@ -776,7 +799,7 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 		if !rule.Enabled {
 			continue
 		}
-		why, err := s.autoSendCheck(ctx, row, rule, in.ConnectionID, in.SenderAddress)
+		why, err := s.autoSendCheck(ctx, row, rule, in.ConnectionID, in.SenderAddress, in.FromAddress)
 		if err != nil {
 			return AutoSendDecision{}, err
 		}
@@ -868,7 +891,8 @@ func (s *service) autoSendClaim(ctx context.Context, actor Actor, row *store.Gtm
 	case rule.Revision != g.RuleRevision:
 		return nil, autoInFlight("the rule was changed")
 	}
-	why, err := s.autoSendCheck(ctx, row, rule, run.ConnectionID, in.Auto.SenderAddress)
+	// run.From is the channel's alias as the hold read it (sendRun).
+	why, err := s.autoSendCheck(ctx, row, rule, run.ConnectionID, in.Auto.SenderAddress, run.From)
 	if err != nil {
 		return nil, err
 	}
@@ -884,7 +908,7 @@ func (s *service) autoSendClaim(ctx context.Context, actor Actor, row *store.Gtm
 	a := &store.GtmAutoAction{
 		OrgID: org, RuleID: rule.ID, RuleRevision: rule.Revision, RuleName: rule.Name,
 		ApproverUserID: rule.UpdatedBy, RuleCreatedBy: rule.CreatedBy, ItemID: row.ID, Action: string(AutoActionSend), ContentHash: in.ApprovalHash, Outcome: string(AutoOutcomePending),
-		SendFromReview: rule.SendFromReview, FromStatus: row.Status, CreatedAt: now, UpdatedAt: now,
+		SendFromReview: rule.SendFromReview, FromStatus: row.Status, FromAddress: run.From, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.store.CreateAutoAction(ctx, a); err != nil {
 		return nil, err

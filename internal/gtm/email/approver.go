@@ -121,7 +121,7 @@ func (a *Approver) PrepareFor(ctx context.Context, actor gtm.Actor, req SendRequ
 	if canAuto {
 		dec, err := a.items.EvaluateAutoSend(ctx, actor, gtm.EvaluateAutoSendInput{
 			ItemID: req.ItemID, ExpectedRevision: req.ExpectedRevision,
-			ConnectionID: from.ConnectionID, SenderAddress: from.Address, CardHash: card.Hash, Run: run,
+			ConnectionID: from.ConnectionID, SenderAddress: from.Address, FromAddress: from.FromAddress, CardHash: card.Hash, Run: run,
 		})
 		switch {
 		case err == nil:
@@ -197,7 +197,7 @@ func (a *Approver) Execute(ctx context.Context, actor gtm.Actor, req SendRequest
 // CardHash of both as they are now: an email that changed, a renderer that
 // did (RenderVersion), or a sender that did (another default connection, a
 // reconnect to another Google account, a channel re-pointed to another
-// connection), voids the card.
+// connection, or its send-as alias changed), voids the card.
 //
 // A call with no card takes the auto path when its evaluation recorded a
 // grant: the card hash computed now must be the one bound at evaluation
@@ -291,6 +291,10 @@ func (a *Approver) send(ctx context.Context, actor gtm.Actor, req SendRequest, r
 		return gtm.Item{}, gtm.ErrChannelNotSendable
 	}
 	run.ConnectionID = from.ConnectionID
+	// The alias the card (or the grant) bound; the hold refuses it unless
+	// it is still the channel's.
+	run.From = from.FromAddress
+	run.SenderAddress = from.Address
 	return a.items.SendItemEmail(ctx, actor, gtm.SendItemEmailInput{
 		ItemID:           req.ItemID,
 		ExpectedRevision: req.ExpectedRevision,
@@ -359,6 +363,11 @@ func (a *Approver) readFor(ctx context.Context, actor gtm.Actor, req SendRequest
 	}
 	if from.ConnectionID == "" || (pinned != "" && from.ConnectionID != pinned) {
 		return gtm.Item{}, nil, Account{}, ErrNoGmailAccount
+	}
+	// The channel's send-as alias: shown on the card, bound by its hash,
+	// and the From the send asks Gmail for.
+	if ch != nil {
+		from.FromAddress = ch.FromAddress
 	}
 	return it, ch, from, nil
 }

@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=0629ae2717965675fe6909bd8ddbdba88a8814ed6e0171c1e036f5bc727496c7
+// forge:hash=537bde97629a4fd56396037c7b7ee4fc3f60d25214e5f02f75f28a24d1303400
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -66,6 +66,7 @@ type MockServiceService struct {
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
+	ListGmailSendAsFunc            func(context.Context, gtm.Actor, gtm.ListGmailSendAsInput) (gtm.SendAsList, error)
 	CreateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
 	UpdateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
 	DeleteAutoRuleFunc             func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
@@ -459,6 +460,15 @@ func (m *MockServiceService) SetAutoSendCaps(ctx context.Context, actor gtm.Acto
 		return m.SetAutoSendCapsFunc(ctx, actor, hourly, daily)
 	}
 	return *new(gtm.ApprovalSettings), contractkit.MockNotSet("MockServiceService", "SetAutoSendCaps")
+}
+
+// ListGmailSendAs records the call and delegates to ListGmailSendAsFunc when set.
+func (m *MockServiceService) ListGmailSendAs(ctx context.Context, actor gtm.Actor, in gtm.ListGmailSendAsInput) (gtm.SendAsList, error) {
+	m.Recorder.Record("ListGmailSendAs", ctx, actor, in)
+	if m.ListGmailSendAsFunc != nil {
+		return m.ListGmailSendAsFunc(ctx, actor, in)
+	}
+	return *new(gtm.SendAsList), contractkit.MockNotSet("MockServiceService", "ListGmailSendAs")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.
@@ -1686,6 +1696,28 @@ func (m *MockServiceService) SetAutoSendCapsCalls() []MockServiceServiceSetAutoS
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.Hourly, _ = c.Args[2].(int32)
 		r.Daily, _ = c.Args[3].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListGmailSendAsCall is one recorded call of MockServiceService.ListGmailSendAs, one
+// field per parameter.
+type MockServiceServiceListGmailSendAsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListGmailSendAsInput
+}
+
+// ListGmailSendAsCalls returns every recorded ListGmailSendAs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListGmailSendAs").
+func (m *MockServiceService) ListGmailSendAsCalls() []MockServiceServiceListGmailSendAsCall {
+	var out []MockServiceServiceListGmailSendAsCall
+	for _, c := range m.Recorder.Calls("ListGmailSendAs") {
+		var r MockServiceServiceListGmailSendAsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListGmailSendAsInput)
 		out = append(out, r)
 	}
 	return out

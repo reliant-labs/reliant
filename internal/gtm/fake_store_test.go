@@ -38,10 +38,14 @@ type fakeStore struct {
 	pros *fakeProspects
 	// voiceS holds the voice tables (fake_store_voice_test.go).
 	voiceS *fakeVoice
+	// feedback are gtm_draft_feedback rows (fake_store_feedback_test.go).
+	feedback []*store.GtmDraftFeedback
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
 	failRelease error
+	// failRecordSentFrom, when set, is every RecordSentFrom's error.
+	failRecordSentFrom error
 }
 
 func newFakeStore() *fakeStore {

@@ -131,6 +131,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		if err := s.itemContact(ctx, actor.OrgID, row, false); err != nil {
 			return err
 		}
+		if err := s.snapshotAgentDraft(ctx, actor, row); err != nil {
+			return err
+		}
 		// An ITEM_APPROVE rule approves an item created in REVIEW, in this
 		// transaction.
 		auto, err := s.autoApprove(ctx, row)
@@ -191,7 +194,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if in.PublishedURL != nil && !actor.Person() {
 			return personOnly("record where an item was published")
 		}
-		before := itemContent(row)
+		before, prev := itemContent(row), *row
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
 			return err
 		}
@@ -237,6 +240,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 			return invalid("scheduled_at", "a scheduled item needs a date")
 		}
+		// What this change teaches (feedback.go): before any auto-approval,
+		// which is no person's act.
+		feedback, err := s.itemFeedback(ctx, actor, &prev, row, in.FeedbackReason)
+		if err != nil {
+			return err
+		}
 		// An ITEM_APPROVE rule approves an item this write puts in REVIEW,
 		// or whose content it changes while there, in this transaction. A
 		// person sending an approved item back to REVIEW unchanged is not
@@ -251,6 +260,9 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			return err
 		}
 		if out.ContactNote, err = s.draftedForContact(ctx, actor, row); err != nil {
+			return err
+		}
+		if err := s.recordFeedback(ctx, feedback); err != nil {
 			return err
 		}
 		return s.recordAutoApprove(ctx, auto, row.ID)
@@ -285,6 +297,9 @@ func checkItemUpdate(in UpdateItemInput) error {
 	}
 	if in.EmailTo != nil {
 		checks = append(checks, checkRecipients(*in.EmailTo))
+	}
+	if in.FeedbackReason != nil {
+		checks = append(checks, checkLen("feedback_reason", *in.FeedbackReason, 0, MaxFeedbackReasonLen))
 	}
 	return firstErr(checks...)
 }

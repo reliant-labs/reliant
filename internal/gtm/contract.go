@@ -145,6 +145,15 @@ type Service interface {
 	// person removes the entry. The approval card asks it before it is
 	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+	// ListGmailSendAs lists the addresses a Gmail connection can send as,
+	// for a person choosing a channel's from_address: the channel's
+	// connection (in.ChannelID), else in.ConnectionID, else the actor's
+	// default. It reads the actor's OWN connection with the actor's own
+	// credential (SendAs), read-only. A person's (*PersonOnlyError);
+	// ErrSendAsUnavailable without a SendAs. With aliases off
+	// (Deps.SendAsAliases) it reads nothing and says so (AliasesEnabled
+	// false).
+	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -521,6 +530,26 @@ type Email interface {
 	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (gmailMessageID string, err error)
 }
 
+// SendAs lists what a person's own Gmail connection can send as
+// (gmail/sendas.list@1, through connauth's ForUser: the user's own
+// connection and credential, read-only). internal/gtm/email's SendAsReader
+// implements it.
+type SendAs interface {
+	// ListSendAs lists the addresses connectionID ("" is userID's default
+	// Gmail connection) can send as. A connection that is not userID's own
+	// is ErrNoGmailAccount.
+	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
+}
+
+// SentFromReader reads back the From a sent message went out with, as the
+// mailbox recorded it (a bare lower-cased address). An Email that can
+// implements it (internal/gtm/email's Gmail, by message.get metadata);
+// SendItemEmail then checks that an alias send was not rewritten to the
+// primary address.
+type SentFromReader interface {
+	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
+}
+
 // Store is GTM's persistence, over the generated internal/store entities.
 // NewStore is the implementation over the ORM.
 //
@@ -590,6 +619,20 @@ type Store interface {
 	ListAutoRules(ctx context.Context, orgID string, kind AutoRuleKind) ([]*store.GtmAutoRule, error)
 	// GetAutoRule returns orgID's rule id.
 	GetAutoRule(ctx context.Context, orgID, id string) (*store.GtmAutoRule, error)
+	// PauseAutoRule switches orgID's rule id off (enabled = false) and
+	// records why (reason, naming item itemID) and when, moving its
+	// revision and updated_at but not updated_by: the system paused it (an
+	// auto-send it covered went out from another address than its alias).
+	// It pauses the rule only while it is still at revision, the one the
+	// send was claimed under: a rule a person has changed since (another
+	// alias, another connection, turned back on) is theirs, and left as it
+	// is. A missing rule, or one whose revision moved, is ErrNotFound.
+	PauseAutoRule(ctx context.Context, orgID, id string, revision int32, at time.Time, itemID, reason string) error
+	// RecordSentFrom writes the From a SENT item went out with as Gmail
+	// recorded it, and a note about it, without moving its revision: the
+	// read-back after the send, apart from the SENT record. An item that is
+	// not SENT is ErrNotFound.
+	RecordSentFrom(ctx context.Context, orgID, id, from, note string) error
 	// CreateAutoRule inserts row, assigning its ID when empty.
 	CreateAutoRule(ctx context.Context, row *store.GtmAutoRule) error
 	// UpdateAutoRule is UpdateIdea for a rule (its kind is never written).
@@ -865,6 +908,9 @@ type Store interface {
 	// DeleteCampaignAngle removes the (campaign, segment) pick if it is
 	// still at revision expected (ErrRevisionConflict otherwise).
 	DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string, expected int32) error
+	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
+	// the org does not hold is a *LinkError.
+	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
 }
 
 // Deps are the service's collaborators.
@@ -895,6 +941,18 @@ type Deps struct {
 	// ErrAttachmentsUnavailable.
 	// forge:optional-dep
 	Attachments Attachments
+	// SendAs lists a person's Gmail send-as addresses; nil makes
+	// ListGmailSendAs ErrSendAsUnavailable.
+	// forge:optional-dep
+	SendAs SendAs
+	// SendAsAliases lets a person set a send-as alias on a channel or an
+	// auto-send rule (GTM_SEND_AS_ALIAS_ENABLED). Off, setting one is
+	// ErrSendAsAliasesOff: a previous-release worker, which does not
+	// enforce aliases, must never meet one this release configured.
+	// Clearing one, and sending as one already set, work either way.
+	// Unset is false (off), the safe default.
+	// forge:optional-dep
+	SendAsAliases bool
 	// BriefLimits is what the drafting brief shows of the org's sending
 	// limits; nil leaves them out of the brief.
 	// forge:optional-dep

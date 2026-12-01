@@ -45,7 +45,8 @@ var (
 		store.GtmItemFieldTitle, store.GtmItemFieldBodyMd, store.GtmItemFieldStatus, store.GtmItemFieldScheduledAt,
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
-		store.GtmItemFieldPublishedURL, store.GtmItemFieldContactID,
+		store.GtmItemFieldPublishedURL, store.GtmItemFieldContactID, store.GtmItemFieldSentFrom, store.GtmItemFieldSentNote,
+		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -55,7 +56,7 @@ var (
 	channelUpdateCols = []string{
 		store.GtmChannelFieldKey, store.GtmChannelFieldName, store.GtmChannelFieldMode, store.GtmChannelFieldIntegrationKind,
 		store.GtmChannelFieldConnectionID, store.GtmChannelFieldManualInstructionsMd, store.GtmChannelFieldStatus,
-		store.GtmChannelFieldChannelTypes,
+		store.GtmChannelFieldChannelTypes, store.GtmChannelFieldFromAddress,
 		store.GtmChannelFieldRevision,
 	}
 	firstPartySourceUpdateCols = []string{
