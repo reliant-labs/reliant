@@ -323,8 +323,14 @@ type DeleteContactInput struct {
 
 // DeleteContactResult says what was suppressed.
 type DeleteContactResult struct {
-	// SuppressedEntry is the entry added; "" for none.
+	// SuppressedEntry is the entry added; "" for none. It is set when the
+	// delete asked to suppress, and also when HeldItemIDs is not empty.
 	SuppressedEntry string
+	// HeldItemIDs are the contact's items held by a send in doubt that
+	// still name its address: frozen, so not scrubbed. Its address was
+	// suppressed so that none of them can send to it once a person
+	// resolves the send; they need that person's attention.
+	HeldItemIDs []string
 }
 
 // AddContactsToCampaignInput is the input to Service.AddContactsToCampaign.
@@ -701,8 +707,9 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 
 // DeleteContact hard-deletes a contact and its campaign rows, unlinks its
 // items (removing its address from their recipients while they are unsent:
-// scrubContactAddress), and with Suppress puts its address on the
-// suppression list, in one transaction: a person's act.
+// scrubContactAddress), and with Suppress, or when an item held by a send
+// in doubt still names the address, puts the address on the suppression
+// list, in one transaction: a person's act.
 func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error) {
 	if err := s.requirePerson(ctx, actor, "delete a contact"); err != nil {
 		return DeleteContactResult{}, err
@@ -718,7 +725,7 @@ func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteConta
 			return s.notFound(ctx, err, "contact", in.ID)
 		}
 		if row.Email != "" {
-			if err := s.scrubContactAddress(ctx, actor.OrgID, row); err != nil {
+			if out.HeldItemIDs, err = s.scrubContactAddress(ctx, actor.OrgID, row); err != nil {
 				return err
 			}
 		}
@@ -726,7 +733,12 @@ func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteConta
 		// (gtm_email_messages, the thread capture of N1 and the reply ingest
 		// of N7), when those tables land: DeleteContact is the hard delete of
 		// a person's data (gtm-next-plan §5.6, lawful basis).
-		if in.Suppress && row.Email != "" {
+		// A held item keeps the address (it is frozen until a person
+		// resolves its send, and its contact link is about to go): the
+		// suppression list is then the one guard left between a released
+		// hold and a send to someone the org deleted, so it is added
+		// whether or not the person asked.
+		if (in.Suppress || len(out.HeldItemIDs) > 0) && row.Email != "" {
 			entry, err := normalizeSuppression(row.Email)
 			if err != nil {
 				return err
@@ -745,24 +757,34 @@ func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteConta
 }
 
 // scrubContactAddress removes c's address (compared as suppression compares
-// it) from email_to of c's unsent items: DRAFT, REVIEW and APPROVED ones not
-// held by a send. Only that recipient goes; the body and every other
-// recipient stay. An APPROVED item whose recipients change drops to REVIEW,
-// as any content change does, so its old approval cannot send it.
-func (s *service) scrubContactAddress(ctx context.Context, orgID string, c *store.GtmContact) error {
+// it) from email_to of c's unsent items: DRAFT, REVIEW, APPROVED and PAUSED
+// ones (a PAUSED one can return to DRAFT and be approved again). Only that
+// recipient goes; the body and every other recipient stay; the revision
+// moves. An APPROVED item whose recipients change drops to REVIEW, as any
+// content change does, so its old approval cannot send it; a PAUSED one
+// stays PAUSED. A SENT item is a record and is left alone. An item held by
+// a send in doubt is frozen (its hold's hash binds the recipients), so it is
+// not changed: the ids of those that name the address are returned for the
+// caller to suppress it and report them.
+func (s *service) scrubContactAddress(ctx context.Context, orgID string, c *store.GtmContact) ([]string, error) {
 	id := c.ID
 	items, err := s.store.ListItems(ctx, ItemFilter{OrgID: orgID, ContactID: &id})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	addr := suppressionAddress(c.Email)
+	var heldIDs []string
 	for _, it := range items {
 		st := ItemStatus(it.Status)
-		if (st != ItemDraft && st != ItemReview && st != ItemApproved) || held(it) {
+		if st != ItemDraft && st != ItemReview && st != ItemApproved && st != ItemPaused {
 			continue
 		}
 		kept := slices.DeleteFunc(slices.Clone(it.EmailTo), func(to string) bool { return suppressionAddress(to) == addr })
 		if len(kept) == len(it.EmailTo) {
+			continue
+		}
+		if held(it) {
+			heldIDs = append(heldIDs, it.ID)
 			continue
 		}
 		expected := it.Revision
@@ -772,10 +794,10 @@ func (s *service) scrubContactAddress(ctx context.Context, orgID string, c *stor
 		}
 		it.UpdatedAt = s.now()
 		if err := s.store.UpdateItem(ctx, it, expected); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return heldIDs, nil
 }
 
 // --- campaign contacts ---

@@ -569,8 +569,10 @@ type GtmServiceClient interface {
 	// is AlreadyExists.
 	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
 	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
-	// items, and with suppress puts its address on the suppression list. A
-	// person's act: an agent is PermissionDenied.
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
 	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
 	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
 	// already in it is left as it is.
@@ -1885,8 +1887,10 @@ type GtmServiceHandler interface {
 	// is AlreadyExists.
 	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
 	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
-	// items, and with suppress puts its address on the suppression list. A
-	// person's act: an agent is PermissionDenied.
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
 	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
 	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
 	// already in it is left as it is.

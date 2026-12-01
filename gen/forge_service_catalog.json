@@ -21715,7 +21715,7 @@
               "TargetKind": "gtm_contact",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "DeleteContact hard-deletes a contact and its campaign rows, unlinks its\nitems, and with suppress puts its address on the suppression list. A\nperson's act: an agent is PermissionDenied."
+            "Description": "DeleteContact hard-deletes a contact and its campaign rows, unlinks its\nitems, removes its address from the unsent ones' recipients, and with\nsuppress, or when an item held by a send in doubt still names the\naddress (held_item_ids), puts it on the suppression list. A person's\nact: an agent is PermissionDenied."
           },
           {
             "Name": "AddContactsToCampaign",
@@ -22431,6 +22431,11 @@
             {
               "Name": "suppressed_entry",
               "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "held_item_ids",
+              "ProtoType": "[]string",
               "IsOptional": false
             }
           ],
@@ -25502,6 +25507,11 @@
             {
               "name": "suppressed_entry",
               "kind": "string"
+            },
+            {
+              "name": "held_item_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.GetAngleRequest": [

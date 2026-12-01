@@ -187,6 +187,46 @@ func TestPGStoreProspects(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotFound, "another org's contact")
 	})
 
+	t.Run("DeleteContact scrubs a PAUSED item, leaves a held one and suppresses for it", func(t *testing.T) {
+		mk := func(title string) Item {
+			it, err := svc.CreateItem(ctx, person, CreateItemInput{
+				Format: FormatEmail, Title: title, BodyMD: "Hello", EmailSubject: "Hi", EmailTo: []string{"bo@acme.example", "cc@other.example"}, ContactID: bo.ContactID,
+			})
+			require.NoError(t, err)
+			return it
+		}
+		p := mk("Paused")
+		p, err := svc.UpdateItem(ctx, person, UpdateItemInput{ID: p.ID, ExpectedRevision: p.Revision, Status: ptr(ItemPaused)})
+		require.NoError(t, err)
+		h := mk("Held")
+		h, err = svc.UpdateItem(ctx, person, UpdateItemInput{ID: h.ID, ExpectedRevision: h.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		require.NoError(t, st.HoldItemSend(ctx, orgA, h.ID, h.Revision, ApprovalHash(h), now))
+
+		res, err := svc.DeleteContact(ctx, person, DeleteContactInput{ID: bo.ContactID})
+		require.NoError(t, err)
+		assert.Equal(t, []string{h.ID}, res.HeldItemIDs)
+		assert.Equal(t, "bo@acme.example", res.SuppressedEntry)
+
+		row, err := st.GetItem(ctx, orgA, p.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"cc@other.example"}, row.EmailTo)
+		assert.Equal(t, string(ItemPaused), row.Status)
+		assert.Equal(t, p.Revision+1, row.Revision)
+		row, err = st.GetItem(ctx, orgA, h.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"bo@acme.example", "cc@other.example"}, row.EmailTo, "held: frozen")
+		assert.Equal(t, h.Revision, row.Revision)
+		assert.Nil(t, row.ContactID)
+		sup, err := st.ListSuppressions(ctx, orgA, 10)
+		require.NoError(t, err)
+		var entries []string
+		for _, s := range sup {
+			entries = append(entries, s.Entry)
+		}
+		assert.Contains(t, entries, "bo@acme.example")
+	})
+
 	t.Run("the CHECKs back the service's rules", func(t *testing.T) {
 		base := func() *store.GtmContact {
 			return &store.GtmContact{ID: "chk", OrgID: orgA, Name: "X", Source: string(SourceWeb), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}

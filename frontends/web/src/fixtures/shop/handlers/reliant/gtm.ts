@@ -1317,27 +1317,30 @@ export function gtmHandlers() {
       const c = contactRow(req.orgId, req.id);
       all.contacts = all.contacts.filter((x) => x.id !== c.id);
       all.links = all.links.filter((l) => l.contactId !== c.id);
+      const heldItemIds: string[] = [];
       for (const it of state().items) {
         if (it.contactId !== c.id) continue;
         it.contactId = "";
-        // Its address leaves the unsent items' recipients (an approved one returns to review); a sent or held one is a record.
-        const unsent = [GtmItemStatus.DRAFT, GtmItemStatus.REVIEW, GtmItemStatus.APPROVED].includes(it.status) && !isHeld(it);
-        if (unsent && c.email) {
-          const kept = it.emailTo.filter((to) => bareAddress(to) !== bareAddress(c.email));
-          if (kept.length !== it.emailTo.length) {
-            it.emailTo = kept;
-            if (it.status === GtmItemStatus.APPROVED) it.status = GtmItemStatus.REVIEW;
-            it.revision += 1;
-          }
+        // Its address leaves the unsent items' recipients (DRAFT, REVIEW, APPROVED, PAUSED; an approved one returns to
+        // review). A sent one is a record; a held one is frozen, so it is reported and the address suppressed.
+        const unsent = [GtmItemStatus.DRAFT, GtmItemStatus.REVIEW, GtmItemStatus.APPROVED, GtmItemStatus.PAUSED].includes(it.status);
+        if (!unsent || !c.email) continue;
+        const kept = it.emailTo.filter((to) => bareAddress(to) !== bareAddress(c.email));
+        if (kept.length === it.emailTo.length) continue;
+        if (isHeld(it)) {
+          heldItemIds.push(it.id);
+          continue;
         }
+        it.emailTo = kept;
+        if (it.status === GtmItemStatus.APPROVED) it.status = GtmItemStatus.REVIEW;
+        it.revision += 1;
       }
       let suppressedEntry = "";
-      if (req.suppress && c.email) {
-        const [local = "", domain = ""] = c.email.split("@");
-        suppressedEntry = `${local.split("+")[0]}@${domain}`;
+      if ((req.suppress || heldItemIds.length > 0) && c.email) {
+        suppressedEntry = bareAddress(c.email);
         if (!approvals.suppressions.includes(suppressedEntry)) approvals.suppressions.push(suppressedEntry);
       }
-      return { suppressedEntry };
+      return { suppressedEntry, heldItemIds };
     },
     addContactsToCampaign: (req) => {
       const all = pros(req.orgId);

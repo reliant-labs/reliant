@@ -23,5 +23,5 @@ func (s *Service) DeleteContact(ctx context.Context, req *connect.Request[pb.Del
 	if err != nil {
 		return nil, wireErr(err)
 	}
-	return connect.NewResponse(&pb.DeleteContactResponse{SuppressedEntry: res.SuppressedEntry}), nil
+	return connect.NewResponse(&pb.DeleteContactResponse{SuppressedEntry: res.SuppressedEntry, HeldItemIds: res.HeldItemIDs}), nil
 }

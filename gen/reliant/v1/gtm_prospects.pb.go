@@ -1645,11 +1645,16 @@ func (x *DeleteContactRequest) GetSuppress() bool {
 
 type DeleteContactResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The suppression entry added; empty when none was asked for or the
-	// contact had no address.
+	// The suppression entry added; empty when the contact had no address, or
+	// none was asked for and no item was held (held_item_ids).
 	SuppressedEntry string `protobuf:"bytes,1,opt,name=suppressed_entry,json=suppressedEntry,proto3" json:"suppressed_entry,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The contact's items held by a send in doubt that still name its
+	// address. A held item is frozen, so its recipients are not scrubbed; the
+	// address is suppressed instead, so none of them can send to it once the
+	// send is resolved. Resolve each (ResolveItemSend), then edit or pause it.
+	HeldItemIds   []string `protobuf:"bytes,2,rep,name=held_item_ids,json=heldItemIds,proto3" json:"held_item_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteContactResponse) Reset() {
@@ -1687,6 +1692,13 @@ func (x *DeleteContactResponse) GetSuppressedEntry() string {
 		return x.SuppressedEntry
 	}
 	return ""
+}
+
+func (x *DeleteContactResponse) GetHeldItemIds() []string {
+	if x != nil {
+		return x.HeldItemIds
+	}
+	return nil
 }
 
 type AddContactsToCampaignRequest struct {
@@ -2281,9 +2293,10 @@ const file_reliant_v1_gtm_prospects_proto_rawDesc = "" +
 	"\x14DeleteContactRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12\x1a\n" +
-	"\bsuppress\x18\x03 \x01(\bR\bsuppress\"B\n" +
+	"\bsuppress\x18\x03 \x01(\bR\bsuppress\"f\n" +
 	"\x15DeleteContactResponse\x12)\n" +
-	"\x10suppressed_entry\x18\x01 \x01(\tR\x0fsuppressedEntry\"\x96\x01\n" +
+	"\x10suppressed_entry\x18\x01 \x01(\tR\x0fsuppressedEntry\x12\"\n" +
+	"\rheld_item_ids\x18\x02 \x03(\tR\vheldItemIds\"\x96\x01\n" +
 	"\x1cAddContactsToCampaignRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +

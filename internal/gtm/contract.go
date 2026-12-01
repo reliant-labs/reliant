@@ -315,8 +315,9 @@ type Service interface {
 	// holds is ErrContactExists.
 	UpsertContact(ctx context.Context, actor Actor, in UpsertContactInput) (UpsertContactResult, error)
 	// DeleteContact hard-deletes a contact and its campaign rows, unlinks
-	// its items, and with Suppress puts its address on the suppression
-	// list. A person's call.
+	// its items (scrubbing its address from the unsent ones), and with
+	// Suppress, or when a held item still names the address (HeldItemIDs),
+	// puts the address on the suppression list. A person's call.
 	DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error)
 	// AddContactsToCampaign adds contacts to a campaign, NEW; one already in
 	// it is left alone.

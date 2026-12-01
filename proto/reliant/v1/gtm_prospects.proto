@@ -305,9 +305,14 @@ message DeleteContactRequest {
 }
 
 message DeleteContactResponse {
-  // The suppression entry added; empty when none was asked for or the
-  // contact had no address.
+  // The suppression entry added; empty when the contact had no address, or
+  // none was asked for and no item was held (held_item_ids).
   string suppressed_entry = 1;
+  // The contact's items held by a send in doubt that still name its
+  // address. A held item is frozen, so its recipients are not scrubbed; the
+  // address is suppressed instead, so none of them can send to it once the
+  // send is resolved. Resolve each (ResolveItemSend), then edit or pause it.
+  repeated string held_item_ids = 2;
 }
 
 // ---------------------------------------------------------------------------

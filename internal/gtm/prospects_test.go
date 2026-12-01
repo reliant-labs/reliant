@@ -3,6 +3,8 @@
 package gtm
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -483,6 +485,67 @@ func TestDeleteContact(t *testing.T) {
 	require.ErrorIs(t, err, ErrRecipientSuppressed, "and nothing is sent to the address again")
 	_, err = f.svc.DeleteContact(ctx(), person, DeleteContactInput{ID: p.ContactID})
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestDeleteContactScrubsPausedAndReportsHeld(t *testing.T) {
+	t.Run("a PAUSED item is scrubbed and stays PAUSED; nothing is suppressed unasked", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.prospect(t, agent, "", "Ann", "ann@acme.example", "")
+		it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{
+			Format: FormatEmail, Title: "Hi", BodyMD: "Hello", EmailSubject: "Hi", EmailTo: []string{"ann@acme.example", "bo@acme.example"}, ContactID: p.ContactID,
+		})
+		require.NoError(t, err)
+		paused, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemPaused)})
+		require.NoError(t, err)
+
+		res, err := f.svc.DeleteContact(ctx(), person, DeleteContactInput{ID: p.ContactID})
+		require.NoError(t, err)
+		assert.Equal(t, DeleteContactResult{}, res)
+		got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"bo@acme.example"}, got.EmailTo)
+		assert.Equal(t, ItemPaused, got.Status)
+		assert.Equal(t, paused.Revision+1, got.Revision)
+		assert.Equal(t, "Hello", got.BodyMD)
+		sup, err := f.svc.ListSuppressions(ctx(), person)
+		require.NoError(t, err)
+		assert.Empty(t, sup)
+	})
+	t.Run("a held item is left as it is and reported, and the address is suppressed so a released hold cannot send to it", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.prospect(t, agent, "", "Ann", "Ann+x@acme.example", "")
+		it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Hi", BodyMD: "Hello", EmailSubject: "Hi", ContactID: p.ContactID})
+		require.NoError(t, err)
+		approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) { return "", errors.New("timeout") }
+		_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+		require.ErrorIs(t, err, ErrSendInDoubt)
+		// Another of her items, not held, is scrubbed as before.
+		draft, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Later", ContactID: p.ContactID})
+		require.NoError(t, err)
+
+		res, err := f.svc.DeleteContact(ctx(), person, DeleteContactInput{ID: p.ContactID})
+		require.NoError(t, err)
+		assert.Equal(t, []string{it.ID}, res.HeldItemIDs)
+		assert.Equal(t, "ann@acme.example", res.SuppressedEntry, "suppressed though not asked: a held item still names her")
+		held, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"ann+x@acme.example"}, held.EmailTo, "a held item is frozen")
+		assert.Equal(t, approved.Revision, held.Revision)
+		got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: draft.ID})
+		require.NoError(t, err)
+		assert.Empty(t, got.EmailTo)
+
+		// The send did not go out: the hold is released, and a new approval
+		// still cannot reach her.
+		f.pastInFlight()
+		released, err := f.svc.ResolveInDoubtSend(ctx(), person, ResolveInDoubtSendInput{ItemID: it.ID, ApprovalHash: held.ApprovalHash})
+		require.NoError(t, err)
+		f.email.SendFunc = sendsAs("gmail-2")
+		_, err = f.svc.SendItemEmail(ctx(), person, f.send(released))
+		require.ErrorIs(t, err, ErrRecipientSuppressed)
+	})
 }
 
 func TestContactStatusMovesOnlyForTheRecipient(t *testing.T) {
