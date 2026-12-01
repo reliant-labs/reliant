@@ -22,7 +22,9 @@
  * this layer (createShopAppTransport, Forge/Demo/demoTransport.ts) for its
  * Agents pages; what it must never reach is fixture mode's install, the fake
  * Supabase and the session it issues (../install.ts, ../outside.ts):
- * __tests__/appLayer.test.ts pins both boundaries.
+ * __tests__/appLayer.test.ts pins both boundaries. Nor GTM: the demo build
+ * replaces handlers/reliant/gtm.ts with its twin (gtm.demo.ts), so the demo
+ * answers GtmService as for an org without GTM, and carries none of it.
  */
 import type { DescMethod } from "@bufbuild/protobuf";
 import type { Transport } from "@connectrpc/connect";
@@ -32,10 +34,8 @@ import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_p
 import { GitCredentialService } from "@/gen/controlplane/services/git_credential/v1/git_credential_pb";
 import { UserService } from "@/gen/controlplane/services/user/v1/user_pb";
 import { ForgeService } from "@/gen/reliant/v1/forge_pb";
-import { GtmService } from "@/gen/reliant/v1/gtm_pb";
 import { MCPService } from "@/gen/reliant/v1/mcp_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
-import { SettingsService } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
 import { WorktreeService } from "@/gen/reliant/v1/worktree_pb";
 
@@ -44,7 +44,7 @@ import { accountScenarioHandlers } from "./handlers/account";
 import { billingScenarioHandlers } from "./handlers/billing";
 import { githubScenarioHandlers } from "./handlers/github";
 import { reliantScenarioHandlers } from "./handlers/reliant";
-import { GTM_ANSWERS } from "./handlers/reliant/gtm";
+import { GTM_ANSWERS, GTM_SERVICES } from "./handlers/reliant/gtm";
 import { streamingImpl } from "./handlers/reliant/streaming";
 import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type ShopTransportOptions } from "./index";
 
@@ -62,9 +62,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  *                                  project-opened analytics event
  *   WorktreeService/ListWorktrees  creates the project's main worktree row
  *                                  when it has none
- *   SettingsService/GetConfigHealth
- *                                  replaces a stale legacy Reliant LLM key as
- *                                  it reads (drivers.HealReliantKey)
  *   GitCredentialService/GetGitCredential
  *                                  renews an expiring GitHub App user token
  *                                  and stores it as it reads
@@ -107,7 +104,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
 const APP_LAYER_READ_ANSWERS = [
   "reliant.v1.ProjectService/GetProject",
   "reliant.v1.WorktreeService/ListWorktrees",
-  "reliant.v1.SettingsService/GetConfigHealth",
   "reliant.v1.ForgeService/GetTopology",
   "reliant.v1.ForgeService/GetEnvStatus",
   "reliant.v1.ForgeService/GetEnvShape",
@@ -124,7 +120,7 @@ const APP_LAYER_READ_ANSWERS = [
 export const APP_LAYER_ANSWERS = [...APP_LAYER_READ_ANSWERS, ...GTM_ANSWERS] as const;
 
 /** The services APP_LAYER_ANSWERS names, so the transport checks each name against the proto. */
-const ANSWERED_SERVICES = [ProjectService, WorktreeService, SettingsService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, GtmService];
+const ANSWERED_SERVICES = [ProjectService, WorktreeService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, ...GTM_SERVICES];
 
 /** The app layer's own answers, "pkg.Service/Method" keyed. */
 export function appLayerScenarioHandlers(): MockHandlers {

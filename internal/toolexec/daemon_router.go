@@ -360,9 +360,10 @@ type ToolExecutionResponse struct {
 //   - NATSDaemonRouter: routes via NATS request-reply to the api-server holding the connection
 type DaemonRouter interface {
 	// IsDaemonOnline checks if a daemon is connected for the given user. A nil
-	// selector asks about ANY of the user's daemons; a non-nil one asks about
-	// the daemon(s) it selects, so a run pinned to a suspended daemon is not
-	// reported online because a different one is up.
+	// selector asks about the machine a nil-selector send goes to: the user's
+	// default machine when they have one, else ANY of their daemons. A non-nil
+	// one asks about the daemon(s) it selects, so a run pinned to a suspended
+	// daemon is not reported online because a different one is up.
 	// Returns (online, nil) for definitive results, or (false, err) for infrastructure failures.
 	IsDaemonOnline(ctx context.Context, userID string, selector *DaemonSelector) (bool, error)
 

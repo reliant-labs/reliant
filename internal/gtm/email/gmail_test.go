@@ -170,7 +170,7 @@ func TestGmailSend_SendsAsTheRunsOwner(t *testing.T) {
 
 	id, err := g.Send(context.Background(), agent, testRun, testMessage)
 	require.NoError(t, err)
-	assert.Equal(t, "gmail-msg-1", id)
+	assert.Equal(t, gtm.SendResult{MessageID: "gmail-msg-1", ThreadID: "thread-1"}, id, "the message and the thread it went out in")
 
 	require.Len(t, src.reqs, 1)
 	req := src.reqs[0]
