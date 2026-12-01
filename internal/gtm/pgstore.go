@@ -76,7 +76,20 @@ var (
 	}
 )
 
+// prospectBatchKey opts only identity-matching batch upserts into insertion
+// race retries. RunTx bounds attempts and retains its serialization retries.
+type prospectBatchKey struct{}
+
 func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
+		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
+			switch orm.ConstraintName(err) {
+			case store.GtmAccountConstraintOrgIDDomainKey, store.GtmContactConstraintOrgIDEmailKey:
+				return orm.IsUniqueViolation(err)
+			}
+			return false
+		}), fn)
+	}
 	return p.db.RunTx(ctx, orm.Serializable, fn)
 }
 

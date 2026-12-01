@@ -282,6 +282,39 @@ func TestCampaignContactStatusRules(t *testing.T) {
 	})
 }
 
+func TestSendContactAccountSuppressedAfterApproval(t *testing.T) {
+	for _, auto := range []bool{false, true} {
+		t.Run(fmt.Sprintf("auto=%t", auto), func(t *testing.T) {
+			f := newFixture(t)
+			f.emailRule(t, func(set *AutoRuleSettings) { set.AllowedDomains = []string{"personal.example"} })
+			p := f.prospect(t, agent, "", "Ann", "ann@personal.example", "acme.example")
+			it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{
+				Format: FormatEmail, Title: "Hi Ann", BodyMD: "Hello", EmailSubject: "Hi", ContactID: p.ContactID,
+			})
+			require.NoError(t, err)
+			it, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+			require.NoError(t, err)
+			if auto {
+				_, err = f.evaluate(it, "c1")
+				require.NoError(t, err)
+			}
+			_, err = f.svc.AddSuppression(ctx(), person, "acme.example")
+			require.NoError(t, err)
+			if auto {
+				_, err = f.autoSend(it, "c1")
+			} else {
+				_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it))
+			}
+			require.ErrorIs(t, err, ErrContactSuppressed)
+			assert.Zero(t, f.email.CallCount("Send"))
+			got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+			require.NoError(t, err)
+			assert.Equal(t, it.EmailTo, got.EmailTo)
+			assert.Equal(t, ItemApproved, got.Status)
+		})
+	}
+}
+
 func TestItemsForContacts(t *testing.T) {
 	t.Run("an email for a contact gets its address and moves it to DRAFTED, then SENT; never back", func(t *testing.T) {
 		f := newFixture(t)

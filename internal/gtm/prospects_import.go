@@ -357,6 +357,9 @@ func normalizeProspectRow(actor Actor, in ProspectRow) prospectRow {
 // checks is reported FAILED and skipped.
 func (s *service) saveProspectRows(ctx context.Context, actor Actor, campaignID string, rows []prospectRow) ([]ProspectRowResult, error) {
 	var out []ProspectRowResult
+	// Only batch upserts re-read identity keys and can safely retry an insert
+	// race. Direct Upsert calls must still report AlreadyExists.
+	ctx = context.WithValue(ctx, prospectBatchKey{}, true)
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		out = make([]ProspectRowResult, len(rows))
 		if err := s.checkCampaignLink(ctx, actor.OrgID, campaignID); err != nil {

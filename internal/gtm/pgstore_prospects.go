@@ -82,7 +82,7 @@ func (p pgStore) FindAccountByName(ctx context.Context, orgID, name string) (*st
 }
 
 func (p pgStore) CreateAccount(ctx context.Context, row *store.GtmAccount) error {
-	return classifyProspects(store.CreateGtmAccount(ctx, p.db, row), "create gtm account")
+	return classifyProspectInsert(ctx, store.CreateGtmAccount(ctx, p.db, row), "create gtm account")
 }
 
 func (p pgStore) UpdateAccount(ctx context.Context, row *store.GtmAccount, expected int32) error {
@@ -158,7 +158,7 @@ func (p pgStore) FindContactByName(ctx context.Context, orgID, accountID, name s
 }
 
 func (p pgStore) CreateContact(ctx context.Context, row *store.GtmContact) error {
-	return classifyProspects(store.CreateGtmContact(ctx, p.db, row), "create gtm contact")
+	return classifyProspectInsert(ctx, store.CreateGtmContact(ctx, p.db, row), "create gtm contact")
 }
 
 func (p pgStore) UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error {
@@ -254,6 +254,15 @@ func sameName(col, name string) orm.QueryOption {
 	return func(q *bun.SelectQuery) {
 		q.Where("lower(btrim(?)) = lower(btrim(?))", bun.Ident(col), name)
 	}
+}
+
+// Keep the database diagnostic until the batch transaction's retry boundary.
+// Direct writes retain their public duplicate-error classification.
+func classifyProspectInsert(ctx context.Context, err error, op string) error {
+	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch && orm.IsUniqueViolation(err) {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return classifyProspects(err, op)
 }
 
 // classifyProspects is classify for these tables: a link to an account,

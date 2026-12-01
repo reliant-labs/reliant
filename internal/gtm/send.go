@@ -309,6 +309,19 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := s.checkSuppressed(ctx, org, row.EmailTo); err != nil {
 			return err
 		}
+		if row.ContactID != nil {
+			contact, err := s.store.GetContact(ctx, org, *row.ContactID)
+			if err != nil {
+				return err
+			}
+			suppressed, err := s.contactSuppressed(ctx, org, contact)
+			if err != nil {
+				return err
+			}
+			if suppressed {
+				return ErrContactSuppressed
+			}
+		}
 		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd}
 		hold := s.store.HoldItemSend
 		if in.Auto != nil {

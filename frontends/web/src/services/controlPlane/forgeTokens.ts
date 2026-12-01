@@ -199,6 +199,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       { scope: "inbox:manage", label: "Dismiss and restore inbox items" },
       { scope: "approvals:decide", label: "Approve or deny pending approvals" },
       { scope: "questions:answer", label: "Answer questions agents asked you" },
+      { scope: "connections:manage", label: "Manage your integration connections" },
     ],
   },
   {

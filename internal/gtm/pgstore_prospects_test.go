@@ -4,6 +4,9 @@ package gtm
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,6 +16,77 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
+
+// Synchronize the first two absent identity reads, so both transactions
+// attempt insertion; retries must re-read the winning row instead of waiting.
+type prospectRaceStore struct {
+	Store
+	account bool
+	reads   atomic.Int32
+	ready   chan struct{}
+}
+
+func (s *prospectRaceStore) wait(err error) {
+	if !errors.Is(err, ErrNotFound) {
+		return
+	}
+	n := s.reads.Add(1)
+	if n == 2 {
+		close(s.ready)
+	}
+	if n <= 2 {
+		<-s.ready
+	}
+}
+
+func (s *prospectRaceStore) GetAccountByDomain(ctx context.Context, org, domain string) (*store.GtmAccount, error) {
+	row, err := s.Store.GetAccountByDomain(ctx, org, domain)
+	if s.account {
+		s.wait(err)
+	}
+	return row, err
+}
+
+func (s *prospectRaceStore) GetContactByEmail(ctx context.Context, org, email string) (*store.GtmContact, error) {
+	row, err := s.Store.GetContactByEmail(ctx, org, email)
+	if !s.account {
+		s.wait(err)
+	}
+	return row, err
+}
+
+func TestPGStoreConcurrentIdenticalProspects(t *testing.T) {
+	env := storetest.New(t)
+	for _, account := range []bool{true, false} {
+		t.Run(fmt.Sprintf("account=%t", account), func(t *testing.T) {
+			st := &prospectRaceStore{Store: NewStore(env.ORM), account: account, ready: make(chan struct{})}
+			svc := New(Deps{Store: st, Gate: allowGate(orgA)})
+			row := ProspectRow{Contact: &ProspectContactInput{Name: "Ann", Email: "ann@personal.example"}}
+			if account {
+				row = ProspectRow{Account: &ProspectAccountInput{Name: "Acme", Domain: "acme.example"}}
+			}
+			type result struct {
+				out SaveProspectsResult
+				err error
+			}
+			results := make(chan result, 2)
+			for range 2 {
+				go func() {
+					out, err := svc.SaveProspects(context.Background(), agent, SaveProspectsInput{Rows: []ProspectRow{row}})
+					results <- result{out, err}
+				}()
+			}
+			a, b := <-results, <-results
+			require.NoError(t, a.err)
+			require.NoError(t, b.err)
+			require.Len(t, a.out.Rows, 1)
+			require.Len(t, b.out.Rows, 1)
+			assert.ElementsMatch(t, []ProspectOutcome{OutcomeCreated, OutcomeUnchanged}, []ProspectOutcome{a.out.Rows[0].Outcome, b.out.Rows[0].Outcome})
+			assert.Equal(t, a.out.Rows[0].AccountID, b.out.Rows[0].AccountID)
+			assert.Equal(t, a.out.Rows[0].ContactID, b.out.Rows[0].ContactID)
+		})
+	}
+}
 
 // The prospects tables over a migrated Postgres: an account is the org's by
 // domain and a contact by email (unique when set), another org's rows are
