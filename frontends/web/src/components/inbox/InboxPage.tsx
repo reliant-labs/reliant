@@ -216,7 +216,8 @@ export function InboxView({ titled = true }: { titled?: boolean } = {}) {
     );
   } else {
     body = (
-      <div className="space-y-4">
+      // `inbox-list`: the public demo's tour points here (src/demoLayer/tour.tsx).
+      <div className="space-y-4" data-tour="inbox-list">
         {sections.map((section) => (
           <SectionCard
             key={section.kind}

@@ -149,6 +149,9 @@ var userActionCommands = map[string]bool{
 	"fs.archive_release": true,
 	"fs.archive_status":  true,
 	"fs.read_range":      true,
+	// A file dropped into the chat composer, sent to the machine's uploads
+	// folder (its chunks and commit are the fs.upload_* above).
+	"fs.user_upload_begin": true,
 
 	"git.clone":   true,
 	"git.pull":    true,

@@ -72,6 +72,10 @@ const (
 	// archive cap (max_folder_archive_size, or the entry cap).
 	// FailedPrecondition; the message names the limit.
 	FolderTooLargeToDownload = "folder_too_large_to_download"
+	// MachineNeedsUpdateForUploads: BeginFileUpload into the machine's
+	// uploads folder (USER_UPLOADS) on a daemon too old to have it.
+	// FailedPrecondition; the message names the machine to update.
+	MachineNeedsUpdateForUploads = "machine_needs_update_for_uploads"
 	// MachineBrowseUnsupported: ListMachineDirectory on a machine whose
 	// daemon predates it. FailedPrecondition; updating Reliant on that
 	// machine fixes it, and the Files tab says so instead of the machine view.

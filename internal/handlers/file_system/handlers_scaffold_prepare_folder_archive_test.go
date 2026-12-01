@@ -10,6 +10,8 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
+	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 
@@ -21,7 +23,7 @@ import (
 func TestPrepareFolderArchive_Generated(t *testing.T) {
 	t.Parallel()
 
-	svc := file_system.NewTestFileSystem(t, file_system.WithFileSystemDeps(file_system.Deps{Placement: previewNoProjectRepo{}}))
+	svc := file_system.NewTestFileSystem(t, file_system.WithFileSystemDeps(file_system.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Router: &file_system.MockRouter{}, Repo: &file_system.MockRepository{}, Placement: previewNoProjectRepo{}}))
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.PrepareFolderArchiveRequest, pb.PrepareFolderArchiveResponse]{
 		{

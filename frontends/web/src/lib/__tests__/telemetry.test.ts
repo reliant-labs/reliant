@@ -582,6 +582,89 @@ describe("the demo shell", () => {
   });
 });
 
+// The public demo as the production build under its layer (lib/demoLayer.ts:
+// fixture mode plus DEMO_LAYER). The shell is the app's, but the visitors are
+// the demo's: its service, its notice as consent, DEMO_TELEMETRY, DNT/GPC, and
+// never the fixture pack's sample user or its privacy settings.
+describe("the demo layer", () => {
+  const LAYER = { FIXTURES_SCENARIO: "shop", FIXTURES_READ_ONLY: "true", DEMO_LAYER: "true", OTEL_ENDPOINT: "/_otel" };
+  const setNavigator = (props: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(props)) Object.defineProperty(navigator, key, { value, configurable: true });
+  };
+  afterEach(() => setNavigator({ doNotTrack: null, globalPrivacyControl: undefined }));
+
+  it("records as the demo, on its notice, though the sample user's settings say no", async () => {
+    stubConfig(LAYER);
+    privacy.state.crashReportingEnabled = false;
+    privacy.state.analyticsEnabled = false;
+    expect(await initTelemetry()).toBe(true);
+    expect(lastConfig()).toMatchObject({ serviceName: "reliant-forge-demo", frontend: "reliant-web", endpoint: "/_otel", replay: true, replaySampleRate: 1, analytics: "full" });
+    expect(runtime.grantAnalyticsConsent).toHaveBeenCalledTimes(1);
+    // The sample user's consent is not the visitor's: no withdrawal, no reload.
+    privacy.set({ crashReportingEnabled: false });
+    expect(runtime.disableTelemetry).not.toHaveBeenCalled();
+  });
+
+  it("restores the held landing query despite the sample user's disabled privacy settings", async () => {
+    stubConfig(LAYER);
+    privacy.state.crashReportingEnabled = false;
+    privacy.state.analyticsEnabled = false;
+    const search = "?rid=v_landing_123456&utm_source=reddit";
+    holdLandingAttribution(search);
+    window.history.replaceState(null, "", "/");
+    expect(window.location.search).toBe("");
+
+    expect(await initTelemetry()).toBe(true);
+    expect(runtime.enableAttribution).toHaveBeenCalledWith({ search });
+    expect(runtime.enableAttribution.mock.invocationCallOrder[0]).toBeLessThan(
+      runtime.initBrowserTelemetry.mock.invocationCallOrder[0],
+    );
+    expect(localStorage.getItem(LANDING_ATTRIBUTION_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["DNT", { doNotTrack: "1" }, {}],
+    ["GPC", { globalPrivacyControl: true }, {}],
+    ["DEMO_TELEMETRY=off", {}, { DEMO_TELEMETRY: "off" }],
+  ])("does not restore the held query with %s", async (_name, signal, config) => {
+    stubConfig({ ...LAYER, ...config });
+    setNavigator(signal);
+    privacy.state.crashReportingEnabled = false;
+    privacy.state.analyticsEnabled = false;
+    holdLandingAttribution("?rid=v_landing_123456&utm_source=reddit");
+    window.history.replaceState(null, "", "/");
+
+    expect(await initTelemetry()).toBe(false);
+    expect(runtime.enableAttribution).not.toHaveBeenCalled();
+    expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
+  });
+
+  it("never names the fixture pack's user", () => {
+    stubConfig(LAYER);
+    setTelemetryUserId({ id: "user-acme" });
+    expect(runtime.setTelemetryUser).not.toHaveBeenCalled();
+  });
+
+  it("records nothing for a browser that opted out, or with DEMO_TELEMETRY=off", async () => {
+    stubConfig(LAYER);
+    setNavigator({ globalPrivacyControl: true });
+    expect(await initTelemetry()).toBe(false);
+    setNavigator({ globalPrivacyControl: undefined });
+    stubConfig({ DEMO_TELEMETRY: "off" });
+    expect(await initTelemetry()).toBe(false);
+    expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
+  });
+
+  it("is off without fixture mode: DEMO_LAYER on a live page changes nothing", async () => {
+    stubConfig({ DEMO_LAYER: "true" });
+    privacy.state.crashReportingEnabled = false;
+    expect(await initTelemetry()).toBe(false);
+    privacy.state.crashReportingEnabled = true;
+    expect(await initTelemetry()).toBe(true);
+    expect(lastConfig().serviceName).toBe("reliant-web");
+  });
+});
+
 // The demo host on PRODUCTION's config.js. Prod's document is rendered by
 // control-plane (deploy/kcl/lib/env.k: reliant_web_runtime_config("prod") |
 // reliant_web_telemetry_config(), served by lib/reliant_web.k): the same

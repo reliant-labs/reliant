@@ -132,6 +132,10 @@ type BackgroundProcess struct {
 	// signal that ends it was ours and is not to be explained as a stranger's
 	// (signalExitNote).
 	stopping atomic.Bool
+	// stopNote is why this daemon is stopping the command, written into its
+	// output when it ends (StopProcess); "" says nothing. Set before
+	// stopping, guarded by outputMu.
+	stopNote string
 
 	// activity is when the process last wrote output or an agent touched
 	// it. Nil for a process recovered from the database, which the reaper
@@ -824,6 +828,23 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 		logging.Debug("Background process completed", "id", process.ID)
 		eventType = "completed"
 	}
+	if process.stopping.Load() {
+		// This daemon is stopping it (StopProcess): it was killed, whatever
+		// its exit says. Recorded here, as the leader ends, not once the
+		// whole group is gone: until then anyone polling it read "failed,
+		// exit code -1" with nothing to say why (reliant#2751).
+		process.Status = "killed"
+		eventType = "killed"
+		if note := process.stopNote; note != "" {
+			process.outputSeq++
+			process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{
+				Type:     "stderr",
+				Text:     note,
+				Sequence: process.outputSeq,
+			})
+			process.stderr.WriteString(note + "\n")
+		}
+	}
 	// Threads the kernel refused the command at a thread limit
 	// (internal/proctree), whatever its exit status: the note names the
 	// limit behind a child's "Resource temporarily unavailable".
@@ -1333,6 +1354,15 @@ func waitProcessGroupGone(w *groupWatch, leaderDone <-chan struct{}, d time.Dura
 
 // KillProcess terminates a background process and all its child processes
 func (m *BackgroundManager) KillProcess(processID string) error {
+	return m.StopProcess(processID, "")
+}
+
+// StopProcess is KillProcess with a note: why this daemon stopped the
+// command, written into its output as it ends and journaled before this
+// returns, so shell_wait, shell_output and the record a restarted daemon
+// restores all say it was stopped and why. "" writes none (a kill an agent
+// asked for explains itself).
+func (m *BackgroundManager) StopProcess(processID, note string) error {
 	process, err := m.GetProcess(processID)
 	if err != nil {
 		return err
@@ -1374,6 +1404,11 @@ func (m *BackgroundManager) KillProcess(processID string) error {
 	// after Reliant restarts.
 	if process.cmd == nil || process.cancelFunc == nil {
 		return m.killRecoveredProcessByPID(processID)
+	}
+	if note != "" {
+		process.outputMu.Lock()
+		process.stopNote = note
+		process.outputMu.Unlock()
 	}
 	process.stopping.Store(true)
 
@@ -1431,6 +1466,17 @@ func (m *BackgroundManager) KillProcess(processID string) error {
 	process.outputMu.Unlock()
 
 	logging.Info("Killed background process", "id", processID, "pid", pid)
+
+	// Journal the note now, not on the flusher's next tick: a daemon that is
+	// shutting down exits as soon as this returns (KillAllRunning), and the
+	// record it restores after the restart must still say why it ended.
+	if note != "" {
+		select {
+		case <-process.done:
+			m.flushProcessOutput(process)
+		default:
+		}
+	}
 
 	// Persist status change to database
 	m.persistStatusChange(event.ProcessID, event.Status, event.ExitCode, event.EndTime)
@@ -1706,8 +1752,17 @@ func (m *BackgroundManager) CleanupOldProcesses(maxAge time.Duration) {
 	}
 }
 
+// shutdownStopNote is what a background process the daemon's shutdown stopped
+// says in its output. Without it the agent waiting on it read "failed, exit
+// code -1" and no output (a `| tail` prints nothing until the end), and could
+// not tell a restart from the command failing.
+const shutdownStopNote = "[reliant] Stopped this background process: the daemon is shutting down " +
+	"(it was told to stop or restart, for example by systemctl or `reliant daemon stop`). " +
+	"Its work did not finish; re-run it once the machine is back if you still need its result."
+
 // KillAllRunning kills all running background processes.
 // This should be called during server shutdown to prevent orphaned processes.
+// Each one's output says the shutdown stopped it (shutdownStopNote).
 //
 // The processes are killed concurrently. KillProcess spends up to three seconds
 // waiting for each one to die, and this runs on the shutdown path between
@@ -1743,7 +1798,7 @@ func (m *BackgroundManager) KillAllRunning() {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
-			if err := m.KillProcess(id); err != nil {
+			if err := m.StopProcess(id, shutdownStopNote); err != nil {
 				logging.Warn("Failed to kill background process during shutdown",
 					"id", id,
 					"error", err)
