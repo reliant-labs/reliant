@@ -65,15 +65,9 @@ type ShellParams struct {
 // collapses these examples into one run-on paragraph.
 const shellDescriptionParamDoc = `Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does.
 
-For simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):
-- ls → "List files in current directory"
-- git status → "Show working tree status"
-- npm install → "Install package dependencies"
-
-For commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:
-- find . -name "*.tmp" -exec rm {} \; → "Find and delete all .tmp files recursively"
-- git reset --hard origin/main → "Discard all local changes and match remote main"
-- curl -s url | jq '.data[]' → "Fetch JSON from URL and extract data array elements"`
+Brief (5-10 words) for simple commands: git status → "Show working tree status".
+Add context for commands that are hard to parse at a glance (pipes, obscure flags):
+git reset --hard origin/main → "Discard all local changes and match remote main".`
 
 // shellCredentialsParamDoc is the schema description for ShellParams.Credentials.
 // It is prose with commas and apostrophes, which a struct tag would have to escape.
@@ -345,110 +339,58 @@ var safeReadOnlyShellCommands = []string{
 func shellDescriptionCommon() string {
 	return `
 # ❌ WHEN NOT TO USE THIS TOOL
-- File editing → Use Edit/Write tools
-- File reading → Use View tool
+- File editing → use edit/write. File reading → use view.
 
 # 🔎 SEARCHING THE CODEBASE
-The single best thing you can do when searching the codebase is combine multiple
-tools calls in each turn. The vast majority of time is eaten up in LLM turns, so
-reducing that is precious. When searching through deeper call chains, the best way
-to do this is via an LSP that gives you the full graph, otherwise you may spend 50-100+
-calls at ~10s per turn. 
-
-## Go and TypeScript — use the 'code_context' TOOL, not this one
-IMPORTANT: for "who calls X", "what does X call", "what implements X", or "where
-is X defined", call code_context(symbol: "X"). One call returns the definition,
-its source, and a 3-level call map. Do NOT hand-run gopls or tsserver here, and
-do NOT walk callers with rg: a call site never names its receiver's type, so a
-grep walk matches every same-named method and compounds the error at each level.
-
-## Other languages
-No language server, so rg IS the tool. Keep caller walks shallow and verify them.
-Load the 'code-search' skill for the per-language capability table.
-
-
-Prefer ripgrep for other generic searches:
-- Otherwise use 'rg' when available, falling back to 'grep -r' / 'find' when it is not.
-- ALWAYS search from a relative path ('rg pattern .', 'rg pattern internal/'),
-  never an absolute root.
-- Exclude vendored trees, which are large and rarely what you want:
-  rg --glob '!node_modules' --glob '!.git' --glob '!dist' --glob '!vendor'
-  ('rg' already honours .gitignore, which usually covers these.)
-- Bound the results: 'rg -l' for filenames only, 'rg -m 20', or pipe to 'head'.
-  An unbounded match dump can exhaust the output budget on a large repo.
-- ⚠️ 'rg -r' IS NOT RECURSIVE — do not reach for it out of grep habit. In rg, -r
-  is --replace, so 'rg -r pattern .' silently treats your PATTERN as the
-  replacement text and the next argument as the pattern, printing rewritten
-  lines that look like real matches. rg already searches recursively by default,
-  so the flag you want is no flag at all: 'rg pattern .'.
-- Other flags that differ from grep: -t/-T select file TYPES ('rg -t go'), not
-  the grep meanings, and -f reads patterns from a file.
+- Go and TypeScript: for "who calls X", "what does X call", "what implements X" or
+  "where is X defined", call the code_context TOOL, not rg or a hand-run gopls/tsserver:
+  a call site never names its receiver's type, so a grep walk matches every
+  same-named method and compounds the error at each hop.
+- Other languages have no language server, so rg IS the tool; keep caller walks
+  shallow and verify them (the 'code-search' skill has the per-language table).
+- Prefer 'rg' (fall back to 'grep -r' / 'find'), ALWAYS from a relative path
+  ('rg pattern internal/'), never an absolute root. rg honours .gitignore; exclude
+  vendored trees otherwise (--glob '!node_modules' --glob '!vendor').
+- Bound the results ('rg -l', 'rg -m 20', '| head'): an unbounded dump can exhaust
+  the output budget.
+- ⚠️ 'rg -r' IS NOT RECURSIVE: -r is --replace, so 'rg -r pattern .' prints rewritten
+  lines that look like real matches. rg recurses by default. -t/-T select file
+  TYPES and -f reads patterns from a file, unlike grep.
 
 # 🚫 NEVER SCAN THE FILESYSTEM
-Commands like 'find / -name ...', 'find ~ ...' or 'grep -r ... /usr' are REFUSED
-before they run: they read the whole machine, take minutes, and starve every
-other agent on this disk.
-- To find something in the project → search a relative path, as above.
-- To find a DEPENDENCY's source on disk → ask the package manager, do not scan:
-  'go list -m -f "{{.Dir}}" <module>', 'go env GOMODCACHE', 'npm root'.
-- If you truly need a filesystem search, name a specific directory.
+'find / ...', 'find ~ ...' or 'grep -r ... /usr' are REFUSED before they run: they
+read the whole machine and starve every other agent on this disk. Search a relative
+path; find a DEPENDENCY's source through its package manager ('go list -m -f
+"{{.Dir}}" <module>', 'go env GOMODCACHE', 'npm root'); name a specific directory
+if you truly need a filesystem search.
 
 # ⛓️ CHAIN PROBES — ONE CALL ANSWERS MANY QUESTIONS
-A turn costs a full model generation whether it carries ONE probe or NINE. The
-command string is where you buy that back: separate probes with ';' and label
-each with an echo, and one call returns the whole picture.
+A turn costs a full model generation whether it carries one probe or nine. Separate
+probes with ';' and label each with an echo, and one call returns the whole picture:
 
-    ls internal/handlers/; echo "=== proto ==="; grep -n '^message\|^service' \
-      proto/services/foo/v1/foo.proto | head -40; echo "=== migrations ==="; \
-      ls db/migrations/ | tail -5
+    ls internal/handlers/; echo "=== proto ==="; grep -n '^message' proto/foo.proto | head -40
 
-Chaining also works when a probe DEPENDS on the previous one, which parallel
-tool calls cannot express:
+Chaining also covers a probe that DEPENDS on the previous one, which parallel tool
+calls cannot: f=$(rg -l 'ListWidgetsRequest' proto/); grep -n 'ListWidgets' -A 12 "$f"
+Measured: agents that chain average ~8 probes per call, agents that do not ~3, and
+the difference is turns. Chaining and parallel calls compose: issue every call you
+have already decided in the SAME turn.
 
-    f=$(rg -l 'ListWidgetsRequest' proto/); echo "$f"; grep -n 'ListWidgets' -A 12 "$f"
-
-Reach for it whenever you are about to run a second search to interpret the
-first. Measured: agents that chain average ~8 probes per call; agents that do
-not average ~3, and the difference is turns — the single largest recoverable
-cost in a long run.
-
-Independent tool calls can ALSO run in parallel in one response. Chaining and
-parallel calls compose: issue every call you have already decided in the SAME
-turn, and chain the probes inside each one. Never split calls you have already
-decided across turns — that is the one pattern that costs a generation for
-nothing.
-
-# Output Processing
-- Default output limit is 16000 bytes (use max_output to customize)
-- Use tail_lines to get only the last N lines of output
-- Output metadata includes truncation info and original size
-
-Usage notes:
-- The command argument is required.
-- You can specify an optional timeout in milliseconds (up to 600000ms / 10 minutes). If not specified, commands will timeout after 60 seconds.
-- Use 'run_in_background: true' to run long-running commands in the background. You can then use shell_output to check output, shell_kill to terminate, and shell_list to see all running processes.
-- A background process is stopped automatically once it has been idle for 4 hours by default (no output, and no agent used it with shell_output, shell_wait, shell_list or shell_kill) and the chat that started it has no run in progress. Stop your own servers with shell_kill when you are done; set 'keep_alive: true' only for an intentional long-lived server the user will keep using.
-- Searching the codebase IS a use of this tool (prefer 'rg', scoped to a relative path — see above). For reading whole files, prefer the View tool over 'cat'/'head'/'tail'.
-- VERY IMPORTANT: YOU MUST AVOID WRITING FILES USING SHELL. Please use the appropriate edit and create tools.
-- When issuing multiple commands, use the ';' or '&&' operator to separate them. DO NOT use newlines (newlines are ok in quoted strings).
-
-STATELESS EXECUTION:
-- IMPORTANT: Each command runs in a fresh, stateless shell. Environment variables and directory changes from previous commands do NOT persist.
-- **IMPORTANT**: The current working directory is ALWAYS automatically set to the current worktree. There is NO need to cd to the worktree before running commands - just run them directly.
-- To change to a subdirectory within the worktree, use 'cd' as part of a compound command (e.g., 'cd subdir && npm test').
-- Environment variables set in prior shell sessions will NOT be included. Use the 'env' parameter to set environment variables for a specific command execution.
-- If you need to maintain state across commands (e.g., activating a virtual environment), combine commands with && or ; operators.
-- Background processes run in separate shell instances and also start fresh without inherited state.
-<good-example>
-pytest /foo/bar/tests
-</good-example>
-<bad-example>
-cd /foo/bar && pytest tests
-</bad-example>
-
-Important:
-- Return an empty response - the user will see the output directly
-- Never update git config`
+# Usage
+- Output is capped at 16000 bytes (max_output to change it; tail_lines for the end);
+  the result says when it was truncated.
+- Timeout defaults to 60s, max 600000ms. Run anything longer with
+  run_in_background: true, then shell_wait (block until it exits), shell_output
+  (read it), shell_list and shell_kill. A background process idle for 4 hours (no
+  output and no agent using it) whose chat has no run in progress is stopped; set
+  keep_alive only for a long-lived server the user will keep using, and stop your own
+  servers with shell_kill.
+- Never write files through the shell; use edit/write.
+- Separate commands with ';' or '&&', not newlines (newlines are fine in quotes).
+- Each call is a fresh, stateless shell: cd and exported variables do not persist
+  (use the env parameter, or chain with &&). The working directory is always the
+  current worktree, so do not cd to it; cd into a subdirectory within one command.
+- Never update git config.`
 }
 
 // NewShellTool builds the shell tool described for the platform that will
@@ -601,6 +543,9 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		ChatID:      chatID,
 		ThreadID:    rctx.Thread,
 		KeepAlive:   params.KeepAlive,
+		// The cpu.weight its run declared (placement.cpu_weight), for the
+		// command's cgroup. Server-built.
+		CPUWeight: rctx.CPUWeight,
 	}
 	req.WritableCheckouts, req.WritableCheckoutsScope = workflowWritableCheckouts(rctx, params)
 	if credentials == daemonpolicy.CredentialsNone {

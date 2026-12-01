@@ -2670,6 +2670,39 @@ message Workflow {
   // inside another run is bounded by that run's timeout instead. Unset, the
   // default, means no bound.
   CelString timeout = 28;
+  // Placement orders this workflow's runs against every other run waiting
+  // for the same machine pool (dev-docs/design/machine-pools.md).
+  WorkflowPlacement placement = 29;
+}
+
+// WorkflowPlacement is how a workflow's runs queue for a slot on a machine
+// pool, and how they share its CPU once placed. In YAML:
+// `placement: {priority: <int or CEL>, cpu_weight: <int>}`, at least one.
+//
+// It is not concurrency.priority. concurrency.priority orders the waiting
+// firings of THIS workflow for its own concurrency cap; placement.priority
+// orders runs of EVERY workflow sharing a machine pool for that pool's slots
+// (max_runs_per_member), and decides which runs may use the pool's reserved
+// slots (reserved_slots, reserved_min_priority).
+message WorkflowPlacement {
+  // Priority is an integer literal ("10") or a CEL expression over `trigger`
+  // (no {{ }}) that yields an integer, evaluated once per firing when it
+  // first needs a pool slot, e.g. "'urgent' in trigger.payload.labels ? 10 :
+  // 0". Higher places first; equal priorities place first come, first
+  // served. A trigger activation's placement_priority, and a manual fire's,
+  // override it. Unset, or an expression that fails to evaluate: 0.
+  string priority = 1;
+  // CpuWeight is the Linux cgroup cpu.weight (1-10000; the kernel's default
+  // is 100) of every command this workflow's runs start on a machine: its
+  // run nodes', its agents' and its sub-agents' shell commands. It divides
+  // only CPU that commands contend for: on an idle machine every command
+  // gets all it asks for; on a saturated one a command at 600 gets six times
+  // the CPU of one at 100. It is the root workflow's: a workflow run by ref
+  // or spawned inside another run takes that run's weight. 0 (unset) leaves
+  // the default. Applied where the daemon gives each command a cgroup of its
+  // own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
+  // ignored.
+  int32 cpu_weight = 2;
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted

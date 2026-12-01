@@ -17,6 +17,14 @@
 # 2. Update the version in electron/package.json (+ lockfile)
 # 3. Open a PR against main
 #
+# rc-train no longer needs this script: by default (control-plane
+# cut.reliant_version: branch, since 2026-12-01) its cut gives each set its own
+# version and commits the bump on the set's release branch, then tags it there
+# (release-tag.sh --branch-version) and records it on main with a bot PR
+# (dev-docs/merge-and-release-gates.md, "reliant's version: bumped on the
+# release branch"). What follows is the path it takes with
+# cut.reliant_version: main, and the hand path.
+#
 # Then, once that PR has MERGED, phase 2 tags it. That is control-plane's
 # rc-train, not a person: it names each release candidate after the version
 # electron/package.json declares on main, and when it promotes a candidate it

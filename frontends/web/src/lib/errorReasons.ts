@@ -61,6 +61,15 @@ export const ERROR_REASONS = [
   "approval_not_pending",
   /** The operator turned the forge rpc surface off (internal/grpc/forge_api_disabled.go). */
   "forge_api_disabled",
+  // ── reliant: Files tab downloads (handlers/file_system; api/fileDownload.ts) ──
+  /** DownloadFile of a file over its one-response cap, 25 MB (FailedPrecondition). */
+  "file_too_large_to_download",
+  /** ReadFileRange or PrepareFolderArchive on a machine whose Reliant predates them (FailedPrecondition). */
+  "ranged_download_unsupported",
+  /** ReadFileRange: the file changed between two pieces of one download (FailedPrecondition). */
+  "file_changed_during_download",
+  /** PrepareFolderArchive: the folder holds more than the server's cap, 2 GiB by default (FailedPrecondition). */
+  "folder_too_large_to_download",
   /** A file chat can't attach could not go to the chat's machine: its daemon predates the uploads folder (handlers/file_system). FailedPrecondition. */
   "machine_needs_update_for_uploads",
   /** ListMachineDirectory on a machine whose daemon predates it; updating Reliant there fixes it (handlers/file_system). FailedPrecondition. */
@@ -249,6 +258,14 @@ export const ERROR_REASONS = [
   "free_hosting_target_billed",
   /** FailedPrecondition: a real move inside the 30-day cooldown; the message carries the RFC3339 date it ends. */
   "free_hosting_move_cooldown",
+  // ── control-plane: features granted by request (internal/entitlement; ml_early_access.proto) ──
+  /**
+   * PermissionDenied: the org has no entitlement to the feature (today only
+   * "ml", which every MlEarlyAccessService rpc requires). The server's
+   * spelling is upper case. The `x-forge-error-feature` header naming the
+   * feature is not CORS-exposed, so a reader never depends on it.
+   */
+  "FEATURE_NOT_ENTITLED",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];

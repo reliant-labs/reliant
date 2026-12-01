@@ -82,6 +82,10 @@ type toolExecutionContext struct {
 	// model's.
 	boundParams []string
 
+	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
+	// for the cgroups of the commands the call starts; 0 for none.
+	cpuWeight int
+
 	// projectPathOverride allows sub-workflows to specify a different working directory
 	// When set, this path is used (rebased onto the call machine's checkout)
 	// instead of the branch worktree's or the checkout itself
@@ -115,6 +119,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		dispatchInput:       toolInput,
 		toolCallID:          toolCallID,
 		projectPathOverride: projectPathOverride,
+		cpuWeight:           runCPUWeightOf(ctx),
 	}
 
 	// Load chat directly from chatID
@@ -247,6 +252,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		CPUWeight:        tec.cpuWeight,
 	}
 }
 
@@ -469,6 +475,8 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// and machine tools read auth.GetUserJWT). Hydrated per call once the
 	// chat names its user; see offerRunUserJWT.
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
+	// The run's CPU weight, for the cgroups of the commands its calls start.
+	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -1149,6 +1157,16 @@ func (a *ExecuteToolsActivity) checkPriorTerminalResult(ctx context.Context, cha
 		return a.buildToolResult(toolCallID, toolName, InterruptedToolResultContent, "", true, nil, nil), true
 	}
 	return a.buildToolResult(toolCallID, toolName, result.Content, recordedGrantMetadata(result.GrantedTools), result.IsError, nil, nil), true
+}
+
+// runCPUWeightKey carries the batch's RuntimeContext.CPUWeight to each call.
+type runCPUWeightKey struct{}
+
+// runCPUWeightOf is the run's CPU weight the batch carries (runCPUWeightKey);
+// 0 for none.
+func runCPUWeightOf(ctx context.Context) int {
+	w, _ := ctx.Value(runCPUWeightKey{}).(int)
+	return w
 }
 
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.

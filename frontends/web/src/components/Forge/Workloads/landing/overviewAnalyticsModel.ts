@@ -6,6 +6,8 @@
  * component, so the reading is tested without rendering a chart.
  */
 
+import { RESERVED_EVENT_PREFIXES } from "@reliantlabs/forge-web-runtime";
+
 import type { Panel, PanelResult } from "@/services/controlPlane/observability/types";
 
 const SCOPE_WHERE = "Timestamp >= {from:DateTime64(9)} AND Timestamp < {to:DateTime64(9)} AND UserId != ''";
@@ -71,13 +73,22 @@ function sqlTimeSeconds(text: string | undefined): number | null {
   return Number.isFinite(ms) ? ms / 1000 : null;
 }
 
-/** The custom event sent most often, `product.` dropped; null when the app sends none. */
+/**
+ * The app's own event sent most often; null when the app sends none. The rows
+ * are the catalog's, most sent first. product_events stores a name without its
+ * `product.` prefix (control-plane obstenant), so a name is the app's unless
+ * it carries one of the prefixes forge reserves for its own events
+ * (`page_viewed`, `auth_signed_in`, `flag_evaluated`: RESERVED_EVENT_PREFIXES).
+ * A name that still carries `product.` is read without it.
+ */
 export function topEvent(result: PanelResult | undefined): { name: string; events: number } | null {
   if (!result) return null;
   const at = result.columns.indexOf("events");
   for (const row of result.rows) {
-    const event = row.group.event ?? "";
-    if (event.startsWith("product.")) return { name: event.slice("product.".length), events: at >= 0 ? (row.values[at] ?? 0) : 0 };
+    const raw = row.group.event ?? "";
+    const name = raw.startsWith("product.") ? raw.slice("product.".length) : raw;
+    if (!name || RESERVED_EVENT_PREFIXES.some((prefix) => name.startsWith(prefix))) continue;
+    return { name, events: at >= 0 ? (row.values[at] ?? 0) : 0 };
   }
   return null;
 }

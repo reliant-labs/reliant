@@ -48,6 +48,14 @@ type activateFlags struct {
 	notify       bool
 	// hmacSecretFiles are --hmac-secret-file entries, trigger=path.
 	hmacSecretFiles []string
+	// placementPriority is --placement-priority; set (by resolve) only when
+	// the flag was passed, so an existing activation keeps its own otherwise.
+	placementPriority    *int32
+	placementPriorityArg int32
+	// concurrency is --max-running / --max-running-per-key / --per-member,
+	// set (by resolve) to the flags passed only, so an existing activation
+	// keeps each cap not named.
+	concurrency *reliantv1.TriggerConcurrency
 }
 
 // activateChoices is activateFlags resolved against the server: ids instead
@@ -83,6 +91,20 @@ brought to them.
 --trigger enables only the named declared triggers (all or nothing among
 them) and leaves the workflow's other activations as they are. A named
 trigger that is already activated is brought to the flags, not duplicated.
+
+--placement-priority orders the activations' runs against every other run
+waiting for the same machine pool (higher first) and lets them use a pool's
+reserved slots when it is at least the pool's --reserved-min-priority. It
+overrides the workflow's placement.priority; without the flag an existing
+activation keeps the one it has.
+
+--max-running, --max-running-per-key and --per-member give the activations
+their own concurrency caps over the workflow's concurrency block, each in its
+own capacity pool, separate from the pool the workflow's other activations
+share (key, waiting, priority and cancel_running stay the workflow's). Only
+the flags passed are sent: 0 clears that cap back to the workflow's, and an
+existing activation keeps each cap not named. To change only the caps of an
+existing activation, ` + "`reliant trigger update <activation> --max-running N`" + `.
 
 A webhook trigger's URL and token are printed when its activation is created,
 once: store the token in the sender then. ` + "`reliant trigger rotate`" + ` issues a new
@@ -155,6 +177,8 @@ itself, with a step that messages you.`,
 	fl.StringVar(&f.actingAs, "acting-as", "", "Who GitHub writes speak as: app (the Reliant bot) or owner (default: app for a new activation, unchanged otherwise)")
 	fl.BoolVar(&f.notify, "notify", false, "Desktop notification when a run succeeds; never an Inbox item (failures always notify)")
 	fl.StringArrayVar(&f.hmacSecretFiles, "hmac-secret-file", nil, "Signing secret of a webhook trigger that declares hmac:, as trigger=path (path - reads standard input); repeatable")
+	bindConcurrencyFlags(fl)
+	fl.Int32Var(&f.placementPriorityArg, "placement-priority", 0, "Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged; the workflow's for a new activation)")
 	return cmd
 }
 
@@ -277,6 +301,16 @@ func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *c
 	if c.hmacSecrets, err = readHMACSecretFiles(f.hmacSecretFiles, cmd.InOrStdin()); err != nil {
 		return nil, err
 	}
+	if cmd.Flags().Changed("placement-priority") {
+		priority, err := cmd.Flags().GetInt32("placement-priority")
+		if err != nil {
+			return nil, err
+		}
+		f.placementPriority = &priority
+	}
+	if f.concurrency, err = concurrencyPatch(cmd.Flags()); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
@@ -331,20 +365,22 @@ func (f *activateFlags) enableRequest(c *activateChoices) *reliantv1.EnableWorkf
 		overrides = append(overrides, &reliantv1.WorkflowTriggerOverride{Trigger: name, WebhookHmacSecret: &secret})
 	}
 	return &reliantv1.EnableWorkflowRequest{
-		Overrides:        overrides,
-		Workflow:         f.workflow,
-		ProjectId:        c.projectID,
-		WorktreeId:       c.worktreeID,
-		DaemonId:         c.daemonID,
-		NoMachine:        c.noMachine,
-		ConnectionIds:    c.connections,
-		Params:           c.params,
-		Presets:          c.presets,
-		NotifyOnComplete: f.notify,
-		Message:          f.message,
-		NamePrefix:       f.namePrefix,
-		ActingIdentity:   c.acting,
-		Triggers:         f.triggers,
+		Overrides:         overrides,
+		Workflow:          f.workflow,
+		ProjectId:         c.projectID,
+		WorktreeId:        c.worktreeID,
+		DaemonId:          c.daemonID,
+		NoMachine:         c.noMachine,
+		ConnectionIds:     c.connections,
+		Params:            c.params,
+		Presets:           c.presets,
+		NotifyOnComplete:  f.notify,
+		Message:           f.message,
+		NamePrefix:        f.namePrefix,
+		ActingIdentity:    c.acting,
+		Triggers:          f.triggers,
+		PlacementPriority: f.placementPriority,
+		Concurrency:       f.concurrency,
 	}
 }
 

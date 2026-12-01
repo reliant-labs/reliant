@@ -244,6 +244,22 @@ message MachinePoolSpec {
   // machine default (30m) bills an idle member for 20 more minutes after
   // every burst. Between 1m and 4h.
   string member_idle_timeout = 7;
+  // Slots held back on EVERY member for high-priority runs: a run whose
+  // placement priority is below reserved_min_priority may use at most
+  // max_runs_per_member - reserved_slots slots of a member; a run at or above
+  // it may use them all. 0 reserves nothing. Needs max_runs_per_member > 0,
+  // must be below it, and needs reserved_min_priority >= 1.
+  //
+  // Absent on PutMachinePool keeps the stored value (a client that predates
+  // the field sends it absent); present sets it, 0 clears it.
+  // ListMachinePools always sets it.
+  optional uint32 reserved_slots = 8;
+  // The placement priority a run needs to use the reserved slots. A run's
+  // placement priority is its workflow's `placement.priority`, its trigger
+  // activation's placement_priority, or a FireTrigger request's own; higher
+  // places first. Absent on PutMachinePool keeps the stored value;
+  // ListMachinePools always sets it.
+  optional int32 reserved_min_priority = 9;
 }
 
 // MachinePool is a pool with its members as placement sees them now.
@@ -255,6 +271,37 @@ message MachinePool {
   repeated string warnings = 4;
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
+  // The runs waiting for a slot on the pool, in placement order: highest
+  // effective priority first, then first come. Empty when nothing waits.
+  repeated MachinePoolWaiter waiting = 7;
+}
+
+// MachinePoolWaiter is one run waiting for a slot on a pool: a trigger
+// firing (trigger_event_id set) or a workflow's `daemon: {pool: …}` run
+// (workflow_id set).
+message MachinePoolWaiter {
+  // 1 for the next run to place.
+  uint32 position = 1;
+  // The run's placement priority, resolved once when it first waited.
+  int32 priority = 2;
+  // The priority it is ordered by now: priority, raised as it ages so a long
+  // wait is never starved by newer arrivals.
+  int32 effective_priority = 3;
+  // When it first waited.
+  google.protobuf.Timestamp enqueued_at = 4;
+  // The firing waiting, for a trigger-placed run.
+  string trigger_event_id = 5;
+  // The trigger that fired it, for a trigger-placed run.
+  string trigger_id = 6;
+  // The run waiting, for a workflow-placed run.
+  string workflow_id = 7;
+  // The placement's scope within that run: "" for the workflow-level
+  // selector, the node's path for a node-level one.
+  string scope = 8;
+  // The workflow's name.
+  string workflow = 9;
+  // The chat the run belongs to, when it has one yet.
+  string chat_id = 10;
 }
 
 message MachinePoolMember {
