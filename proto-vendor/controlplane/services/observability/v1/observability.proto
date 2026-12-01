@@ -1498,6 +1498,16 @@ message Workload {
   // kind, for a CronJob that is suspended, whose schedule is not recorded or
   // cannot be read, and on a read narrowed to dev instances.
   google.protobuf.Timestamp next_run_at = 24;
+  // Why the workload's hosted deployment is stopped, from the deploy ledger
+  // (the same reason DeployService.GetStatus reports): OWNER when its owner
+  // stopped it, SLEEPING when the platform scaled it to zero for inactivity,
+  // and the billing and claimable reasons. Read it instead of matching
+  // health_reason's wording: health_reason is prose and may change. Set when
+  // the owner declared the workload stopped or a fresh ledger observation finds
+  // it suspended; UNSPECIFIED otherwise, when the observation names no reason,
+  // on a read narrowed to dev instances, and from a control plane that predates
+  // the field (clients then fall back to health and health_reason).
+  controlplane.v1.DeploySuspendReason suspend_reason = 25;
 }
 
 // WorkloadHealthChange is one transition of a workload's health, derived from
