@@ -143,10 +143,12 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		if err := s.recordAutoApprove(ctx, auto, row.ID); err != nil {
 			return err
 		}
-		if err := s.draftedForContact(ctx, actor, row); err != nil {
+		note, err := s.draftedForContact(ctx, actor, row)
+		if err != nil {
 			return err
 		}
 		out = itemFromRow(row)
+		out.ContactNote = note
 		return nil
 	})
 	return out, err
@@ -248,7 +250,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
 			return err
 		}
-		if err := s.draftedForContact(ctx, actor, row); err != nil {
+		if out.ContactNote, err = s.draftedForContact(ctx, actor, row); err != nil {
 			return err
 		}
 		return s.recordAutoApprove(ctx, auto, row.ID)

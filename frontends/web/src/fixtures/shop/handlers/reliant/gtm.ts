@@ -691,6 +691,15 @@ export function gtmHandlers() {
     });
     pros(orgId).links = [...all.filter((l) => l !== cur), next];
   };
+  /** Whether the item goes to its contact (address compared as suppression compares it): only then does the contact's status move. */
+  const bareAddress = (a: string) => {
+    const [local = "", domain = ""] = a.toLowerCase().split("@");
+    return `${local.split("+")[0]}@${domain}`;
+  };
+  const goesToContact = (orgId: string, contactId: string, emailTo: readonly string[]) => {
+    const c = pros(orgId).contacts.find((x) => x.id === contactId);
+    return !!c?.email && emailTo.some((to) => bareAddress(to) === bareAddress(c.email));
+  };
   /** An item's contact: the org's; an email for a suppressed one is refused; an email with no recipients goes to the contact. */
   const itemContact = (orgId: string, contactId: string, format: GtmItemFormat, emailTo: string[]) => {
     if (!contactId) return emailTo;
@@ -1224,7 +1233,20 @@ export function gtmHandlers() {
       const c = contactRow(req.orgId, req.id);
       all.contacts = all.contacts.filter((x) => x.id !== c.id);
       all.links = all.links.filter((l) => l.contactId !== c.id);
-      for (const it of state().items) if (it.contactId === c.id) it.contactId = "";
+      for (const it of state().items) {
+        if (it.contactId !== c.id) continue;
+        it.contactId = "";
+        // Its address leaves the unsent items' recipients (an approved one returns to review); a sent or held one is a record.
+        const unsent = [GtmItemStatus.DRAFT, GtmItemStatus.REVIEW, GtmItemStatus.APPROVED].includes(it.status) && !isHeld(it);
+        if (unsent && c.email) {
+          const kept = it.emailTo.filter((to) => bareAddress(to) !== bareAddress(c.email));
+          if (kept.length !== it.emailTo.length) {
+            it.emailTo = kept;
+            if (it.status === GtmItemStatus.APPROVED) it.status = GtmItemStatus.REVIEW;
+            it.revision += 1;
+          }
+        }
+      }
       let suppressedEntry = "";
       if (req.suppress && c.email) {
         const [local = "", domain = ""] = c.email.split("@");
@@ -1358,7 +1380,7 @@ export function gtmHandlers() {
         status: req.status ?? GtmItemStatus.DRAFT, scheduledAt: req.scheduledAt, emailTo, emailSubject: req.emailSubject, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
         contactId: req.contactId,
       });
-      if (req.contactId && req.campaignId && isEmailType(req.format)) advance(req.orgId, req.campaignId, req.contactId, created.id, PS.DRAFTED);
+      if (req.contactId && req.campaignId && isEmailType(req.format) && goesToContact(req.orgId, req.contactId, emailTo)) advance(req.orgId, req.campaignId, req.contactId, created.id, PS.DRAFTED);
       return { item: put(state().items, created) };
     },
     updateItem: (req) => {
@@ -1408,7 +1430,7 @@ export function gtmHandlers() {
         throw invalid("scheduled_at", "a scheduled item needs a date");
       }
       const next = create(GtmItemSchema, { ...draft, status, revision: current.revision + 1, updatedAt: nowTs() });
-      if (next.contactId && next.campaignId && isEmailType(next.format)) advance(req.orgId, next.campaignId, next.contactId, next.id, PS.DRAFTED);
+      if (next.contactId && next.campaignId && isEmailType(next.format) && goesToContact(req.orgId, next.contactId, next.emailTo)) advance(req.orgId, next.campaignId, next.contactId, next.id, PS.DRAFTED);
       return { item: put(state().items, next) };
     },
     resolveItemSend: (req) => {

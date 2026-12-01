@@ -140,10 +140,17 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 		return Item{}, err
 	}
 	// The contact it went to is SENT in its campaign, in the record's
-	// transaction (after the hold; the send itself is outside any).
+	// transaction (after the hold; the send itself is outside any), when
+	// the contact's address is one of the recipients: never another person.
 	if row.ContactID != nil && row.CampaignID != nil {
-		if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectSent); err != nil {
+		to, err := s.contactIsRecipient(ctx, actor.OrgID, row)
+		if err != nil {
 			return Item{}, err
+		}
+		if to {
+			if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectSent); err != nil {
+				return Item{}, err
+			}
 		}
 	}
 	return out, nil

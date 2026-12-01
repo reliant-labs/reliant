@@ -490,6 +490,8 @@ type gtmItemView struct {
 	SentAt        string   `json:"sent_at,omitempty"`
 	Revision      int32    `json:"revision"`
 	ContactID     string   `json:"contact_id,omitempty"`
+	// ContactNote says why a save did not move the contact's status.
+	ContactNote string `json:"contact_note,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -498,6 +500,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		Status: gtmShort(gtmItemStatus, string(i.Status)), ScheduledAt: gtmTimeOut(i.ScheduledAt),
 		CampaignID: i.CampaignID, IdeaID: i.IdeaID, BodyMD: i.BodyMD, EmailTo: i.EmailTo, EmailSubject: i.EmailSubject,
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
+		ContactNote: i.ContactNote,
 	}
 	if !full {
 		v.BodyMD, v.BodyTruncated = gtmPreview(i.BodyMD)

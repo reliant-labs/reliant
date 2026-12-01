@@ -86,6 +86,10 @@ CREATE TABLE gtm_accounts (
     -- The target of gtm_contacts' same-org account link.
     CONSTRAINT gtm_accounts_org_id_id_key UNIQUE (org_id, id)
 );
+-- Free text about the company (often gathered from outside sources): kept
+-- from the read-only role, as a contact's is.
+COMMENT ON COLUMN gtm_accounts.notes_md IS 'forge:secret';
+COMMENT ON COLUMN gtm_accounts.research_md IS 'forge:secret';
 -- An org holds a domain once; an account with no domain is keyed by id only.
 CREATE UNIQUE INDEX gtm_accounts_org_id_domain_key ON gtm_accounts (org_id, domain) WHERE domain <> '';
 CREATE INDEX gtm_accounts_org_id_created_at_idx ON gtm_accounts (org_id, created_at DESC);

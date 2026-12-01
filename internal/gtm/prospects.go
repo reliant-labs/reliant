@@ -700,8 +700,9 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 }
 
 // DeleteContact hard-deletes a contact and its campaign rows, unlinks its
-// items, and with Suppress puts its address on the suppression list, in one
-// transaction: a person's act.
+// items (removing its address from their recipients while they are unsent:
+// scrubContactAddress), and with Suppress puts its address on the
+// suppression list, in one transaction: a person's act.
 func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error) {
 	if err := s.requirePerson(ctx, actor, "delete a contact"); err != nil {
 		return DeleteContactResult{}, err
@@ -716,6 +717,15 @@ func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteConta
 		if err != nil {
 			return s.notFound(ctx, err, "contact", in.ID)
 		}
+		if row.Email != "" {
+			if err := s.scrubContactAddress(ctx, actor.OrgID, row); err != nil {
+				return err
+			}
+		}
+		// TODO(N1/N7): delete the contact's stored messages too
+		// (gtm_email_messages, the thread capture of N1 and the reply ingest
+		// of N7), when those tables land: DeleteContact is the hard delete of
+		// a person's data (gtm-next-plan §5.6, lawful basis).
 		if in.Suppress && row.Email != "" {
 			entry, err := normalizeSuppression(row.Email)
 			if err != nil {
@@ -732,6 +742,40 @@ func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteConta
 		return DeleteContactResult{}, err
 	}
 	return out, nil
+}
+
+// scrubContactAddress removes c's address (compared as suppression compares
+// it) from email_to of c's unsent items: DRAFT, REVIEW and APPROVED ones not
+// held by a send. Only that recipient goes; the body and every other
+// recipient stay. An APPROVED item whose recipients change drops to REVIEW,
+// as any content change does, so its old approval cannot send it.
+func (s *service) scrubContactAddress(ctx context.Context, orgID string, c *store.GtmContact) error {
+	id := c.ID
+	items, err := s.store.ListItems(ctx, ItemFilter{OrgID: orgID, ContactID: &id})
+	if err != nil {
+		return err
+	}
+	addr := suppressionAddress(c.Email)
+	for _, it := range items {
+		st := ItemStatus(it.Status)
+		if (st != ItemDraft && st != ItemReview && st != ItemApproved) || held(it) {
+			continue
+		}
+		kept := slices.DeleteFunc(slices.Clone(it.EmailTo), func(to string) bool { return suppressionAddress(to) == addr })
+		if len(kept) == len(it.EmailTo) {
+			continue
+		}
+		expected := it.Revision
+		it.EmailTo = kept
+		if st == ItemApproved {
+			it.Status = string(ItemReview)
+		}
+		it.UpdatedAt = s.now()
+		if err := s.store.UpdateItem(ctx, it, expected); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // --- campaign contacts ---
@@ -986,12 +1030,45 @@ func (s *service) itemContact(ctx context.Context, orgID string, row *store.GtmI
 }
 
 // draftedForContact moves the item's contact to DRAFTED in its campaign
-// when an email-type item for it is saved.
-func (s *service) draftedForContact(ctx context.Context, actor Actor, row *store.GtmItem) error {
+// when an email-type item for it is saved, and the contact's address is one
+// of its recipients. When it is not, the item is kept and the contact left
+// where it is; the returned note says why (for the save's result).
+func (s *service) draftedForContact(ctx context.Context, actor Actor, row *store.GtmItem) (string, error) {
 	if row.ContactID == nil || row.CampaignID == nil || !ItemFormat(row.Format).EmailType() {
-		return nil
+		return "", nil
 	}
-	return s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectDrafted)
+	ok, err := s.contactIsRecipient(ctx, actor.OrgID, row)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return contactNotRecipientNote, nil
+	}
+	return "", s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectDrafted)
+}
+
+// contactNotRecipientNote is the save's note for an email linked to a
+// contact it does not go to.
+const contactNotRecipientNote = "the item's contact is not one of its recipients, so the contact's status in the campaign was not moved; add the contact's address to email_to, or link the contact the email goes to"
+
+// contactIsRecipient reports whether the item's contact has an address that
+// is one of the item's recipients, both compared as suppression compares
+// them (suppressionAddress: lower-cased, any +tag dropped). A status moves
+// only for the person the email goes to.
+func (s *service) contactIsRecipient(ctx context.Context, orgID string, row *store.GtmItem) (bool, error) {
+	if row.ContactID == nil {
+		return false, nil
+	}
+	c, err := s.store.GetContact(ctx, orgID, *row.ContactID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return c.Email != "" && slices.ContainsFunc(row.EmailTo, func(to string) bool {
+		return suppressionAddress(to) == suppressionAddress(c.Email)
+	}), nil
 }
 
 // contactSuppressed reports whether c is suppressed (contactIsSuppressed),

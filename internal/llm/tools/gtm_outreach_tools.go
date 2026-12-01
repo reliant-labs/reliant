@@ -290,9 +290,11 @@ type gtmProspectView struct {
 }
 
 func gtmProspect(c gtm.Contact, full bool) gtmProspectView {
+	// Free text a source or a person wrote (a name or title scraped from a
+	// page, a status reason) reaches the model as one quoted, capped line.
 	v := gtmProspectView{
-		ID: c.ID, Name: c.Name, Title: c.Title, Email: c.Email, LinkedInURL: c.LinkedInURL, Segment: c.Segment,
-		AccountID: c.AccountID, AccountName: c.AccountName, AccountDomain: c.AccountDomain,
+		ID: c.ID, Name: gtmProspectLine(c.Name), Title: gtmProspectLine(c.Title), Email: c.Email, LinkedInURL: c.LinkedInURL, Segment: c.Segment,
+		AccountID: c.AccountID, AccountName: gtmProspectLine(c.AccountName), AccountDomain: c.AccountDomain,
 		Source: strings.ToLower(gtmShort(gtmProspectSource, string(c.Source))), SourceRef: c.SourceRef, SourceURL: c.SourceURL,
 		Suppressed: c.Suppressed, HasResearch: c.ResearchMD != "", Revision: c.Revision,
 	}
@@ -309,9 +311,21 @@ func gtmProspect(c gtm.Contact, full bool) gtmProspectView {
 		}
 	}
 	if cc := c.Campaign; cc != nil {
-		v.Status, v.StatusReason, v.StatusRevision = gtmShort(gtmProspectStatus, string(cc.Status)), cc.StatusReason, cc.Revision
+		v.Status, v.StatusReason, v.StatusRevision = gtmShort(gtmProspectStatus, string(cc.Status)), gtmProspectLine(cc.StatusReason), cc.Revision
 	}
 	return v
+}
+
+// gtmProspectLineMax caps a prospect's short free-text fields in a view.
+const gtmProspectLineMax = 200
+
+// gtmProspectLine is s as untrusted.Text renders it, at most
+// gtmProspectLineMax characters; "" stays "".
+func gtmProspectLine(s string) string {
+	if s == "" {
+		return ""
+	}
+	return untrusted.Text(s, gtmProspectLineMax)
 }
 
 func listGtmProspects(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGtmProspectsParams) ToolResponse {
@@ -392,7 +406,7 @@ func setGtmProspectStatus(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		Status         string `json:"status"`
 		StatusReason   string `json:"status_reason,omitempty"`
 		StatusRevision int32  `json:"status_revision"`
-	}{cc.ContactID, cc.CampaignID, gtmShort(gtmProspectStatus, string(cc.Status)), cc.StatusReason, cc.Revision})
+	}{cc.ContactID, cc.CampaignID, gtmShort(gtmProspectStatus, string(cc.Status)), gtmProspectLine(cc.StatusReason), cc.Revision})
 }
 
 func NewSaveGtmProspectTool(repo runCallerStore, svc GTMService) Tool {

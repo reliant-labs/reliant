@@ -431,6 +431,22 @@ func TestDeleteContact(t *testing.T) {
 	p := f.prospect(t, agent, c.ID, "Ann", "Ann+Promo@Acme.example", "")
 	it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Hi", CampaignID: c.ID, ContactID: p.ContactID})
 	require.NoError(t, err)
+	// Unsent items for the contact: a draft to Ann and a colleague, and an
+	// approved one to Ann (in another spelling). A sent one is a record.
+	shared, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{
+		Format: FormatEmail, Title: "Both", BodyMD: "Hello both", EmailSubject: "Hi", EmailTo: []string{"ANN@acme.example", "bo@acme.example"}, ContactID: p.ContactID,
+	})
+	require.NoError(t, err)
+	approved, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Approved", BodyMD: "Hello", EmailSubject: "Hi", CampaignID: c.ID, ContactID: p.ContactID})
+	require.NoError(t, err)
+	approved, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: approved.ID, ExpectedRevision: approved.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	sentItem, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Sent", BodyMD: "Hello", EmailSubject: "Hi", CampaignID: c.ID, ContactID: p.ContactID})
+	require.NoError(t, err)
+	sentItem, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: sentItem.ID, ExpectedRevision: sentItem.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	_, err = f.svc.SendItemEmail(ctx(), person, f.send(sentItem))
+	require.NoError(t, err)
 
 	_, err = f.svc.DeleteContact(ctx(), agent, DeleteContactInput{ID: p.ContactID})
 	require.ErrorIs(t, err, ErrPersonOnly)
@@ -446,10 +462,76 @@ func TestDeleteContact(t *testing.T) {
 	got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
 	require.NoError(t, err)
 	assert.Empty(t, got.ContactID, "its items are unlinked")
-	err = f.svc.CheckSuppression(ctx(), person, it.ID)
+	assert.Empty(t, got.EmailTo, "its address is gone from its unsent items")
+
+	got, err = f.svc.GetItem(ctx(), person, GetItemInput{ID: shared.ID})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bo@acme.example"}, got.EmailTo, "only that address goes, in any spelling")
+	assert.Equal(t, "Hello both", got.BodyMD, "the body is left alone")
+	got, err = f.svc.GetItem(ctx(), person, GetItemInput{ID: approved.ID})
+	require.NoError(t, err)
+	assert.Empty(t, got.EmailTo)
+	assert.Equal(t, ItemReview, got.Status, "an approved item whose recipients changed needs a new approval")
+	got, err = f.svc.GetItem(ctx(), person, GetItemInput{ID: sentItem.ID})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ann+promo@acme.example"}, got.EmailTo, "a sent item is a record")
+
+	// The suppression entry still stops a send that names the address again.
+	again, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatEmail, Title: "Again", EmailTo: []string{"ann@acme.example"}})
+	require.NoError(t, err)
+	err = f.svc.CheckSuppression(ctx(), person, again.ID)
 	require.ErrorIs(t, err, ErrRecipientSuppressed, "and nothing is sent to the address again")
 	_, err = f.svc.DeleteContact(ctx(), person, DeleteContactInput{ID: p.ContactID})
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestContactStatusMovesOnlyForTheRecipient(t *testing.T) {
+	f := newFixture(t)
+	c := f.prospectCampaign(t)
+	ann := f.prospect(t, agent, c.ID, "Ann", "ann@acme.example", "")
+	bo := f.prospect(t, agent, c.ID, "Bo", "bo@acme.example", "")
+	noAddr := f.prospect(t, agent, c.ID, "Cy", "", "")
+
+	// An email to Bo, linked to Ann: kept, Ann not moved, and the save says why.
+	wrong, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{
+		Format: FormatColdOutreach, Title: "Hi", BodyMD: "Hello", EmailSubject: "Hi", EmailTo: []string{"bo@acme.example"}, CampaignID: c.ID, ContactID: ann.ContactID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, contactNotRecipientNote, wrong.ContactNote)
+	assert.Equal(t, ProspectNew, f.campaignContact(t, c.ID, ann.ContactID).Status)
+	assert.Equal(t, ProspectNew, f.campaignContact(t, c.ID, bo.ContactID).Status, "nor the person it does go to")
+
+	// Sent as it is: still not Ann's.
+	approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: wrong.ID, ExpectedRevision: wrong.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+	require.NoError(t, err)
+	assert.Equal(t, ProspectNew, f.campaignContact(t, c.ID, ann.ContactID).Status)
+
+	// A contact with no address never moves.
+	none, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Hi Cy", EmailTo: []string{"cy@acme.example"}, CampaignID: c.ID, ContactID: noAddr.ContactID})
+	require.NoError(t, err)
+	assert.NotEmpty(t, none.ContactNote)
+	assert.Equal(t, ProspectNew, f.campaignContact(t, c.ID, noAddr.ContactID).Status)
+
+	// Ann among the recipients, spelled with a +tag and capitals: DRAFTED, then SENT.
+	right, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{
+		Format: FormatEmail, Title: "Hi Ann", BodyMD: "Hello", EmailSubject: "Hi", EmailTo: []string{"bo@acme.example", "Ann+news@Acme.example"}, CampaignID: c.ID, ContactID: ann.ContactID,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, right.ContactNote)
+	assert.Equal(t, ProspectDrafted, f.campaignContact(t, c.ID, ann.ContactID).Status)
+	// Edited to drop her: the item is kept, she stays DRAFTED (never back), and the save says so.
+	edited, err := f.svc.UpdateItem(ctx(), agent, UpdateItemInput{ID: right.ID, ExpectedRevision: right.Revision, EmailTo: &[]string{"bo@acme.example"}})
+	require.NoError(t, err)
+	assert.Equal(t, contactNotRecipientNote, edited.ContactNote)
+	edited, err = f.svc.UpdateItem(ctx(), agent, UpdateItemInput{ID: right.ID, ExpectedRevision: edited.Revision, EmailTo: &[]string{"ann@acme.example"}})
+	require.NoError(t, err)
+	approved, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: right.ID, ExpectedRevision: edited.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+	require.NoError(t, err)
+	assert.Equal(t, ProspectSent, f.campaignContact(t, c.ID, ann.ContactID).Status)
 }
 
 func TestStepCountersCountProspects(t *testing.T) {

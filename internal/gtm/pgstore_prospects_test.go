@@ -117,10 +117,20 @@ func TestPGStoreProspects(t *testing.T) {
 		assert.ElementsMatch(t, []ContactCount{{Status: ProspectNew, Count: 1}, {Status: ProspectResearched, Count: 1}}, counts)
 	})
 
-	t.Run("an email for a contact moves it to DRAFTED and records the item", func(t *testing.T) {
+	t.Run("an email for a contact moves it to DRAFTED and records the item, once it goes to the contact", func(t *testing.T) {
 		it, err := svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatColdOutreach, Title: "Hi Bo", CampaignID: campaign.ID, ContactID: bo.ContactID})
 		require.NoError(t, err)
+		assert.Equal(t, contactNotRecipientNote, it.ContactNote, "Bo has no address yet")
 		link, err := st.GetCampaignContact(ctx, orgA, campaign.ID, bo.ContactID)
+		require.NoError(t, err)
+		assert.Equal(t, string(ProspectNew), link.Status)
+
+		_, err = svc.UpsertContact(ctx, person, UpsertContactInput{ID: bo.ContactID, ExpectedRevision: 1, AccountID: bo.AccountID, Name: "Bo", Email: "bo@acme.example"})
+		require.NoError(t, err)
+		it, err = svc.UpdateItem(ctx, agent, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Title: ptr("Hi Bo!")})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"bo@acme.example"}, it.EmailTo)
+		link, err = st.GetCampaignContact(ctx, orgA, campaign.ID, bo.ContactID)
 		require.NoError(t, err)
 		assert.Equal(t, []string{string(ProspectDrafted), it.ID, string(ActorKindNameAgent)}, []string{link.Status, deref(link.LastItemID), link.StatusChangedByKind})
 		assert.Equal(t, int32(2), link.Revision)
@@ -147,8 +157,10 @@ func TestPGStoreProspects(t *testing.T) {
 		assert.Equal(t, orgA, c.OrgID)
 	})
 
-	t.Run("DeleteContact deletes its campaign rows, unlinks its items and suppresses its address", func(t *testing.T) {
-		it, err := svc.CreateItem(ctx, person, CreateItemInput{Format: FormatEmail, Title: "Again", CampaignID: campaign.ID, ContactID: ann.ContactID})
+	t.Run("DeleteContact deletes its campaign rows, unlinks its items, scrubs its address from them and suppresses it", func(t *testing.T) {
+		it, err := svc.CreateItem(ctx, person, CreateItemInput{
+			Format: FormatEmail, Title: "Again", BodyMD: "Hello", EmailTo: []string{"ann@acme.example", "cc@other.example"}, CampaignID: campaign.ID, ContactID: ann.ContactID,
+		})
 		require.NoError(t, err)
 		_, err = svc.DeleteContact(ctx, agent, DeleteContactInput{ID: ann.ContactID, Suppress: true})
 		require.ErrorIs(t, err, ErrPersonOnly)
@@ -164,7 +176,9 @@ func TestPGStoreProspects(t *testing.T) {
 		require.NoError(t, err)
 		assert.Nil(t, row.ContactID, "SET NULL (contact_id)")
 		assert.Equal(t, orgA, row.OrgID)
-		assert.Equal(t, []string{"ann@acme.example"}, row.EmailTo, "the recipients stay as they were")
+		assert.Equal(t, []string{"cc@other.example"}, row.EmailTo, "only the contact's address is removed")
+		assert.Equal(t, "Hello", row.BodyMd, "the body is left alone")
+		assert.Equal(t, it.Revision+1, row.Revision)
 		sup, err := st.ListSuppressions(ctx, orgA, 10)
 		require.NoError(t, err)
 		require.Len(t, sup, 1)

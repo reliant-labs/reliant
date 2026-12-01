@@ -168,7 +168,7 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if r.OrgID != flt.OrgID || !linkMatches(flt.CampaignID, r.CampaignID) {
 			return false
 		}
-		if !linkMatches(flt.ChannelID, r.ChannelID) {
+		if !linkMatches(flt.ChannelID, r.ChannelID) || !linkMatches(flt.ContactID, r.ContactID) {
 			return false
 		}
 		if (flt.Format != "" && r.Format != string(flt.Format)) || (flt.Status != "" && r.Status != string(flt.Status)) {
