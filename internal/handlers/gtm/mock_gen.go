@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=800b6b9ef7506d87bd763cadb37be5f9f55fb5ffd1c520b221938ec91180d13f
+// forge:hash=ff73bd3ced6794d01b2ef1638e75ea169c792adb60a4d097e2fd5198e99c05af
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -66,7 +66,7 @@ type MockServiceService struct {
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
-	ListGmailSendAsFunc            func(context.Context, gtm.Actor, gtm.ListGmailSendAsInput) ([]gtm.SendAsAddress, error)
+	ListGmailSendAsFunc            func(context.Context, gtm.Actor, gtm.ListGmailSendAsInput) (gtm.SendAsList, error)
 	CreateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.CreateAutoRuleInput) (gtm.AutoRule, error)
 	UpdateAutoRuleFunc             func(context.Context, gtm.Actor, gtm.UpdateAutoRuleInput) (gtm.AutoRule, error)
 	DeleteAutoRuleFunc             func(context.Context, gtm.Actor, gtm.DeleteAutoRuleInput) error
@@ -455,12 +455,12 @@ func (m *MockServiceService) SetAutoSendCaps(ctx context.Context, actor gtm.Acto
 }
 
 // ListGmailSendAs records the call and delegates to ListGmailSendAsFunc when set.
-func (m *MockServiceService) ListGmailSendAs(ctx context.Context, actor gtm.Actor, in gtm.ListGmailSendAsInput) ([]gtm.SendAsAddress, error) {
+func (m *MockServiceService) ListGmailSendAs(ctx context.Context, actor gtm.Actor, in gtm.ListGmailSendAsInput) (gtm.SendAsList, error) {
 	m.Recorder.Record("ListGmailSendAs", ctx, actor, in)
 	if m.ListGmailSendAsFunc != nil {
 		return m.ListGmailSendAsFunc(ctx, actor, in)
 	}
-	return nil, contractkit.MockNotSet("MockServiceService", "ListGmailSendAs")
+	return *new(gtm.SendAsList), contractkit.MockNotSet("MockServiceService", "ListGmailSendAs")
 }
 
 // CreateAutoRule records the call and delegates to CreateAutoRuleFunc when set.

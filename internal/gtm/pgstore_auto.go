@@ -97,10 +97,10 @@ func (p pgStore) UpdateAutoRule(ctx context.Context, row *store.GtmAutoRule, exp
 	return updated(n, err, "update gtm auto rule")
 }
 
-func (p pgStore) PauseAutoRule(ctx context.Context, orgID, id, alias string, at time.Time, itemID, reason string) error {
+func (p pgStore) PauseAutoRule(ctx context.Context, orgID, id string, revision int32, at time.Time, itemID, reason string) error {
 	res, err := p.db.Exec(ctx, `UPDATE gtm_auto_rules SET enabled = false, revision = revision + 1, updated_at = $1,
 		paused_reason = $2, paused_item_id = $3, paused_at = $1
-		WHERE org_id = $4 AND id = $5 AND from_address = $6`, at, reason, itemID, orgID, id, alias)
+		WHERE org_id = $4 AND id = $5 AND revision = $6`, at, reason, itemID, orgID, id, revision)
 	return deleted(res, err, "pause gtm auto rule")
 }
 

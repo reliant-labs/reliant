@@ -19,9 +19,9 @@ func (s *Service) ListGmailSendAs(ctx context.Context, req *connect.Request[pb.L
 	if err != nil {
 		return nil, err
 	}
-	as, err := s.deps.Service.ListGmailSendAs(ctx, a, gtmsvc.ListGmailSendAsInput{ChannelID: m.GetChannelId(), ConnectionID: m.GetConnectionId()})
+	list, err := s.deps.Service.ListGmailSendAs(ctx, a, gtmsvc.ListGmailSendAsInput{ChannelID: m.GetChannelId(), ConnectionID: m.GetConnectionId()})
 	if err != nil {
 		return nil, wireErr(err)
 	}
-	return connect.NewResponse(&pb.ListGmailSendAsResponse{Addresses: sendAsOut(as)}), nil
+	return connect.NewResponse(&pb.ListGmailSendAsResponse{Addresses: sendAsOut(list.Addresses), AliasesEnabled: list.AliasesEnabled}), nil
 }

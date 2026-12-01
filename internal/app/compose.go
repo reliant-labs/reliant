@@ -2230,6 +2230,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Connections:     g.APIConnections(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		WorkflowDrafts:  g.Workflowdrafts(),
+		Gtm:             g.ServerProcessConfig.GetGtm(),
 	})
 }
 

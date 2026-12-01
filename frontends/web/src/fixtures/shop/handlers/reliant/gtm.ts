@@ -835,7 +835,7 @@ export function gtmHandlers() {
         const ch = channel(req.orgId, req.channelId);
         if (ch.mode !== GtmChannelMode.INTEGRATED || ch.integrationKind !== "gmail") throw invalid("channel_id", "only an integrated gmail channel sends from an alias");
       }
-      return { addresses: SEND_AS.map((a) => create(GtmSendAsSchema, a)) };
+      return { addresses: SEND_AS.map((a) => create(GtmSendAsSchema, a)), aliasesEnabled: true };
     },
 
     // ── Strategies ───────────────────────────────────────────────────────────

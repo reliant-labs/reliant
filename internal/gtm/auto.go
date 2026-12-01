@@ -149,6 +149,9 @@ func (s *service) CreateAutoRule(ctx context.Context, actor Actor, in CreateAuto
 	if err != nil {
 		return AutoRule{}, err
 	}
+	if set.FromAddress != "" && !s.aliases {
+		return AutoRule{}, ErrSendAsAliasesOff
+	}
 	now := s.now()
 	row := autoRuleRow(set)
 	row.OrgID, row.Kind = actor.OrgID, string(in.Kind)
@@ -188,6 +191,11 @@ func (s *service) UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAuto
 		set, err := normalizeAutoSettings(AutoRuleKind(cur.Kind), in.Settings)
 		if err != nil {
 			return err
+		}
+		// Off, no new alias: clearing it, or keeping the one it has, is
+		// fine.
+		if set.FromAddress != "" && set.FromAddress != cur.FromAddress && !s.aliases {
+			return ErrSendAsAliasesOff
 		}
 		if err := s.checkRuleCampaigns(ctx, actor.OrgID, set.CampaignIDs); err != nil {
 			return err

@@ -451,13 +451,14 @@ func (s *service) checkSentFrom(ctx context.Context, actor Actor, run EmailRun, 
 	if note != "" && auto != nil {
 		reason := "Gmail sent item " + sent.ID + " from " + got + " instead of the alias " + run.From
 		err := s.store.InTx(ctx, func(ctx context.Context) error {
-			return s.store.PauseAutoRule(ctx, actor.OrgID, auto.RuleID, run.From, s.now(), sent.ID, reason)
+			return s.store.PauseAutoRule(ctx, actor.OrgID, auto.RuleID, auto.RuleRevision, s.now(), sent.ID, reason)
 		})
 		switch {
 		case errors.Is(err, ErrNotFound):
-			// Deleted, or a person has since pointed it at another alias:
-			// that rule is theirs now, and this send says nothing of it.
-			s.log.InfoContext(ctx, "gtm: not pausing the auto-send rule: it is gone or its alias changed since the send", append(attrs, "rule_id", auto.RuleID)...)
+			// Deleted, or a person has changed it since the send was
+			// claimed under it: that revision is theirs, and this send says
+			// nothing of it.
+			s.log.InfoContext(ctx, "gtm: not pausing the auto-send rule: it is gone or was changed since the send", append(attrs, "rule_id", auto.RuleID, "rule_revision", auto.RuleRevision)...)
 		case err != nil:
 			s.log.ErrorContext(ctx, "gtm: pausing the auto-send rule whose send went out from another address failed", append(attrs, "rule_id", auto.RuleID, "error", err)...)
 		}

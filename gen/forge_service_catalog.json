@@ -23540,6 +23540,11 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmSendAs"
+            },
+            {
+              "Name": "aliases_enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListIdeasRequest": [
@@ -28200,6 +28205,10 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmSendAs",
               "repeated": true
+            },
+            {
+              "name": "aliases_enabled",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListIdeasRequest": [

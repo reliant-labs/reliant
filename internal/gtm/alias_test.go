@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,7 +48,7 @@ func (f *fixture) withReadBack(from string) *readBackEmail {
 	e := &readBackEmail{MockEmail: f.email, from: from}
 	f.svc = New(Deps{
 		Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }},
-		Email: e, Connections: f.conns,
+		Email: e, Connections: f.conns, SendAsAliases: true,
 	})
 	return e
 }
@@ -128,20 +130,109 @@ func TestChannelFromAddress(t *testing.T) {
 	})
 }
 
+// The expand/contract gate (GTM_SEND_AS_ALIAS_ENABLED): off, which is the
+// default, no channel or rule can be given an alias, so a previous-release
+// worker (which ignores from_address and would send from the primary
+// address) never meets one this release configured. Clearing an alias, and
+// keeping one a channel or rule already has, still work.
+func TestSendAsAliasGate(t *testing.T) {
+	off := func(t *testing.T) *fixture {
+		f := newFixture(t)
+		f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }},
+			Email: f.email, Connections: f.conns, SendAs: &recordingSendAs{}})
+		return f
+	}
+	noAlias := func(t *testing.T, f *fixture) {
+		t.Helper()
+		for _, ch := range f.store.r2().channels {
+			assert.Nil(t, ch.FromAddress, "channel %s", ch.Key)
+		}
+		for _, r := range f.store.auto.rules {
+			assert.Empty(t, r.FromAddress, "rule %s", r.Name)
+		}
+	}
+
+	t.Run("off: setting an alias is refused everywhere; nothing stored names one", func(t *testing.T) {
+		f := off(t)
+		_, err := f.svc.CreateChannel(ctx(), person, CreateChannelInput{Key: "news", Name: "News", Mode: ChannelIntegrated, IntegrationKind: GmailIntegration, FromAddress: aliasAddr})
+		require.ErrorIs(t, err, ErrSendAsAliasesOff)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		email := f.channel(t, "email")
+		_, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: email.ID, ExpectedRevision: email.Revision, FromAddress: ptr(aliasAddr)})
+		require.ErrorIs(t, err, ErrSendAsAliasesOff)
+		_, err = f.svc.CreateAutoRule(ctx(), person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{
+			Name: "Alias", AllCampaigns: true, Formats: []ItemFormat{FormatEmail}, AllowAnyRecipient: true,
+			ConnectionID: autoConn, SenderAddress: autoSender, FromAddress: aliasAddr,
+		}})
+		require.ErrorIs(t, err, ErrSendAsAliasesOff)
+		rule := f.emailRule(t, nil) // no alias: fine
+		set := rule.AutoRuleSettings
+		set.FromAddress = aliasAddr
+		_, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.ErrorIs(t, err, ErrSendAsAliasesOff)
+		noAlias(t, f)
+
+		// Without an alias everything else works as before.
+		_, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: email.ID, ExpectedRevision: email.Revision, FromAddress: ptr(""), Name: ptr("Mail")})
+		require.NoError(t, err)
+		list, err := f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{})
+		require.NoError(t, err)
+		assert.Equal(t, SendAsList{}, list, "nothing to choose, and nothing read from Gmail")
+		assert.Zero(t, f.svc.(*service).sendAs.(*recordingSendAs).calls)
+	})
+
+	t.Run("off after on: an alias already set can be kept or cleared, not changed", func(t *testing.T) {
+		f := newFixture(t) // on
+		ch := f.aliasChannel(t, "", aliasAddr)
+		rule := f.emailRule(t, func(s *AutoRuleSettings) { s.FromAddress = aliasAddr })
+		f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}, Email: f.email, Connections: f.conns})
+
+		ch, err := f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: ch.ID, ExpectedRevision: ch.Revision, Name: ptr("Renamed"), FromAddress: ptr(aliasAddr)})
+		require.NoError(t, err, "the same alias")
+		_, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: ch.ID, ExpectedRevision: ch.Revision, FromAddress: ptr("other@reliant.test")})
+		require.ErrorIs(t, err, ErrSendAsAliasesOff)
+		ch, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: ch.ID, ExpectedRevision: ch.Revision, FromAddress: ptr("")})
+		require.NoError(t, err)
+		assert.Empty(t, ch.FromAddress)
+
+		set := rule.AutoRuleSettings
+		set.Name = "Renamed"
+		rule, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.NoError(t, err, "the same alias")
+		set.FromAddress = "other@reliant.test"
+		_, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.ErrorIs(t, err, ErrSendAsAliasesOff)
+		set.FromAddress = ""
+		_, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.NoError(t, err)
+		noAlias(t, f)
+	})
+
+	t.Run("on: an alias is set on a channel and a rule", func(t *testing.T) {
+		f := newFixture(t)
+		ch := f.aliasChannel(t, "", aliasAddr)
+		assert.Equal(t, aliasAddr, ch.FromAddress)
+		rule := f.emailRule(t, func(s *AutoRuleSettings) { s.FromAddress = aliasAddr })
+		assert.Equal(t, aliasAddr, rule.FromAddress)
+	})
+}
+
 func TestListGmailSendAs(t *testing.T) {
 	f := newFixture(t)
 	_, err := f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{})
 	require.ErrorIs(t, err, ErrSendAsUnavailable)
 
 	rec := &recordingSendAs{}
-	f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}, SendAs: rec})
+	f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}, SendAs: rec, SendAsAliases: true})
 	_, err = f.svc.ListGmailSendAs(ctx(), agent, ListGmailSendAsInput{})
 	require.ErrorIs(t, err, ErrPersonOnly)
 	assert.Zero(t, rec.calls)
 
-	got, err := f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{ConnectionID: "conn-9"})
+	list, err := f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{ConnectionID: "conn-9"})
 	require.NoError(t, err)
+	assert.True(t, list.AliasesEnabled)
 	assert.Equal(t, [2]string{person.UserID, "conn-9"}, [2]string{rec.userID, rec.connectionID}, "the caller's own credential")
+	got := list.Addresses
 	require.Len(t, got, 2)
 	assert.False(t, got[1].Sendable, "a pending alias is listed, not sendable")
 
@@ -412,35 +503,41 @@ func TestAutoSend_Alias(t *testing.T) {
 		assert.True(t, on.PausedAt.IsZero())
 	})
 
-	t.Run("a late pause leaves a rule a person has since pointed at another alias", func(t *testing.T) {
-		f := newFixture(t)
-		rb := f.withReadBack(autoSender) // Gmail rewrites the alias
-		ch := f.aliasChannel(t, autoConn, aliasAddr)
-		rule := f.emailRule(t, func(s *AutoRuleSettings) { s.FromAddress = aliasAddr })
-		it := f.channelMail(t, ch.ID)
-		_, err := evaluateAs(f, it, "c1", aliasAddr)
-		require.NoError(t, err)
-		// Between the send and its read-back, a person moves the rule to
-		// another alias (its new revision is theirs).
-		var moved AutoRule
-		rb.onRead = func() {
-			set := rule.AutoRuleSettings
-			set.FromAddress = "other@reliant.test"
-			var err error
-			moved, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+	// A person changes the rule between the send and its read-back: another
+	// alias, or another connection with the same alias. The send was claimed
+	// under the old revision, so its late pause leaves theirs on.
+	for name, change := range map[string]func(*AutoRuleSettings){
+		"another alias":                      func(s *AutoRuleSettings) { s.FromAddress = "other@reliant.test" },
+		"another connection, the same alias": func(s *AutoRuleSettings) { s.ConnectionID = "conn-2" },
+	} {
+		t.Run("a late pause leaves a rule a person has since changed: "+name, func(t *testing.T) {
+			f := newFixture(t)
+			rb := f.withReadBack(autoSender) // Gmail rewrites the alias
+			ch := f.aliasChannel(t, autoConn, aliasAddr)
+			rule := f.emailRule(t, func(s *AutoRuleSettings) { s.FromAddress = aliasAddr })
+			it := f.channelMail(t, ch.ID)
+			_, err := evaluateAs(f, it, "c1", aliasAddr)
 			require.NoError(t, err)
-		}
-		sent, err := sendAs(f, it, "c1", aliasAddr)
-		require.NoError(t, err)
-		assert.NotEmpty(t, sent.SentNote, "the item still says Gmail rewrote it")
-		set, err := f.svc.GetApprovalSettings(ctx(), person)
-		require.NoError(t, err)
-		require.Len(t, set.Rules, 1)
-		got := set.Rules[0]
-		assert.True(t, got.Enabled, "not paused: the rule is no longer the rewritten alias's")
-		assert.Equal(t, moved.Revision, got.Revision)
-		assert.Empty(t, got.PausedReason)
-	})
+			var moved AutoRule
+			rb.onRead = func() {
+				set := rule.AutoRuleSettings
+				change(&set)
+				var err error
+				moved, err = f.svc.UpdateAutoRule(ctx(), person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+				require.NoError(t, err)
+			}
+			sent, err := sendAs(f, it, "c1", aliasAddr)
+			require.NoError(t, err)
+			assert.NotEmpty(t, sent.SentNote, "the item still says Gmail rewrote it")
+			set, err := f.svc.GetApprovalSettings(ctx(), person)
+			require.NoError(t, err)
+			require.Len(t, set.Rules, 1)
+			got := set.Rules[0]
+			assert.True(t, got.Enabled, "not paused: the person's revision is not the one the send was claimed under")
+			assert.Equal(t, moved.Revision, got.Revision)
+			assert.Empty(t, got.PausedReason)
+		})
+	}
 
 	t.Run("an approve rule has no alias", func(t *testing.T) {
 		f := newFixture(t)

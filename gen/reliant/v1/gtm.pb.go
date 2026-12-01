@@ -5094,10 +5094,14 @@ func (x *GtmSendAs) GetSendable() bool {
 }
 
 type ListGmailSendAsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Addresses     []*GtmSendAs           `protobuf:"bytes,1,rep,name=addresses,proto3" json:"addresses,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Addresses []*GtmSendAs           `protobuf:"bytes,1,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// Whether a person may set a send-as alias on this server
+	// (GTM_SEND_AS_ALIAS_ENABLED). False: addresses is empty, and setting an
+	// alias on a channel or a rule is FailedPrecondition; clearing one works.
+	AliasesEnabled bool `protobuf:"varint,2,opt,name=aliases_enabled,json=aliasesEnabled,proto3" json:"aliases_enabled,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListGmailSendAsResponse) Reset() {
@@ -5135,6 +5139,13 @@ func (x *ListGmailSendAsResponse) GetAddresses() []*GtmSendAs {
 		return x.Addresses
 	}
 	return nil
+}
+
+func (x *ListGmailSendAsResponse) GetAliasesEnabled() bool {
+	if x != nil {
+		return x.AliasesEnabled
+	}
+	return false
 }
 
 type CreateChannelResponse struct {
@@ -11769,9 +11780,10 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"is_default\x18\x04 \x01(\bR\tisDefault\x12/\n" +
 	"\x13verification_status\x18\x05 \x01(\tR\x12verificationStatus\x12\x1a\n" +
-	"\bsendable\x18\x06 \x01(\bR\bsendable\"N\n" +
+	"\bsendable\x18\x06 \x01(\bR\bsendable\"w\n" +
 	"\x17ListGmailSendAsResponse\x123\n" +
-	"\taddresses\x18\x01 \x03(\v2\x15.reliant.v1.GtmSendAsR\taddresses\"I\n" +
+	"\taddresses\x18\x01 \x03(\v2\x15.reliant.v1.GtmSendAsR\taddresses\x12'\n" +
+	"\x0faliases_enabled\x18\x02 \x01(\bR\x0ealiasesEnabled\"I\n" +
 	"\x15CreateChannelResponse\x120\n" +
 	"\achannel\x18\x01 \x01(\v2\x16.reliant.v1.GtmChannelR\achannel\"\xe4\x05\n" +
 	"\x14UpdateChannelRequest\x12\x1d\n" +

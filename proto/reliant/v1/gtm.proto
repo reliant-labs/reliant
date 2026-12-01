@@ -2169,6 +2169,10 @@ message GtmSendAs {
 
 message ListGmailSendAsResponse {
   repeated GtmSendAs addresses = 1;
+  // Whether a person may set a send-as alias on this server
+  // (GTM_SEND_AS_ALIAS_ENABLED). False: addresses is empty, and setting an
+  // alias on a channel or a rule is FailedPrecondition; clearing one works.
+  bool aliases_enabled = 2;
 }
 
 message CreateChannelResponse {

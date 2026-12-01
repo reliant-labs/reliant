@@ -112,9 +112,9 @@ func (f *fakeStore) UpdateAutoRule(_ context.Context, row *store.GtmAutoRule, ex
 	return nil
 }
 
-func (f *fakeStore) PauseAutoRule(_ context.Context, orgID, id, alias string, at time.Time, itemID, reason string) error {
+func (f *fakeStore) PauseAutoRule(_ context.Context, orgID, id string, revision int32, at time.Time, itemID, reason string) error {
 	r, ok := f.auto.rules[id]
-	if !ok || r.OrgID != orgID || r.FromAddress != alias {
+	if !ok || r.OrgID != orgID || r.Revision != revision {
 		return ErrNotFound
 	}
 	c := *r

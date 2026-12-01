@@ -278,6 +278,14 @@ type ListGmailSendAsInput struct {
 	ConnectionID string
 }
 
+// SendAsList is Service.ListGmailSendAs's answer: whether a person may set
+// an alias on this server (GTM_SEND_AS_ALIAS_ENABLED), and, when so, the
+// addresses the mailbox can send as.
+type SendAsList struct {
+	AliasesEnabled bool
+	Addresses      []SendAsAddress
+}
+
 // SendAsAddress is one address a Gmail mailbox can send as.
 type SendAsAddress struct {
 	Email              string

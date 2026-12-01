@@ -109,6 +109,9 @@ type GtmDomainDeps struct {
 	Gate            featuregate.Gate
 	ConnectionVault connectionvault.Service
 	Assets          *GtmAssets
+	// Gtm is ServerProcessConfig.gtm: whether a person may set a send-as
+	// alias (send_as_alias_enabled).
+	Gtm *configv1.GtmConfig
 	// Connections and ControlPlane build the credential source
 	// ListGmailSendAs reads the caller's own Gmail connection with (as
 	// NewInputOptions does); without Connections it is unavailable.
@@ -133,10 +136,12 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		SendAs:      sendAs,
-		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:       gtmMachinePools{db: d.DB.ORM()},
-		Tools:       gtmToolCatalog{},
+		// Off until every worker enforces aliases (GTM_SEND_AS_ALIAS_ENABLED).
+		SendAsAliases: d.Gtm.GetSendAsAliasEnabled(),
+		Workflows:     gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:      gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:         gtmMachinePools{db: d.DB.ORM()},
+		Tools:         gtmToolCatalog{},
 	})}, nil
 }
 
@@ -204,10 +209,13 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
-		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:       gtmMachinePools{db: d.DB.ORM()},
-		Tools:       gtmToolCatalog{},
+		// No agent tool sets an alias; set as the api's, so the two
+		// processes never disagree about it.
+		SendAsAliases: d.Gtm.GetSendAsAliasEnabled(),
+		Workflows:     gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:      gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:         gtmMachinePools{db: d.DB.ORM()},
+		Tools:         gtmToolCatalog{},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,

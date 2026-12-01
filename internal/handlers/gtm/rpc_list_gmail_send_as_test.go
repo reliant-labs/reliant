@@ -26,16 +26,17 @@ func TestListGmailSendAs(t *testing.T) {
 			Req:  connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: testOrg, ChannelId: "ch-1", ConnectionId: "conn-1"}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.ListGmailSendAsFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.ListGmailSendAsInput) ([]gtmsvc.SendAsAddress, error) {
+				m.ListGmailSendAsFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.ListGmailSendAsInput) (gtmsvc.SendAsList, error) {
 					asPerson(t, a)
 					assert.Equal(t, gtmsvc.ListGmailSendAsInput{ChannelID: "ch-1", ConnectionID: "conn-1"}, in)
-					return []gtmsvc.SendAsAddress{
+					return gtmsvc.SendAsList{AliasesEnabled: true, Addresses: []gtmsvc.SendAsAddress{
 						{Email: "me@example.com", IsPrimary: true, IsDefault: true, VerificationStatus: "accepted", Sendable: true},
 						{Email: "press@example.com", DisplayName: "Press", VerificationStatus: "pending"},
-					}, nil
+					}}, nil
 				}
 			},
 			Check: func(t *testing.T, resp *connect.Response[pb.ListGmailSendAsResponse]) {
+				assert.True(t, resp.Msg.GetAliasesEnabled())
 				got := resp.Msg.GetAddresses()
 				if assert.Len(t, got, 2) {
 					assert.True(t, got[0].GetSendable())
@@ -48,12 +49,26 @@ func TestListGmailSendAs(t *testing.T) {
 			},
 		},
 		{
+			Name: "aliases off on this server: aliases_enabled false, nothing listed",
+			Req:  connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: testOrg}),
+			Ctx:  gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.ListGmailSendAsFunc = func(context.Context, gtmsvc.Actor, gtmsvc.ListGmailSendAsInput) (gtmsvc.SendAsList, error) {
+					return gtmsvc.SendAsList{}, nil
+				}
+			},
+			Check: func(t *testing.T, resp *connect.Response[pb.ListGmailSendAsResponse]) {
+				assert.False(t, resp.Msg.GetAliasesEnabled())
+				assert.Empty(t, resp.Msg.GetAddresses())
+			},
+		},
+		{
 			Name: "a server that cannot read Gmail settings is Unavailable",
 			Req:  connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: testOrg}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.ListGmailSendAsFunc = func(context.Context, gtmsvc.Actor, gtmsvc.ListGmailSendAsInput) ([]gtmsvc.SendAsAddress, error) {
-					return nil, gtmsvc.ErrSendAsUnavailable
+				m.ListGmailSendAsFunc = func(context.Context, gtmsvc.Actor, gtmsvc.ListGmailSendAsInput) (gtmsvc.SendAsList, error) {
+					return gtmsvc.SendAsList{}, gtmsvc.ErrSendAsUnavailable
 				}
 			},
 			WantErr: connect.CodeUnavailable,
@@ -63,9 +78,9 @@ func TestListGmailSendAs(t *testing.T) {
 			Req:  connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: testOrg}),
 			Ctx:  tokenCtx("test-user", testOrg),
 			Setup: func(t *testing.T) {
-				m.ListGmailSendAsFunc = func(_ context.Context, a gtmsvc.Actor, _ gtmsvc.ListGmailSendAsInput) ([]gtmsvc.SendAsAddress, error) {
+				m.ListGmailSendAsFunc = func(_ context.Context, a gtmsvc.Actor, _ gtmsvc.ListGmailSendAsInput) (gtmsvc.SendAsList, error) {
 					assert.Equal(t, gtmsvc.ActorAgent, a.Kind)
-					return nil, &gtmsvc.PersonOnlyError{Action: "list Gmail send-as addresses"}
+					return gtmsvc.SendAsList{}, &gtmsvc.PersonOnlyError{Action: "list Gmail send-as addresses"}
 				}
 			},
 			WantErr: connect.CodePermissionDenied,

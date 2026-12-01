@@ -214,6 +214,7 @@ describe("the rules", () => {
 
   it("binds an email rule to a send-as alias, the primary address only by default, and lists it", async () => {
     const listSendAs = vi.fn(() => ({
+      aliasesEnabled: true,
       addresses: [
         create(GtmSendAsSchema, { email: "ada@acme.test", isPrimary: true, verificationStatus: "accepted", sendable: true }),
         create(GtmSendAsSchema, { email: "news@acme.test", verificationStatus: "accepted", sendable: true }),
@@ -224,7 +225,7 @@ describe("the rules", () => {
     renderGtm(<ApprovalsView />, reads({ "GtmService.ListGmailSendAs": listSendAs, "GtmService.UpdateAutoRule": updated }), at);
     fireEvent.click(await screen.findByRole("button", { name: "Edit Launch list" }));
     const form = await screen.findByTestId("gtm-rule-form");
-    const picker = within(form).getByRole("combobox", { name: "Sends as" });
+    const picker = await within(form).findByRole("combobox", { name: "Sends as" });
     expect(picker).toHaveValue("");
     expect(await within(picker).findByRole("option", { name: "Primary address only (ada@acme.test)" })).toBeInTheDocument();
     expect(within(picker).getByRole("option", { name: "press@acme.test (pending verification)" })).toBeDisabled();
@@ -249,6 +250,14 @@ describe("the rules", () => {
     expect(await within(rules).findByText(/from news@acme\.test via ada@acme\.test/)).toBeInTheDocument();
     expect(within(rules).queryByTestId("gtm-rule-paused-reason")).not.toBeInTheDocument();
     expect(await screen.findByText("(as news@acme.test)")).toBeInTheDocument();
+  });
+
+  it("has no Sends as picker on a rule while the server has aliases off", async () => {
+    renderGtm(<ApprovalsView />, reads({ "GtmService.ListGmailSendAs": { response: { addresses: [], aliasesEnabled: false } } }), at);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Launch list" }));
+    const form = await screen.findByTestId("gtm-rule-form");
+    expect(within(form).getByRole("combobox", { name: "Sends from" })).toBeInTheDocument();
+    await waitFor(() => expect(within(form).queryByRole("combobox", { name: "Sends as" })).not.toBeInTheDocument());
   });
 
   it("says when and why the system paused a rule", async () => {

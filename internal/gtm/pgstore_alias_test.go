@@ -55,7 +55,7 @@ func TestPGStoreAlias(t *testing.T) {
 	t.Run("an alias send round-trips, and a rewrite pauses its rule", func(t *testing.T) {
 		em := &MockEmail{SendFunc: sendsAs("gmail-pg")}
 		email := &readBackEmail{MockEmail: em, from: "me@reliant.test"}
-		svc := New(Deps{Store: st, Gate: allowGate(orgB), Email: email})
+		svc := New(Deps{Store: st, Gate: allowGate(orgB), Email: email, SendAsAliases: true})
 		owner := Actor{UserID: "u-person", OrgID: orgB, Kind: ActorPerson}
 		ag := Actor{UserID: "u-person", OrgID: orgB, Kind: ActorAgent, ChatID: "chat-1"}
 
@@ -114,19 +114,23 @@ func TestPGStoreAlias(t *testing.T) {
 		assert.Empty(t, stored.PausedReason)
 		assert.Nil(t, stored.PausedAt)
 
-		// A late pause for another alias than the rule's now leaves it on.
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, rule.ID, "old@reliant.test", time.Now(), "i", "r"), ErrNotFound, "the rule's alias changed")
+		// A late pause claimed under an earlier revision (the one the send
+		// paused it from) leaves the person's revision on.
+		at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, rule.ID, rule.Revision, at, "i", "r"), ErrNotFound, "the rule changed since")
 		still, err := st.GetAutoRule(ctx, orgB, rule.ID)
 		require.NoError(t, err)
 		assert.True(t, still.Enabled)
 		assert.Equal(t, stored.Revision, still.Revision)
 		assert.Empty(t, still.PausedReason)
 
-		const alias = "alias@reliant.test"
-		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, alias, time.Now(), "i", "r"))
-		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, alias, time.Now(), "i", "r"), "pausing a paused rule is a no-op success")
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgA, rule.ID, alias, time.Now(), "i", "r"), ErrNotFound, "another org's rule")
-		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, "no-such-rule", alias, time.Now(), "i", "r"), ErrNotFound)
+		require.NoError(t, st.PauseAutoRule(ctx, orgB, rule.ID, stored.Revision, at, "i", "r"), "at the revision claimed: paused")
+		again, err := st.GetAutoRule(ctx, orgB, rule.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []any{false, stored.Revision + 1, "r", "i", at}, []any{again.Enabled, again.Revision, again.PausedReason, again.PausedItemID, again.PausedAt.UTC()})
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, rule.ID, stored.Revision, at, "i", "r"), ErrNotFound, "a second late pause finds the revision moved")
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgA, rule.ID, again.Revision, at, "i", "r"), ErrNotFound, "another org's rule")
+		require.ErrorIs(t, st.PauseAutoRule(ctx, orgB, "no-such-rule", 1, at, "i", "r"), ErrNotFound)
 		_, err = env.ORM.Exec(ctx, `UPDATE gtm_auto_rules SET paused_reason = '' WHERE id = $1`, rule.ID)
 		assert.Error(t, err, "a reason and its time go together")
 

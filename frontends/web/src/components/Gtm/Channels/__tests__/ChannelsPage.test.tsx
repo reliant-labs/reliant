@@ -176,6 +176,7 @@ describe("writing a channel", () => {
 
   it("picks an integrated gmail channel's send-as alias; an unverified one cannot be chosen", async () => {
     const listSendAs = vi.fn(() => ({
+      aliasesEnabled: true,
       addresses: [
         create(GtmSendAsSchema, { email: "me@example.com", isPrimary: true, isDefault: true, verificationStatus: "accepted", sendable: true }),
         create(GtmSendAsSchema, { email: "hello@example.com", verificationStatus: "accepted", sendable: true }),
@@ -190,7 +191,7 @@ describe("writing a channel", () => {
     fireEvent.change(within(form).getByLabelText("How it goes out"), { target: { value: String(GtmChannelMode.INTEGRATED) } });
     expect(within(form).queryByLabelText("Sends as")).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText("Integration"), { target: { value: "gmail" } });
-    const picker = within(form).getByLabelText("Sends as");
+    const picker = await within(form).findByLabelText("Sends as");
     expect(await within(picker).findByRole("option", { name: "The mailbox's own address (me@example.com)" })).toBeInTheDocument();
     expect(within(picker).getByRole("option", { name: "press@example.com (pending verification)" })).toBeDisabled();
     expect(within(picker).getByRole("option", { name: "hello@example.com" })).toBeEnabled();
@@ -209,14 +210,14 @@ describe("writing a channel", () => {
       {
         ...reads,
         "GtmService.ListChannels": { response: { channels: [aliased, hn, discord] } },
-        "GtmService.ListGmailSendAs": { response: { addresses: [] } },
+        "GtmService.ListGmailSendAs": { response: { addresses: [], aliasesEnabled: true } },
         "GtmService.UpdateChannel": update,
       },
       at,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Edit Email" }));
     const form = await screen.findByTestId("gtm-channel-form");
-    expect(within(form).getByLabelText("Sends as")).toHaveValue("hello@example.com");
+    expect(await within(form).findByLabelText("Sends as")).toHaveValue("hello@example.com");
     expect(within(form).getByRole("option", { name: "hello@example.com (not listed by Gmail now)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
@@ -227,6 +228,28 @@ describe("writing a channel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ id: "ch-hn", fromAddress: "" }));
+  });
+
+  it("has no alias picker while the server has aliases off, and still lets an alias be cleared", async () => {
+    const off = { "GtmService.ListGmailSendAs": { response: { addresses: [], aliasesEnabled: false } } };
+    renderGtm(<ChannelsView />, { ...reads, ...off }, at);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Email" }));
+    const form = await screen.findByTestId("gtm-channel-form");
+    await waitFor(() => expect(within(form).queryByTestId("gtm-send-as")).not.toBeInTheDocument());
+    cleanup();
+
+    const aliased = create(GtmChannelSchema, { ...email, fromAddress: "hello@example.com" });
+    const update = vi.fn(() => ({ channel: email }));
+    renderGtm(<ChannelsView />, { ...reads, ...off, "GtmService.ListChannels": { response: { channels: [aliased, hn, discord] } }, "GtmService.UpdateChannel": update }, at);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Email" }));
+    const form2 = await screen.findByTestId("gtm-channel-form");
+    const picker = await within(form2).findByLabelText("Sends as");
+    expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toEqual(["The mailbox's own address", "hello@example.com"]);
+    expect(within(form2).getByText(/not turned on for this server/)).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ fromAddress: "" }));
   });
 
   it("after a conflict, edits the channel as it is now, on its current revision", async () => {

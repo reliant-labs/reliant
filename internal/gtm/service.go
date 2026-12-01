@@ -31,6 +31,8 @@ type service struct {
 	attachments Attachments
 	// sendAs lists a person's Gmail send-as addresses (nil: unavailable).
 	sendAs SendAs
+	// aliases lets a person set a send-as alias (Deps.SendAsAliases).
+	aliases bool
 	// limits is the drafting brief's view of the sending limits; nil
 	// leaves them out.
 	limits BriefLimits
@@ -62,6 +64,7 @@ func New(deps Deps) Service {
 		assets:      deps.Assets,
 		attachments: deps.Attachments,
 		sendAs:      deps.SendAs,
+		aliases:     deps.SendAsAliases,
 		limits:      deps.BriefLimits,
 		workflows:   deps.Workflows,
 		triggers:    deps.Triggers,

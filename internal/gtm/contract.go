@@ -148,8 +148,10 @@ type Service interface {
 	// connection (in.ChannelID), else in.ConnectionID, else the actor's
 	// default. It reads the actor's OWN connection with the actor's own
 	// credential (SendAs), read-only. A person's (*PersonOnlyError);
-	// ErrSendAsUnavailable without a SendAs.
-	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) ([]SendAsAddress, error)
+	// ErrSendAsUnavailable without a SendAs. With aliases off
+	// (Deps.SendAsAliases) it reads nothing and says so (AliasesEnabled
+	// false).
+	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -582,11 +584,11 @@ type Store interface {
 	// records why (reason, naming item itemID) and when, moving its
 	// revision and updated_at but not updated_by: the system paused it (an
 	// auto-send it covered went out from another address than its alias).
-	// It pauses the rule only while its from_address is still alias, the
-	// one Gmail rewrote: a rule a person has since pointed at another alias
-	// (and turned back on) is left as it is. A missing rule, or one whose
-	// alias changed, is ErrNotFound.
-	PauseAutoRule(ctx context.Context, orgID, id, alias string, at time.Time, itemID, reason string) error
+	// It pauses the rule only while it is still at revision, the one the
+	// send was claimed under: a rule a person has changed since (another
+	// alias, another connection, turned back on) is theirs, and left as it
+	// is. A missing rule, or one whose revision moved, is ErrNotFound.
+	PauseAutoRule(ctx context.Context, orgID, id string, revision int32, at time.Time, itemID, reason string) error
 	// RecordSentFrom writes the From a SENT item went out with as Gmail
 	// recorded it, and a note about it, without moving its revision: the
 	// read-back after the send, apart from the SENT record. An item that is
@@ -852,6 +854,12 @@ type Deps struct {
 	// ListGmailSendAs ErrSendAsUnavailable.
 	// forge:optional-dep
 	SendAs SendAs
+	// SendAsAliases lets a person set a send-as alias on a channel or an
+	// auto-send rule (GTM_SEND_AS_ALIAS_ENABLED). Off, setting one is
+	// ErrSendAsAliasesOff: a previous-release worker, which does not
+	// enforce aliases, must never meet one this release configured.
+	// Clearing one, and sending as one already set, work either way.
+	SendAsAliases bool
 	// BriefLimits is what the drafting brief shows of the org's sending
 	// limits; nil leaves them out of the brief.
 	// forge:optional-dep

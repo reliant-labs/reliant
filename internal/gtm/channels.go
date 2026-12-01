@@ -186,6 +186,9 @@ func (s *service) CreateChannel(ctx context.Context, actor Actor, in CreateChann
 	if err != nil {
 		return Channel{}, err
 	}
+	if from != "" && !s.aliases {
+		return Channel{}, ErrSendAsAliasesOff
+	}
 	source := ChannelSourcePerson
 	if !actor.Person() {
 		source = ChannelSourceAgent
@@ -309,6 +312,11 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 		if err != nil {
 			return err
 		}
+		// Off, no new alias: clearing one, or keeping the one it has, is
+		// fine.
+		if from != "" && from != deref(row.FromAddress) && !s.aliases {
+			return ErrSendAsAliasesOff
+		}
 		row.FromAddress = strPtrOrNil(from)
 		if in.ManualInstructionsMD != nil {
 			row.ManualInstructionsMd = *in.ManualInstructionsMD
@@ -346,31 +354,39 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 // ListGmailSendAs lists what the actor's own Gmail connection can send as:
 // the channel's connection when in.ChannelID names one (an INTEGRATED gmail
 // channel), else in.ConnectionID, else the actor's default.
-func (s *service) ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) ([]SendAsAddress, error) {
+// With aliases off it reads nothing: there is nothing to choose.
+func (s *service) ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error) {
 	if err := s.requirePerson(ctx, actor, "list Gmail send-as addresses"); err != nil {
-		return nil, err
+		return SendAsList{}, err
+	}
+	if !s.aliases {
+		return SendAsList{}, nil
 	}
 	if s.sendAs == nil {
-		return nil, ErrSendAsUnavailable
+		return SendAsList{}, ErrSendAsUnavailable
 	}
 	if len(in.ConnectionID) > maxConnectionIDLen {
-		return nil, invalid("connection_id", "too long")
+		return SendAsList{}, invalid("connection_id", "too long")
 	}
 	conn := strings.TrimSpace(in.ConnectionID)
 	if in.ChannelID != "" {
 		if err := checkID("channel_id", in.ChannelID); err != nil {
-			return nil, err
+			return SendAsList{}, err
 		}
 		row, err := s.store.GetChannel(ctx, actor.OrgID, in.ChannelID)
 		if err != nil {
-			return nil, s.notFound(ctx, err, "channel", in.ChannelID)
+			return SendAsList{}, s.notFound(ctx, err, "channel", in.ChannelID)
 		}
 		if ChannelMode(row.Mode) != ChannelIntegrated || deref(row.IntegrationKind) != GmailIntegration {
-			return nil, invalid("channel_id", "only an integrated gmail channel sends from an alias")
+			return SendAsList{}, invalid("channel_id", "only an integrated gmail channel sends from an alias")
 		}
 		conn = deref(row.ConnectionID)
 	}
-	return s.sendAs.ListSendAs(ctx, actor.UserID, conn)
+	as, err := s.sendAs.ListSendAs(ctx, actor.UserID, conn)
+	if err != nil {
+		return SendAsList{}, err
+	}
+	return SendAsList{AliasesEnabled: true, Addresses: as}, nil
 }
 
 func checkChannelKey(key string) error {

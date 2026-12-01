@@ -6,6 +6,10 @@
  * primary address. An alias Gmail has not accepted (pending verification) is
  * listed but cannot be chosen: a send as it would be refused. A value no
  * longer in the list stays choosable, so an edit does not drop it silently.
+ *
+ * A server with aliases off (aliases_enabled false: GTM_SEND_AS_ALIAS_ENABLED,
+ * off until every worker enforces them) refuses a new alias. Then there is
+ * no picker; an alias already set can only be kept or cleared.
  */
 
 import { useListGmailSendAs } from "@/hooks/gtm-service-hooks_gen";
@@ -38,6 +42,20 @@ export function SendAsSelect({
   const list = useListGmailSendAs({ orgId, connectionId }, { enabled: !!orgId });
   const aliases = (list.data?.addresses ?? []).filter((a) => !a.isPrimary);
   const primary = list.data?.addresses.find((a) => a.isPrimary)?.email;
+  if (list.data && !list.data.aliasesEnabled) {
+    if (!value) return null;
+    return (
+      <label className="block space-y-1.5" data-testid="gtm-send-as">
+        <span className="font-medium text-ink">{label}</span>
+        <select className={SELECT} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+          <option value="">{primaryLabel}</option>
+          <option value={value}>{value}</option>
+        </select>
+        <span className="block text-xs text-ink-muted">Send-as aliases are not turned on for this server: keep this one, or go back to the mailbox&apos;s own address.</span>
+      </label>
+    );
+  }
+  if (!list.data) return null;
   return (
     <label className="block space-y-1.5" data-testid="gtm-send-as">
       <span className="font-medium text-ink">{label}</span>
