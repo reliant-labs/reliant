@@ -2,9 +2,8 @@
 package db
 
 import (
-	"fmt"
 	"net/url"
-	"os"
+	"strings"
 	"testing"
 )
 
@@ -50,6 +49,10 @@ func TestTestDatabaseIgnoresDatabaseURLAndIsPerTest(t *testing.T) {
 // The warm supply PrepareTestDatabases starts hands each caller a migrated,
 // seeded database of its own, and leaves none behind: neither the ones it
 // handed out (dropped in the background) nor the ready ones nobody took.
+//
+// It runs inside TestMain's supply, whose copies and background drops come and
+// go meanwhile, so it checks the databases by name rather than counting the
+// process's.
 func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 	// Not parallel: it installs the process's supply.
 	key, err := migratedTemplateKey()
@@ -57,16 +60,7 @@ func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe, _ := NewTestDatabase(t) // watches pg_database; made before the supply
-	ownDatabases := func() int {
-		t.Helper()
-		var n int
-		pattern := fmt.Sprintf("%%\\_%d\\_%%", os.Getpid())
-		if err := probe.QueryRow(`SELECT count(*) FROM pg_database WHERE datname LIKE $1`, pattern).Scan(&n); err != nil {
-			t.Fatalf("count this process's databases: %v", err)
-		}
-		return n
-	}
-	before := ownDatabases()
+	outer := currentTestDBSupply()
 
 	s := startTestDBSupply(key)
 	t.Cleanup(s.stop)
@@ -89,7 +83,23 @@ func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 	}
 	s.stop()
 
-	if after := ownDatabases(); after != before {
-		t.Fatalf("this process has %d databases after the supply stopped, %d before it started", after, before)
+	if got := currentTestDBSupply(); got != outer {
+		t.Fatalf("the process's supply is %p after a nested one stopped, want the one it replaced, %p", got, outer)
+	}
+	for _, dsn := range s.made {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[u.Path] = true
+	}
+	for path := range seen {
+		var n int
+		if err := probe.QueryRow(`SELECT count(*) FROM pg_database WHERE datname = $1`, strings.TrimPrefix(path, "/")).Scan(&n); err != nil {
+			t.Fatalf("look up %s: %v", path, err)
+		}
+		if n != 0 {
+			t.Fatalf("database %s is still there after the supply stopped", path)
+		}
 	}
 }
