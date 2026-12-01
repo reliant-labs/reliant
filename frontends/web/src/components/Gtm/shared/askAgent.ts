@@ -25,8 +25,8 @@
  *               it in. The prompt is offered to copy instead.
  *
  * The tools the prompts name are the GTM agent tools (internal/llm/tools/
- * gtm_tools.go). save_gtm_positioning and save_gtm_fact ship in the same
- * release (feat/gtm-agent-facts).
+ * gtm_tools.go), save_gtm_positioning, save_gtm_fact and list_gtm_facts
+ * among them (#4167).
  */
 
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
@@ -103,11 +103,19 @@ export const POSITIONING_ASK_PROMPT =
   `${UNTRUSTED} For each fact, the source is the page's URL. ${FACT_RULES} Skip anything you cannot source. ` +
   `If what you find should change our positioning: ${POSITIONING_RULES}`;
 
+/**
+ * What check_gtm_claims accepts (gtm_tools.go): a claim a verified fact
+ * backs, and a first-party product claim a SOURCED fact backs; every other
+ * finding blocks approval.
+ */
+const CLAIM_CHECK =
+  "Check every claim with check_gtm_claims and keep only what it accepts: a claim a verified fact backs, or a first-party product claim a sourced fact backs. Fix or soften every other claim, or flag it for the person reviewing.";
+
 /** Campaigns › Ask the agent. */
 export const CAMPAIGNS_ASK_PROMPT =
   "Review our campaigns and draft what they are missing. Read our positioning (get_gtm_positioning), the campaigns (list_gtm_campaigns), our channels (list_gtm_channels) and what is planned (list_gtm_calendar). " +
   "For each active campaign, find a channel it plans that has nothing drafted, and draft the post or email for it with save_gtm_item, tied to the campaign and channel. " +
-  "Check every claim in a draft with check_gtm_claims and keep only what our verified facts support. Leave everything a draft for a person to review; tell me what you drafted and why.";
+  `${CLAIM_CHECK} Leave everything a draft for a person to review; tell me what you drafted and why.`;
 
 /** Strategies › Ask the agent: proposals from the library, spread across categories, each tailored and left for a person. */
 export const STRATEGIES_ASK_PROMPT =
@@ -185,7 +193,7 @@ export function tailoredWorkflowPrompt(t: TailoredWorkflowInput): string {
 export const CALENDAR_ASK_PROMPT =
   "Fill the gaps in our GTM calendar for the next four weeks. Read what is planned (list_gtm_calendar), our channels (list_gtm_channels), our campaigns (list_gtm_campaigns) and our positioning (get_gtm_positioning). " +
   "Where a channel goes a week or more with nothing planned, draft a post or email for a fitting campaign with save_gtm_item and give it a scheduled_at in that gap. " +
-  "Check every claim with check_gtm_claims. Scheduling never publishes: leave everything a draft for a person to review, and list what you planned.";
+  `${CLAIM_CHECK} Scheduling never publishes: leave everything a draft for a person to review, and list what you planned.`;
 
 const READ_CHECKOUT = "Read this project's code and docs in this workspace (the README, docs, the product's pages and copy), and our public website and docs.";
 const READ_GITHUB =

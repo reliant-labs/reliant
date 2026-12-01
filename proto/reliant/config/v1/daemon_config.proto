@@ -422,6 +422,20 @@ message DaemonConfig {
     },
     (buf.validate.field).duration.gte = {}
   ];
+
+  // Per-tree Go build cache overlays (internal/proctree, gotreecache_linux.go).
+  // A command the daemon runs inside an agent worktree
+  // (~/.reliant/worktrees/<project>/<name>) or a chat's scratch tree
+  // (~/.reliant/scratch/<chat>/<agent>) builds into a GOCACHE of that tree's
+  // own, <the shared GOCACHE's parent>/go-build-trees/<tree>, when the
+  // machine's GOCACHEPROG is forge's `cache prog`: it still reads the shared
+  // trusted tier, and writes only the tree's overlay, which the daemon
+  // removes once the tree is gone or idle for a day. Unset or "on" turns it
+  // on; "off" leaves every command on the shared GOCACHE.
+  string go_tree_cache = 39 [(forge.v1.config) = {
+    env_var: "RELIANT_GO_TREE_CACHE"
+    description: "Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or off"
+  }];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

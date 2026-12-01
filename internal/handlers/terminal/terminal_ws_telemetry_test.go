@@ -4,6 +4,7 @@ package terminal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -336,4 +337,42 @@ func TestTerminalWS_RecordsOnlyVerifiedWorkspaceIDs(t *testing.T) {
 		require.Equal(t, "wt-branch", attrs[attrWorktreeID].AsString())
 		require.Equal(t, "p1", attrs[attrProjectID].AsString())
 	})
+}
+
+// A machine that answered terminal.create with a retryable refusal — back
+// online but its fresh stream not proven yet, or finalizing the recovery of
+// the worktree the shell would start in — is the machine's state, not a
+// failed create: the browser waits and retries (daemon_unavailable), and the
+// span is not an error. Recorded as create_failed, each was an ERROR
+// terminal.session span and a red "Error:" line in the user's terminal (prod,
+// 2026-11-29).
+func TestTerminalWS_RetryableMachineRefusalsAreNotFailedCreates(t *testing.T) {
+	refusals := map[string]struct {
+		err   error
+		state string
+	}{
+		"reconnecting": {fmt.Errorf("daemon command %q: %w", "terminal.create", toolexec.ErrDaemonReconnecting), terminalMachineReconnecting},
+		"recovering worktree": {toolexec.DaemonReportedFailure("terminal.create", toolexec.ErrRecoveryFinalizing.Error()),
+			terminalMachineRecoveringWorktree},
+	}
+	for name, tc := range refusals {
+		t.Run(name, func(t *testing.T) {
+			freshTerminalMachineStateLog(t)
+			h := newTerminalTelemetryHarness(t, &terminalCreateRouter{createErr: tc.err})
+
+			conn := h.dial(t, "token=test&workingDir=/tmp")
+			var msg wsMessage
+			require.NoError(t, conn.ReadJSON(&msg))
+			require.Equal(t, "error", msg.Type)
+			require.Equal(t, wsErrorDaemonUnavailable, msg.Code, "the browser waits and retries")
+
+			span := h.span(t)
+			require.Equal(t, codes.Unset, span.Status().Code, "a machine's retryable refusal is not a server error")
+			attrs := spanAttributes(span)
+			require.Equal(t, outcomeMachineUnavailable, attrs[attrOutcome].AsString())
+			require.Equal(t, tc.state, attrs[attrMachineState].AsString())
+			_, hasErrorType := attrs["error.type"]
+			require.False(t, hasErrorType)
+		})
+	}
 }

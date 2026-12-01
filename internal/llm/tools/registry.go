@@ -290,6 +290,14 @@ const (
 	// masquerade as a universal default. Named explicitly or not granted.
 	TagCodingDefault ToolTag = "coding:default" // The coding agent's starting bundle
 	TagCodingPlan    ToolTag = "coding:plan"    // Safe for the coding agent's plan mode
+	// TagCodingCore is the part of coding:default a coding agent uses on most
+	// turns, for a node that can load the rest on demand (loadable_tools
+	// "*", as the builtin agent declares). Every tool in it is also in
+	// coding:default, which is unchanged: a workflow that names
+	// coding:default and nothing loadable still gets every tool it always
+	// had. The rest of coding:default costs ~45KB of tool schema in every
+	// turn while most turns never call it — see the comment on each tool.
+	TagCodingCore ToolTag = "coding:core"
 )
 
 // TagDescriptions is what a tag means, for anything that presents the tag
@@ -319,6 +327,7 @@ var TagDescriptions = map[ToolTag]string{
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
 	TagCodingPlan:    "Tools the coding agent's plan mode starts with",
+	TagCodingCore:    "The part of coding:default a coding agent uses on most turns; for a node that loads the rest on demand",
 }
 
 // ToolDefinition defines a tool's factory function and metadata
@@ -610,7 +619,7 @@ func GetToolRegistry() []ToolDefinition {
 	// Columns: name, factory, tags, placement, preemptable.
 	tools := []ToolDefinition{
 		// File tools
-		{ToolView, (*ToolsFactory).View, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementAny, false},
+		{ToolView, (*ToolsFactory).View, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		{ToolReadAttachment, (*ToolsFactory).ReadAttachment, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 		// TagCodingDefault, unlike generate_image. The argument that keeps
 		// generate_image out of every workflow is cost: it spends real money
@@ -622,13 +631,17 @@ func GetToolRegistry() []ToolDefinition {
 		// are in the database; the file still reaches the user's disk through
 		// the daemon client on the tool context.
 		{ToolSaveAttachment, (*ToolsFactory).SaveAttachment, []ToolTag{TagFile, TagCodingDefault}, PlacementServer, false},
+		// Neither attachment tool, nor present_image, is in coding:core: they
+		// serve the turns that involve an attachment or a screenshot, and a
+		// coding:core agent loads them then.
+		//
 		// Shows a file from the machine to the USER. Server-located because
 		// the image becomes an attachment row; the bytes are read from the
 		// user's disk through the daemon client, as view reads them. Read-only
 		// and in plan mode: it changes nothing on the machine.
 		{ToolPresentImage, (*ToolsFactory).PresentImage, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
-		{ToolWrite, (*ToolsFactory).Write, []ToolTag{TagFile, TagCodingDefault}, PlacementAny, false},
-		{ToolEdit, (*ToolsFactory).Edit, []ToolTag{TagFile, TagCodingDefault}, PlacementAny, false},
+		{ToolWrite, (*ToolsFactory).Write, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
+		{ToolEdit, (*ToolsFactory).Edit, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		// Not TagCodingDefault: ~4KB of schema for something edit plus a shell
 		// sed already cover at turn 1. Still in tag:file, and loadable via
 		// load_tool; the refactor preset names it directly.
@@ -662,19 +675,20 @@ func GetToolRegistry() []ToolDefinition {
 		// whole is what stops the next prompt from drifting the same way — and
 		// `!tag:shell` correspondingly removes the family, which is what an author
 		// excluding the shell means.
-		{ShellToolName, (*ToolsFactory).Shell, []ToolTag{TagExecution, TagShell, TagSearch, TagCodingDefault}, PlacementDaemon, false},
-		{ToolShellList, (*ToolsFactory).ShellList, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, false},
-		{ToolShellOutput, (*ToolsFactory).ShellOutput, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, false},
+		{ShellToolName, (*ToolsFactory).Shell, []ToolTag{TagExecution, TagShell, TagSearch, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
+		{ToolShellList, (*ToolsFactory).ShellList, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
+		{ToolShellOutput, (*ToolsFactory).ShellOutput, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 		// Preemptable: a wait is exactly the call a new message should cut
 		// short, and ending it early stops nothing — the process keeps running.
-		{ToolShellWait, (*ToolsFactory).ShellWait, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, true},
+		{ToolShellWait, (*ToolsFactory).ShellWait, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, true},
 		// wait_for_machine is server-placed: it reads the registry and the
 		// transport, not the machine. Preemptable for the same reason as
 		// shell_wait — a new message should cut a wait short, and ending it
 		// early changes nothing. It is preloaded into every run whose machine
 		// is remote (call_llm's withWaitForMachine) rather than loaded on
 		// demand: it is needed exactly when a machine tool has just failed, and
-		// a model that must first discover it ends its turn instead.
+		// a model that must first discover it ends its turn instead. That
+		// preload is why coding:core leaves it out.
 		{ToolWaitForMachine, (*ToolsFactory).WaitForMachine, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, true},
 		// The user's own machines, through the control plane as the user
 		// (machine_tools.go). Loaded on demand; manage_machine's start and
@@ -710,6 +724,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmPositioning, (*ToolsFactory).SaveGtmPositioning, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
@@ -719,11 +736,17 @@ func GetToolRegistry() []ToolDefinition {
 		// A campaign's steps (gtm_outreach_tools.go): read, and DOING / DONE.
 		{ToolListGtmCampaignSteps, (*ToolsFactory).ListGtmCampaignSteps, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolUpdateGtmCampaignStep, (*ToolsFactory).UpdateGtmCampaignStep, []ToolTag{TagGTM}, PlacementServer, false},
+		// The briefs every draft starts from, and the org's angles
+		// (gtm_voice_tools.go).
+		{ToolGetGtmDraftingBrief, (*ToolsFactory).GetGtmDraftingBrief, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolGetGtmCampaignBrief, (*ToolsFactory).GetGtmCampaignBrief, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolListGtmAngles, (*ToolsFactory).ListGtmAngles, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmAngle, (*ToolsFactory).SaveGtmAngle, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.
 		{ToolProposeConnection, (*ToolsFactory).ProposeConnection, nil, PlacementServer, false},
-		{ToolShellKill, (*ToolsFactory).ShellKill, []ToolTag{TagExecution, TagShell, TagCodingDefault}, PlacementDaemon, false},
+		{ToolShellKill, (*ToolsFactory).ShellKill, []ToolTag{TagExecution, TagShell, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 
 		// prove_test reverts the fix, runs a test expecting failure, restores,
 		// and runs it again expecting success. Daemon-located because the
@@ -739,7 +762,9 @@ func GetToolRegistry() []ToolDefinition {
 		// tester) name it directly; everyone else can load it.
 		{ToolProveTest, (*ToolsFactory).ProveTest, []ToolTag{TagExecution, TagFile}, PlacementDaemon, false},
 
-		// Network tools. Both are pure net/http plus HTML parsing — no filesystem,
+		// Network tools. In coding:default, not coding:core (~7KB together):
+		// a coding:core agent loads them when it needs the web, and a preset
+		// whose job is research names tag:web. Both are pure net/http plus HTML parsing — no filesystem,
 		// no subprocess — so they carry no daemon requirement. They were daemon-routed
 		// so outbound requests would originate from the user's machine; that is now
 		// paid for elsewhere, because RequiresDaemon treats a daemon-located tool in a
@@ -763,7 +788,9 @@ func GetToolRegistry() []ToolDefinition {
 		// minutes and must write its job record before polling.
 		{ToolGenerateVideo, (*ToolsFactory).GenerateVideo, []ToolTag{TagMedia}, PlacementServer, false},
 
-		// Planning tools
+		// Planning tools. In coding:default, not coding:core: most turns of
+		// most agents never plan, and the four together are ~12KB of schema.
+		// A coding:core agent loads them when it plans (load_tool lists them).
 		{ToolCreatePlan, (*ToolsFactory).CreatePlan, []ToolTag{TagPlanning, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 		{ToolUpdatePlan, (*ToolsFactory).UpdatePlan, []ToolTag{TagPlanning, TagCodingPlan}, PlacementServer, false},
 		{ToolGetPlan, (*ToolsFactory).GetPlan, []ToolTag{TagPlanning, TagReadOnly, TagCodingPlan}, PlacementServer, false},
@@ -812,7 +839,7 @@ func GetToolRegistry() []ToolDefinition {
 		// It is TagCodingDefault because its value is in replacing a multi-turn grep
 		// walk, and a tool an agent must first discover does not get used.
 		// Daemon-located: it needs the real checkout and a language server.
-		{ToolCodeContext, (*ToolsFactory).CodeContext, []ToolTag{TagAnalysis, TagSearch, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, false},
+		{ToolCodeContext, (*ToolsFactory).CodeContext, []ToolTag{TagAnalysis, TagSearch, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 
 		// State tools
 		// Note: StateTransition is registered dynamically with flow context
@@ -820,12 +847,12 @@ func GetToolRegistry() []ToolDefinition {
 		// Metadata tools
 		{ToolMetadataWriter, (*ToolsFactory).MetadataWriter, []ToolTag{}, PlacementDaemon, false},
 
-		// Defect reporting. In the coding bundles, like skill and load_tool,
-		// because an agent reaches for it at the moment something breaks —
-		// a tool it must first discover is one it does not use. Every other
-		// agent can load it (call_llm's report_bug note says so). Server-
-		// placed: it needs no filesystem, and the worker is where the Sentry
-		// DSN is.
+		// Defect reporting. In the coding bundles because an agent reaches for
+		// it at the moment something breaks — a tool it must first discover is
+		// one it does not use. Not in coding:core: an agent that may load it
+		// but was not handed it gets call_llm's report_bug note, one sentence
+		// naming it, instead of its schema in every turn. Server-placed: it
+		// needs no filesystem, and the worker is where the Sentry DSN is.
 		{ToolReportBug, (*ToolsFactory).ReportBug, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 
 		// Component tools
@@ -835,10 +862,10 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolWorktree, (*ToolsFactory).Worktree, []ToolTag{}, PlacementAny, false},
 
 		// Skill tools
-		{ToolSkill, (*ToolsFactory).Skill, []ToolTag{TagCodingDefault, TagReadOnly, TagCodingPlan}, PlacementAny, false},
+		{ToolSkill, (*ToolsFactory).Skill, []ToolTag{TagCodingDefault, TagCodingCore, TagReadOnly, TagCodingPlan}, PlacementAny, false},
 
 		// Load tool (dynamic tool loading)
-		{ToolLoadTool, (*ToolsFactory).LoadTool, []ToolTag{TagCodingDefault, TagReadOnly, TagCodingPlan}, PlacementAny, false},
+		{ToolLoadTool, (*ToolsFactory).LoadTool, []ToolTag{TagCodingDefault, TagCodingCore, TagReadOnly, TagCodingPlan}, PlacementAny, false},
 
 		// Code manipulation tools
 		{ToolMoveCode, (*ToolsFactory).MoveCode, []ToolTag{TagFile}, PlacementAny, false},
@@ -883,7 +910,7 @@ func GetToolRegistry() []ToolDefinition {
 		// Preloaded for the coding agent (and its plan mode): asking is async by
 		// default, so an agent that can ask without stopping should never have to
 		// load_tool first to do it. Its companions follow it in (below).
-		{ToolAskUser, (*ToolsFactory).AskUser, []ToolTag{TagCodingDefault, TagCodingPlan}, PlacementServer, false},
+		{ToolAskUser, (*ToolsFactory).AskUser, []ToolTag{TagCodingDefault, TagCodingCore, TagCodingPlan}, PlacementServer, false},
 		// ask_user's companions: what you (and your sub-agents) still wait
 		// on, and retracting an async question its default made moot. No
 		// tags: they are handed to any agent that can ask, or that has

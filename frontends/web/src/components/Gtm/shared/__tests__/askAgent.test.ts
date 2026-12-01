@@ -117,6 +117,10 @@ describe("the pages' prompts", () => {
     expect(CAMPAIGNS_ASK_PROMPT).toContain("save_gtm_item");
     expect(CALENDAR_ASK_PROMPT).toContain("list_gtm_calendar");
     expect(CALENDAR_ASK_PROMPT).toContain("scheduled_at");
+    // The claim check accepts verified facts, and sourced ones for first-party product claims only.
+    for (const prompt of [CAMPAIGNS_ASK_PROMPT, CALENDAR_ASK_PROMPT]) {
+      expect(prompt).toContain("keep only what it accepts: a claim a verified fact backs, or a first-party product claim a sourced fact backs.");
+    }
     for (const prompt of [POSITIONING_ASK_PROMPT, CAMPAIGNS_ASK_PROMPT, CALENDAR_ASK_PROMPT, ...ROUTES.map(draftPositioningPrompt)]) {
       expect(prompt).not.toMatch(/gtm_idea/);
     }
