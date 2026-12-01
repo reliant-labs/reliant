@@ -72,7 +72,8 @@ func TestFitBrief(t *testing.T) {
 	assert.True(t, b.Guides[1].Truncated)
 	assert.True(t, b.Guides[2].Truncated)
 	assert.True(t, strings.HasSuffix(b.Guides[1].GuideMD, briefCut))
-	assert.Equal(t, utf8.RuneCountInString(b.Guides[1].GuideMD), utf8.RuneCountInString(b.Guides[2].GuideMD), "the longest are cut to the same length")
+	assert.InDelta(t, utf8.RuneCountInString(b.Guides[1].GuideMD), utf8.RuneCountInString(b.Guides[2].GuideMD), 1,
+		"the longest are cut to the same length (the last takes an odd budget's remainder)")
 	assert.Equal(t, long("x", 500), b.Angle.Proofs[0].Text, "a proof fact is never cut")
 	assert.Equal(t, "One", b.Angle.KeyPoints[0])
 
@@ -258,4 +259,10 @@ func TestDraftingBriefItemCampaign(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, b.Angle)
 	assert.Equal(t, AngleFromItem, b.AngleFrom)
+}
+
+// The brief's note says what check_gtm_claims passes since SOURCED facts.
+func TestBriefNoteClaimsWording(t *testing.T) {
+	assert.NotContains(t, briefNote, "only VERIFIED")
+	assert.Contains(t, briefNote, "check_gtm_claims passes VERIFIED facts, and SOURCED ones for first-party product claims only")
 }
