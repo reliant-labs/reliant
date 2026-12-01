@@ -1092,6 +1092,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const link = create(GtmCampaignWorkflowSchema, {
         id: nextId("gtm-link"), orgId: req.orgId, campaignId: req.campaignId, workflowId: req.workflowId,
         workflowName: req.workflowId, workflowSlug: req.workflowId, workflowOwnerId: APP_USER.id,
+        // createdBy is a display name; the owner is the user's id (the page compares it with the signed-in user's).
         purpose: req.purpose, label: req.label, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), complete: false,
       });
       state.links.push(link);

@@ -86,7 +86,7 @@ export function gtmWorkflowTemplates(ts: (d: Date) => Timestamp, at: (day: numbe
     t("follow-up-sender", "Follow-up sender", P.FOLLOW_UP_SENDER, "Draft the follow-ups that fall due today.", { available: false, missingTools: ["list_gtm_follow_ups"] }),
     t("prospect-finder", "Prospect finder", P.PROSPECT_FINDER, "Find companies and contacts that fit the campaign's segments.", { needsMcp: true, needsMachine: true }),
     t("reply-watcher", "Reply watcher", P.REPLY_WATCHER, "Record replies to the campaign's sent email.", { available: false, missingTools: ["get_gtm_thread", "record_gtm_reply"] }),
-    t("weekly-drafter", "Weekly drafter", P.DRAFTER, "Draft the week's emails for the researched contacts."),
+    t("drafter", "Weekly drafter", P.DRAFTER, "Draft the week's emails for the researched contacts."),
   ];
 }
 
