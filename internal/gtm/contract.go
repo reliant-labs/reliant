@@ -41,6 +41,7 @@ import (
 	"io"
 	"time"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -149,7 +150,7 @@ type Service interface {
 	// default. It reads the actor's OWN connection with the actor's own
 	// credential (SendAs), read-only. A person's (*PersonOnlyError);
 	// ErrSendAsUnavailable without a SendAs. With aliases off
-	// (Deps.SendAsAliases) it reads nothing and says so (AliasesEnabled
+	// (Deps.Cfg send_as_alias_enabled) it reads nothing and says so (AliasesEnabled
 	// false).
 	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error)
 
@@ -857,13 +858,13 @@ type Deps struct {
 	// ListGmailSendAs ErrSendAsUnavailable.
 	// forge:optional-dep
 	SendAs SendAs
-	// SendAsAliases lets a person set a send-as alias on a channel or an
-	// auto-send rule (GTM_SEND_AS_ALIAS_ENABLED, on by default in the
-	// config). Off (an operator's choice), setting one is
-	// ErrSendAsAliasesOff. Clearing one, and sending as one already set,
-	// work either way. Unset here is false (off).
+	// Cfg is the GTM config block. Its send_as_alias_enabled
+	// (GTM_SEND_AS_ALIAS_ENABLED, on by default in the config) lets a
+	// person set a send-as alias on a channel or an auto-send rule. Off (an
+	// operator's choice), setting one is ErrSendAsAliasesOff. Clearing one,
+	// and sending as one already set, work either way. nil is off.
 	// forge:optional-dep
-	SendAsAliases bool
+	Cfg *configv1.GtmConfig
 	// BriefLimits is what the drafting brief shows of the org's sending
 	// limits; nil leaves them out of the brief.
 	// forge:optional-dep
