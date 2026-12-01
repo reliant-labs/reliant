@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // GetProject no longer asks a machine whether a checkout is a git project
@@ -36,7 +37,7 @@ type gitFlagFixture struct {
 func newGitFlagFixture(t *testing.T, storedIsGit bool, checkGitAnswer string) *gitFlagFixture {
 	t.Helper()
 	repo := db.NewTestRepo(t)
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	t.Cleanup(svc.Close)
 	ctx := context.Background()
 
