@@ -355,6 +355,14 @@ func normalizeProspectRow(actor Actor, in ProspectRow) prospectRow {
 
 // saveProspectRows upserts rows in one transaction; a row that failed its
 // checks is reported FAILED and skipped.
+//
+// Two saves that both read an account, contact or campaign link as absent
+// both insert it. Postgres usually fails the loser with a serialization
+// failure, which InTx re-runs; it may report a unique violation on the key
+// instead, and a batch save's InTx (prospectBatchKey) re-runs that too, so
+// the re-run finds the winner's row. A batch save names no revisions and
+// finds every row by its key before it inserts, so there that violation is
+// only the race. A direct Upsert keeps AlreadyExists.
 func (s *service) saveProspectRows(ctx context.Context, actor Actor, campaignID string, rows []prospectRow) ([]ProspectRowResult, error) {
 	var out []ProspectRowResult
 	// Only batch upserts re-read identity keys and can safely retry an insert

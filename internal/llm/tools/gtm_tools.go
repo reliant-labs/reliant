@@ -306,7 +306,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
-	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed,
+	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed,
 }
 
 func gtmNotFound(entity, id, lister string) string {

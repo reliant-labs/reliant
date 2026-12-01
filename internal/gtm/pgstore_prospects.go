@@ -200,8 +200,17 @@ func (p pgStore) ListCampaignContacts(ctx context.Context, orgID, campaignID str
 	return rows, nil
 }
 
+// gtmCampaignContactsPkey is gtm_campaign_contacts' primary key, Postgres's
+// default name (the generated constants name no primary key).
+const gtmCampaignContactsPkey = "gtm_campaign_contacts_pkey"
+
 func (p pgStore) CreateCampaignContact(ctx context.Context, row *store.GtmCampaignContact) error {
 	err := store.CreateGtmCampaignContact(ctx, p.db, row)
+	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch && orm.IsUniqueViolation(err) {
+		// A batch save's lost race to join the contact: kept for its
+		// InTx to re-run (classifyProspectInsert).
+		return fmt.Errorf("create gtm campaign contact: %w", err)
+	}
 	if orm.IsUniqueViolation(err) {
 		// The primary key, the table's one unique: the contact joined the
 		// campaign since the read.

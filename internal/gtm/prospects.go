@@ -41,7 +41,8 @@ import (
 // address, or its address's or its account's domain (or a parent of it), is
 // on gtm_suppressions (suppressedBy, domainSuppressed). An email-type item
 // for a suppressed contact is refused at save (ErrContactSuppressed), and
-// every send of one already is (checkSuppressed).
+// so is every send of one, card or auto, in the send's hold transaction
+// (checkSuppressed, autoSendCheck): an entry added after approval counts.
 
 // ProspectSource is where an account or contact was found.
 type ProspectSource string
@@ -124,9 +125,11 @@ var (
 	// ErrContactExists is a contact address the org already holds
 	// (AlreadyExists).
 	ErrContactExists = svcerr.AlreadyExists("a contact with this email address already exists")
-	// ErrContactSuppressed is an email-type item saved for a contact on the
-	// org's suppression list (FailedPrecondition): nothing is drafted to them.
-	ErrContactSuppressed = svcerr.FailedPrecondition("this contact is on the org's suppression list, so no email can be drafted for them; a person must remove the entry in GTM Settings > Approvals first")
+	// ErrContactSuppressed is an email-type item saved or sent for a
+	// contact on the org's suppression list, by its address or its
+	// account's domain (FailedPrecondition): nothing is drafted or sent to
+	// them, an email approved before the entry was added included.
+	ErrContactSuppressed = svcerr.FailedPrecondition("this contact is on the org's suppression list (their address, or their account's domain), so no email can be drafted or sent to them; a person must remove the entry in GTM Settings > Approvals first")
 )
 
 // Account is a company the org prospects.
@@ -1100,8 +1103,33 @@ func (s *service) contactSuppressed(ctx context.Context, orgID string, c *store.
 	if err != nil {
 		return false, err
 	}
+	return s.contactOnList(ctx, orgID, c, sup)
+}
+
+// linkedContactSuppressed reports whether row's linked contact is
+// suppressed (contactIsSuppressed) under sup: false when it links none, or
+// its contact is gone (deleting a contact unlinks its items). Every send's
+// check (checkSuppressed, autoSendCheck): an account's domain suppressed
+// after an email was approved stops it, whatever its recipients' domains.
+func (s *service) linkedContactSuppressed(ctx context.Context, orgID string, row *store.GtmItem, sup []*store.GtmSuppression) (bool, error) {
+	if row.ContactID == nil {
+		return false, nil
+	}
+	c, err := s.store.GetContact(ctx, orgID, *row.ContactID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return s.contactOnList(ctx, orgID, c, sup)
+}
+
+// contactOnList is contactIsSuppressed for c, reading its account's domain.
+func (s *service) contactOnList(ctx context.Context, orgID string, c *store.GtmContact, sup []*store.GtmSuppression) (bool, error) {
 	var acct *store.GtmAccount
 	if c.AccountID != nil {
+		var err error
 		if acct, err = s.store.GetAccount(ctx, orgID, *c.AccountID); err != nil && !errors.Is(err, ErrNotFound) {
 			return false, err
 		}

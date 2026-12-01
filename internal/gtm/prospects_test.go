@@ -36,6 +36,65 @@ func (f *fixture) prospect(t *testing.T, a Actor, campaignID, name, email, domai
 	return res.Rows[0]
 }
 
+// An account's domain suppressed after an email to its contact was approved
+// stops every send of it, card and auto, even when the recipient's own
+// domain is another; a contact at an unrelated account still sends.
+func TestSuppression_AccountDomainAtSend(t *testing.T) {
+	f := newFixture(t)
+	f.emailRule(t, nil) // allows example.com recipients
+	// approvedFor is an approved email to to, linked to contact.
+	approvedFor := func(contact, to string) Item {
+		t.Helper()
+		it, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatEmail, Title: "Mail", BodyMD: "Hello",
+			EmailTo: []string{to}, EmailSubject: "News", ContactID: contact})
+		require.NoError(t, err)
+		it, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		return it
+	}
+	// Ann's address is at example.com; her account is eu.acme.example, and
+	// the entry is its parent.
+	ann := f.prospect(t, agent, "", "Ann", "ann@example.com", "eu.acme.example")
+	bo := f.prospect(t, agent, "", "Bo", "bo@example.com", "other.example")
+	annCard := approvedFor(ann.ContactID, "ann@example.com")
+	annAuto := approvedFor(ann.ContactID, "ann@example.com")
+	boAuto := approvedFor(bo.ContactID, "bo@example.com")
+	// The auto-sends' grants are taken before the entry is added.
+	_, err := f.evaluate(annAuto, "c-ann")
+	require.NoError(t, err)
+	_, err = f.evaluate(boAuto, "c-bo")
+	require.NoError(t, err)
+
+	_, err = f.svc.AddSuppression(ctx(), person, "acme.example")
+	require.NoError(t, err)
+
+	t.Run("the card is refused before it is raised and at its send", func(t *testing.T) {
+		require.ErrorIs(t, f.svc.CheckSuppression(ctx(), agent, annCard.ID), ErrContactSuppressed)
+		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(annCard))
+		require.ErrorIs(t, err, ErrContactSuppressed)
+		got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: annCard.ID})
+		require.NoError(t, err)
+		assert.Equal(t, ItemApproved, got.Status)
+		assert.Empty(t, got.ApprovalHash, "refused before the hold")
+		assert.Equal(t, []string{"ann@example.com"}, got.EmailTo, "recipients are never changed")
+	})
+	t.Run("the auto-send is refused at its claim, and a new evaluation refuses it", func(t *testing.T) {
+		_, err := f.autoSend(annAuto, "c-ann")
+		require.ErrorIs(t, err, ErrContactSuppressed, "the hold checks the contact as the list stands")
+		_, err = f.evaluate(annAuto, "c-ann-2")
+		assert.Contains(t, refusal(t, err).Reason, "contact is on the suppression list")
+	})
+	assert.Zero(t, f.email.CallCount("Send"), "nothing went to Ann")
+
+	t.Run("a contact at an unrelated account still sends", func(t *testing.T) {
+		require.NoError(t, f.svc.CheckSuppression(ctx(), agent, boAuto.ID))
+		sent, err := f.autoSend(boAuto, "c-bo")
+		require.NoError(t, err)
+		assert.Equal(t, ItemSent, sent.Status)
+		assert.Equal(t, 1, f.email.CallCount("Send"))
+	})
+}
+
 func (f *fixture) campaignContact(t *testing.T, campaignID, contactID string) CampaignContact {
 	t.Helper()
 	c, err := f.svc.GetContact(ctx(), person, GetContactInput{ID: contactID, CampaignID: campaignID})

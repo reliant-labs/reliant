@@ -84,7 +84,7 @@ func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) e
 	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
 		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
 			switch orm.ConstraintName(err) {
-			case store.GtmAccountConstraintOrgIDDomainKey, store.GtmContactConstraintOrgIDEmailKey:
+			case store.GtmAccountConstraintOrgIDDomainKey, store.GtmContactConstraintOrgIDEmailKey, gtmCampaignContactsPkey:
 				return orm.IsUniqueViolation(err)
 			}
 			return false

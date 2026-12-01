@@ -138,10 +138,12 @@ type Service interface {
 	// GetAutoSendGrant is what EvaluateAutoSend recorded for run's call;
 	// ErrNotFound when none.
 	GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error)
-	// CheckSuppression refuses (*SuppressedError, ErrRecipientSuppressed)
-	// an email-type item one of whose recipients is on the org's
-	// suppression list: no send reaches one, card or auto, until a person
-	// removes the entry. The approval card asks it before it is raised.
+	// CheckSuppression refuses an email-type item one of whose recipients
+	// is on the org's suppression list (ErrRecipientSuppressed), or whose
+	// linked contact is suppressed by its address or its account's domain
+	// (ErrContactSuppressed): no send reaches one, card or auto, until a
+	// person removes the entry. The approval card asks it before it is
+	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
 
 	// Approvals settings. Every one is a person's: an agent is

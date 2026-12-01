@@ -5,7 +5,6 @@ package gtm
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,17 +16,18 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-// Synchronize the first two absent identity reads, so both transactions
-// attempt insertion; retries must re-read the winning row instead of waiting.
+// Synchronize the first two absent identity reads of key ("account",
+// "contact" or "link"), so both transactions attempt insertion; retries must
+// re-read the winning row instead of waiting.
 type prospectRaceStore struct {
 	Store
-	account bool
-	reads   atomic.Int32
-	ready   chan struct{}
+	key   string
+	reads atomic.Int32
+	ready chan struct{}
 }
 
-func (s *prospectRaceStore) wait(err error) {
-	if !errors.Is(err, ErrNotFound) {
+func (s *prospectRaceStore) wait(key string, err error) {
+	if key != s.key || !errors.Is(err, ErrNotFound) {
 		return
 	}
 	n := s.reads.Add(1)
@@ -41,29 +41,45 @@ func (s *prospectRaceStore) wait(err error) {
 
 func (s *prospectRaceStore) GetAccountByDomain(ctx context.Context, org, domain string) (*store.GtmAccount, error) {
 	row, err := s.Store.GetAccountByDomain(ctx, org, domain)
-	if s.account {
-		s.wait(err)
-	}
+	s.wait("account", err)
 	return row, err
 }
 
 func (s *prospectRaceStore) GetContactByEmail(ctx context.Context, org, email string) (*store.GtmContact, error) {
 	row, err := s.Store.GetContactByEmail(ctx, org, email)
-	if !s.account {
-		s.wait(err)
-	}
+	s.wait("contact", err)
+	return row, err
+}
+
+func (s *prospectRaceStore) GetCampaignContact(ctx context.Context, org, campaignID, contactID string) (*store.GtmCampaignContact, error) {
+	row, err := s.Store.GetCampaignContact(ctx, org, campaignID, contactID)
+	s.wait("link", err)
 	return row, err
 }
 
 func TestPGStoreConcurrentIdenticalProspects(t *testing.T) {
 	env := storetest.New(t)
-	for _, account := range []bool{true, false} {
-		t.Run(fmt.Sprintf("account=%t", account), func(t *testing.T) {
-			st := &prospectRaceStore{Store: NewStore(env.ORM), account: account, ready: make(chan struct{})}
+	plain := New(Deps{Store: NewStore(env.ORM), Gate: allowGate(orgA)})
+	strategy, err := plain.CreateStrategy(context.Background(), person, CreateStrategyInput{Name: "Race"})
+	require.NoError(t, err)
+	for _, key := range []string{"account", "contact", "link"} {
+		t.Run(key, func(t *testing.T) {
+			st := &prospectRaceStore{Store: NewStore(env.ORM), key: key, ready: make(chan struct{})}
 			svc := New(Deps{Store: st, Gate: allowGate(orgA)})
-			row := ProspectRow{Contact: &ProspectContactInput{Name: "Ann", Email: "ann@personal.example"}}
-			if account {
-				row = ProspectRow{Account: &ProspectAccountInput{Name: "Acme", Domain: "acme.example"}}
+			in := SaveProspectsInput{Rows: []ProspectRow{{Contact: &ProspectContactInput{Name: "Ann", Email: "ann@personal.example"}}}}
+			want := []ProspectOutcome{OutcomeCreated, OutcomeUnchanged}
+			switch key {
+			case "account":
+				in.Rows = []ProspectRow{{Account: &ProspectAccountInput{Name: "Acme", Domain: "acme.example"}}}
+			case "link":
+				// The contact exists; both saves join it to the campaign.
+				campaign, err := plain.CreateCampaign(context.Background(), person, CreateCampaignInput{Name: "Race", StrategyID: strategy.ID})
+				require.NoError(t, err)
+				in.Rows = []ProspectRow{{Contact: &ProspectContactInput{Name: "Lin", Email: "lin@personal.example"}}}
+				_, err = plain.SaveProspects(context.Background(), agent, in)
+				require.NoError(t, err)
+				in.CampaignID = campaign.ID
+				want = []ProspectOutcome{OutcomeUpdated, OutcomeUnchanged}
 			}
 			type result struct {
 				out SaveProspectsResult
@@ -72,7 +88,7 @@ func TestPGStoreConcurrentIdenticalProspects(t *testing.T) {
 			results := make(chan result, 2)
 			for range 2 {
 				go func() {
-					out, err := svc.SaveProspects(context.Background(), agent, SaveProspectsInput{Rows: []ProspectRow{row}})
+					out, err := svc.SaveProspects(context.Background(), agent, in)
 					results <- result{out, err}
 				}()
 			}
@@ -81,7 +97,7 @@ func TestPGStoreConcurrentIdenticalProspects(t *testing.T) {
 			require.NoError(t, b.err)
 			require.Len(t, a.out.Rows, 1)
 			require.Len(t, b.out.Rows, 1)
-			assert.ElementsMatch(t, []ProspectOutcome{OutcomeCreated, OutcomeUnchanged}, []ProspectOutcome{a.out.Rows[0].Outcome, b.out.Rows[0].Outcome})
+			assert.ElementsMatch(t, want, []ProspectOutcome{a.out.Rows[0].Outcome, b.out.Rows[0].Outcome})
 			assert.Equal(t, a.out.Rows[0].AccountID, b.out.Rows[0].AccountID)
 			assert.Equal(t, a.out.Rows[0].ContactID, b.out.Rows[0].ContactID)
 		})

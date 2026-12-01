@@ -886,7 +886,7 @@ export function gtmHandlers() {
     if (!contactId) return emailTo;
     const c = contactRow(orgId, contactId);
     if (!isEmailType(format)) return emailTo;
-    if (contactOut(c).suppressed) throw precondition("this contact is on the org's suppression list, so no email can be drafted for them; a person must remove the entry in GTM Settings > Approvals first");
+    if (contactOut(c).suppressed) throw precondition("this contact is on the org's suppression list (their address, or their account's domain), so no email can be drafted or sent to them; a person must remove the entry in GTM Settings > Approvals first");
     return emailTo.length === 0 && c.email ? [c.email] : emailTo;
   };
   /** The CSV import's parse: a known header, each column once, every row as many fields, no quotes (the fixture's stand-in). */
