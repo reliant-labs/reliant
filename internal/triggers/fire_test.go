@@ -430,9 +430,9 @@ func TestFireRecordsValidationFailureAndDoesNotRetry(t *testing.T) {
 			if !errors.As(err, &appErr) {
 				t.Fatalf("error is %T, want *temporal.ApplicationError: %v", err, err)
 			}
-			if appErr.Type() != nonRetryableFireError {
-				t.Errorf("error type = %q, want %q so the retry policy skips it",
-					appErr.Type(), nonRetryableFireError)
+			if appErr.Type() != FireRefusedErrorType {
+				t.Errorf("error type = %q, want %q: the verdict is recorded on the event",
+					appErr.Type(), FireRefusedErrorType)
 			}
 			if !appErr.NonRetryable() {
 				t.Error("validation failures must be non-retryable")
@@ -524,6 +524,17 @@ func TestFireRejectsAnIncompleteRequest(t *testing.T) {
 	}
 }
 
+// A fire nothing recorded — malformed, or for an event never stored — is a
+// bug, not the owner's verdict: it keeps the type the worker does not
+// declare, so it still pages.
+func TestUnrecordedFireFailuresKeepTheValidationType(t *testing.T) {
+	_, err := NewEventFirer(newFakeRepo(), &fakeLauncher{}).Fire(context.Background(), EventFireInput{})
+	var appErr *temporal.ApplicationError
+	if !errors.As(err, &appErr) || !appErr.NonRetryable() || appErr.Type() != nonRetryableFireError {
+		t.Fatalf("want a non-retryable %s error, got %T: %v", nonRetryableFireError, err, err)
+	}
+}
+
 // A deleted daemon must fail loudly. Falling back to another daemon would run
 // the trigger somewhere the owner never chose.
 func TestFireFailsNonRetryablyWhenTheTriggersDaemonIsGone(t *testing.T) {
@@ -536,7 +547,7 @@ func TestFireFailsNonRetryablyWhenTheTriggersDaemonIsGone(t *testing.T) {
 
 	_, err := NewFirer(repo, launcher).Fire(context.Background(), fireReq(trigger.ID))
 	var appErr *temporal.ApplicationError
-	if !errors.As(err, &appErr) || !appErr.NonRetryable() || appErr.Type() != nonRetryableFireError {
+	if !errors.As(err, &appErr) || !appErr.NonRetryable() || appErr.Type() != FireRefusedErrorType {
 		t.Fatalf("want a non-retryable fire error, got %T: %v", err, err)
 	}
 

@@ -260,6 +260,7 @@ export const CAMPAIGN_STATUS: Partial<Record<GtmCampaignStatus, Label>> = {
 export const CLAIM_STATUS: Partial<Record<GtmClaimStatus, Label>> = {
   [GtmClaimStatus.VERIFIED]: { label: "Verified by a person", variant: "success" },
   [GtmClaimStatus.UNVERIFIED]: { label: "Not verified", variant: "warning" },
+  [GtmClaimStatus.SOURCED]: { label: "Sourced, not verified", variant: "neutral" },
   [GtmClaimStatus.RETIRED]: { label: "Retired", variant: "neutral" },
 };
 

@@ -3,14 +3,20 @@
 /**
  * GTM › Positioning & facts (`/gtm/positioning`; the plan's "Settings"): the
  * positioning every draft starts from (GetPositioning / UpdatePositioning),
- * and the facts copy may claim (ListClaims), each with its source. Claim
- * checks count only facts a person has verified; verifying is a person's act
- * and needs the evidence (UpsertClaim status VERIFIED with source_url and
- * source_kind; a comparison needs a primary third-party source).
+ * and the facts copy may claim (ListClaims), each with its source. Facts have
+ * tiers: UNVERIFIED (proposed), SOURCED (first-party evidence and the words
+ * quoted from it, which an agent may set; claim checks accept it for
+ * first-party product claims only) and VERIFIED, a person's act that needs
+ * the evidence (UpsertClaim status VERIFIED with source_url and source_kind;
+ * a comparison needs a primary third-party source). A fact an agent added is
+ * badged, and so is a positioning an agent drafted, with its history: the
+ * diff against the revision before, and a person's restore. A person sets the
+ * org's first-party sources (its own domains and repos), which a sourced
+ * fact's evidence must be on; with none set, nothing can be sourced.
  */
 
 import { Code } from "@connectrpc/connect";
-import { Code2, Pencil } from "lucide-react";
+import { Bot, Code2, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -23,6 +29,7 @@ import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmBusinessModel,
   GtmBusinessType,
@@ -32,11 +39,19 @@ import {
   type GtmClaim,
   type GtmPositioning,
 } from "@/gen/reliant/v1/gtm_pb";
-import { useGetPositioning, useListClaims, useUpdatePositioning, useUpsertClaim } from "@/hooks/gtm-service-hooks_gen";
+import {
+  useGetFirstPartySources,
+  useGetPositioning,
+  useListClaims,
+  useUpdateFirstPartySources,
+  useUpdatePositioning,
+  useUpsertClaim,
+} from "@/hooks/gtm-service-hooks_gen";
 
 import { draftPositioningPrompt, POSITIONING_ASK_PROMPT } from "../shared/askAgent";
 import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { DraftedByAgentTag, PositioningHistory } from "./PositioningHistory";
 import { PersonActionButton, PersonActionDialog } from "../shared/PersonAction";
 import { BUSINESS_MODELS, BUSINESS_TYPES, businessModelLabel, businessTypeLabel, ClaimStatusBadge, formatDay, OutboundLink } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
@@ -49,8 +64,25 @@ const SOURCE_KINDS: { value: GtmClaimSourceKind; label: string }[] = [
   { value: GtmClaimSourceKind.PRICING_CATALOG, label: "Pricing catalog" },
   { value: GtmClaimSourceKind.CODE, label: "Code" },
   { value: GtmClaimSourceKind.PRIMARY_THIRD_PARTY, label: "Primary third-party source" },
+  { value: GtmClaimSourceKind.PRODUCT_PAGE, label: "Product page" },
 ];
 const sourceKindLabel = (kind: GtmClaimSourceKind) => SOURCE_KINDS.find((k) => k.value === kind)?.label;
+
+/** The host a source URL points at, so the link says where it goes; "" when it is not a URL. */
+function sourceHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/** The first-party lists as typed: one entry per line or comma. */
+const splitList = (s: string) =>
+  s
+    .split(/[\n,]/)
+    .map((v) => v.trim())
+    .filter(Boolean);
 
 type ClaimRow = GtmClaim & Record<string, unknown>;
 
@@ -69,6 +101,7 @@ export function PositioningView() {
   const [verifying, setVerifying] = useState<GtmClaim | null>(null);
   const claims = useMemo(() => claimsQ.data?.claims ?? [], [claimsQ.data]);
   const verified = claims.filter((c) => c.status === GtmClaimStatus.VERIFIED).length;
+  const sourcedCount = claims.filter((c) => c.status === GtmClaimStatus.SOURCED).length;
 
   const columns: DataTableColumn<ClaimRow>[] = useMemo(
     () => [
@@ -80,6 +113,11 @@ export function PositioningView() {
           <span className="block whitespace-normal py-1">
             <span className="block text-ink">{row.text}</span>
             {row.notes && <span className="mt-0.5 block text-xs text-ink-muted">{row.notes}</span>}
+            {row.createdByKind === GtmActorKind.AGENT && (
+              <span className="mt-1 block">
+                <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Added by agent</Tag>
+              </span>
+            )}
           </span>
         ),
       },
@@ -91,10 +129,22 @@ export function PositioningView() {
           <span className="block whitespace-normal text-ink-muted">
             {row.sourceUrl ? (
               <OutboundLink url={row.sourceUrl} className="break-all underline underline-offset-2">
-                {sourceKindLabel(row.sourceKind) ?? row.sourceUrl}
+                {sourceKindLabel(row.sourceKind) ? (
+                  <>
+                    {sourceKindLabel(row.sourceKind)}
+                    {sourceHost(row.sourceUrl) && <span data-testid="gtm-fact-source-host"> · {sourceHost(row.sourceUrl)}</span>}
+                  </>
+                ) : (
+                  row.sourceUrl
+                )}
               </OutboundLink>
             ) : (
               "No source yet"
+            )}
+            {row.excerpt && (
+              <blockquote className="mt-1 border-l-2 border-border-strong pl-2 text-xs italic text-ink-muted" data-testid="gtm-fact-excerpt">
+                “{row.excerpt}”
+              </blockquote>
             )}
           </span>
         ),
@@ -121,7 +171,7 @@ export function PositioningView() {
         interactive: true,
         width: "120px",
         render: (_, row) =>
-          row.status === GtmClaimStatus.UNVERIFIED ? <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} /> : null,
+          row.status === GtmClaimStatus.UNVERIFIED || row.status === GtmClaimStatus.SOURCED ? <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} /> : null,
       },
     ],
     [],
@@ -145,6 +195,8 @@ export function PositioningView() {
         <PositioningCard key={positioningQ.data?.positioning?.revision ?? 0} positioning={positioningQ.data?.positioning} />
       )}
 
+      <FirstPartySourcesCard />
+
       <section aria-labelledby="gtm-facts" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="gtm-facts" className="text-base font-semibold text-ink">
@@ -152,7 +204,7 @@ export function PositioningView() {
           </h2>
           {claimsQ.isSuccess && (
             <span className="text-sm text-ink-muted">
-              {verified} of {claims.length} verified by a person. Claim checks count only verified facts.
+              {verified} of {claims.length} verified by a person{sourcedCount ? `, ${sourcedCount} sourced` : ""}. Claim checks accept verified facts, and sourced ones for first-party product claims only.
             </span>
           )}
         </div>
@@ -245,6 +297,12 @@ function PositioningCard({ positioning }: { positioning: GtmPositioning | undefi
         }
       />
       <CardBody>
+        {!editing && positioning?.updatedByKind === GtmActorKind.AGENT && (
+          <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-ink-muted" data-testid="gtm-positioning-drafted-by-agent">
+            <DraftedByAgentTag />
+            The latest revision is an agent's draft. Its changes are below; restore an earlier revision if it is wrong.
+          </p>
+        )}
         {editing ? (
           <div className="space-y-3">
             <Textarea aria-label="Positioning" value={text} onChange={(e) => setText(e.target.value)} rows={9} resize="vertical" />
@@ -297,7 +355,107 @@ function PositioningCard({ positioning }: { positioning: GtmPositioning | undefi
                 ))}
               </div>
             )}
+            <PositioningHistory positioning={positioning} />
           </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/**
+ * The org's first-party sources (GetFirstPartySources /
+ * UpdateFirstPartySources, a person's act): the domains and repos that are
+ * the org's own. A sourced fact's page must be on one of the domains, and its
+ * code permalink under one of the repos; with none set, nothing can be
+ * sourced and an agent proposes unverified facts only.
+ */
+function FirstPartySourcesCard() {
+  const orgId = useGtmOrgId();
+  const sourcesQ = useGetFirstPartySources({ orgId }, { enabled: !!orgId });
+  const sources = sourcesQ.data?.sources;
+  const [editing, setEditing] = useState(false);
+  const [domains, setDomains] = useState("");
+  const [repos, setRepos] = useState("");
+  const [products, setProducts] = useState("");
+  const onError = useGtmWriteError();
+  const update = useUpdateFirstPartySources({ onSuccess: () => setEditing(false), onError });
+  const edit = () => {
+    setDomains((sources?.domains ?? []).join("\n"));
+    setRepos((sources?.repos ?? []).join("\n"));
+    setProducts((sources?.productNames ?? []).join("\n"));
+    setEditing(true);
+  };
+  const empty = !sources || (sources.domains.length === 0 && sources.repos.length === 0 && sources.productNames.length === 0);
+
+  return (
+    <Card>
+      <CardHeader
+        title="First-party sources"
+        description="Your own domains, repos and product names. A sourced fact's evidence must be on one of your domains or repos; a claim check treats a number said of any other name as someone else's."
+        actions={
+          editing ? (
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setEditing(false)} disabled={update.isPending}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={update.isPending}
+                onClick={() =>
+                  update.mutate({ orgId, expectedRevision: sources?.revision ?? 0, domains: splitList(domains), repos: splitList(repos), productNames: splitList(products) })
+                }
+              >
+                Save
+              </Button>
+            </div>
+          ) : (
+            <Button variant="ghost" size="sm" leftIcon={<Pencil />} onClick={edit} disabled={!sourcesQ.isSuccess} aria-label="Edit first-party sources">
+              Edit
+            </Button>
+          )
+        }
+      />
+      <CardBody>
+        {editing ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-domains">
+              <span className="block font-medium text-ink">
+                Domains <span className="font-normal text-ink-muted">(one per line; each covers its subdomains)</span>
+              </span>
+              <Textarea id="gtm-first-party-domains" value={domains} onChange={(e) => setDomains(e.target.value)} rows={4} placeholder="example.com" />
+            </label>
+            <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-repos">
+              <span className="block font-medium text-ink">
+                Repos <span className="font-normal text-ink-muted">(one per line)</span>
+              </span>
+              <Textarea id="gtm-first-party-repos" value={repos} onChange={(e) => setRepos(e.target.value)} rows={4} placeholder="github.com/acme/" />
+            </label>
+            <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-products">
+              <span className="block font-medium text-ink">
+                Product names <span className="font-normal text-ink-muted">(one per line)</span>
+              </span>
+              <Textarea id="gtm-first-party-products" value={products} onChange={(e) => setProducts(e.target.value)} rows={4} placeholder="Acme" />
+            </label>
+          </div>
+        ) : sourcesQ.isError ? (
+          <p className="text-sm text-ink-muted">Couldn't load the first-party sources.</p>
+        ) : empty ? (
+          <p className="text-sm text-ink-muted" data-testid="gtm-first-party-empty">
+            None set. Until a person sets them, no fact can be sourced: the agent proposes unverified facts only.
+          </p>
+        ) : (
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]" data-testid="gtm-first-party-sources">
+            <dt className="text-ink-muted">Domains</dt>
+            <dd className="flex flex-wrap gap-1.5">{sources.domains.length ? sources.domains.map((d) => <Tag key={d}>{d}</Tag>) : <span className="text-ink-muted">None</span>}</dd>
+            <dt className="text-ink-muted">Repos</dt>
+            <dd className="flex flex-wrap gap-1.5">{sources.repos.length ? sources.repos.map((r) => <Tag key={r}>{r}</Tag>) : <span className="text-ink-muted">None</span>}</dd>
+            <dt className="text-ink-muted">Product names</dt>
+            <dd className="flex flex-wrap gap-1.5">
+              {sources.productNames.length ? sources.productNames.map((n) => <Tag key={n}>{n}</Tag>) : <span className="text-ink-muted">None: any name fails a claim check</span>}
+            </dd>
+          </dl>
         )}
       </CardBody>
     </Card>

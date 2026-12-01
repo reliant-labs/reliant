@@ -28,6 +28,14 @@ func (t *Tree) recreateCgroup(*exec.Cmd, error) {}
 // there proves when its processes are gone.
 func (t *Tree) prepareGoTmp(*exec.Cmd, uint64) {}
 
+// prepareGoTreeCache gives a command no Go build cache overlay outside
+// Linux: nothing there proves when no process uses one, so none could be
+// removed.
+func (l *Limiter) prepareGoTreeCache(*exec.Cmd) {}
+
+// goTreeCacheSupported: no command gets an overlay here.
+const goTreeCacheSupported = false
+
 func (t *Tree) closeFD() {}
 
 func (t *Tree) limitNproc() {}
