@@ -45,6 +45,15 @@ type AccessTokenAccount struct {
 	// (Principal.OrgID): a machine's credential is minted in its owner's
 	// primary org. An empty one is never a reason to refuse the token.
 	MachineOrgID string
+	// ServiceAccount reports that the token acts as a service-account user:
+	// an org's app principal with no login (dev-docs/design/reliant-engine.md
+	// §4.1, D2), named by control-plane's IntrospectResponse.service_account.
+	// false for a person's token, from a self-hosted authority (it has no
+	// service accounts) and from a control plane that predates the field,
+	// which cannot have minted a service-account key. A service account
+	// reaches only the procedures the API allowlists for it
+	// (interceptors.serviceAccountProcedures).
+	ServiceAccount bool
 }
 
 // AccessTokenAccountIntrospector resolves a presented access token like
@@ -84,6 +93,27 @@ func MachineTokenFromContext(ctx context.Context) (*fat.Principal, bool) {
 	return p, ok && p != nil
 }
 
+// serviceAccountKey marks a request authenticated by a service account's
+// access token.
+type serviceAccountKey struct{}
+
+// withServiceAccount records that ctx's access token acts as a service
+// account. Only Verified.Bind sets it, beside WithMachineToken, so no other
+// credential carries it.
+func withServiceAccount(ctx context.Context) context.Context {
+	return context.WithValue(ctx, serviceAccountKey{}, true)
+}
+
+// IsServiceAccount reports whether ctx is authenticated by an access token
+// acting as a service account (AccessTokenAccount.ServiceAccount): an org's
+// app principal, never a person (dev-docs/design/reliant-engine.md §4.1, D2).
+// It is false for every other credential: a person's access token, a
+// session, the shared key, an OAuth client and an unauthenticated context.
+func IsServiceAccount(ctx context.Context) bool {
+	sa, _ := ctx.Value(serviceAccountKey{}).(bool)
+	return sa
+}
+
 // ErrAccessTokenNotAPI reports an access token that is live but does not
 // carry reliant:api (or a runs/triggers slice of it) — a daemon credential, an LLM key or a connector
 // credential presented to the API. A credential rejection: the caller must use
@@ -116,18 +146,35 @@ func ClaimsForAPIToken(ctx context.Context, introspector AccessTokenIntrospector
 // live, act as a user, and hold reliant:api or one of the runs and triggers
 // scopes (fat.RunsAndTriggersScopes, fat.InboxScopes). Which rpcs the token may reach is the
 // caller's job (interceptors.RequireProcedureScope); this only admits it.
+//
+// The claims' ServiceAccount is the authority's word on whether the token
+// acts as a service account, read when introspector also names the account
+// (AccessTokenAccountIntrospector, which every production introspector is).
 func ClaimsForAccessToken(ctx context.Context, introspector AccessTokenIntrospector, token string) (*JWTClaims, *fat.Principal, error) {
-	p, err := introspector.Introspect(ctx, token)
+	account, err := introspectAccount(ctx, introspector, token)
 	if err != nil {
 		if errors.Is(err, ErrAccessTokenInactive) {
 			return nil, nil, fmt.Errorf("%w: access token is not live", ErrInvalidToken)
 		}
 		return nil, nil, err
 	}
-	if p.ActingUserID == "" || !holdsAPIScope(p.Scopes) {
+	p := account.Principal
+	if p == nil || p.ActingUserID == "" || !holdsAPIScope(p.Scopes) {
 		return nil, nil, ErrAccessTokenNotAPI
 	}
-	return &JWTClaims{Sub: p.ActingUserID, Role: "authenticated", Credential: CredentialAccessToken}, p, nil
+	return &JWTClaims{Sub: p.ActingUserID, Role: "authenticated", Credential: CredentialAccessToken,
+		ServiceAccount: account.ServiceAccount}, p, nil
+}
+
+// introspectAccount is introspector's account for token: IntrospectAccount
+// when it has one, else Introspect's principal alone, which names no
+// service account (a test fake, or an authority with none).
+func introspectAccount(ctx context.Context, introspector AccessTokenIntrospector, token string) (AccessTokenAccount, error) {
+	if ai, ok := introspector.(AccessTokenAccountIntrospector); ok {
+		return ai.IntrospectAccount(ctx, token)
+	}
+	p, err := introspector.Introspect(ctx, token)
+	return AccessTokenAccount{Principal: p}, err
 }
 
 // holdsAPIScope reports whether scopes grant reliant:api or a slice of it.

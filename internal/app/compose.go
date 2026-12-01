@@ -65,6 +65,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -128,6 +129,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -1147,6 +1149,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Pipeline:           g.Pipeline(),
 		SvcGtm:             g.SvcGtm(),
 		ProjectGroup:       g.ProjectGroup(),
+		EngineRun:          g.EngineRun(),
 	})
 }
 
@@ -1311,6 +1314,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
+		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
 		Orgs:      g.OrgResolver(),
 	})
 }
@@ -2348,9 +2352,9 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 // management of Reliant Engine's webhook endpoints, their secrets and their
 // delivery log. An endpoint URL is checked against the guard delivery dials
 // through (netguard's hosted policy, as http/request@1's guard is, whatever
-// allow_private_egress says). Principals is left nil until service-account
-// credentials land (reliant #4100): until then only an org's owners and
-// admins manage its endpoints.
+// allow_private_egress says). Principals is auth's: an org's service account
+// (an Engine app key) manages its org's endpoints, as do its owners and
+// admins.
 func (g *Graph) newWebhookout() (webhookout.Service, error) {
 	orm := g.Database().ORM()
 	svc, err := webhookout.New(webhookout.Deps{
@@ -2361,7 +2365,7 @@ func (g *Graph) newWebhookout() (webhookout.Service, error) {
 		Vault:      g.Vault(),
 		Starter:    webhookdelivery.Starter{Client: g.TemporalClient().Client, TaskQueue: v2workflow.SharedTaskQueue},
 		URLs:       netguard.Policy{},
-		Principals: nil, // optional — no provider
+		Principals: webhookout.AuthPrincipals{},
 		Now:        nil, // optional — no provider
 	})
 	if err != nil {
@@ -2379,4 +2383,12 @@ func (g *Graph) newWebhookoutSender() (sender.Service, error) {
 		return nil, err
 	}
 	return sender.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
+func (g *Graph) newEngineRun() (*engine_run.Service, error) {
+	return engine_run.New(engine_run.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+	})
 }
