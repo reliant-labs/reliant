@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -25,4 +26,8 @@ func TestDepsRefuseAMissingRunLists(t *testing.T) {
 	missing := full
 	missing.RunLists = nil
 	require.ErrorContains(t, missing.validateDeps(), "Deps.RunLists is required")
+
+	// StartRun's idempotency keys (internal/runstart) are what both roots
+	// wire.
+	var _ StartKeys = runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(nil)})
 }

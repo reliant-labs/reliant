@@ -187,16 +187,22 @@ func sameStrings(a, b []string) bool {
 }
 
 // replayResponse is the receipt for a send that was already accepted: the
-// message id the first receipt carried, and the chat's run as it stands.
+// message id and workflow of the original send, never a later session run.
 func replayResponse(chat *db.Chat, prior *priorSend) *connect.Response[reliantv1.SendMessageResponse] {
+	workflowID := chat.MainThreadID()
+	if prior.history != nil && prior.history.WorkflowID != nil && *prior.history.WorkflowID != "" {
+		workflowID = *prior.history.WorkflowID
+	} else if prior.mailbox != nil {
+		workflowID = prior.mailbox.ToThreadID
+	}
 	resp := &reliantv1.SendMessageResponse{
 		ChatId:     chat.ID,
-		WorkflowId: chat.MainThreadID(),
+		WorkflowId: workflowID,
 		Status:     "processing",
 		MessageId:  prior.messageID(),
 		Queued:     prior.queued(),
 	}
-	if chat.RunID != nil {
+	if chat.RunID != nil && workflowID == chat.MainThreadID() {
 		resp.RunId = *chat.RunID
 	}
 	return connect.NewResponse(resp)
