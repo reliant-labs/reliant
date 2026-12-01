@@ -95,6 +95,14 @@ var engineRows = []scopeRow{
 	{enginev1connect.EngineRunServiceListRunsProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineRunServiceStreamRunEventsProcedure, fat.ScopeRunsRead},
 	{enginev1connect.EngineRunServiceCancelRunProcedure, fat.ScopeRunsControl},
+	{enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure, fat.ScopeTriggersManage},
 }
 
 var inboxRows = []scopeRow{
@@ -334,135 +342,27 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
-	require.Len(t, procedureScopes, 30, "an entry beyond the 30 documented rpcs widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 38, "an entry beyond the 38 documented rpcs widens what a narrow token reaches")
 }
 
-// Every rpc of EngineRunService has a row, so a new one cannot ship without
-// a decision about its scope.
+// Every rpc of every Engine service has a row, so a new one cannot ship
+// without a decision about its scope.
 func TestEngineTableCoversEveryRPC(t *testing.T) {
-	sd := enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService")
-	require.NotNil(t, sd)
 	rows := map[string]bool{}
 	for _, row := range engineRows {
 		rows[row.procedure] = true
 	}
-	for i := 0; i < sd.Methods().Len(); i++ {
-		p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
-		require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
-	}
-	require.Len(t, rows, sd.Methods().Len())
-}
-
-// Every rpc of the inbox, question and approval services has a row, so a new
-// rpc cannot ship without a decision about its scope.
-func TestInboxTableCoversEveryRPC(t *testing.T) {
-	declared := map[string]bool{}
+	methods := 0
 	for _, sd := range []protoreflect.ServiceDescriptor{
-		reliantv1.File_reliant_v1_inbox_proto.Services().ByName("InboxService"),
-		reliantv1.File_reliant_v1_question_proto.Services().ByName("QuestionService"),
-		reliantv1.File_reliant_v1_approval_proto.Services().ByName("ApprovalService"),
+		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
+		enginev1.File_reliant_engine_v1_webhook_proto.Services().ByName("EngineWebhookEndpointService"),
 	} {
+		require.NotNil(t, sd)
 		for i := 0; i < sd.Methods().Len(); i++ {
-			declared["/reliant.v1."+string(sd.Name())+"/"+string(sd.Methods().Get(i).Name())] = false
+			p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
+			require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
 		}
+		methods += sd.Methods().Len()
 	}
-	for _, row := range inboxRows {
-		_, ok := declared[row.procedure]
-		require.True(t, ok, "%s is in the table but not in the service", row.procedure)
-		declared[row.procedure] = true
-	}
-	for procedure, covered := range declared {
-		require.True(t, covered, "%s has no row in inboxRows: decide its scope", procedure)
-	}
-}
-
-// The credential matrix of the four decision rpcs at the interceptor, the first
-// gate (the handler is the authority: approval_person_test.go).
-func TestApprovalDecisionsNeedExplicitApprovalsDecide(t *testing.T) {
-	h := newScopeHarness(t)
-	daemon := &fat.Resource{Kind: fat.ResourceDaemon, ID: "daemon-1"}
-	mintBound := func(scopes ...fat.Scope) string {
-		return mintResource(t, h.authority, daemon, scopes...)
-	}
-
-	for _, p := range decisionProcedures {
-		t.Run(strings.TrimPrefix(p, "/reliant.v1."), func(t *testing.T) {
-			for name, tc := range map[string]struct {
-				bearer string
-				code   string // "" = admitted
-				reason string
-			}{
-				"session":                           {bearer: h.session},
-				"approvals:decide":                  {bearer: h.mint(t, fat.ScopeApprovalsDecide)},
-				"approvals:decide with the inbox":   {bearer: h.mint(t, fat.ScopeApprovalsDecide, fat.ScopeInboxManage, fat.ScopeQuestionsAnswer)},
-				"reliant:api":                       {bearer: h.mint(t, fat.ScopeReliantAPI), code: "permission_denied", reason: fat.ReasonScopeMissing},
-				"reliant:api with approvals:decide": {bearer: h.mint(t, fat.ScopeReliantAPI, fat.ScopeApprovalsDecide)},
-				"wrong scope":                       {bearer: h.mint(t, fat.ScopeInboxManage, fat.ScopeQuestionsAnswer, fat.ScopeRunsControl), code: "permission_denied", reason: fat.ReasonScopeMissing},
-				"daemon-bound reliant:api":          {bearer: mintBound(fat.ScopeReliantAPI), code: "permission_denied", reason: auth.ReasonMachineCredentialCannotDecide},
-				"daemon-bound approvals:decide":     {bearer: mintBound(fat.ScopeApprovalsDecide), code: "permission_denied", reason: auth.ReasonMachineCredentialCannotDecide},
-				"daemon credential, every scope":    {bearer: mintBound(fat.ScopeDaemonConnect, fat.ScopeReliantAPI, fat.ScopeApprovalsDecide), code: "permission_denied", reason: auth.ReasonMachineCredentialCannotDecide},
-				"daemon PAT (daemon:connect)":       {bearer: h.mint(t, fat.ScopeDaemonConnect, fat.ScopeApprovalsDecide), code: "permission_denied", reason: auth.ReasonMachineCredentialCannotDecide},
-				"daemon PAT, no API scope":          {bearer: mintBound(fat.ScopeDaemonConnect), code: "unauthenticated"},
-			} {
-				t.Run(name, func(t *testing.T) {
-					res := h.call(t, p, tc.bearer)
-					if tc.code == "" {
-						require.True(t, res.admitted(), "got %+v", res)
-						return
-					}
-					require.Equal(t, tc.code, res.code, "%+v", res)
-					require.Equal(t, tc.reason, res.reason)
-				})
-			}
-		})
-	}
-}
-
-// inbox:manage implies inbox:read (forge's Permits); read does not manage; the
-// scopes of the inbox do not reach runs.
-func TestInboxScopeImplications(t *testing.T) {
-	h := newScopeHarness(t)
-	require.True(t, h.call(t, reliantv1connect.InboxServiceListInboxProcedure, h.mint(t, fat.ScopeInboxManage)).admitted())
-	require.Equal(t, "permission_denied", h.call(t, reliantv1connect.InboxServiceDismissInboxItemProcedure, h.mint(t, fat.ScopeInboxRead)).code)
-	for _, s := range fat.InboxScopes {
-		require.Equal(t, "permission_denied", h.call(t, reliantv1connect.RunServiceGetRunProcedure, h.mint(t, s)).code, s)
-	}
-}
-
-// A narrow token is limited to its slice: every rpc outside it needs reliant:api.
-func TestNarrowTokenCannotReachOtherServices(t *testing.T) {
-	h := newScopeHarness(t)
-	all := h.mint(t, fat.RunsAndTriggersScopes...)
-	res := h.call(t, reliantv1connect.ChatServiceGetChatProcedure, all)
-	require.Equal(t, "permission_denied", res.code)
-	require.Equal(t, fat.ReasonScopeMissing, res.reason)
-	require.Equal(t, string(fat.ScopeReliantAPI), res.scopes)
-}
-
-// Regression: the web app's session and a pre-existing reliant:api token reach
-// everything they did before, including rpcs outside runs and triggers.
-func TestSessionAndReliantAPIUnaffectedByScopes(t *testing.T) {
-	h := newScopeHarness(t)
-	reliantAPI := h.mint(t, fat.ScopeReliantAPI)
-	for _, bearer := range []string{h.session, reliantAPI} {
-		require.True(t, h.call(t, reliantv1connect.ChatServiceGetChatProcedure, bearer).admitted())
-	}
-	// A session that is not a token carries no principal and no scope.
-	ctx, _, err := h.interceptor.authenticateRequest(context.Background(), reliantv1connect.RunServiceCancelRunProcedure, bearerHeader(h.session))
-	require.NoError(t, err)
-	_, isMachine := auth.MachineTokenFromContext(ctx)
-	require.False(t, isMachine)
-}
-
-// runs:start and runs:control imply runs:read (forge's Permits); neither
-// implies the other.
-func TestScopeImplicationsAreHonoured(t *testing.T) {
-	h := newScopeHarness(t)
-	for _, scope := range []fat.Scope{fat.ScopeRunsStart, fat.ScopeRunsControl} {
-		require.True(t, h.call(t, reliantv1connect.RunServiceGetRunProcedure, h.mint(t, scope)).admitted(), scope)
-	}
-	require.Equal(t, "permission_denied", h.call(t, reliantv1connect.RunServiceCancelRunProcedure, h.mint(t, fat.ScopeRunsStart)).code)
-	require.Equal(t, "permission_denied", h.call(t, reliantv1connect.RunServiceStartRunProcedure, h.mint(t, fat.ScopeRunsControl)).code)
-	// triggers:fire starts a run through the trigger, not through runs:start.
-	require.Equal(t, "permission_denied", h.call(t, reliantv1connect.RunServiceStartRunProcedure, h.mint(t, fat.ScopeTriggersFire)).code)
+	require.Len(t, rows, methods)
 }

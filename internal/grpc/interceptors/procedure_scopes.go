@@ -71,6 +71,18 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineRunServiceListRunsProcedure:        fat.ScopeRunsRead,
 	enginev1connect.EngineRunServiceStreamRunEventsProcedure: fat.ScopeRunsRead,
 	enginev1connect.EngineRunServiceCancelRunProcedure:       fat.ScopeRunsControl,
+
+	// Engine's webhook endpoints are subscriptions to the org's run events:
+	// managing them is triggers:manage (as a trigger's webhook token is),
+	// and their delivery log, which names runs and events, is runs:read.
+	enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure:       fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure:        fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure:          fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure:       fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure:       fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure: fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure:       fat.ScopeRunsRead,
+	enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure:    fat.ScopeTriggersManage,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

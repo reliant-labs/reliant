@@ -2416,6 +2416,7 @@ func (g *Graph) newEngineWebhookEndpoint() (*engine_webhook_endpoint.Service, er
 		Logger:   g.Log,
 		Config:   g.Cfg,
 		Webhooks: g.Webhookout(),
-		Orgs:     g.OrgResolver(),
+		Orgs:     engineOrgs(g.OrgResolver()),
+		Gate:     g.EngineGate(),
 	})
 }

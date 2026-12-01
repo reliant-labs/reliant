@@ -3,25 +3,50 @@ package engine_webhook_endpoint
 import (
 	"context"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/errreason"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/webhookout"
 )
 
-// caller is who acts and in which org: the request's user, and the org
-// Orgs.ActingOrg resolves from the request's org_id (a key's own org; a
-// different one is refused there). An org that cannot be resolved is "",
-// which webhookout refuses.
+// caller is every rpc's first step: who acts, and the org it acts in, which
+// must hold Reliant Engine (the per-org switch EngineRunService asks too).
+// The org is Orgs.ActingOrg's from the request's org_id: a key's own org (a
+// different one is refused there), else the named org, else the caller's
+// default. It fails closed: no org, an org without the grant, a deployment
+// with no orgs, and an entitlement that cannot be read are all refused.
 func (s *Service) caller(ctx context.Context, requested string) (webhookout.Caller, error) {
 	userID := auth.MustGetUserID(ctx)
+	if s.deps.Orgs == nil {
+		return webhookout.Caller{}, notEnabled()
+	}
 	org, err := s.deps.Orgs.ActingOrg(ctx, userID, requested)
 	if err != nil {
 		return webhookout.Caller{}, err
 	}
+	if org == "" {
+		return webhookout.Caller{}, notEnabled()
+	}
+	ok, err := s.deps.Gate.Allowed(ctx, featuregate.Engine, userID, org)
+	if err != nil {
+		return webhookout.Caller{}, svcerr.WithCause(svcerr.Unavailable("could not verify Reliant Engine access; try again"), err)
+	}
+	if !ok {
+		return webhookout.Caller{}, notEnabled()
+	}
 	return webhookout.Caller{UserID: userID, OrgID: org}, nil
+}
+
+// notEnabled is the refusal of an org without Reliant Engine.
+func notEnabled() error {
+	return svcerr.WithReason(svcerr.PermissionDenied(
+		"Reliant Engine is not enabled for this organization; it is available by request"),
+		errreason.EngineNotEnabled)
 }
 
 func eventTypes(in []string) []core.RunLogEventType {

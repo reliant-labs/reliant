@@ -13,6 +13,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_webhook_endpoint "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
 	"github.com/reliant-labs/reliant/internal/webhookout"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -34,10 +35,21 @@ var keyOrg = orgsFunc(func(_ context.Context, _, requested string) (string, erro
 	return "org-a", nil
 })
 
-func newService(t *testing.T, w *webhookout.MockService) *engine_webhook_endpoint.Service {
+// gate grants Reliant Engine to org-a only.
+type gate struct{}
+
+func (gate) Allowed(_ context.Context, f featuregate.Feature, _, org string) (bool, error) {
+	return f == featuregate.Engine && org == "org-a", nil
+}
+
+func (gate) AllowedForUser(context.Context, featuregate.Feature, string) (bool, error) {
+	return false, nil
+}
+
+func newService(t *testing.T, w *webhookout.MockService, orgs engine_webhook_endpoint.ActingOrgs) *engine_webhook_endpoint.Service {
 	t.Helper()
 	svc, err := engine_webhook_endpoint.New(engine_webhook_endpoint.Deps{
-		Logger: slog.New(slog.DiscardHandler), Config: config.Defaults(), Webhooks: w, Orgs: keyOrg,
+		Logger: slog.New(slog.DiscardHandler), Config: config.Defaults(), Webhooks: w, Orgs: orgs, Gate: gate{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +76,7 @@ func TestCreateWebhookEndpoint_ActsInTheKeysOrgAndReturnsTheSecretOnce(t *testin
 		got, in = c, i
 		return endpoint, "whsec_abc", nil
 	}
-	svc := newService(t, w)
+	svc := newService(t, w, keyOrg)
 	resp, err := svc.CreateWebhookEndpoint(userCtx(), connect.NewRequest(&pb.CreateWebhookEndpointRequest{
 		Url: "https://hooks.example.com/", EventTypes: []string{"run.completed"},
 	}))
@@ -97,7 +109,7 @@ func TestUpdateWebhookEndpoint_MapsOnlyTheSetFields(t *testing.T) {
 		patch = p
 		return endpoint, nil
 	}
-	svc := newService(t, w)
+	svc := newService(t, w, keyOrg)
 	on := true
 	if _, err := svc.UpdateWebhookEndpoint(userCtx(), connect.NewRequest(&pb.UpdateWebhookEndpointRequest{
 		EndpointId: "whe_1", Enabled: &on, EventTypes: &pb.EventTypeFilter{},
@@ -128,7 +140,7 @@ func TestRotateAndDeliveries(t *testing.T) {
 			Attempts:        []core.WebhookDeliveryAttempt{{Attempt: 2, AttemptedAt: created, StatusCode: &code, LatencyMs: 40, Error: "the endpoint answered 503"}, {Attempt: 1, AttemptedAt: created}},
 		}}}, nil
 	}
-	svc := newService(t, w)
+	svc := newService(t, w, keyOrg)
 
 	rot, err := svc.RotateWebhookEndpointSecret(userCtx(), connect.NewRequest(&pb.RotateWebhookEndpointSecretRequest{
 		EndpointId: "whe_1", Overlap: durationpb.New(0),
@@ -160,11 +172,67 @@ func TestErrorsCrossTheBoundary(t *testing.T) {
 		return nil, svcerr.NotFound("webhook delivery")
 	}
 	w.DeleteEndpointFunc = func(context.Context, webhookout.Caller, string) error { return nil }
-	svc := newService(t, w)
+	svc := newService(t, w, keyOrg)
 	if _, err := svc.RedeliverWebhookDelivery(userCtx(), connect.NewRequest(&pb.RedeliverWebhookDeliveryRequest{DeliveryId: "whd-x"})); svcerr.Code(err) != connect.CodeNotFound {
 		t.Fatalf("redeliver = %v, want NotFound", err)
 	}
 	if _, err := svc.DeleteWebhookEndpoint(userCtx(), connect.NewRequest(&pb.DeleteWebhookEndpointRequest{EndpointId: "whe_1"})); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Every rpc is refused, before webhookout is asked, for an org without
+// Reliant Engine and for a deployment with no orgs.
+func TestEveryRPCIsBehindTheEngineSwitch(t *testing.T) {
+	t.Parallel()
+	otherOrg := orgsFunc(func(context.Context, string, string) (string, error) { return "org-b", nil })
+	for name, orgs := range map[string]engine_webhook_endpoint.ActingOrgs{"an org without Engine": otherOrg, "no orgs": nil} {
+		w := &webhookout.MockService{}
+		svc := newService(t, w, orgs)
+		ctx := userCtx()
+		calls := map[string]func() error{
+			"Create": func() error {
+				_, err := svc.CreateWebhookEndpoint(ctx, connect.NewRequest(&pb.CreateWebhookEndpointRequest{Url: "https://x.example/"}))
+				return err
+			},
+			"List": func() error {
+				_, err := svc.ListWebhookEndpoints(ctx, connect.NewRequest(&pb.ListWebhookEndpointsRequest{}))
+				return err
+			},
+			"Get": func() error {
+				_, err := svc.GetWebhookEndpoint(ctx, connect.NewRequest(&pb.GetWebhookEndpointRequest{EndpointId: "e"}))
+				return err
+			},
+			"Update": func() error {
+				_, err := svc.UpdateWebhookEndpoint(ctx, connect.NewRequest(&pb.UpdateWebhookEndpointRequest{EndpointId: "e"}))
+				return err
+			},
+			"Delete": func() error {
+				_, err := svc.DeleteWebhookEndpoint(ctx, connect.NewRequest(&pb.DeleteWebhookEndpointRequest{EndpointId: "e"}))
+				return err
+			},
+			"Rotate": func() error {
+				_, err := svc.RotateWebhookEndpointSecret(ctx, connect.NewRequest(&pb.RotateWebhookEndpointSecretRequest{EndpointId: "e"}))
+				return err
+			},
+			"ListDeliveries": func() error {
+				_, err := svc.ListWebhookDeliveries(ctx, connect.NewRequest(&pb.ListWebhookDeliveriesRequest{EndpointId: "e"}))
+				return err
+			},
+			"Redeliver": func() error {
+				_, err := svc.RedeliverWebhookDelivery(ctx, connect.NewRequest(&pb.RedeliverWebhookDeliveryRequest{DeliveryId: "d"}))
+				return err
+			},
+		}
+		for rpc, call := range calls {
+			if err := call(); svcerr.Code(err) != connect.CodePermissionDenied {
+				t.Errorf("%s, %s = %v, want PermissionDenied", name, rpc, err)
+			}
+		}
+		for _, m := range []string{"CreateEndpoint", "ListEndpoints", "GetEndpoint", "UpdateEndpoint", "DeleteEndpoint", "RotateSecret", "ListDeliveries", "Redeliver"} {
+			if n := w.CallCount(m); n != 0 {
+				t.Errorf("%s: webhookout.%s was asked %d times", name, m, n)
+			}
+		}
 	}
 }

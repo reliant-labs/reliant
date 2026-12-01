@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	enginev1connect "github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/webhookout"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -25,8 +26,13 @@ type Deps struct {
 	Webhooks webhookout.Service
 	// Orgs resolves the org a request acts in: a key's own org (a different
 	// org_id is refused), else the named org, else the caller's default.
-	// *orgs.Resolver is one.
+	// *orgs.Resolver is one; nil (a deployment with no orgs) refuses every
+	// rpc, since Engine is granted to an org.
+	// forge:optional-dep
 	Orgs ActingOrgs
+	// Gate answers whether an org holds Reliant Engine
+	// (featuregate.Engine); every rpc is refused for one that does not.
+	Gate featuregate.Gate
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -41,8 +47,8 @@ func (d Deps) validateDeps() error {
 	if d.Webhooks == nil {
 		return fmt.Errorf("engine_webhook_endpoint: Deps.Webhooks is required")
 	}
-	if d.Orgs == nil {
-		return fmt.Errorf("engine_webhook_endpoint: Deps.Orgs is required")
+	if d.Gate == nil {
+		return fmt.Errorf("engine_webhook_endpoint: Deps.Gate is required")
 	}
 	return nil
 }
