@@ -29,6 +29,11 @@ type service struct {
 	connections Connections
 	assets      AssetStore
 	attachments Attachments
+	// sendAs lists a person's Gmail send-as addresses (nil: unavailable).
+	sendAs SendAs
+	// aliases lets a person set a send-as alias (Deps.Cfg
+	// send_as_alias_enabled).
+	aliases bool
 	// limits is the drafting brief's view of the sending limits; nil
 	// leaves them out.
 	limits BriefLimits
@@ -59,6 +64,8 @@ func New(deps Deps) Service {
 		connections: deps.Connections,
 		assets:      deps.Assets,
 		attachments: deps.Attachments,
+		sendAs:      deps.SendAs,
+		aliases:     deps.Cfg.GetSendAsAliasEnabled(),
 		limits:      deps.BriefLimits,
 		workflows:   deps.Workflows,
 		triggers:    deps.Triggers,
@@ -263,6 +270,13 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func derefTime(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
 }
 
 func utcPtr(t *time.Time) *time.Time {

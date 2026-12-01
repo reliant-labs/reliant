@@ -95,6 +95,9 @@ func newFixture(t *testing.T) *fixture {
 		Connections: f.conns,
 		Assets:      f.blobs,
 		Attachments: f.files,
+		// Aliases on: the alias tests configure them; the gate itself is
+		// TestSendAsAliasGate's.
+		Cfg: aliasesOn,
 	})
 	return f
 }

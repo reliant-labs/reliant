@@ -303,6 +303,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListAutoActions(ctx, connect.NewRequest(&pb.ListAutoActionsRequest{OrgId: org}))
 			return err
 		},
+		"ListGmailSendAs": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListGmailSendAs(ctx, connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: org}))
+			return err
+		},
 		// Campaign steps and templates (gtm_steps.proto).
 		"ListCampaignTemplates": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListCampaignTemplates(ctx, connect.NewRequest(&pb.ListCampaignTemplatesRequest{OrgId: org}))

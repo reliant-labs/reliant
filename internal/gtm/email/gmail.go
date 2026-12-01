@@ -70,6 +70,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"strings"
 	"sync/atomic"
 
@@ -158,7 +159,10 @@ type Gmail struct {
 	catalog ActionCatalog
 }
 
-var _ gtm.Email = (*Gmail)(nil)
+var (
+	_ gtm.Email          = (*Gmail)(nil)
+	_ gtm.SentFromReader = (*Gmail)(nil)
+)
 
 // NewGmail builds the sender. A missing runner, credential source or run
 // records is an error: a process that cannot authenticate a send, or tell
@@ -297,6 +301,11 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 		return "", notSent(svcerr.WithCause(svcerr.InvalidArgument(err.Error()), err))
 	}
 	params := map[string]any{"to": to, "subject": msg.Subject, "text": rendered.Text, "html": rendered.HTML}
+	if msg.From != "" {
+		// The executor checks it against the mailbox's live sendAs list
+		// before anything is posted (from_not_sendable).
+		params["from"] = msg.From
+	}
 	if run.ConnectionID != "" {
 		params[httpaction.ConnectionParam] = run.ConnectionID
 	}
@@ -315,11 +324,19 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 			}
 			return "", notSent(svcerr.WithCause(svcerr.Unavailable("could not resolve the Gmail connection: "+ce.Message), err))
 		}
+		if fromNotSendable(err.Error()) {
+			// The executor's sendAs check refused the From before the
+			// message was posted.
+			return "", notSent(svcerr.WithCause(gtm.ErrFromNotSendable, err))
+		}
 		// Possibly after the request went out: in doubt.
 		return "", fmt.Errorf("gmail send: %w", err)
 	}
 	if res == nil {
 		return "", svcerr.Internal("the Gmail send returned no result")
+	}
+	if res.IsError && fromNotSendable(res.Content) {
+		return "", notSent(svcerr.WithCause(gtm.ErrFromNotSendable, fmt.Errorf("gmail send: %s", clip(res.Content, maxErrorContent))))
 	}
 	if res.IsError {
 		failure := fmt.Errorf("gmail send: Gmail answered %d: %s", res.StatusCode, clip(res.Content, maxErrorContent))
@@ -360,6 +377,58 @@ func (g *Gmail) checkRunOwner(ctx context.Context, userID, orgID, runID string) 
 		return svcerr.WithCause(ErrNotRunOwner, fmt.Errorf("run %s is user %q's in org %q, not user %q's in org %q", runID, owner, org, userID, orgID))
 	}
 	return nil
+}
+
+// fromNotSendableCode is the stable code the Gmail executors start a refused
+// From with (the runner hands their error on as text only).
+const fromNotSendableCode = "from_not_sendable"
+
+func fromNotSendable(text string) bool { return strings.Contains(text, fromNotSendableCode) }
+
+// GetAction is the catalog action SentFrom reads a sent message back with.
+const GetAction = "gmail/message.get@1"
+
+// SentFrom implements gtm.SentFromReader: the From message messageID went
+// out with, as the actor's mailbox recorded it (message.get, metadata only),
+// a bare lower-cased address. It reads through run's connection, under the
+// same run-owner check as Send.
+func (g *Gmail) SentFrom(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (string, error) {
+	if g == nil || g.runner == nil || g.creds == nil || g.runs == nil || g.catalog == nil {
+		return "", ErrNotConfigured
+	}
+	if strings.TrimSpace(run.RunID) == "" || strings.TrimSpace(messageID) == "" {
+		return "", svcerr.InvalidArgument("a sent message is read back from its run, by its id")
+	}
+	if err := g.checkRunOwner(ctx, actor.UserID, actor.OrgID, run.RunID); err != nil {
+		return "", err
+	}
+	action, err := g.catalog.Resolve(GetAction)
+	if err != nil {
+		return "", svcerr.WithCause(svcerr.Internal("the Gmail get action is missing from the catalog"), err)
+	}
+	params := map[string]any{"id": messageID, "format": "metadata"}
+	if run.ConnectionID != "" {
+		params[httpaction.ConnectionParam] = run.ConnectionID
+	}
+	res, err := g.runner.RunAuthenticated(ctx, action.Manifest, action.Spec, params, g.creds, httpaction.CallSite{
+		RunID: run.RunID, NodeID: run.NodeID, ToolCallID: run.ToolCallID,
+	})
+	if err != nil {
+		return "", fmt.Errorf("gmail message.get: %w", err)
+	}
+	if res == nil || res.IsError {
+		content := ""
+		if res != nil {
+			content = clip(res.Content, maxErrorContent)
+		}
+		return "", fmt.Errorf("gmail message.get failed: %s", content)
+	}
+	raw, _ := res.Data["from"].(string)
+	addr, err := mail.ParseAddress(raw)
+	if err != nil {
+		return "", fmt.Errorf("gmail message.get: the From header %q is not one address: %w", clip(raw, 100), err)
+	}
+	return strings.ToLower(addr.Address), nil
 }
 
 // notSent marks err as certain that nothing left: it is gtm.ErrEmailNotSent
@@ -415,7 +484,7 @@ func checkMessage(msg gtm.EmailMessage) error {
 	if err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument(err.Error()), err)
 	}
-	if _, err := gmail.Build(gmail.Message{To: msg.To, Subject: msg.Subject, Text: rendered.Text, HTML: rendered.HTML}); err != nil {
+	if _, err := gmail.Build(gmail.Message{From: msg.From, To: msg.To, Subject: msg.Subject, Text: rendered.Text, HTML: rendered.HTML}); err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument("Gmail would refuse this message: "+err.Error()), err)
 	}
 	return nil
