@@ -41,7 +41,13 @@
  *     inline image as its download_url;
  *   - CheckClaims is a small deterministic stand-in for the Go claim checker:
  *     it flags prices, percentages, durations, "free" and absolutes, and
- *     matches each against the registry.
+ *     matches each against the registry;
+ *   - campaign steps and templates (gtm_steps.proto) follow N5: the org's
+ *     templates are the two generic seeds (outreach, blog-post) until a
+ *     person upserts another; a template applies to a campaign with no
+ *     steps only; a step's progress counter is derived from the campaign's
+ *     items (drafted, approved, sent, published), never stored; and a
+ *     change to a campaign's direction_md is stamped with who and when.
  *
  * App layer only (../../app.ts): the demo pack never imports this.
  */
@@ -98,6 +104,20 @@ import {
   type GtmWorkflowTemplate,
 } from "@/gen/reliant/v1/gtm_workflows_pb";
 
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import {
+  GtmCampaignStepKind,
+  GtmCampaignStepProgressSchema,
+  GtmCampaignStepSchema,
+  GtmCampaignStepStatus,
+  GtmCampaignTemplateSchema,
+  GtmCampaignTemplateSource,
+  GtmCampaignTemplateStepSchema,
+  type GtmCampaignStep,
+  type GtmCampaignStepProgress,
+  type GtmCampaignTemplate,
+} from "@/gen/reliant/v1/gtm_steps_pb";
+
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
@@ -134,9 +154,52 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ListWorkflowTemplates",
   "reliant.v1.GtmService/GetWorkflowTemplate",
   "reliant.v1.GtmService/UpsertWorkflowTemplate",
+  "reliant.v1.GtmService/UpsertCampaignTemplate",
+  "reliant.v1.GtmService/ApplyCampaignTemplate",
+  "reliant.v1.GtmService/UpdateCampaignStep",
+  "reliant.v1.GtmService/ReorderCampaignSteps",
+  "reliant.v1.GtmService/AddCampaignStep",
 ] as const;
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
+/** A campaign template's key (gtm_campaign_templates.key). */
+const TEMPLATE_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** A campaign's and a template's step cap (the domain's MaxCampaignSteps). */
+const MAX_STEPS = 50;
+/** The cap on a campaign's direction_md (the domain's MaxDirectionLen). */
+const MAX_DIRECTION = 20000;
+
+type SeedStep = [title: string, kind: GtmCampaignStepKind, descriptionMd?: string];
+const K = GtmCampaignStepKind;
+/** The templates every org starts with: the domain's first-use seed (internal/gtm/templates.go). */
+const SEED_TEMPLATES: { key: string; name: string; descriptionMd: string; defaultFormats: GtmItemFormat[]; steps: SeedStep[] }[] = [
+  {
+    key: "blog-post", name: "Blog post", descriptionMd: "Write a post, publish it on the site, share it and measure it.",
+    defaultFormats: [GtmItemFormat.LONG_POST, GtmItemFormat.SHORT_POST],
+    steps: [
+      ["Outline", K.CUSTOM], ["Draft", K.DRAFT], ["Claims check", K.CUSTOM, "Every number, price and comparison matches a verified claim."],
+      ["Review", K.APPROVE], ["Open the site PR", K.PUBLISH], ["Merge", K.PUBLISH], ["Record the URL", K.PUBLISH],
+      ["Share on Hacker News and Reddit", K.PUBLISH], ["Measure", K.TRACK],
+    ],
+  },
+  {
+    key: "outreach", name: "Outreach", descriptionMd: "Find the right people, write to each of them, follow up, and learn from what worked.",
+    defaultFormats: [GtmItemFormat.COLD_OUTREACH],
+    steps: [
+      ["Define angle and segments", K.CUSTOM, "Who this campaign is for, split into segments, and the angle each segment hears."],
+      ["Find target companies", K.FIND, "Companies that fit each segment."], ["Find contacts", K.FIND, "The right person at each company, with a work email."],
+      ["Research each", K.RESEARCH, "A short note per contact: what they do, and why this is relevant to them now."],
+      ["Draft tailored emails", K.DRAFT, "One email per contact, from the angle and the research."],
+      ["Approve or auto-approve", K.APPROVE, "A person approves each email, or an auto-approve rule does."], ["Send", K.SEND],
+      ["Follow up (day 3, day 7)", K.FOLLOW_UP, "In the same thread, unless they replied."], ["Track replies and book meetings", K.TRACK],
+      ["Sync to CRM", K.CRM], ["Review: learn from edits", K.LEARN, "What people changed in the drafts, and what to do differently next time."],
+    ],
+  },
+];
+
+const FORMAT_NAMES = Object.values(GtmItemFormat).filter((v): v is GtmItemFormat => typeof v === "number" && v !== GtmItemFormat.UNSPECIFIED);
+const formatName = (f: GtmItemFormat) => `GTM_ITEM_FORMAT_${GtmItemFormat[f]}`;
+const formatOfName = (n: string): GtmItemFormat | undefined => FORMAT_NAMES.find((f) => formatName(f) === n);
 const LIBRARY_KEY = /^[a-z0-9][a-z0-9_-]{0,127}$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** GetCampaign's cap on each of its ideas and items lists (the domain's MaxCampaignIdeas and MaxCampaignItems). */
@@ -399,6 +462,82 @@ export function gtmHandlers() {
   const checkEmailFields = (format: GtmItemFormat, to: readonly string[], subject: string) => {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
+
+  // ── Campaign steps and templates (N5) ────────────────────────────────────
+  let templates: GtmCampaignTemplate[] | null = null;
+  /** The org's templates by key, seeded with the two generic ones on first use. */
+  const templatesOf = (orgId: string) => {
+    org(orgId);
+    return (templates ??= SEED_TEMPLATES.map((t, i) =>
+      create(GtmCampaignTemplateSchema, {
+        id: `gtm-tpl-${t.key}`, orgId: DEMO_ORG, key: t.key, name: t.name, descriptionMd: t.descriptionMd,
+        steps: t.steps.map(([title, kind, descriptionMd]) => create(GtmCampaignTemplateStepSchema, { title, kind, descriptionMd: descriptionMd ?? "" })),
+        defaultFormats: t.defaultFormats.map(formatName), source: GtmCampaignTemplateSource.SEED, revision: 1,
+        createdAt: timestampFromMs(demoNow() - (30 - i) * 24 * 60 * MINUTE), updatedAt: timestampFromMs(demoNow() - (30 - i) * 24 * 60 * MINUTE),
+      }),
+    ));
+  };
+  const templateByKey = (orgId: string, key: string) => templatesOf(orgId).find((t) => t.key === key) ?? (() => { throw notFound("campaign template"); })();
+
+  let steps: GtmCampaignStep[] | null = null;
+  const stepRow = (campaignId: string, position: number, title: string, kind: GtmCampaignStepKind, descriptionMd: string, status = GtmCampaignStepStatus.TODO, note = "") => {
+    const at = nowTs();
+    const done = status === GtmCampaignStepStatus.DONE;
+    return create(GtmCampaignStepSchema, {
+      id: nextId("gtm-step"), orgId: DEMO_ORG, campaignId, position, title, descriptionMd, kind, status, note,
+      doneBy: done ? GTM_SAMPLE_PERSON : "", doneAt: done ? at : undefined,
+      revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at, updatedAt: at,
+    });
+  };
+  /** Every campaign's steps; the tasting club starts mid-way through the outreach template, as a sample. */
+  const allSteps = () =>
+    (steps ??= (SEED_TEMPLATES.find((t) => t.key === "outreach")?.steps ?? []).map(([title, kind, desc], i) => {
+      const status = i < 3 ? GtmCampaignStepStatus.DONE : i === 3 ? GtmCampaignStepStatus.DOING : GtmCampaignStepStatus.TODO;
+      return stepRow("gtm-cmp-tasting-club", i + 1, title, kind, desc ?? "", status, i === 3 ? "8 of 20 researched; the rest next run." : "");
+    }));
+  const campaignSteps = (orgId: string, campaignId: string) => {
+    campaign(orgId, campaignId);
+    return allSteps().filter((st) => st.campaignId === campaignId).sort((a, b) => a.position - b.position);
+  };
+  const step = (orgId: string, id: string) => {
+    org(orgId);
+    return find(allSteps(), id, "campaign step");
+  };
+  /** The step kinds with a derived counter, over the campaign's items (internal/gtm/steps.go stepProgress). */
+  const progressOf = (campaignId: string, kind: GtmCampaignStepKind): GtmCampaignStepProgress | undefined => {
+    const items = state().items.filter((i) => i.campaignId === campaignId);
+    const live = items.filter((i) => i.status !== GtmItemStatus.PAUSED);
+    const count = (rows: GtmItem[], keep: (i: GtmItem) => boolean) => rows.filter(keep).length;
+    const S = GtmItemStatus;
+    switch (kind) {
+      case K.DRAFT: return create(GtmCampaignStepProgressSchema, { done: items.length, total: 0, unit: "drafted" });
+      case K.APPROVE: return create(GtmCampaignStepProgressSchema, { done: count(items, (i) => [S.APPROVED, S.SCHEDULED, S.SENT, S.PUBLISHED].includes(i.status)), total: live.length, unit: "approved" });
+      case K.SEND: {
+        const email = live.filter((i) => isEmailType(i.format));
+        return create(GtmCampaignStepProgressSchema, { done: count(email, (i) => i.status === S.SENT), total: email.length, unit: "sent" });
+      }
+      case K.PUBLISH: {
+        const posts = live.filter((i) => !isEmailType(i.format));
+        return create(GtmCampaignStepProgressSchema, { done: count(posts, (i) => i.status === S.PUBLISHED), total: posts.length, unit: "published" });
+      }
+    }
+    return undefined;
+  };
+  const withProgress = (st: GtmCampaignStep) => create(GtmCampaignStepSchema, { ...st, progress: progressOf(st.campaignId, st.kind) });
+  /** A template's steps, all TODO, into a campaign that has none. */
+  const applyTemplate = (orgId: string, campaignId: string, t: GtmCampaignTemplate) => {
+    if (campaignSteps(orgId, campaignId).length > 0) throw precondition("the campaign already has steps; edit them instead");
+    t.steps.forEach((ts, i) => allSteps().push(stepRow(campaignId, i + 1, ts.title, ts.kind, ts.descriptionMd)));
+    return campaignSteps(orgId, campaignId).map(withProgress);
+  };
+  const checkStepKind = (kind: GtmCampaignStepKind) => {
+    if (kind === K.UNSPECIFIED || typeof K[kind] !== "string") throw invalid("kind", "unknown kind");
+  };
+  const checkDirection = (md: string) => {
+    if (md.length > MAX_DIRECTION) throw invalid("direction_md", `at most ${MAX_DIRECTION} characters`);
+  };
+  /** A direction change, stamped: the web user is a person. */
+  const direction = (md: string) => ({ directionMd: md, directionUpdatedBy: GTM_SAMPLE_PERSON, directionUpdatedByKind: GtmActorKind.PERSON, directionUpdatedAt: nowTs() });
 
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
@@ -665,11 +804,18 @@ export function gtmHandlers() {
       if (req.periodStart && req.periodEnd && ms(req.periodEnd) < ms(req.periodStart)) throw invalid("period_end", "before period_start");
       checkPlanned(req.orgId, req.plannedChannelIds);
       checkFormats(req.plannedFormats);
+      checkDirection(req.directionMd);
+      if (req.templateKey && !TEMPLATE_KEY.test(req.templateKey)) throw invalid("template_key", "a slug");
+      const template = req.templateKey ? templateByKey(req.orgId, req.templateKey) : undefined;
+      const plannedFormats = req.plannedFormats.length === 0 && template ? template.defaultFormats.flatMap((n) => formatOfName(n) ?? []) : req.plannedFormats;
       const created = create(GtmCampaignSchema, {
         id: nextId("gtm-cmp"), orgId: req.orgId, strategyId: req.strategyId, name: req.name, goal: req.goal, periodStart: req.periodStart, periodEnd: req.periodEnd,
-        status: req.status ?? GtmCampaignStatus.DRAFT, plannedChannelIds: req.plannedChannelIds, plannedFormats: req.plannedFormats, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
+        status: req.status ?? GtmCampaignStatus.DRAFT, plannedChannelIds: req.plannedChannelIds, plannedFormats, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
+        ...(req.directionMd ? direction(req.directionMd) : {}),
       });
-      return { campaign: put(state().campaigns, created) };
+      put(state().campaigns, created);
+      if (template) applyTemplate(req.orgId, created.id, template);
+      return { campaign: created };
     },
     updateCampaign: (req) => {
       const current = campaign(req.orgId, req.id);
@@ -680,8 +826,10 @@ export function gtmHandlers() {
       }
       if (req.plannedChannelIds) checkPlanned(req.orgId, req.plannedChannelIds.ids);
       if (req.plannedFormats) checkFormats(req.plannedFormats.formats);
+      if (req.directionMd !== undefined) checkDirection(req.directionMd);
       const next = create(GtmCampaignSchema, {
         ...current,
+        ...(req.directionMd !== undefined && req.directionMd !== current.directionMd ? direction(req.directionMd) : {}),
         name: req.name ?? current.name,
         goal: req.goal ?? current.goal,
         periodStart: req.clearPeriodStart ? undefined : (req.periodStart ?? current.periodStart),
@@ -695,6 +843,81 @@ export function gtmHandlers() {
       });
       if (next.periodStart && next.periodEnd && ms(next.periodEnd) < ms(next.periodStart)) throw invalid("period_end", "before period_start");
       return { campaign: put(state().campaigns, next) };
+    },
+
+    // ── Campaign steps and templates ─────────────────────────────────────────
+    listCampaignTemplates: (req) => ({ templates: [...templatesOf(req.orgId)].sort((a, b) => a.key.localeCompare(b.key)) }),
+    upsertCampaignTemplate: (req) => {
+      const all = templatesOf(req.orgId);
+      if (!TEMPLATE_KEY.test(req.key)) throw invalid("template_key", "a slug");
+      if (!req.name || req.name.length > 200) throw invalid("name", "1 to 200 characters");
+      if (req.steps.length < 1 || req.steps.length > MAX_STEPS) throw invalid("steps", `1 to ${MAX_STEPS}`);
+      for (const ts of req.steps) {
+        if (!ts.title.trim()) throw invalid("steps.title", "required");
+        checkStepKind(ts.kind);
+      }
+      if (new Set(req.defaultFormats).size !== req.defaultFormats.length || req.defaultFormats.some((n) => formatOfName(n) === undefined)) throw invalid("default_formats", "each a known format, once");
+      const current = all.find((t) => t.key === req.key);
+      if (!current && req.expectedRevision !== 0) throw notFound("campaign template");
+      if (current) checkRevision(current.id, req.expectedRevision, current.revision);
+      const at = nowTs();
+      const next = create(GtmCampaignTemplateSchema, {
+        ...(current ?? { id: nextId("gtm-tpl"), orgId: req.orgId, key: req.key, source: GtmCampaignTemplateSource.PERSON, createdBy: GTM_SAMPLE_PERSON, createdAt: at }),
+        name: req.name, descriptionMd: req.descriptionMd, steps: req.steps, defaultFormats: req.defaultFormats,
+        revision: (current?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: at,
+      });
+      return { template: put(all, next), created: !current };
+    },
+    applyCampaignTemplate: (req) => {
+      campaign(req.orgId, req.campaignId);
+      return { steps: applyTemplate(req.orgId, req.campaignId, templateByKey(req.orgId, req.templateKey)) };
+    },
+    listCampaignSteps: (req) => ({ steps: campaignSteps(req.orgId, req.campaignId).map(withProgress) }),
+    updateCampaignStep: (req) => {
+      const current = step(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      if (req.title !== undefined && !req.title.trim()) throw invalid("title", "required");
+      if (req.kind !== undefined) checkStepKind(req.kind);
+      const status = req.status ?? current.status;
+      const done = status === GtmCampaignStepStatus.DONE;
+      const moved = status !== current.status;
+      const next = create(GtmCampaignStepSchema, {
+        ...current,
+        title: req.title ?? current.title,
+        descriptionMd: req.descriptionMd ?? current.descriptionMd,
+        kind: req.kind ?? current.kind,
+        note: req.note ?? current.note,
+        status,
+        doneBy: moved ? (done ? GTM_SAMPLE_PERSON : "") : current.doneBy,
+        doneAt: moved ? (done ? nowTs() : undefined) : current.doneAt,
+        revision: current.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      return { step: withProgress(put(allSteps(), next)) };
+    },
+    reorderCampaignSteps: (req) => {
+      const current = campaignSteps(req.orgId, req.campaignId);
+      const ids = req.steps.map((r) => r.id);
+      if (new Set(ids).size !== ids.length || ids.length !== current.length) throw invalid("steps", "every step of the campaign, each once");
+      for (const ref of req.steps) {
+        const st = current.find((c) => c.id === ref.id) ?? (() => { throw notFound("campaign step"); })();
+        checkRevision(ref.id, ref.expectedRevision, st.revision);
+      }
+      req.steps.forEach((ref, i) => {
+        const st = current.find((c) => c.id === ref.id)!;
+        if (st.position !== i + 1) put(allSteps(), create(GtmCampaignStepSchema, { ...st, position: i + 1, revision: st.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs() }));
+      });
+      return { steps: campaignSteps(req.orgId, req.campaignId).map(withProgress) };
+    },
+    addCampaignStep: (req) => {
+      const current = campaignSteps(req.orgId, req.campaignId);
+      if (!req.title.trim()) throw invalid("title", "required");
+      const kind = req.kind ?? K.CUSTOM;
+      checkStepKind(kind);
+      if (current.length >= MAX_STEPS) throw new ConnectError("the campaign has the most steps allowed", Code.ResourceExhausted);
+      const last = current.reduce((n, st) => Math.max(n, st.position), 0);
+      const added = stepRow(req.campaignId, last + 1, req.title, kind, req.descriptionMd);
+      allSteps().push(added);
+      return { step: withProgress(added) };
     },
 
     // ── Items ────────────────────────────────────────────────────────────────

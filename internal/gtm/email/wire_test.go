@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -106,30 +107,54 @@ func newWireGmail(t *testing.T) (email.Service, *gmailWire) {
 	return g, wire
 }
 
-// decodeSent is a sent message's Subject header and text body, decoded as a
-// mail client decodes them.
-func decodeSent(t *testing.T, raw []byte) (subject, body string) {
+// decodeSent is a sent message's Subject header and its text/plain and
+// text/html parts, decoded as a mail client decodes them. The message must be
+// a multipart/alternative, plain text first.
+func decodeSent(t *testing.T, raw []byte) (subject, text, html string) {
 	t.Helper()
 	msg, err := mail.ReadMessage(bytes.NewReader(raw))
 	require.NoError(t, err)
 	subject, err = new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
 	require.NoError(t, err)
-	require.Equal(t, "base64", msg.Header.Get("Content-Transfer-Encoding"))
-	encoded, err := io.ReadAll(msg.Body)
+	mediaType, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
 	require.NoError(t, err)
-	decoded, err := base64.StdEncoding.DecodeString(strings.NewReplacer("\r", "", "\n", "").Replace(string(encoded)))
-	require.NoError(t, err)
-	return subject, string(decoded)
+	require.Equal(t, "multipart/alternative", mediaType)
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	var types []string
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		require.Equal(t, "base64", part.Header.Get("Content-Transfer-Encoding"))
+		encoded, err := io.ReadAll(part)
+		require.NoError(t, err)
+		decoded, err := base64.StdEncoding.DecodeString(strings.NewReplacer("\r", "", "\n", "").Replace(string(encoded)))
+		require.NoError(t, err)
+		ct, _, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		require.NoError(t, err)
+		types = append(types, ct)
+		switch ct {
+		case "text/plain":
+			text = string(decoded)
+		case "text/html":
+			html = string(decoded)
+		}
+	}
+	require.Equal(t, []string{"text/plain", "text/html"}, types, "plain text first, HTML last")
+	return subject, text, html
 }
 
 // The approval binds exactly what is sent: through the real Gmail executor
-// and MIME builder, the Subject and body that reach Gmail decode to the
-// stored, carded and hashed bytes, non-ASCII, inner white space and CRLF
-// included.
+// and MIME builder, the Subject that reaches Gmail decodes to the stored,
+// carded and hashed bytes (non-ASCII included), and both body parts decode to
+// RenderBody's rendering of the stored markdown, which is what the card
+// showed and the hash bound (RenderVersion).
 func TestSend_WireContentIsTheApprovedContent(t *testing.T) {
 	it := approvedEmail()
 	it.EmailSubject = "Lancement de l'été — notre plus grande mise à jour, avec des détails importants pour vous"
-	it.BodyMD = "Bonjour,\r\n\r\n  ligne indentée\t\navec espaces finaux   \n\n«café» ☕\nfin"
+	it.BodyMD = "Bonjour,\r\n\r\n  ligne indentée\t\navec espaces finaux   \n\n«café» ☕ — voir la [démo](https://example.com/demo?a=1&b=2).\nfin"
 	g, wire := newWireGmail(t)
 	f := newFixture(t, it, g)
 
@@ -142,9 +167,34 @@ func TestSend_WireContentIsTheApprovedContent(t *testing.T) {
 
 	raws := wire.sent()
 	require.Len(t, raws, 1)
-	subject, body := decodeSent(t, raws[0])
+	subject, text, html := decodeSent(t, raws[0])
 	assert.Equal(t, it.EmailSubject, subject, "subject byte-equal to the approved one")
-	assert.Equal(t, it.BodyMD, body, "body byte-equal to the approved one")
+
+	want, err := email.RenderBody(it.BodyMD)
+	require.NoError(t, err)
+	assert.Equal(t, want.Text, text, "the text part is the rendering the card showed")
+	assert.Equal(t, want.HTML, html, "the HTML part is the rendering the hash binds")
+	assert.Contains(t, html, `<a href="https://example.com/demo?a=1&amp;b=2">démo</a>`, "the link is clickable")
+	assert.Contains(t, text, "démo (https://example.com/demo?a=1&b=2)", "and readable as text")
+	for _, line := range strings.Split(text, "\n") {
+		assert.Contains(t, card.Title, "│ "+line, "the card showed every line of the text part")
+	}
+}
+
+// A body that is not worth sending is never posted, wherever it is caught.
+func TestSend_UnrenderableBodyNeverReachesGmail(t *testing.T) {
+	for name, body := range map[string]string{
+		"only an image":   "![](https://example.com/logo.png)",
+		"nested too deep": strings.Repeat("> ", 200) + "x",
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, wire := newWireGmail(t)
+			_, err := g.Send(context.Background(), agent, sendRun, gtm.EmailMessage{To: []string{"ann@example.com"}, Subject: "s", BodyMD: strings.TrimSpace(body)})
+			require.ErrorIs(t, err, email.ErrBodyNotRenderable)
+			assert.ErrorIs(t, err, gtm.ErrEmailNotSent, "certain nothing left")
+			assert.Empty(t, wire.sent())
+		})
+	}
 }
 
 // What the executor would trim never reaches it: an untrimmed row (written
