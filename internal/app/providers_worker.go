@@ -72,6 +72,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/prrecords"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/serveraction"
@@ -361,13 +362,14 @@ type RunLauncherDeps struct {
 // NewRunLauncher launches runs on the shared task queue: the launcher the
 // run tools and scheduled trigger fires launch through.
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
-	pinner := daemonplacement.NewPinner(d.DB, d.Router.NATSDaemonRouter)
+	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
 		Store:          d.DB,
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
 		Worktrees:      store.NewWorktreeExtStore(d.DB.ORM()),
+		Installs:       daemonplacement.NewRecords(d.DB.ORM()),
 		ProjectRows:    store.NewProjectExtStore(d.DB.ORM()),
 		TriggerEvents:  store.NewTriggerEventExtStore(d.DB.ORM()),
 		Projects:       d.Projects,
@@ -404,7 +406,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 	svc, err := chat.New(chat.Deps{
 		Logger:           d.Logger,
 		Config:           d.Config,
-		Repo:             d.DB,
+		Repo:             rowreads.WithRepo(d.DB),
 		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),
 		ChatRows:         store.NewChatExtStore(d.DB.ORM()),
@@ -487,7 +489,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(d.DB), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.WithRepo(d.DB)), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the
@@ -554,7 +556,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Gate:           d.Gate,
 		Logger:         d.Logger,
 		Config:         d.Config,
-		Repo:           repo,
+		Repo:           rowreads.WithRepo(repo),
 		Chats:          store.NewChatExtStore(repo.ORM()),
 		Firings:        store.NewTriggerEventExtStore(repo.ORM()),
 		WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
