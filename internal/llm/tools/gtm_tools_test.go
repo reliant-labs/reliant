@@ -111,15 +111,15 @@ var gtmToolNames = []string{
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
-	ToolSendGtmEmail,
+	ToolSendGtmEmail, ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
-	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 }
 
 var gtmReadTools = map[string]bool{
 	ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true, ToolListGtmCampaignSteps: true, ToolGetGtmWorkflowTemplate: true,
+	ToolReadProductAnalytics: true, ToolGetGtmWorkflowTemplate: true,
+	ToolListGtmCampaignSteps: true,
 }
 
 // gtmChats is the chat store: chat-1 in tenant zero, another chat in an org
@@ -157,9 +157,9 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolSaveGtmItem: NewSaveGtmItemTool, ToolListGtmChannels: NewListGtmChannelsTool,
 		ToolSaveGtmChannel: NewSaveGtmChannelTool, ToolGetGtmPositioning: NewGetGtmPositioningTool,
 		ToolCheckGtmClaims: NewCheckGtmClaimsTool, ToolReadProductAnalytics: NewReadProductAnalyticsTool,
-		ToolAttachGtmAsset:       NewAttachGtmAssetTool,
-		ToolListGtmCampaignSteps: NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
-		ToolLinkGtmWorkflow: NewLinkGtmWorkflowTool, ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
+		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolLinkGtmWorkflow: NewLinkGtmWorkflowTool,
+		ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
+		ToolListGtmCampaignSteps:   NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

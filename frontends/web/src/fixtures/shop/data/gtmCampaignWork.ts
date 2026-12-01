@@ -2,8 +2,8 @@
 
 /**
  * The sample org's campaign work (made up; the repo is public): the Weekly
- * Box launch's steps with their derived counters, the campaign templates
- * (outreach, blog post), two workflows linked to the launch (one enabled and
+ * Box launch's steps with their derived counters (the campaign templates are
+ * the handler's, ../handlers/reliant/gtm.ts), two workflows linked to the launch (one enabled and
  * the shop user's, one paused and a teammate's), and the workflow templates,
  * one of which waits for tools that are not here yet. Every name, number and
  * person is invented.
@@ -12,17 +12,12 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
-import { GtmItemFormat } from "@/gen/reliant/v1/gtm_pb";
 import {
   GtmCampaignStepKind as K,
   GtmCampaignStepProgressSchema,
   GtmCampaignStepSchema,
   GtmCampaignStepStatus as S,
-  GtmCampaignTemplateSchema,
-  GtmCampaignTemplateSource,
-  GtmCampaignTemplateStepSchema,
   type GtmCampaignStep,
-  type GtmCampaignTemplate,
 } from "@/gen/reliant/v1/gtm_steps_pb";
 import {
   GtmCampaignWorkflowSchema,
@@ -57,38 +52,6 @@ const OUTREACH: [string, K, string][] = [
   ["Review: learn from edits", K.LEARN, ""],
 ];
 
-const BLOG: [string, K, string][] = [
-  ["Outline", K.CUSTOM, ""],
-  ["Draft", K.DRAFT, ""],
-  ["Check claims", K.APPROVE, ""],
-  ["Review", K.APPROVE, ""],
-  ["Publish on the site", K.PUBLISH, ""],
-  ["Share on the forums", K.SEND, ""],
-  ["Measure", K.TRACK, ""],
-];
-
-const templateSteps = (steps: [string, K, string][]) => steps.map(([title, kind, descriptionMd]) => create(GtmCampaignTemplateStepSchema, { title, kind, descriptionMd }));
-
-export function gtmCampaignTemplates(ts: (d: Date) => Timestamp, at: (day: number) => Date): GtmCampaignTemplate[] {
-  return [
-    create(GtmCampaignTemplateSchema, {
-      id: "gtm-ctpl-blog-post", orgId: DEMO_ORG, key: "blog-post", name: "Blog post", source: GtmCampaignTemplateSource.SEED, revision: 1,
-      descriptionMd: "From outline to a published, shared and measured post.", steps: templateSteps(BLOG),
-      defaultFormats: [GtmItemFormat[GtmItemFormat.LONG_POST]], createdAt: ts(at(-40)), updatedAt: ts(at(-40)),
-    }),
-    create(GtmCampaignTemplateSchema, {
-      id: "gtm-ctpl-outreach", orgId: DEMO_ORG, key: "outreach", name: "Outreach", source: GtmCampaignTemplateSource.SEED, revision: 1,
-      descriptionMd: "Find, research and write to the right people, follow up, and learn from the replies.", steps: templateSteps(OUTREACH),
-      defaultFormats: [GtmItemFormat[GtmItemFormat.COLD_OUTREACH], GtmItemFormat[GtmItemFormat.EMAIL]], createdAt: ts(at(-40)), updatedAt: ts(at(-40)),
-    }),
-  ];
-}
-
-/** A template step as a campaign's step, TODO, at `position`. */
-export function stepFromTemplate(orgId: string, campaignId: string, id: string, position: number, t: { title: string; descriptionMd: string; kind: K }, now: Timestamp, by: string): GtmCampaignStep {
-  return create(GtmCampaignStepSchema, { id, orgId, campaignId, position, title: t.title, descriptionMd: t.descriptionMd, kind: t.kind, status: S.TODO, revision: 1, createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-}
-
 export function gtmSampleSteps(nowMs: number, person: string): GtmCampaignStep[] {
   const day = (offset: number) => timestampFromDate(new Date(nowMs + offset * 86_400_000));
   const status: S[] = [S.DONE, S.DONE, S.DONE, S.DOING, S.DOING, S.TODO, S.TODO, S.TODO, S.TODO, S.SKIPPED, S.TODO];
@@ -98,7 +61,7 @@ export function gtmSampleSteps(nowMs: number, person: string): GtmCampaignStep[]
     const done = status[i] === S.DONE;
     const p = progress[i];
     return create(GtmCampaignStepSchema, {
-      id: `gtm-step-weekly-box-${i + 1}`, orgId: DEMO_ORG, campaignId: WEEKLY_BOX, position: i, title, descriptionMd, kind, status: status[i],
+      id: `gtm-step-weekly-box-${i + 1}`, orgId: DEMO_ORG, campaignId: WEEKLY_BOX, position: i + 1, title, descriptionMd, kind, status: status[i],
       note: i === 0 ? "Two segments: cafés with a filter bar, and offices with 20+ people. (sample)" : i === 9 ? "No CRM yet: skip until there is one." : "",
       doneBy: done ? (i === 1 ? "Chat: prospect finder (sample)" : person) : "", doneAt: done ? day(-10 + i * 2) : undefined,
       revision: done ? 2 : 1, createdBy: person, updatedBy: person, createdAt: day(-14), updatedAt: day(done ? -10 + i * 2 : -14),

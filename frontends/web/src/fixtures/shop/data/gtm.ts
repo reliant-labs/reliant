@@ -65,13 +65,13 @@ import {
   type GtmStrategyLibraryEntry,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
-import type { GtmCampaignStep, GtmCampaignTemplate } from "@/gen/reliant/v1/gtm_steps_pb";
+import type { GtmCampaignStep } from "@/gen/reliant/v1/gtm_steps_pb";
 import type { GtmCampaignWorkflow, GtmWorkflowTemplate } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 import { DEMO_ORG } from "../shopStory";
 import { GTM_BANK_SUBSET, type GtmBankEntry } from "./gtmLibrary.gen";
 import { APP_USER } from "../user";
-import { gtmCampaignTemplates, gtmSampleSteps, gtmSampleWorkflows, gtmWorkflowTemplates } from "./gtmCampaignWork";
+import { gtmSampleSteps, gtmSampleWorkflows, gtmWorkflowTemplates } from "./gtmCampaignWork";
 
 /** The person every "by a person" field names (a display name, so the pages read well). */
 export const GTM_SAMPLE_PERSON = APP_USER.name;
@@ -182,9 +182,8 @@ export interface GtmSampleData {
   library: readonly GtmStrategyLibraryEntry[];
   positioning: GtmPositioning;
   claims: GtmClaim[];
-  /** The campaigns' steps, campaign templates, linked workflows and workflow templates (gtmCampaignWork.ts). */
+  /** The Weekly Box launch's steps, its linked workflows and the workflow templates (gtmCampaignWork.ts); the handler seeds the rest. */
   steps: GtmCampaignStep[];
-  campaignTemplates: GtmCampaignTemplate[];
   workflows: GtmCampaignWorkflow[];
   workflowTemplates: GtmWorkflowTemplate[];
 }
@@ -686,7 +685,6 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
   return {
     strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, claims,
     steps: gtmSampleSteps(nowMs, GTM_SAMPLE_PERSON),
-    campaignTemplates: gtmCampaignTemplates(ts, (d) => at(d)),
     workflows: gtmSampleWorkflows(nowMs),
     workflowTemplates: gtmWorkflowTemplates(ts, (d) => at(d)),
   };

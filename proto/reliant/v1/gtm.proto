@@ -663,6 +663,18 @@ service GtmService {
     };
   }
 
+  // ListCampaignWorkflows lists the workflows linked to a campaign
+  // (gtm_workflows.proto), each with whether an activation is enabled and
+  // how its latest firing went. The run itself is linked for the
+  // workflow's owner only.
+  rpc ListCampaignWorkflows(ListCampaignWorkflowsRequest) returns (ListCampaignWorkflowsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
   // --- Campaign steps and templates (messages in gtm_steps.proto). ---
 
   // ListCampaignTemplates lists the org's campaign templates by key. An org
@@ -724,6 +736,29 @@ service GtmService {
     };
   }
 
+  // LinkCampaignWorkflow links one of the caller's readable saved workflows
+  // to a campaign. A workflow with no org is given the campaign's; one of
+  // another org is FailedPrecondition. Linking never enables it. A workflow
+  // already linked to the campaign returns that link (created false).
+  rpc LinkCampaignWorkflow(LinkCampaignWorkflowRequest) returns (LinkCampaignWorkflowResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "link"
+        target: {
+          kind: "gtm_campaign_workflow"
+          id: "response.workflow.id"
+        }
+        scope: "org_id"
+        detail: [
+          "campaign_id",
+          "workflow_id",
+          "purpose"
+        ]
+      }
+    };
+  }
+
   // UpdateCampaignStep edits a step. Unset fields are left alone. An agent
   // only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
   // DOING -> DONE) and sets its note. A step's title, description and kind,
@@ -741,74 +776,6 @@ service GtmService {
         }
         scope: "org_id"
         detail: ["response.step.status"]
-      }
-    };
-  }
-
-  // ReorderCampaignSteps puts a campaign's steps in a new order: every step,
-  // each once, at the revision read. A person's act: an agent is
-  // PermissionDenied.
-  rpc ReorderCampaignSteps(ReorderCampaignStepsRequest) returns (ReorderCampaignStepsResponse) {
-    option (forge.v1.method) = {
-      auth_required: true
-      activity: {
-        verb: "reorder"
-        target: {
-          kind: "gtm_campaign"
-          id: "campaign_id"
-        }
-        scope: "org_id"
-      }
-    };
-  }
-
-  // AddCampaignStep adds a TODO step at the end of a campaign's order (at
-  // most 50 per campaign: ResourceExhausted). A person's act: an agent is
-  // PermissionDenied.
-  rpc AddCampaignStep(AddCampaignStepRequest) returns (AddCampaignStepResponse) {
-    option (forge.v1.method) = {
-      auth_required: true
-      activity: {
-        verb: "create"
-        target: {
-          kind: "gtm_campaign_step"
-          id: "response.step.id"
-          label: "response.step.title"
-        }
-        scope: "org_id"
-      }
-    };
-  }
-
-  // --- Linked workflows (messages in gtm_workflows.proto). ---
-
-  // ListCampaignWorkflows lists the workflows linked to a campaign
-  // (gtm_workflows.proto), each with whether an activation is enabled and
-  // how its latest firing went. The run itself is linked for the
-  // workflow's owner only.
-  rpc ListCampaignWorkflows(ListCampaignWorkflowsRequest) returns (ListCampaignWorkflowsResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-    option (forge.v1.method) = {
-      auth_required: true
-      activity: {none: "read-only"}
-    };
-  }
-
-  // LinkCampaignWorkflow links one of the caller's readable saved workflows
-  // to a campaign. A workflow with no org is given the campaign's; one of
-  // another org is FailedPrecondition. Linking never enables it. A workflow
-  // already linked to the campaign returns that link (created false).
-  rpc LinkCampaignWorkflow(LinkCampaignWorkflowRequest) returns (LinkCampaignWorkflowResponse) {
-    option (forge.v1.method) = {
-      auth_required: true
-      activity: {
-        verb: "link"
-        target: {
-          kind: "gtm_campaign_workflow"
-          id: "response.workflow.id"
-        }
-        scope: "org_id"
-        detail: ["campaign_id", "workflow_id", "purpose"]
       }
     };
   }
@@ -860,6 +827,41 @@ service GtmService {
           kind: "gtm_workflow_template"
           id: "response.template.id"
           label: "response.template.key"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ReorderCampaignSteps puts a campaign's steps in a new order: every step,
+  // each once, at the revision read. A person's act: an agent is
+  // PermissionDenied.
+  rpc ReorderCampaignSteps(ReorderCampaignStepsRequest) returns (ReorderCampaignStepsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reorder"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // AddCampaignStep adds a TODO step at the end of a campaign's order (at
+  // most 50 per campaign: ResourceExhausted). A person's act: an agent is
+  // PermissionDenied.
+  rpc AddCampaignStep(AddCampaignStepRequest) returns (AddCampaignStepResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_campaign_step"
+          id: "response.step.id"
+          label: "response.step.title"
         }
         scope: "org_id"
       }

@@ -119,6 +119,9 @@ type WorkflowInfo struct {
 	OrgID string
 	// Complete is a runnable workflow, not a draft.
 	Complete bool
+	// CallerOwns is the reader's read being the owner's (authz decided it,
+	// in Get): only the owner's link stamps an org-less workflow's org.
+	CallerOwns bool
 }
 
 // WorkflowCatalog is the workflows domain as linking reads and writes it
@@ -158,8 +161,10 @@ type WorkflowActivity struct {
 type TriggerStatus interface {
 	// ForWorkflows returns, by workflow id, the activity of orgID's
 	// workflows among ids: the activations of each workflow's owner in
-	// orgID that run it. A workflow with none is absent.
-	ForWorkflows(ctx context.Context, orgID string, ids []string) (map[string]WorkflowActivity, error)
+	// orgID that run it. A workflow with none is absent. LastRunChatID is
+	// set only where viewerID may read the activation (authz: its owner),
+	// so a teammate sees the state, never the run (gap d).
+	ForWorkflows(ctx context.Context, orgID, viewerID string, ids []string) (map[string]WorkflowActivity, error)
 }
 
 // ToolCatalog says which agent tools this deployment registers (internal/app
@@ -344,18 +349,13 @@ func (s *service) describeWorkflows(ctx context.Context, actor Actor, links []Ca
 		}
 	}
 	if s.triggers != nil {
-		acts, err := s.triggers.ForWorkflows(ctx, actor.OrgID, ids)
+		acts, err := s.triggers.ForWorkflows(ctx, actor.OrgID, actor.UserID, ids)
 		if err != nil {
 			s.log.WarnContext(ctx, "gtm: reading linked workflows' activations failed", "org_id", actor.OrgID, "error", err)
 			return
 		}
 		for i := range links {
-			act := acts[links[i].WorkflowID]
-			if links[i].WorkflowOwnerID != actor.UserID {
-				// A teammate sees the state, never the run (gap d).
-				act.LastRunChatID = ""
-			}
-			links[i].Activity = act
+			links[i].Activity = acts[links[i].WorkflowID]
 		}
 	}
 }
@@ -396,7 +396,7 @@ func (s *service) LinkCampaignWorkflow(ctx context.Context, actor Actor, in Link
 	// nothing.
 	assign := info.OrgID == ""
 	switch {
-	case assign && info.OwnerID != actor.UserID:
+	case assign && !info.CallerOwns:
 		return LinkCampaignWorkflowResult{}, &LinkError{Field: "workflow_id", ID: in.WorkflowID}
 	case !assign && info.OrgID != actor.OrgID:
 		return LinkCampaignWorkflowResult{}, ErrWorkflowOtherOrg

@@ -194,7 +194,16 @@ message UpsertCampaignTemplateRequest {
     unique: true
     items: {
       string: {
-        in: ["GTM_ITEM_FORMAT_SHORT_POST", "GTM_ITEM_FORMAT_LONG_POST", "GTM_ITEM_FORMAT_EMAIL", "GTM_ITEM_FORMAT_COLD_OUTREACH", "GTM_ITEM_FORMAT_VIDEO", "GTM_ITEM_FORMAT_MEDIA_PITCH", "GTM_ITEM_FORMAT_AD", "GTM_ITEM_FORMAT_OTHER"]
+        in: [
+          "GTM_ITEM_FORMAT_SHORT_POST",
+          "GTM_ITEM_FORMAT_LONG_POST",
+          "GTM_ITEM_FORMAT_EMAIL",
+          "GTM_ITEM_FORMAT_COLD_OUTREACH",
+          "GTM_ITEM_FORMAT_VIDEO",
+          "GTM_ITEM_FORMAT_MEDIA_PITCH",
+          "GTM_ITEM_FORMAT_AD",
+          "GTM_ITEM_FORMAT_OTHER"
+        ]
       }
     }
   }];

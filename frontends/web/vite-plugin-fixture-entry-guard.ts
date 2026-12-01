@@ -13,9 +13,15 @@ import type { Plugin } from "vite";
  * loads. One stray static import (a component reading the pack's story, say)
  * would ship sample data to every live page and run its module code there.
  *
+ * The public demo's layer (src/demoLayer/, lib/demoLayer.ts) is held to the
+ * same rule, for the same reason: lib/fixturesBoot.ts reaches it through a
+ * lazy `import()` only when config.js asks for it (DEMO_LAYER), and its
+ * welcome, sign-up dialogs and recorded forge run must never ship to, or run
+ * on, a live page. "Fixture code" below means both directories.
+ *
  * So the build is the test: at generateBundle, each app entry's static chunk
- * graph is walked and any src/fixtures module in it FAILS the build, naming
- * the import that brought it in. The forge demo's own entry (`demo`) is not
+ * graph is walked and any src/fixtures or src/demoLayer module in it FAILS
+ * the build, naming the import that brought it in. The forge demo's own entry (`demo`) is not
  * checked: the demo IS a fixture shell. One line reports the numbers.
  */
 
@@ -47,7 +53,8 @@ export interface FixtureEntryReport {
   lazyFixtureChunks: { fileName: string; bytes: number; fixtureModules: number }[];
 }
 
-const FIXTURES_DIR = "src/fixtures/";
+/** The directories whose modules must stay out of every app entry's static graph. */
+export const FIXTURE_DIRS = ["src/fixtures/", "src/demoLayer/"] as const;
 
 /** A module id relative to `root`, `/`-separated; virtual ids as they are. */
 function relative(id: string, root: string): string {
@@ -55,7 +62,10 @@ function relative(id: string, root: string): string {
   return path.isAbsolute(file) ? path.relative(root, file).split(path.sep).join("/") : file;
 }
 
-export const isFixtureModule = (id: string, root: string): boolean => relative(id, root).startsWith(FIXTURES_DIR);
+export const isFixtureModule = (id: string, root: string): boolean => {
+  const file = relative(id, root);
+  return FIXTURE_DIRS.some((dir) => file.startsWith(dir));
+};
 
 /** Walk each entry named in `entries` through its static imports. Pure over the bundle. */
 export function fixtureEntryReport(bundle: Record<string, GuardChunk | { type: "asset" }>, root: string, entries: readonly string[]): FixtureEntryReport {
@@ -127,7 +137,7 @@ export function fixtureEntryGuard(entries: readonly string[] = ["index", "findBa
         this.error(
           `fixture code is in the app's entry chunk graph (vite-plugin-fixture-entry-guard.ts): ` +
             leaked.map((e) => `${e.entry}: ${e.fixtureModules.join(", ")}`).join("; ") +
-            `.\nReach src/fixtures only through lib/fixturesBoot.ts's lazy import. The static imports into it:\n` +
+            `.\nReach src/fixtures and src/demoLayer only through lib/fixturesBoot.ts's lazy imports. The static imports into them:\n` +
             [...crossings].map((c) => `  ${c}`).join("\n"),
         );
       }

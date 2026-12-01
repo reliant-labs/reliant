@@ -200,6 +200,25 @@ type Service interface {
 	// planning the matching channels.
 	UseLibraryStrategy(ctx context.Context, actor Actor, in UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
 
+	// ListCampaignWorkflows lists the workflows linked to a campaign, oldest
+	// first, each with its name, owner, purpose, whether an activation is
+	// enabled and how its latest firing went (WorkflowCatalog,
+	// TriggerStatus). The run is named for the workflow's owner only.
+	ListCampaignWorkflows(ctx context.Context, actor Actor, in ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error)
+	// LinkCampaignWorkflow links a workflow the actor may read to a campaign
+	// (agent or person). A workflow with no org is given the campaign's;
+	// one of another org is ErrWorkflowOtherOrg. It never enables anything.
+	LinkCampaignWorkflow(ctx context.Context, actor Actor, in LinkCampaignWorkflowInput) (LinkCampaignWorkflowResult, error)
+	// UnlinkCampaignWorkflow removes a link; the workflow is untouched.
+	UnlinkCampaignWorkflow(ctx context.Context, actor Actor, in UnlinkCampaignWorkflowInput) error
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults (DefaultWorkflowTemplates()) it lacks.
+	ListWorkflowTemplates(ctx context.Context, actor Actor, in ListWorkflowTemplatesInput) (ListWorkflowTemplatesResult, error)
+	// GetWorkflowTemplate returns one template by key, seeding first.
+	GetWorkflowTemplate(ctx context.Context, actor Actor, in GetWorkflowTemplateInput) (WorkflowTemplate, error)
+	// UpsertWorkflowTemplate creates or changes a template: a person's act.
+	UpsertWorkflowTemplate(ctx context.Context, actor Actor, in UpsertWorkflowTemplateInput) (UpsertWorkflowTemplateResult, error)
+
 	// ListCampaignTemplates lists the org's campaign templates by key,
 	// seeding the defaults (DefaultCampaignTemplates()) for an org with
 	// none, idempotently.
@@ -224,24 +243,6 @@ type Service interface {
 	// AddCampaignStep adds a TODO step at the end of a campaign's order
 	// (MaxCampaignSteps). A person's call.
 	AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error)
-	// ListCampaignWorkflows lists the workflows linked to a campaign, oldest
-	// first, each with its name, owner, purpose, whether an activation is
-	// enabled and how its latest firing went (WorkflowCatalog,
-	// TriggerStatus). The run is named for the workflow's owner only.
-	ListCampaignWorkflows(ctx context.Context, actor Actor, in ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error)
-	// LinkCampaignWorkflow links a workflow the actor may read to a campaign
-	// (agent or person). A workflow with no org is given the campaign's;
-	// one of another org is ErrWorkflowOtherOrg. It never enables anything.
-	LinkCampaignWorkflow(ctx context.Context, actor Actor, in LinkCampaignWorkflowInput) (LinkCampaignWorkflowResult, error)
-	// UnlinkCampaignWorkflow removes a link; the workflow is untouched.
-	UnlinkCampaignWorkflow(ctx context.Context, actor Actor, in UnlinkCampaignWorkflowInput) error
-	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults (DefaultWorkflowTemplates()) it lacks.
-	ListWorkflowTemplates(ctx context.Context, actor Actor, in ListWorkflowTemplatesInput) (ListWorkflowTemplatesResult, error)
-	// GetWorkflowTemplate returns one template by key, seeding first.
-	GetWorkflowTemplate(ctx context.Context, actor Actor, in GetWorkflowTemplateInput) (WorkflowTemplate, error)
-	// UpsertWorkflowTemplate creates or changes a template: a person's act.
-	UpsertWorkflowTemplate(ctx context.Context, actor Actor, in UpsertWorkflowTemplateInput) (UpsertWorkflowTemplateResult, error)
 }
 
 // Connections reports whether the actor can reach an integration now, for
@@ -477,32 +478,6 @@ type Store interface {
 	// DeleteAsset removes orgID's asset id; a missing one is not an error.
 	DeleteAsset(ctx context.Context, orgID, id string) error
 
-	// ListCampaignTemplates returns up to limit of orgID's templates, by key.
-	ListCampaignTemplates(ctx context.Context, orgID string, limit int) ([]*store.GtmCampaignTemplate, error)
-	// CountCampaignTemplates counts orgID's templates.
-	CountCampaignTemplates(ctx context.Context, orgID string) (int64, error)
-	// GetCampaignTemplateByKey returns orgID's template key.
-	GetCampaignTemplateByKey(ctx context.Context, orgID, key string) (*store.GtmCampaignTemplate, error)
-	// SeedCampaignTemplates inserts rows, each skipped when its org already
-	// holds its key (ON CONFLICT (org_id, key) DO NOTHING).
-	SeedCampaignTemplates(ctx context.Context, rows []*store.GtmCampaignTemplate) error
-	// CreateCampaignTemplate inserts row; a key the org holds is
-	// ErrRevisionConflict.
-	CreateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate) error
-	// UpdateCampaignTemplate is UpdateIdea for a template (its key is never
-	// written).
-	UpdateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate, expected int32) error
-	// ListCampaignSteps returns orgID's campaign's steps, by position.
-	ListCampaignSteps(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignStep, error)
-	// CountCampaignSteps counts orgID's campaign's steps.
-	CountCampaignSteps(ctx context.Context, orgID, campaignID string) (int64, error)
-	// GetCampaignStep returns orgID's step id.
-	GetCampaignStep(ctx context.Context, orgID, id string) (*store.GtmCampaignStep, error)
-	// CreateCampaignSteps inserts rows (their IDs set by the caller).
-	CreateCampaignSteps(ctx context.Context, rows []*store.GtmCampaignStep) error
-	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
-	// written).
-	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
 	// ListCampaignWorkflows returns orgID's campaign's links, oldest first
 	// (at most MaxCampaignWorkflows).
 	ListCampaignWorkflows(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignWorkflow, error)
@@ -533,6 +508,33 @@ type Store interface {
 	// UpdateWorkflowTemplate is UpdateIdea for a template (its key is never
 	// written).
 	UpdateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate, expected int32) error
+
+	// ListCampaignTemplates returns up to limit of orgID's templates, by key.
+	ListCampaignTemplates(ctx context.Context, orgID string, limit int) ([]*store.GtmCampaignTemplate, error)
+	// CountCampaignTemplates counts orgID's templates.
+	CountCampaignTemplates(ctx context.Context, orgID string) (int64, error)
+	// GetCampaignTemplateByKey returns orgID's template key.
+	GetCampaignTemplateByKey(ctx context.Context, orgID, key string) (*store.GtmCampaignTemplate, error)
+	// SeedCampaignTemplates inserts rows, each skipped when its org already
+	// holds its key (ON CONFLICT (org_id, key) DO NOTHING).
+	SeedCampaignTemplates(ctx context.Context, rows []*store.GtmCampaignTemplate) error
+	// CreateCampaignTemplate inserts row; a key the org holds is
+	// ErrRevisionConflict.
+	CreateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate) error
+	// UpdateCampaignTemplate is UpdateIdea for a template (its key is never
+	// written).
+	UpdateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate, expected int32) error
+	// ListCampaignSteps returns orgID's campaign's steps, by position.
+	ListCampaignSteps(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignStep, error)
+	// CountCampaignSteps counts orgID's campaign's steps.
+	CountCampaignSteps(ctx context.Context, orgID, campaignID string) (int64, error)
+	// GetCampaignStep returns orgID's step id.
+	GetCampaignStep(ctx context.Context, orgID, id string) (*store.GtmCampaignStep, error)
+	// CreateCampaignSteps inserts rows (their IDs set by the caller).
+	CreateCampaignSteps(ctx context.Context, rows []*store.GtmCampaignStep) error
+	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
+	// written).
+	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
 }
 
 // Deps are the service's collaborators.

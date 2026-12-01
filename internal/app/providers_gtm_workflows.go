@@ -42,10 +42,16 @@ func (c gtmWorkflowCatalog) Get(ctx context.Context, userID, id string) (gtmsvc.
 	case err != nil:
 		return gtmsvc.WorkflowInfo{}, err
 	}
-	if _, denied := authz.ReadWorkflowAccess(authz.WithViewerReads(ctx), userID, d); denied != nil {
+	// Decided once (authz.Access): a viewer is answered the redacted
+	// WorkflowInfo (name, slug, owner, org; never the definition) and is
+	// not its owner, so its link never stamps the workflow's org.
+	access, denied := authz.ReadWorkflowAccess(authz.WithViewerReads(ctx), userID, d)
+	if denied != nil {
 		return gtmsvc.WorkflowInfo{}, gtmsvc.ErrNotFound
 	}
-	return workflowInfo(d), nil
+	info := workflowInfo(d)
+	info.CallerOwns = access == authz.AccessOwner
+	return info, nil
 }
 
 func (c gtmWorkflowCatalog) AssignOrg(ctx context.Context, ownerID, id, orgID string) (string, error) {
@@ -91,7 +97,7 @@ func workflowInfo(d *core.WorkflowDraft) gtmsvc.WorkflowInfo {
 // (workflowref), so that is the workflow it runs.
 type gtmTriggerStatus struct{ db orm.Context }
 
-func (t gtmTriggerStatus) ForWorkflows(ctx context.Context, orgID string, ids []string) (map[string]gtmsvc.WorkflowActivity, error) {
+func (t gtmTriggerStatus) ForWorkflows(ctx context.Context, orgID, viewerID string, ids []string) (map[string]gtmsvc.WorkflowActivity, error) {
 	drafts, err := store.ListOrgWorkflowDraftsByID(ctx, t.db, orgID, ids)
 	if err != nil || len(drafts) == 0 {
 		return nil, err
@@ -124,7 +130,12 @@ func (t gtmTriggerStatus) ForWorkflows(ctx context.Context, orgID string, ids []
 			fired := r.FiredAt.UTC()
 			act.LastFiredAt = &fired
 			act.LastRunState = gtmRunState(ptr.From(r.Outcome), ptr.From(r.RunStatus), ptr.From(r.RunOutcome))
-			act.LastRunChatID = ptr.From(r.ChatID)
+			act.LastRunChatID = ""
+			// The run is linked only for a reader of the activation: its
+			// owner, while a live member of the org.
+			if authz.CanReadTrigger(ctx, viewerID, &core.Trigger{ID: r.TriggerID, UserID: r.UserID, OrgID: &orgID}) {
+				act.LastRunChatID = ptr.From(r.ChatID)
+			}
 		}
 		out[id] = act
 	}

@@ -171,12 +171,12 @@ const (
 	ToolAttachGtmAsset         = "attach_gtm_asset"
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
-	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
-	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
-	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
+	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
+	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
+	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -191,8 +191,8 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
-	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
+	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

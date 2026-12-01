@@ -2544,6 +2544,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -2783,6 +2788,11 @@
               "name": "definition",
               "kind": "message",
               "type_name": "reliant.v1.TriggerEventDefinition",
+              "optional": true
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
               "optional": true
             }
           ],
@@ -14634,6 +14644,12 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "waiting",
+              "kind": "message",
+              "type_name": "reliant.v1.MachinePoolWaiter",
+              "repeated": true
             }
           ],
           "reliant.v1.MachinePoolMember": [
@@ -14687,6 +14703,59 @@
             },
             {
               "name": "member_idle_timeout",
+              "kind": "string"
+            },
+            {
+              "name": "reserved_slots",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "reserved_min_priority",
+              "kind": "int32",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MachinePoolWaiter": [
+            {
+              "name": "position",
+              "kind": "uint32"
+            },
+            {
+              "name": "priority",
+              "kind": "int32"
+            },
+            {
+              "name": "effective_priority",
+              "kind": "int32"
+            },
+            {
+              "name": "enqueued_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "trigger_event_id",
+              "kind": "string"
+            },
+            {
+              "name": "trigger_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "scope",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
               "kind": "string"
             }
           ],
@@ -15061,6 +15130,7 @@
           "reliant.v1.MachinePool": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolMember": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolSpec": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachinePoolWaiter": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachineStats": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessTree": "reliant/v1/tools_daemon.proto",
@@ -16041,6 +16111,16 @@
               "Name": "on_conflict",
               "ProtoType": "enum",
               "IsOptional": false
+            },
+            {
+              "Name": "destination",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "uploads_folder",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "BeginFileUploadResponse": [
@@ -16062,6 +16142,11 @@
             {
               "Name": "max_size",
               "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "destination",
+              "ProtoType": "enum",
               "IsOptional": false
             }
           ],
@@ -16106,6 +16191,11 @@
             {
               "Name": "created",
               "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "absolute_path",
+              "ProtoType": "string",
               "IsOptional": false
             }
           ],
@@ -16854,6 +16944,15 @@
               "name": "on_conflict",
               "kind": "enum",
               "type_name": "reliant.v1.UploadConflictPolicy"
+            },
+            {
+              "name": "destination",
+              "kind": "enum",
+              "type_name": "reliant.v1.UploadDestination"
+            },
+            {
+              "name": "uploads_folder",
+              "kind": "string"
             }
           ],
           "reliant.v1.BeginFileUploadResponse": [
@@ -16872,6 +16971,11 @@
             {
               "name": "max_size",
               "kind": "int64"
+            },
+            {
+              "name": "destination",
+              "kind": "enum",
+              "type_name": "reliant.v1.UploadDestination"
             }
           ],
           "reliant.v1.CommitFileUploadRequest": [
@@ -16912,6 +17016,10 @@
             {
               "name": "created",
               "kind": "bool"
+            },
+            {
+              "name": "absolute_path",
+              "kind": "string"
             }
           ],
           "reliant.v1.CopyFileRequest": [
@@ -17824,6 +17932,11 @@
             "UPLOAD_CONFLICT_POLICY_FAIL",
             "UPLOAD_CONFLICT_POLICY_OVERWRITE",
             "UPLOAD_CONFLICT_POLICY_RENAME"
+          ],
+          "reliant.v1.UploadDestination": [
+            "UPLOAD_DESTINATION_UNSPECIFIED",
+            "UPLOAD_DESTINATION_WORKSPACE",
+            "UPLOAD_DESTINATION_USER_UPLOADS"
           ]
         },
         "EnumNumbers": {
@@ -17853,6 +17966,11 @@
             1,
             2,
             3
+          ],
+          "reliant.v1.UploadDestination": [
+            0,
+            1,
+            2
           ]
         },
         "EnumGoRefs": {
@@ -17871,6 +17989,10 @@
           "reliant.v1.UploadConflictPolicy": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "UploadConflictPolicy"
+          },
+          "reliant.v1.UploadDestination": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "UploadDestination"
           }
         }
       }
@@ -20529,6 +20651,27 @@
             "Description": "CheckClaims finds the candidate claims in a text (markdown) and matches\neach against the org's registry. Nothing is stored."
           },
           {
+            "Name": "ListCampaignWorkflows",
+            "InputType": "ListCampaignWorkflowsRequest",
+            "OutputType": "ListCampaignWorkflowsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListCampaignWorkflowsRequest",
+            "OutputTypeFQ": "reliant.v1.ListCampaignWorkflowsResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListCampaignWorkflows lists the workflows linked to a campaign\n(gtm_workflows.proto), each with whether an activation is enabled and\nhow its latest firing went. The run itself is linked for the\nworkflow's owner only."
+          },
+          {
             "Name": "ListCampaignTemplates",
             "InputType": "ListCampaignTemplatesRequest",
             "OutputType": "ListCampaignTemplatesResponse",
@@ -20615,93 +20758,6 @@
             "Description": "ListCampaignSteps lists a campaign's steps in order, each with its\nderived progress counter."
           },
           {
-            "Name": "UpdateCampaignStep",
-            "InputType": "UpdateCampaignStepRequest",
-            "OutputType": "UpdateCampaignStepResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.UpdateCampaignStepRequest",
-            "OutputTypeFQ": "reliant.v1.UpdateCampaignStepResponse",
-            "InputProtoFile": "reliant/v1/gtm_steps.proto",
-            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "update",
-              "TargetKind": "gtm_campaign_step",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "UpdateCampaignStep edits a step. Unset fields are left alone. An agent\nonly moves a TODO or DOING step forward (TODO -\u003e DOING, TODO -\u003e DONE,\nDOING -\u003e DONE) and sets its note. A step's title, description and kind,\na TODO or SKIPPED status, and any change to a DONE or SKIPPED step\n(reopening it, or its note) are a person's (PermissionDenied)."
-          },
-          {
-            "Name": "ReorderCampaignSteps",
-            "InputType": "ReorderCampaignStepsRequest",
-            "OutputType": "ReorderCampaignStepsResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.ReorderCampaignStepsRequest",
-            "OutputTypeFQ": "reliant.v1.ReorderCampaignStepsResponse",
-            "InputProtoFile": "reliant/v1/gtm_steps.proto",
-            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "reorder",
-              "TargetKind": "gtm_campaign",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "ReorderCampaignSteps puts a campaign's steps in a new order: every step,\neach once, at the revision read. A person's act: an agent is\nPermissionDenied."
-          },
-          {
-            "Name": "AddCampaignStep",
-            "InputType": "AddCampaignStepRequest",
-            "OutputType": "AddCampaignStepResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.AddCampaignStepRequest",
-            "OutputTypeFQ": "reliant.v1.AddCampaignStepResponse",
-            "InputProtoFile": "reliant/v1/gtm_steps.proto",
-            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "create",
-              "TargetKind": "gtm_campaign_step",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "AddCampaignStep adds a TODO step at the end of a campaign's order (at\nmost 50 per campaign: ResourceExhausted). A person's act: an agent is\nPermissionDenied."
-          },
-          {
-            "Name": "ListCampaignWorkflows",
-            "InputType": "ListCampaignWorkflowsRequest",
-            "OutputType": "ListCampaignWorkflowsResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.v1.ListCampaignWorkflowsRequest",
-            "OutputTypeFQ": "reliant.v1.ListCampaignWorkflowsResponse",
-            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
-            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
-            "Activity": {
-              "Mutating": false,
-              "Declared": true,
-              "None": "read-only"
-            },
-            "Description": "ListCampaignWorkflows lists the workflows linked to a campaign\n(gtm_workflows.proto), each with whether an activation is enabled and\nhow its latest firing went. The run itself is linked for the\nworkflow's owner only."
-          },
-          {
             "Name": "LinkCampaignWorkflow",
             "InputType": "LinkCampaignWorkflowRequest",
             "OutputType": "LinkCampaignWorkflowResponse",
@@ -20722,6 +20778,28 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "LinkCampaignWorkflow links one of the caller's readable saved workflows\nto a campaign. A workflow with no org is given the campaign's; one of\nanother org is FailedPrecondition. Linking never enables it. A workflow\nalready linked to the campaign returns that link (created false)."
+          },
+          {
+            "Name": "UpdateCampaignStep",
+            "InputType": "UpdateCampaignStepRequest",
+            "OutputType": "UpdateCampaignStepResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateCampaignStepRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateCampaignStepResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_campaign_step",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateCampaignStep edits a step. Unset fields are left alone. An agent\nonly moves a TODO or DOING step forward (TODO -\u003e DOING, TODO -\u003e DONE,\nDOING -\u003e DONE) and sets its note. A step's title, description and kind,\na TODO or SKIPPED status, and any change to a DONE or SKIPPED step\n(reopening it, or its note) are a person's (PermissionDenied)."
           },
           {
             "Name": "UnlinkCampaignWorkflow",
@@ -20806,6 +20884,50 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "UpsertWorkflowTemplate creates a template (id empty) or changes one.\nA person's act: an agent is PermissionDenied. The definition must be\nworkflow YAML that declares inputs.campaign_id."
+          },
+          {
+            "Name": "ReorderCampaignSteps",
+            "InputType": "ReorderCampaignStepsRequest",
+            "OutputType": "ReorderCampaignStepsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ReorderCampaignStepsRequest",
+            "OutputTypeFQ": "reliant.v1.ReorderCampaignStepsResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "reorder",
+              "TargetKind": "gtm_campaign",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ReorderCampaignSteps puts a campaign's steps in a new order: every step,\neach once, at the revision read. A person's act: an agent is\nPermissionDenied."
+          },
+          {
+            "Name": "AddCampaignStep",
+            "InputType": "AddCampaignStepRequest",
+            "OutputType": "AddCampaignStepResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddCampaignStepRequest",
+            "OutputTypeFQ": "reliant.v1.AddCampaignStepResponse",
+            "InputProtoFile": "reliant/v1/gtm_steps.proto",
+            "OutputProtoFile": "reliant/v1/gtm_steps.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_campaign_step",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddCampaignStep adds a TODO step at the end of a campaign's order (at\nmost 50 per campaign: ResourceExhausted). A person's act: an agent is\nPermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -57275,6 +57397,11 @@
               "IsOptional": false
             },
             {
+              "Name": "placement_priority",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
               "Name": "connection_ids",
               "ProtoType": "message",
               "IsOptional": false
@@ -57344,6 +57471,11 @@
               "Name": "id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "placement_priority",
+              "ProtoType": "int32",
+              "IsOptional": true
             }
           ],
           "FireTriggerResponse": [
@@ -57742,6 +57874,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "connection_ids",
               "kind": "map",
               "map_key_kind": "string",
@@ -57810,6 +57947,11 @@
             {
               "name": "id",
               "kind": "string"
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
             }
           ],
           "reliant.v1.FireTriggerResponse": [
@@ -58222,6 +58364,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -58425,6 +58572,11 @@
               "kind": "string"
             },
             {
+              "name": "placement_priority",
+              "kind": "int32",
+              "optional": true
+            },
+            {
               "name": "notify_on_complete",
               "kind": "bool"
             },
@@ -58577,6 +58729,11 @@
               "name": "definition",
               "kind": "message",
               "type_name": "reliant.v1.TriggerEventDefinition",
+              "optional": true
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
               "optional": true
             }
           ],
@@ -58838,6 +58995,11 @@
             {
               "name": "machine_pool_id",
               "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "placement_priority",
+              "kind": "int32",
               "optional": true
             },
             {
@@ -63403,6 +63565,11 @@
               "name": "timeout",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "placement",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPlacement"
             }
           ],
           "reliant.v1.WorkflowAttention": [
@@ -63601,6 +63768,12 @@
               "name": "org_id",
               "kind": "string",
               "optional": true
+            }
+          ],
+          "reliant.v1.WorkflowPlacement": [
+            {
+              "name": "priority",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowRequirements": [
@@ -63823,6 +63996,7 @@
           "reliant.v1.WorkflowConcurrency": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowEventSource": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowListItem": "reliant/v1/workflow.proto",
+          "reliant.v1.WorkflowPlacement": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowRequirements": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowTrigger": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowUI": "reliant/v1/workflow_v2.proto"
@@ -68818,6 +68992,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Runlog",
+      "name": "Runlog",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/runlog.Service",
+      "source": {
+        "path": "internal/runlog/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.MockService",
+          "source": {
+            "path": "internal/runlog/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.forgeMiddlewareService",
+          "source": {
+            "path": "internal/runlog/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/runlog.service",
+          "source": {
+            "path": "internal/runlog/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Scenario",
       "name": "Scenario",
       "kind": "component",
@@ -72706,6 +72917,39 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Chats",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Events",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Events",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Runlog",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/runlog.Runs",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
