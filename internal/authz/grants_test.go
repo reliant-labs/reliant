@@ -313,7 +313,7 @@ func TestChatDecisionsFollowTheGrant(t *testing.T) {
 			"workflow": CanWriteWorkflow(ctx, caller, &core.WorkflowDraft{ID: "c1", UserID: owner, OrgID: org}),
 			"trigger":  CanWriteTrigger(ctx, caller, &core.Trigger{ID: "c1", UserID: owner, OrgID: org}),
 			"machine":  CanWriteMachine(ctx, caller, &core.Daemon{ID: "c1", UserID: owner}),
-			"personal": CanAccessPersonal(caller, owner),
+			"personal": CanAccessPersonal(ctx, caller, owner),
 			// The reads sharing and grants do not widen stay owner-only too.
 			"workflow read": CanReadWorkflow(ctx, caller, &core.WorkflowDraft{ID: "c1", UserID: owner, OrgID: org}),
 			"trigger read":  CanReadTrigger(ctx, caller, &core.Trigger{ID: "c1", UserID: owner, OrgID: org}),

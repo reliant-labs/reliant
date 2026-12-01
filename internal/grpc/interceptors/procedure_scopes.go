@@ -93,6 +93,14 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure: fat.ScopeTriggersManage,
 	enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure:       fat.ScopeRunsRead,
 	enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure:    fat.ScopeTriggersManage,
+	// Reliant Engine's end users (reliant.engine.v1 EngineEndUserService):
+	// managing them and minting their session tokens is starting runs for
+	// them; reading them is reading runs. No new scope (engine design §4.2).
+	enginev1connect.EngineEndUserServiceUpsertEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
+	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

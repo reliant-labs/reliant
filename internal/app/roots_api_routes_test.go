@@ -76,6 +76,10 @@ import (
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
+
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 )
 
 const routesTestAPIKey = "api-routes-test-key"
@@ -102,7 +106,7 @@ var userServices = []string{
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
 	enginev1connect.EngineRunServiceName, enginev1connect.EngineWorkflowServiceName,
-	enginev1connect.EngineWebhookEndpointServiceName,
+	enginev1connect.EngineWebhookEndpointServiceName, enginev1connect.EngineEndUserServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -134,6 +138,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		EngineWebhookEndpoint: &engine_webhook_endpoint.Service{},
 		Logger:                slog.Default(),
 		Options:               opts,
+		EngineEndUser:         &engine_end_user.Service{},
 	})
 	require.NoError(t, err)
 	return routes

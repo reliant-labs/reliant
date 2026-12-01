@@ -350,7 +350,11 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
-	require.Len(t, procedureScopes, 44, "an entry beyond the 44 documented rpcs widens what a narrow token reaches")
+	for procedure, want := range engineEndUserScopes {
+		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
+	}
+	require.Len(t, procedureScopes, 44+len(engineEndUserScopes),
+		"an entry beyond the 44 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // Every rpc of every Engine service has a row, so a new one cannot ship
@@ -374,6 +378,18 @@ func TestEngineTableCoversEveryRPC(t *testing.T) {
 		}
 	}
 	require.Len(t, rows, methods)
+}
+
+// engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
+// key's (a service-account key), under the scopes it holds. Managing end users
+// and minting their session tokens is starting runs; reading them is reading
+// runs.
+var engineEndUserScopes = map[string]fat.Scope{
+	enginev1connect.EngineEndUserServiceUpsertEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
+	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new
