@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/authn"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -621,4 +622,63 @@ func TestExportUsage_RefusedWritesNothing(t *testing.T) {
 	}, &buf)
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(svcerr.Wrap(err)), "no format")
 	assert.Zero(t, buf.Len())
+}
+
+// asServiceAccount is an Engine app's key, bound as the interceptor binds it:
+// a service-account user with no org grants, whose key is bound to orgID.
+func (e *env) asServiceAccount(t *testing.T, userID, orgID string, granted ...fat.Scope) context.Context {
+	t.Helper()
+	raw := make([]string, len(granted))
+	for i, s := range granted {
+		raw[i] = string(s)
+	}
+	set, err := fat.NewSet(raw)
+	require.NoError(t, err)
+	v := auth.VerifiedAccessToken(
+		&auth.JWTClaims{Sub: userID, Role: "authenticated", Credential: auth.CredentialAccessToken, ServiceAccount: true},
+		&fat.Principal{ActingUserID: userID, OrgID: orgID, Scopes: set}, authn.ChannelAuthorization)
+	ctx := v.Bind(authz.WithMembership(context.Background(), orgs.New(e.dir)))
+	require.True(t, auth.IsServiceAccount(ctx))
+	return ctx
+}
+
+// An app's key reads its own org's usage on billing:read alone (it has no
+// org grant), never another org's, and is refused without the scope or an
+// org. Nothing is read from control-plane on a refusal.
+func TestGetUsage_ServiceAccountKey(t *testing.T) {
+	e := newEnv(t)
+	q := query(engineusage.GroupByWorkflow)
+
+	_, err := e.svc.GetUsage(e.asServiceAccount(t, "svc-a", "org-a", fat.ScopeRunsRead, fat.ScopeRunsStart), q)
+	assert.Equal(t, fat.ReasonScopeMissing, reason(err), "a key without billing:read")
+	_, err = e.svc.GetUsage(e.asServiceAccount(t, "svc-a", "", fat.ScopeBillingRead), q)
+	assert.Equal(t, engineusage.ReasonNoOrg, reason(err), "a key bound to no org")
+	assert.Empty(t, e.cp.asked, "no refusal read anything")
+
+	page, err := e.svc.GetUsage(e.asServiceAccount(t, "svc-a", "org-a", fat.ScopeRunsStart, fat.ScopeBillingRead), q)
+	require.NoError(t, err)
+	assert.Equal(t, "org-a", page.OrgID)
+	assert.Equal(t, int64(orgATotal), totals(page.Rows))
+	for _, r := range page.Rows {
+		assert.NotEqual(t, "org-b-secret-workflow", r.Workflow)
+	}
+	assert.Equal(t, []string{"org-a"}, e.cp.orgsAsked())
+	for _, o := range e.runs.asked {
+		assert.Equal(t, "org-a", o)
+	}
+
+	// org-b's app reads org-b and only org-b.
+	e.cp.asked, e.runs.asked = nil, nil
+	page, err = e.svc.GetUsage(e.asServiceAccount(t, "svc-b", "org-b", fat.ScopeBillingRead), q)
+	require.NoError(t, err)
+	assert.Equal(t, "org-b", page.OrgID)
+	assert.Equal(t, []string{"org-b"}, e.cp.orgsAsked())
+	assert.Equal(t, int64(999), totals(page.Rows))
+
+	// The export reads the same org.
+	var buf bytes.Buffer
+	require.NoError(t, e.svc.ExportUsage(e.asServiceAccount(t, "svc-a", "org-a", fat.ScopeBillingRead), engineusage.ExportQuery{
+		GroupBy: []engineusage.GroupBy{engineusage.GroupByDay}, Start: start, End: end, Format: engineusage.FormatJSON,
+	}, &buf))
+	assert.Contains(t, buf.String(), `"org_id":"org-a"`)
 }

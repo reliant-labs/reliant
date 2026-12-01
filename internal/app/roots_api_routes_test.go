@@ -39,6 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -100,6 +101,7 @@ var userServices = []string{
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
 	enginev1connect.EngineRunServiceName,
+	enginev1connect.EngineUsageServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -127,6 +129,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		SvcGtm:            &gtm.Service{},
 		ProjectGroup:      &project_group.Service{},
 		EngineRun:         &engine_run.Service{},
+		EngineUsage:       &engine_usage.Service{},
 		Logger:            slog.Default(),
 		Options:           opts,
 	})

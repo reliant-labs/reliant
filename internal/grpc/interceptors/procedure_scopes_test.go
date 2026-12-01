@@ -117,6 +117,13 @@ var inboxRows = []scopeRow{
 	{reliantv1connect.ApprovalServiceBatchDenyProcedure, fat.ScopeApprovalsDecide},
 }
 
+// engineUsageRows is Engine's usage read: billing:read, the scope that gates
+// the org's spend.
+var engineUsageRows = []scopeRow{
+	{enginev1connect.EngineUsageServiceGetUsageProcedure, fat.ScopeBillingRead},
+	{enginev1connect.EngineUsageServiceExportUsageProcedure, fat.ScopeBillingRead},
+}
+
 // wrongScope is a scope that does not permit need, nor satisfy an unmapped rpc.
 func wrongScope(need fat.Scope) fat.Scope {
 	if need == fat.ScopeRunsRead {
@@ -334,7 +341,10 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
-	require.Len(t, procedureScopes, 30, "an entry beyond the 30 documented rpcs widens what a narrow token reaches")
+	for _, row := range engineUsageRows {
+		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
+	}
+	require.Len(t, procedureScopes, 32, "an entry beyond the 32 documented rpcs widens what a narrow token reaches")
 }
 
 // Every rpc of EngineRunService has a row, so a new one cannot ship without
@@ -351,6 +361,25 @@ func TestEngineTableCoversEveryRPC(t *testing.T) {
 		require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
 	}
 	require.Len(t, rows, sd.Methods().Len())
+}
+
+// Every EngineUsageService rpc has a row, so a new one cannot ship without a
+// decision about its scope.
+func TestEngineUsageTableCoversEveryRPC(t *testing.T) {
+	sd := enginev1.File_reliant_engine_v1_usage_proto.Services().ByName("EngineUsageService")
+	require.NotNil(t, sd)
+	declared := map[string]bool{}
+	for i := 0; i < sd.Methods().Len(); i++ {
+		declared["/reliant.engine.v1.EngineUsageService/"+string(sd.Methods().Get(i).Name())] = false
+	}
+	for _, row := range engineUsageRows {
+		_, ok := declared[row.procedure]
+		require.True(t, ok, "%s is in the table but not in the service", row.procedure)
+		declared[row.procedure] = true
+	}
+	for procedure, covered := range declared {
+		require.True(t, covered, "%s has no row in engineUsageRows: decide its scope", procedure)
+	}
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new

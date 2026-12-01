@@ -67,6 +67,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -1140,6 +1141,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		SvcGtm:             g.SvcGtm(),
 		ProjectGroup:       g.ProjectGroup(),
 		EngineRun:          g.EngineRun(),
+		EngineUsage:        g.EngineUsage(),
 	})
 }
 
@@ -2391,4 +2393,13 @@ func (g *Graph) newEngineusage() (engineusage.Service, error) {
 		return nil, err
 	}
 	return engineusage.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineUsage constructs the engine-usage handler (internal/handlers/engine_usage).
+func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
+	return engine_usage.New(engine_usage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.Engineusage(),
+	})
 }

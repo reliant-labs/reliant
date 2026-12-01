@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	_ "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	_ "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -28,11 +29,28 @@ import (
 )
 
 // serviceAccountKeyScopes are the only scopes a service-account key can hold
-// (control-plane's closed key-scope list; engine design §4.1, D2).
+// (control-plane's closed key-scope list, accesstoken.ServiceAccountKeyScopes;
+// engine design §4.1, D2). billing:read joins it with Engine's usage read
+// (owner decision 2026-12-01), in control-plane's engine/1-metering PR.
 var serviceAccountKeyScopes = []fat.Scope{
 	fat.ScopeRunsStart, fat.ScopeRunsRead, fat.ScopeRunsControl,
 	fat.ScopeTriggersFire, fat.ScopeTriggersManage,
 	fat.ScopeInboxRead, fat.ScopeInboxManage,
+	fat.ScopeBillingRead,
+}
+
+// serviceAccountServices are the services whose key-scoped rpcs make up the
+// allowlist.
+var serviceAccountServices = map[string]bool{
+	"reliant.v1.RunService":                true,
+	"reliant.v1.TriggerService":            true,
+	"reliant.v1.InboxService":              true,
+	"reliant.engine.v1.EngineUsageService": true,
+}
+
+// serviceOf is the full name of procedure's service.
+func serviceOf(procedure string) string {
+	return strings.Split(strings.TrimPrefix(procedure, "/"), "/")[0]
 }
 
 // humanOnlyServices are services no rpc of which a service account may ever
@@ -326,8 +344,8 @@ func TestPersonTokenIsNotRefusedByTheServiceAccountRule(t *testing.T) {
 	}
 }
 
-// The allowlist is exactly the run, trigger and inbox rpcs whose scope a
-// service-account key can hold: every entry names a real rpc (no stale row),
+// The allowlist is exactly the run, trigger, inbox and Engine usage rpcs
+// whose scope a service-account key can hold: every entry names a real rpc (no stale row),
 // needs one of those scopes, and every such rpc is on it.
 func TestServiceAccountAllowlistIsTheKeyScopedRPCs(t *testing.T) {
 	real := map[string]bool{}
@@ -346,11 +364,48 @@ func TestServiceAccountAllowlistIsTheKeyScopedRPCs(t *testing.T) {
 		require.False(t, explicitScopeProcedures[procedure], procedure)
 	}
 	for procedure, scope := range procedureScopes {
-		service := strings.Split(strings.TrimPrefix(procedure, "/reliant.v1."), "/")[0]
-		if keyScope[scope] && (service == "RunService" || service == "TriggerService" || service == "InboxService") {
+		if keyScope[scope] && serviceAccountServices[serviceOf(procedure)] {
 			require.True(t, serviceAccountProcedures[procedure], "%s needs key scope %s but is not allowlisted", procedure, scope)
 		}
 	}
+	for procedure := range serviceAccountProcedures {
+		require.True(t, serviceAccountServices[serviceOf(procedure)], "%s is allowlisted outside the key-scoped services", procedure)
+	}
+}
+
+// billing:read on an app key reaches Engine's usage read and nothing else:
+// every other rpc it could reach (OrgUsageService, and any rpc mapped to
+// billing:read) is refused person_required before its handler runs, even
+// for a key holding billing:read.
+func TestServiceAccountBillingReadReachesOnlyEngineUsage(t *testing.T) {
+	rpcs := reliantRPCs(t)
+	h := newSAHarness(t, rpcs)
+	usage := map[string]bool{
+		"/reliant.engine.v1.EngineUsageService/GetUsage":    true,
+		"/reliant.engine.v1.EngineUsageService/ExportUsage": true,
+	}
+	var billingGated []rpc
+	for _, r := range rpcs {
+		if serviceOf(r.procedure) == "reliant.v1.OrgUsageService" || ScopeForProcedure(r.procedure) == fat.ScopeBillingRead {
+			billingGated = append(billingGated, r)
+		}
+	}
+	var others int
+	for _, r := range billingGated {
+		res := h.call(t, r, h.serviceAccount)
+		if usage[r.procedure] {
+			require.True(t, res.reached, "%s: %+v", r.procedure, res)
+			require.Equal(t, reached{user: "svc-user-1", serviceAccount: true}, res.saw, r.procedure)
+			delete(usage, r.procedure)
+			continue
+		}
+		others++
+		require.False(t, res.reached, "%s: a service account's billing:read reached it", r.procedure)
+		require.Equal(t, connect.CodePermissionDenied, res.code, "%s: %+v", r.procedure, res)
+		require.Equal(t, auth.ReasonPersonRequired, res.reason, "%s: %+v", r.procedure, res)
+	}
+	require.Empty(t, usage, "both Engine usage rpcs are billing:read-gated and were driven")
+	require.Positive(t, others, "OrgUsageService's rpcs were driven too")
 }
 
 // The human-only list never meets the allowlist, and names only rpcs and
