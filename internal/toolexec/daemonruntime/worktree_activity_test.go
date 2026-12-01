@@ -471,3 +471,65 @@ func TestRecoveryAdmissionGitCloneIsScopedToItsDestination(t *testing.T) {
 		}
 	}
 }
+
+// Creating a workspace is scoped to the checkout it makes and the repository
+// it adds it from, so a worktree the reclaim sweep is finalizing elsewhere on
+// the machine does not refuse it (obs 2144bc07: a create gave up after 2m30s
+// while the sweep finalized another workspace's removal). A create into the
+// workspace being finalized, from the repository a lease covers, or with a
+// payload whose paths cannot be told, still is.
+func TestRecoveryAdmissionWorktreeCreateIsScopedToItsCheckoutAndRepo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := filepath.Join(home, "projects", "proj")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finalizing := filepath.Join(home, ".reliant", "worktrees", "proj", "archived-1234")
+	if err := os.MkdirAll(finalizing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := func(project, workspace string) []byte {
+		return []byte(`{"project_path":"` + project + `","workspace_id":"` + workspace + `","sub_path":"proj","name":"n","branch":"b"}`)
+	}
+
+	g := newTestRecoveryGate()
+	lease, err := g.acquire([]string{finalizing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := g.begin(recoveryCommandPaths("worktree.create", payload(repo, "proj/fresh-5678")))
+	if err != nil {
+		t.Fatalf("a create of a fresh workspace was refused while %s finalizes: %v", finalizing, err)
+	}
+	done()
+
+	for name, p := range map[string][]byte{
+		"into the finalizing workspace": payload(repo, "proj/archived-1234"),
+		"no workspace":                  payload(repo, ""),
+		"workspace leaving the root":    payload(repo, "../escape"),
+		"repository not a checkout":     payload(filepath.Join(home, "missing"), "proj/fresh-5678"),
+		"not json":                      []byte("{"),
+	} {
+		if done, err := g.begin(recoveryCommandPaths("worktree.create", p)); !errors.Is(err, errRecoveryAdmission) {
+			if err == nil {
+				done()
+			}
+			t.Fatalf("create %s admitted (%v); want the recovery refusal", name, err)
+		}
+	}
+	lease.Release()
+
+	// A lease over the repository itself refuses a create from it.
+	repoLease, err := g.acquire([]string{repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repoLease.Release()
+	if done, err := g.begin(recoveryCommandPaths("worktree.create", payload(repo, "proj/fresh-5678"))); !errors.Is(err, errRecoveryAdmission) {
+		if err == nil {
+			done()
+		}
+		t.Fatalf("create from a leased repository admitted (%v)", err)
+	}
+}
