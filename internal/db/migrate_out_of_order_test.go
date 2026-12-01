@@ -11,7 +11,6 @@ import (
 	"testing/fstest"
 
 	"github.com/reliant-labs/forge/pkg/migratekit"
-	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	forgedb "github.com/reliant-labs/reliant/db"
@@ -62,7 +61,6 @@ func requireWorktreeIndex(t *testing.T, dsn string) {
 }
 
 func TestMigrateFromProdStateAppliesTheReversionedWorktreeIndex(t *testing.T) {
-	testkit.Slow(t, "builds a database through every migration up to an old release, then migrates it to the current one")
 	t.Parallel()
 	dsn := newEmptyTestDB(t)
 	raw := openTestDSN(t, dsn)
@@ -77,7 +75,6 @@ func TestMigrateFromProdStateAppliesTheReversionedWorktreeIndex(t *testing.T) {
 }
 
 func TestMigrateFromDevStateKeepsTheAlreadyBuiltWorktreeIndex(t *testing.T) {
-	testkit.Slow(t, "builds a database through every migration up to an old release, then migrates it to the current one")
 	t.Parallel()
 	dsn := newEmptyTestDB(t)
 	raw := openTestDSN(t, dsn)
