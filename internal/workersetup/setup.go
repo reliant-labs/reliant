@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -432,6 +433,10 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 			pools = pools.WithWaker(poolMemberWaker{w: w})
 		}
 		pause := triggerAutoPause(cfg)
+		// A fire that records why its event cannot launch (the trigger's
+		// inputs, its workflow, its daemon) is the owner's to fix and shows
+		// in their run log: the SDK's line about it must not page.
+		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
 			triggers.NewFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
