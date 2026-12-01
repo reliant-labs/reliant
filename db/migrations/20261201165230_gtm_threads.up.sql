@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new defaulted or nullable columns and a new table only; nothing existing is read or changed
 
 -- Migration: gtm_threads
--- Created: 2026-12-01T16:00:57Z
+-- Created: 2026-12-01T16:52:30Z
 --
 -- GTM email threads (the plan's N1): a sent email's Gmail thread, the stored
 -- copy of the thread's messages, and whether it waits on a reply from us.
