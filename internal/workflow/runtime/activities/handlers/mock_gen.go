@@ -2896,6 +2896,57 @@ func (m *MockApprovalResolveStore) ResolvePendingApprovalCalls() []MockApprovalR
 // Compile-time check.
 var _ ApprovalResolveStore = (*MockApprovalResolveStore)(nil)
 
+// forge:section MockThreadMemoryRepos
+// forge:hash=466d50a9f08d44437f5c15a88fdb1102e33f8f09d4d1d086c4d94ad660dcbdb1
+
+// MockThreadMemoryRepos is a test mock for the ThreadMemoryRepos interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockThreadMemoryRepos.<Method>Func not set" error.
+type MockThreadMemoryRepos struct {
+	contractkit.Recorder
+	RecordThreadMemoryReposFunc func(context.Context, string, string, []string) ([]string, error)
+}
+
+// RecordThreadMemoryRepos records the call and delegates to RecordThreadMemoryReposFunc when set.
+func (m *MockThreadMemoryRepos) RecordThreadMemoryRepos(ctx context.Context, chatID string, threadID string, repos []string) ([]string, error) {
+	m.Recorder.Record("RecordThreadMemoryRepos", ctx, chatID, threadID, repos)
+	if m.RecordThreadMemoryReposFunc != nil {
+		return m.RecordThreadMemoryReposFunc(ctx, chatID, threadID, repos)
+	}
+	return nil, contractkit.MockNotSet("MockThreadMemoryRepos", "RecordThreadMemoryRepos")
+}
+
+// MockThreadMemoryReposRecordThreadMemoryReposCall is one recorded call of MockThreadMemoryRepos.RecordThreadMemoryRepos, one
+// field per parameter.
+type MockThreadMemoryReposRecordThreadMemoryReposCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+	Repos    []string
+}
+
+// RecordThreadMemoryReposCalls returns every recorded RecordThreadMemoryRepos call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordThreadMemoryRepos").
+func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemoryReposRecordThreadMemoryReposCall {
+	var out []MockThreadMemoryReposRecordThreadMemoryReposCall
+	for _, c := range m.Recorder.Calls("RecordThreadMemoryRepos") {
+		var r MockThreadMemoryReposRecordThreadMemoryReposCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Repos, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
+
 // forge:section MockCallLLMStore
 // forge:hash=5aa2569d72fe3e2dd0c40b86ef7bfdc39c06e25809bcf03ede87abb2fe1b3f26
 

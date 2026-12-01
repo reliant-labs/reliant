@@ -1,0 +1,113 @@
+// Copyright (c) 2025 Reliant Labs
+package handlers
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/models/message"
+)
+
+func toolCallTurn(calls ...string) message.Message {
+	m := message.Message{Role: message.Assistant}
+	for _, input := range calls {
+		m.Parts = append(m.Parts, message.ToolCall{ID: "c", Name: "tool", Input: input})
+	}
+	return m
+}
+
+var scopeKeys = []string{"control-plane", "forge", "landing-page", "reliant", "status"}
+
+var scopeRepos = []*core.Repo{
+	{Name: "control-plane", RelativePath: "control-plane"},
+	{Name: "forge", RelativePath: "forge"},
+	{Name: "landing-page", RelativePath: "landing-page"},
+	{Name: "reliant", RelativePath: "reliant"},
+	{Name: "status", RelativePath: "status"},
+}
+
+// A thread works in the repo its working directory is inside, and in every
+// repo its tool calls named or reached: by `repo`, by a path, or in a shell
+// command.
+func TestReposWorkedIn(t *testing.T) {
+	t.Parallel()
+	const root = "/home/u/projects/acme"
+
+	cases := []struct {
+		name       string
+		workingDir string
+		history    []message.Message
+		want       []string
+	}{
+		{"nothing yet", root, nil, []string{}},
+		{"working directory inside a repo", root + "/reliant", nil, []string{"reliant"}},
+		{"a worktree of the whole project, inside a repo", "/wt/feature/forge", nil, []string{"forge"}},
+		{"repo parameter by name", root, []message.Message{toolCallTurn(`{"repo":"control-plane","command":"go build ./..."}`)}, []string{"control-plane"}},
+		{"absolute file path", root, []message.Message{toolCallTurn(`{"file_path":"` + root + `/forge/internal/x.go"}`)}, []string{"forge"}},
+		{"relative path", root, []message.Message{toolCallTurn(`{"path":"status/src/app.tsx"}`)}, []string{"status"}},
+		{"cd in a shell command", root, []message.Message{toolCallTurn(`{"command":"cd landing-page && npm test"}`)}, []string{"landing-page"}},
+		{"git -C", root, []message.Message{toolCallTurn(`{"command":"git -C reliant status"}`)}, []string{"reliant"}},
+		{"a path in a shell command", root, []message.Message{toolCallTurn(`{"command":"rg -n foo forge/internal/cli | head"}`)}, []string{"forge"}},
+		{"a CLI named like a repo is not the repo", root, []message.Message{toolCallTurn(`{"command":"reliant forge lint --quiet"}`)}, []string{}},
+		{"a path outside the project", root, []message.Message{toolCallTurn(`{"file_path":"/etc/forge/x"}`)}, []string{}},
+		{"nested objects and lists", root, []message.Message{toolCallTurn(`{"edits":[{"file_path":"reliant/a.go"},{"file_path":"forge/b.go"}]}`)}, []string{"forge", "reliant"}},
+		{"unparseable input is skipped", root, []message.Message{toolCallTurn(`{not json`)}, []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			workingDir := tc.workingDir
+			projectPath := root
+			if workingDir != root && !strings.HasPrefix(workingDir, root) {
+				projectPath = "/wt/feature"
+			}
+			got := reposWorkedIn(tc.history, scopeKeys, scopeRepos, projectPath, workingDir)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// A repo nested in another wins over the repo that contains it.
+func TestReposWorkedIn_NestedRepoWins(t *testing.T) {
+	t.Parallel()
+	got := reposWorkedIn([]message.Message{toolCallTurn(`{"path":"apps/web/src/x.ts"}`)},
+		[]string{"apps", "apps/web"}, nil, "/p", "/p")
+	assert.Equal(t, []string{"apps/web"}, got)
+}
+
+type fakeMemoryRepos struct {
+	recorded []string
+	err      error
+}
+
+func (f *fakeMemoryRepos) RecordThreadMemoryRepos(_ context.Context, _, _ string, repos []string) ([]string, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.recorded = unionSorted(f.recorded, repos)
+	return f.recorded, nil
+}
+
+// The full set is what the thread worked in before and what it works in now;
+// a failed record falls back to the history, never fails the turn.
+func TestFullMemoryRepos(t *testing.T) {
+	t.Parallel()
+	store := &fakeMemoryRepos{}
+	a := &CallLLMActivity{memoryRepos: store}
+	ctx := context.Background()
+
+	assert.Equal(t, []string{"reliant"}, a.fullMemoryRepos(ctx, "chat", "thread", []string{"reliant"}))
+	assert.Equal(t, []string{"forge", "reliant"}, a.fullMemoryRepos(ctx, "chat", "thread", []string{"forge"}),
+		"a repo worked in once stays full after the history stops showing it (compaction)")
+	assert.Equal(t, []string{"forge", "reliant"}, a.fullMemoryRepos(ctx, "chat", "thread", nil))
+
+	store.err = errors.New("db down")
+	assert.Equal(t, []string{"status"}, a.fullMemoryRepos(ctx, "chat", "thread", []string{"status"}))
+	assert.NotNil(t, (&CallLLMActivity{}).fullMemoryRepos(ctx, "chat", "thread", nil),
+		"never nil: nil means every repo in full")
+}

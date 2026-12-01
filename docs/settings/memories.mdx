@@ -98,6 +98,18 @@ A project can hold several git repositories side by side. Reliant finds each nes
 
 Together, the repositories' files (each repository's `reliant.md` and `reliant.local.md`) may take up to a tenth of the model's context window; any that don't fit are left out, and the agent is told where they are so it reads them before working in that repository. The project root's `reliant.md` and `reliant.local.md` are always included in full. Parent directories above the project are not searched.
 
+When the repositories' files are large together (more than about 32KB), an agent gets in full only the files of the repositories it works in: the one its working directory is in, and any its tool calls reach (a `repo` parameter, or a path inside the repository). Each other repository gets a one-line entry telling the agent to read its `reliant.md` before working there. Once a repository's file is added in full, it stays for the rest of that agent's conversation, compaction included. A small project, or one with a single repository, gets every file in full as before.
+
+For rules every agent must see wherever it works, mark a short section of a repository's `reliant.md` as always-send. It is included even while that repository is only listed:
+
+```markdown
+<!-- reliant:always -->
+- Never deploy prod without the owner's go-ahead.
+<!-- /reliant:always -->
+```
+
+In a [Forge](https://github.com/reliant-labs/forge) repository, Forge's framework guide comes before the repository's own file. When several repositories use the same Forge, the guide is sent once and names every repository it applies to.
+
 ## Best Practices
 
 **Keep it concise** — Context files are included in every conversation. Large files consume tokens without proportional benefit.

@@ -238,6 +238,14 @@ type ApprovalResolveStore interface {
 	ResolvePendingApproval(ctx context.Context, id string, status int32, reason, actionTaken string) (bool, error)
 }
 
+// ThreadMemoryRepos records the nested repos whose memory a thread's turns
+// carry in full (formatScopedRepoMemoryMessages). The set only grows, so it
+// survives compaction, which drops the tool calls that put a repo in it.
+// store.ThreadExtStore satisfies it.
+type ThreadMemoryRepos interface {
+	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
+}
+
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
 // to the local-model directory, threads.Service, the tool bindings, the mailbox
 // drain, history loading and the tool-call status writer.

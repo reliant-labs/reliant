@@ -2954,7 +2954,7 @@ func collectRepoMemories(projectPath string) (map[string][]byte, []byte) {
 				case carried:
 					md = prependMemory([]byte(fmt.Sprintf("This repo is also a Forge project: the Forge framework guide included with the `%s` repo's memory applies here too.", carrier)), md)
 				default:
-					md = prependMemory(framework, md)
+					md = prependMemory(markForgeGuide(framework), md)
 					carriers[forge] = rel
 				}
 			}
