@@ -1,0 +1,1189 @@
+{
+  "output": {
+    "applier": null,
+    "clusters": [],
+    "config_maps": [],
+    "connected_clusters": null,
+    "control_plane": {
+      "endpoint": "https://admin.reliantapi.com",
+      "registry_host": "registry.reliantapi.com",
+      "token_env": "FORGE_CONTROL_PLANE_TOKEN",
+      "type": "control_plane"
+    },
+    "control_plane_secrets": [],
+    "databases": [],
+    "env": "prod",
+    "external_secrets_operators": [],
+    "frontends": [],
+    "gateways": [],
+    "grpc_routes": [],
+    "helm_charts": [],
+    "http_routes": [],
+    "image_tag": "stable",
+    "infra": [],
+    "key_value_stores": [
+      {
+        "cluster": null,
+        "name": "job-queue",
+        "namespace": null,
+        "runtime": "hosted",
+        "spec": {
+          "deletionPolicy": "retain",
+          "engine": "valkey",
+          "memoryMiB": 256,
+          "mode": "durable",
+          "storageGiB": 1
+        }
+      },
+      {
+        "cluster": null,
+        "name": "sessions",
+        "namespace": null,
+        "runtime": "hosted",
+        "spec": {
+          "deletionPolicy": "retain",
+          "engine": "valkey",
+          "memoryMiB": 256,
+          "mode": "cache"
+        }
+      }
+    ],
+    "kubeconfig_secrets": [],
+    "lifecycle": null,
+    "manifest_owners": [],
+    "manifests": [],
+    "network_policy": null,
+    "observability": {
+      "agent": {
+        "image": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6",
+        "memory_limit_mib": 256,
+        "namespace": "forge-observability"
+      },
+      "alertmanager_port": null,
+      "alerts": {
+        "defaults": {},
+        "receivers": [],
+        "routes": [],
+        "rules": [
+          {
+            "alert": "Job_queueValkeyDown",
+            "annotations": {
+              "description": "redis_up has been 0 for 5 minutes on {{ $labels.instance }}. Every client of the store fails until Valkey is back: check the pod's events and the valkey container's logs.",
+              "summary": "Key-value store job-queue is down: its exporter reaches no Valkey"
+            },
+            "enabled": true,
+            "expr": "SELECT ResourceAttributes['service.instance.id'] AS instance,\n       MetricName AS metric,\n       argMax(Value, TimeUnix) AS value\nFROM otel_metrics_gauge\nWHERE ServiceName = 'job-queue-valkey'\n  AND MetricName IN ('redis_up')\n  AND TimeUnix \u003e= now() - INTERVAL 5 MINUTE\n  AND ResourceAttributes['deployment.environment.name'] = 'prod'\nGROUP BY instance, metric\nHAVING value = 0\nORDER BY instance, metric",
+            "for": "5m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "job-queue-valkey",
+              "severity": "critical"
+            }
+          },
+          {
+            "alert": "Job_queueValkeyRejectingConnections",
+            "annotations": {
+              "description": "Valkey is at maxclients. A client leaking connections (a pool per request, a worker that never closes one) is the usual cause.",
+              "summary": "Key-value store job-queue refused {{ $value }} connections in 10 minutes"
+            },
+            "enabled": true,
+            "expr": "WITH s AS (\n    SELECT ResourceAttributes['service.instance.id'] AS instance, TimeUnix AS t, Value AS v\n    FROM otel_metrics_sum\n    WHERE ServiceName = 'job-queue-valkey'\n      AND MetricName = 'redis_rejected_connections_total'\n      AND TimeUnix \u003e= now() - INTERVAL 70 MINUTE\n      AND ResourceAttributes['deployment.environment.name'] = 'prod'\n)\nSELECT instance, sum(if(v \u003e= prev_v, v - prev_v, v)) AS value\nFROM (\n    SELECT instance, t, v,\n           lagInFrame(v, 1, 0) OVER (PARTITION BY instance ORDER BY t\n               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS prev_v\n    FROM s\n)\nWHERE t \u003e= now() - INTERVAL 10 MINUTE\nGROUP BY instance\nHAVING value \u003e 0\nORDER BY instance",
+            "for": "1m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "job-queue-valkey",
+              "severity": "warning"
+            }
+          },
+          {
+            "alert": "Job_queueValkeyMemoryNearMax",
+            "annotations": {
+              "description": "A durable store never evicts: when memory reaches maxmemory, Valkey refuses every write (OOM), and a queue stops taking jobs. Drain or expire keys, or raise memory_mib.",
+              "summary": "Key-value store job-queue is at {{ printf \"%.0f\" (mulf $value 100) }}% of its maxmemory"
+            },
+            "enabled": true,
+            "expr": "SELECT instance, used / maxmemory AS value\nFROM (\n    SELECT ResourceAttributes['service.instance.id'] AS instance,\n           argMaxIf(Value, TimeUnix, MetricName = 'redis_memory_used_bytes') AS used,\n           argMaxIf(Value, TimeUnix, MetricName = 'redis_memory_max_bytes') AS maxmemory\n    FROM otel_metrics_gauge\n    WHERE ServiceName = 'job-queue-valkey'\n      AND MetricName IN ('redis_memory_used_bytes', 'redis_memory_max_bytes')\n      AND TimeUnix \u003e= now() - INTERVAL 5 MINUTE\n      AND ResourceAttributes['deployment.environment.name'] = 'prod'\n    GROUP BY instance\n)\nWHERE maxmemory \u003e 0 AND used / maxmemory \u003e 0.9\nORDER BY instance",
+            "for": "5m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "job-queue-valkey",
+              "severity": "critical"
+            }
+          },
+          {
+            "alert": "Job_queueValkeyWritesRefused",
+            "annotations": {
+              "description": "The store is at maxmemory and, being durable, refuses writes rather than evict a key: each refusal is a write the app saw fail. Drain or expire keys, or raise memory_mib.",
+              "summary": "Key-value store job-queue refused {{ $value }} writes (OOM) in 10 minutes"
+            },
+            "enabled": true,
+            "expr": "WITH s AS (\n    SELECT ResourceAttributes['service.instance.id'] AS instance, TimeUnix AS t, Value AS v\n    FROM otel_metrics_sum\n    WHERE ServiceName = 'job-queue-valkey'\n      AND MetricName = 'redis_errors_total'\n      AND Attributes['err'] = 'OOM'\n      AND TimeUnix \u003e= now() - INTERVAL 70 MINUTE\n      AND ResourceAttributes['deployment.environment.name'] = 'prod'\n)\nSELECT instance, sum(if(v \u003e= prev_v, v - prev_v, v)) AS value\nFROM (\n    SELECT instance, t, v,\n           lagInFrame(v, 1, 0) OVER (PARTITION BY instance ORDER BY t\n               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS prev_v\n    FROM s\n)\nWHERE t \u003e= now() - INTERVAL 10 MINUTE\nGROUP BY instance\nHAVING value \u003e 0\nORDER BY instance",
+            "for": "1m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "job-queue-valkey",
+              "severity": "critical"
+            }
+          },
+          {
+            "alert": "Job_queueValkeyPersistenceFailing",
+            "annotations": {
+              "description": "The last AOF write, AOF rewrite or RDB snapshot failed, so writes since may not survive a restart, and Valkey refuses writes while a save keeps failing. A full volume is the usual cause: raise storage_gib, and read the valkey container's logs.",
+              "summary": "Key-value store job-queue: {{ $labels.metric }} reports a failure"
+            },
+            "enabled": true,
+            "expr": "SELECT ResourceAttributes['service.instance.id'] AS instance,\n       MetricName AS metric,\n       argMax(Value, TimeUnix) AS value\nFROM otel_metrics_gauge\nWHERE ServiceName = 'job-queue-valkey'\n  AND MetricName IN ('redis_aof_last_write_status', 'redis_aof_last_bgrewrite_status', 'redis_rdb_last_bgsave_status')\n  AND TimeUnix \u003e= now() - INTERVAL 5 MINUTE\n  AND ResourceAttributes['deployment.environment.name'] = 'prod'\nGROUP BY instance, metric\nHAVING value = 0\nORDER BY instance, metric",
+            "for": "5m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "job-queue-valkey",
+              "severity": "critical"
+            }
+          },
+          {
+            "alert": "SessionsValkeyDown",
+            "annotations": {
+              "description": "redis_up has been 0 for 5 minutes on {{ $labels.instance }}. Every client of the store fails until Valkey is back: check the pod's events and the valkey container's logs.",
+              "summary": "Key-value store sessions is down: its exporter reaches no Valkey"
+            },
+            "enabled": true,
+            "expr": "SELECT ResourceAttributes['service.instance.id'] AS instance,\n       MetricName AS metric,\n       argMax(Value, TimeUnix) AS value\nFROM otel_metrics_gauge\nWHERE ServiceName = 'sessions-valkey'\n  AND MetricName IN ('redis_up')\n  AND TimeUnix \u003e= now() - INTERVAL 5 MINUTE\n  AND ResourceAttributes['deployment.environment.name'] = 'prod'\nGROUP BY instance, metric\nHAVING value = 0\nORDER BY instance, metric",
+            "for": "5m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "sessions-valkey",
+              "severity": "critical"
+            }
+          },
+          {
+            "alert": "SessionsValkeyRejectingConnections",
+            "annotations": {
+              "description": "Valkey is at maxclients. A client leaking connections (a pool per request, a worker that never closes one) is the usual cause.",
+              "summary": "Key-value store sessions refused {{ $value }} connections in 10 minutes"
+            },
+            "enabled": true,
+            "expr": "WITH s AS (\n    SELECT ResourceAttributes['service.instance.id'] AS instance, TimeUnix AS t, Value AS v\n    FROM otel_metrics_sum\n    WHERE ServiceName = 'sessions-valkey'\n      AND MetricName = 'redis_rejected_connections_total'\n      AND TimeUnix \u003e= now() - INTERVAL 70 MINUTE\n      AND ResourceAttributes['deployment.environment.name'] = 'prod'\n)\nSELECT instance, sum(if(v \u003e= prev_v, v - prev_v, v)) AS value\nFROM (\n    SELECT instance, t, v,\n           lagInFrame(v, 1, 0) OVER (PARTITION BY instance ORDER BY t\n               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS prev_v\n    FROM s\n)\nWHERE t \u003e= now() - INTERVAL 10 MINUTE\nGROUP BY instance\nHAVING value \u003e 0\nORDER BY instance",
+            "for": "1m",
+            "interval": "1m",
+            "keep_firing_for": null,
+            "labels": {
+              "service": "sessions-valkey",
+              "severity": "warning"
+            }
+          }
+        ]
+      },
+      "alerts_port": null,
+      "destination": null,
+      "dev_telemetry": "auto",
+      "enabled": true,
+      "local_endpoint": null,
+      "local_port": 0,
+      "policy": {
+        "disabled": [],
+        "enabled": true,
+        "opt_in": []
+      },
+      "profiles_endpoint": null,
+      "retention": {
+        "browser_days": 0,
+        "errors_days": 30,
+        "logs_days": 0,
+        "metrics_days": 0,
+        "overrides": [],
+        "product_events_days": 90,
+        "replay_days": 14,
+        "traces_days": 0
+      },
+      "sampling": {
+        "destination_tail_samples": false,
+        "errors_always": false,
+        "traces_ratio": 1
+      },
+      "signals": {
+        "browser": true,
+        "logs": true,
+        "metadata": true,
+        "metrics": true,
+        "profiles": false,
+        "replay": false,
+        "traces": true
+      }
+    },
+    "overrides": {},
+    "project": "acme",
+    "release_manifest_consumers": [],
+    "rendered_secrets": [],
+    "required_dns": [],
+    "required_secrets": [],
+    "runtime_classes": [],
+    "secret_provider": {
+      "type": "hosted"
+    },
+    "telemetry": [
+      {
+        "address": "",
+        "attachment": "keyvaluestore",
+        "checks": [
+          {
+            "interval": "30s",
+            "kind": "tcp",
+            "name": "",
+            "path": "/",
+            "port": 0,
+            "port_name": "valkey",
+            "scheme": "http"
+          }
+        ],
+        "cluster": "",
+        "container": "valkey",
+        "dashboard": {
+          "enabled": true,
+          "title": ""
+        },
+        "dashboards": [
+          {
+            "description": "The Valkey of the key-value store job-queue (durable: AOF and snapshots, never evicts): availability, memory against maxmemory, clients, throughput and persistence. Its logs, scrape health and resources are on its system dashboard.",
+            "filters": [
+              {
+                "field": "deployment.environment.name",
+                "id": "env",
+                "label": "deployment.environment.name"
+              }
+            ],
+            "group": "platform",
+            "id": "job-queue-valkey",
+            "panels": [
+              {
+                "description": "1 while the exporter reaches Valkey, 0 when it does not.",
+                "height": 7,
+                "id": "up",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_up",
+                    "label": "up",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Valkey up",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connected clients, and those blocked in a blocking call (BRPOP, BLMOVE, XREAD BLOCK): a queue's idle workers wait there.",
+                "height": 7,
+                "id": "clients",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_connected_clients",
+                    "label": "connected",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_blocked_clients",
+                    "label": "blocked",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Clients",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connections refused because the store is at maxclients.",
+                "height": 7,
+                "id": "rejected",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_rejected_connections_total",
+                    "label": "rejected",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Rejected connections / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Memory Valkey uses against its maxmemory. A durable store never evicts: at maxmemory it refuses writes.",
+                "height": 7,
+                "id": "memory",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_used_bytes",
+                    "label": "used",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_max_bytes",
+                    "label": "maxmemory",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Memory used vs maxmemory",
+                "unit": "bytes",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys evicted to stay under maxmemory. Expected in a cache; a durable store never evicts.",
+                "height": 7,
+                "id": "evictions",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_evicted_keys_total",
+                    "label": "evicted",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Evicted keys / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands refused because memory is at maxmemory. Each is a write the app saw fail: in a queue, a job not enqueued.",
+                "height": 7,
+                "id": "oom",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_errors_total",
+                    "label": "refused",
+                    "metricType": "sum",
+                    "where": [
+                      {
+                        "field": "metric.attr.err",
+                        "op": "eq",
+                        "value": "OOM"
+                      }
+                    ]
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Writes refused (OOM) / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Resident memory over the memory Valkey allocated. Well above 1.5 is memory lost to fragmentation.",
+                "height": 7,
+                "id": "fragmentation",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_mem_fragmentation_ratio",
+                    "label": "ratio",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Fragmentation ratio",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands processed per second.",
+                "height": 7,
+                "id": "commands",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_commands_processed_total",
+                    "label": "commands",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Commands / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Reads that found their key, and those that did not. A cache's hit ratio is hits over both.",
+                "height": 7,
+                "id": "hits",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_hits_total",
+                    "label": "hits",
+                    "metricType": "sum"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_misses_total",
+                    "label": "misses",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keyspace hits and misses / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys held, and keys expired per second.",
+                "height": 7,
+                "id": "keys",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "sum",
+                    "field": "redis_db_keys",
+                    "label": "keys",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_expired_keys_total",
+                    "label": "expired",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keys",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "1 when the last AOF write, AOF rewrite and RDB snapshot succeeded, 0 when one failed. A cache persists nothing.",
+                "height": 7,
+                "id": "persistence-status",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_write_status",
+                    "label": "aof write",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_bgrewrite_status",
+                    "label": "aof rewrite",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_rdb_last_bgsave_status",
+                    "label": "rdb save",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Last save status",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Writes not yet in an RDB snapshot (the AOF holds them in a durable store).",
+                "height": 7,
+                "id": "unsaved",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_rdb_changes_since_last_save",
+                    "label": "changes",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Changes since last snapshot",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "job-queue-valkey"
+                  }
+                ],
+                "width": 12
+              }
+            ],
+            "sections": [
+              {
+                "id": "health",
+                "title": "Health"
+              },
+              {
+                "id": "memory",
+                "title": "Memory"
+              },
+              {
+                "id": "load",
+                "title": "Load"
+              },
+              {
+                "id": "persistence",
+                "title": "Persistence"
+              }
+            ],
+            "tags": [
+              "valkey",
+              "key-value-store"
+            ],
+            "title": "Valkey: job-queue"
+          }
+        ],
+        "default_alerts": true,
+        "isolated": false,
+        "logs": {
+          "body": "msg",
+          "drop": [],
+          "format": "regex",
+          "regex": "^(?P\u003cpid\u003e\\d+):(?P\u003crole\u003e[XCSM]) (?P\u003cts\u003e\\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}) (?P\u003clvl\u003e[-.*#]) (?P\u003cmsg\u003e.*)$",
+          "rules": [],
+          "severity": {
+            "field": "lvl",
+            "mapping": {
+              "debug": [
+                ".",
+                "-"
+              ],
+              "info": [
+                "*"
+              ],
+              "warn": [
+                "#"
+              ]
+            }
+          },
+          "span_id": "",
+          "timestamp": {
+            "field": "ts",
+            "layout": "%d %b %Y %H:%M:%S.%L"
+          },
+          "trace_id": ""
+        },
+        "metrics": [
+          {
+            "allow": "redis_(up|uptime_in_seconds)|redis_(memory_used_bytes|memory_max_bytes|memory_used_peak_bytes|mem_fragmentation_ratio)|redis_(connected_clients|blocked_clients|rejected_connections_total)|redis_(commands_processed_total|commands_duration_seconds_total|keyspace_hits_total|keyspace_misses_total|db_keys)|redis_(evicted_keys_total|expired_keys_total|errors_total)|redis_(rdb_last_bgsave_status|rdb_changes_since_last_save|rdb_last_save_timestamp_seconds|rdb_bgsave_in_progress)|redis_(aof_enabled|aof_last_write_status|aof_last_bgrewrite_status|aof_rewrite_in_progress)",
+            "bearer_token": null,
+            "counters": "",
+            "deny": "",
+            "drop_labels": [],
+            "interval": "30s",
+            "label_limit": 30,
+            "label_value_length_limit": 256,
+            "name": "",
+            "params": {},
+            "path": "/metrics",
+            "port": 0,
+            "port_name": "metrics",
+            "sample_limit": 1000,
+            "scheme": "http",
+            "timeout": "10s",
+            "tls": null
+          }
+        ],
+        "namespaces": [],
+        "origin": "default",
+        "otlp": null,
+        "ports": {
+          "metrics": 9121,
+          "valkey": 6379
+        },
+        "profiles": [],
+        "runtime": "hosted",
+        "scope": "project",
+        "selector": {
+          "app.kubernetes.io/name": "job-queue"
+        },
+        "service_name": "job-queue-valkey",
+        "source": "keyvaluestore:job-queue"
+      },
+      {
+        "address": "",
+        "attachment": "keyvaluestore",
+        "checks": [
+          {
+            "interval": "30s",
+            "kind": "tcp",
+            "name": "",
+            "path": "/",
+            "port": 0,
+            "port_name": "valkey",
+            "scheme": "http"
+          }
+        ],
+        "cluster": "",
+        "container": "valkey",
+        "dashboard": {
+          "enabled": true,
+          "title": ""
+        },
+        "dashboards": [
+          {
+            "description": "The Valkey of the key-value store sessions (cache: no persistence, evicts the least recently used key): availability, memory against maxmemory, clients, throughput and persistence. Its logs, scrape health and resources are on its system dashboard.",
+            "filters": [
+              {
+                "field": "deployment.environment.name",
+                "id": "env",
+                "label": "deployment.environment.name"
+              }
+            ],
+            "group": "platform",
+            "id": "sessions-valkey",
+            "panels": [
+              {
+                "description": "1 while the exporter reaches Valkey, 0 when it does not.",
+                "height": 7,
+                "id": "up",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_up",
+                    "label": "up",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Valkey up",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connected clients, and those blocked in a blocking call (BRPOP, BLMOVE, XREAD BLOCK): a queue's idle workers wait there.",
+                "height": 7,
+                "id": "clients",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_connected_clients",
+                    "label": "connected",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_blocked_clients",
+                    "label": "blocked",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Clients",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connections refused because the store is at maxclients.",
+                "height": 7,
+                "id": "rejected",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_rejected_connections_total",
+                    "label": "rejected",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Rejected connections / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Memory Valkey uses against its maxmemory. A cache at maxmemory evicts the least recently used keys.",
+                "height": 7,
+                "id": "memory",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_used_bytes",
+                    "label": "used",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_max_bytes",
+                    "label": "maxmemory",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Memory used vs maxmemory",
+                "unit": "bytes",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys evicted to stay under maxmemory. Expected in a cache; a durable store never evicts.",
+                "height": 7,
+                "id": "evictions",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_evicted_keys_total",
+                    "label": "evicted",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Evicted keys / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands refused because memory is at maxmemory. Each is a write the app saw fail: in a queue, a job not enqueued.",
+                "height": 7,
+                "id": "oom",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_errors_total",
+                    "label": "refused",
+                    "metricType": "sum",
+                    "where": [
+                      {
+                        "field": "metric.attr.err",
+                        "op": "eq",
+                        "value": "OOM"
+                      }
+                    ]
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Writes refused (OOM) / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Resident memory over the memory Valkey allocated. Well above 1.5 is memory lost to fragmentation.",
+                "height": 7,
+                "id": "fragmentation",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_mem_fragmentation_ratio",
+                    "label": "ratio",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Fragmentation ratio",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands processed per second.",
+                "height": 7,
+                "id": "commands",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_commands_processed_total",
+                    "label": "commands",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Commands / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Reads that found their key, and those that did not. A cache's hit ratio is hits over both.",
+                "height": 7,
+                "id": "hits",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_hits_total",
+                    "label": "hits",
+                    "metricType": "sum"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_misses_total",
+                    "label": "misses",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keyspace hits and misses / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys held, and keys expired per second.",
+                "height": 7,
+                "id": "keys",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "sum",
+                    "field": "redis_db_keys",
+                    "label": "keys",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_expired_keys_total",
+                    "label": "expired",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keys",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "1 when the last AOF write, AOF rewrite and RDB snapshot succeeded, 0 when one failed. A cache persists nothing.",
+                "height": 7,
+                "id": "persistence-status",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_write_status",
+                    "label": "aof write",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_bgrewrite_status",
+                    "label": "aof rewrite",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_rdb_last_bgsave_status",
+                    "label": "rdb save",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Last save status",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Writes not yet in an RDB snapshot (the AOF holds them in a durable store).",
+                "height": 7,
+                "id": "unsaved",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_rdb_changes_since_last_save",
+                    "label": "changes",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Changes since last snapshot",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              }
+            ],
+            "sections": [
+              {
+                "id": "health",
+                "title": "Health"
+              },
+              {
+                "id": "memory",
+                "title": "Memory"
+              },
+              {
+                "id": "load",
+                "title": "Load"
+              },
+              {
+                "id": "persistence",
+                "title": "Persistence"
+              }
+            ],
+            "tags": [
+              "valkey",
+              "key-value-store"
+            ],
+            "title": "Valkey: sessions"
+          }
+        ],
+        "default_alerts": true,
+        "isolated": false,
+        "logs": {
+          "body": "msg",
+          "drop": [],
+          "format": "regex",
+          "regex": "^(?P\u003cpid\u003e\\d+):(?P\u003crole\u003e[XCSM]) (?P\u003cts\u003e\\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}) (?P\u003clvl\u003e[-.*#]) (?P\u003cmsg\u003e.*)$",
+          "rules": [],
+          "severity": {
+            "field": "lvl",
+            "mapping": {
+              "debug": [
+                ".",
+                "-"
+              ],
+              "info": [
+                "*"
+              ],
+              "warn": [
+                "#"
+              ]
+            }
+          },
+          "span_id": "",
+          "timestamp": {
+            "field": "ts",
+            "layout": "%d %b %Y %H:%M:%S.%L"
+          },
+          "trace_id": ""
+        },
+        "metrics": [
+          {
+            "allow": "redis_(up|uptime_in_seconds)|redis_(memory_used_bytes|memory_max_bytes|memory_used_peak_bytes|mem_fragmentation_ratio)|redis_(connected_clients|blocked_clients|rejected_connections_total)|redis_(commands_processed_total|commands_duration_seconds_total|keyspace_hits_total|keyspace_misses_total|db_keys)|redis_(evicted_keys_total|expired_keys_total|errors_total)|redis_(rdb_last_bgsave_status|rdb_changes_since_last_save|rdb_last_save_timestamp_seconds|rdb_bgsave_in_progress)|redis_(aof_enabled|aof_last_write_status|aof_last_bgrewrite_status|aof_rewrite_in_progress)",
+            "bearer_token": null,
+            "counters": "",
+            "deny": "",
+            "drop_labels": [],
+            "interval": "30s",
+            "label_limit": 30,
+            "label_value_length_limit": 256,
+            "name": "",
+            "params": {},
+            "path": "/metrics",
+            "port": 0,
+            "port_name": "metrics",
+            "sample_limit": 1000,
+            "scheme": "http",
+            "timeout": "10s",
+            "tls": null
+          }
+        ],
+        "namespaces": [],
+        "origin": "default",
+        "otlp": null,
+        "ports": {
+          "metrics": 9121,
+          "valkey": 6379
+        },
+        "profiles": [],
+        "runtime": "hosted",
+        "scope": "project",
+        "selector": {
+          "app.kubernetes.io/name": "sessions"
+        },
+        "service_name": "sessions-valkey",
+        "source": "keyvaluestore:sessions"
+      }
+    ],
+    "workloads": []
+  }
+}
