@@ -44,6 +44,7 @@ import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
+import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { chatScopeHandlers } from "./overlays/chatScope";
@@ -374,6 +375,13 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "chat-agents",
       scenario: agentsChatHandlers(),
       routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => agentsChatStream(req, ctx) }),
+    }),
+  /** A long chat opened by URL, never listed: most turns carry an image (generated, presented, markdown), GetAttachment answers with slow real PNG bytes (overlays/imageScroll.ts); for e2e/visual/chat-image-scroll.measure.ts. */
+  "chat-image-scroll": () =>
+    defineFixturePack({
+      name: "chat-image-scroll",
+      scenario: imageScrollHandlers(),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => imageScrollChatStream(req, ctx) }),
     }),
   /** The platform's Sandboxes dashboard opened by URL under shop's release dashboards (overlays/dashboards.ts). */
   "sandboxes-dashboard": () => defineFixturePack({ name: "sandboxes-dashboard", scenario: sandboxesHandlers }),

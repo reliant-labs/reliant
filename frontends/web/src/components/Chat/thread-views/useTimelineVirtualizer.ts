@@ -45,7 +45,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useVirtualizer, type ReactVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer, type ReactVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 
 /** Within this many px of the end counts as "at the bottom" (following). */
 export const END_THRESHOLD_PX = 4;
@@ -98,6 +98,32 @@ export interface TimelineVirtualizer {
 
 function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
+}
+
+/**
+ * Whether a row's resize should move scrollTop by the same delta, so what the
+ * reader sees stays still.
+ *
+ * The library's default is the same for a row measured for the first time
+ * (compensate when its top is above the viewport) and for a row that spans the
+ * fold (never: the streaming message grows at its bottom, below the anchor).
+ * It differs for a row ENTIRELY above the viewport that re-measures: the
+ * default skips it while scrolling backward. In a chat, scrolling backward is
+ * reading history, and the row that re-measures above the viewport then is
+ * one that just mounted and whose content arrived: an image replacing its
+ * loading box (70px -> 517px). Uncompensated, that growth pushed everything
+ * the reader was looking at down by the same amount, mid-scroll — the jag
+ * the chat showed with images, measured at up to 461px a frame. A row wholly
+ * above the viewport is never what the reader is looking at, so its resize is
+ * always compensated, in either direction.
+ */
+export function shouldHoldReaderOnResize(
+  item: Pick<VirtualItem, "key" | "start" | "end">,
+  instance: { scrollOffset: number | null; scrollAdjustments: number; itemSizeCache: Map<VirtualItem["key"], number> },
+): boolean {
+  const offset = (instance.scrollOffset ?? 0) + instance.scrollAdjustments;
+  if (!instance.itemSizeCache.has(item.key)) return item.start < offset;
+  return item.end <= offset;
 }
 
 export function useTimelineVirtualizer(params: {
@@ -189,6 +215,11 @@ export function useTimelineVirtualizer(params: {
       }
     },
   });
+
+  // An instance field, not an option: set once, on the instance the adapter
+  // keeps for the component's life.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
+    shouldHoldReaderOnResize(item, instance);
 
   // Open at the bottom, through the virtualizer: scrollToEnd() targets the
   // last row and then RECONCILES across frames as rows are measured and turn

@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new nullable or defaulted columns only; nothing existing is read or changed
 
 -- Migration: gtm_send_as_alias
--- Created: 2026-12-01T09:39:51Z
+-- Created: 2026-12-01T13:19:30Z
 --
 -- GTM emails sent from a Gmail "send mail as" alias (the plan's N0): a
 -- channel names the alias its emails go out as, an auto-send rule binds the

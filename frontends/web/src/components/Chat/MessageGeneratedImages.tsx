@@ -20,6 +20,7 @@ import { useRef, useState } from "react";
 import { ImageOff } from "lucide-react";
 import type { Attachment } from "../../types/chat";
 import { cn } from "../../lib/utils";
+import { cachedImageSize, rememberImageSize } from "./imageSizeCache";
 import { ImagePreviewModal } from "./ImagePreviewModal";
 import { isImageMimeType, useAttachmentBlobUrls } from "./useAttachmentBlobUrls";
 
@@ -36,6 +37,19 @@ interface MessageGeneratedImagesProps {
  * rest of the turn off screen. Two or more tile so a set reads as a set.
  */
 const SINGLE_IMAGE_MAX = "max-w-sm";
+
+/**
+ * The box a tile holds while its image has no bytes (loading) or none will
+ * come (failed). The message column is a flex column with align-items:
+ * flex-start, so this wrapper shrinks to its content, and an empty tile has
+ * no intrinsic width: aspect-video then resolved to ~4x2px, and the row grew
+ * by hundreds of px when the image arrived, under a reader mid-scroll. A
+ * loaded image is not affected (its intrinsic width sizes the wrapper, capped
+ * at max-w-sm). So a single tile takes the width the wrapper caps at (w-96 is
+ * max-w-sm), and a grid tile gets a floor and the square a loaded grid tile is.
+ */
+const PLACEHOLDER_SINGLE = "aspect-video w-96 max-w-full";
+const PLACEHOLDER_GRID = "aspect-square min-w-40";
 
 export function MessageGeneratedImages({
   attachments,
@@ -69,6 +83,7 @@ export function MessageGeneratedImages({
       {images.map((attachment) => {
         const blobUrl = blobUrls.get(attachment.id);
         const hasFailed = failedIds.has(attachment.id);
+        const size = cachedImageSize(attachment.id);
 
         if (hasFailed) {
           return (
@@ -77,7 +92,7 @@ export function MessageGeneratedImages({
               // aspect-video rather than a fixed height so the failed tile
               // occupies the same box the image would have, and the
               // transcript does not reflow if a retry later succeeds.
-              className="flex aspect-video flex-col items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/40 text-muted-foreground"
+              className={cn("flex flex-col items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/40 text-muted-foreground", isSingle ? PLACEHOLDER_SINGLE : PLACEHOLDER_GRID)}
               role="img"
               aria-label={`${attachment.filename} failed to load`}
             >
@@ -93,7 +108,7 @@ export function MessageGeneratedImages({
           return (
             <div
               key={attachment.id}
-              className="aspect-video animate-pulse rounded-lg border border-border bg-muted/40"
+              className={cn("animate-pulse rounded-lg border border-border bg-muted/40", isSingle ? PLACEHOLDER_SINGLE : PLACEHOLDER_GRID)}
               aria-label={`Loading ${attachment.filename}`}
               aria-busy="true"
             />
@@ -121,6 +136,13 @@ export function MessageGeneratedImages({
             <img
               src={blobUrl}
               alt={attachment.filename}
+              // The decoded size, as attributes: they give the box its aspect
+              // ratio before this <img> has decoded, so a row remounted by the
+              // virtualizer is its final height on its first frame instead of
+              // 0px and then the image (a scroll jag).
+              width={size?.width}
+              height={size?.height}
+              onLoad={(event) => rememberImageSize(attachment.id, event.currentTarget)}
               // `contain` and an auto height: this is the artifact, so it must
               // not be cropped the way a thumbnail can be.
               className={cn(

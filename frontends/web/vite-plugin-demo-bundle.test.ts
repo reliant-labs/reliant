@@ -193,11 +193,15 @@ describe("demo twins", () => {
     expect(demoForbiddenRule(twin, root)).toBeUndefined();
 
     const demo = await import("./src/lib/auth/sessionOwner.demo");
-    expect(Object.keys(demo)).toEqual(["currentSessionOwner"]);
+    expect(Object.keys(demo)).toEqual(["currentSessionOwner", "isCurrentSessionOwner"]);
     const owner = demo.currentSessionOwner();
     expect(owner).toEqual({ userId: null, epoch: 0 });
     expect(demo.currentSessionOwner()).toBe(owner);
     expect(Object.isFrozen(owner)).toBe(true);
+    // Shared attachment readers can check ownership, but the anonymous demo
+    // never authorizes session work and still exports no auth mutators.
+    expect(demo.isCurrentSessionOwner(owner)).toBe(false);
+    expect(demo.isCurrentSessionOwner({ userId: "account", epoch: 0 })).toBe(false);
   });
 
   it("rejects session-owner mutators at demo bundle time", () => {
