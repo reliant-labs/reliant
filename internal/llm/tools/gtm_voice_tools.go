@@ -35,7 +35,6 @@ const (
 	gtmAngleStatus = "GTM_ANGLE_STATUS_"
 	gtmAngleSource = "GTM_ANGLE_SOURCE_"
 	gtmStyleScope  = "GTM_STYLE_SCOPE_"
-	gtmClaimStatus = "GTM_CLAIM_STATUS_"
 )
 
 // gtmBriefFirst is what every voice tool's description says.
