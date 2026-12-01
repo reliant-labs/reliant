@@ -45,7 +45,7 @@ func TestIsDaemonOnline_PerDaemon(t *testing.T) {
 		ctx := context.Background()
 		any, err := r.IsDaemonOnline(ctx, "u", nil)
 		require.NoError(t, err)
-		assert.True(t, any, "nil selector: any daemon")
+		assert.True(t, any, "nil selector, no default machine: any daemon")
 		for sel, want := range map[string]bool{"daemon-a": true, "daemon-b": false, "missing": false} {
 			got, err := r.IsDaemonOnline(ctx, "u", &DaemonSelector{ID: sel})
 			require.NoError(t, err)
@@ -73,4 +73,29 @@ func TestIsDaemonOnline_PerDaemon(t *testing.T) {
 		// No DB attachment rows: the NATS answer alone decides.
 		check(t, NewNATSDaemonRouter(nc, WithDatabase(records())))
 	})
+}
+
+// reliant#2812: a nil selector asks about the machine a nil-selector send goes
+// to. With a default machine that is the default, not whichever daemon is up:
+// run preflight read "any daemon is up" as "the run's machine is up" and never
+// woke the parked default its commands then went to.
+func TestIsDaemonOnline_NilSelectorAsksAboutTheDefaultMachine(t *testing.T) {
+	records := func(attached ...string) *fakeDaemonRecords {
+		return &fakeDaemonRecords{
+			daemons: []*db.Daemon{
+				{ID: "laptop", UserID: "u"},
+				{ID: "cloud", UserID: "u", IsDefault: true, LifecyclePhase: strPtr("suspended")},
+			},
+			attached: attached,
+		}
+	}
+	ctx := context.Background()
+
+	online, err := NewNATSDaemonRouter(nil, WithDatabase(records("laptop"))).IsDaemonOnline(ctx, "u", nil)
+	require.NoError(t, err)
+	assert.False(t, online, "the default machine is parked; another machine being up does not make it online")
+
+	online, err = NewNATSDaemonRouter(nil, WithDatabase(records("laptop", "cloud"))).IsDaemonOnline(ctx, "u", nil)
+	require.NoError(t, err)
+	assert.True(t, online, "the default machine is attached")
 }
