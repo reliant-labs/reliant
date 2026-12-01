@@ -56,6 +56,7 @@ type ServiceService interface {
 	GetAngle(ctx context.Context, actor gtm.Actor, in gtm.GetAngleInput) (gtm.Angle, error)
 	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
 	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
-	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.SetCampaignDefaultAngleResult, error)
+	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
+	GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 }

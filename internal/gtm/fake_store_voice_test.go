@@ -184,13 +184,34 @@ func (f *fakeStore) GetCampaignAngle(_ context.Context, orgID, campaignID, segme
 	return &c, nil
 }
 
-func (f *fakeStore) SetCampaignAngle(_ context.Context, row *store.GtmCampaignAngle) error {
+func (f *fakeStore) CreateCampaignAngle(_ context.Context, row *store.GtmCampaignAngle) error {
+	k := row.OrgID + "|" + row.CampaignID + "|" + row.Segment
+	if _, ok := f.voice().campaignAngles[k]; ok {
+		return ErrRevisionConflict
+	}
 	c := *row
-	f.voice().campaignAngles[row.OrgID+"|"+row.CampaignID+"|"+row.Segment] = &c
+	f.voice().campaignAngles[k] = &c
 	return nil
 }
 
-func (f *fakeStore) DeleteCampaignAngle(_ context.Context, orgID, campaignID, segment string) error {
-	delete(f.voice().campaignAngles, orgID+"|"+campaignID+"|"+segment)
+func (f *fakeStore) UpdateCampaignAngle(_ context.Context, row *store.GtmCampaignAngle, expected int32) error {
+	k := row.OrgID + "|" + row.CampaignID + "|" + row.Segment
+	cur, ok := f.voice().campaignAngles[k]
+	if !ok || cur.Revision != expected {
+		return ErrRevisionConflict
+	}
+	c := *row
+	c.Revision = expected + 1
+	f.voice().campaignAngles[k] = &c
+	return nil
+}
+
+func (f *fakeStore) DeleteCampaignAngle(_ context.Context, orgID, campaignID, segment string, expected int32) error {
+	k := orgID + "|" + campaignID + "|" + segment
+	cur, ok := f.voice().campaignAngles[k]
+	if !ok || cur.Revision != expected {
+		return ErrRevisionConflict
+	}
+	delete(f.voice().campaignAngles, k)
 	return nil
 }

@@ -168,8 +168,8 @@ func TestPGStoreVoice(t *testing.T) {
 		require.NoError(t, st.CreateStrategy(ctx, sb))
 		cb := &store.GtmCampaign{OrgID: orgB, Name: "B", Status: string(CampaignDraft), StrategyID: sb.ID, Revision: 1, CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.CreateCampaign(ctx, cb))
-		err = st.SetCampaignAngle(ctx, &store.GtmCampaignAngle{
-			ID: "cross-pick", OrgID: orgB, CampaignID: cb.ID, AngleID: angle.ID, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now,
+		err = st.CreateCampaignAngle(ctx, &store.GtmCampaignAngle{
+			ID: "cross-pick", OrgID: orgB, CampaignID: cb.ID, AngleID: angle.ID, Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now,
 		})
 		require.ErrorAs(t, err, &link, "org B's campaign cannot pick org A's angle")
 		assert.Equal(t, "angle_id", link.Field)
@@ -211,8 +211,9 @@ func TestPGStoreVoice(t *testing.T) {
 
 		res, err := svc.SetCampaignDefaultAngle(ctx, agent, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: other.ID})
 		require.NoError(t, err)
-		require.NotNil(t, res.Angle)
-		res, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: angle.ID})
+		require.NotNil(t, res.Angle, "an agent may pick while the campaign is a DRAFT")
+		assert.Equal(t, int32(1), res.Revision)
+		res, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: angle.ID, ExpectedRevision: 1})
 		require.NoError(t, err, "a second pick replaces the first")
 		assert.Equal(t, angle.ID, res.Angle.ID)
 
@@ -260,10 +261,11 @@ func TestPGStoreVoice(t *testing.T) {
 		b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{ItemID: item.ID})
 		require.NoError(t, err)
 		assert.Nil(t, b.Angle, "an archived angle is not drafted under")
-		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: other.ID})
+		assert.Equal(t, angleNotActive, b.AngleNote)
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: other.ID, ExpectedRevision: 2})
 		require.ErrorIs(t, err, ErrAngleArchived)
 
-		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID})
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, ExpectedRevision: 2})
 		require.NoError(t, err, "an empty angle clears the pick")
 		b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: c.ID})
 		require.NoError(t, err)
@@ -273,5 +275,81 @@ func TestPGStoreVoice(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotFound, "org B cannot brief on org A's campaign")
 		_, err = svc.SetCampaignDefaultAngle(ctx, personB, SetCampaignDefaultAngleInput{CampaignID: c.ID})
 		require.ErrorIs(t, err, ErrNotFound)
+		_, err = svc.GetCampaignDefaultAngle(ctx, personB, GetCampaignDefaultAngleInput{CampaignID: c.ID})
+		require.ErrorIs(t, err, ErrNotFound)
+
+		list, err := svc.ListAngles(ctx, agent, ListAnglesInput{})
+		require.NoError(t, err)
+		var keys []string
+		for _, a := range list {
+			keys = append(keys, a.Key)
+		}
+		assert.Equal(t, []string{"own-infra", "speed"}, keys, "by key")
+	})
+
+	t.Run("a campaign's default angle: an agent's while it is a DRAFT, revision-checked, ACTIVE-only once it is live", func(t *testing.T) {
+		strategy, err := svc.CreateStrategy(ctx, person, CreateStrategyInput{Name: "Setup"})
+		require.NoError(t, err)
+		c, err := svc.CreateCampaign(ctx, agent, CreateCampaignInput{Name: "Outbound", StrategyID: strategy.ID})
+		require.NoError(t, err)
+		require.Equal(t, CampaignDraft, c.Status)
+		draftAngle, err := svc.CreateAngle(ctx, agent, CreateAngleInput{Key: "setup-draft", Name: "Setup draft"})
+		require.NoError(t, err)
+
+		set, err := svc.SetCampaignDefaultAngle(ctx, agent, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: draftAngle.ID})
+		require.NoError(t, err, "an agent sets up a DRAFT campaign")
+		assert.Equal(t, int32(1), set.Revision)
+		b, err := svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		require.NotNil(t, b.Angle, "a DRAFT campaign drafts under a DRAFT angle")
+		assert.Equal(t, draftAngle.ID, b.Angle.ID)
+		assert.Empty(t, b.AngleNote)
+
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: angle.ID})
+		var rc *RevisionConflictError
+		require.ErrorAs(t, err, &rc, "a writer that read no pick, after another set one")
+		assert.Equal(t, int32(1), rc.Current)
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, ExpectedRevision: 5})
+		require.ErrorAs(t, err, &rc, "a clear at a stale revision")
+
+		_, err = svc.UpdateCampaign(ctx, person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, Status: ptr(CampaignActive)})
+		require.NoError(t, err)
+		b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		assert.Nil(t, b.Angle, "a live campaign serves only an ACTIVE angle")
+		assert.Empty(t, b.AngleFrom)
+		assert.Equal(t, angleNotActive, b.AngleNote)
+
+		_, err = svc.SetCampaignDefaultAngle(ctx, agent, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: angle.ID, ExpectedRevision: 1})
+		require.ErrorIs(t, err, ErrPersonOnly, "an agent cannot repoint a live campaign")
+		_, err = svc.SetCampaignDefaultAngle(ctx, agent, SetCampaignDefaultAngleInput{CampaignID: c.ID, ExpectedRevision: 1})
+		require.ErrorIs(t, err, ErrPersonOnly, "nor clear it")
+
+		set, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, AngleID: angle.ID, ExpectedRevision: 1})
+		require.NoError(t, err, "a person may at any time")
+		assert.Equal(t, int32(2), set.Revision)
+		got, err := svc.GetCampaignDefaultAngle(ctx, agent, GetCampaignDefaultAngleInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		assert.Equal(t, angle.ID, got.Angle.ID)
+		assert.Equal(t, int32(2), got.Revision)
+		b, err = svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		require.NotNil(t, b.Angle, "an ACTIVE angle is served")
+
+		_, err = svc.SetCampaignDefaultAngle(ctx, person, SetCampaignDefaultAngleInput{CampaignID: c.ID, ExpectedRevision: 2})
+		require.NoError(t, err)
+		got, err = svc.GetCampaignDefaultAngle(ctx, agent, GetCampaignDefaultAngleInput{CampaignID: c.ID})
+		require.NoError(t, err)
+		assert.Nil(t, got.Angle)
+		assert.Zero(t, got.Revision)
+
+		row := &store.GtmCampaignAngle{ID: "race", OrgID: orgA, CampaignID: c.ID, AngleID: angle.ID, Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}
+		require.NoError(t, st.CreateCampaignAngle(ctx, row))
+		row.ID = "race-2"
+		require.ErrorIs(t, st.CreateCampaignAngle(ctx, row), ErrRevisionConflict, "one pick per (campaign, segment)")
+		row.ID = "race"
+		require.ErrorIs(t, st.UpdateCampaignAngle(ctx, row, 4), ErrRevisionConflict)
+		require.ErrorIs(t, st.DeleteCampaignAngle(ctx, orgA, c.ID, "", 4), ErrRevisionConflict)
+		require.NoError(t, st.DeleteCampaignAngle(ctx, orgA, c.ID, "", 1))
 	})
 }

@@ -716,7 +716,10 @@ service GtmService {
   }
 
   // SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
-  // angle a campaign's items are drafted under when they name none.
+  // angle a campaign's items are drafted under when they name none, at the
+  // pick's revision read. An agent may only while the campaign is DRAFT; on
+  // any other campaign it is PermissionDenied, and a person applies the
+  // change.
   rpc SetCampaignDefaultAngle(SetCampaignDefaultAngleRequest) returns (SetCampaignDefaultAngleResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -737,6 +740,16 @@ service GtmService {
   // facts, the positioning, the channel, and what limits apply. Agents read
   // it before drafting; the web shows it as "What the agent sees".
   rpc GetDraftingBrief(GetDraftingBriefRequest) returns (GetDraftingBriefResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetCampaignDefaultAngle returns a campaign's default angle and the
+  // pick's revision (what SetCampaignDefaultAngle names).
+  rpc GetCampaignDefaultAngle(GetCampaignDefaultAngleRequest) returns (GetCampaignDefaultAngleResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true

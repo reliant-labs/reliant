@@ -40,8 +40,10 @@
 -- every existing row; building its index scans the registry under the lock
 -- (one small table per allowlisted org). gtm_items.angle_id is NULL on every
 -- existing row, so validating its foreign key reads nothing it can refuse.
--- Angles are archived, never deleted, so the link needs no index of its own
--- for ON DELETE. lock_timeout bounds the wait behind a long transaction, and
+-- Its index (the items drafted under an angle, and the angle's ON DELETE)
+-- is built here too: every existing row has angle_id NULL, so the partial
+-- index is empty and its build reads the table once under the lock.
+-- lock_timeout bounds the wait behind a long transaction, and
 -- the next deploy retries. The new tables are empty, so their indexes are
 -- built here, in the transaction that creates them.
 --
@@ -137,7 +139,10 @@ CREATE TABLE gtm_style_guides (
 
 -- The angle a campaign's items are drafted under, per contact segment (a
 -- slug, as gtm_contacts.segment will be); '' is the campaign's default.
--- Deleting the campaign or the angle deletes the pick.
+-- Deleting the campaign or the angle deletes the pick. revision is the
+-- pick's optimistic-concurrency counter: a writer names the one it read (0
+-- for no pick yet), so two people picking at once cannot overwrite each
+-- other unseen.
 CREATE TABLE gtm_campaign_angles (
     id TEXT PRIMARY KEY CHECK (id <> ''),
     org_id TEXT NOT NULL CHECK (org_id <> ''),
@@ -145,6 +150,7 @@ CREATE TABLE gtm_campaign_angles (
     segment TEXT NOT NULL DEFAULT ''
         CONSTRAINT gtm_campaign_angles_segment_slug CHECK (segment = '' OR segment ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
     angle_id TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
     created_by TEXT NOT NULL CHECK (created_by <> ''),
     updated_by TEXT NOT NULL CHECK (updated_by <> ''),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -163,3 +169,4 @@ COMMENT ON COLUMN gtm_items.angle_id IS
     'The gtm_angles row the item is drafted under; NULL for the campaign''s default angle.';
 ALTER TABLE gtm_items ADD CONSTRAINT gtm_items_angle_same_org_fkey FOREIGN KEY (org_id, angle_id)
     REFERENCES gtm_angles (org_id, id) ON DELETE SET NULL (angle_id);
+CREATE INDEX gtm_items_org_id_angle_id_idx ON gtm_items (org_id, angle_id) WHERE angle_id IS NOT NULL;

@@ -92,6 +92,7 @@ func draftingBriefOut(b gtmsvc.DraftingBrief) *pb.GtmDraftingBrief {
 		Note:          b.Note,
 		Angle:         optAngleOut(b.Angle),
 		AngleFrom:     b.AngleFrom,
+		AngleNote:     b.AngleNote,
 		PositioningMd: b.PositioningMD,
 		Audiences:     b.Audiences,
 		Format:        string(b.Format),

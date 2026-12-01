@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/gtm_voice.proto.
  */
 export const file_reliant_v1_gtm_voice: GenFile = /*@__PURE__*/
-  fileDesc("ChpyZWxpYW50L3YxL2d0bV92b2ljZS5wcm90bxIKcmVsaWFudC52MSKUAgoNR3RtU3R5bGVHdWlkZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSKAoFc2NvcGUYAyABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGUSEQoJc2NvcGVfcmVmGAQgASgJEhAKCGd1aWRlX21kGAUgASgJEhAKCHJldmlzaW9uGAYgASgFEhIKCmNyZWF0ZWRfYnkYByABKAkSEgoKdXBkYXRlZF9ieRgIIAEoCRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/Cg1HdG1BbmdsZVByb29mEhAKCGNsYWltX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGc3RhdHVzGAMgASgJIqMDCghHdG1BbmdsZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSCwoDa2V5GAMgASgJEgwKBG5hbWUYBCABKAkSEwoLYXVkaWVuY2VfbWQYBSABKAkSEgoKa2V5X3BvaW50cxgGIAMoCRILCgNkb3MYByADKAkSDQoFZG9udHMYCCADKAkSKgoGc3RhdHVzGAkgASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1cxIqCgZzb3VyY2UYCiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU291cmNlEikKBnByb29mcxgLIAMoCzIZLnJlbGlhbnQudjEuR3RtQW5nbGVQcm9vZhIQCghyZXZpc2lvbhgMIAEoBRISCgpjcmVhdGVkX2J5GA0gASgJEhIKCnVwZGF0ZWRfYnkYDiABKAkSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiJAoSR3RtVm9pY2VTdHJpbmdMaXN0Eg4KBnZhbHVlcxgBIAMoCSJ0ChVHZXRTdHlsZUd1aWRlc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESOQoFc2NvcGUYAiABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGVCCrpIB4IBBBABIABIAIgBAUIICgZfc2NvcGUiQwoWR2V0U3R5bGVHdWlkZXNSZXNwb25zZRIpCgZndWlkZXMYASADKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUixQEKF1VwZGF0ZVN0eWxlR3VpZGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEjQKBXNjb3BlGAIgASgOMhkucmVsaWFudC52MS5HdG1TdHlsZVNjb3BlQgq6SAeCAQQQASAAEhsKCXNjb3BlX3JlZhgDIAEoCUIIukgFcgMYyAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YBCABKAVCB7pIBBoCKAASGwoIZ3VpZGVfbWQYBSABKAlCCbpIBnIEGKCcASJVChhVcGRhdGVTdHlsZUd1aWRlUmVzcG9uc2USKAoFZ3VpZGUYASABKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUSDwoHY3JlYXRlZBgCIAEoCCJzChFMaXN0QW5nbGVzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARI7CgZzdGF0dXMYAiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU3RhdHVzQgq6SAeCAQQQASAASACIAQFCCQoHX3N0YXR1cyI6ChJMaXN0QW5nbGVzUmVzcG9uc2USJAoGYW5nbGVzGAEgAygLMhQucmVsaWFudC52MS5HdG1BbmdsZSI9Cg9HZXRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBASI3ChBHZXRBbmdsZVJlc3BvbnNlEiMKBWFuZ2xlGAEgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZSLkAgoSQ3JlYXRlQW5nbGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEi0KA2tleRgCIAEoCUIgukgdchsyGV5bYS16MC05XVthLXowLTktXXswLDYzfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIdCgthdWRpZW5jZV9tZBgEIAEoCUIIukgFcgMYkE4SJQoKa2V5X3BvaW50cxgFIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHgoDZG9zGAYgAygJQhG6SA6SAQsQFCIHcgUQARj0AxIgCgVkb250cxgHIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHQoJY2xhaW1faWRzGAggAygJQgq6SAeSAQQQFBgBEjsKBnN0YXR1cxgJIAEoDjIaLnJlbGlhbnQudjEuR3RtQW5nbGVTdGF0dXNCCrpIB4IBBBABIABIAIgBAUIJCgdfc3RhdHVzIjoKE0NyZWF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIssDChJVcGRhdGVBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBARIiChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBUIHukgEGgIgABIdCgRuYW1lGAQgASgJQgq6SAdyBRABGMgBSACIAQESIgoLYXVkaWVuY2VfbWQYBSABKAlCCLpIBXIDGJBOSAGIAQESMgoKa2V5X3BvaW50cxgGIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0EisKA2RvcxgHIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0Ei0KBWRvbnRzGAggASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSMQoJY2xhaW1faWRzGAkgASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSOwoGc3RhdHVzGAogASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1c0IKukgHggEEEAEgAEgCiAEBQgcKBV9uYW1lQg4KDF9hdWRpZW5jZV9tZEIJCgdfc3RhdHVzIjoKE1VwZGF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlImcKHlNldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIbCgtjYW1wYWlnbl9pZBgCIAEoCUIGukgDyAEBEhAKCGFuZ2xlX2lkGAMgASgJIlsKH1NldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVzcG9uc2USEwoLY2FtcGFpZ25faWQYASABKAkSIwoFYW5nbGUYAiABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIqABChdHZXREcmFmdGluZ0JyaWVmUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARITCgtjYW1wYWlnbl9pZBgCIAEoCRIPCgdpdGVtX2lkGAMgASgJEhIKCmNoYW5uZWxfaWQYBCABKAkSMwoGZm9ybWF0GAUgASgJQiO6SCByHjIcXihHVE1fSVRFTV9GT1JNQVRfW0EtWl9dKyk/JCKAAQoNR3RtQnJpZWZHdWlkZRIoCgVzY29wZRgBIAEoDjIZLnJlbGlhbnQudjEuR3RtU3R5bGVTY29wZRIRCglzY29wZV9yZWYYAiABKAkSDQoFbGFiZWwYAyABKAkSEAoIZ3VpZGVfbWQYBCABKAkSEQoJdHJ1bmNhdGVkGAUgASgIIlgKD0d0bUJyaWVmQ2hhbm5lbBIKCgJpZBgBIAEoCRILCgNrZXkYAiABKAkSDAoEbmFtZRgDIAEoCRIeChZtYW51YWxfaW5zdHJ1Y3Rpb25zX21kGAQgASgJIioKC0d0bUJyaWVmQ2FwEgwKBG5hbWUYASABKAkSDQoFdmFsdWUYAiABKAki2wIKEEd0bURyYWZ0aW5nQnJpZWYSDAoEbm90ZRgBIAEoCRIpCgZndWlkZXMYAiADKAsyGS5yZWxpYW50LnYxLkd0bUJyaWVmR3VpZGUSIwoFYW5nbGUYAyABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlEhIKCmFuZ2xlX2Zyb20YBCABKAkSFgoOcG9zaXRpb25pbmdfbWQYBSABKAkSEQoJYXVkaWVuY2VzGAYgAygJEiwKB2NoYW5uZWwYByABKAsyGy5yZWxpYW50LnYxLkd0bUJyaWVmQ2hhbm5lbBIOCgZmb3JtYXQYCCABKAkSHQoQc3VwcHJlc3NlZF9jb3VudBgJIAEoBUgAiAEBEiUKBGNhcHMYCiADKAsyFy5yZWxpYW50LnYxLkd0bUJyaWVmQ2FwEhEKCXRydW5jYXRlZBgLIAEoCEITChFfc3VwcHJlc3NlZF9jb3VudCJHChhHZXREcmFmdGluZ0JyaWVmUmVzcG9uc2USKwoFYnJpZWYYASABKAsyHC5yZWxpYW50LnYxLkd0bURyYWZ0aW5nQnJpZWYqnQEKDUd0bVN0eWxlU2NvcGUSHwobR1RNX1NUWUxFX1NDT1BFX1VOU1BFQ0lGSUVEEAASFwoTR1RNX1NUWUxFX1NDT1BFX09SRxABEhsKF0dUTV9TVFlMRV9TQ09QRV9DSEFOTkVMEAISGgoWR1RNX1NUWUxFX1NDT1BFX0ZPUk1BVBADEhkKFUdUTV9TVFlMRV9TQ09QRV9BTkdMRRAEKooBCg5HdG1BbmdsZVN0YXR1cxIgChxHVE1fQU5HTEVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGgoWR1RNX0FOR0xFX1NUQVRVU19EUkFGVBABEhsKF0dUTV9BTkdMRV9TVEFUVVNfQUNUSVZFEAISHQoZR1RNX0FOR0xFX1NUQVRVU19BUkNISVZFRBADKmsKDkd0bUFuZ2xlU291cmNlEiAKHEdUTV9BTkdMRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZHVE1fQU5HTEVfU09VUkNFX0FHRU5UEAESGwoXR1RNX0FOR0xFX1NPVVJDRV9QRVJTT04QAkI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChpyZWxpYW50L3YxL2d0bV92b2ljZS5wcm90bxIKcmVsaWFudC52MSKUAgoNR3RtU3R5bGVHdWlkZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSKAoFc2NvcGUYAyABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGUSEQoJc2NvcGVfcmVmGAQgASgJEhAKCGd1aWRlX21kGAUgASgJEhAKCHJldmlzaW9uGAYgASgFEhIKCmNyZWF0ZWRfYnkYByABKAkSEgoKdXBkYXRlZF9ieRgIIAEoCRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/Cg1HdG1BbmdsZVByb29mEhAKCGNsYWltX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGc3RhdHVzGAMgASgJIqMDCghHdG1BbmdsZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSCwoDa2V5GAMgASgJEgwKBG5hbWUYBCABKAkSEwoLYXVkaWVuY2VfbWQYBSABKAkSEgoKa2V5X3BvaW50cxgGIAMoCRILCgNkb3MYByADKAkSDQoFZG9udHMYCCADKAkSKgoGc3RhdHVzGAkgASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1cxIqCgZzb3VyY2UYCiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU291cmNlEikKBnByb29mcxgLIAMoCzIZLnJlbGlhbnQudjEuR3RtQW5nbGVQcm9vZhIQCghyZXZpc2lvbhgMIAEoBRISCgpjcmVhdGVkX2J5GA0gASgJEhIKCnVwZGF0ZWRfYnkYDiABKAkSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiJAoSR3RtVm9pY2VTdHJpbmdMaXN0Eg4KBnZhbHVlcxgBIAMoCSJ0ChVHZXRTdHlsZUd1aWRlc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESOQoFc2NvcGUYAiABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGVCCrpIB4IBBBABIABIAIgBAUIICgZfc2NvcGUiQwoWR2V0U3R5bGVHdWlkZXNSZXNwb25zZRIpCgZndWlkZXMYASADKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUixQEKF1VwZGF0ZVN0eWxlR3VpZGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEjQKBXNjb3BlGAIgASgOMhkucmVsaWFudC52MS5HdG1TdHlsZVNjb3BlQgq6SAeCAQQQASAAEhsKCXNjb3BlX3JlZhgDIAEoCUIIukgFcgMYyAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YBCABKAVCB7pIBBoCKAASGwoIZ3VpZGVfbWQYBSABKAlCCbpIBnIEGKCcASJVChhVcGRhdGVTdHlsZUd1aWRlUmVzcG9uc2USKAoFZ3VpZGUYASABKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUSDwoHY3JlYXRlZBgCIAEoCCJzChFMaXN0QW5nbGVzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARI7CgZzdGF0dXMYAiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU3RhdHVzQgq6SAeCAQQQASAASACIAQFCCQoHX3N0YXR1cyI6ChJMaXN0QW5nbGVzUmVzcG9uc2USJAoGYW5nbGVzGAEgAygLMhQucmVsaWFudC52MS5HdG1BbmdsZSI9Cg9HZXRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBASI3ChBHZXRBbmdsZVJlc3BvbnNlEiMKBWFuZ2xlGAEgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZSLkAgoSQ3JlYXRlQW5nbGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEi0KA2tleRgCIAEoCUIgukgdchsyGV5bYS16MC05XVthLXowLTktXXswLDYzfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIdCgthdWRpZW5jZV9tZBgEIAEoCUIIukgFcgMYkE4SJQoKa2V5X3BvaW50cxgFIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHgoDZG9zGAYgAygJQhG6SA6SAQsQFCIHcgUQARj0AxIgCgVkb250cxgHIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHQoJY2xhaW1faWRzGAggAygJQgq6SAeSAQQQFBgBEjsKBnN0YXR1cxgJIAEoDjIaLnJlbGlhbnQudjEuR3RtQW5nbGVTdGF0dXNCCrpIB4IBBBABIABIAIgBAUIJCgdfc3RhdHVzIjoKE0NyZWF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIssDChJVcGRhdGVBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBARIiChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBUIHukgEGgIgABIdCgRuYW1lGAQgASgJQgq6SAdyBRABGMgBSACIAQESIgoLYXVkaWVuY2VfbWQYBSABKAlCCLpIBXIDGJBOSAGIAQESMgoKa2V5X3BvaW50cxgGIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0EisKA2RvcxgHIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0Ei0KBWRvbnRzGAggASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSMQoJY2xhaW1faWRzGAkgASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSOwoGc3RhdHVzGAogASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1c0IKukgHggEEEAEgAEgCiAEBQgcKBV9uYW1lQg4KDF9hdWRpZW5jZV9tZEIJCgdfc3RhdHVzIjoKE1VwZGF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIlUKHkdldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIbCgtjYW1wYWlnbl9pZBgCIAEoCUIGukgDyAEBIm0KH0dldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVzcG9uc2USEwoLY2FtcGFpZ25faWQYASABKAkSIwoFYW5nbGUYAiABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlEhAKCHJldmlzaW9uGAMgASgFIosBCh5TZXRDYW1wYWlnbkRlZmF1bHRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESGwoLY2FtcGFpZ25faWQYAiABKAlCBrpIA8gBARIQCghhbmdsZV9pZBgDIAEoCRIiChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBUIHukgEGgIoACJtCh9TZXRDYW1wYWlnbkRlZmF1bHRBbmdsZVJlc3BvbnNlEhMKC2NhbXBhaWduX2lkGAEgASgJEiMKBWFuZ2xlGAIgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZRIQCghyZXZpc2lvbhgDIAEoBSKgAQoXR2V0RHJhZnRpbmdCcmllZlJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEwoLY2FtcGFpZ25faWQYAiABKAkSDwoHaXRlbV9pZBgDIAEoCRISCgpjaGFubmVsX2lkGAQgASgJEjMKBmZvcm1hdBgFIAEoCUIjukggch4yHF4oR1RNX0lURU1fRk9STUFUX1tBLVpfXSspPyQigAEKDUd0bUJyaWVmR3VpZGUSKAoFc2NvcGUYASABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGUSEQoJc2NvcGVfcmVmGAIgASgJEg0KBWxhYmVsGAMgASgJEhAKCGd1aWRlX21kGAQgASgJEhEKCXRydW5jYXRlZBgFIAEoCCJYCg9HdG1CcmllZkNoYW5uZWwSCgoCaWQYASABKAkSCwoDa2V5GAIgASgJEgwKBG5hbWUYAyABKAkSHgoWbWFudWFsX2luc3RydWN0aW9uc19tZBgEIAEoCSIqCgtHdG1CcmllZkNhcBIMCgRuYW1lGAEgASgJEg0KBXZhbHVlGAIgASgJIu8CChBHdG1EcmFmdGluZ0JyaWVmEgwKBG5vdGUYASABKAkSKQoGZ3VpZGVzGAIgAygLMhkucmVsaWFudC52MS5HdG1CcmllZkd1aWRlEiMKBWFuZ2xlGAMgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZRISCgphbmdsZV9mcm9tGAQgASgJEhYKDnBvc2l0aW9uaW5nX21kGAUgASgJEhEKCWF1ZGllbmNlcxgGIAMoCRIsCgdjaGFubmVsGAcgASgLMhsucmVsaWFudC52MS5HdG1CcmllZkNoYW5uZWwSDgoGZm9ybWF0GAggASgJEh0KEHN1cHByZXNzZWRfY291bnQYCSABKAVIAIgBARIlCgRjYXBzGAogAygLMhcucmVsaWFudC52MS5HdG1CcmllZkNhcBIRCgl0cnVuY2F0ZWQYCyABKAgSEgoKYW5nbGVfbm90ZRgMIAEoCUITChFfc3VwcHJlc3NlZF9jb3VudCJHChhHZXREcmFmdGluZ0JyaWVmUmVzcG9uc2USKwoFYnJpZWYYASABKAsyHC5yZWxpYW50LnYxLkd0bURyYWZ0aW5nQnJpZWYqnQEKDUd0bVN0eWxlU2NvcGUSHwobR1RNX1NUWUxFX1NDT1BFX1VOU1BFQ0lGSUVEEAASFwoTR1RNX1NUWUxFX1NDT1BFX09SRxABEhsKF0dUTV9TVFlMRV9TQ09QRV9DSEFOTkVMEAISGgoWR1RNX1NUWUxFX1NDT1BFX0ZPUk1BVBADEhkKFUdUTV9TVFlMRV9TQ09QRV9BTkdMRRAEKooBCg5HdG1BbmdsZVN0YXR1cxIgChxHVE1fQU5HTEVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGgoWR1RNX0FOR0xFX1NUQVRVU19EUkFGVBABEhsKF0dUTV9BTkdMRV9TVEFUVVNfQUNUSVZFEAISHQoZR1RNX0FOR0xFX1NUQVRVU19BUkNISVZFRBADKmsKDkd0bUFuZ2xlU291cmNlEiAKHEdUTV9BTkdMRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZHVE1fQU5HTEVfU09VUkNFX0FHRU5UEAESGwoXR1RNX0FOR0xFX1NPVVJDRV9QRVJTT04QAkI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * GtmStyleGuide is the org's guide for one scope (gtm_style_guides): markdown
@@ -102,7 +102,9 @@ export type GtmAngleProof = Message<"reliant.v1.GtmAngleProof"> & {
 
   /**
    * The claim's GtmClaimStatus value name ("GTM_CLAIM_STATUS_VERIFIED"):
-   * only a VERIFIED one passes claimcheck as it stands.
+   * only a VERIFIED one passes claimcheck as it stands. A string, not the
+   * enum, on purpose: GtmClaimStatus lives in gtm.proto, which imports this
+   * file, and moving it into a shared file would be a buf FILE break.
    *
    * @generated from field: string status = 3;
    */
@@ -590,6 +592,59 @@ export const UpdateAngleResponseSchema: GenMessage<UpdateAngleResponse> = /*@__P
   messageDesc(file_reliant_v1_gtm_voice, 15);
 
 /**
+ * @generated from message reliant.v1.GetCampaignDefaultAngleRequest
+ */
+export type GetCampaignDefaultAngleRequest = Message<"reliant.v1.GetCampaignDefaultAngleRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string campaign_id = 2;
+   */
+  campaignId: string;
+};
+
+/**
+ * Describes the message reliant.v1.GetCampaignDefaultAngleRequest.
+ * Use `create(GetCampaignDefaultAngleRequestSchema)` to create a new message.
+ */
+export const GetCampaignDefaultAngleRequestSchema: GenMessage<GetCampaignDefaultAngleRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_voice, 16);
+
+/**
+ * @generated from message reliant.v1.GetCampaignDefaultAngleResponse
+ */
+export type GetCampaignDefaultAngleResponse = Message<"reliant.v1.GetCampaignDefaultAngleResponse"> & {
+  /**
+   * @generated from field: string campaign_id = 1;
+   */
+  campaignId: string;
+
+  /**
+   * The campaign's default angle; unset for none.
+   *
+   * @generated from field: reliant.v1.GtmAngle angle = 2;
+   */
+  angle?: GtmAngle | undefined;
+
+  /**
+   * The pick's revision, what SetCampaignDefaultAngle names; 0 for none.
+   *
+   * @generated from field: int32 revision = 3;
+   */
+  revision: number;
+};
+
+/**
+ * Describes the message reliant.v1.GetCampaignDefaultAngleResponse.
+ * Use `create(GetCampaignDefaultAngleResponseSchema)` to create a new message.
+ */
+export const GetCampaignDefaultAngleResponseSchema: GenMessage<GetCampaignDefaultAngleResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_voice, 17);
+
+/**
  * @generated from message reliant.v1.SetCampaignDefaultAngleRequest
  */
 export type SetCampaignDefaultAngleRequest = Message<"reliant.v1.SetCampaignDefaultAngleRequest"> & {
@@ -610,6 +665,14 @@ export type SetCampaignDefaultAngleRequest = Message<"reliant.v1.SetCampaignDefa
    * @generated from field: string angle_id = 3;
    */
   angleId: string;
+
+  /**
+   * The pick's revision read (GetCampaignDefaultAngle); 0 when the campaign
+   * has none. A pick that moved since is Aborted with its current revision.
+   *
+   * @generated from field: int32 expected_revision = 4;
+   */
+  expectedRevision: number;
 };
 
 /**
@@ -617,7 +680,7 @@ export type SetCampaignDefaultAngleRequest = Message<"reliant.v1.SetCampaignDefa
  * Use `create(SetCampaignDefaultAngleRequestSchema)` to create a new message.
  */
 export const SetCampaignDefaultAngleRequestSchema: GenMessage<SetCampaignDefaultAngleRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 16);
+  messageDesc(file_reliant_v1_gtm_voice, 18);
 
 /**
  * @generated from message reliant.v1.SetCampaignDefaultAngleResponse
@@ -634,6 +697,13 @@ export type SetCampaignDefaultAngleResponse = Message<"reliant.v1.SetCampaignDef
    * @generated from field: reliant.v1.GtmAngle angle = 2;
    */
   angle?: GtmAngle | undefined;
+
+  /**
+   * The pick's revision now; 0 when cleared.
+   *
+   * @generated from field: int32 revision = 3;
+   */
+  revision: number;
 };
 
 /**
@@ -641,7 +711,7 @@ export type SetCampaignDefaultAngleResponse = Message<"reliant.v1.SetCampaignDef
  * Use `create(SetCampaignDefaultAngleResponseSchema)` to create a new message.
  */
 export const SetCampaignDefaultAngleResponseSchema: GenMessage<SetCampaignDefaultAngleResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 17);
+  messageDesc(file_reliant_v1_gtm_voice, 19);
 
 /**
  * @generated from message reliant.v1.GetDraftingBriefRequest
@@ -684,7 +754,7 @@ export type GetDraftingBriefRequest = Message<"reliant.v1.GetDraftingBriefReques
  * Use `create(GetDraftingBriefRequestSchema)` to create a new message.
  */
 export const GetDraftingBriefRequestSchema: GenMessage<GetDraftingBriefRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 18);
+  messageDesc(file_reliant_v1_gtm_voice, 20);
 
 /**
  * GtmBriefGuide is one style guide as a brief carries it.
@@ -727,7 +797,7 @@ export type GtmBriefGuide = Message<"reliant.v1.GtmBriefGuide"> & {
  * Use `create(GtmBriefGuideSchema)` to create a new message.
  */
 export const GtmBriefGuideSchema: GenMessage<GtmBriefGuide> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 19);
+  messageDesc(file_reliant_v1_gtm_voice, 21);
 
 /**
  * GtmBriefChannel is the channel a draft goes out on.
@@ -763,7 +833,7 @@ export type GtmBriefChannel = Message<"reliant.v1.GtmBriefChannel"> & {
  * Use `create(GtmBriefChannelSchema)` to create a new message.
  */
 export const GtmBriefChannelSchema: GenMessage<GtmBriefChannel> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 20);
+  messageDesc(file_reliant_v1_gtm_voice, 22);
 
 /**
  * GtmBriefCap is one sending limit that applies to the draft.
@@ -787,7 +857,7 @@ export type GtmBriefCap = Message<"reliant.v1.GtmBriefCap"> & {
  * Use `create(GtmBriefCapSchema)` to create a new message.
  */
 export const GtmBriefCapSchema: GenMessage<GtmBriefCap> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 21);
+  messageDesc(file_reliant_v1_gtm_voice, 23);
 
 /**
  * GtmDraftingBrief is everything a draft is written from, as data: the
@@ -821,7 +891,7 @@ export type GtmDraftingBrief = Message<"reliant.v1.GtmDraftingBrief"> & {
   angle?: GtmAngle | undefined;
 
   /**
-   * Where the angle came from: "request", "item" or "campaign".
+   * Where the angle came from: "item" or "campaign"; empty with no angle.
    *
    * @generated from field: string angle_from = 4;
    */
@@ -868,6 +938,15 @@ export type GtmDraftingBrief = Message<"reliant.v1.GtmDraftingBrief"> & {
    * @generated from field: bool truncated = 11;
    */
   truncated: boolean;
+
+  /**
+   * Why the draft's angle is left out, when it is: once a campaign is past
+   * DRAFT only an ACTIVE angle is served ("the campaign's angle is not
+   * active yet: a person activates angles"). Empty otherwise.
+   *
+   * @generated from field: string angle_note = 12;
+   */
+  angleNote: string;
 };
 
 /**
@@ -875,7 +954,7 @@ export type GtmDraftingBrief = Message<"reliant.v1.GtmDraftingBrief"> & {
  * Use `create(GtmDraftingBriefSchema)` to create a new message.
  */
 export const GtmDraftingBriefSchema: GenMessage<GtmDraftingBrief> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 22);
+  messageDesc(file_reliant_v1_gtm_voice, 24);
 
 /**
  * @generated from message reliant.v1.GetDraftingBriefResponse
@@ -892,7 +971,7 @@ export type GetDraftingBriefResponse = Message<"reliant.v1.GetDraftingBriefRespo
  * Use `create(GetDraftingBriefResponseSchema)` to create a new message.
  */
 export const GetDraftingBriefResponseSchema: GenMessage<GetDraftingBriefResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 23);
+  messageDesc(file_reliant_v1_gtm_voice, 25);
 
 /**
  * GtmStyleScope is what a style guide applies to. A brief puts the guides

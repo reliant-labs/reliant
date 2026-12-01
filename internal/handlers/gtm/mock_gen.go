@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=9d6c7d87e22adfb6a11e67816487e3a170c7323b98f8377ad688342de88a4f7d
+// forge:hash=162e75ce469aaee667902f308f14a19ee4944af231ad78f7a7271bc0e8f25bb2
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -70,7 +70,8 @@ type MockServiceService struct {
 	GetAngleFunc                func(context.Context, gtm.Actor, gtm.GetAngleInput) (gtm.Angle, error)
 	CreateAngleFunc             func(context.Context, gtm.Actor, gtm.CreateAngleInput) (gtm.Angle, error)
 	UpdateAngleFunc             func(context.Context, gtm.Actor, gtm.UpdateAngleInput) (gtm.Angle, error)
-	SetCampaignDefaultAngleFunc func(context.Context, gtm.Actor, gtm.SetCampaignDefaultAngleInput) (gtm.SetCampaignDefaultAngleResult, error)
+	SetCampaignDefaultAngleFunc func(context.Context, gtm.Actor, gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
+	GetCampaignDefaultAngleFunc func(context.Context, gtm.Actor, gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBriefFunc        func(context.Context, gtm.Actor, gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 }
 
@@ -462,12 +463,21 @@ func (m *MockServiceService) UpdateAngle(ctx context.Context, actor gtm.Actor, i
 }
 
 // SetCampaignDefaultAngle records the call and delegates to SetCampaignDefaultAngleFunc when set.
-func (m *MockServiceService) SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.SetCampaignDefaultAngleResult, error) {
+func (m *MockServiceService) SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error) {
 	m.Recorder.Record("SetCampaignDefaultAngle", ctx, actor, in)
 	if m.SetCampaignDefaultAngleFunc != nil {
 		return m.SetCampaignDefaultAngleFunc(ctx, actor, in)
 	}
-	return *new(gtm.SetCampaignDefaultAngleResult), contractkit.MockNotSet("MockServiceService", "SetCampaignDefaultAngle")
+	return *new(gtm.CampaignDefaultAngle), contractkit.MockNotSet("MockServiceService", "SetCampaignDefaultAngle")
+}
+
+// GetCampaignDefaultAngle records the call and delegates to GetCampaignDefaultAngleFunc when set.
+func (m *MockServiceService) GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error) {
+	m.Recorder.Record("GetCampaignDefaultAngle", ctx, actor, in)
+	if m.GetCampaignDefaultAngleFunc != nil {
+		return m.GetCampaignDefaultAngleFunc(ctx, actor, in)
+	}
+	return *new(gtm.CampaignDefaultAngle), contractkit.MockNotSet("MockServiceService", "GetCampaignDefaultAngle")
 }
 
 // GetDraftingBrief records the call and delegates to GetDraftingBriefFunc when set.
@@ -1438,6 +1448,28 @@ func (m *MockServiceService) SetCampaignDefaultAngleCalls() []MockServiceService
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.SetCampaignDefaultAngleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetCampaignDefaultAngleCall is one recorded call of MockServiceService.GetCampaignDefaultAngle, one
+// field per parameter.
+type MockServiceServiceGetCampaignDefaultAngleCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetCampaignDefaultAngleInput
+}
+
+// GetCampaignDefaultAngleCalls returns every recorded GetCampaignDefaultAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignDefaultAngle").
+func (m *MockServiceService) GetCampaignDefaultAngleCalls() []MockServiceServiceGetCampaignDefaultAngleCall {
+	var out []MockServiceServiceGetCampaignDefaultAngleCall
+	for _, c := range m.Recorder.Calls("GetCampaignDefaultAngle") {
+		var r MockServiceServiceGetCampaignDefaultAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetCampaignDefaultAngleInput)
 		out = append(out, r)
 	}
 	return out

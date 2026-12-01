@@ -80,6 +80,25 @@ func TestFitBrief(t *testing.T) {
 	fitBrief(&again, MaxBriefChars)
 	assert.Equal(t, b, again, "the same brief is cut the same way")
 
+	// Lines left empty, by cleaning or by the cut, are dropped.
+	empty := DraftingBrief{
+		Note: briefNote, Audiences: []string{"\u200b", "Platform teams"},
+		Angle: &Angle{Name: "A", KeyPoints: []string{"Keep", "\u200b\u202e"}, Dos: []string{"\x00"}, Donts: []string{"No hype"}},
+	}
+	fitBrief(&empty, MaxBriefChars)
+	assert.Equal(t, []string{"Platform teams"}, empty.Audiences)
+	assert.Equal(t, []string{"Keep"}, empty.Angle.KeyPoints)
+	assert.Empty(t, empty.Angle.Dos)
+	assert.Equal(t, []string{"No hype"}, empty.Angle.Donts)
+	lines := make([]string, 0, 61)
+	for range 60 {
+		lines = append(lines, long("l", 500))
+	}
+	cutAway := DraftingBrief{Note: briefNote, Angle: &Angle{Name: "A", KeyPoints: append(lines, "z")}}
+	fitBrief(&cutAway, utf8.RuneCountInString(briefNote)+1+30)
+	assert.True(t, cutAway.Truncated)
+	assert.Empty(t, cutAway.Angle.KeyPoints, "lines cut to nothing (or to a bare cut mark) are dropped")
+
 	small := DraftingBrief{Note: briefNote, Guides: []BriefGuide{{Scope: ScopeOrg, Label: "Org voice", GuideMD: "Plain."}}}
 	fitBrief(&small, MaxBriefChars)
 	assert.False(t, small.Truncated)
@@ -88,6 +107,7 @@ func TestFitBrief(t *testing.T) {
 
 func TestBriefTextDropsInvisibleCharacters(t *testing.T) {
 	assert.Equal(t, "Be brief.\n\tNo hype.", briefText("Be\u200b brief.\u202e\n\tNo hype.\x00\r"))
+	assert.Equal(t, "One\nTwo\nThree", briefText("One\u2028Two\u2029Three"), "line and paragraph separators are line breaks")
 	assert.Equal(t, "ab\uFFFD", briefText("ab\xff"))
 	assert.Equal(t, "", cutText("abc", 0))
 	assert.Equal(t, "ab…", cutText("ab cdef", 4), "trailing space trimmed before the cut mark")
@@ -152,4 +172,39 @@ func TestGetDraftingBrief(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, b.SuppressedCount, "nil BriefLimits leaves them out")
 	assert.Nil(t, b.Caps)
+}
+
+// GetStyleGuides is broadest scope first whatever the store's order, and
+// ListAngles is by key.
+func TestVoiceListOrder(t *testing.T) {
+	ctx := context.Background()
+	svc := New(Deps{Store: newFakeStore(), Gate: allowGate(orgA)})
+	ch, err := svc.CreateChannel(ctx, person, CreateChannelInput{Key: "forum", Name: "Forum", Mode: ChannelManual})
+	require.NoError(t, err)
+	zeta, err := svc.CreateAngle(ctx, person, CreateAngleInput{Key: "zeta", Name: "Zeta"})
+	require.NoError(t, err)
+	_, err = svc.CreateAngle(ctx, agent, CreateAngleInput{Key: "alpha", Name: "Alpha"})
+	require.NoError(t, err)
+	for _, in := range []UpdateStyleGuideInput{
+		{Scope: ScopeAngle, ScopeRef: zeta.ID, GuideMD: "a"},
+		{Scope: ScopeFormat, ScopeRef: string(FormatLongPost), GuideMD: "f2"},
+		{Scope: ScopeFormat, ScopeRef: string(FormatEmail), GuideMD: "f1"},
+		{Scope: ScopeChannel, ScopeRef: ch.ID, GuideMD: "c"},
+		{Scope: ScopeOrg, GuideMD: "o"},
+	} {
+		_, err := svc.UpdateStyleGuide(ctx, person, in)
+		require.NoError(t, err)
+	}
+	guides, err := svc.GetStyleGuides(ctx, agent, GetStyleGuidesInput{})
+	require.NoError(t, err)
+	var got []string
+	for _, g := range guides {
+		got = append(got, g.GuideMD)
+	}
+	assert.Equal(t, []string{"o", "c", "f1", "f2", "a"}, got, "ORG, CHANNEL, FORMAT (by ref), ANGLE")
+
+	angles, err := svc.ListAngles(ctx, agent, ListAnglesInput{})
+	require.NoError(t, err)
+	require.Len(t, angles, 2)
+	assert.Equal(t, []string{"alpha", "zeta"}, []string{angles[0].Key, angles[1].Key})
 }

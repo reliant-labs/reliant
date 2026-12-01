@@ -221,10 +221,14 @@ type Service interface {
 	// UpdateAngle edits an angle. An agent edits DRAFT angles only and
 	// never changes an angle's status.
 	UpdateAngle(ctx context.Context, actor Actor, in UpdateAngleInput) (Angle, error)
+	// GetCampaignDefaultAngle returns a campaign's default angle and the
+	// pick's revision.
+	GetCampaignDefaultAngle(ctx context.Context, actor Actor, in GetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
 	// SetCampaignDefaultAngle sets or clears (AngleID "") the angle a
-	// campaign's items are drafted under; an ARCHIVED angle is
-	// ErrAngleArchived.
-	SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (SetCampaignDefaultAngleResult, error)
+	// campaign's items are drafted under, at the pick's revision read; an
+	// ARCHIVED angle is ErrAngleArchived. An agent may only while the
+	// campaign is DRAFT (otherwise *PersonOnlyError).
+	SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
 	// GetDraftingBrief assembles what a draft is written from (brief.go),
 	// within MaxBriefChars.
 	GetDraftingBrief(ctx context.Context, actor Actor, in GetDraftingBriefInput) (DraftingBrief, error)
@@ -523,12 +527,15 @@ type Store interface {
 	// GetCampaignAngle returns orgID's campaign's angle pick for segment
 	// ("" is the default).
 	GetCampaignAngle(ctx context.Context, orgID, campaignID, segment string) (*store.GtmCampaignAngle, error)
-	// SetCampaignAngle inserts row, or points the (campaign, segment)'s
-	// pick at row's angle.
-	SetCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error
-	// DeleteCampaignAngle removes the (campaign, segment) pick; a missing
-	// one is not an error.
-	DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string) error
+	// CreateCampaignAngle inserts row; a (campaign, segment) the org already
+	// holds a pick for is ErrRevisionConflict.
+	CreateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error
+	// UpdateCampaignAngle points row's pick at row.AngleID if it is still
+	// at revision expected (ErrRevisionConflict otherwise).
+	UpdateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle, expected int32) error
+	// DeleteCampaignAngle removes the (campaign, segment) pick if it is
+	// still at revision expected (ErrRevisionConflict otherwise).
+	DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string, expected int32) error
 }
 
 // Deps are the service's collaborators.

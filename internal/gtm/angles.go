@@ -146,13 +146,23 @@ type UpdateAngleInput struct {
 type SetCampaignDefaultAngleInput struct {
 	CampaignID string
 	AngleID    string
+	// ExpectedRevision is the pick's revision read
+	// (GetCampaignDefaultAngle); 0 when the campaign has none.
+	ExpectedRevision int32
 }
 
-// SetCampaignDefaultAngleResult is the campaign's default angle now; nil
-// when cleared.
-type SetCampaignDefaultAngleResult struct {
+// GetCampaignDefaultAngleInput is the input to
+// Service.GetCampaignDefaultAngle.
+type GetCampaignDefaultAngleInput struct {
+	CampaignID string
+}
+
+// CampaignDefaultAngle is a campaign's default angle pick: the angle (nil
+// for none) and the pick's revision (0 for none).
+type CampaignDefaultAngle struct {
 	CampaignID string
 	Angle      *Angle
+	Revision   int32
 }
 
 // ListAngles lists the org's angles by key, each with its proof facts.
@@ -342,22 +352,90 @@ func (s *service) UpdateAngle(ctx context.Context, actor Actor, in UpdateAngleIn
 	return out, nil
 }
 
-// SetCampaignDefaultAngle sets or clears the angle a campaign's items are
-// drafted under when they name none.
-func (s *service) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (SetCampaignDefaultAngleResult, error) {
+// GetCampaignDefaultAngle returns a campaign's default angle and the pick's
+// revision.
+func (s *service) GetCampaignDefaultAngle(ctx context.Context, actor Actor, in GetCampaignDefaultAngleInput) (CampaignDefaultAngle, error) {
 	if err := s.admit(ctx, actor); err != nil {
-		return SetCampaignDefaultAngleResult{}, err
+		return CampaignDefaultAngle{}, err
 	}
 	if err := checkID("campaign_id", in.CampaignID); err != nil {
-		return SetCampaignDefaultAngleResult{}, err
+		return CampaignDefaultAngle{}, err
 	}
-	out := SetCampaignDefaultAngleResult{CampaignID: in.CampaignID}
+	if _, err := s.store.GetCampaign(ctx, actor.OrgID, in.CampaignID); err != nil {
+		return CampaignDefaultAngle{}, s.notFound(ctx, err, "campaign", in.CampaignID)
+	}
+	out := CampaignDefaultAngle{CampaignID: in.CampaignID}
+	pick, err := s.store.GetCampaignAngle(ctx, actor.OrgID, in.CampaignID, defaultSegment)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return out, nil
+	case err != nil:
+		return CampaignDefaultAngle{}, err
+	}
+	a, err := s.angle(ctx, actor.OrgID, pick.AngleID)
+	if err != nil {
+		return CampaignDefaultAngle{}, err
+	}
+	out.Angle, out.Revision = &a, pick.Revision
+	return out, nil
+}
+
+// SetCampaignDefaultAngle sets or clears the angle a campaign's items are
+// drafted under when they name none, at the pick's revision read. An agent
+// may only while the campaign is a DRAFT (setting it up); once the campaign
+// is past that, the angle its drafts follow is a person's call.
+func (s *service) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (CampaignDefaultAngle, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return CampaignDefaultAngle{}, err
+	}
+	if err := checkID("campaign_id", in.CampaignID); err != nil {
+		return CampaignDefaultAngle{}, err
+	}
+	if in.ExpectedRevision < 0 {
+		return CampaignDefaultAngle{}, invalid("expected_revision", "0 or more")
+	}
+	out := CampaignDefaultAngle{CampaignID: in.CampaignID}
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
-		if _, err := s.store.GetCampaign(ctx, actor.OrgID, in.CampaignID); err != nil {
+		c, err := s.store.GetCampaign(ctx, actor.OrgID, in.CampaignID)
+		if err != nil {
 			return s.notFound(ctx, err, "campaign", in.CampaignID)
 		}
+		if !actor.Person() && CampaignStatus(c.Status) != CampaignDraft {
+			return personOnly("change the default angle of a campaign that is " + statusName(c.Status, "GTM_CAMPAIGN_STATUS_") +
+				" (propose the change, and a person applies it)")
+		}
+		pick, err := s.store.GetCampaignAngle(ctx, actor.OrgID, in.CampaignID, defaultSegment)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			pick = nil
+		case err != nil:
+			return err
+		}
+		var current int32
+		if pick != nil {
+			current = pick.Revision
+		}
+		if current != in.ExpectedRevision {
+			return conflict(in.CampaignID, in.ExpectedRevision, current)
+		}
+		revision := func() (int32, error) {
+			cur, err := s.store.GetCampaignAngle(ctx, actor.OrgID, in.CampaignID, defaultSegment)
+			if errors.Is(err, ErrNotFound) {
+				return 0, nil
+			}
+			if err != nil {
+				return 0, err
+			}
+			return cur.Revision, nil
+		}
 		if in.AngleID == "" {
-			return s.store.DeleteCampaignAngle(ctx, actor.OrgID, in.CampaignID, defaultSegment)
+			if pick == nil {
+				return nil
+			}
+			if err := s.store.DeleteCampaignAngle(ctx, actor.OrgID, in.CampaignID, defaultSegment, in.ExpectedRevision); err != nil {
+				return s.writeErr(err, in.CampaignID, in.ExpectedRevision, revision)
+			}
+			return nil
 		}
 		row, err := s.store.GetAngle(ctx, actor.OrgID, in.AngleID)
 		if errors.Is(err, ErrNotFound) {
@@ -370,21 +448,27 @@ func (s *service) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in S
 			return ErrAngleArchived
 		}
 		now := s.now()
-		if err := s.store.SetCampaignAngle(ctx, &store.GtmCampaignAngle{
-			ID: ulid.Make().String(), OrgID: actor.OrgID, CampaignID: in.CampaignID, Segment: defaultSegment,
-			AngleID: in.AngleID, CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			return err
+		if pick == nil {
+			err = s.store.CreateCampaignAngle(ctx, &store.GtmCampaignAngle{
+				ID: ulid.Make().String(), OrgID: actor.OrgID, CampaignID: in.CampaignID, Segment: defaultSegment,
+				AngleID: in.AngleID, Revision: 1, CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
+			})
+		} else {
+			pick.AngleID, pick.UpdatedBy, pick.UpdatedAt = in.AngleID, actor.UserID, now
+			err = s.store.UpdateCampaignAngle(ctx, pick, in.ExpectedRevision)
+		}
+		if err != nil {
+			return s.writeErr(err, in.CampaignID, in.ExpectedRevision, revision)
 		}
 		a, err := s.angle(ctx, actor.OrgID, in.AngleID)
 		if err != nil {
 			return err
 		}
-		out.Angle = &a
+		out.Angle, out.Revision = &a, in.ExpectedRevision+1
 		return nil
 	})
 	if err != nil {
-		return SetCampaignDefaultAngleResult{}, err
+		return CampaignDefaultAngle{}, err
 	}
 	return out, nil
 }

@@ -24,6 +24,9 @@ var (
 		store.GtmAngleFieldDos, store.GtmAngleFieldDonts, store.GtmAngleFieldStatus,
 		store.GtmAngleFieldUpdatedBy, store.GtmAngleFieldRevision,
 	}
+	campaignAngleUpdateCols = []string{
+		store.GtmCampaignAngleFieldAngleID, store.GtmCampaignAngleFieldUpdatedBy, store.GtmCampaignAngleFieldRevision,
+	}
 )
 
 // --- style guides ---
@@ -156,21 +159,35 @@ func (p pgStore) GetCampaignAngle(ctx context.Context, orgID, campaignID, segmen
 	return one(rows, err, "gtm campaign angle")
 }
 
-func (p pgStore) SetCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error {
-	_, err := p.db.Bun().NewInsert().Model(row).
-		On("CONFLICT (org_id, campaign_id, segment) DO UPDATE").
-		Set("angle_id = EXCLUDED.angle_id, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
-	return classifyVoice(err, "set gtm campaign angle")
+func (p pgStore) CreateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error {
+	return classifyVoice(store.CreateGtmCampaignAngle(ctx, p.db, row), "create gtm campaign angle")
 }
 
-func (p pgStore) DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string) error {
-	_, err := p.db.Bun().NewDelete().Model((*store.GtmCampaignAngle)(nil)).
+func (p pgStore) UpdateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle, expected int32) error {
+	v := *row
+	v.Revision = expected + 1
+	n, err := store.UpdateGtmCampaignAngleWhere(ctx, p.db, &v, campaignAngleUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
+	if err != nil {
+		return classifyVoice(err, "update gtm campaign angle")
+	}
+	return updated(n, nil, "update gtm campaign angle")
+}
+
+func (p pgStore) DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string, expected int32) error {
+	res, err := p.db.Bun().NewDelete().Model((*store.GtmCampaignAngle)(nil)).
 		Where("? = ?", bun.Ident(store.GtmCampaignAngleFieldOrgID), orgID).
 		Where("? = ?", bun.Ident(store.GtmCampaignAngleFieldCampaignID), campaignID).
 		Where("? = ?", bun.Ident(store.GtmCampaignAngleFieldSegment), segment).
+		Where("? = ?", bun.Ident(store.GtmCampaignAngleFieldRevision), expected).
 		Exec(ctx)
-	return classifyVoice(err, "delete gtm campaign angle")
+	if err != nil {
+		return classifyVoice(err, "delete gtm campaign angle")
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete gtm campaign angle: %w", err)
+	}
+	return updated(n, nil, "delete gtm campaign angle")
 }
 
 // classifyVoice is classify for these tables: a link to an angle, claim or
@@ -190,7 +207,7 @@ func classifyVoice(err error, op string) error {
 		return &LinkError{Field: "campaign_id"}
 	case store.GtmAngleConstraintOrgIDKeyKey:
 		return ErrAngleExists
-	case store.GtmStyleGuideConstraintOrgIDScopeScopeRefKey:
+	case store.GtmStyleGuideConstraintOrgIDScopeScopeRefKey, store.GtmCampaignAngleConstraintOrgIDCampaignIDSegmentKey:
 		return ErrRevisionConflict
 	}
 	return classify(err, op)

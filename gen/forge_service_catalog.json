@@ -19368,6 +19368,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetCampaignDefaultAngle",
+          "name": "GetCampaignDefaultAngle",
+          "input": "reliant.v1.GetCampaignDefaultAngleRequest",
+          "output": "reliant.v1.GetCampaignDefaultAngleResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetChannel",
           "name": "GetChannel",
           "input": "reliant.v1.GetChannelRequest",
@@ -20627,7 +20637,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the\nangle a campaign's items are drafted under when they name none."
+            "Description": "SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the\nangle a campaign's items are drafted under when they name none, at the\npick's revision read. An agent may only while the campaign is DRAFT; on\nany other campaign it is PermissionDenied, and a person applies the\nchange."
           },
           {
             "Name": "GetDraftingBrief",
@@ -20649,6 +20659,27 @@
               "None": "read-only"
             },
             "Description": "GetDraftingBrief assembles what a draft is written from: the org's\nguides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof\nfacts, the positioning, the channel, and what limits apply. Agents read\nit before drafting; the web shows it as \"What the agent sees\"."
+          },
+          {
+            "Name": "GetCampaignDefaultAngle",
+            "InputType": "GetCampaignDefaultAngleRequest",
+            "OutputType": "GetCampaignDefaultAngleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetCampaignDefaultAngleRequest",
+            "OutputTypeFQ": "reliant.v1.GetCampaignDefaultAngleResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetCampaignDefaultAngle returns a campaign's default angle and the\npick's revision (what SetCampaignDefaultAngle names)."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -21176,6 +21207,36 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAsset"
+            }
+          ],
+          "GetCampaignDefaultAngleRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetCampaignDefaultAngleResponse": [
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "angle",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAngle"
+            },
+            {
+              "Name": "revision",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "GetCampaignRequest": [
@@ -21853,6 +21914,11 @@
               "Name": "angle_id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "SetCampaignDefaultAngleResponse": [
@@ -21866,6 +21932,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAngle"
+            },
+            {
+              "Name": "revision",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "SetIdeaStatusRequest": [
@@ -23101,6 +23172,37 @@
               "type_name": "reliant.v1.GtmAsset"
             }
           ],
+          "reliant.v1.GetCampaignDefaultAngleRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetCampaignDefaultAngleResponse": [
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "angle",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAngle"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.GetCampaignRequest": [
             {
               "name": "org_id",
@@ -23883,6 +23985,10 @@
             {
               "name": "truncated",
               "kind": "bool"
+            },
+            {
+              "name": "angle_note",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmEmailRecipients": [
@@ -24861,6 +24967,13 @@
             {
               "name": "angle_id",
               "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
             }
           ],
           "reliant.v1.SetCampaignDefaultAngleResponse": [
@@ -24872,6 +24985,10 @@
               "name": "angle",
               "kind": "message",
               "type_name": "reliant.v1.GtmAngle"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
             }
           ],
           "reliant.v1.SetIdeaStatusRequest": [
@@ -25642,6 +25759,8 @@
           "reliant.v1.GetAssetDownloadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetCampaignResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetChannelRequest": "reliant/v1/gtm.proto",

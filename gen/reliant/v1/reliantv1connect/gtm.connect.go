@@ -147,6 +147,9 @@ const (
 	// GtmServiceGetDraftingBriefProcedure is the fully-qualified name of the GtmService's
 	// GetDraftingBrief RPC.
 	GtmServiceGetDraftingBriefProcedure = "/reliant.v1.GtmService/GetDraftingBrief"
+	// GtmServiceGetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
+	// GetCampaignDefaultAngle RPC.
+	GtmServiceGetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/GetCampaignDefaultAngle"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -362,13 +365,19 @@ type GtmServiceClient interface {
 	// ARCHIVED are a person's (PermissionDenied).
 	UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error)
 	// SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
-	// angle a campaign's items are drafted under when they name none.
+	// angle a campaign's items are drafted under when they name none, at the
+	// pick's revision read. An agent may only while the campaign is DRAFT; on
+	// any other campaign it is PermissionDenied, and a person applies the
+	// change.
 	SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error)
 	// GetDraftingBrief assembles what a draft is written from: the org's
 	// guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
 	// facts, the positioning, the channel, and what limits apply. Agents read
 	// it before drafting; the web shows it as "What the agent sees".
 	GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error)
+	// GetCampaignDefaultAngle returns a campaign's default angle and the
+	// pick's revision (what SetCampaignDefaultAngle names).
+	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -674,6 +683,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getCampaignDefaultAngle: connect.NewClient[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse](
+			httpClient,
+			baseURL+GtmServiceGetCampaignDefaultAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -724,6 +740,7 @@ type gtmServiceClient struct {
 	updateAngle             *connect.Client[v1.UpdateAngleRequest, v1.UpdateAngleResponse]
 	setCampaignDefaultAngle *connect.Client[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse]
 	getDraftingBrief        *connect.Client[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse]
+	getCampaignDefaultAngle *connect.Client[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -951,6 +968,11 @@ func (c *gtmServiceClient) GetDraftingBrief(ctx context.Context, req *connect.Re
 	return c.getDraftingBrief.CallUnary(ctx, req)
 }
 
+// GetCampaignDefaultAngle calls reliant.v1.GtmService.GetCampaignDefaultAngle.
+func (c *gtmServiceClient) GetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
+	return c.getCampaignDefaultAngle.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -1164,13 +1186,19 @@ type GtmServiceHandler interface {
 	// ARCHIVED are a person's (PermissionDenied).
 	UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error)
 	// SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
-	// angle a campaign's items are drafted under when they name none.
+	// angle a campaign's items are drafted under when they name none, at the
+	// pick's revision read. An agent may only while the campaign is DRAFT; on
+	// any other campaign it is PermissionDenied, and a person applies the
+	// change.
 	SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error)
 	// GetDraftingBrief assembles what a draft is written from: the org's
 	// guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
 	// facts, the positioning, the channel, and what limits apply. Agents read
 	// it before drafting; the web shows it as "What the agent sees".
 	GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error)
+	// GetCampaignDefaultAngle returns a campaign's default angle and the
+	// pick's revision (what SetCampaignDefaultAngle names).
+	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1472,6 +1500,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
+		GtmServiceGetCampaignDefaultAngleProcedure,
+		svc.GetCampaignDefaultAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -1564,6 +1599,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceSetCampaignDefaultAngleHandler.ServeHTTP(w, r)
 		case GtmServiceGetDraftingBriefProcedure:
 			gtmServiceGetDraftingBriefHandler.ServeHTTP(w, r)
+		case GtmServiceGetCampaignDefaultAngleProcedure:
+			gtmServiceGetCampaignDefaultAngleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1751,4 +1788,8 @@ func (UnimplementedGtmServiceHandler) SetCampaignDefaultAngle(context.Context, *
 
 func (UnimplementedGtmServiceHandler) GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetDraftingBrief is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignDefaultAngle is not implemented"))
 }

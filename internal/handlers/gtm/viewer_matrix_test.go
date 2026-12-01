@@ -248,6 +248,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.SetCampaignDefaultAngle(ctx, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: org, CampaignId: id, AngleId: id}))
 			return err
 		},
+		"GetCampaignDefaultAngle": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetCampaignDefaultAngle(ctx, connect.NewRequest(&pb.GetCampaignDefaultAngleRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
 		"GetDraftingBrief": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
 			return err
@@ -630,8 +634,27 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NoError(t, err)
 		campaignID := c.Msg.GetCampaign().GetId()
 		set, err := svc.SetCampaignDefaultAngle(token, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, AngleId: angle.GetId()}))
-		require.NoError(t, err)
+		require.NoError(t, err, "a token may pick while the campaign is a DRAFT")
 		assert.Equal(t, angle.GetId(), set.Msg.GetAngle().GetId())
+		assert.Equal(t, int32(1), set.Msg.GetRevision())
+
+		_, err = svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(), Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		require.NoError(t, err)
+		clearPick := &pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, ExpectedRevision: 1}
+		_, err = svc.SetCampaignDefaultAngle(token, connect.NewRequest(clearPick))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not change a live campaign's angle")
+		_, err = svc.SetCampaignDefaultAngle(alice, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, AngleId: angle.GetId()}))
+		assert.Equal(t, connect.CodeAborted, svcerr.Code(err), "a person names the pick's revision")
+		reset, err := svc.SetCampaignDefaultAngle(alice, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{
+			OrgId: orgA, CampaignId: campaignID, AngleId: angle.GetId(), ExpectedRevision: 1,
+		}))
+		require.NoError(t, err, "a person may at any time")
+		pick, err := svc.GetCampaignDefaultAngle(token, connect.NewRequest(&pb.GetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID}))
+		require.NoError(t, err)
+		assert.Equal(t, reset.Msg.GetRevision(), pick.Msg.GetRevision())
+		assert.Equal(t, int32(2), pick.Msg.GetRevision())
 
 		brief, err := svc.GetDraftingBrief(token, connect.NewRequest(&pb.GetDraftingBriefRequest{
 			OrgId: orgA, CampaignId: campaignID, Format: "GTM_ITEM_FORMAT_LONG_POST",
@@ -651,6 +674,8 @@ func TestGtmViewerMatrix(t *testing.T) {
 		_, err = svc.GetDraftingBrief(bob, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: orgB, CampaignId: campaignID}))
 		requireRefused(t, err, missingRow)
 		_, err = svc.SetCampaignDefaultAngle(bob, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: orgB, CampaignId: campaignID}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.GetCampaignDefaultAngle(bob, connect.NewRequest(&pb.GetCampaignDefaultAngleRequest{OrgId: orgB, CampaignId: campaignID}))
 		requireRefused(t, err, missingRow)
 	})
 

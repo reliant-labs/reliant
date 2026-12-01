@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=11dcfcd0afbd8b9fd0d24781e0219d02a625b8cb14c727fa37b542af4b64a947
+// forge:hash=a18f41cecd132a519b9e96263fdb7a19306e0109d0db04f46159b96580c86444
 
 // MockService is a test mock for the Service interface.
 //
@@ -76,7 +76,8 @@ type MockService struct {
 	GetAngleFunc                func(context.Context, Actor, GetAngleInput) (Angle, error)
 	CreateAngleFunc             func(context.Context, Actor, CreateAngleInput) (Angle, error)
 	UpdateAngleFunc             func(context.Context, Actor, UpdateAngleInput) (Angle, error)
-	SetCampaignDefaultAngleFunc func(context.Context, Actor, SetCampaignDefaultAngleInput) (SetCampaignDefaultAngleResult, error)
+	GetCampaignDefaultAngleFunc func(context.Context, Actor, GetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
+	SetCampaignDefaultAngleFunc func(context.Context, Actor, SetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
 	GetDraftingBriefFunc        func(context.Context, Actor, GetDraftingBriefInput) (DraftingBrief, error)
 	GetCampaignBriefFunc        func(context.Context, Actor, GetCampaignBriefInput) (CampaignBrief, error)
 }
@@ -495,13 +496,22 @@ func (m *MockService) UpdateAngle(ctx context.Context, actor Actor, in UpdateAng
 	return Angle{}, contractkit.MockNotSet("MockService", "UpdateAngle")
 }
 
+// GetCampaignDefaultAngle records the call and delegates to GetCampaignDefaultAngleFunc when set.
+func (m *MockService) GetCampaignDefaultAngle(ctx context.Context, actor Actor, in GetCampaignDefaultAngleInput) (CampaignDefaultAngle, error) {
+	m.Recorder.Record("GetCampaignDefaultAngle", ctx, actor, in)
+	if m.GetCampaignDefaultAngleFunc != nil {
+		return m.GetCampaignDefaultAngleFunc(ctx, actor, in)
+	}
+	return CampaignDefaultAngle{}, contractkit.MockNotSet("MockService", "GetCampaignDefaultAngle")
+}
+
 // SetCampaignDefaultAngle records the call and delegates to SetCampaignDefaultAngleFunc when set.
-func (m *MockService) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (SetCampaignDefaultAngleResult, error) {
+func (m *MockService) SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (CampaignDefaultAngle, error) {
 	m.Recorder.Record("SetCampaignDefaultAngle", ctx, actor, in)
 	if m.SetCampaignDefaultAngleFunc != nil {
 		return m.SetCampaignDefaultAngleFunc(ctx, actor, in)
 	}
-	return SetCampaignDefaultAngleResult{}, contractkit.MockNotSet("MockService", "SetCampaignDefaultAngle")
+	return CampaignDefaultAngle{}, contractkit.MockNotSet("MockService", "SetCampaignDefaultAngle")
 }
 
 // GetDraftingBrief records the call and delegates to GetDraftingBriefFunc when set.
@@ -1530,6 +1540,28 @@ func (m *MockService) UpdateAngleCalls() []MockServiceUpdateAngleCall {
 	return out
 }
 
+// MockServiceGetCampaignDefaultAngleCall is one recorded call of MockService.GetCampaignDefaultAngle, one
+// field per parameter.
+type MockServiceGetCampaignDefaultAngleCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    GetCampaignDefaultAngleInput
+}
+
+// GetCampaignDefaultAngleCalls returns every recorded GetCampaignDefaultAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignDefaultAngle").
+func (m *MockService) GetCampaignDefaultAngleCalls() []MockServiceGetCampaignDefaultAngleCall {
+	var out []MockServiceGetCampaignDefaultAngleCall
+	for _, c := range m.Recorder.Calls("GetCampaignDefaultAngle") {
+		var r MockServiceGetCampaignDefaultAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(GetCampaignDefaultAngleInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceSetCampaignDefaultAngleCall is one recorded call of MockService.SetCampaignDefaultAngle, one
 // field per parameter.
 type MockServiceSetCampaignDefaultAngleCall struct {
@@ -2178,7 +2210,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockStore
-// forge:hash=158c1a1c54aed76226396276db5e13ec15f8d7c43dff600b15a6f03c9d957c24
+// forge:hash=ec3f62c5aac5d08705bc0cb1cc5462af291ff01ff822b918c2f142cb9770566a
 
 // MockStore is a test mock for the Store interface.
 //
@@ -2243,8 +2275,9 @@ type MockStore struct {
 	ReplaceAngleClaimsFunc  func(context.Context, string, string, []*store.GtmAngleClaim) error
 	ListClaimsByIDFunc      func(context.Context, string, []string) ([]*store.GtmClaim, error)
 	GetCampaignAngleFunc    func(context.Context, string, string, string) (*store.GtmCampaignAngle, error)
-	SetCampaignAngleFunc    func(context.Context, *store.GtmCampaignAngle) error
-	DeleteCampaignAngleFunc func(context.Context, string, string, string) error
+	CreateCampaignAngleFunc func(context.Context, *store.GtmCampaignAngle) error
+	UpdateCampaignAngleFunc func(context.Context, *store.GtmCampaignAngle, int32) error
+	DeleteCampaignAngleFunc func(context.Context, string, string, string, int32) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -2733,20 +2766,29 @@ func (m *MockStore) GetCampaignAngle(ctx context.Context, orgID string, campaign
 	return nil, contractkit.MockNotSet("MockStore", "GetCampaignAngle")
 }
 
-// SetCampaignAngle records the call and delegates to SetCampaignAngleFunc when set.
-func (m *MockStore) SetCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error {
-	m.Recorder.Record("SetCampaignAngle", ctx, row)
-	if m.SetCampaignAngleFunc != nil {
-		return m.SetCampaignAngleFunc(ctx, row)
+// CreateCampaignAngle records the call and delegates to CreateCampaignAngleFunc when set.
+func (m *MockStore) CreateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error {
+	m.Recorder.Record("CreateCampaignAngle", ctx, row)
+	if m.CreateCampaignAngleFunc != nil {
+		return m.CreateCampaignAngleFunc(ctx, row)
 	}
-	return contractkit.MockNotSet("MockStore", "SetCampaignAngle")
+	return contractkit.MockNotSet("MockStore", "CreateCampaignAngle")
+}
+
+// UpdateCampaignAngle records the call and delegates to UpdateCampaignAngleFunc when set.
+func (m *MockStore) UpdateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle, expected int32) error {
+	m.Recorder.Record("UpdateCampaignAngle", ctx, row, expected)
+	if m.UpdateCampaignAngleFunc != nil {
+		return m.UpdateCampaignAngleFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateCampaignAngle")
 }
 
 // DeleteCampaignAngle records the call and delegates to DeleteCampaignAngleFunc when set.
-func (m *MockStore) DeleteCampaignAngle(ctx context.Context, orgID string, campaignID string, segment string) error {
-	m.Recorder.Record("DeleteCampaignAngle", ctx, orgID, campaignID, segment)
+func (m *MockStore) DeleteCampaignAngle(ctx context.Context, orgID string, campaignID string, segment string, expected int32) error {
+	m.Recorder.Record("DeleteCampaignAngle", ctx, orgID, campaignID, segment, expected)
 	if m.DeleteCampaignAngleFunc != nil {
-		return m.DeleteCampaignAngleFunc(ctx, orgID, campaignID, segment)
+		return m.DeleteCampaignAngleFunc(ctx, orgID, campaignID, segment, expected)
 	}
 	return contractkit.MockNotSet("MockStore", "DeleteCampaignAngle")
 }
@@ -3931,21 +3973,43 @@ func (m *MockStore) GetCampaignAngleCalls() []MockStoreGetCampaignAngleCall {
 	return out
 }
 
-// MockStoreSetCampaignAngleCall is one recorded call of MockStore.SetCampaignAngle, one
+// MockStoreCreateCampaignAngleCall is one recorded call of MockStore.CreateCampaignAngle, one
 // field per parameter.
-type MockStoreSetCampaignAngleCall struct {
+type MockStoreCreateCampaignAngleCall struct {
 	Ctx context.Context
 	Row *store.GtmCampaignAngle
 }
 
-// SetCampaignAngleCalls returns every recorded SetCampaignAngle call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetCampaignAngle").
-func (m *MockStore) SetCampaignAngleCalls() []MockStoreSetCampaignAngleCall {
-	var out []MockStoreSetCampaignAngleCall
-	for _, c := range m.Recorder.Calls("SetCampaignAngle") {
-		var r MockStoreSetCampaignAngleCall
+// CreateCampaignAngleCalls returns every recorded CreateCampaignAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCampaignAngle").
+func (m *MockStore) CreateCampaignAngleCalls() []MockStoreCreateCampaignAngleCall {
+	var out []MockStoreCreateCampaignAngleCall
+	for _, c := range m.Recorder.Calls("CreateCampaignAngle") {
+		var r MockStoreCreateCampaignAngleCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmCampaignAngle)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateCampaignAngleCall is one recorded call of MockStore.UpdateCampaignAngle, one
+// field per parameter.
+type MockStoreUpdateCampaignAngleCall struct {
+	Ctx      context.Context
+	Row      *store.GtmCampaignAngle
+	Expected int32
+}
+
+// UpdateCampaignAngleCalls returns every recorded UpdateCampaignAngle call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCampaignAngle").
+func (m *MockStore) UpdateCampaignAngleCalls() []MockStoreUpdateCampaignAngleCall {
+	var out []MockStoreUpdateCampaignAngleCall
+	for _, c := range m.Recorder.Calls("UpdateCampaignAngle") {
+		var r MockStoreUpdateCampaignAngleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCampaignAngle)
+		r.Expected, _ = c.Args[2].(int32)
 		out = append(out, r)
 	}
 	return out
@@ -3958,6 +4022,7 @@ type MockStoreDeleteCampaignAngleCall struct {
 	OrgID      string
 	CampaignID string
 	Segment    string
+	Expected   int32
 }
 
 // DeleteCampaignAngleCalls returns every recorded DeleteCampaignAngle call, oldest first, with
@@ -3970,6 +4035,7 @@ func (m *MockStore) DeleteCampaignAngleCalls() []MockStoreDeleteCampaignAngleCal
 		r.OrgID, _ = c.Args[1].(string)
 		r.CampaignID, _ = c.Args[2].(string)
 		r.Segment, _ = c.Args[3].(string)
+		r.Expected, _ = c.Args[4].(int32)
 		out = append(out, r)
 	}
 	return out

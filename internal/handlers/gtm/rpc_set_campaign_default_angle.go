@@ -10,7 +10,7 @@ import (
 )
 
 // SetCampaignDefaultAngle sets or clears the angle a campaign's items are
-// drafted under when they name none.
+// drafted under when they name none; an agent only on a DRAFT campaign.
 func (s *Service) SetCampaignDefaultAngle(
 	ctx context.Context,
 	req *connect.Request[pb.SetCampaignDefaultAngleRequest],
@@ -21,11 +21,14 @@ func (s *Service) SetCampaignDefaultAngle(
 		return nil, err
 	}
 	res, err := s.deps.Service.SetCampaignDefaultAngle(ctx, a, gtmsvc.SetCampaignDefaultAngleInput{
-		CampaignID: m.GetCampaignId(),
-		AngleID:    m.GetAngleId(),
+		CampaignID:       m.GetCampaignId(),
+		AngleID:          m.GetAngleId(),
+		ExpectedRevision: m.GetExpectedRevision(),
 	})
 	if err != nil {
 		return nil, wireErr(err)
 	}
-	return connect.NewResponse(&pb.SetCampaignDefaultAngleResponse{CampaignId: res.CampaignID, Angle: optAngleOut(res.Angle)}), nil
+	return connect.NewResponse(&pb.SetCampaignDefaultAngleResponse{
+		CampaignId: res.CampaignID, Angle: optAngleOut(res.Angle), Revision: res.Revision,
+	}), nil
 }

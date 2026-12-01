@@ -319,7 +319,9 @@ type GtmAngleProof struct {
 	ClaimId string                 `protobuf:"bytes,1,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
 	Text    string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// The claim's GtmClaimStatus value name ("GTM_CLAIM_STATUS_VERIFIED"):
-	// only a VERIFIED one passes claimcheck as it stands.
+	// only a VERIFIED one passes claimcheck as it stands. A string, not the
+	// enum, on purpose: GtmClaimStatus lives in gtm.proto, which imports this
+	// file, and moving it into a shared file would be a buf FILE break.
 	Status        string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1332,20 +1334,137 @@ func (x *UpdateAngleResponse) GetAngle() *GtmAngle {
 	return nil
 }
 
+type GetCampaignDefaultAngleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	CampaignId    string                 `protobuf:"bytes,2,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCampaignDefaultAngleRequest) Reset() {
+	*x = GetCampaignDefaultAngleRequest{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCampaignDefaultAngleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCampaignDefaultAngleRequest) ProtoMessage() {}
+
+func (x *GetCampaignDefaultAngleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCampaignDefaultAngleRequest.ProtoReflect.Descriptor instead.
+func (*GetCampaignDefaultAngleRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetCampaignDefaultAngleRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GetCampaignDefaultAngleRequest) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+type GetCampaignDefaultAngleResponse struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	CampaignId string                 `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// The campaign's default angle; unset for none.
+	Angle *GtmAngle `protobuf:"bytes,2,opt,name=angle,proto3" json:"angle,omitempty"`
+	// The pick's revision, what SetCampaignDefaultAngle names; 0 for none.
+	Revision      int32 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCampaignDefaultAngleResponse) Reset() {
+	*x = GetCampaignDefaultAngleResponse{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCampaignDefaultAngleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCampaignDefaultAngleResponse) ProtoMessage() {}
+
+func (x *GetCampaignDefaultAngleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCampaignDefaultAngleResponse.ProtoReflect.Descriptor instead.
+func (*GetCampaignDefaultAngleResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GetCampaignDefaultAngleResponse) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *GetCampaignDefaultAngleResponse) GetAngle() *GtmAngle {
+	if x != nil {
+		return x.Angle
+	}
+	return nil
+}
+
+func (x *GetCampaignDefaultAngleResponse) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 type SetCampaignDefaultAngleRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	OrgId      string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	CampaignId string                 `protobuf:"bytes,2,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
 	// An angle of the org that is not ARCHIVED (FailedPrecondition); empty
 	// clears the campaign's default.
-	AngleId       string `protobuf:"bytes,3,opt,name=angle_id,json=angleId,proto3" json:"angle_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AngleId string `protobuf:"bytes,3,opt,name=angle_id,json=angleId,proto3" json:"angle_id,omitempty"`
+	// The pick's revision read (GetCampaignDefaultAngle); 0 when the campaign
+	// has none. A pick that moved since is Aborted with its current revision.
+	ExpectedRevision int32 `protobuf:"varint,4,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SetCampaignDefaultAngleRequest) Reset() {
 	*x = SetCampaignDefaultAngleRequest{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1357,7 +1476,7 @@ func (x *SetCampaignDefaultAngleRequest) String() string {
 func (*SetCampaignDefaultAngleRequest) ProtoMessage() {}
 
 func (x *SetCampaignDefaultAngleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1370,7 +1489,7 @@ func (x *SetCampaignDefaultAngleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCampaignDefaultAngleRequest.ProtoReflect.Descriptor instead.
 func (*SetCampaignDefaultAngleRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SetCampaignDefaultAngleRequest) GetOrgId() string {
@@ -1394,18 +1513,27 @@ func (x *SetCampaignDefaultAngleRequest) GetAngleId() string {
 	return ""
 }
 
+func (x *SetCampaignDefaultAngleRequest) GetExpectedRevision() int32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
 type SetCampaignDefaultAngleResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	CampaignId string                 `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
 	// The campaign's default angle now; unset when cleared.
-	Angle         *GtmAngle `protobuf:"bytes,2,opt,name=angle,proto3" json:"angle,omitempty"`
+	Angle *GtmAngle `protobuf:"bytes,2,opt,name=angle,proto3" json:"angle,omitempty"`
+	// The pick's revision now; 0 when cleared.
+	Revision      int32 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SetCampaignDefaultAngleResponse) Reset() {
 	*x = SetCampaignDefaultAngleResponse{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1417,7 +1545,7 @@ func (x *SetCampaignDefaultAngleResponse) String() string {
 func (*SetCampaignDefaultAngleResponse) ProtoMessage() {}
 
 func (x *SetCampaignDefaultAngleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1430,7 +1558,7 @@ func (x *SetCampaignDefaultAngleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCampaignDefaultAngleResponse.ProtoReflect.Descriptor instead.
 func (*SetCampaignDefaultAngleResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetCampaignDefaultAngleResponse) GetCampaignId() string {
@@ -1445,6 +1573,13 @@ func (x *SetCampaignDefaultAngleResponse) GetAngle() *GtmAngle {
 		return x.Angle
 	}
 	return nil
+}
+
+func (x *SetCampaignDefaultAngleResponse) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type GetDraftingBriefRequest struct {
@@ -1464,7 +1599,7 @@ type GetDraftingBriefRequest struct {
 
 func (x *GetDraftingBriefRequest) Reset() {
 	*x = GetDraftingBriefRequest{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1611,7 @@ func (x *GetDraftingBriefRequest) String() string {
 func (*GetDraftingBriefRequest) ProtoMessage() {}
 
 func (x *GetDraftingBriefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1624,7 @@ func (x *GetDraftingBriefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDraftingBriefRequest.ProtoReflect.Descriptor instead.
 func (*GetDraftingBriefRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetDraftingBriefRequest) GetOrgId() string {
@@ -1543,7 +1678,7 @@ type GtmBriefGuide struct {
 
 func (x *GtmBriefGuide) Reset() {
 	*x = GtmBriefGuide{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +1690,7 @@ func (x *GtmBriefGuide) String() string {
 func (*GtmBriefGuide) ProtoMessage() {}
 
 func (x *GtmBriefGuide) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +1703,7 @@ func (x *GtmBriefGuide) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmBriefGuide.ProtoReflect.Descriptor instead.
 func (*GtmBriefGuide) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GtmBriefGuide) GetScope() GtmStyleScope {
@@ -1620,7 +1755,7 @@ type GtmBriefChannel struct {
 
 func (x *GtmBriefChannel) Reset() {
 	*x = GtmBriefChannel{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1632,7 +1767,7 @@ func (x *GtmBriefChannel) String() string {
 func (*GtmBriefChannel) ProtoMessage() {}
 
 func (x *GtmBriefChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1645,7 +1780,7 @@ func (x *GtmBriefChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmBriefChannel.ProtoReflect.Descriptor instead.
 func (*GtmBriefChannel) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GtmBriefChannel) GetId() string {
@@ -1687,7 +1822,7 @@ type GtmBriefCap struct {
 
 func (x *GtmBriefCap) Reset() {
 	*x = GtmBriefCap{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1699,7 +1834,7 @@ func (x *GtmBriefCap) String() string {
 func (*GtmBriefCap) ProtoMessage() {}
 
 func (x *GtmBriefCap) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1712,7 +1847,7 @@ func (x *GtmBriefCap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmBriefCap.ProtoReflect.Descriptor instead.
 func (*GtmBriefCap) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GtmBriefCap) GetName() string {
@@ -1742,7 +1877,7 @@ type GtmDraftingBrief struct {
 	// The angle the draft is written under, with its proof facts; unset for
 	// none.
 	Angle *GtmAngle `protobuf:"bytes,3,opt,name=angle,proto3" json:"angle,omitempty"`
-	// Where the angle came from: "request", "item" or "campaign".
+	// Where the angle came from: "item" or "campaign"; empty with no angle.
 	AngleFrom     string           `protobuf:"bytes,4,opt,name=angle_from,json=angleFrom,proto3" json:"angle_from,omitempty"`
 	PositioningMd string           `protobuf:"bytes,5,opt,name=positioning_md,json=positioningMd,proto3" json:"positioning_md,omitempty"`
 	Audiences     []string         `protobuf:"bytes,6,rep,name=audiences,proto3" json:"audiences,omitempty"`
@@ -1754,14 +1889,18 @@ type GtmDraftingBrief struct {
 	SuppressedCount *int32         `protobuf:"varint,9,opt,name=suppressed_count,json=suppressedCount,proto3,oneof" json:"suppressed_count,omitempty"`
 	Caps            []*GtmBriefCap `protobuf:"bytes,10,rep,name=caps,proto3" json:"caps,omitempty"`
 	// Some text was cut to keep the brief within its budget.
-	Truncated     bool `protobuf:"varint,11,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	Truncated bool `protobuf:"varint,11,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// Why the draft's angle is left out, when it is: once a campaign is past
+	// DRAFT only an ACTIVE angle is served ("the campaign's angle is not
+	// active yet: a person activates angles"). Empty otherwise.
+	AngleNote     string `protobuf:"bytes,12,opt,name=angle_note,json=angleNote,proto3" json:"angle_note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmDraftingBrief) Reset() {
 	*x = GtmDraftingBrief{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1773,7 +1912,7 @@ func (x *GtmDraftingBrief) String() string {
 func (*GtmDraftingBrief) ProtoMessage() {}
 
 func (x *GtmDraftingBrief) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1786,7 +1925,7 @@ func (x *GtmDraftingBrief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmDraftingBrief.ProtoReflect.Descriptor instead.
 func (*GtmDraftingBrief) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GtmDraftingBrief) GetNote() string {
@@ -1866,6 +2005,13 @@ func (x *GtmDraftingBrief) GetTruncated() bool {
 	return false
 }
 
+func (x *GtmDraftingBrief) GetAngleNote() string {
+	if x != nil {
+		return x.AngleNote
+	}
+	return ""
+}
+
 type GetDraftingBriefResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Brief         *GtmDraftingBrief      `protobuf:"bytes,1,opt,name=brief,proto3" json:"brief,omitempty"`
@@ -1875,7 +2021,7 @@ type GetDraftingBriefResponse struct {
 
 func (x *GetDraftingBriefResponse) Reset() {
 	*x = GetDraftingBriefResponse{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +2033,7 @@ func (x *GetDraftingBriefResponse) String() string {
 func (*GetDraftingBriefResponse) ProtoMessage() {}
 
 func (x *GetDraftingBriefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +2046,7 @@ func (x *GetDraftingBriefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDraftingBriefResponse.ProtoReflect.Descriptor instead.
 func (*GetDraftingBriefResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetDraftingBriefResponse) GetBrief() *GtmDraftingBrief {
@@ -2029,16 +2175,27 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\f_audience_mdB\t\n" +
 	"\a_status\"A\n" +
 	"\x13UpdateAngleResponse\x12*\n" +
-	"\x05angle\x18\x01 \x01(\v2\x14.reliant.v1.GtmAngleR\x05angle\"\x83\x01\n" +
+	"\x05angle\x18\x01 \x01(\v2\x14.reliant.v1.GtmAngleR\x05angle\"h\n" +
+	"\x1eGetCampaignDefaultAngleRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
+	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"campaignId\"\x8a\x01\n" +
+	"\x1fGetCampaignDefaultAngleResponse\x12\x1f\n" +
+	"\vcampaign_id\x18\x01 \x01(\tR\n" +
+	"campaignId\x12*\n" +
+	"\x05angle\x18\x02 \x01(\v2\x14.reliant.v1.GtmAngleR\x05angle\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x05R\brevision\"\xb9\x01\n" +
 	"\x1eSetCampaignDefaultAngleRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"campaignId\x12\x19\n" +
-	"\bangle_id\x18\x03 \x01(\tR\aangleId\"n\n" +
+	"\bangle_id\x18\x03 \x01(\tR\aangleId\x124\n" +
+	"\x11expected_revision\x18\x04 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\"\x8a\x01\n" +
 	"\x1fSetCampaignDefaultAngleResponse\x12\x1f\n" +
 	"\vcampaign_id\x18\x01 \x01(\tR\n" +
 	"campaignId\x12*\n" +
-	"\x05angle\x18\x02 \x01(\v2\x14.reliant.v1.GtmAngleR\x05angle\"\xce\x01\n" +
+	"\x05angle\x18\x02 \x01(\v2\x14.reliant.v1.GtmAngleR\x05angle\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x05R\brevision\"\xce\x01\n" +
 	"\x17GetDraftingBriefRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1f\n" +
 	"\vcampaign_id\x18\x02 \x01(\tR\n" +
@@ -2060,7 +2217,7 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\x16manual_instructions_md\x18\x04 \x01(\tR\x14manualInstructionsMd\"7\n" +
 	"\vGtmBriefCap\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xc8\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xe7\x03\n" +
 	"\x10GtmDraftingBrief\x12\x12\n" +
 	"\x04note\x18\x01 \x01(\tR\x04note\x121\n" +
 	"\x06guides\x18\x02 \x03(\v2\x19.reliant.v1.GtmBriefGuideR\x06guides\x12*\n" +
@@ -2074,7 +2231,9 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\x10suppressed_count\x18\t \x01(\x05H\x00R\x0fsuppressedCount\x88\x01\x01\x12+\n" +
 	"\x04caps\x18\n" +
 	" \x03(\v2\x17.reliant.v1.GtmBriefCapR\x04caps\x12\x1c\n" +
-	"\ttruncated\x18\v \x01(\bR\ttruncatedB\x13\n" +
+	"\ttruncated\x18\v \x01(\bR\ttruncated\x12\x1d\n" +
+	"\n" +
+	"angle_note\x18\f \x01(\tR\tangleNoteB\x13\n" +
 	"\x11_suppressed_count\"N\n" +
 	"\x18GetDraftingBriefResponse\x122\n" +
 	"\x05brief\x18\x01 \x01(\v2\x1c.reliant.v1.GtmDraftingBriefR\x05brief*\x9d\x01\n" +
@@ -2107,7 +2266,7 @@ func file_reliant_v1_gtm_voice_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_gtm_voice_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_gtm_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_reliant_v1_gtm_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_reliant_v1_gtm_voice_proto_goTypes = []any{
 	(GtmStyleScope)(0),                      // 0: reliant.v1.GtmStyleScope
 	(GtmAngleStatus)(0),                     // 1: reliant.v1.GtmAngleStatus
@@ -2128,25 +2287,27 @@ var file_reliant_v1_gtm_voice_proto_goTypes = []any{
 	(*CreateAngleResponse)(nil),             // 16: reliant.v1.CreateAngleResponse
 	(*UpdateAngleRequest)(nil),              // 17: reliant.v1.UpdateAngleRequest
 	(*UpdateAngleResponse)(nil),             // 18: reliant.v1.UpdateAngleResponse
-	(*SetCampaignDefaultAngleRequest)(nil),  // 19: reliant.v1.SetCampaignDefaultAngleRequest
-	(*SetCampaignDefaultAngleResponse)(nil), // 20: reliant.v1.SetCampaignDefaultAngleResponse
-	(*GetDraftingBriefRequest)(nil),         // 21: reliant.v1.GetDraftingBriefRequest
-	(*GtmBriefGuide)(nil),                   // 22: reliant.v1.GtmBriefGuide
-	(*GtmBriefChannel)(nil),                 // 23: reliant.v1.GtmBriefChannel
-	(*GtmBriefCap)(nil),                     // 24: reliant.v1.GtmBriefCap
-	(*GtmDraftingBrief)(nil),                // 25: reliant.v1.GtmDraftingBrief
-	(*GetDraftingBriefResponse)(nil),        // 26: reliant.v1.GetDraftingBriefResponse
-	(*timestamppb.Timestamp)(nil),           // 27: google.protobuf.Timestamp
+	(*GetCampaignDefaultAngleRequest)(nil),  // 19: reliant.v1.GetCampaignDefaultAngleRequest
+	(*GetCampaignDefaultAngleResponse)(nil), // 20: reliant.v1.GetCampaignDefaultAngleResponse
+	(*SetCampaignDefaultAngleRequest)(nil),  // 21: reliant.v1.SetCampaignDefaultAngleRequest
+	(*SetCampaignDefaultAngleResponse)(nil), // 22: reliant.v1.SetCampaignDefaultAngleResponse
+	(*GetDraftingBriefRequest)(nil),         // 23: reliant.v1.GetDraftingBriefRequest
+	(*GtmBriefGuide)(nil),                   // 24: reliant.v1.GtmBriefGuide
+	(*GtmBriefChannel)(nil),                 // 25: reliant.v1.GtmBriefChannel
+	(*GtmBriefCap)(nil),                     // 26: reliant.v1.GtmBriefCap
+	(*GtmDraftingBrief)(nil),                // 27: reliant.v1.GtmDraftingBrief
+	(*GetDraftingBriefResponse)(nil),        // 28: reliant.v1.GetDraftingBriefResponse
+	(*timestamppb.Timestamp)(nil),           // 29: google.protobuf.Timestamp
 }
 var file_reliant_v1_gtm_voice_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.GtmStyleGuide.scope:type_name -> reliant.v1.GtmStyleScope
-	27, // 1: reliant.v1.GtmStyleGuide.created_at:type_name -> google.protobuf.Timestamp
-	27, // 2: reliant.v1.GtmStyleGuide.updated_at:type_name -> google.protobuf.Timestamp
+	29, // 1: reliant.v1.GtmStyleGuide.created_at:type_name -> google.protobuf.Timestamp
+	29, // 2: reliant.v1.GtmStyleGuide.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 3: reliant.v1.GtmAngle.status:type_name -> reliant.v1.GtmAngleStatus
 	2,  // 4: reliant.v1.GtmAngle.source:type_name -> reliant.v1.GtmAngleSource
 	4,  // 5: reliant.v1.GtmAngle.proofs:type_name -> reliant.v1.GtmAngleProof
-	27, // 6: reliant.v1.GtmAngle.created_at:type_name -> google.protobuf.Timestamp
-	27, // 7: reliant.v1.GtmAngle.updated_at:type_name -> google.protobuf.Timestamp
+	29, // 6: reliant.v1.GtmAngle.created_at:type_name -> google.protobuf.Timestamp
+	29, // 7: reliant.v1.GtmAngle.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: reliant.v1.GetStyleGuidesRequest.scope:type_name -> reliant.v1.GtmStyleScope
 	3,  // 9: reliant.v1.GetStyleGuidesResponse.guides:type_name -> reliant.v1.GtmStyleGuide
 	0,  // 10: reliant.v1.UpdateStyleGuideRequest.scope:type_name -> reliant.v1.GtmStyleScope
@@ -2162,18 +2323,19 @@ var file_reliant_v1_gtm_voice_proto_depIdxs = []int32{
 	6,  // 20: reliant.v1.UpdateAngleRequest.claim_ids:type_name -> reliant.v1.GtmVoiceStringList
 	1,  // 21: reliant.v1.UpdateAngleRequest.status:type_name -> reliant.v1.GtmAngleStatus
 	5,  // 22: reliant.v1.UpdateAngleResponse.angle:type_name -> reliant.v1.GtmAngle
-	5,  // 23: reliant.v1.SetCampaignDefaultAngleResponse.angle:type_name -> reliant.v1.GtmAngle
-	0,  // 24: reliant.v1.GtmBriefGuide.scope:type_name -> reliant.v1.GtmStyleScope
-	22, // 25: reliant.v1.GtmDraftingBrief.guides:type_name -> reliant.v1.GtmBriefGuide
-	5,  // 26: reliant.v1.GtmDraftingBrief.angle:type_name -> reliant.v1.GtmAngle
-	23, // 27: reliant.v1.GtmDraftingBrief.channel:type_name -> reliant.v1.GtmBriefChannel
-	24, // 28: reliant.v1.GtmDraftingBrief.caps:type_name -> reliant.v1.GtmBriefCap
-	25, // 29: reliant.v1.GetDraftingBriefResponse.brief:type_name -> reliant.v1.GtmDraftingBrief
-	30, // [30:30] is the sub-list for method output_type
-	30, // [30:30] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	5,  // 23: reliant.v1.GetCampaignDefaultAngleResponse.angle:type_name -> reliant.v1.GtmAngle
+	5,  // 24: reliant.v1.SetCampaignDefaultAngleResponse.angle:type_name -> reliant.v1.GtmAngle
+	0,  // 25: reliant.v1.GtmBriefGuide.scope:type_name -> reliant.v1.GtmStyleScope
+	24, // 26: reliant.v1.GtmDraftingBrief.guides:type_name -> reliant.v1.GtmBriefGuide
+	5,  // 27: reliant.v1.GtmDraftingBrief.angle:type_name -> reliant.v1.GtmAngle
+	25, // 28: reliant.v1.GtmDraftingBrief.channel:type_name -> reliant.v1.GtmBriefChannel
+	26, // 29: reliant.v1.GtmDraftingBrief.caps:type_name -> reliant.v1.GtmBriefCap
+	27, // 30: reliant.v1.GetDraftingBriefResponse.brief:type_name -> reliant.v1.GtmDraftingBrief
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_voice_proto_init() }
@@ -2185,14 +2347,14 @@ func file_reliant_v1_gtm_voice_proto_init() {
 	file_reliant_v1_gtm_voice_proto_msgTypes[8].OneofWrappers = []any{}
 	file_reliant_v1_gtm_voice_proto_msgTypes[12].OneofWrappers = []any{}
 	file_reliant_v1_gtm_voice_proto_msgTypes[14].OneofWrappers = []any{}
-	file_reliant_v1_gtm_voice_proto_msgTypes[22].OneofWrappers = []any{}
+	file_reliant_v1_gtm_voice_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_voice_proto_rawDesc), len(file_reliant_v1_gtm_voice_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   24,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
