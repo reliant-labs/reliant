@@ -49,7 +49,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 service GtmService {
   // GetGtmAccess reports whether GTM is enabled for the org. It is the one
   // rpc an org without access gets an answer from (enabled = false); the web
-  // reads it to decide whether to show GTM at all.
+  // reads it to decide whether to show GTM at all. Every caller GTM refuses
+  // gets {enabled: false}; an unauthenticated request is refused
+  // (Unauthenticated) by the listener before the handler runs.
   rpc GetGtmAccess(GetGtmAccessRequest) returns (GetGtmAccessResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -1292,6 +1294,8 @@ message GtmClaimFinding {
   string claim_id = 5;
   string claim_text = 6;
   // For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
+  // For UNMATCHED_RISKY: "ambiguous negation" when whether the text negates
+  // the mention cannot be decided, otherwise empty.
   string reason = 7;
   // Whether this finding blocks approval (every kind but MATCHED_VERIFIED).
   bool blocking = 8;

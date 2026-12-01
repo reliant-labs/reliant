@@ -280,6 +280,10 @@ const (
 	TagMCP       ToolTag = "mcp"       // All MCP tools
 	TagMedia     ToolTag = "media"     // Media generation (images, and later audio/video)
 	TagRuns      ToolTag = "runs"      // Start and manage other top-level runs the user owns
+	// TagGTM marks every GTM tool (feature_gated.go). Like its tools it is
+	// feature-gated: to a caller not entitled to GTM it is not a tag at all
+	// (Capabilities.HidesTag), so it is never listed among the known tags.
+	TagGTM ToolTag = "gtm"
 	// TagIntegration (integration_tools.go) marks tools generated from integration manifests.
 
 	// Curated — a product's editorial bundles. Namespaced so no bundle can
@@ -310,6 +314,7 @@ var TagDescriptions = map[ToolTag]string{
 	TagMCP:         "Every tool from the chat's connected MCP servers",
 	TagMedia:       "Media generation (images, and later audio/video)",
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
+	TagGTM:         "The go-to-market workspace: ideas, strategies, campaigns, calendar, channels, positioning, claims, analytics and email",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
@@ -686,6 +691,30 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// GTM: an org's go-to-market workspace through internal/gtm, as an
+		// agent for the chat's user (gtm_tools.go). Every one is
+		// feature-gated (feature_gated.go): to a caller not entitled to GTM
+		// it does not exist. Server-placed, so they work in no-machine runs.
+		// Each carries TagGTM (tag:gtm loads them all, for an entitled caller
+		// only); the reads also carry TagReadOnly. send_gtm_email needs the
+		// owner's card for every send and is withheld unattended
+		// (unattended.go).
+		{ToolListGtmIdeas, (*ToolsFactory).ListGtmIdeas, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmIdea, (*ToolsFactory).SaveGtmIdea, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolListGtmCampaigns, (*ToolsFactory).ListGtmCampaigns, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmCampaign, (*ToolsFactory).SaveGtmCampaign, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmCalendar, (*ToolsFactory).ListGtmCalendar, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmItem, (*ToolsFactory).SaveGtmItem, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmChannels, (*ToolsFactory).ListGtmChannels, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

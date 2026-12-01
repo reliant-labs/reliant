@@ -70,12 +70,17 @@ type ReliantWebConfig struct {
 	ControlPlaneApiUrl string `protobuf:"bytes,2,opt,name=control_plane_api_url,json=controlPlaneApiUrl,proto3" json:"control_plane_api_url,omitempty"`
 	GatewayUrl         string `protobuf:"bytes,3,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
 	AppUrl             string `protobuf:"bytes,4,opt,name=app_url,json=appUrl,proto3" json:"app_url,omitempty"`
-	ForgeAppHost       string `protobuf:"bytes,23,opt,name=forge_app_host,json=forgeAppHost,proto3" json:"forge_app_host,omitempty"`
-	DemoTelemetry      string `protobuf:"bytes,25,opt,name=demo_telemetry,json=demoTelemetry,proto3" json:"demo_telemetry,omitempty"`
-	DemoTour           string `protobuf:"bytes,26,opt,name=demo_tour,json=demoTour,proto3" json:"demo_tour,omitempty"`
-	DemoDataSource     string `protobuf:"bytes,27,opt,name=demo_data_source,json=demoDataSource,proto3" json:"demo_data_source,omitempty"`
-	DemoDataUrl        string `protobuf:"bytes,28,opt,name=demo_data_url,json=demoDataUrl,proto3" json:"demo_data_url,omitempty"`
-	DisableTls         string `protobuf:"bytes,5,opt,name=disable_tls,json=disableTls,proto3" json:"disable_tls,omitempty"`
+	// 37: the next free number (24 and 11-15, 17 are reserved).
+	GtmAssetsOrigin string `protobuf:"bytes,34,opt,name=gtm_assets_origin,json=gtmAssetsOrigin,proto3" json:"gtm_assets_origin,omitempty"`
+	ForgeAppHost    string `protobuf:"bytes,23,opt,name=forge_app_host,json=forgeAppHost,proto3" json:"forge_app_host,omitempty"`
+	DemoTelemetry   string `protobuf:"bytes,25,opt,name=demo_telemetry,json=demoTelemetry,proto3" json:"demo_telemetry,omitempty"`
+	DemoTour        string `protobuf:"bytes,26,opt,name=demo_tour,json=demoTour,proto3" json:"demo_tour,omitempty"`
+	DemoDataSource  string `protobuf:"bytes,27,opt,name=demo_data_source,json=demoDataSource,proto3" json:"demo_data_source,omitempty"`
+	DemoDataUrl     string `protobuf:"bytes,28,opt,name=demo_data_url,json=demoDataUrl,proto3" json:"demo_data_url,omitempty"`
+	// ── The public demo layer (this bundle in fixture mode) ───────────────
+	DemoLayer     string `protobuf:"bytes,35,opt,name=demo_layer,json=demoLayer,proto3" json:"demo_layer,omitempty"`
+	DemoSignupUrl string `protobuf:"bytes,36,opt,name=demo_signup_url,json=demoSignupUrl,proto3" json:"demo_signup_url,omitempty"`
+	DisableTls    string `protobuf:"bytes,5,opt,name=disable_tls,json=disableTls,proto3" json:"disable_tls,omitempty"`
 	// ── Identity ──────────────────────────────────────────────────────────
 	AuthMode         string `protobuf:"bytes,6,opt,name=auth_mode,json=authMode,proto3" json:"auth_mode,omitempty"`
 	AuthProvider     string `protobuf:"bytes,33,opt,name=auth_provider,json=authProvider,proto3" json:"auth_provider,omitempty"`
@@ -159,6 +164,13 @@ func (x *ReliantWebConfig) GetAppUrl() string {
 	return ""
 }
 
+func (x *ReliantWebConfig) GetGtmAssetsOrigin() string {
+	if x != nil {
+		return x.GtmAssetsOrigin
+	}
+	return ""
+}
+
 func (x *ReliantWebConfig) GetForgeAppHost() string {
 	if x != nil {
 		return x.ForgeAppHost
@@ -190,6 +202,20 @@ func (x *ReliantWebConfig) GetDemoDataSource() string {
 func (x *ReliantWebConfig) GetDemoDataUrl() string {
 	if x != nil {
 		return x.DemoDataUrl
+	}
+	return ""
+}
+
+func (x *ReliantWebConfig) GetDemoLayer() string {
+	if x != nil {
+		return x.DemoLayer
+	}
+	return ""
+}
+
+func (x *ReliantWebConfig) GetDemoSignupUrl() string {
+	if x != nil {
+		return x.DemoSignupUrl
 	}
 	return ""
 }
@@ -317,7 +343,7 @@ var File_reliant_config_v1_web_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xe0@\n" +
+	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xc9L\n" +
 	"\x10ReliantWebConfig\x12\xa0\x03\n" +
 	"\aapi_url\x18\x01 \x01(\tB\x86\x03\x82\xce\x18\x81\x03\n" +
 	"\aAPI_URL*\xe1\x02Origin of the reliant api-server (Connect RPCs, the terminal WebSocket). Also what the onboarding's `reliant daemon start` command tells a daemon to dial. Unset: the generated dev floor (src/lib/apiurl_gen.ts). Under the Vite dev server the browser calls its own origin and the dev proxy forwards to the API, so this is only the CLI-command value there.r\x12\n" +
@@ -329,7 +355,9 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\vGATEWAY_URL*\xbf\x01Origin of the daemon gateway (ToolsDaemonService). The browser never dials it; the onboarding renders it into the `reliant daemon start` command, which cannot derive it for a loopback server.R\n" +
 	"gatewayUrl\x12\x98\x02\n" +
 	"\aapp_url\x18\x04 \x01(\tB\xfe\x01\x82\xce\x18\xf9\x01\n" +
-	"\aAPP_URL*\xed\x01This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default.R\x06appUrl\x12\xef\x02\n" +
+	"\aAPP_URL*\xed\x01This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default.R\x06appUrl\x12\xfa\x04\n" +
+	"\x11gtm_assets_origin\x18\" \x01(\tB\xcd\x04\x82\xce\x18\xc8\x04\n" +
+	"\x11GTM_ASSETS_ORIGIN*\xb2\x04The origin (scheme://host[:port]) the GTM assets bucket's presigned URLs name, which a browser PUTs uploads to and loads previews from. With path-style addressing (GTM_ASSETS_PATH_STYLE) it is GTM_ASSETS_PUBLIC_ENDPOINT's origin; with virtual-hosted S3 it is https://<bucket>.s3.<region>.amazonaws.com. Set to an https origin, or loopback http: the runtime Content-Security-Policy allows it for connect-src and media-src (vite-plugin-csp.ts). Unset, or plain http off loopback: GTM uploads and video previews to a bucket off this origin and loopback are blocked.R\x0fgtmAssetsOrigin\x12\xef\x02\n" +
 	"\x0eforge_app_host\x18\x17 \x01(\tB\xc8\x02\x82\xce\x18\xc3\x02\n" +
 	"\x0eFORGE_APP_HOST\x1a\x14forge.reliantlabs.io*\x9a\x02Hostname that serves the Forge by Reliant brand of this same bundle. Every host mounts the one shell (the same routes and pages); a document loaded on this host shows it with forge branding, every other host with Reliant's. Also the origin the public demo's links into the app open.R\fforgeAppHost\x12\x81\x03\n" +
 	"\x0edemo_telemetry\x18\x19 \x01(\tB\xd9\x02\x82\xce\x18\xd4\x02\n" +
@@ -339,7 +367,13 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\x10demo_data_source\x18\x1b \x01(\tB\x85\x02\x82\xce\x18\x80\x02\n" +
 	"\x10DEMO_DATA_SOURCE\x1a\bfixtures*\xcf\x01Where the demo host's console reads come from. \"fixtures\": built-in sample data, no network. \"remote\": the demo-data gateway at DEMO_DATA_URL (read RPCs only), falling back to the sample data on any failure.J\bfixturesJ\x06remoteR\x0edemoDataSource\x12\xbf\x02\n" +
 	"\rdemo_data_url\x18\x1c \x01(\tB\x9a\x02\x82\xce\x18\x95\x02\n" +
-	"\rDEMO_DATA_URL*\x83\x02Base URL of the demo-data gateway the demo host reads from when DEMO_DATA_SOURCE is \"remote\": a public, read-only Connect endpoint serving the observability read RPCs (research/2026-11-05-console-health/demo-plan.md, Phase 2 contract). Unset: the sample data.R\vdemoDataUrl\x12\xd8\x01\n" +
+	"\rDEMO_DATA_URL*\x83\x02Base URL of the demo-data gateway the demo host reads from when DEMO_DATA_SOURCE is \"remote\": a public, read-only Connect endpoint serving the observability read RPCs (research/2026-11-05-console-health/demo-plan.md, Phase 2 contract). Unset: the sample data.R\vdemoDataUrl\x12\x88\x04\n" +
+	"\n" +
+	"demo_layer\x18# \x01(\tB\xe8\x03\x82\xce\x18\xe3\x03\n" +
+	"\n" +
+	"DEMO_LAYER*\xd4\x03\"true\": this document is the public demo, and the demo layer (src/demoLayer, lib/demoLayer.ts) is on: a welcome page, the How it was built page, a call to action in place of every sign-up, sign-in, onboarding, billing and settings entry, and telemetry (per DEMO_TELEMETRY) to the same-origin ingest only. Honoured only in fixture mode (FIXTURES_SCENARIO set); without fixtures it does nothing. Only deploy/kcl/preview sets it (deploy/kcl/fixtures_guard.k). Unset: off.R\tdemoLayer\x12\xde\x02\n" +
+	"\x0fdemo_signup_url\x18$ \x01(\tB\xb5\x02\x82\xce\x18\xb0\x02\n" +
+	"\x0fDEMO_SIGNUP_URL\x1a\x1fhttps://app.reliantlabs.io/auth*\xfb\x01Where the demo layer's calls to action lead: a link the page navigates to, never fetches. An https URL on reliantlabs.io or a subdomain of it (deploy/kcl/fixtures_guard.k refuses any other in a fixture-mode frontend). Read only while DEMO_LAYER is on.R\rdemoSignupUrl\x12\xd8\x01\n" +
 	"\vdisable_tls\x18\x05 \x01(\tB\xb6\x01\x82\xce\x18\xb1\x01\n" +
 	"\vDISABLE_TLS*\xa1\x01\"true\": build loopback and WebSocket URLs with http/ws instead of https/wss (a plain-http local stack). The desktop app takes this from its main process instead.R\n" +
 	"disableTls\x12\x93\x03\n" +

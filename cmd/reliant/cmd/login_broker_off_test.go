@@ -83,7 +83,7 @@ func TestLoginBrokerIsOffWithoutAnIdentity(t *testing.T) {
 // projects the identity's variables, `server api` loads its ApiServerConfig
 // from them, and app.NewSignInSessions decides whether the broker exists. At
 // the schema default (prod's ApiServerConfig, composed by control-plane) and
-// in this repo's demo, desktop and release envs nothing is projected and the
+// in this repo's desktop and release envs nothing is projected and the
 // broker stays off; an identity's client id, with the broker token its secret
 // store delivers, turns it on.
 func TestLoginBrokerStaysOffWithoutAnIdentity(t *testing.T) {
@@ -97,7 +97,6 @@ func TestLoginBrokerStaysOffWithoutAnIdentity(t *testing.T) {
 		wantOn   bool
 	}{
 		{"identity_default", false},
-		{"demo_api", false},
 		{"desktop_api", false},
 		{"release_api", false},
 		{"identity_set", true},

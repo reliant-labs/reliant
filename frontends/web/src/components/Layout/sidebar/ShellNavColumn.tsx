@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The shell's nav column (U6): the org row on the nav's top bar, then Find
- * (the command palette), then the project(s) every row below is about, then
- * the nav itself, drawn from a config with the host's slots.
+ * The shell's nav column (U6): `Org / Scope` on the nav's top bar (what every
+ * row below is about), then Find (the command palette), then the nav itself,
+ * drawn from a config with the host's slots.
  *
  * It exists once. The app's nav (Layout/Sidebar.tsx) draws it with the app's
  * config (navConfig/hybrid.ts) and the chat slots, and hangs its context
@@ -20,7 +20,8 @@ import type { ReactNode, Ref } from "react";
 import { FindBox } from "./FindBox";
 import type { NavConfig } from "./navConfig/types";
 import type { NavigateOptions, NavSlots } from "./NavRenderer";
-import { OrgHeaderRow, ProjectSwitcherRow } from "./ProjectSwitcher";
+import { ShellScopeHeaderRow } from "./ProjectSwitcher";
+import { ScopeNavSection } from "../scope/ScopeNavSection";
 import { ShellNavBody } from "./ShellNavBody";
 import type { ShellProject } from "./shellProject";
 
@@ -98,10 +99,13 @@ export function ShellNavColumn({
       data-context="left-sidebar"
       tabIndex={-1}
     >
-      {/* The header (U6, owner): the org row on the nav's top bar, then Find (the command palette), then the project(s) every row below is about. */}
-      {header === undefined ? <OrgHeaderRow onSwitched={onOrgSwitched} /> : header}
+      {/* The header (project groups, owner 2026-11-29): `Org / Scope` on the nav's top bar, then Find (the command palette). */}
+      {header === undefined ? (
+        <ShellScopeHeaderRow shell={shell} pathname={pathname} onPicked={onProjectPicked} onOrgSwitched={onOrgSwitched} />
+      ) : (
+        header
+      )}
       {find && <FindBox onOpen={onFind} />}
-      {header === undefined && <ProjectSwitcherRow shell={shell} pathname={pathname} onPicked={onProjectPicked} />}
 
       {/* The nav as data (U6c): the config's rows, or the area the route is in, then the footer.
           On a phone it is a drawer, where every row is drawn as a top-level row (NavRenderer `flat`). */}
@@ -115,6 +119,8 @@ export function ShellNavColumn({
         flat={flat}
         onBack={onBack}
         topLevel={topLevel}
+        // The level the shell is at (a group's projects, a project's services), under the rows; the app's header only.
+        appendix={header === undefined ? <ScopeNavSection shell={shell} pathname={pathname} onNavigate={onNavigate} /> : undefined}
       />
 
       {children}

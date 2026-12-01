@@ -1167,12 +1167,6 @@ func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatSta
 	return nil
 }
 
-// UpdateChatActiveDaemon sets the active daemon for a chat session.
-// When daemonID is nil, the active daemon is cleared (revert to default resolution).
-func (r *Repo) UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error {
-	return store.UpdateChatActiveDaemon(ctx, r.ORM(), chatID, daemonID)
-}
-
 // ChatMove is a chat's move to another project (MoveChatToProject).
 type ChatMove = store.ChatMove
 
@@ -1288,13 +1282,6 @@ func (r *Repo) QueueChatForMachine(ctx context.Context, chatID string, machine *
 		return r.emitChatActivityIfChanged(txCtx, chatID)
 	})
 	return changed, err
-}
-
-// SetChatPausedForMachine records (or clears) that the daemon-offline breaker
-// paused the chat's run (as opposed to the user), and reports whether the
-// stored value changed — clearing it is how a resumer claims the chat.
-func (r *Repo) SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error) {
-	return store.SetChatPausedForMachine(ctx, r.ORM(), chatID, paused)
 }
 
 // UpdateChatUnread sets the unread flag on a chat and emits the user update
@@ -1434,6 +1421,8 @@ func (r *Repo) RecordChatPersonTurn(ctx context.Context, chatID, userID string) 
 }
 
 // ChatPersonTurnAt returns when a person last sent a message into chatID, nil when nobody has.
+//
+// Deprecated: use store.ChatPersonTurnAt with r.ORM().
 func (r *Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
 	return store.ChatPersonTurnAt(ctx, r.ORM(), chatID)
 }

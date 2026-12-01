@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -15,7 +16,7 @@ import (
 // (which fills Logger and Config).
 func newProjectService(t *testing.T, repo Repository, router Router) *Service {
 	t.Helper()
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Router: router})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: repo, Projects: projectaccesstest.For(repo), Router: router})))
 	// What an attach learns after its response must finish before the
 	// test's database goes away.
 	t.Cleanup(svc.WaitForCheckoutFacts)
@@ -46,6 +47,12 @@ func withStores(d Deps) Deps {
 	}
 	if d.Installs == nil {
 		d.Installs = store.NewProjectDaemonExtStore(r.ORM())
+	}
+	if d.Tags == nil {
+		d.Tags = store.NewProjectExtStore(r.ORM())
+	}
+	if d.TagCounts == nil {
+		d.TagCounts = projectgroups.Resolver{ByID: store.NewProjectExtStore(r.ORM()), Tagged: store.NewShareEventExtStore(r.ORM())}
 	}
 	return d
 }

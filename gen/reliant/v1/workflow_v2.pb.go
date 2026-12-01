@@ -1848,10 +1848,21 @@ type Node struct {
 	// Supports: string shorthand ("local"), structured object ({type: "cloud"}), or CEL expression.
 	Daemon *CelDaemonSelector `protobuf:"bytes,7,opt,name=daemon,proto3" json:"daemon,omitempty"`
 	// Outcome is the VERDICT this node stamps on the run when it executes:
-	// "success" or "failure". It is how a workflow says whether reaching this
-	// node means the work passed, which is a different question from whether the
-	// graph reached an end state — a run that routes to a `failed` terminal node
-	// ran to completion and did not succeed, and both facts have to survive.
+	// "success", "failure" or "skipped". It is how a workflow says whether
+	// reaching this node means the work passed, which is a different question
+	// from whether the graph reached an end state — a run that routes to a
+	// `failed` terminal node ran to completion and did not succeed, and both
+	// facts have to survive.
+	//
+	// "skipped" says the run chose not to do its work this time, for an
+	// expected reason that clears on its own (its environment is unhealthy,
+	// another run holds the work, a person must first fix something it has
+	// already reported), and that it will be asked again. It is not a
+	// failure: no on_failure handler, no failure notification, no Inbox item,
+	// and it neither ends nor extends its automation's failure streak (a run
+	// of skips reads DEGRADED on the automations page). A server older than
+	// it refuses a workflow that declares it, so a workflow adopts it only
+	// once the servers and daemons it runs on know it.
 	//
 	// Declared, never inferred: a terminal node named "failed" carries no meaning
 	// the runtime can read, and absence of a declaration must not be read as
@@ -7148,8 +7159,15 @@ type ToolCapabilities struct {
 	// reached the maximum, so it is never offered spawn. load_tool and the
 	// execution refusal say so instead of "not found".
 	SpawnDepthExhausted bool `protobuf:"varint,13,opt,name=spawn_depth_exhausted,json=spawnDepthExhausted,proto3" json:"spawn_depth_exhausted,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// EntitledFeatures are the gated features (featuregate.Feature) the run's
+	// owner is entitled to in the run's org, sorted. A tool gated behind a
+	// feature not named here is excluded exactly as if it did not exist: not
+	// offered, not loadable, not searchable, and a call to it is refused as an
+	// unknown tool. Absent names nothing, so a set that predates the field
+	// reaches no gated tool.
+	EntitledFeatures []string `protobuf:"bytes,14,rep,name=entitled_features,json=entitledFeatures,proto3" json:"entitled_features,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ToolCapabilities) Reset() {
@@ -7264,6 +7282,13 @@ func (x *ToolCapabilities) GetSpawnDepthExhausted() bool {
 		return x.SpawnDepthExhausted
 	}
 	return false
+}
+
+func (x *ToolCapabilities) GetEntitledFeatures() []string {
+	if x != nil {
+		return x.EntitledFeatures
+	}
+	return nil
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -10158,7 +10183,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x03tag\x18\x01 \x01(\tB\x1d\x82\xb5\x18\x19\n" +
 	"\x17Tag for preset matchingR\x03tag\x123\n" +
 	"\adefault\x18\x02 \x01(\tB\x19\x82\xb5\x18\x15\n" +
-	"\x13Default preset slugR\adefault\"\xd0\x16\n" +
+	"\x13Default preset slugR\adefault\"\xc8\x17\n" +
 	"\x04Node\x12f\n" +
 	"\x02id\x18\x01 \x01(\tBV\x82\xb5\x18R\n" +
 	"PUnique within the workflow; other nodes read this node's outputs as nodes.<id>.*R\x02id\x12r\n" +
@@ -10171,9 +10196,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\fsave_message\x18\x06 \x01(\v2\x1d.reliant.v1.SaveMessageConfigBZ\x82\xb5\x18V\n" +
 	"TA message to save to the thread when the node completes, as a template over output.*R\vsaveMessage\x12\x8b\x01\n" +
 	"\x06daemon\x18\a \x01(\v2\x1d.reliant.v1.CelDaemonSelectorBT\x82\xb5\x18P\n" +
-	"NWhich machine runs this node's tools, overriding the workflow's daemon settingR\x06daemon\x12\xb4\x01\n" +
-	"\aoutcome\x18\b \x01(\tB\x99\x01\x82\xb5\x18\x94\x01\n" +
-	"\x80\x01The verdict reaching this node stamps on the run: success or failure. The last node that runs with one decides the run's outcome\x12\x0fsuccess|failureR\aoutcome\x12\xac\x01\n" +
+	"NWhich machine runs this node's tools, overriding the workflow's daemon settingR\x06daemon\x12\xac\x02\n" +
+	"\aoutcome\x18\b \x01(\tB\x91\x02\x82\xb5\x18\x8c\x02\n" +
+	"\xf0\x01The verdict reaching this node stamps on the run: success, failure, or skipped (it chose not to do its work this time, for an expected reason that clears on its own; not a failure). The last node that runs with one decides the run's outcome\x12\x17success|failure|skippedR\aoutcome\x12\xac\x01\n" +
 	"\x10tolerate_failure\x18\t \x01(\bB\x80\x01\x82\xb5\x18|\n" +
 	"zMake the node optional: when it fails the run continues, and nodes.<id>.failed is true with the reason in nodes.<id>.errorR\x0ftolerateFailure\x12\xe1\x01\n" +
 	"\aobserve\x18\x1e \x01(\v2\x17.reliant.v1.NodeObserveB\xad\x01\x82\xb5\x18\xa8\x01\n" +
@@ -10787,7 +10812,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x0ethinking_level\x18\x16 \x01(\tB\x0e\x82\xb5\x18\n" +
 	"Z\badvancedR\rthinkingLevel\x122\n" +
 	"\fcontinuation\x18\x17 \x01(\tB\x0e\x82\xb5\x18\n" +
-	"Z\badvancedR\fcontinuation\"\xea\x05\n" +
+	"Z\badvancedR\fcontinuation\"\x97\x06\n" +
 	"\x10ToolCapabilities\x12\x18\n" +
 	"\aoffered\x18\x01 \x03(\tR\aoffered\x12!\n" +
 	"\floadable_all\x18\x02 \x01(\bR\vloadableAll\x12\x1a\n" +
@@ -10806,7 +10831,8 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	" \x01(\bR\n" +
 	"unattended\x12*\n" +
 	"\x11unattended_opt_in\x18\v \x03(\tR\x0funattendedOptIn\x122\n" +
-	"\x15spawn_depth_exhausted\x18\r \x01(\bR\x13spawnDepthExhausted\x1aG\n" +
+	"\x15spawn_depth_exhausted\x18\r \x01(\bR\x13spawnDepthExhausted\x12+\n" +
+	"\x11entitled_features\x18\x0e \x03(\tR\x10entitledFeatures\x1aG\n" +
 	"\x19WithheldIntegrationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a[\n" +

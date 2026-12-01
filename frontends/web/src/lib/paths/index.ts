@@ -147,6 +147,24 @@ export function inboxPath(ctx?: PathContext): string {
   return withOrg("/inbox", ctx);
 }
 
+/** A GTM page (components/Gtm): Strategy, Ideas, Campaigns, Calendar, Channels, Positioning & facts. */
+export type GtmPage = "strategy" | "ideas" | "campaigns" | "calendar" | "channels" | "positioning";
+
+/** The GTM area (`/gtm` opens Ideas); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
+export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
+  return withOrg(page ? `/gtm/${page}` : "/gtm", ctx);
+}
+
+/** One GTM idea's page: its rationale, evidence and draft. */
+export function gtmIdeaPath(ideaId: string, ctx?: PathContext): string {
+  return withOrg(`/gtm/ideas/${seg(ideaId)}`, ctx);
+}
+
+/** The strategy library (Strategy › Library), open on one entry when `entryKey` is given (`?entry=`). */
+export function gtmLibraryPath(entryKey?: string, ctx?: PathContext): string {
+  return withSearch(gtmPath("strategy", ctx), { view: "library", entry: entryKey || undefined });
+}
+
 // ── Apps (forge) ────────────────────────────────────────────────────────────
 
 /** The org's Usage & billing page (components/Usage/UsageBillingPage.tsx); `usageBillingPath` names the same URL. */
@@ -265,6 +283,17 @@ export function machineSettingsPath(machineId: string): string {
 /** Setting up chats (a machine, a model). `/o/<org>/setup` in the design (R11); not moved by U3. */
 export function onboardingPath(): string {
   return "/onboarding";
+}
+
+// ── The public demo (lib/demoLayer.ts) ─────────────────────────────────────
+
+/**
+ * How it was built: the recorded forge run that made the public demo's sample
+ * app, a page of the shell that only the demo layer serves. Org-less: the demo
+ * is one sample org.
+ */
+export function demoBuiltPath(): string {
+  return "/how-it-was-built";
 }
 
 // ── Signing in, and links into the app from outside it ─────────────────────

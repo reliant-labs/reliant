@@ -8,13 +8,13 @@
  *   Dashboards ▾ · Observability › · Analytics ▾ ·
  *   Deployments ▾ (Services, Releases, Environments, Previews) ·
  *   Data · Storage · Auth ·
- *   Security ▾ · Configure ▾ (Secrets, Domains, Usage, Activity)
+ *   Security ▾ · GTM › (org-gated) · Configure ▾ (Secrets, Domains, Usage, Activity)
  *   footer: Usage & billing · Help · Settings
  *
  * Agents › also lists the Inbox (under New chat), so a chat's drill-in reaches
  * it in one click; /inbox itself is the top level, its row there the one lit.
  *
- * Only Agents and Observability drill in (their rows replace the nav, under a
+ * Only Agents, Observability and GTM drill in (their rows replace the nav, under a
  * "‹ Area" header, on their routes). Everything else is an accordion or a
  * link. Settings is a plain link; on its pages its sections take the column.
  * The desktop nav, the narrow window's drawer and the phone's drawer all
@@ -30,6 +30,7 @@ import {
   data,
   deploymentsGroup,
   footer,
+  gtmArea,
   inbox,
   observabilityArea,
   overview,
@@ -55,6 +56,7 @@ export const hybridNav: NavConfig = {
     storage,
     auth,
     securityGroup,
+    gtmArea,
     configureGroup,
   ],
   footer,

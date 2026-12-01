@@ -446,6 +446,13 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
+// RunSourceRecorder records where a run's definitions came from (db.Repo).
+// LoadWorkflowActivity records through it when its store has it; a store
+// without it (a scenario's, a test's) records nothing.
+type RunSourceRecorder interface {
+	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).
@@ -594,9 +601,20 @@ type TriggerPauser interface {
 	SystemPauseTrigger(ctx context.Context, id, reason string) (paused bool, err error)
 }
 
+// MachinePause records or clears a chat's daemon-offline breaker mark.
+// store.ChatExtStore satisfies it.
+type MachinePause interface {
+	SetChatPausedForMachine(context.Context, string, bool) (bool, error)
+}
+
 // WorkflowStatusDeps is what NewWorkflowStatusActivity takes.
 type WorkflowStatusDeps struct {
 	Repo WorkflowStatusStore
+	// MachinePause records the daemon-offline breaker mark; nil skips the
+	// best-effort mark (for callers that do not manage machines).
+	//
+	// forge:optional-dep
+	MachinePause MachinePause
 	// Triggers reads the trigger a run was launched by (NewTriggerReads).
 	Triggers StatusTriggers
 	// Updates tells the chat's clients to re-read its workflow executions
@@ -646,8 +664,11 @@ type WorkflowStatusStore interface {
 	ReviveThread(ctx context.Context, threadID string) (int64, error)
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
-	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
+	// PriorTriggerFailures is each trigger's newest failed firing in the
+	// window before a bound: whether a new failure streak follows a quiet
+	// spell (failureNotifies).
+	PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error)
 	threads.Repository
 	ChatTransitioner
 	TransitionMessageWriter

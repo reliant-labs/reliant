@@ -13,6 +13,20 @@
  * and, while several or all are in view, which one the nav's app sections
  * open: `?focus=<catalog key>` (a project id, or `app:<name>`).
  *
+ * A LENS names the several by what they are rather than by id (project
+ * groups, owner 2026-11-29):
+ *
+ *   group  a project group:          `?group=<id>`
+ *   tag    every project tagged so:  `?tag=team:mobile` (a comma list is an OR)
+ *
+ * The nav resolves a lens to its member projects (sidebar/shellProject.ts)
+ * and shows them as several, so every page that shows several shows a group.
+ * The lens is also the breadcrumb's level above a project: with a lens,
+ * `?projects=<id>` is that one project zoomed into from the group, and the
+ * lens stays as the way back up. A lens wins over a `?projects=` of several or
+ * all (a link naming both is the group's); old `?projects=` URLs, which name
+ * no lens, read as they always did.
+ *
  * Both params ride along on every navigation that does not name them
  * (`retainShellScope`, the root route's search middleware), so a link from
  * a chat to the Inbox keeps the projects on screen, and a refresh, Back or a
@@ -99,6 +113,97 @@ export const projectsParam = defineSearchParam<ShellScope>({
 
 export const focusParam = stringParam("focus");
 
+// ── The lens: a group or a tag ──────────────────────────────────────────────
+
+/** What the several projects in view are: a project group, or the projects carrying any of some tags. */
+export type ScopeLens = { kind: "group"; groupId: string } | { kind: "tag"; tags: string[] };
+
+/**
+ * A project tag, `key:value` (Project.tags, SetProjectTagsRequest): a key of
+ * letters, digits, `-`, `_` or `.` (at most 32), a colon, and a value of
+ * letters, digits, `-`, `_`, `.` or `/` (at most 64); stored lower case.
+ */
+const TAG = /^[a-z0-9._-]{1,32}:[a-z0-9._/-]{1,64}$/;
+
+/** `raw` as a tag (trimmed, lower case), or null when it is not one. */
+export function normalizeTag(raw: string): string | null {
+  const tag = raw.trim().toLowerCase();
+  return TAG.test(tag) ? tag : null;
+}
+
+/** The most tags one `?tag=` names (a tag rule's OR). */
+const MAX_TAGS = 20;
+
+export const groupParam = defineSearchParam<string>({
+  key: "group",
+  parse: (raw) => {
+    const value = typeof raw === "number" ? String(raw) : raw;
+    return typeof value === "string" && value.trim() ? value.trim() : undefined;
+  },
+  serialize: (id) => id || undefined,
+});
+
+export const tagParam = defineSearchParam<string[]>({
+  key: "tag",
+  parse: (raw) => {
+    const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+    const out: string[] = [];
+    for (const part of parts) {
+      const tag = typeof part === "string" ? normalizeTag(part) : null;
+      if (tag && !out.includes(tag)) out.push(tag);
+      if (out.length === MAX_TAGS) break;
+    }
+    return out.length > 0 ? out : undefined;
+  },
+  serialize: (tags) => (tags.length > 0 ? tags.join(",") : undefined),
+  equals: (a, b) => a.length === b.length && a.every((tag) => b.includes(tag)),
+});
+
+export function sameLens(a: ScopeLens | undefined | null, b: ScopeLens | undefined | null): boolean {
+  if (!a || !b) return !a === !b;
+  if (a.kind === "group" && b.kind === "group") return a.groupId === b.groupId;
+  if (a.kind === "tag" && b.kind === "tag") return a.tags.length === b.tags.length && a.tags.every((tag) => b.tags.includes(tag));
+  return false;
+}
+
+/** The lens the search names, if any: a group wins over a tag. */
+export function lensOfSearch(search: SearchRecord | null | undefined): ScopeLens | undefined {
+  const groupId = readParam(search, groupParam);
+  if (groupId) return { kind: "group", groupId };
+  const tags = readParam(search, tagParam);
+  return tags ? { kind: "tag", tags } : undefined;
+}
+
+/**
+ * `search` showing `lens` (undefined: none). A lens drops a `projects` of
+ * several or all and the focus, and with `zoom` names one project inside it.
+ */
+export function withLens(search: SearchRecord, lens: ScopeLens | undefined, zoom?: string | null): SearchRecord {
+  let next = writeParam(search, groupParam, lens?.kind === "group" ? lens.groupId : undefined);
+  next = writeParam(next, tagParam, lens?.kind === "tag" ? lens.tags : undefined);
+  const zoomed: ShellScope | undefined = zoom ? { mode: "one", projectId: zoom } : lens ? undefined : readParam(next, projectsParam);
+  next = writeParam(next, projectsParam, zoomed);
+  return writeParam(next, focusParam, lens ? undefined : readParam(next, focusParam));
+}
+
+/** A lens as one string (`group:<id>`, `tag:<a>,<b>`): the settings' and storage's form. */
+export function lensKey(lens: ScopeLens): string {
+  return lens.kind === "group" ? `group:${lens.groupId}` : `tag:${lens.tags.join(",")}`;
+}
+
+/** lensKey read back; undefined for anything else. */
+export function lensOfKey(key: string): ScopeLens | undefined {
+  if (key.startsWith("group:")) {
+    const groupId = key.slice("group:".length).trim();
+    return groupId ? { kind: "group", groupId } : undefined;
+  }
+  if (key.startsWith("tag:")) {
+    const tags = tagParam.parse(key.slice("tag:".length));
+    return tags ? { kind: "tag", tags } : undefined;
+  }
+  return undefined;
+}
+
 /** The scope the search names, if any. */
 export function scopeOfSearch(search: SearchRecord | null | undefined): ShellScope | undefined {
   return readParam(search, projectsParam);
@@ -148,9 +253,9 @@ export function scopeOfUrl(pathname: string, search: SearchRecord | null | undef
   return scope ? { scope, explicit: false } : null;
 }
 
-/** Whether the URL names a scope. */
+/** Whether the URL names a scope (a lens counts). */
 export function urlNamesScope(pathname: string, search: SearchRecord | null | undefined): boolean {
-  return !!projectOfHomePath(pathname) || hasParam(search, projectsParam);
+  return !!projectOfHomePath(pathname) || hasParam(search, projectsParam) || !!lensOfSearch(search);
 }
 
 // ── Navigation ──────────────────────────────────────────────────────────────
@@ -163,6 +268,8 @@ export function urlNamesScope(pathname: string, search: SearchRecord | null | un
 export const retainShellScope: (args: SearchMiddlewareArgs) => SearchRecord = retainSearchParams([
   projectsParam as never,
   focusParam as never,
+  groupParam as never,
+  tagParam as never,
 ]);
 
 /**
@@ -210,6 +317,16 @@ export const focusDefault = createTabDefault<string>({
     return user ? `${user}.focus` : null;
   },
   ...stringCodec,
+});
+
+/** This tab's last lens (a group or a tag), stored with the scope it resolved to: an empty URL fills both. */
+export const lensDefault = createTabDefault<ScopeLens>({
+  key: () => {
+    const user = userKey();
+    return user ? `${user}.lens` : null;
+  },
+  parse: lensOfKey,
+  serialize: lensKey,
 });
 
 /** This tab's last context project (the one the workspace worked in), for a page that names none. */

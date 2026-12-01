@@ -15,7 +15,7 @@ import { DAY } from "../../shopStory";
 import { isoAgo } from "../../workspace";
 import { serve } from "../serve";
 
-const setting = (key: string, value: string) => ({ id: key, key, value, valueType: "string", createdAt: isoAgo(DAY), updatedAt: isoAgo(DAY) });
+export const setting = (key: string, value: string) => ({ id: key, key, value, valueType: "string", createdAt: isoAgo(DAY), updatedAt: isoAgo(DAY) });
 
 const model = (id: string, name: string, provider: string, tags: string[], reason: boolean) => ({
   id, name, provider, capabilities: ["text", "tools"], contextWindow: 200_000n, defaultMaxTokens: 16_000n, canReason: reason,
@@ -40,7 +40,7 @@ const MODELS = [
  * every unset preference when it opens). The theme is not saved, so the
  * device's (or the screenshot harness's) theme applies.
  */
-const SAVED_SETTINGS: [key: string, value: string][] = [
+export const SAVED_SETTINGS: readonly [key: string, value: string][] = [
   ["onboarding.wizard.dismissed", "true"],
   ["onboarding.checklist.panel_state", "dismissed"],
   // Every item of the guide (components/Onboarding/types.ts ChecklistItemId), in current ids: with all

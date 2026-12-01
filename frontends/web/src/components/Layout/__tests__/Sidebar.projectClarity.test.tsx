@@ -47,6 +47,10 @@ afterEach(() => setTransport(null));
 const projects = vi.hoisted(() => [
   { id: "p-api", name: "api", path: "/p/api", last_active: "2024-01-02T00:00:00.000Z", is_git_repo: true, is_forge: false },
   { id: "p-web", name: "web", path: "/p/web", last_active: "2024-01-01T00:00:00.000Z", is_git_repo: true, is_forge: false },
+  // No chats, used just now so they are listed: one whose main checkout the
+  // list carries, and one whose main checkout it does not.
+  { id: "p-idle", name: "idle", path: "/p/idle", last_active: new Date().toISOString(), is_git_repo: true, is_forge: false },
+  { id: "p-bare", name: "bare", path: "/p/bare", last_active: new Date().toISOString(), is_git_repo: true, is_forge: false },
 ]);
 vi.mock("../../../hooks/project-queries", async (original) => ({
   ...(await original<typeof import("../../../hooks/project-queries")>()),
@@ -71,7 +75,7 @@ const feature = {
   projectId: "p-web",
   status: WorktreeStatus.ACTIVE,
 };
-const MAIN_WORKTREES = [mainOf("p-api"), mainOf("p-web")];
+const MAIN_WORKTREES = [mainOf("p-api"), mainOf("p-web"), mainOf("p-idle")];
 
 const chat = (id: string, projectId: string, worktree?: typeof feature) => ({
   id,
@@ -89,6 +93,8 @@ const chat = (id: string, projectId: string, worktree?: typeof feature) => ({
 });
 // api: two chats on main only. web: one on main, one on a branch workspace.
 const CHATS = [chat("api-1", "p-api"), chat("api-2", "p-api"), chat("web-main", "p-web"), chat("web-branch", "p-web", feature)];
+// What the list answers; a test that empties it sets `listed.chats`.
+const listed = vi.hoisted(() => ({ chats: undefined as unknown[] | undefined }));
 const ARCHIVED = [
   { ...chat("api-old", "p-api"), state: ChatState.ARCHIVED, worktreeName: "main" },
   { ...chat("web-old", "p-web"), state: ChatState.ARCHIVED, worktreeName: "main" },
@@ -96,7 +102,7 @@ const ARCHIVED = [
 
 vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({
-    data: { chats: CHATS, lastUserUpdateSequence: 0, mainWorktrees: MAIN_WORKTREES },
+    data: { chats: listed.chats ?? CHATS, lastUserUpdateSequence: 0, mainWorktrees: MAIN_WORKTREES },
     isLoading: false,
   }),
   useArchivedChats: () => ({ data: ARCHIVED, isFetched: true }),
@@ -133,6 +139,7 @@ function renderSidebar() {
 }
 
 beforeEach(() => {
+  listed.chats = undefined;
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   useChatStore.setState({ activeChatId: "web-branch", selectChat: vi.fn() } as Partial<
     ReturnType<typeof useChatStore.getState>
@@ -211,6 +218,27 @@ describe("Sidebar: which project a chat is in", () => {
     expect(within(webHeading).queryByRole("button", { name: "New chat in web" })).toBeNull();
   });
 
+  // Owner, 2026-11-30: "forge · main" showed "No chats" and then "No chats
+  // yet · start one" several times — its own second line, and one headless
+  // line for each empty project whose main checkout the list does not carry.
+  it("gives a project with no chats one heading and one empty line", () => {
+    renderSidebar();
+    const idle = section("idle");
+    expect(screen.getByTestId("sidebar-project-header-p-idle-heading")).toHaveTextContent(/idle\s*·\s*main/);
+    expect(within(idle).getAllByText(/^No chats/)).toHaveLength(1);
+    expect(within(idle).getByRole("button", { name: "No chats yet · start one" })).toBeInTheDocument();
+
+    // No workspace known: the project names its own heading, still one line.
+    const bare = section("bare");
+    const bareHeading = screen.getByTestId("sidebar-project-header-p-bare-heading");
+    expect(bareHeading).toHaveTextContent(/^bare$/);
+    expect(within(bareHeading).getByRole("button", { name: "New chat in bare" })).toBeInTheDocument();
+    expect(within(bare).getAllByText(/^No chats/)).toHaveLength(1);
+
+    // Every empty line in the list sits under a project's heading.
+    expect(screen.getAllByText(/^No chats/)).toHaveLength(2);
+  });
+
   it("has one project filter, the nav's switcher: the Chats heading has none of its own", () => {
     renderSidebar();
     const heading = screen.getByTestId("sidebar-chats-heading");
@@ -241,5 +269,22 @@ describe("Sidebar: which project a chat is in", () => {
     expect(await screen.findByText("api")).toBeInTheDocument();
     expect(screen.getByText("web")).toBeInTheDocument();
     expect(screen.queryByText("main")).toBeNull();
+  });
+
+  it("says a project in view has no chats once, under its heading, and adds no line of its own below", () => {
+    listed.chats = [];
+    // Used just now, so neither is folded under "More projects".
+    const was = projects.map((p) => p.last_active);
+    projects.forEach((p) => (p.last_active = new Date().toISOString()));
+    try {
+      renderSidebar();
+      for (const name of ["api", "web"]) {
+        expect(within(section(name)).getAllByText(/^No chats/)).toHaveLength(1);
+        expect(within(section(name)).getByRole("button", { name: "No chats yet · start one" })).toBeInTheDocument();
+      }
+      expect(screen.queryByTestId("sidebar-chats-empty")).toBeNull();
+    } finally {
+      projects.forEach((p, i) => (p.last_active = was[i]));
+    }
   });
 });

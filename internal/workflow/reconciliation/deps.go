@@ -59,6 +59,10 @@ type Orphans interface {
 type Deps struct {
 	// Store is everything a reconcile pass reads and writes.
 	Store ReconcilerStore
+	// Messages writes recovery and transition notes through messagewrite.Service.
+	// If nil, New uses Store when it supports message writes; otherwise notes
+	// return an error without interrupting recovery.
+	Messages handlers.TransitionMessageWriter
 	// Questions lists the chat's pending questions.
 	Questions Questions
 	// Mailbox writes the sweep's placeholder reports.
@@ -77,6 +81,9 @@ type Deps struct {
 	// Chats reads a chat's owner, activity, main thread and run, with no
 	// owner check. store.ChatsWithActivityExtStore satisfies it.
 	Chats Chats
+	// PendingApprovals lists a chat's approvals that wait on a person.
+	// store.ApprovalExtStore satisfies it.
+	PendingApprovals PendingApprovals
 	// ToolCalls lists the stranded spawns and backgrounded processes the
 	// sweeps repair. store.ToolCallExtStore satisfies it.
 	ToolCalls ToolCallLists
@@ -122,6 +129,12 @@ type ToolCallLists interface {
 	ListBackgroundedProcessToolCalls(ctx context.Context) ([]*db.BackgroundedProcessCall, error)
 }
 
+// PendingApprovals lists a chat's unresolved approvals, which the progress
+// watchdog treats as a wait on a person.
+type PendingApprovals interface {
+	ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error)
+}
+
 // Chats reads a chat with its computed state.
 type Chats interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
@@ -161,20 +174,14 @@ type ReconcilerStore interface {
 
 	// Chats, threads and the progress watchdog's user-input waits.
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
-	ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error)
 
 	// The tool-call rows stranded spawns and backgrounded processes close.
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
 	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
 
-	// GetToolCall and SaveMessageToThread are called directly too (and GetChat,
-	// through handlers.ChatTransitioner);
-	// the roles below already declare them.
-
-	// handlers.TransitionChatOnCompletion, EmitTransitionMessage and
-	// WriteWorkflowError.
+	// GetToolCall is called through db.ToolCallStatusStore. Chat transitions
+	// and workflow errors use these roles; message notes use Deps.Messages.
 	handlers.ChatTransitioner
-	handlers.TransitionMessageWriter
 	handlers.WorkflowErrorWriter
 	// db.UpsertToolCallStatus, for the stranded and backgrounded calls.
 	db.ToolCallStatusStore

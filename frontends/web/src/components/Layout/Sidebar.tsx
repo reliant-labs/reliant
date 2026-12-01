@@ -45,7 +45,7 @@ import { useAdoptRun, useUnadoptRun, type LiveRunsScope } from "../../hooks/run-
 import { isAdoptedAutomation, withOpenChatPinned } from "../../lib/sidebarChatList";
 import { useSidebarPinStore } from "../../store/sidebarPinStore";
 import { AutomationActivityPill } from "./AutomationActivityPill";
-import { InboxNavItem } from "../inbox/InboxNavItem";
+import { InboxNavItem, SandboxesHousekeepingDot } from "../inbox/InboxNavItem";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
 import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
@@ -103,8 +103,17 @@ import {
 } from "./sidebar/primitives";
 import { ChatItem, chatNeedsAttention, rowTooltip, UNTITLED_CHAT, type ChatWithActivity } from "./sidebar/ChatItem";
 import { usePublishShellScope, useShellProject } from "./sidebar/shellProject";
+import { registerConsoleScopeBar } from "../Forge/Console/consoleScopeBar";
+import { GroupEditActions } from "./scope/GroupEditActions";
+import { ScopeBreadcrumb } from "./scope/ScopeBreadcrumb";
+
+// The app's console draws the scope's levels in its bar (the breadcrumb zoom
+// bar); the public demo, which has no app nav, keeps the console's own trail.
+registerConsoleScopeBar(ScopeBreadcrumb, GroupEditActions);
 import type { NavigateOptions, NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
+import { demoLayer } from "@/lib/demoLayer";
+import type { NavConfig } from "./sidebar/navConfig/types";
 import { ShellNavColumn } from "./sidebar/ShellNavColumn";
 import { useNarrowViewport } from "../../hooks/useNarrowViewport";
 import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
@@ -513,6 +522,12 @@ function capChatGroups(groups: readonly ChatGroup[], cap: number, keepId: string
     if (kept.length > 0) out.push({ ...group, chats: kept });
   }
   return out;
+}
+
+let shellNav: NavConfig | null = null;
+/** The app's nav, as the public demo's layer draws it when there is one (lib/demoLayer.ts). Settled by the first render. */
+function navConfig(): NavConfig {
+  return (shellNav ??= demoLayer()?.nav(hybridNav) ?? hybridNav);
 }
 
 function SidebarComponent({
@@ -1409,15 +1424,16 @@ function SidebarComponent({
         ? undefined
         : (e: React.MouseEvent) => handleWorktreeContextMenu(e, group.worktreeId);
 
+      // A project's one empty line: its main checkout's, which starts a chat there.
       const emptyState = group.chats.length === 0
-        ? {
-            message: "No chats",
-            onClick: group.isMain
-              ? () => {
-                  void handleSwitchToWorktreeNewChat(group.worktreeId, group.projectId);
-                }
-              : undefined,
-          }
+        ? group.isMain
+          ? {
+              message: "No chats yet · start one",
+              onClick: () => {
+                void handleSwitchToWorktreeNewChat(group.worktreeId, group.projectId);
+              },
+            }
+          : { message: "No chats" }
         : undefined;
 
       return (
@@ -1562,6 +1578,49 @@ function SidebarComponent({
       </>
     );
     const homeIndex = projectHomeIndex(group.workspaces);
+    // No workspace to list (no chats, and its main checkout is not in the
+    // list): the project's own heading, then its one empty line. Its empty
+    // line lives on its main checkout's heading otherwise, never a second one.
+    if (group.workspaces.length === 0) {
+      const startChat = () => void openNewChat({ projectId: group.projectId });
+      const sectionKey = `project:${group.projectId}`;
+      const isExpanded = expandedWorktreeGroups[sectionKey] ?? true;
+      return (
+        <section key={group.projectId} aria-label={group.projectName} data-testid={`sidebar-project-${group.projectId}`} className="space-y-0.5">
+          <ChatSectionHeading
+            project={group.projectName}
+            expanded={isExpanded}
+            onToggle={() => toggleWorktreeGroup(sectionKey)}
+            trail={trail}
+            actions={
+              <>
+                <Tooltip content="New chat in this project" side="left" delay={300}>
+                  <button
+                    type="button"
+                    aria-label={`New chat in ${group.projectName}`}
+                    onClick={startChat}
+                    className={SIDEBAR_ICON_BUTTON}
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </button>
+                </Tooltip>
+                {projectControls}
+              </>
+            }
+            testId={`sidebar-project-header-${group.projectId}-heading`}
+          />
+          {isExpanded && (
+            <button
+              type="button"
+              onClick={startChat}
+              className="flex h-7 w-full items-center rounded-md pl-8 text-left text-meta text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              No chats yet · start one
+            </button>
+          )}
+        </section>
+      );
+    }
     return (
       <section key={group.projectId} aria-label={group.projectName} data-testid={`sidebar-project-${group.projectId}`} className="space-y-0.5">
         {group.workspaces.map((workspace, i) =>
@@ -1575,7 +1634,9 @@ function SidebarComponent({
             testId: i === 0 ? `sidebar-project-header-${group.projectId}` : undefined,
           }),
         )}
-        {group.chats.length === 0 && (
+        {/* A project with no workspace listed (no main worktree row yet) has no
+            heading to say it is empty; one with one already says "No chats". */}
+        {group.chats.length === 0 && group.workspaces.length === 0 && (
           <button
             type="button"
             onClick={() => void openNewChat({ projectId: group.projectId })}
@@ -1655,6 +1716,8 @@ function SidebarComponent({
   const activeChatCount = activeGroups.reduce((total, group) => total + group.chats.length, 0);
   const visibleChatCount = chatListTab === "active" ? activeChatCount : filteredArchivedChats.length;
   const hasAnyVisibleChats = visibleChatCount > 0;
+  // Several or every project, grouped: each project's section says when it has no chats.
+  const projectSectionsShown = viewMode === "grouped" && !projectFilterId && projectGroups.length > 0;
   // "No active chats" is only true once the list has answered: while it loads
   // the rows are skeletons, and a failure says so with a Retry, rather than
   // telling someone with 200 chats that they have none.
@@ -1927,8 +1990,8 @@ function SidebarComponent({
                       </div>
                     )}
 
-                    {/* Empty: one quiet line under New chat. */}
-                    {!hasAnyVisibleChats && !listLoading && !listFailed && !noChatsHere && !(machineFilter && hiddenByMachineCount > 0) && (
+                    {/* Empty: one quiet line under New chat, unless the projects in view each say so already. */}
+                    {!hasAnyVisibleChats && !listLoading && !listFailed && !noChatsHere && !(machineFilter && hiddenByMachineCount > 0) && !projectSectionsShown && (
                       <p className="py-1 pl-14 pr-2 text-meta text-muted-foreground" data-testid="sidebar-chats-empty">
                         {chatListTab === "active" ? (shell.mode === "one" && shell.name ? `No chats in ${shell.name} yet` : "No chats yet") : "No archived chats"}
                       </p>
@@ -1943,6 +2006,7 @@ function SidebarComponent({
       chatsNeedYou > 0 ? (
         <span role="img" aria-label="A chat needs you" title="A chat needs you" className="size-2 rounded-full bg-warning" />
       ) : null,
+    "sandboxes-housekeeping": () => <SandboxesHousekeepingDot />,
     inbox: () => (
       <InboxNavItem
         href={inboxHref}
@@ -1958,7 +2022,7 @@ function SidebarComponent({
   return (
     <ShellNavColumn
       ref={sidebarRootRef}
-      config={hybridNav}
+      config={navConfig()}
       slots={slots}
       shell={shell}
       pathname={pathname}

@@ -5,6 +5,7 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import { file_forge_v1_forge } from "../../../forge/v1/forge_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/config/v1/gtm_config.proto.
  */
 export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
-  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSKSBAoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEqABCg9hbmFseXRpY3NfdG9rZW4YAiABKAlChgGCzhiBAQoTR1RNX0FOQUxZVElDU19UT0tFTipmQ29udHJvbC1wbGFuZSBhY2Nlc3MgdG9rZW4gKG9iczpyZWFkLCBvcmctYm91bmQpIGZvciBHVE0ncyBwcm9kdWN0LWFuYWx5dGljcyByZWFkICh1bnNldDogdW5hdmFpbGFibGUpMAFQARKqAQoYYXR0YWNoX2Zyb21fY2hhdF9lbmFibGVkGAMgASgIQocBgs4YggEKHEdUTV9BVFRBQ0hfRlJPTV9DSEFUX0VOQUJMRUQqYkxldCBHVE0ncyBhZ2VudCBjb3B5IGFuIGF0dGFjaG1lbnQgc3RhbXBlZCB3aXRoIHRoZSBHVE0gb3JnIGludG8gdGhlIGFzc2V0IGxpYnJhcnkgKGRlZmF1bHQgZmFsc2UpQkBaPmdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvY29uZmlnL3YxO2NvbmZpZ3YxYgZwcm90bzM", [file_forge_v1_forge]);
+  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSKSBAoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEqABCg9hbmFseXRpY3NfdG9rZW4YAiABKAlChgGCzhiBAQoTR1RNX0FOQUxZVElDU19UT0tFTipmQ29udHJvbC1wbGFuZSBhY2Nlc3MgdG9rZW4gKG9iczpyZWFkLCBvcmctYm91bmQpIGZvciBHVE0ncyBwcm9kdWN0LWFuYWx5dGljcyByZWFkICh1bnNldDogdW5hdmFpbGFibGUpMAFQARKqAQoYYXR0YWNoX2Zyb21fY2hhdF9lbmFibGVkGAMgASgIQocBgs4YggEKHEdUTV9BVFRBQ0hfRlJPTV9DSEFUX0VOQUJMRUQqYkxldCBHVE0ncyBhZ2VudCBjb3B5IGFuIGF0dGFjaG1lbnQgc3RhbXBlZCB3aXRoIHRoZSBHVE0gb3JnIGludG8gdGhlIGFzc2V0IGxpYnJhcnkgKGRlZmF1bHQgZmFsc2UpIswJCg9HdG1Bc3NldHNDb25maWcSeQoIZW5kcG9pbnQYASABKAlCZ4LOGGMKE0dUTV9BU1NFVFNfRU5EUE9JTlQqTEdUTSBhc3NldHMgYnVja2V0OiB0aGUgUzMgQVBJIGJhc2UgVVJMIHRoaXMgcHJvY2VzcyBkaWFscyAoZm9yZ2UuYnVja2V0X2VudikSqwEKD3B1YmxpY19lbmRwb2ludBgCIAEoCUKRAYLOGIwBChpHVE1fQVNTRVRTX1BVQkxJQ19FTkRQT0lOVCpuR1RNIGFzc2V0cyBidWNrZXQ6IHRoZSBTMyBBUEkgYmFzZSBVUkwgYSBicm93c2VyIHJlYWNoZXMsIHdoZW4gaXQgZGlmZmVycyBmcm9tIHRoZSBlbmRwb2ludCAoZm9yZ2UuYnVja2V0X2VudikSZwoGcmVnaW9uGAMgASgJQleCzhhTChFHVE1fQVNTRVRTX1JFR0lPTio+R1RNIGFzc2V0cyBidWNrZXQ6IHJlZ2lvbiAoZm9yZ2UuYnVja2V0X2VudjsgdW5zZXQ6IHVzLWVhc3QtMSkScgoGYnVja2V0GAQgASgJQmKCzhheChFHVE1fQVNTRVRTX0JVQ0tFVCpJR1RNIGFzc2V0cyBidWNrZXQ6IGl0cyBuYW1lIChmb3JnZS5idWNrZXRfZW52OyB1bnNldDogR1RNIGFzc2V0cyBhcmUgb2ZmKRJxCg1hY2Nlc3Nfa2V5X2lkGAUgASgJQlqCzhhWChhHVE1fQVNTRVRTX0FDQ0VTU19LRVlfSUQqNkdUTSBhc3NldHMgYnVja2V0OiBTMyBhY2Nlc3Mga2V5IGlkIChmb3JnZS5idWNrZXRfZW52KTABUAESfQoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCYoLOGF4KHEdUTV9BU1NFVFNfU0VDUkVUX0FDQ0VTU19LRVkqOkdUTSBhc3NldHMgYnVja2V0OiBTMyBzZWNyZXQgYWNjZXNzIGtleSAoZm9yZ2UuYnVja2V0X2VudikwAVABEnwKCnBhdGhfc3R5bGUYByABKAhCaILOGGQKFUdUTV9BU1NFVFNfUEFUSF9TVFlMRSpLR1RNIGFzc2V0cyBidWNrZXQ6IHBhdGgtc3R5bGUgYWRkcmVzc2luZyAoZm9yZ2UuYnVja2V0X2VudjsgTWluSU8gbmVlZHMgaXQpOvYBukjyARrvAQoaZ3RtX2Fzc2V0c19idWNrZXRfY29tcGxldGUSaUdUTV9BU1NFVFNfQlVDS0VUIHJlcXVpcmVzIEdUTV9BU1NFVFNfRU5EUE9JTlQsIEdUTV9BU1NFVFNfQUNDRVNTX0tFWV9JRCBhbmQgR1RNX0FTU0VUU19TRUNSRVRfQUNDRVNTX0tFWRpmdGhpcy5idWNrZXQgPT0gJycgfHwgKHRoaXMuZW5kcG9pbnQgIT0gJycgJiYgdGhpcy5hY2Nlc3Nfa2V5X2lkICE9ICcnICYmIHRoaXMuc2VjcmV0X2FjY2Vzc19rZXkgIT0gJycpSgQICBAJSgQICRAKSgQIChALUg9tYXhfYXNzZXRfYnl0ZXNSFm1heF9jb3BpZWRfYXNzZXRfYnl0ZXNSD29yZ19xdW90YV9ieXRlc0JAWj5naXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L2NvbmZpZy92MTtjb25maWd2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * GtmConfig is who gets GTM (the go-to-market workspace) and how its
@@ -70,4 +71,81 @@ export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
  */
 export const GtmConfigSchema: GenMessage<GtmConfig> = /*@__PURE__*/
   messageDesc(file_reliant_config_v1_gtm_config, 0);
+
+/**
+ * GtmAssetsConfig is the bucket GTM's assets (the files attached to items and
+ * campaigns) live in. Their size and quota limits are internal/gtm's
+ * constants (MaxAssetBytes, MaxCopiedAssetBytes, MaxOrgAssetBytes), not
+ * settings. It is composed on ServerProcessConfig as gtm_assets (a block of
+ * its own: forge projects one level of config blocks), which every server
+ * role loads, but only the roles whose graph reads it (the API server and the
+ * worker) reach it, so no other role's env carries the bucket's credentials
+ * (pkg/config's gateway reach test). internal/gtm/assetstore opens it
+ * (assetstore.StoreFromConfig).
+ *
+ * Its leaves are forge/pkg/blobstore's S3Config, named as
+ * `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
+ * that binds that env reads the bucket with no other wiring: the dev MinIO,
+ * or in prod an S3-compatible bucket (GCS through an HMAC key). With no
+ * bucket, assets are off: every byte-touching GTM asset call fails closed
+ * (Unavailable), and nothing else changes.
+ *
+ * @generated from message reliant.config.v1.GtmAssetsConfig
+ */
+export type GtmAssetsConfig = Message<"reliant.config.v1.GtmAssetsConfig"> & {
+  /**
+   * The S3 API's base URL as this process reaches it, scheme included.
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * The base URL a browser reaches the same service at, when it differs:
+   * presigned URLs are signed for this host. Unset: endpoint.
+   *
+   * @generated from field: string public_endpoint = 2;
+   */
+  publicEndpoint: string;
+
+  /**
+   * The bucket's region. Unset: us-east-1 (what MinIO and GCS accept).
+   *
+   * @generated from field: string region = 3;
+   */
+  region: string;
+
+  /**
+   * The bucket's real name. Unset: GTM assets are off.
+   *
+   * @generated from field: string bucket = 4;
+   */
+  bucket: string;
+
+  /**
+   * The S3 credentials (an HMAC key for GCS). Both are needed with a bucket.
+   *
+   * @generated from field: string access_key_id = 5;
+   */
+  accessKeyId: string;
+
+  /**
+   * @generated from field: string secret_access_key = 6;
+   */
+  secretAccessKey: string;
+
+  /**
+   * Address the bucket as <endpoint>/<bucket>/<key>; MinIO needs it.
+   *
+   * @generated from field: bool path_style = 7;
+   */
+  pathStyle: boolean;
+};
+
+/**
+ * Describes the message reliant.config.v1.GtmAssetsConfig.
+ * Use `create(GtmAssetsConfigSchema)` to create a new message.
+ */
+export const GtmAssetsConfigSchema: GenMessage<GtmAssetsConfig> = /*@__PURE__*/
+  messageDesc(file_reliant_config_v1_gtm_config, 1);
 

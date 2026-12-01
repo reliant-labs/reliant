@@ -1,0 +1,231 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * A GROUP IS A SCOPE (project groups, owner 2026-11-29):
+ *
+ *   - `?group=<id>` shows the group's projects as several, so every page
+ *     across several (useSeveralApps: the aggregate Overview, Services, …)
+ *     shows the group; `?tag=` shows the projects carrying it;
+ *   - `?projects=<id>` beside it is one project zoomed into, the group kept;
+ *   - who may edit: Edit group shows only for a group the viewer may edit
+ *     (ProjectGroup.can_edit), and only an org owner or admin may share one
+ *     with the org;
+ *   - another surface's "+ New group" opens the editor (reliant:open-group-editor).
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render as rtlRender, renderHook, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+
+import { requestGroupEditor } from "@/lib/groupEditorRequest";
+import type { ScopeGroup } from "@/lib/projectGroups";
+import type { ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
+import type { Project } from "@/store/projectStore";
+
+const state = vi.hoisted(() => ({ groups: [] as ScopeGroup[], admin: false, navigate: vi.fn() }));
+vi.mock("../../shellScopeNav", () => ({ navigateWithShellScope: state.navigate, navigateWithLens: vi.fn() }));
+
+const row = (id: string, tags: string[] = []): ProjectCatalogRow => ({
+  kind: "project",
+  key: id,
+  name: id,
+  activityAt: 0,
+  project: { id, name: id, path: `/${id}`, is_git_repo: true, last_active: "", created_at: "", updated_at: "", is_forge: true, forge_project_name: id, tags } as Project,
+  shared: false,
+  repos: [],
+  apps: [{ name: id, link: "source", state: "live", isStaticSite: false, environments: ["prod"] }],
+  checkouts: [],
+  hasCheckout: true,
+});
+const catalog: ProjectCatalog = {
+  orgId: "org",
+  hostedAppsState: "ok",
+  rows: [row("forge", ["team:platform"]), row("reliant", ["team:platform"]), row("control-plane"), row("taskapp", ["team:mobile"])],
+};
+
+const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): ScopeGroup => ({
+  visibility: "org",
+  membership: "explicit",
+  tagRule: [],
+  memberIds: [],
+  canEdit: true,
+  ...fields,
+});
+
+vi.mock("../../../Projects/ProjectSelector", () => ({ useSelectorCatalog: () => ({ catalog, loading: false }) }));
+vi.mock("@/hooks/project-group-queries", () => ({
+  useProjectGroups: () => ({ groups: state.groups, available: true }),
+  useProjectTagCounts: () => undefined,
+  useIsOrgAdmin: () => state.admin,
+}));
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { id: "org", name: "Acme", role: state.admin ? "admin" : "member" } }) }));
+vi.mock("@/hooks/project-group-service-hooks_gen", () => {
+  const mutation = () => ({ mutate: vi.fn(), isPending: false, error: null });
+  return { useCreateProjectGroup: mutation, useUpdateProjectGroup: mutation, useDeleteProjectGroup: mutation };
+});
+vi.mock("@/hooks/chat-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/chat-queries")>()),
+  useChat: () => ({ data: undefined }),
+}));
+vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/sidebar-project-queries")>()),
+  useSidebarProjectPrefs: () => ({ prefs: { filter: [], pinned: new Set(), hidden: new Set(), showUngrouped: false, defaultScope: "" }, writable: true, loadFailed: false }),
+}));
+
+const { useShellProject, usePublishShellScope } = await import("../../sidebar/shellProject");
+const { useSeveralApps } = await import("../../../Forge/Console/severalProjects");
+const { resetShellScopeForTests, useShellChatScope } = await import("@/lib/urlState/shellScopeStore");
+const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
+const { useScopeActions } = await import("../scopeActions");
+const { GroupEditActions } = await import("../GroupEditActions");
+const { GroupEditor, GroupEditorDialog } = await import("../GroupEditor");
+const { closeGroupEditor, useGroupEditorStore } = await import("../groupEditorStore");
+
+/** The editor reads the project list (react-query) through the scope's moves. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+const platform = group({ id: "g-platform", name: "Platform", memberIds: ["forge", "reliant", "control-plane"] });
+
+/** The nav on screen (it publishes its scope), and an aggregate page under it. */
+function useShellAndPage(search: Record<string, unknown>) {
+  const shell = useShellProject("/forge/p/forge", search);
+  usePublishShellScope(shell, search);
+  return { shell, several: useSeveralApps() };
+}
+
+beforeEach(() => {
+  state.groups = [platform];
+  state.admin = false;
+  resetShellScopeForTests();
+});
+afterEach(() => {
+  cleanup();
+  closeGroupEditor();
+  resetShellScopeForTests();
+});
+
+describe("a group scope", () => {
+  it("opens a project's service destination without a lens", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+    const { result } = renderHook(() => useScopeActions("/forge/p/forge/services"), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    act(() => result.current.zoomInto(row("forge"), "/forge/p/forge/prod/service/api"));
+    expect(state.navigate).toHaveBeenLastCalledWith(undefined, { to: "/forge/p/forge/prod/service/api" });
+  });
+
+  it.each([{ group: "empty" }, { group: "deleted" }, { tag: "team:missing" }])("keeps an empty lens distinct from All (%j)", (search) => {
+    state.groups = [group({ id: "empty", name: "Empty" })];
+    const { result } = renderHook(() => {
+      const { shell } = useShellAndPage(search);
+      return { shell, chatScope: useShellChatScope() };
+    });
+    expect(result.current.shell.mode).toBe("many");
+    expect(result.current.shell.ids).toEqual([]);
+    expect(result.current.chatScope).toBe("projects:");
+  });
+
+  it("lets an org with no groups create its first from the switcher", () => {
+    state.groups = [];
+    render(<ScopeSwitcherPanel pathname="/" onClose={() => {}} />);
+    expect(screen.getByText("Groups")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("scope-new-group"));
+    expect(useGroupEditorStore.getState().target).toMatchObject({ mode: "new" });
+  });
+
+  it("shows the group's projects as several, and feeds the pages across them", () => {
+    const { result } = renderHook(() => useShellAndPage({ group: "g-platform" }));
+    expect(result.current.shell.mode).toBe("many");
+    expect(result.current.shell.ids).toEqual(["forge", "reliant", "control-plane"]);
+    expect(result.current.shell.lensName).toBe("Platform");
+    expect(result.current.several).toEqual({
+      mode: "many",
+      apps: [
+        { key: "forge", name: "forge", app: "forge", deployed: true },
+        { key: "reliant", name: "reliant", app: "reliant", deployed: true },
+        { key: "control-plane", name: "control-plane", app: "control-plane", deployed: true },
+      ],
+    });
+  });
+
+  it("a tag shows the projects carrying it", () => {
+    const { result } = renderHook(() => useShellAndPage({ tag: "team:platform" }));
+    expect(result.current.shell.mode).toBe("many");
+    expect(result.current.several?.apps.map((app) => app.key)).toEqual(["forge", "reliant"]);
+  });
+
+  it("wins over a ?projects= of several in the same URL", () => {
+    const { result } = renderHook(() => useShellAndPage({ group: "g-platform", projects: "taskapp,forge" }));
+    expect(result.current.shell.ids).toEqual(["forge", "reliant", "control-plane"]);
+  });
+
+  it("?projects=<id> beside it is one project zoomed into, the group kept for the way back", () => {
+    const { result } = renderHook(() => useShellAndPage({ group: "g-platform", projects: "control-plane" }));
+    expect(result.current.shell.mode).toBe("one");
+    expect(result.current.shell.projectId).toBe("control-plane");
+    expect(result.current.shell.lens).toEqual({ kind: "group", groupId: "g-platform" });
+    expect(result.current.several).toBeNull();
+  });
+
+  it("old ?projects= URLs read as before", () => {
+    const { result } = renderHook(() => useShellAndPage({ projects: "forge,taskapp" }));
+    expect(result.current.shell.lens).toBeNull();
+    expect(result.current.several?.apps.map((app) => app.key)).toEqual(["forge", "taskapp"]);
+  });
+});
+
+describe("who may edit a group", () => {
+  function onGroup(canEdit: boolean) {
+    state.groups = [{ ...platform, canEdit }];
+    renderHook(() => useShellAndPage({ group: "g-platform" }));
+    return render(<GroupEditActions />);
+  }
+
+  it("Edit group shows for a group the viewer may edit", () => {
+    onGroup(true);
+    fireEvent.click(screen.getByTestId("scope-edit-group"));
+    expect(useGroupEditorStore.getState().target).toMatchObject({ mode: "edit", group: { id: "g-platform" } });
+  });
+
+  it("and is hidden for one they may not", () => {
+    onGroup(false);
+    expect(screen.queryByTestId("scope-edit-group")).toBeNull();
+  });
+
+  it("only an org owner or admin may share a group with the org", () => {
+    state.admin = false;
+    const { unmount } = render(<GroupEditorDialog group={null} onClose={() => {}} />);
+    expect(screen.getByTestId("group-editor-visibility-org").querySelector("input")).toBeDisabled();
+    expect(screen.getByTestId("group-editor-visibility-org")).toHaveTextContent("Only an org owner or admin");
+    unmount();
+    state.admin = true;
+    render(<GroupEditorDialog group={null} onClose={() => {}} />);
+    expect(screen.getByTestId("group-editor-visibility-org").querySelector("input")).toBeEnabled();
+  });
+
+  it("says what is missing when the person tries to save an empty group", () => {
+    render(<GroupEditorDialog group={null} onClose={() => {}} />);
+    expect(screen.queryByText("Give the group a name.")).toBeNull();
+    fireEvent.click(screen.getByTestId("group-editor-save"));
+    expect(screen.getByText("Give the group a name.")).toBeInTheDocument();
+    expect(screen.getByText("Pick at least one project.")).toBeInTheDocument();
+  });
+});
+
+describe("another surface's + New group", () => {
+  it("opens the mounted editor, which answers the request", () => {
+    render(<GroupEditor />);
+    const onCreated = vi.fn();
+    let opened = false;
+    act(() => {
+      opened = requestGroupEditor({ onCreated });
+    });
+    expect(opened).toBe(true);
+    expect(useGroupEditorStore.getState().target).toEqual({ mode: "new", onCreated });
+    expect(screen.getByTestId("group-editor")).toBeInTheDocument();
+  });
+});

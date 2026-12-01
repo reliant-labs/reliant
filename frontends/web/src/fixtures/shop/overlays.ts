@@ -20,6 +20,7 @@ import type { AnyServiceDefaults } from "@reliantlabs/forge-web-runtime/mock-tra
 
 import { ChatService, ListChatsRequestSchema, StartChatRequestSchema, type ListChatsRequest, type StartChatRequest } from "@/gen/reliant/v1/chat_pb";
 import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
+import { GtmService } from "@/gen/reliant/v1/gtm_pb";
 import { ListProjectsWithAppsResponseSchema, ProjectInstallState, ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService, type ListSettingsResponse } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
@@ -31,12 +32,15 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import catalogJson from "./data/catalog.json?raw";
 import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
+import { gtmAccess } from "./handlers/reliant/gtm";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
+import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
+import { chatScopeHandlers } from "./overlays/chatScope";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, MINUTE } from "./shopStory";
 import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
@@ -307,6 +311,12 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       extends: [pinsOverlay("project-selector")],
       scenario: serve(ProjectService, { listProjectsWithApps: projectsPageCatalog }),
     }),
+  /** Project groups and tags (scope switcher, breadcrumb, group editor): ten projects in three groups, tagged (overlays/projectGroups.ts). */
+  "project-groups": projectGroupsOverlay,
+  /** The same, with "Always open in" set to forge (Settings → Navigation & scope). */
+  "project-groups-default-scope": projectGroupsDefaultScopeOverlay,
+  /** The same, as a new chat on it sees it: every project checked out on the cloud machine, and a group the editor creates answered and listed. */
+  "project-groups-new-chat": projectGroupsNewChatOverlay,
   /** The app's Code card: shop deployed from two repositories, held by Alex's fork and a teammate's shared project. */
   "app-code-card": () => defineFixturePack({ name: "app-code-card", scenario: serve(ProjectService, { listProjectsWithApps: appCodeCatalog }) }),
   /** The Setup Guide open, six of eight done (Onboarding/OnboardingChecklist.tsx). */
@@ -315,6 +325,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "setup-guide-collapsed": () => setupGuide("collapsed"),
   /** The fixture chat with docs attached beside shop: the composer's project chips. */
   "chat-attached-projects": () => defineFixturePack({ name: "chat-attached-projects", scenario: serve(ChatService, { listChatProjects: chatProjects }) }),
+  /** Project groups (Platform, Web, Mobile) and four more projects for a new chat's scope picker; the fixture chat started on Platform (overlays/chatScope.ts). */
+  "chat-scope": () => defineFixturePack({ name: "chat-scope", scenario: chatScopeHandlers() }),
   /** Where Alex's projects are checked out, for the phone's new chat: shop on the cloud machine, docs on a machine that is gone. */
   "new-chat-installs": () => defineFixturePack({ name: "new-chat-installs", scenario: serve(ProjectService, { listProjectDaemons: newChatInstalls }) }),
   /** A dashboard opened by URL, never listed: a figure and a two-series line, for the chart hover surfaces (overlays/dashboards.ts). */
@@ -332,6 +344,12 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-pickers": projectPickers,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
+  /**
+   * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtm.ts gtmAccess).
+   * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
+   * harness names it on every page, so the GTM surfaces stay covered.
+   */
+  "early-access": () => defineFixturePack({ name: "early-access", scenario: serve(GtmService, { getGtmAccess: gtmAccess(true) }) }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */
   [PENDING_LIST_CHATS]: () =>
     defineFixturePack({ name: PENDING_LIST_CHATS, routes: (router) => router.service(ChatService, { listChats: (_req, ctx) => pending(ctx.signal) }) }),

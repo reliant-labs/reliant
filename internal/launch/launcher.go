@@ -59,19 +59,20 @@ type RunRecorder interface {
 // greenfield probe included — happens inside the run, so a launch costs a
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
-	repo        Store
-	chats       ChatReader
-	events      TriggerEventStore
-	workflows   WorkflowLoader
-	worktrees   WorktreeReader
-	projectRows ProjectReader
-	projects    projectaccess.Service
-	selections  chatselection.Store
-	temporal    TemporalStarter
-	runs        RunRecorder
-	threads     ThreadCreator
-	taskQueue   TaskQueue
-	pinner      ChatPinner
+	repo           Store
+	chats          ChatReader
+	machineBinding MachineBinding
+	events         TriggerEventStore
+	workflows      WorkflowLoader
+	worktrees      WorktreeReader
+	projectRows    ProjectReader
+	projects       projectaccess.Service
+	selections     chatselection.Store
+	temporal       TemporalStarter
+	runs           RunRecorder
+	threads        ThreadCreator
+	taskQueue      TaskQueue
+	pinner         ChatPinner
 	// sources reads an org-accounts-only launch's sources
 	// (checkOrgAccountsOnly); nil is drivers.LookupAvailableDrivers.
 	sources orgSources
@@ -126,20 +127,21 @@ func New(deps Deps) *Launcher {
 		panic("launch: New requires Deps.TriggerEvents beside Deps.Store")
 	}
 	return &Launcher{
-		repo:        deps.Store,
-		chats:       deps.Chats,
-		events:      deps.TriggerEvents,
-		workflows:   deps.Workflows,
-		worktrees:   deps.Worktrees,
-		projectRows: deps.ProjectRows,
-		projects:    deps.Projects,
-		selections:  deps.Selections,
-		temporal:    deps.Temporal,
-		runs:        deps.Runs,
-		threads:     deps.Threads,
-		taskQueue:   deps.TaskQueue,
-		pinner:      deps.Pinner,
-		titleStarts: &sync.WaitGroup{},
+		repo:           deps.Store,
+		chats:          deps.Chats,
+		machineBinding: deps.MachineBinding,
+		events:         deps.TriggerEvents,
+		workflows:      deps.Workflows,
+		worktrees:      deps.Worktrees,
+		projectRows:    deps.ProjectRows,
+		projects:       deps.Projects,
+		selections:     deps.Selections,
+		temporal:       deps.Temporal,
+		runs:           deps.Runs,
+		threads:        deps.Threads,
+		taskQueue:      deps.TaskQueue,
+		pinner:         deps.Pinner,
+		titleStarts:    &sync.WaitGroup{},
 	}
 }
 
@@ -334,14 +336,16 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 
 	// Create chat object (not yet persisted) - model/temperature/max_tokens are workflow input params, not stored on chat
 	chat := &db.Chat{
-		ID:           chatID,
-		UserID:       userID,
-		Title:        title,
-		ProjectID:    spec.ProjectID,
-		OrgID:        orgID,
-		AppName:      spec.AppName,
-		WorkflowName: &workflowName,
-		State:        db.ChatStateIdle,
+		ID:        chatID,
+		UserID:    userID,
+		Title:     title,
+		ProjectID: spec.ProjectID,
+		OrgID:     orgID,
+		AppName:   spec.AppName,
+		// The group the chat was started on, for display only.
+		ProjectGroupID: spec.ProjectGroupID,
+		WorkflowName:   &workflowName,
+		State:          db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
 		// list) or a run (Runs), for the life of the chat.
 		Origin: core.ChatOriginOf(ev.Kind),
@@ -893,7 +897,10 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		}
 		if spec.DaemonID != "" && (cur.ActiveDaemonID == nil || *cur.ActiveDaemonID != spec.DaemonID) {
 			daemonID := spec.DaemonID
-			if err := l.repo.UpdateChatActiveDaemon(txCtx, cur.ID, &daemonID); err != nil {
+			if l.machineBinding == nil {
+				return fmt.Errorf("failed to pin chat to daemon: machine binding is unavailable")
+			}
+			if err := l.machineBinding.UpdateChatActiveDaemon(txCtx, cur.ID, &daemonID); err != nil {
 				return fmt.Errorf("failed to pin chat to daemon: %w", err)
 			}
 		}

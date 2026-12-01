@@ -1638,6 +1638,14 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 			LoopIteration:   loopIter,
 		}
 	}
+	// The run records where its definitions come from (db.RunWorkflowSource)
+	// on the row "started" creates or revives.
+	if len(loadedWf.WorkflowSource) > 0 {
+		if statusOpts == nil {
+			statusOpts = &workflowStatusOpts{}
+		}
+		statusOpts.WorkflowSource = loadedWf.WorkflowSource
+	}
 	if statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts); statusErr != nil && attention.policy != nil {
 		// Do not let a repair run suppress attention without durable ownership.
 		return nil, fmt.Errorf("record attention owner: %w", statusErr)
@@ -3640,6 +3648,10 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// WorkflowSource is where the run's definitions come from (the
+	// db.RunWorkflowSource JSON), from a root load: the run records it with
+	// its "started" status. Empty from a worker that predates it.
+	WorkflowSource json.RawMessage `json:"workflow_source,omitempty"`
 }
 
 // loadWorkflowDefinition loads the workflow YAML definition and returns both raw YAML
@@ -3665,6 +3677,9 @@ func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedW
 		// A continue-as-new successor of a pinned run, or a restart from
 		// its checkpoint, loads its root from the pin too.
 		CatalogPin: rootCatalogPin(input),
+		// The root load describes where the run's definitions come from,
+		// which the run records with its "started" status.
+		Root: true,
 	}
 	var result LoadedWorkflow
 	if err := executeBookkeeping(ctx, activityOpts, "ActivityLoadWorkflow", loadInput).Get(ctx, &result); err != nil {
@@ -5656,6 +5671,9 @@ func waitForAnyCompletion(
 
 // workflowStatusOpts contains optional parameters for workflow status notifications
 type workflowStatusOpts struct {
+	// WorkflowSource is the run's db.RunWorkflowSource JSON, on "started"
+	// (LoadedWorkflow.WorkflowSource).
+	WorkflowSource      json.RawMessage
 	Title               string
 	ThreadTitle         string // Human-readable title for the thread (stored in threads table)
 	SpawnedByToolCallID string
@@ -5675,7 +5693,8 @@ type workflowStatusOpts struct {
 	// Empty means the workflow declared no outcome and the stored value is left
 	// alone — absence is not failure.
 	Outcome string
-	// OutcomeNode is the top-level node that declared a failure Outcome.
+	// OutcomeNode is the top-level node that declared a failure or skipped
+	// Outcome.
 	OutcomeNode string
 	// RunStartedAtMs is when the run began (ChildWorkflowTracker.runStartedAtMs),
 	// on a "completed" notification: the status activity judges the run's
@@ -5815,6 +5834,9 @@ func notifyWorkflowStatus(ctx workflow.Context, chatID, workflowID, workflowName
 	if opts != nil {
 		if opts.Title != "" {
 			input["title"] = opts.Title
+		}
+		if len(opts.WorkflowSource) > 0 {
+			input["workflow_source"] = opts.WorkflowSource
 		}
 		if opts.ThreadTitle != "" {
 			input["thread_title"] = opts.ThreadTitle
@@ -6207,10 +6229,15 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 	// "Ran to the end of the graph" is NOT "the work passed": a run that routed
 	// to a failure-outcome terminal node arrives here with no error at all. Say
 	// which one happened rather than logging success over both.
-	if runOutcome == model.OutcomeFailure {
+	switch runOutcome {
+	case model.OutcomeFailure:
 		logger.Info("[Workflow Runtime] Ran to completion with outcome FAILURE",
 			"workflowID", workflowID)
-	} else {
+	case model.OutcomeSkipped:
+		// Not a failure: the run chose not to do its work this time.
+		logger.Info("[Workflow Runtime] Ran to completion with outcome SKIPPED",
+			"workflowID", workflowID, "node", runOutcomeNode)
+	default:
 		logger.Info("[Workflow Runtime] Completed successfully", "workflowID", workflowID, "outcome", runOutcome)
 	}
 	// Belt and braces (spec §6.7): a detached spawn can still be live here if
@@ -6230,8 +6257,10 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 	// A failure verdict names the node that declared it, so the status
 	// activity can mark that node failed: its own activity succeeded, and
 	// without the mark no diagnostic surface can say where the run ended.
+	// A skip names its node too, so a reader can say where the run stood
+	// down; nothing marks that node failed.
 	outcomeNode := ""
-	if runOutcome == model.OutcomeFailure {
+	if runOutcome == model.OutcomeFailure || runOutcome == model.OutcomeSkipped {
 		outcomeNode = runOutcomeNode
 	}
 	if err := notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "completed", parentWorkflowID, thread,

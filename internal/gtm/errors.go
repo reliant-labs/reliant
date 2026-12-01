@@ -73,6 +73,14 @@ var (
 	// returns it, with this fixed message.
 	ErrEmailNotSent = svcerr.FailedPrecondition("the email was not sent")
 
+	// ErrEmailNotNormalized is a send of an email whose stored subject or
+	// body sending would change: it has leading or trailing white space,
+	// which the Gmail executor trims (NormalizeEmailText), so what went out
+	// would differ from what the approval hash binds (FailedPrecondition).
+	// Nothing is sent and the item is left as it is. Saving the item again
+	// trims it, which is a content change, so it needs a new approval.
+	ErrEmailNotNormalized = svcerr.FailedPrecondition("the email's subject or body has leading or trailing white space that sending would drop, so it would not go out exactly as approved; save the item again (which trims it) and approve it again")
+
 	// ErrAnalyticsFailed is a product-analytics query the client could not
 	// answer (Unavailable). The client's error is logged, never returned.
 	ErrAnalyticsFailed = svcerr.Unavailable("the product analytics query failed")
@@ -95,6 +103,9 @@ var (
 	// ErrEmailUnavailable is SendItemEmail in a process with no email client
 	// (Unavailable).
 	ErrEmailUnavailable = svcerr.Unavailable("email is not configured")
+
+	// ErrNoGmailAccount means the sender's Gmail account cannot be named safely.
+	ErrNoGmailAccount = svcerr.FailedPrecondition("could not tell which Gmail account would send this email; connect or reconnect Gmail, then ask again. Nothing was sent")
 
 	// ErrChannelExists is a channel key the org already holds
 	// (AlreadyExists).
@@ -303,6 +314,16 @@ func (e *ValidationError) Error() string { return e.Field + ": " + e.Reason }
 
 // Unwrap returns ErrInvalidArgument.
 func (e *ValidationError) Unwrap() error { return ErrInvalidArgument }
+
+// CallerDetailError is an error, wrapping one of this package's sentinels,
+// that carries a detail safe to show the caller after the sentinel's own
+// message. A detail must be fixed text written for the caller: it may
+// contain only input already validated (an environment name, say), never a
+// dependency's error text or any other internal detail.
+type CallerDetailError interface {
+	error
+	CallerDetail() string
+}
 
 func invalid(field, reason string) error { return &ValidationError{Field: field, Reason: reason} }
 

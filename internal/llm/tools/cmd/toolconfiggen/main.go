@@ -96,10 +96,33 @@ func generate() ([]byte, error) {
 	// TagDescriptions is the single list the rest of the system reads, so
 	// projecting it here keeps a renamed tag from silently matching nothing.
 	buf.WriteString("\n")
-	buf.WriteString("// generatedKnownTags is the tool-tag vocabulary, projected from the\n")
-	buf.WriteString("// registry's TagDescriptions.\n")
+	buf.WriteString("// generatedKnownTags is the public tool-tag vocabulary, projected from the\n")
+	buf.WriteString("// registry's TagDescriptions less its feature-gated tags.\n")
 	buf.WriteString("var generatedKnownTags = []string{\n")
 	for _, tag := range knownTags() {
+		fmt.Fprintf(&buf, "\t%q,\n", tag)
+	}
+	buf.WriteString("}\n")
+
+	// The feature-gated tools, so validation can keep a gated name out of
+	// its suggestions without importing the registry.
+	buf.WriteString("\n")
+	buf.WriteString("// generatedFeatureGated maps each feature-gated tool to its feature,\n")
+	buf.WriteString("// projected from the registry's feature-gated map (tools.FeatureGate).\n")
+	buf.WriteString("var generatedFeatureGated = map[string]string{\n")
+	for _, name := range featureGatedNames() {
+		f, _ := tools.FeatureGate(name)
+		fmt.Fprintf(&buf, "\t%q: %q,\n", name, string(f))
+	}
+	buf.WriteString("}\n")
+
+	// The feature-gated tags (every carrier gated): valid in a filter, never
+	// listed in a message.
+	buf.WriteString("\n")
+	buf.WriteString("// generatedFeatureGatedTags are the tags every carrier of which is\n")
+	buf.WriteString("// feature-gated (tools.FeatureGatedTags).\n")
+	buf.WriteString("var generatedFeatureGatedTags = []string{\n")
+	for _, tag := range tools.FeatureGatedTags() {
 		fmt.Fprintf(&buf, "\t%q,\n", tag)
 	}
 	buf.WriteString("}\n")
@@ -115,14 +138,22 @@ func generate() ([]byte, error) {
 // the same list TestTagDescriptionsAreComplete keeps complete — rather than
 // from the tags tools happen to carry, because a tag with no carrier today
 // (tag:mcp expands against the chat's live MCP tools, not the static
-// registry) is still a tag a workflow may legitimately name.
+// registry) is still a tag a workflow may legitimately name. A feature-gated
+// tag (every carrier gated: tag:gtm) is left out, so no message lists it to a
+// caller who is not entitled; generatedFeatureGatedTags carries it instead.
 func knownTags() []string {
-	tags := make([]string, 0, len(tools.TagDescriptions))
-	for tag := range tools.TagDescriptions {
-		tags = append(tags, string(tag))
+	return (*tools.Capabilities)(nil).KnownTags()
+}
+
+// featureGatedNames is every feature-gated tool, sorted.
+func featureGatedNames() []string {
+	gated := tools.FeatureGatedTools()
+	names := make([]string, 0, len(gated))
+	for name := range gated {
+		names = append(names, name)
 	}
-	sort.Strings(tags)
-	return tags
+	sort.Strings(names)
+	return names
 }
 
 // collect instantiates every registered tool and reads its parameter schema.

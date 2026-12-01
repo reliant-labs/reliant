@@ -36,7 +36,7 @@ type service struct {
 }
 
 // New builds the service over deps. Store and Gate are required; with no
-// Gate every call is refused.
+// Gate or no Store every call is refused.
 func New(deps Deps) Service {
 	clock := deps.Clock
 	if clock == nil {
@@ -72,6 +72,10 @@ func (s *service) admit(ctx context.Context, a Actor) error {
 	}
 	if s.gate == nil {
 		s.log.WarnContext(ctx, "gtm: refused: no gate configured")
+		return ErrNotFound
+	}
+	if s.store == nil {
+		s.log.WarnContext(ctx, "gtm: refused: no store configured")
 		return ErrNotFound
 	}
 	ok, err := s.gate.Allowed(ctx, featuregate.GTM, a.UserID, a.OrgID)

@@ -44,6 +44,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gitremote"
@@ -328,6 +329,55 @@ func TouchProject(ctx context.Context, db orm.Context, id, userID string) error 
 	return err
 }
 
+// SetProjectTags replaces a project's tags (already normalized:
+// core.NormalizeProjectTags) and stamps updated_at. It checks no owner: the
+// caller decided it may change the project (authz.CanWriteProject). A
+// project that does not exist is left alone, without an error.
+func SetProjectTags(ctx context.Context, db orm.Context, id string, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	_, err := db.Bun().NewUpdate().Model((*Project)(nil)).
+		Set("tags = ?", pgdialect.Array(tags)).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("set project tags: %w", err)
+	}
+	return nil
+}
+
+// SetProjectTagsIfAuthorized refuses a stale authorization snapshot. The update
+// predicate is checked atomically with the write, including after a concurrent
+// update of the project has committed.
+func SetProjectTagsIfAuthorized(ctx context.Context, db orm.Context, project *core.Project, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	res, err := db.Bun().NewUpdate().Model((*Project)(nil)).
+		Set("tags = ?", pgdialect.Array(tags)).
+		Set("updated_at = NOW()").
+		Where("id = ?", project.ID).
+		Where("user_id = ?", project.UserID).
+		Where("org_id IS NOT DISTINCT FROM ?", project.OrgID).
+		Where("COALESCE(visibility, '') = ?", string(project.Visibility)).
+		Where("delete_after IS NULL").
+		Where("purge_started_at IS NULL").
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("set authorized project tags: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("set authorized project tags rows affected: %w", err)
+	}
+	if n == 0 {
+		return svcerr.NotFound("project")
+	}
+	return nil
+}
+
 // firstProject returns the first project matching opts, or nil when none
 // does.
 func firstProject(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (*core.Project, error) {
@@ -355,6 +405,9 @@ func projectFromCore(p *core.Project) *Project {
 		CreatedAt:        p.CreatedAt,
 		UpdatedAt:        p.UpdatedAt,
 		LastActive:       p.LastActive,
+		// Never nil: bun writes a nil slice as NULL, and the column is NOT
+		// NULL (an insert stores the project with no tags).
+		Tags: append([]string{}, p.Tags...),
 	}
 }
 
@@ -380,5 +433,6 @@ func projectToCore(row *Project) *core.Project {
 		DeleteAfter:      row.DeleteAfter,
 		DeletedBy:        row.DeletedBy,
 		PurgeStartedAt:   row.PurgeStartedAt,
+		Tags:             append([]string(nil), row.Tags...),
 	}
 }

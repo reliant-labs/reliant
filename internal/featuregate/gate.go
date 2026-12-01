@@ -178,33 +178,44 @@ func (g *gate) AllowedForUser(ctx context.Context, f Feature, userID string) (bo
 	ctx, cancel := context.WithTimeout(ctx, allowedForUserTimeout)
 	defer cancel()
 	var firstErr error
-	candidates := slices.Clone(g.features[f])
+	check := func(orgs []string) bool {
+		for _, orgID := range orgs {
+			if err := ctx.Err(); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				break
+			}
+			member, err := g.member(ctx, userID, orgID)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			if member {
+				return true
+			}
+		}
+		return false
+	}
+	// The legacy list is independent of the entitlement source, even when
+	// that source would consume the caller's entire remaining budget.
+	if check(g.features[f]) {
+		return true, nil
+	}
 	entitled, err := g.entitledOrgs(ctx, f)
-	if err != nil {
+	if err != nil && firstErr == nil {
 		firstErr = err
 	}
+	var additional []string
 	for _, orgID := range entitled {
-		if !slices.Contains(candidates, orgID) {
-			candidates = append(candidates, orgID)
+		if !slices.Contains(g.features[f], orgID) {
+			additional = append(additional, orgID)
 		}
 	}
-	for _, orgID := range candidates {
-		if err := ctx.Err(); err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			break
-		}
-		member, err := g.member(ctx, userID, orgID)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		if member {
-			return true, nil
-		}
+	if check(additional) {
+		return true, nil
 	}
 	return false, firstErr
 }

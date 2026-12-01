@@ -260,6 +260,23 @@ func TestGateEntitlementTimeout(t *testing.T) {
 	assert.True(t, got, "the listed org answers despite the entitlement read timing out")
 }
 
+// A caller deadline shorter than an entitlement read must not prevent an
+// immediately verifiable legacy-listed member from being admitted.
+func TestGateListedMemberBeforeBlockedEntitlementRead(t *testing.T) {
+	featuregate.SetTimeoutsForTest(t, time.Second, 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	m := &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true}}
+	e := &fakeEntitled{block: true}
+	gate := featuregate.New(gtmConfig(tenantZero), m, e)
+
+	got, err := gate.AllowedForUser(ctx, featuregate.GTM, member)
+	require.NoError(t, err)
+	assert.True(t, got)
+	assert.Equal(t, 1, m.calls)
+	assert.Zero(t, e.callCount(), "listed admission must not attempt the blocked entitlement read")
+}
+
 // New allows nothing without a membership, and nothing when it has neither a
 // list nor an entitled source.
 func TestNewFailsClosed(t *testing.T) {

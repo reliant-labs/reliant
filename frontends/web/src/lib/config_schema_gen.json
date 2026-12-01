@@ -82,6 +82,16 @@
       "source": "config"
     },
     {
+      "name": "DEMO_LAYER",
+      "type": "string",
+      "source": "config"
+    },
+    {
+      "name": "DEMO_SIGNUP_URL",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "DEMO_TELEMETRY",
       "type": "string",
       "source": "config"
@@ -123,6 +133,11 @@
     },
     {
       "name": "GATEWAY_URL",
+      "type": "string",
+      "source": "config"
+    },
+    {
+      "name": "GTM_ASSETS_ORIGIN",
       "type": "string",
       "source": "config"
     },

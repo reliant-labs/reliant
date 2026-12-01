@@ -9,8 +9,10 @@ import (
 )
 
 // deploy/kcl/fixtures_guard.k, both ways: a fixture-mode frontend renders only
-// when every origin in its runtime config is empty or under .invalid, and a
-// frontend not in fixture mode is none of its business.
+// when every origin in its runtime config is empty or under .invalid (with the
+// demo layer on, OTEL_ENDPOINT may also be "/_otel"; DEMO_SIGNUP_URL may be an
+// https URL on reliantlabs.io), and a frontend not in fixture mode is none of
+// its business.
 func TestFixturesGuard(t *testing.T) {
 	forge := Pinned(t) // Use the same KCL evaluator as env build, in the full lane.
 	t.Setenv("FORGE_LEDGER", "machine")
@@ -32,10 +34,20 @@ func TestFixturesGuard(t *testing.T) {
 		})
 	}
 
+	for _, selector := range []string{"demo", "signup_without_demo"} {
+		t.Run("renders/"+selector, func(t *testing.T) {
+			out, err := eval(t, "fixtures_guard_demo_render.k", selector)
+			require.NoError(t, err, "%s", out)
+			assert.Contains(t, out, `"web"`)
+		})
+	}
+
 	for file, live := range map[string]string{
-		"fixtures_guard_refused_api.k":  "[API_URL]",
-		"fixtures_guard_refused_key.k":  "[API_URL, SUPABASE_URL]",
-		"fixtures_guard_refused_otel.k": "[OTEL_ENDPOINT]",
+		"fixtures_guard_refused_api.k":         "[API_URL]",
+		"fixtures_guard_refused_key.k":         "[API_URL, SUPABASE_URL]",
+		"fixtures_guard_refused_otel.k":        "[OTEL_ENDPOINT]",
+		"fixtures_guard_refused_demo_otel.k":   "[OTEL_ENDPOINT]",
+		"fixtures_guard_refused_demo_signup.k": "[DEMO_SIGNUP_URL]",
 	} {
 		t.Run("refuses/"+file, func(t *testing.T) {
 			out, err := eval(t, file, "refused")

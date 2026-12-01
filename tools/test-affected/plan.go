@@ -271,6 +271,8 @@ type classifier struct {
 	hookGens map[string][]string
 	hooks    map[string]bool
 	hookWhy  map[string]bool
+	// goModInDiff: go.sum is judged with go.mod (attributeGoMod).
+	goModInDiff bool
 
 	web         *reasons        // web test file (relative to frontends/web/) -> why
 	webNear     *reasons        // ReachDirect: the tests within two edges of a changed module
@@ -310,6 +312,7 @@ func ClassifyReachCap(changes []Change, g *Graph, reachMode string, goCap int) *
 		hookGens:    generatorSets(g, func(dir string) bool { return slices.Contains(forgeHookGenerators, dir) }),
 		hooks:       map[string]bool{}, hookWhy: map[string]bool{},
 	}
+	c.goModInDiff = slices.ContainsFunc(changes, func(ch Change) bool { return ch.Path == "go.mod" })
 	for _, ch := range changes {
 		c.attribute(ch)
 		c.noteLockfile(ch)
@@ -435,6 +438,9 @@ func (c *classifier) attribute(ch Change) {
 	c.attributeToReaders(ch)
 	c.attributeToDemo(ch)
 	c.attributeToWebBuild(ch)
+	if isGoModFile(ch.Path) {
+		c.attributeGoMod(ch, &rep)
+	}
 	if why, hook, ok := c.forgeGenInput(ch); ok {
 		rep.Rules = append(rep.Rules, "forge-input")
 		c.full[laneForgeGen] = append(c.full[laneForgeGen], ch.Path+": "+why)
