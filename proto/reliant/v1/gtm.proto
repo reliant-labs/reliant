@@ -1955,8 +1955,9 @@ message GtmItem {
   string published_url = 20;
   // The contact (GtmContact.id) it is for; empty for none. Saving an
   // email-type item for a contact moves the contact to DRAFTED in the
-  // item's campaign, and sending it to SENT.
-  string contact_id = 21;
+  // item's campaign, and sending it to SENT. (21 and 22 are sent_from and
+  // sent_note, from the from-alias change.)
+  string contact_id = 23;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.

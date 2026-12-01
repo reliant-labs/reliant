@@ -3058,8 +3058,9 @@ type GtmItem struct {
 	PublishedUrl string `protobuf:"bytes,20,opt,name=published_url,json=publishedUrl,proto3" json:"published_url,omitempty"`
 	// The contact (GtmContact.id) it is for; empty for none. Saving an
 	// email-type item for a contact moves the contact to DRAFTED in the
-	// item's campaign, and sending it to SENT.
-	ContactId     string `protobuf:"bytes,21,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
+	// item's campaign, and sending it to SENT. (21 and 22 are sent_from and
+	// sent_note, from the from-alias change.)
+	ContactId     string `protobuf:"bytes,23,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11304,7 +11305,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"updated_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
 	"\rpublished_url\x18\x14 \x01(\tR\fpublishedUrl\x12\x1d\n" +
 	"\n" +
-	"contact_id\x18\x15 \x01(\tR\tcontactId\"\xad\x03\n" +
+	"contact_id\x18\x17 \x01(\tR\tcontactId\"\xad\x03\n" +
 	"\x0eGtmPositioning\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
 	"\x0epositioning_md\x18\x02 \x01(\tR\rpositioningMd\x12\x1c\n" +
