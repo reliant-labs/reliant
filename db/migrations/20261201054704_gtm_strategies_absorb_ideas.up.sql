@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds defaulted columns and NOT VALID CHECKs to gtm_strategies, widens its status CHECK (DRAFT still admitted), lets a campaign have no strategy, and copies gtm_ideas rows into gtm_strategies; gtm_ideas itself is kept unchanged, so the previous release keeps reading and writing every table it names.
 
 -- Migration: gtm_strategies_absorb_ideas
--- Created: 2026-11-30T19:49:18Z
+-- Created: 2026-12-01T05:47:05Z
 --
 -- GTM folds ideas into strategies. A strategy is now the org's own play,
 -- proposed by an agent or a person (usually from the strategy library), with
@@ -45,7 +45,7 @@
 -- drops gtm_ideas. A map row goes with its strategy (ON DELETE CASCADE).
 --
 -- Never re-apply this file whole: its ALTERs drop and re-add the CHECKs above
--- NOT VALID, undoing 20261130194919's validation.
+-- NOT VALID, undoing 20261201054707's validation.
 --
 -- An idea the previous release EDITED after this copy ran (on an old pod,
 -- during the rollout) is NOT carried over: the map already names it, so the
@@ -62,7 +62,7 @@
 -- Locks: the new columns carry constant defaults (no rewrite), DROP NOT NULL
 -- and SET DEFAULT scan nothing, and every new CHECK is added NOT VALID, so the
 -- ACCESS EXCLUSIVE locks cover catalog changes only; lock_timeout bounds the
--- wait. 20261130194919_gtm_strategies_absorb_ideas_validate validates the
+-- wait. 20261201054707_gtm_strategies_absorb_ideas_validate validates the
 -- CHECKs in its own transaction. The tables are tiny (one tenant).
 --
 -- Post-deploy verification (prod): every idea was copied (the two counts are
@@ -169,5 +169,5 @@ SELECT p.id, p.org_id, p.strategy_id, p.kind, p.status, p.campaign_id
 FROM pending p
 JOIN copied c ON c.id = p.strategy_id;
 
-COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261130194918_gtm_strategies_absorb_ideas, gtm_idea_strategy_map). Read-only: nothing reads or writes it. Dropped by the gtm_ideas cleanup PR.';
+COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261201054704_gtm_strategies_absorb_ideas, gtm_idea_strategy_map). Read-only: nothing reads or writes it. Dropped by the gtm_ideas cleanup PR.';
 COMMENT ON COLUMN gtm_items.idea_id IS 'Deprecated: ideas are folded into gtm_strategies; never written. Dropped by the gtm_ideas cleanup PR.';

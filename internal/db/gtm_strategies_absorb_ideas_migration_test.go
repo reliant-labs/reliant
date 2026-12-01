@@ -20,13 +20,13 @@ import (
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261130194918_gtm_strategies_absorb_ideas folds GTM ideas into strategies.
+// 20261201054704_gtm_strategies_absorb_ideas folds GTM ideas into strategies.
 // These tests build the schema as it was before (create_gtm and everything
 // up to it), seed the rows prod's allowlisted tenant could hold, and run the
 // current binary's migrator over them.
 const (
-	absorbIdeasVersion = 20261130194918
-	absorbIdeasFile    = "20261130194918_gtm_strategies_absorb_ideas.up.sql"
+	absorbIdeasVersion = 20261201054704
+	absorbIdeasFile    = "20261201054704_gtm_strategies_absorb_ideas.up.sql"
 )
 
 // seedBeforeAbsorb seeds org-a as the previous release left it: a DRAFT and
