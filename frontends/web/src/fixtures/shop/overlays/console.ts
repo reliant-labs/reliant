@@ -18,6 +18,7 @@ import { ForgeService } from "@/gen/reliant/v1/forge_pb";
 import { emptying, failing, refining } from "../../overlay";
 import type { FixturePack } from "../../transport";
 import { consoleScenarioHandlers } from "../handlers/console";
+import { databaseOverlays } from "./databases";
 import { DEMO_PROJECT } from "../handlers/scope";
 import { sleepOverlays } from "./sleep";
 import { demoNow, MINUTE } from "../shopStory";
@@ -64,4 +65,6 @@ export const consoleOverlays = {
   "queued-member": queued(false),
   // staging asleep (scale-to-zero), and Wake now's answers (./sleep.ts).
   ...sleepOverlays,
+  // shop's managed Postgres on the Data page's database cards (./databases.ts).
+  ...databaseOverlays,
 } satisfies Record<string, FixturePack | readonly FixturePack[]>;

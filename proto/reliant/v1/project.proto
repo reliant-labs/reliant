@@ -34,9 +34,10 @@ service ProjectService {
   }
 
   // GetProject retrieves a project by ID
-  // forge:custom — checks the caller owns the project and reconciles its git flag with the daemon
-  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: it reconciles the stored is_git_repo flag from a live daemon check and records TrackProjectOpened on every call
-  rpc GetProject(GetProjectRequest) returns (GetProjectResponse) {}
+  // forge:custom — checks the caller owns the project, or a viewer it is shared with
+  rpc GetProject(GetProjectRequest) returns (GetProjectResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 
   // UpdateProject updates an existing project
   // forge:custom — a partial update the caller's ownership check gates

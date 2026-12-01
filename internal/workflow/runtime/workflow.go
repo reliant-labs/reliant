@@ -1421,6 +1421,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// STEP 6: Initialize simplified state machine
 	stateMachine := NewSimplifiedStateMachine(workflowID, wf).WithExecContext(execCtx)
 
+	// The workflow's placement.priority orders its pool placements against
+	// every other run waiting for the same pool (run_placement.go).
+	runPlacementsFrom(ctx).setPlacementPriority(wf.GetPlacement().GetPriority())
+
 	// STEP 6.06: Evaluate workflow-level daemon selector
 	// This sets the default daemon for all tool execution in this workflow.
 	// Individual nodes can override with their own daemon field.

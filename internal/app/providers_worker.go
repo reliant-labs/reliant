@@ -1046,7 +1046,7 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 		return nil, err
 	}
 	actions, err := practions.New(practions.Deps{
-		Store:  d.DB,
+		Store:  rowreads.WithRepo(d.DB),
 		GitHub: &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
 		Files:  files,
 		Inbox: practions.QuestionInbox{

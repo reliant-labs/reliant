@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
@@ -1337,7 +1338,10 @@ type TriggerRedriverDeps struct {
 //
 //forge:root-only api
 func NewTriggerRedriver(d TriggerRedriverDeps) (*TriggerRedriver, error) {
-	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue)}, nil
+	// The pool wake fires the firings a freed machine-pool slot is owed to,
+	// in the pool's queue order (internal/machinepool queue.go).
+	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB.ORM())).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB.ORM()))
+	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
 }
 
 // Run redrives until ctx ends.
@@ -1453,7 +1457,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:            d.DB,
+		Store:            rowreads.WithRepo(d.DB),
 		Messages:         d.Messages,
 		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
