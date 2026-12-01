@@ -1,7 +1,7 @@
--- forge:backward-compatible — a new table, and four columns on gtm_items with constant defaults (or NULL), a catalog-only change; the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
+-- forge:backward-compatible — a new table, and four columns on gtm_items with constant defaults (or NULL) and a NOT VALID CHECK on one of them (validated in 20261201151616_gtm_draft_feedback_validate); the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
 
 -- Migration: gtm_draft_feedback
--- Created: 2026-12-01T13:57:21Z
+-- Created: 2026-12-01T15:16:15Z
 --
 -- Learning capture (internal/gtm/feedback.go): what people change in the
 -- drafts agents write, so the next drafts need less of it. Capture only;
@@ -32,9 +32,14 @@
 -- the read-only role (forge:secret), as gtm_items.email_to is.
 --
 -- The new columns have constant defaults (or none), so ADD COLUMN is a
--- catalog change; lock_timeout bounds the wait behind a long transaction,
--- and the next deploy retries. The table is new and empty, so its indexes
--- are built here, in the transaction that creates it.
+-- catalog change, not a rewrite. The style_version CHECK is added NOT
+-- VALID, so the ACCESS EXCLUSIVE lock is held only for the catalog change,
+-- never for a scan of gtm_items;
+-- 20261201151616_gtm_draft_feedback_validate validates the existing rows
+-- (all 0) in its own transaction. lock_timeout bounds the wait behind a
+-- long transaction, and the next deploy retries. The table is new and
+-- empty, so its CHECKs hold from the start and its indexes are built here,
+-- in the transaction that creates it.
 --
 -- Post-deploy verification (prod): the table exists and is empty, and the
 -- columns are there:
@@ -50,8 +55,9 @@ ALTER TABLE gtm_items
     ADD COLUMN agent_body_md TEXT NOT NULL DEFAULT '',
     ADD COLUMN agent_subject TEXT NOT NULL DEFAULT '',
     ADD COLUMN agent_saved_at TIMESTAMPTZ,
-    ADD COLUMN style_version INTEGER NOT NULL DEFAULT 0
-        CONSTRAINT gtm_items_style_version_nonnegative CHECK (style_version >= 0);
+    ADD COLUMN style_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gtm_items ADD CONSTRAINT gtm_items_style_version_nonnegative
+    CHECK (style_version >= 0) NOT VALID;
 COMMENT ON COLUMN gtm_items.agent_body_md IS 'forge:secret';
 COMMENT ON COLUMN gtm_items.agent_subject IS 'forge:secret';
 

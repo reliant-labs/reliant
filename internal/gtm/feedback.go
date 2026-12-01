@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -108,17 +109,22 @@ func (s *service) itemFeedback(ctx context.Context, actor Actor, prev, row *stor
 	case from == ItemReview && to == ItemDraft:
 		kinds = append(kinds, FeedbackReject)
 	}
+	if len(kinds) == 0 {
+		return nil, nil
+	}
+	// Every kind but REJECT measures the person's text against the agent's:
+	// measured once, here, however many kinds this act is.
+	before, edited := cutRunes(agentText, MaxFeedbackTextLen), cutRunes(personText, MaxFeedbackTextLen)
+	editD, editNorm := 0, 0.0
+	if slices.ContainsFunc(kinds, func(k DraftFeedbackKind) bool { return k != FeedbackReject }) {
+		editD, editNorm = wordDistance(before, edited)
+	}
 	out := make([]*store.GtmDraftFeedback, 0, len(kinds))
 	now := s.now()
 	for _, k := range kinds {
-		after := personText
+		after, d, norm := edited, editD, editNorm
 		if k == FeedbackReject {
-			after = ""
-		}
-		before, after := cutRunes(agentText, MaxFeedbackTextLen), cutRunes(after, MaxFeedbackTextLen)
-		d, norm := 0, 0.0
-		if k != FeedbackReject {
-			d, norm = wordDistance(before, after)
+			after, d, norm = "", 0, 0
 		}
 		out = append(out, &store.GtmDraftFeedback{
 			ID:           ulid.Make().String(),
