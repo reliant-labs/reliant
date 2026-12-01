@@ -3,6 +3,7 @@ package question_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -15,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	question "github.com/reliant-labs/reliant/internal/handlers/question"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // pendingQuestionFixture is a question service holding one pending,
@@ -43,8 +45,11 @@ func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 		return &db.Chat{ID: id, UserID: "test-user"}, nil
 	}}
 	f.svc = question.NewTestQuestion(t, question.WithQuestionDeps(question.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		Writer: &question.MockMessageWriter{}, Mailbox: &question.MockMailbox{},
 		Repo: f.repo, ChatViews: chats, Resolver: f.resolver, Signals: f.signals,
+		Refetch: &question.MockUserRefetch{}, ChatRows: &question.MockChatRows{},
+		Questions: &question.MockQuestions{}, Messages: &question.MockMessenger{},
 	}))
 	return f
 }
