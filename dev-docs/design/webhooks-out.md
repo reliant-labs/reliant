@@ -15,6 +15,8 @@ document covers the internals.
 | Management (create, list, update, delete, rotate, deliveries, redeliver) | `internal/webhookout` |
 | Signing (Standard Webhooks v1, HMAC-SHA256) | `internal/webhookout/signing` |
 | Relay, delivery workflow and its activities | `internal/webhookout/delivery`, registered in `internal/workersetup`, run by the worker root |
+| The one outbound boundary (POST through the SSRF guard, traced) | `internal/webhookout/sender` |
+| `EngineWebhookEndpointService` (Connect and REST under `/engine/v1/webhook-endpoints`) | `proto/reliant/engine/v1/webhook.proto`, `internal/handlers/engine_webhook_endpoint` |
 
 ## Fan-out: an outbox written in the event's own statement
 
@@ -128,14 +130,19 @@ endpoint, is refused with FailedPrecondition.
 
 ## Authorization and isolation
 
-Every method acts for a caller in one org. A caller must be a live member of
+Every method acts for a caller in one org. The handler resolves it with
+`orgs.Resolver.ActingOrg`: a key acts in its own org (another `org_id` is
+PermissionDenied), a person in the named org or their default. A caller must be a live member of
 the org through a credential not bound to another org, and either the org's
 service account (an Engine app key) or an owner or admin acting as a person:
 an endpoint receives every run's events in the org, whoever started them, so a
 plain member, or an admin's CLI login, may not register one. Another org's
 endpoint or delivery answers NotFound, as if absent. The service-account
-predicate (`Deps.Principals`) is wired once service-account credentials land;
-until then only owners and admins manage endpoints.
+predicate is `auth.IsServiceAccount` (`webhookout.AuthPrincipals`). A service
+account reaches the RPCs only once they are on the engine allowlist
+(`internal/grpc/interceptors/service_account_procedures.go`, owned by the
+Engine API stream), and every Engine RPC is also behind the per-org Engine
+switch that stream adds.
 
 ## Gaps
 
