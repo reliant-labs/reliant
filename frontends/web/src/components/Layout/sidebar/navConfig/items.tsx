@@ -63,6 +63,7 @@ import {
   LayoutGrid,
   ListChecks,
   ListOrdered,
+  Lightbulb,
   Layers,
   Rocket,
   Receipt,
