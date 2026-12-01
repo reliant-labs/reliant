@@ -8,7 +8,8 @@
  * reads as it always did.
  */
 
-import { describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   focusParam,
@@ -28,7 +29,7 @@ import {
   withScope,
   type ScopeLens,
 } from "../shellScope";
-import { defaultScopeOfView, fillView, viewOfDefaultScope } from "../shellScopeStore";
+import { defaultScopeOfView, fillView, resetShellScopeForTests, useShellGroupId, useShellScopeStore, viewOfDefaultScope } from "../shellScopeStore";
 import { readParam, writeParam } from "../searchParams";
 
 describe("?group= and ?tag=", () => {
@@ -165,5 +166,22 @@ describe("the default scope setting", () => {
     });
     expect(fillView({ ...base, always: null, tabLens: undefined, tabDefault: undefined })).toBeNull();
     expect(fillView({ setting: undefined, listed: undefined, contextProjectId: null, always: null, tabLens: undefined, tabDefault: undefined })).toBe("wait");
+  });
+});
+
+describe("the shell's group, for a new chat", () => {
+  afterEach(() => resetShellScopeForTests());
+
+  it("is the group lens the nav shows, a project zoomed into it included, and nothing else", () => {
+    const { result } = renderHook(() => useShellGroupId());
+    expect(result.current).toBeNull();
+    act(() => useShellScopeStore.setState({ published: { scope: { mode: "many", projectIds: ["a", "b"] }, focus: null, lens: { kind: "group", groupId: "g1" } } }));
+    expect(result.current).toBe("g1");
+    act(() => useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: "a" }, focus: null, lens: { kind: "group", groupId: "g1" } } }));
+    expect(result.current).toBe("g1");
+    act(() => useShellScopeStore.setState({ published: { scope: { mode: "many", projectIds: ["a"] }, focus: null, lens: { kind: "tag", tags: ["team:mobile"] } } }));
+    expect(result.current).toBeNull();
+    act(() => useShellScopeStore.setState({ published: { scope: { mode: "many", projectIds: ["a", "b"] }, focus: null } }));
+    expect(result.current).toBeNull();
   });
 });

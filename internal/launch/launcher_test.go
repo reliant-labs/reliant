@@ -677,6 +677,29 @@ func TestLaunchPendingSwitchesWorkflowAndRejectsForeignProject(t *testing.T) {
 // The event and chat commit before Temporal is asked. If that start fails, a
 // retry with the same chat id must finish the start — one event row, one set
 // of messages — instead of reporting a duplicate or creating a second chat.
+func TestNamedStartReplayKeepsRecordedWorkflow(t *testing.T) {
+	t.Parallel()
+	ev := Event{Kind: core.TriggerEventKindChatStart, DedupeKey: "chat"}
+	spec := Spec{OwnerUserID: "owner", ClientMessageID: "message", Messages: userSeed("hello")}
+	stored := newEventRow(ev, "owner", "chat", "builtin://agent", nil, startRecord{
+		ClientMessageID: spec.ClientMessageID, Fingerprint: seedFingerprint(spec.Messages, nil),
+	})
+	stored.Payload["workflow_id"] = "run-A"
+	current := "run-B"
+	l := &Launcher{
+		events: &MockTriggerEventStore{GetTriggerEventByDedupeFunc: func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error) {
+			return stored, nil
+		}},
+		chats: &MockChatReader{GetChatFunc: func(context.Context, string) (*db.Chat, error) {
+			return &db.Chat{ID: "chat", UserID: "owner", WorkflowID: &current}, nil
+		}},
+	}
+	result, err := l.replayOfNamedStart(context.Background(), ev, spec, &AlreadyLaunchedError{ChatID: "chat"})
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, "run-A", result.WorkflowID)
+}
+
 func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{failRootStarts: 1}

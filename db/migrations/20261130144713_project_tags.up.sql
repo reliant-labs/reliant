@@ -1,0 +1,1 @@
+-- forge:backward-compatible — no-op; project tags are already added by 20261130091959_project_tags, so existing columns and data are unchanged.

@@ -35,6 +35,20 @@ import (
 // the handler after the commit), and the client's Retry sends the same message
 // again under the same id. These tests pin what that repeat does.
 
+func TestReplayResponseKeepsOriginalWorkflow(t *testing.T) {
+	t.Parallel()
+	original, current := "run-A", "run-B"
+	chat := &db.Chat{ID: "chat", WorkflowID: &current}
+	for _, prior := range []*priorSend{
+		{history: &db.Message{ID: "message", WorkflowID: &original}, settled: true},
+		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: original}, settled: true},
+	} {
+		resp := replayResponse(chat, prior)
+		require.Equal(t, original, resp.Msg.WorkflowId)
+		require.Equal(t, "message", resp.Msg.MessageId)
+	}
+}
+
 // startCountingTemporal counts run starts, so a test can say "no second run".
 type startCountingTemporal struct {
 	wakeTestTemporalClient

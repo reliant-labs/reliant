@@ -78,6 +78,18 @@ export function useShellLens(): ScopeLens | null {
   return useShellScopeStore((state) => state.published?.lens ?? null);
 }
 
+/**
+ * Re-renders with the group the shell shows (`?group=`), else null: a project
+ * zoomed into within the group (`?projects=` beside it) still names the
+ * group. What a new chat starts on by default (lib/chatScope.ts).
+ */
+export function useShellGroupId(): string | null {
+  return useShellScopeStore((state) => {
+    const lens = state.published?.lens;
+    return lens?.kind === "group" ? lens.groupId : null;
+  });
+}
+
 /** The one project a scope names, else null (several or all). */
 export function oneProjectOf(scope: ShellScope): string | null {
   return scope.mode === "one" ? scope.projectId : null;
