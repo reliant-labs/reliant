@@ -58,6 +58,9 @@ const (
 	// GtmServiceUpdateChannelProcedure is the fully-qualified name of the GtmService's UpdateChannel
 	// RPC.
 	GtmServiceUpdateChannelProcedure = "/reliant.v1.GtmService/UpdateChannel"
+	// GtmServiceListGmailSendAsProcedure is the fully-qualified name of the GtmService's
+	// ListGmailSendAs RPC.
+	GtmServiceListGmailSendAsProcedure = "/reliant.v1.GtmService/ListGmailSendAs"
 	// GtmServiceListAssetsProcedure is the fully-qualified name of the GtmService's ListAssets RPC.
 	GtmServiceListAssetsProcedure = "/reliant.v1.GtmService/ListAssets"
 	// GtmServiceGetAssetProcedure is the fully-qualified name of the GtmService's GetAsset RPC.
@@ -178,6 +181,29 @@ const (
 	// GtmServiceAddCampaignStepProcedure is the fully-qualified name of the GtmService's
 	// AddCampaignStep RPC.
 	GtmServiceAddCampaignStepProcedure = "/reliant.v1.GtmService/AddCampaignStep"
+	// GtmServiceGetStyleGuidesProcedure is the fully-qualified name of the GtmService's GetStyleGuides
+	// RPC.
+	GtmServiceGetStyleGuidesProcedure = "/reliant.v1.GtmService/GetStyleGuides"
+	// GtmServiceUpdateStyleGuideProcedure is the fully-qualified name of the GtmService's
+	// UpdateStyleGuide RPC.
+	GtmServiceUpdateStyleGuideProcedure = "/reliant.v1.GtmService/UpdateStyleGuide"
+	// GtmServiceListAnglesProcedure is the fully-qualified name of the GtmService's ListAngles RPC.
+	GtmServiceListAnglesProcedure = "/reliant.v1.GtmService/ListAngles"
+	// GtmServiceGetAngleProcedure is the fully-qualified name of the GtmService's GetAngle RPC.
+	GtmServiceGetAngleProcedure = "/reliant.v1.GtmService/GetAngle"
+	// GtmServiceCreateAngleProcedure is the fully-qualified name of the GtmService's CreateAngle RPC.
+	GtmServiceCreateAngleProcedure = "/reliant.v1.GtmService/CreateAngle"
+	// GtmServiceUpdateAngleProcedure is the fully-qualified name of the GtmService's UpdateAngle RPC.
+	GtmServiceUpdateAngleProcedure = "/reliant.v1.GtmService/UpdateAngle"
+	// GtmServiceSetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
+	// SetCampaignDefaultAngle RPC.
+	GtmServiceSetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/SetCampaignDefaultAngle"
+	// GtmServiceGetDraftingBriefProcedure is the fully-qualified name of the GtmService's
+	// GetDraftingBrief RPC.
+	GtmServiceGetDraftingBriefProcedure = "/reliant.v1.GtmService/GetDraftingBrief"
+	// GtmServiceGetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
+	// GetCampaignDefaultAngle RPC.
+	GtmServiceGetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/GetCampaignDefaultAngle"
 	// GtmServiceGetApprovalSettingsProcedure is the fully-qualified name of the GtmService's
 	// GetApprovalSettings RPC.
 	GtmServiceGetApprovalSettingsProcedure = "/reliant.v1.GtmService/GetApprovalSettings"
@@ -208,29 +234,6 @@ const (
 	// GtmServiceListAutoActionsProcedure is the fully-qualified name of the GtmService's
 	// ListAutoActions RPC.
 	GtmServiceListAutoActionsProcedure = "/reliant.v1.GtmService/ListAutoActions"
-	// GtmServiceGetStyleGuidesProcedure is the fully-qualified name of the GtmService's GetStyleGuides
-	// RPC.
-	GtmServiceGetStyleGuidesProcedure = "/reliant.v1.GtmService/GetStyleGuides"
-	// GtmServiceUpdateStyleGuideProcedure is the fully-qualified name of the GtmService's
-	// UpdateStyleGuide RPC.
-	GtmServiceUpdateStyleGuideProcedure = "/reliant.v1.GtmService/UpdateStyleGuide"
-	// GtmServiceListAnglesProcedure is the fully-qualified name of the GtmService's ListAngles RPC.
-	GtmServiceListAnglesProcedure = "/reliant.v1.GtmService/ListAngles"
-	// GtmServiceGetAngleProcedure is the fully-qualified name of the GtmService's GetAngle RPC.
-	GtmServiceGetAngleProcedure = "/reliant.v1.GtmService/GetAngle"
-	// GtmServiceCreateAngleProcedure is the fully-qualified name of the GtmService's CreateAngle RPC.
-	GtmServiceCreateAngleProcedure = "/reliant.v1.GtmService/CreateAngle"
-	// GtmServiceUpdateAngleProcedure is the fully-qualified name of the GtmService's UpdateAngle RPC.
-	GtmServiceUpdateAngleProcedure = "/reliant.v1.GtmService/UpdateAngle"
-	// GtmServiceSetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
-	// SetCampaignDefaultAngle RPC.
-	GtmServiceSetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/SetCampaignDefaultAngle"
-	// GtmServiceGetDraftingBriefProcedure is the fully-qualified name of the GtmService's
-	// GetDraftingBrief RPC.
-	GtmServiceGetDraftingBriefProcedure = "/reliant.v1.GtmService/GetDraftingBrief"
-	// GtmServiceGetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
-	// GetCampaignDefaultAngle RPC.
-	GtmServiceGetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/GetCampaignDefaultAngle"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -286,6 +289,14 @@ type GtmServiceClient interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -534,32 +545,6 @@ type GtmServiceClient interface {
 	// most 50 per campaign: ResourceExhausted). A person's act: an agent is
 	// PermissionDenied.
 	AddCampaignStep(context.Context, *connect.Request[v1.AddCampaignStepRequest]) (*connect.Response[v1.AddCampaignStepResponse], error)
-	// GetApprovalSettings returns the kill switch and every rule.
-	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
-	// SetAutoRulesPaused flips the org's kill switch: paused stops every
-	// auto rule at once, checked at the moment each would act.
-	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
-	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
-	// rolling hour and daily_cap per rolling day, across every rule.
-	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
-	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
-	// rule's current revision is the approver of record of what it does.
-	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
-	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
-	// revision moves, so a send evaluated under the old one is refused.
-	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
-	// DeleteAutoRule removes a rule. Its audit rows stay.
-	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
-	// ListSuppressions lists the org's suppression (opt-out) list.
-	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
-	// AddSuppression adds an address, or a bare domain, to the list. An
-	// auto-send to it is refused. Adding one already there is a no-op.
-	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
-	// RemoveSuppression takes an entry off the list.
-	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
-	// ListAutoActions lists what the org's rules approved or sent in the
-	// last days (newest first): the audit.
-	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
 	// GetStyleGuides lists the org's style guides: its voice, each channel's
 	// tone, each format's style and each angle's.
 	GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error)
@@ -592,6 +577,32 @@ type GtmServiceClient interface {
 	// GetCampaignDefaultAngle returns a campaign's default angle and the
 	// pick's revision (what SetCampaignDefaultAngle names).
 	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -662,6 +673,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceUpdateChannelProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+			connect.WithClientOptions(opts...),
+		),
+		listGmailSendAs: connect.NewClient[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse](
+			httpClient,
+			baseURL+GtmServiceListGmailSendAsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listAssets: connect.NewClient[v1.ListAssetsRequest, v1.ListAssetsResponse](
@@ -952,6 +970,65 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("AddCampaignStep")),
 			connect.WithClientOptions(opts...),
 		),
+		getStyleGuides: connect.NewClient[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse](
+			httpClient,
+			baseURL+GtmServiceGetStyleGuidesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetStyleGuides")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateStyleGuide: connect.NewClient[v1.UpdateStyleGuideRequest, v1.UpdateStyleGuideResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateStyleGuideProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateStyleGuide")),
+			connect.WithClientOptions(opts...),
+		),
+		listAngles: connect.NewClient[v1.ListAnglesRequest, v1.ListAnglesResponse](
+			httpClient,
+			baseURL+GtmServiceListAnglesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAngles")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getAngle: connect.NewClient[v1.GetAngleRequest, v1.GetAngleResponse](
+			httpClient,
+			baseURL+GtmServiceGetAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetAngle")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		createAngle: connect.NewClient[v1.CreateAngleRequest, v1.CreateAngleResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAngle")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAngle: connect.NewClient[v1.UpdateAngleRequest, v1.UpdateAngleResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateAngle")),
+			connect.WithClientOptions(opts...),
+		),
+		setCampaignDefaultAngle: connect.NewClient[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse](
+			httpClient,
+			baseURL+GtmServiceSetCampaignDefaultAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetCampaignDefaultAngle")),
+			connect.WithClientOptions(opts...),
+		),
+		getDraftingBrief: connect.NewClient[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse](
+			httpClient,
+			baseURL+GtmServiceGetDraftingBriefProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetDraftingBrief")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getCampaignDefaultAngle: connect.NewClient[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse](
+			httpClient,
+			baseURL+GtmServiceGetCampaignDefaultAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getApprovalSettings: connect.NewClient[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse](
 			httpClient,
 			baseURL+GtmServiceGetApprovalSettingsProcedure,
@@ -1015,65 +1092,6 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		getStyleGuides: connect.NewClient[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse](
-			httpClient,
-			baseURL+GtmServiceGetStyleGuidesProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("GetStyleGuides")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		updateStyleGuide: connect.NewClient[v1.UpdateStyleGuideRequest, v1.UpdateStyleGuideResponse](
-			httpClient,
-			baseURL+GtmServiceUpdateStyleGuideProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("UpdateStyleGuide")),
-			connect.WithClientOptions(opts...),
-		),
-		listAngles: connect.NewClient[v1.ListAnglesRequest, v1.ListAnglesResponse](
-			httpClient,
-			baseURL+GtmServiceListAnglesProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("ListAngles")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		getAngle: connect.NewClient[v1.GetAngleRequest, v1.GetAngleResponse](
-			httpClient,
-			baseURL+GtmServiceGetAngleProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("GetAngle")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		createAngle: connect.NewClient[v1.CreateAngleRequest, v1.CreateAngleResponse](
-			httpClient,
-			baseURL+GtmServiceCreateAngleProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("CreateAngle")),
-			connect.WithClientOptions(opts...),
-		),
-		updateAngle: connect.NewClient[v1.UpdateAngleRequest, v1.UpdateAngleResponse](
-			httpClient,
-			baseURL+GtmServiceUpdateAngleProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("UpdateAngle")),
-			connect.WithClientOptions(opts...),
-		),
-		setCampaignDefaultAngle: connect.NewClient[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse](
-			httpClient,
-			baseURL+GtmServiceSetCampaignDefaultAngleProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("SetCampaignDefaultAngle")),
-			connect.WithClientOptions(opts...),
-		),
-		getDraftingBrief: connect.NewClient[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse](
-			httpClient,
-			baseURL+GtmServiceGetDraftingBriefProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("GetDraftingBrief")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		getCampaignDefaultAngle: connect.NewClient[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse](
-			httpClient,
-			baseURL+GtmServiceGetCampaignDefaultAngleProcedure,
-			connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
 	}
 }
 
@@ -1088,6 +1106,7 @@ type gtmServiceClient struct {
 	getChannel                 *connect.Client[v1.GetChannelRequest, v1.GetChannelResponse]
 	createChannel              *connect.Client[v1.CreateChannelRequest, v1.CreateChannelResponse]
 	updateChannel              *connect.Client[v1.UpdateChannelRequest, v1.UpdateChannelResponse]
+	listGmailSendAs            *connect.Client[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse]
 	listAssets                 *connect.Client[v1.ListAssetsRequest, v1.ListAssetsResponse]
 	getAsset                   *connect.Client[v1.GetAssetRequest, v1.GetAssetResponse]
 	createAssetUpload          *connect.Client[v1.CreateAssetUploadRequest, v1.CreateAssetUploadResponse]
@@ -1133,6 +1152,15 @@ type gtmServiceClient struct {
 	upsertWorkflowTemplate     *connect.Client[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse]
 	reorderCampaignSteps       *connect.Client[v1.ReorderCampaignStepsRequest, v1.ReorderCampaignStepsResponse]
 	addCampaignStep            *connect.Client[v1.AddCampaignStepRequest, v1.AddCampaignStepResponse]
+	getStyleGuides             *connect.Client[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse]
+	updateStyleGuide           *connect.Client[v1.UpdateStyleGuideRequest, v1.UpdateStyleGuideResponse]
+	listAngles                 *connect.Client[v1.ListAnglesRequest, v1.ListAnglesResponse]
+	getAngle                   *connect.Client[v1.GetAngleRequest, v1.GetAngleResponse]
+	createAngle                *connect.Client[v1.CreateAngleRequest, v1.CreateAngleResponse]
+	updateAngle                *connect.Client[v1.UpdateAngleRequest, v1.UpdateAngleResponse]
+	setCampaignDefaultAngle    *connect.Client[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse]
+	getDraftingBrief           *connect.Client[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse]
+	getCampaignDefaultAngle    *connect.Client[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse]
 	getApprovalSettings        *connect.Client[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse]
 	setAutoRulesPaused         *connect.Client[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse]
 	setAutoSendCaps            *connect.Client[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse]
@@ -1143,15 +1171,6 @@ type gtmServiceClient struct {
 	addSuppression             *connect.Client[v1.AddSuppressionRequest, v1.AddSuppressionResponse]
 	removeSuppression          *connect.Client[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse]
 	listAutoActions            *connect.Client[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse]
-	getStyleGuides             *connect.Client[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse]
-	updateStyleGuide           *connect.Client[v1.UpdateStyleGuideRequest, v1.UpdateStyleGuideResponse]
-	listAngles                 *connect.Client[v1.ListAnglesRequest, v1.ListAnglesResponse]
-	getAngle                   *connect.Client[v1.GetAngleRequest, v1.GetAngleResponse]
-	createAngle                *connect.Client[v1.CreateAngleRequest, v1.CreateAngleResponse]
-	updateAngle                *connect.Client[v1.UpdateAngleRequest, v1.UpdateAngleResponse]
-	setCampaignDefaultAngle    *connect.Client[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse]
-	getDraftingBrief           *connect.Client[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse]
-	getCampaignDefaultAngle    *connect.Client[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1197,6 +1216,11 @@ func (c *gtmServiceClient) CreateChannel(ctx context.Context, req *connect.Reque
 // UpdateChannel calls reliant.v1.GtmService.UpdateChannel.
 func (c *gtmServiceClient) UpdateChannel(ctx context.Context, req *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return c.updateChannel.CallUnary(ctx, req)
+}
+
+// ListGmailSendAs calls reliant.v1.GtmService.ListGmailSendAs.
+func (c *gtmServiceClient) ListGmailSendAs(ctx context.Context, req *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return c.listGmailSendAs.CallUnary(ctx, req)
 }
 
 // ListAssets calls reliant.v1.GtmService.ListAssets.
@@ -1434,6 +1458,51 @@ func (c *gtmServiceClient) AddCampaignStep(ctx context.Context, req *connect.Req
 	return c.addCampaignStep.CallUnary(ctx, req)
 }
 
+// GetStyleGuides calls reliant.v1.GtmService.GetStyleGuides.
+func (c *gtmServiceClient) GetStyleGuides(ctx context.Context, req *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error) {
+	return c.getStyleGuides.CallUnary(ctx, req)
+}
+
+// UpdateStyleGuide calls reliant.v1.GtmService.UpdateStyleGuide.
+func (c *gtmServiceClient) UpdateStyleGuide(ctx context.Context, req *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error) {
+	return c.updateStyleGuide.CallUnary(ctx, req)
+}
+
+// ListAngles calls reliant.v1.GtmService.ListAngles.
+func (c *gtmServiceClient) ListAngles(ctx context.Context, req *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error) {
+	return c.listAngles.CallUnary(ctx, req)
+}
+
+// GetAngle calls reliant.v1.GtmService.GetAngle.
+func (c *gtmServiceClient) GetAngle(ctx context.Context, req *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error) {
+	return c.getAngle.CallUnary(ctx, req)
+}
+
+// CreateAngle calls reliant.v1.GtmService.CreateAngle.
+func (c *gtmServiceClient) CreateAngle(ctx context.Context, req *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error) {
+	return c.createAngle.CallUnary(ctx, req)
+}
+
+// UpdateAngle calls reliant.v1.GtmService.UpdateAngle.
+func (c *gtmServiceClient) UpdateAngle(ctx context.Context, req *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error) {
+	return c.updateAngle.CallUnary(ctx, req)
+}
+
+// SetCampaignDefaultAngle calls reliant.v1.GtmService.SetCampaignDefaultAngle.
+func (c *gtmServiceClient) SetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error) {
+	return c.setCampaignDefaultAngle.CallUnary(ctx, req)
+}
+
+// GetDraftingBrief calls reliant.v1.GtmService.GetDraftingBrief.
+func (c *gtmServiceClient) GetDraftingBrief(ctx context.Context, req *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
+	return c.getDraftingBrief.CallUnary(ctx, req)
+}
+
+// GetCampaignDefaultAngle calls reliant.v1.GtmService.GetCampaignDefaultAngle.
+func (c *gtmServiceClient) GetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
+	return c.getCampaignDefaultAngle.CallUnary(ctx, req)
+}
+
 // GetApprovalSettings calls reliant.v1.GtmService.GetApprovalSettings.
 func (c *gtmServiceClient) GetApprovalSettings(ctx context.Context, req *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
 	return c.getApprovalSettings.CallUnary(ctx, req)
@@ -1482,51 +1551,6 @@ func (c *gtmServiceClient) RemoveSuppression(ctx context.Context, req *connect.R
 // ListAutoActions calls reliant.v1.GtmService.ListAutoActions.
 func (c *gtmServiceClient) ListAutoActions(ctx context.Context, req *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
 	return c.listAutoActions.CallUnary(ctx, req)
-}
-
-// GetStyleGuides calls reliant.v1.GtmService.GetStyleGuides.
-func (c *gtmServiceClient) GetStyleGuides(ctx context.Context, req *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error) {
-	return c.getStyleGuides.CallUnary(ctx, req)
-}
-
-// UpdateStyleGuide calls reliant.v1.GtmService.UpdateStyleGuide.
-func (c *gtmServiceClient) UpdateStyleGuide(ctx context.Context, req *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error) {
-	return c.updateStyleGuide.CallUnary(ctx, req)
-}
-
-// ListAngles calls reliant.v1.GtmService.ListAngles.
-func (c *gtmServiceClient) ListAngles(ctx context.Context, req *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error) {
-	return c.listAngles.CallUnary(ctx, req)
-}
-
-// GetAngle calls reliant.v1.GtmService.GetAngle.
-func (c *gtmServiceClient) GetAngle(ctx context.Context, req *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error) {
-	return c.getAngle.CallUnary(ctx, req)
-}
-
-// CreateAngle calls reliant.v1.GtmService.CreateAngle.
-func (c *gtmServiceClient) CreateAngle(ctx context.Context, req *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error) {
-	return c.createAngle.CallUnary(ctx, req)
-}
-
-// UpdateAngle calls reliant.v1.GtmService.UpdateAngle.
-func (c *gtmServiceClient) UpdateAngle(ctx context.Context, req *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error) {
-	return c.updateAngle.CallUnary(ctx, req)
-}
-
-// SetCampaignDefaultAngle calls reliant.v1.GtmService.SetCampaignDefaultAngle.
-func (c *gtmServiceClient) SetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error) {
-	return c.setCampaignDefaultAngle.CallUnary(ctx, req)
-}
-
-// GetDraftingBrief calls reliant.v1.GtmService.GetDraftingBrief.
-func (c *gtmServiceClient) GetDraftingBrief(ctx context.Context, req *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
-	return c.getDraftingBrief.CallUnary(ctx, req)
-}
-
-// GetCampaignDefaultAngle calls reliant.v1.GtmService.GetCampaignDefaultAngle.
-func (c *gtmServiceClient) GetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
-	return c.getCampaignDefaultAngle.CallUnary(ctx, req)
 }
 
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
@@ -1582,6 +1606,14 @@ type GtmServiceHandler interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -1830,32 +1862,6 @@ type GtmServiceHandler interface {
 	// most 50 per campaign: ResourceExhausted). A person's act: an agent is
 	// PermissionDenied.
 	AddCampaignStep(context.Context, *connect.Request[v1.AddCampaignStepRequest]) (*connect.Response[v1.AddCampaignStepResponse], error)
-	// GetApprovalSettings returns the kill switch and every rule.
-	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
-	// SetAutoRulesPaused flips the org's kill switch: paused stops every
-	// auto rule at once, checked at the moment each would act.
-	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
-	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
-	// rolling hour and daily_cap per rolling day, across every rule.
-	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
-	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
-	// rule's current revision is the approver of record of what it does.
-	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
-	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
-	// revision moves, so a send evaluated under the old one is refused.
-	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
-	// DeleteAutoRule removes a rule. Its audit rows stay.
-	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
-	// ListSuppressions lists the org's suppression (opt-out) list.
-	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
-	// AddSuppression adds an address, or a bare domain, to the list. An
-	// auto-send to it is refused. Adding one already there is a no-op.
-	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
-	// RemoveSuppression takes an entry off the list.
-	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
-	// ListAutoActions lists what the org's rules approved or sent in the
-	// last days (newest first): the audit.
-	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
 	// GetStyleGuides lists the org's style guides: its voice, each channel's
 	// tone, each format's style and each angle's.
 	GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error)
@@ -1888,6 +1894,32 @@ type GtmServiceHandler interface {
 	// GetCampaignDefaultAngle returns a campaign's default angle and the
 	// pick's revision (what SetCampaignDefaultAngle names).
 	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1954,6 +1986,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceUpdateChannelProcedure,
 		svc.UpdateChannel,
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListGmailSendAsHandler := connect.NewUnaryHandler(
+		GtmServiceListGmailSendAsProcedure,
+		svc.ListGmailSendAs,
+		connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceListAssetsHandler := connect.NewUnaryHandler(
@@ -2244,6 +2283,65 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("AddCampaignStep")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetStyleGuidesHandler := connect.NewUnaryHandler(
+		GtmServiceGetStyleGuidesProcedure,
+		svc.GetStyleGuides,
+		connect.WithSchema(gtmServiceMethods.ByName("GetStyleGuides")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateStyleGuideHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateStyleGuideProcedure,
+		svc.UpdateStyleGuide,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateStyleGuide")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAnglesHandler := connect.NewUnaryHandler(
+		GtmServiceListAnglesProcedure,
+		svc.ListAngles,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAngles")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetAngleHandler := connect.NewUnaryHandler(
+		GtmServiceGetAngleProcedure,
+		svc.GetAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("GetAngle")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAngleHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAngleProcedure,
+		svc.CreateAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAngle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateAngleHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateAngleProcedure,
+		svc.UpdateAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateAngle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
+		GtmServiceSetCampaignDefaultAngleProcedure,
+		svc.SetCampaignDefaultAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("SetCampaignDefaultAngle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetDraftingBriefHandler := connect.NewUnaryHandler(
+		GtmServiceGetDraftingBriefProcedure,
+		svc.GetDraftingBrief,
+		connect.WithSchema(gtmServiceMethods.ByName("GetDraftingBrief")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
+		GtmServiceGetCampaignDefaultAngleProcedure,
+		svc.GetCampaignDefaultAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceGetApprovalSettingsHandler := connect.NewUnaryHandler(
 		GtmServiceGetApprovalSettingsProcedure,
 		svc.GetApprovalSettings,
@@ -2307,65 +2405,6 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	gtmServiceGetStyleGuidesHandler := connect.NewUnaryHandler(
-		GtmServiceGetStyleGuidesProcedure,
-		svc.GetStyleGuides,
-		connect.WithSchema(gtmServiceMethods.ByName("GetStyleGuides")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceUpdateStyleGuideHandler := connect.NewUnaryHandler(
-		GtmServiceUpdateStyleGuideProcedure,
-		svc.UpdateStyleGuide,
-		connect.WithSchema(gtmServiceMethods.ByName("UpdateStyleGuide")),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceListAnglesHandler := connect.NewUnaryHandler(
-		GtmServiceListAnglesProcedure,
-		svc.ListAngles,
-		connect.WithSchema(gtmServiceMethods.ByName("ListAngles")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceGetAngleHandler := connect.NewUnaryHandler(
-		GtmServiceGetAngleProcedure,
-		svc.GetAngle,
-		connect.WithSchema(gtmServiceMethods.ByName("GetAngle")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceCreateAngleHandler := connect.NewUnaryHandler(
-		GtmServiceCreateAngleProcedure,
-		svc.CreateAngle,
-		connect.WithSchema(gtmServiceMethods.ByName("CreateAngle")),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceUpdateAngleHandler := connect.NewUnaryHandler(
-		GtmServiceUpdateAngleProcedure,
-		svc.UpdateAngle,
-		connect.WithSchema(gtmServiceMethods.ByName("UpdateAngle")),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceSetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
-		GtmServiceSetCampaignDefaultAngleProcedure,
-		svc.SetCampaignDefaultAngle,
-		connect.WithSchema(gtmServiceMethods.ByName("SetCampaignDefaultAngle")),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceGetDraftingBriefHandler := connect.NewUnaryHandler(
-		GtmServiceGetDraftingBriefProcedure,
-		svc.GetDraftingBrief,
-		connect.WithSchema(gtmServiceMethods.ByName("GetDraftingBrief")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	gtmServiceGetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
-		GtmServiceGetCampaignDefaultAngleProcedure,
-		svc.GetCampaignDefaultAngle,
-		connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -2386,6 +2425,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceCreateChannelHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateChannelProcedure:
 			gtmServiceUpdateChannelHandler.ServeHTTP(w, r)
+		case GtmServiceListGmailSendAsProcedure:
+			gtmServiceListGmailSendAsHandler.ServeHTTP(w, r)
 		case GtmServiceListAssetsProcedure:
 			gtmServiceListAssetsHandler.ServeHTTP(w, r)
 		case GtmServiceGetAssetProcedure:
@@ -2476,6 +2517,24 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceReorderCampaignStepsHandler.ServeHTTP(w, r)
 		case GtmServiceAddCampaignStepProcedure:
 			gtmServiceAddCampaignStepHandler.ServeHTTP(w, r)
+		case GtmServiceGetStyleGuidesProcedure:
+			gtmServiceGetStyleGuidesHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateStyleGuideProcedure:
+			gtmServiceUpdateStyleGuideHandler.ServeHTTP(w, r)
+		case GtmServiceListAnglesProcedure:
+			gtmServiceListAnglesHandler.ServeHTTP(w, r)
+		case GtmServiceGetAngleProcedure:
+			gtmServiceGetAngleHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAngleProcedure:
+			gtmServiceCreateAngleHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateAngleProcedure:
+			gtmServiceUpdateAngleHandler.ServeHTTP(w, r)
+		case GtmServiceSetCampaignDefaultAngleProcedure:
+			gtmServiceSetCampaignDefaultAngleHandler.ServeHTTP(w, r)
+		case GtmServiceGetDraftingBriefProcedure:
+			gtmServiceGetDraftingBriefHandler.ServeHTTP(w, r)
+		case GtmServiceGetCampaignDefaultAngleProcedure:
+			gtmServiceGetCampaignDefaultAngleHandler.ServeHTTP(w, r)
 		case GtmServiceGetApprovalSettingsProcedure:
 			gtmServiceGetApprovalSettingsHandler.ServeHTTP(w, r)
 		case GtmServiceSetAutoRulesPausedProcedure:
@@ -2496,24 +2555,6 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceRemoveSuppressionHandler.ServeHTTP(w, r)
 		case GtmServiceListAutoActionsProcedure:
 			gtmServiceListAutoActionsHandler.ServeHTTP(w, r)
-		case GtmServiceGetStyleGuidesProcedure:
-			gtmServiceGetStyleGuidesHandler.ServeHTTP(w, r)
-		case GtmServiceUpdateStyleGuideProcedure:
-			gtmServiceUpdateStyleGuideHandler.ServeHTTP(w, r)
-		case GtmServiceListAnglesProcedure:
-			gtmServiceListAnglesHandler.ServeHTTP(w, r)
-		case GtmServiceGetAngleProcedure:
-			gtmServiceGetAngleHandler.ServeHTTP(w, r)
-		case GtmServiceCreateAngleProcedure:
-			gtmServiceCreateAngleHandler.ServeHTTP(w, r)
-		case GtmServiceUpdateAngleProcedure:
-			gtmServiceUpdateAngleHandler.ServeHTTP(w, r)
-		case GtmServiceSetCampaignDefaultAngleProcedure:
-			gtmServiceSetCampaignDefaultAngleHandler.ServeHTTP(w, r)
-		case GtmServiceGetDraftingBriefProcedure:
-			gtmServiceGetDraftingBriefHandler.ServeHTTP(w, r)
-		case GtmServiceGetCampaignDefaultAngleProcedure:
-			gtmServiceGetCampaignDefaultAngleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2557,6 +2598,10 @@ func (UnimplementedGtmServiceHandler) CreateChannel(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateChannel is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListGmailSendAs is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error) {
@@ -2739,6 +2784,42 @@ func (UnimplementedGtmServiceHandler) AddCampaignStep(context.Context, *connect.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddCampaignStep is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetStyleGuides is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateStyleGuide(context.Context, *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateStyleGuide is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAngles(context.Context, *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAngles is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetAngle(context.Context, *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAngle(context.Context, *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetCampaignDefaultAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetDraftingBrief is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignDefaultAngle is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetApprovalSettings is not implemented"))
 }
@@ -2777,40 +2858,4 @@ func (UnimplementedGtmServiceHandler) RemoveSuppression(context.Context, *connec
 
 func (UnimplementedGtmServiceHandler) ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAutoActions is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetStyleGuides is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) UpdateStyleGuide(context.Context, *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateStyleGuide is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) ListAngles(context.Context, *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAngles is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) GetAngle(context.Context, *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetAngle is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) CreateAngle(context.Context, *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAngle is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateAngle is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetCampaignDefaultAngle is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetDraftingBrief is not implemented"))
-}
-
-func (UnimplementedGtmServiceHandler) GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignDefaultAngle is not implemented"))
 }

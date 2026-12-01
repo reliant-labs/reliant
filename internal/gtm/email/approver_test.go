@@ -302,6 +302,7 @@ func TestExecute_SendsUnderTheApprovedCard(t *testing.T) {
 	assert.Equal(t, gtm.EmailMessage{To: []string{"ann@example.com", "bo@example.com"}, Subject: "Launch week", BodyMD: approvedEmail().BodyMD}, sender.sent[0])
 	pinned := sendRun
 	pinned.ConnectionID = "conn-default"
+	pinned.SenderAddress = "founder@example.com"
 	assert.Equal(t, pinned, sender.runs[0], "sent through the run, pinned to the default resolved for it")
 	assert.Equal(t, string(gtm.ItemSent), f.items.snapshot().Status)
 }

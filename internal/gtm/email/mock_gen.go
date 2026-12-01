@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=afea6f1ebfdf3d694c6863f53a84f34e1ef2ae8274e9e915054a105ff8508adb
+// forge:hash=873c75ede55c95b749e041d26aeb257208ab261d9831109733a571c97a5323a5
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,7 +31,8 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	SendFunc func(context.Context, gtm.Actor, gtm.EmailRun, gtm.EmailMessage) (string, error)
+	SendFunc     func(context.Context, gtm.Actor, gtm.EmailRun, gtm.EmailMessage) (string, error)
+	SentFromFunc func(context.Context, gtm.Actor, gtm.EmailRun, string) (string, error)
 }
 
 // Send records the call and delegates to SendFunc when set.
@@ -41,6 +42,15 @@ func (m *MockService) Send(ctx context.Context, actor gtm.Actor, run gtm.EmailRu
 		return m.SendFunc(ctx, actor, run, msg)
 	}
 	return "", contractkit.MockNotSet("MockService", "Send")
+}
+
+// SentFrom records the call and delegates to SentFromFunc when set.
+func (m *MockService) SentFrom(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (string, error) {
+	m.Recorder.Record("SentFrom", ctx, actor, run, messageID)
+	if m.SentFromFunc != nil {
+		return m.SentFromFunc(ctx, actor, run, messageID)
+	}
+	return "", contractkit.MockNotSet("MockService", "SentFrom")
 }
 
 // MockServiceSendCall is one recorded call of MockService.Send, one
@@ -62,6 +72,30 @@ func (m *MockService) SendCalls() []MockServiceSendCall {
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.Run, _ = c.Args[2].(gtm.EmailRun)
 		r.Msg, _ = c.Args[3].(gtm.EmailMessage)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSentFromCall is one recorded call of MockService.SentFrom, one
+// field per parameter.
+type MockServiceSentFromCall struct {
+	Ctx       context.Context
+	Actor     gtm.Actor
+	Run       gtm.EmailRun
+	MessageID string
+}
+
+// SentFromCalls returns every recorded SentFrom call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SentFrom").
+func (m *MockService) SentFromCalls() []MockServiceSentFromCall {
+	var out []MockServiceSentFromCall
+	for _, c := range m.Recorder.Calls("SentFrom") {
+		var r MockServiceSentFromCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.Run, _ = c.Args[2].(gtm.EmailRun)
+		r.MessageID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

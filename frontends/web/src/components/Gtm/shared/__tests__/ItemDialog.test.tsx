@@ -229,6 +229,18 @@ describe("ItemDialog", () => {
     expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
   });
 
+  it("shows the address a sent email went out from, and a note when Gmail did not send as the alias", async () => {
+    renderGtm(<ItemDialog item={create(GtmItemSchema, { ...email, status: GtmItemStatus.SENT, sentBy: "Ada", sentFrom: "hello@example.com" })} onClose={() => {}} />, reads);
+    expect(await screen.findByText("hello@example.com")).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-item-sent-note")).not.toBeInTheDocument();
+    cleanup();
+
+    const note = "sent from the primary address me@example.com, not the alias hello@example.com";
+    renderGtm(<ItemDialog item={create(GtmItemSchema, { ...email, status: GtmItemStatus.SENT, sentFrom: "me@example.com", sentNote: note })} onClose={() => {}} />, reads);
+    expect(await screen.findByTestId("gtm-item-sent-note")).toHaveTextContent(note);
+    expect(screen.getByText("me@example.com")).toBeInTheDocument();
+  });
+
   it("says why a refused change was refused", async () => {
     renderGtm(<ItemDialog item={email} onClose={() => {}} />, {
       ...reads,

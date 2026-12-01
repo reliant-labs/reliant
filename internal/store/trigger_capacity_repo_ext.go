@@ -225,15 +225,31 @@ const occupiedForAdmission = `occupied.capacity_order IS NOT NULL AND occupied.o
 const occupiedForKey = `occupied.capacity_order IS NOT NULL AND occupied.outcome = 'launched'
        AND NOT occupied.capacity_released`
 
-// nextAdmissibleTriggerCapacitySQL selects the waiting event a scope admits
-// next, or no row: the first waiting event in admission order (highest
-// capacity_priority, NULL being 0, then oldest capacity_order) that its key's
-// running cap does not hold back, provided the scope has a free slot at all.
+// capacityTargetOf is the placement target of the trigger event aliased
+// alias, as SQL: the machine pool its trigger places runs on, or the empty string for a
+// trigger bound to one machine or none, and for an event whose trigger is gone
+// or that has none. It is read from the trigger as it is now, which is where
+// the event's run will be placed.
+//
+// A scope keeps one admission queue per placement target (bug 91fc4fc4). A
+// queue head its pool cannot place (every member full) waits, and only events
+// bound for that same pool wait behind it: a firing for another pool, which
+// has free members, is admitted past it. With one shared queue, a pr-reliant
+// head waiting on a full ovh pool held every pr-forge firing back while the
+// cicd pool sat idle.
+func capacityTargetOf(alias string) string {
+	return `COALESCE((SELECT target.machine_pool_id FROM triggers target WHERE target.id = ` + alias + `.trigger_id), '')`
+}
+
+// admissibleTriggerCapacitySQL selects, over the alias event, the waiting
+// events a scope could admit now: the waiting events, of every placement
+// target, that their key's running cap does not hold back, provided the scope
+// has a free slot at all. nextAdmissibleTriggerCapacitySQL and
+// admissibleTriggerCapacityHeadsSQL order and narrow it.
 //
 // An event whose key is at its cap is passed over rather than blocking the
 // queue: one busy pull request must not stop every other one behind it. It
-// keeps its place, and is admitted once its key frees a slot. With no priority
-// and no per-key cap this is exactly the FIFO head, when a slot is free.
+// keeps its place, and is admitted once its key frees a slot.
 //
 // An expired event (recorded before ExpiredBefore) is passed over too, and
 // never admitted: it is the redriver's to settle.
@@ -241,8 +257,9 @@ const occupiedForKey = `occupied.capacity_order IS NOT NULL AND occupied.outcome
 // Parameters: ?0 user, ?1 project, ?2 workflow ref, ?3 MaxRunning,
 // ?4 MaxRunningPerKey, ?5 ExpiredBefore (NULL for none). The waiting scan is
 // trigger_events_capacity_waiting; the occupied counts read
-// trigger_events_capacity_occupied, a handful of rows.
-const nextAdmissibleTriggerCapacitySQL = ` FROM trigger_events event
+// trigger_events_capacity_occupied, a handful of rows. The slot count is the
+// scope's, over every target: max_running bounds the workflow, not a pool.
+const admissibleTriggerCapacitySQL = ` FROM trigger_events event
 WHERE event.user_id = ?0 AND event.capacity_project_id = ?1 AND event.capacity_workflow_ref = ?2
   AND event.capacity_order IS NOT NULL AND event.outcome = 'pending'
   AND (?5::timestamptz IS NULL OR event.created_at >= ?5::timestamptz)
@@ -254,22 +271,42 @@ WHERE event.user_id = ?0 AND event.capacity_project_id = ?1 AND event.capacity_w
     WHERE occupied.user_id = ?0 AND occupied.capacity_project_id = ?1 AND occupied.capacity_workflow_ref = ?2
       AND occupied.capacity_running_key = event.capacity_running_key
       AND ` + occupiedForKey + `
-  ) < ?4)
-ORDER BY COALESCE(event.capacity_priority, 0) DESC, event.capacity_order
+  ) < ?4)`
+
+// capacityAdmissionOrder is a queue's admission order, over the alias event:
+// highest capacity_priority (NULL being 0), then oldest capacity_order. With
+// no priority this is FIFO.
+const capacityAdmissionOrder = `COALESCE(event.capacity_priority, 0) DESC, event.capacity_order`
+
+// nextAdmissibleTriggerCapacitySQL selects the waiting event the queue of one
+// placement target admits next, or no row: the first admissible event of that
+// target in admission order. ?6 is the target (capacityTargetOf), or NULL for
+// the first admissible event of any target. With no priority, no per-key cap
+// and one target this is exactly the FIFO head, when a slot is free.
+var nextAdmissibleTriggerCapacitySQL = admissibleTriggerCapacitySQL + `
+  AND (?6::text IS NULL OR ` + capacityTargetOf("event") + ` = ?6::text)
+ORDER BY ` + capacityAdmissionOrder + `
 LIMIT 1`
 
-// NextAdmissibleTriggerCapacityEvent returns the waiting event the scope would
-// admit now (the only one CanLaunchTriggerCapacity may admit), or nil when
-// nothing waits, every waiting event is held by its key's cap, or the scope
-// is full. Outside the launch lock it is a hint: the event's own fire decides,
-// under the lock.
+// admissibleTriggerCapacityHeadsSQL selects the head of every placement
+// target's queue: for each target, the event nextAdmissibleTriggerCapacitySQL
+// names for it. The selected columns are prefixed by the caller.
+var admissibleTriggerCapacityHeadsSQL = admissibleTriggerCapacitySQL + `
+ORDER BY ` + capacityTargetOf("event") + `, ` + capacityAdmissionOrder
+
+// NextAdmissibleTriggerCapacityEvent returns the first waiting event, of any
+// placement target, the scope would admit now, or nil when nothing waits,
+// every waiting event is held by its key's cap, or the scope is full. Each
+// target's queue admits its own head (NextAdmissibleTriggerCapacityEvents
+// lists them all); this is the first of those in admission order. Outside the
+// launch lock it is a hint: the event's own fire decides, under the lock.
 func NextAdmissibleTriggerCapacityEvent(ctx context.Context, db orm.Context, scope TriggerCapacityScope, limits TriggerCapacityLimits) (*core.TriggerEvent, error) {
 	if !scope.valid() || !limits.valid() {
 		return nil, errors.New("invalid trigger capacity policy")
 	}
 	var rows []*TriggerEvent
 	err := db.Bun().NewRaw(`SELECT `+columnsOf[TriggerEvent]("event")+nextAdmissibleTriggerCapacitySQL,
-		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore()).Scan(ctx, &rows)
+		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), nil).Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("find the next admissible trigger capacity event: %w", err)
 	}
@@ -279,9 +316,39 @@ func NextAdmissibleTriggerCapacityEvent(ctx context.Context, db orm.Context, sco
 	return triggerEventToCore(rows[0])
 }
 
+// NextAdmissibleTriggerCapacityEvents returns the event each placement
+// target's queue would admit now, at most one per target, in admission order
+// (highest priority, then oldest): the events CanLaunchTriggerCapacity may
+// admit. Empty when nothing waits, every waiting event is held by its key's
+// cap, or the scope is full. Outside the launch lock it is a hint: each
+// event's own fire decides, under the lock.
+func NextAdmissibleTriggerCapacityEvents(ctx context.Context, db orm.Context, scope TriggerCapacityScope, limits TriggerCapacityLimits) ([]*core.TriggerEvent, error) {
+	if !scope.valid() || !limits.valid() {
+		return nil, errors.New("invalid trigger capacity policy")
+	}
+	var rows []*TriggerEvent
+	err := db.Bun().NewRaw(`SELECT `+columnsOf[TriggerEvent]("heads")+` FROM (SELECT DISTINCT ON (`+capacityTargetOf("event")+`) event.*`+admissibleTriggerCapacityHeadsSQL+`) heads
+ORDER BY COALESCE(heads.capacity_priority, 0) DESC, heads.capacity_order`,
+		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore()).Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("find the admissible trigger capacity events: %w", err)
+	}
+	out := make([]*core.TriggerEvent, 0, len(rows))
+	for _, row := range rows {
+		ev, err := triggerEventToCore(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, nil
+}
+
 // CanLaunchTriggerCapacity checks admission order and capacity inside the
-// caller's launch transaction: eventID may launch only if it is the event
-// NextAdmissibleTriggerCapacityEvent names under the scope's lock. The caller
+// caller's launch transaction: eventID may launch only if it is the event its
+// placement target's queue admits next (NextAdmissibleTriggerCapacityEvents)
+// under the scope's lock. Events bound for different machine pools never wait
+// for each other's pools; they share only the scope's slots. The caller
 // MUST claim the pending event in that same transaction before releasing the
 // lock (ClaimPendingTriggerEvent already does this).
 // Missing terminal evidence retains a slot, including half-starts, paused runs,
@@ -299,9 +366,16 @@ func CanLaunchTriggerCapacity(ctx context.Context, db orm.Context, eventID strin
 	if err := lockTriggerCapacity(ctx, db, scope); err != nil {
 		return false, err
 	}
+	var target []string
+	if err := db.Bun().NewRaw(`SELECT `+capacityTargetOf("self")+` FROM trigger_events self WHERE self.id = ?`, eventID).Scan(ctx, &target); err != nil {
+		return false, fmt.Errorf("read the trigger capacity event's placement target: %w", err)
+	}
+	if len(target) != 1 {
+		return false, nil
+	}
 	var next []string
 	err := db.Bun().NewRaw(`SELECT event.id`+nextAdmissibleTriggerCapacitySQL,
-		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore()).Scan(ctx, &next)
+		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), target[0]).Scan(ctx, &next)
 	if err != nil {
 		return false, fmt.Errorf("check trigger capacity: %w", err)
 	}

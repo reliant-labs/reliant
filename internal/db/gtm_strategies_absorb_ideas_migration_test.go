@@ -23,16 +23,16 @@ import (
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261201160214_gtm_strategies_absorb_ideas (the catalog, with the
-// write-through trigger) and 20261201160215_gtm_strategies_absorb_ideas_copy
+// 20261201180649_gtm_strategies_absorb_ideas (the catalog, with the
+// write-through trigger) and 20261201180650_gtm_strategies_absorb_ideas_copy
 // (the data) fold GTM ideas into strategies. These tests build the schema as
 // it was before (create_gtm and everything up to it), seed the rows prod's
 // allowlisted tenant could hold, and run the current binary's migrator over
 // them; some stop between the two, as a rollout may.
 const (
-	absorbIdeasVersion     = 20261201160214
-	absorbIdeasCopyVersion = 20261201160215
-	absorbIdeasCopyFile    = "20261201160215_gtm_strategies_absorb_ideas_copy.up.sql"
+	absorbIdeasVersion     = 20261201180649
+	absorbIdeasCopyVersion = 20261201180650
+	absorbIdeasCopyFile    = "20261201180650_gtm_strategies_absorb_ideas_copy.up.sql"
 )
 
 // manualCopyBatch is the copy migration's documented manual path, one batch.

@@ -348,7 +348,10 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 		}
 		if reason == capacityWaiting || isPoolWaiting(reason) {
 			// The event stays pending; the redriver fires it again. A capped
-			// event that is not the one the scope admits next hands its turn on.
+			// event that is not the one its queue admits next hands its turn
+			// on. A pool decline hands nothing on: each machine pool has its
+			// own queue, so this head holds back no firing bound elsewhere
+			// (capacityWake.wakeNext).
 			if reason == capacityWaiting && capped {
 				f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
 			}

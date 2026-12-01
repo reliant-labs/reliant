@@ -153,6 +153,7 @@ func channelOut(c gtmsvc.Channel) *pb.GtmChannel {
 		Source:               enumOut[pb.GtmChannelSource](c.Source, pb.GtmChannelSource_value),
 		CreatedBy:            c.CreatedBy,
 		ChannelTypes:         c.ChannelTypes,
+		FromAddress:          c.FromAddress,
 	}
 }
 
@@ -361,6 +362,8 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		CreatedAt:      timeOut(i.CreatedAt),
 		UpdatedAt:      timeOut(i.UpdatedAt),
 		PublishedUrl:   i.PublishedURL,
+		SentFrom:       i.SentFrom,
+		SentNote:       i.SentNote,
 	}
 }
 

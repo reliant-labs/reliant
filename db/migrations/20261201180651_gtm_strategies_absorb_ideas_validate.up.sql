@@ -1,16 +1,16 @@
--- forge:backward-compatible — validates the existing gtm_strategies rows against the CHECKs 20261201160214 added NOT VALID; every existing row holds the column defaults or a copied idea's already-checked values, and nothing is written.
+-- forge:backward-compatible — validates the existing gtm_strategies rows against the CHECKs 20261201180649 added NOT VALID; every existing row holds the column defaults or a copied idea's already-checked values, and nothing is written.
 
 -- Migration: gtm_strategies_absorb_ideas_validate
--- Created: 2026-12-01T16:02:14Z
+-- Created: 2026-12-01T18:06:50Z
 --
--- 20261201160214_gtm_strategies_absorb_ideas added gtm_strategies' evidence,
+-- 20261201180649_gtm_strategies_absorb_ideas added gtm_strategies' evidence,
 -- source, tailor_answers and widened status CHECKs NOT VALID. Validate them
 -- here, in their own transaction: VALIDATE CONSTRAINT holds SHARE UPDATE
 -- EXCLUSIVE, which does not block reads or writes while it scans.
 --
--- Every row from before 20261201160214 carries the new columns' defaults
+-- Every row from before 20261201180649 carries the new columns' defaults
 -- ('[]', 'GTM_STRATEGY_SOURCE_HUMAN') and a status the old CHECK admitted
--- (all still admitted); every idea 20261201160215 or the write-through
+-- (all still admitted); every idea 20261201180650 or the write-through
 -- trigger copied carries values gtm_ideas' own CHECKs (the same expressions)
 -- admitted, and a mapped status. So each constraint holds. A failed VALIDATE fails this migration and the deploy, and
 -- leaves the NOT VALID constraints enforcing new and updated rows.

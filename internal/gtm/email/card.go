@@ -23,12 +23,22 @@ const ToolName = names.ToolSendGtmEmail
 // deliveryHashVersion opens the delivery part of every CardHash; a change to
 // its format is a new version. v2 is the first to bind RenderVersion: v1 was
 // the plain-text-only send, so a card approved under it no longer applies.
-const deliveryHashVersion = "gtm-delivery-v2"
+// v3 (deliveryHashAliasVersion) is v2 plus the send-as alias, used only when
+// there is one: a card for the primary address keeps its v2 hash, and no v2
+// hash ever matches a send from an alias.
+const (
+	deliveryHashVersion      = "gtm-delivery-v2"
+	deliveryHashAliasVersion = "gtm-delivery-v3"
+)
 
 // CardHash is what an approval card binds: gtm.ApprovalHash(it), the email,
 // then "." and the lowercase hex SHA-256 of how it is delivered, from, as
 //
 //	"gtm-delivery-v2", RenderVersion, from.ConnectionID, from.Address
+//
+// or, when the send goes out as a send-as alias (from.FromAddress),
+//
+//	"gtm-delivery-v3", RenderVersion, from.ConnectionID, from.Address, from.FromAddress
 //
 // each written as an 8-byte big-endian length followed by its bytes. It is
 // 129 characters: within the service's approval-hash limit (the item part,
@@ -36,9 +46,10 @@ const deliveryHashVersion = "gtm-delivery-v2"
 // stores it as a plain string.
 //
 // The delivery part is what the item hash cannot bind. The sender: a changed
-// default connection, a reconnect to another Google account, or a channel
-// re-pointed to another connection all change it, so a card approved for one
-// sender never sends from another. And the renderer: the item hash binds the
+// default connection, a reconnect to another Google account, a channel
+// re-pointed to another connection, or a channel's alias set, changed or
+// cleared all change it, so a card approved for one sender never sends from
+// another. And the renderer: the item hash binds the
 // markdown, the HTML and plain-text parts that go out are RenderBody's
 // rendering of it, and RenderVersion names that rendering, so a change to
 // the renderer voids the cards approved under the old one instead of
@@ -51,7 +62,11 @@ func deliveryHash(from Account) string { return deliveryHashFor(RenderVersion, f
 
 func deliveryHashFor(renderVersion string, from Account) string {
 	h := sha256.New()
-	for _, field := range []string{deliveryHashVersion, renderVersion, from.ConnectionID, from.Address} {
+	fields := []string{deliveryHashVersion, renderVersion, from.ConnectionID, from.Address}
+	if from.FromAddress != "" {
+		fields = []string{deliveryHashAliasVersion, renderVersion, from.ConnectionID, from.Address, from.FromAddress}
+	}
+	for _, field := range fields {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(field)))
 		h.Write(n[:])
@@ -158,6 +173,9 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 	if checkAddress(from.Address) != nil {
 		return Card{}, ErrNoGmailAccount
 	}
+	if from.FromAddress != "" && checkAddress(from.FromAddress) != nil {
+		return Card{}, gtm.ErrFromNotSendable
+	}
 	rendered, err := RenderBody(it.BodyMD)
 	if err != nil {
 		return Card{}, &gtm.ValidationError{Field: "body_md", Reason: err.Error()}
@@ -195,15 +213,20 @@ func droppedNote(n int) string {
 }
 
 // fromRow names the account and how it was chosen: the channel's own
-// connection, or the actor's default.
+// connection, or the actor's default. A send as an alias reads "alias via
+// mailbox".
 func fromRow(from Account, ch *gtm.Channel) string {
+	addr := from.Address
+	if from.FromAddress != "" {
+		addr = from.FromAddress + " via " + from.Address
+	}
 	switch {
 	case ch == nil:
-		return from.Address + " (Gmail, your default connection)"
+		return addr + " (Gmail, your default connection)"
 	case ch.ConnectionID != "":
-		return from.Address + " (Gmail, channel " + channelName(ch) + ")"
+		return addr + " (Gmail, channel " + channelName(ch) + ")"
 	default:
-		return from.Address + " (Gmail, your default connection, channel " + channelName(ch) + ")"
+		return addr + " (Gmail, your default connection, channel " + channelName(ch) + ")"
 	}
 }
 
