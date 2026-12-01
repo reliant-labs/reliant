@@ -31,8 +31,12 @@ func TestReleaseTagSelectsTheReleaseCommit(t *testing.T) {
 		writeFile(t, filepath.Join(scripts, name), readScript(t, name), 0o755)
 	}
 	gateLog := filepath.Join(t.TempDir(), "gate.log")
+	// With RACE_TAG set, the gate stub also publishes that final tag (at RACE_SHA) on
+	// origin: another tagger releasing a newer version while this one checks its gate,
+	// after release-tag.sh's first never-backwards check and before it takes the lock.
 	writeFile(t, filepath.Join(scripts, "release-gate.sh"),
-		"#!/usr/bin/env bash\necho \"$2\" >> \""+gateLog+"\"\nexit 0\n", 0o755)
+		"#!/usr/bin/env bash\necho \"$2\" >> \""+gateLog+"\"\n"+
+			"[ -z \"${RACE_TAG:-}\" ] || git push -q origin \"$RACE_SHA:refs/tags/$RACE_TAG\"\nexit 0\n", 0o755)
 
 	gitEnv := append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
@@ -210,6 +214,54 @@ func TestReleaseTagSelectsTheReleaseCommit(t *testing.T) {
 	check("v1.1.5", []tagCase{
 		{"--branch-version never tags below the newest release (the update feed never goes backwards)", []string{"v1.1.5", "--rc", "--commit", rcBelow, "--branch-version"}, "", "is not above v1.2.0"},
 	})
+
+	// For real (no --dry-run), under the release lock on origin. publish runs release-tag.sh
+	// with extra environment and reports whether origin then has the tag.
+	publish := func(env []string, args ...string) (string, error) {
+		t.Helper()
+		_ = os.Remove(gateLog)
+		cmd := exec.Command("bash", append([]string{filepath.Join(scripts, "release-tag.sh")}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(append([]string{}, gitEnv...), env...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	onOrigin := func(tag string) string {
+		t.Helper()
+		out, _ := run(dir, "git", "ls-remote", "--tags", "origin", "refs/tags/"+tag)
+		if f := strings.Fields(out); len(f) > 0 {
+			return f[0]
+		}
+		return ""
+	}
+
+	// The race (review B1/B2 on reliant#4194): v1.3.0 passes the first check against v1.2.0,
+	// then, while its gate is checked, another tagger publishes v1.4.0. The check under the
+	// lock sees it, and the older v1.3.0 is never published.
+	out, err := publish([]string{"RACE_TAG=v1.4.0", "RACE_SHA=" + pinned}, "v1.3.0", "--rc", "--commit", rcOwn, "--branch-version")
+	if err == nil {
+		t.Errorf("a newer final published between the first check and the lock: release-tag.sh succeeded, want a refusal\n%s", out)
+	} else if !strings.Contains(out, "is not above v1.4.0, a release published on origin since this run first checked") {
+		t.Errorf("the refusal under the lock does not name the newer release\n%s", out)
+	}
+	if got := onOrigin("v1.4.0"); got != pinned {
+		t.Fatalf("fixture: the race did not publish v1.4.0 on origin (got %q)", got)
+	}
+	if got := onOrigin("v1.3.0"); got != "" {
+		t.Errorf("the older v1.3.0 reached origin after v1.4.0 was released: %s", got)
+	}
+	if out, _ := run(dir, "git", "ls-remote", "origin", "refs/release-lock/release"); out != "" {
+		t.Errorf("the refused run left the release lock held on origin: %s", out)
+	}
+
+	// Without a race, a version above every final is published, under the lock.
+	rcNext := ownBranch("release/v1.5.0-rc.1", "1.5.0")
+	if out, err := publish(nil, "v1.5.0", "--rc", "--commit", rcNext, "--branch-version"); err != nil {
+		t.Errorf("--branch-version v1.5.0 above v1.4.0: release-tag.sh failed: %v\n%s", err, out)
+	}
+	if got := onOrigin("v1.5.0"); got != rcNext {
+		t.Errorf("v1.5.0 on origin is %q, want the RC head %s", got, rcNext)
+	}
 }
 
 func writeFile(t *testing.T, path, content string, mode os.FileMode) {

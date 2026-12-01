@@ -71,6 +71,18 @@ HOTFIX=false
 # final tag on origin, so the desktop update feed never goes backwards.
 BRANCH_VERSION=false
 
+# newest_final_on_origin: origin's newest final vX.Y.Z tag (empty when it has none), read
+# from origin itself, never this clone's tags. Fails when origin cannot be read.
+newest_final_on_origin() {
+    local refs
+    refs=$(git ls-remote --tags --refs origin 'refs/tags/v*') || return 1
+    sed -n 's|^[0-9a-f]*[[:space:]]*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' <<< "$refs" | sort -V | tail -1
+}
+# version_above <vA> <vB>: A is strictly above B (an empty B is below everything).
+version_above() {
+    [[ -z "$2" ]] || { [[ "$1" != "$2" ]] && [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]; }
+}
+
 while [[ $# -gt 0 ]]; do
     arg="$1"
     shift
@@ -170,8 +182,11 @@ if [[ "$BRANCH_VERSION" == "true" ]]; then
     # after the release.
     RELEASE_TAG="$REQUESTED_TAG"
     NEW_VERSION="${RELEASE_TAG#v}"
+    # A first look, to refuse early. It can go stale before the tag is pushed (the gate
+    # check below takes time, and another tagger may publish a newer release meanwhile), so
+    # the same comparison runs again under the release lock, right before the push.
     NEWEST_FINAL=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
-    if [[ -n "$NEWEST_FINAL" && "$(printf '%s\n%s\n' "$NEWEST_FINAL" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
+    if ! version_above "$RELEASE_TAG" "$NEWEST_FINAL"; then
         echo -e "${RED}Error: --branch-version ${RELEASE_TAG} is not above ${NEWEST_FINAL}, the newest release: the update feed never goes backwards${NC}" >&2
         exit 1
     fi
@@ -424,6 +439,20 @@ release_lock_acquire "$RELEASE_TAG" || exit 1
 if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
     echo -e "${RED}Error: tag $RELEASE_TAG reached origin while waiting (another cut released it)${NC}" >&2
     exit 1
+fi
+# --branch-version: never backwards, decided under the lock. The first check above ran
+# before the release gate and before the lock: a tagger of a newer version may have taken
+# the lock, published and released it since. Every publisher holds this lock, so origin's
+# final tags read now are the ones this push lands beside.
+if [[ "$BRANCH_VERSION" == "true" ]]; then
+    if ! NEWEST_FINAL=$(newest_final_on_origin); then
+        echo -e "${RED}✖ REFUSING TO TAG: cannot read origin's final tags under the release lock, so ${RELEASE_TAG} cannot be proven above them${NC}" >&2
+        exit 1
+    fi
+    if ! version_above "$RELEASE_TAG" "$NEWEST_FINAL"; then
+        echo -e "${RED}✖ REFUSING TO TAG: --branch-version ${RELEASE_TAG} is not above ${NEWEST_FINAL}, a release published on origin since this run first checked: the update feed never goes backwards${NC}" >&2
+        exit 1
+    fi
 fi
 
 echo -e "${YELLOW}🏷️  Creating and pushing ${RELEASE_TAG}...${NC}"
