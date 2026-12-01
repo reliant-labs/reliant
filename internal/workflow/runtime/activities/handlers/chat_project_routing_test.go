@@ -207,9 +207,9 @@ func TestChatProjects_CollidingNamesAreNamedByID(t *testing.T) {
 	ctx := context.Background()
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
-	primary, err := f.h.Repo().GetProject(ctx, f.project)
+	primary, err := store.GetProject(ctx, f.h.Repo().ORM(), f.project)
 	require.NoError(t, err)
-	projects := chatProjects(ctx, f.h.Repo(), f.h.Repo(), chat, primary)
+	projects := chatProjects(ctx, f.h.Repo(), rowreads.WithRepo(f.h.Repo()), chat, primary)
 	assert.Equal(t, []string{f.project, "api", twin.ID}, projectValues(projects))
 
 	_, ok := findChatProject(projects, "Test Project")

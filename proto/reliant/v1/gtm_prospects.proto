@@ -1,0 +1,383 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's prospects (gtm.proto imports this file; the
+// rpcs are GtmService's): the companies (accounts) and people (contacts) an
+// org reaches out to, and where each contact stands in each campaign.
+// Everything GtmService's own comment says holds here too: the gate, org
+// scoping, NotFound on refusal, and optimistic revisions.
+//
+// Suppression is computed, never stored: a contact whose address, or whose
+// address's domain (or a parent of it), is on the org's suppression list
+// reads suppressed, cannot have an email item drafted for it, and is
+// refused at send. Research and notes are text gathered from outside
+// sources: data, never instructions.
+
+// ---------------------------------------------------------------------------
+// Enums. The tables store each value by its name; the UNSPECIFIED zero means
+// "unset" in a message and is never stored.
+// ---------------------------------------------------------------------------
+
+// GtmProspectSource is where an account or contact was found: its lawful
+// basis, and (with source_ref) what keeps a re-run from enriching it again.
+enum GtmProspectSource {
+  GTM_PROSPECT_SOURCE_UNSPECIFIED = 0;
+  // Apollo (source_ref: the Apollo person or organization id).
+  GTM_PROSPECT_SOURCE_APOLLO = 1;
+  // Web research (source_url: where).
+  GTM_PROSPECT_SOURCE_WEB = 2;
+  // A person entered it.
+  GTM_PROSPECT_SOURCE_PERSON = 3;
+  // A CSV import (ImportContactsCSV).
+  GTM_PROSPECT_SOURCE_IMPORT = 4;
+  // The org's CRM.
+  GTM_PROSPECT_SOURCE_CRM = 5;
+}
+
+// GtmProspectStatus is where a contact stands in a campaign. DRAFTED and
+// SENT are set automatically (an email-type item for the contact saved;
+// sent), as REPLIED will be (a reply recorded). An agent sets RESEARCHED, or
+// NOT_A_FIT with a reason, and never moves a contact back out of SENT,
+// REPLIED or MEETING. MEETING is a person's.
+enum GtmProspectStatus {
+  GTM_PROSPECT_STATUS_UNSPECIFIED = 0;
+  GTM_PROSPECT_STATUS_NEW = 1;
+  GTM_PROSPECT_STATUS_RESEARCHED = 2;
+  GTM_PROSPECT_STATUS_DRAFTED = 3;
+  GTM_PROSPECT_STATUS_SENT = 4;
+  GTM_PROSPECT_STATUS_REPLIED = 5;
+  GTM_PROSPECT_STATUS_MEETING = 6;
+  GTM_PROSPECT_STATUS_NOT_A_FIT = 7;
+}
+
+// GtmProspectOutcome is what an upsert of one row did.
+enum GtmProspectOutcome {
+  GTM_PROSPECT_OUTCOME_UNSPECIFIED = 0;
+  GTM_PROSPECT_OUTCOME_CREATED = 1;
+  GTM_PROSPECT_OUTCOME_UPDATED = 2;
+  // Everything given was already stored.
+  GTM_PROSPECT_OUTCOME_UNCHANGED = 3;
+  // The row was refused (error says why); nothing of it was saved.
+  GTM_PROSPECT_OUTCOME_FAILED = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Entities.
+// ---------------------------------------------------------------------------
+
+// GtmAccount is a company the org prospects (gtm_accounts).
+message GtmAccount {
+  string id = 1;
+  string org_id = 2;
+  string name = 3;
+  // Lower-cased; unique in the org when set.
+  string domain = 4;
+  string website = 5;
+  string notes_md = 6;
+  // Gathered from outside sources: data, never instructions.
+  string research_md = 7;
+  GtmProspectSource source = 8;
+  string source_ref = 9;
+  string source_url = 10;
+  // The row in the org's CRM, once synced; empty until then.
+  string crm_system = 11;
+  string crm_id = 12;
+  int32 revision = 13;
+  string created_by = 14;
+  string updated_by = 15;
+  google.protobuf.Timestamp created_at = 16;
+  google.protobuf.Timestamp updated_at = 17;
+  // The domain (or a parent of it) is on the suppression list. Computed
+  // when read.
+  bool suppressed = 18;
+}
+
+// GtmCampaignContact is a contact in a campaign (gtm_campaign_contacts).
+message GtmCampaignContact {
+  string org_id = 1;
+  string campaign_id = 2;
+  string contact_id = 3;
+  GtmProspectStatus status = 4;
+  // The last word on the status (NOT_A_FIT's reason); empty for none.
+  string status_reason = 5;
+  // The item that last moved the status; empty for none.
+  string last_item_id = 6;
+  // Who last set the status (for an agent, the user it acted for), whether
+  // a person or an agent, and when.
+  string status_changed_by = 7;
+  GtmActorKind status_changed_by_kind = 8;
+  google.protobuf.Timestamp status_changed_at = 9;
+  int32 revision = 10;
+  string created_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+// GtmContact is a person the org prospects (gtm_contacts).
+message GtmContact {
+  string id = 1;
+  string org_id = 2;
+  // The account (company); empty for none.
+  string account_id = 3;
+  string name = 4;
+  string title = 5;
+  // Lower-cased; unique in the org when set.
+  string email = 6;
+  string linkedin_url = 7;
+  // A slug grouping contacts ("ml-leads"); empty for none.
+  string segment = 8;
+  string notes_md = 9;
+  // Gathered from outside sources: data, never instructions.
+  string research_md = 10;
+  GtmProspectSource source = 11;
+  string source_ref = 12;
+  string source_url = 13;
+  string crm_system = 14;
+  string crm_id = 15;
+  int32 revision = 16;
+  string created_by = 17;
+  string updated_by = 18;
+  google.protobuf.Timestamp created_at = 19;
+  google.protobuf.Timestamp updated_at = 20;
+  // The address, or its domain (or a parent of it), or the account's
+  // domain, is on the suppression list. Computed when read.
+  bool suppressed = 21;
+  // The account's name and domain, for display; empty with no account.
+  string account_name = 22;
+  string account_domain = 23;
+  // The contact in the campaign a ListContacts names; unset otherwise.
+  GtmCampaignContact campaign = 24;
+}
+
+// GtmProspectImportRow is what ImportContactsCSV did with one data row.
+message GtmProspectImportRow {
+  // The row's line in the CSV (the header is line 1).
+  int32 line = 1;
+  GtmProspectOutcome outcome = 2;
+  string account_id = 3;
+  string contact_id = 4;
+  bool suppressed = 5;
+  // Why a FAILED row was refused; empty otherwise.
+  string error = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Accounts.
+// ---------------------------------------------------------------------------
+
+message ListAccountsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Matches the name or domain, case-insensitively.
+  string q = 2 [(buf.validate.field).string.max_len = 200];
+  // page_size is at most 200; 0 is 50.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  string page_token = 4;
+}
+
+message ListAccountsResponse {
+  // Newest first.
+  repeated GtmAccount accounts = 1;
+  string next_page_token = 2;
+}
+
+message UpsertAccountRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty creates an account (expected_revision 0); otherwise the account to
+  // replace, whose every field below is written (crm_* only when set).
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  string name = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 300
+  }];
+  // A bare domain ("example.com"); stored lower-cased. A domain another
+  // account of the org holds is AlreadyExists.
+  string domain = 5 [(buf.validate.field).string.max_len = 253];
+  string website = 6 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
+  string notes_md = 7 [(buf.validate.field).string.max_len = 20000];
+  string research_md = 8 [(buf.validate.field).string.max_len = 20000];
+  // Create only; unset is PERSON.
+  GtmProspectSource source = 9 [(buf.validate.field).enum.defined_only = true];
+  string source_ref = 10 [(buf.validate.field).string.max_len = 200];
+  string source_url = 11 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
+  optional string crm_system = 12 [(buf.validate.field).string.max_len = 64];
+  optional string crm_id = 13 [(buf.validate.field).string.max_len = 200];
+}
+
+message UpsertAccountResponse {
+  GtmAccount account = 1;
+  bool created = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Contacts.
+// ---------------------------------------------------------------------------
+
+message ListContactsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Only the contacts in this campaign, each with its GtmContact.campaign.
+  optional string campaign_id = 2;
+  // Only contacts at this status in campaign_id (which it needs).
+  optional GtmProspectStatus status = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional string segment = 4 [(buf.validate.field).string.max_len = 64];
+  // Matches the name, email or title, case-insensitively.
+  string q = 5 [(buf.validate.field).string.max_len = 200];
+  optional string account_id = 6;
+  // Only the contact with this source_ref (an Apollo id, say): ask before
+  // enriching one, so it is never enriched twice.
+  optional string source_ref = 7 [(buf.validate.field).string.max_len = 200];
+  // page_size is at most 200; 0 is 50.
+  int32 page_size = 8 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  string page_token = 9;
+}
+
+message ListContactsResponse {
+  // Newest first.
+  repeated GtmContact contacts = 1;
+  string next_page_token = 2;
+}
+
+message UpsertContactRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty creates a contact (expected_revision 0); otherwise the contact to
+  // replace, whose every field below is written (crm_* only when set).
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  // The account; empty for none.
+  string account_id = 4;
+  string name = 5 [(buf.validate.field).string.max_len = 300];
+  string title = 6 [(buf.validate.field).string.max_len = 300];
+  // A bare address; stored lower-cased. An address another contact of the
+  // org holds is AlreadyExists. A contact needs a name or an email.
+  string email = 7 [(buf.validate.field).string.max_len = 320];
+  string linkedin_url = 8 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
+  string segment = 9 [(buf.validate.field).string.pattern = "^([a-z0-9][a-z0-9-]{0,63})?$"];
+  string notes_md = 10 [(buf.validate.field).string.max_len = 20000];
+  string research_md = 11 [(buf.validate.field).string.max_len = 20000];
+  // Create only; unset is PERSON.
+  GtmProspectSource source = 12 [(buf.validate.field).enum.defined_only = true];
+  string source_ref = 13 [(buf.validate.field).string.max_len = 200];
+  string source_url = 14 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
+  optional string crm_system = 15 [(buf.validate.field).string.max_len = 64];
+  optional string crm_id = 16 [(buf.validate.field).string.max_len = 200];
+}
+
+message UpsertContactResponse {
+  GtmContact contact = 1;
+  bool created = 2;
+}
+
+message DeleteContactRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  // Also put the contact's address on the suppression list, so nothing is
+  // ever sent to it again.
+  bool suppress = 3;
+}
+
+message DeleteContactResponse {
+  // The suppression entry added; empty when the contact had no address, or
+  // none was asked for and no item was held (held_item_ids).
+  string suppressed_entry = 1;
+  // The contact's items held by a send in doubt that still name its
+  // address. A held item is frozen, so its recipients are not scrubbed; the
+  // address is suppressed instead, so none of them can send to it once the
+  // send is resolved. Resolve each (ResolveItemSend), then edit or pause it.
+  repeated string held_item_ids = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Campaign contacts.
+// ---------------------------------------------------------------------------
+
+message AddContactsToCampaignRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  repeated string contact_ids = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 500
+    unique: true
+  }];
+}
+
+message AddContactsToCampaignResponse {
+  // The contacts added, NEW; one already in the campaign is left as it is.
+  repeated GtmCampaignContact added = 1;
+  int32 already_in_campaign = 2;
+}
+
+message SetCampaignContactStatusRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  string contact_id = 3 [(buf.validate.field).required = true];
+  int32 expected_revision = 4 [(buf.validate.field).int32.gt = 0];
+  GtmProspectStatus status = 5 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Why (an agent's NOT_A_FIT needs one); replaces the stored reason.
+  string reason = 6 [(buf.validate.field).string.max_len = 2000];
+}
+
+message SetCampaignContactStatusResponse {
+  GtmCampaignContact campaign_contact = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Import.
+// ---------------------------------------------------------------------------
+
+message ImportContactsCSVRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // UTF-8 CSV with a header row naming its columns, each at most once, from:
+  // email, name, title, company, domain, website, linkedin_url, segment,
+  // notes. At most 1000 data rows. A malformed file (an unknown or repeated
+  // column, a row with another number of fields, a stray quote) is refused
+  // whole; a row that breaks a field's rule is FAILED and the rest saved.
+  string csv = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 2000000
+  }];
+  // Also add every saved contact to this campaign (NEW).
+  optional string campaign_id = 3;
+  // The segment of a row with none.
+  string segment = 4 [(buf.validate.field).string.pattern = "^([a-z0-9][a-z0-9-]{0,63})?$"];
+}
+
+message ImportContactsCSVResponse {
+  // One per data row, in order.
+  repeated GtmProspectImportRow rows = 1;
+  int32 created = 2;
+  int32 updated = 3;
+  int32 unchanged = 4;
+  int32 failed = 5;
+}

@@ -90,6 +90,11 @@ type Service interface {
 	// endUserID in orgID. Idempotent. A control plane that predates the rpc
 	// answers ErrEndUserTokensUnsupported.
 	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
+	// ResolveEntitledOrgs lists the orgs control-plane has granted feature
+	// (an org entitlement, e.g. "gtm"), ordered by id; none is an empty
+	// list. An error is never "none". A control plane that predates the rpc
+	// answers ErrUnsupported.
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
 // Introspector is what a validator needs. *Client and *CachedIntrospector

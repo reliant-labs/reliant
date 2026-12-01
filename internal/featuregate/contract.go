@@ -4,16 +4,25 @@
 // feature: may this person use feature f in this org? Nav, the feature's
 // RPCs and the agent's tools all ask the same Gate, so they cannot disagree.
 //
-// A Gate fails closed: an empty id, an unset or empty allowlist, a missing
-// membership, or a membership outage is "no". A refusal never says why, so a
-// surface can answer it as if the feature did not exist.
+// An org has a feature when control-plane granted it the feature's org
+// entitlement (the "gtm" entitlement, granted by Reliant staff with
+// DeployAdminService.GrantOrgEntitlement there; owner, 2026-11-29: "Unify on
+// entitlements") OR the deployment lists it in the deprecated
+// GtmConfig.allowed_org_ids (GTM_ALLOWED_ORG_IDS), which keeps working until
+// a future major removes it. Either way only the org's live members get it.
 //
-// The package's surface is constructors (NewStatic, DenyAll) that take their
-// collaborators per call; this contract declares the Gate they return and the
-// Membership they ask, and forge generates their mocks. internal/app builds
-// the Gate and hands it to the components that ask it.
+// A Gate fails closed: an empty id, a missing membership, a membership
+// outage, and an entitlement outage for an org the list does not name are
+// "no". A refusal never says why, so a surface can answer it as if the
+// feature did not exist.
 //
-//forge:not-a-component: a Gate is built by NewStatic from GtmConfig and the org resolver (or DenyAll), not from Deps; the components that ask it take it as a dependency
+// The package's surface is constructors (New, NewStatic, DenyAll) that take
+// their collaborators per call; this contract declares the Gate they return
+// and the Membership and EntitledOrgs they ask, and forge generates their
+// mocks. internal/app builds the Gate and hands it to the components that ask
+// it.
+//
+//forge:not-a-component: a Gate is built by New from GtmConfig, the org resolver and the token authority's entitled orgs (or DenyAll), not from Deps; the components that ask it take it as a dependency
 package featuregate
 
 import "context"
@@ -22,7 +31,7 @@ import "context"
 type Feature string
 
 // GTM is the go-to-market workspace: its nav item, GtmService and the agent's
-// GTM tools.
+// GTM tools. The value is control-plane's org entitlement key.
 const GTM Feature = "gtm"
 
 // Gate decides whether a person may use a feature.
@@ -44,4 +53,13 @@ type Gate interface {
 // is false when the deployment has no answer (no orgs); err is an outage.
 type Membership interface {
 	IsMember(ctx context.Context, userID, orgID string) (member, ok bool, err error)
+}
+
+// EntitledOrgs lists the orgs control-plane has granted feature's org
+// entitlement (AccessTokenInternalService.ResolveEntitledOrgs there;
+// accesstokenclient.Service is one). An error is never "none", except
+// accesstokenclient.ErrUnsupported: a control plane without entitlements,
+// which grants nothing.
+type EntitledOrgs interface {
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }

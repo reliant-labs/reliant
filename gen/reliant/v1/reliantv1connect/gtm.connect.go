@@ -240,6 +240,28 @@ const (
 	// GtmServiceDismissItemResponseProcedure is the fully-qualified name of the GtmService's
 	// DismissItemResponse RPC.
 	GtmServiceDismissItemResponseProcedure = "/reliant.v1.GtmService/DismissItemResponse"
+	// GtmServiceListAccountsProcedure is the fully-qualified name of the GtmService's ListAccounts RPC.
+	GtmServiceListAccountsProcedure = "/reliant.v1.GtmService/ListAccounts"
+	// GtmServiceUpsertAccountProcedure is the fully-qualified name of the GtmService's UpsertAccount
+	// RPC.
+	GtmServiceUpsertAccountProcedure = "/reliant.v1.GtmService/UpsertAccount"
+	// GtmServiceListContactsProcedure is the fully-qualified name of the GtmService's ListContacts RPC.
+	GtmServiceListContactsProcedure = "/reliant.v1.GtmService/ListContacts"
+	// GtmServiceUpsertContactProcedure is the fully-qualified name of the GtmService's UpsertContact
+	// RPC.
+	GtmServiceUpsertContactProcedure = "/reliant.v1.GtmService/UpsertContact"
+	// GtmServiceDeleteContactProcedure is the fully-qualified name of the GtmService's DeleteContact
+	// RPC.
+	GtmServiceDeleteContactProcedure = "/reliant.v1.GtmService/DeleteContact"
+	// GtmServiceAddContactsToCampaignProcedure is the fully-qualified name of the GtmService's
+	// AddContactsToCampaign RPC.
+	GtmServiceAddContactsToCampaignProcedure = "/reliant.v1.GtmService/AddContactsToCampaign"
+	// GtmServiceSetCampaignContactStatusProcedure is the fully-qualified name of the GtmService's
+	// SetCampaignContactStatus RPC.
+	GtmServiceSetCampaignContactStatusProcedure = "/reliant.v1.GtmService/SetCampaignContactStatus"
+	// GtmServiceImportContactsCSVProcedure is the fully-qualified name of the GtmService's
+	// ImportContactsCSV RPC.
+	GtmServiceImportContactsCSVProcedure = "/reliant.v1.GtmService/ImportContactsCSV"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -592,6 +614,40 @@ type GtmServiceClient interface {
 	// email: needs_response clears until a newer reply arrives. A person's
 	// (PermissionDenied for an agent).
 	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
+	// ListAccounts lists the org's accounts (companies), newest first, each
+	// flagged suppressed when its domain is on the suppression list.
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
+	// UpsertAccount creates an account (no id, expected_revision 0) or
+	// replaces one at the revision read. A domain another account of the org
+	// holds is AlreadyExists.
+	UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error)
+	// ListContacts lists the org's contacts, newest first, each flagged
+	// suppressed when computed so. Naming a campaign lists its contacts, each
+	// with its status there; status filters within that campaign (and needs
+	// it).
+	ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error)
+	// UpsertContact creates a contact (no id, expected_revision 0) or replaces
+	// one at the revision read. An address another contact of the org holds
+	// is AlreadyExists.
+	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
+	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+	// already in it is left as it is.
+	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
+	// SetCampaignContactStatus sets a contact's status in a campaign. An agent
+	// sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+	// nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+	// a person's (PermissionDenied).
+	SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error)
+	// ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+	// most 1000 rows, by email, then by company and name, and reports each
+	// row. A person's act: an agent is PermissionDenied.
+	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1093,6 +1149,56 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
 			connect.WithClientOptions(opts...),
 		),
+		listAccounts: connect.NewClient[v1.ListAccountsRequest, v1.ListAccountsResponse](
+			httpClient,
+			baseURL+GtmServiceListAccountsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAccounts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertAccount: connect.NewClient[v1.UpsertAccountRequest, v1.UpsertAccountResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertAccountProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		listContacts: connect.NewClient[v1.ListContactsRequest, v1.ListContactsResponse](
+			httpClient,
+			baseURL+GtmServiceListContactsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListContacts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertContact: connect.NewClient[v1.UpsertContactRequest, v1.UpsertContactResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertContact")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteContact: connect.NewClient[v1.DeleteContactRequest, v1.DeleteContactResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
+			connect.WithClientOptions(opts...),
+		),
+		addContactsToCampaign: connect.NewClient[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse](
+			httpClient,
+			baseURL+GtmServiceAddContactsToCampaignProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddContactsToCampaign")),
+			connect.WithClientOptions(opts...),
+		),
+		setCampaignContactStatus: connect.NewClient[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse](
+			httpClient,
+			baseURL+GtmServiceSetCampaignContactStatusProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetCampaignContactStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		importContactsCSV: connect.NewClient[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse](
+			httpClient,
+			baseURL+GtmServiceImportContactsCSVProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1174,6 +1280,14 @@ type gtmServiceClient struct {
 	listAutoActions            *connect.Client[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse]
 	getItemThread              *connect.Client[v1.GetItemThreadRequest, v1.GetItemThreadResponse]
 	dismissItemResponse        *connect.Client[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse]
+	listAccounts               *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
+	upsertAccount              *connect.Client[v1.UpsertAccountRequest, v1.UpsertAccountResponse]
+	listContacts               *connect.Client[v1.ListContactsRequest, v1.ListContactsResponse]
+	upsertContact              *connect.Client[v1.UpsertContactRequest, v1.UpsertContactResponse]
+	deleteContact              *connect.Client[v1.DeleteContactRequest, v1.DeleteContactResponse]
+	addContactsToCampaign      *connect.Client[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse]
+	setCampaignContactStatus   *connect.Client[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse]
+	importContactsCSV          *connect.Client[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1556,6 +1670,46 @@ func (c *gtmServiceClient) DismissItemResponse(ctx context.Context, req *connect
 	return c.dismissItemResponse.CallUnary(ctx, req)
 }
 
+// ListAccounts calls reliant.v1.GtmService.ListAccounts.
+func (c *gtmServiceClient) ListAccounts(ctx context.Context, req *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return c.listAccounts.CallUnary(ctx, req)
+}
+
+// UpsertAccount calls reliant.v1.GtmService.UpsertAccount.
+func (c *gtmServiceClient) UpsertAccount(ctx context.Context, req *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error) {
+	return c.upsertAccount.CallUnary(ctx, req)
+}
+
+// ListContacts calls reliant.v1.GtmService.ListContacts.
+func (c *gtmServiceClient) ListContacts(ctx context.Context, req *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error) {
+	return c.listContacts.CallUnary(ctx, req)
+}
+
+// UpsertContact calls reliant.v1.GtmService.UpsertContact.
+func (c *gtmServiceClient) UpsertContact(ctx context.Context, req *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error) {
+	return c.upsertContact.CallUnary(ctx, req)
+}
+
+// DeleteContact calls reliant.v1.GtmService.DeleteContact.
+func (c *gtmServiceClient) DeleteContact(ctx context.Context, req *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
+	return c.deleteContact.CallUnary(ctx, req)
+}
+
+// AddContactsToCampaign calls reliant.v1.GtmService.AddContactsToCampaign.
+func (c *gtmServiceClient) AddContactsToCampaign(ctx context.Context, req *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
+	return c.addContactsToCampaign.CallUnary(ctx, req)
+}
+
+// SetCampaignContactStatus calls reliant.v1.GtmService.SetCampaignContactStatus.
+func (c *gtmServiceClient) SetCampaignContactStatus(ctx context.Context, req *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error) {
+	return c.setCampaignContactStatus.CallUnary(ctx, req)
+}
+
+// ImportContactsCSV calls reliant.v1.GtmService.ImportContactsCSV.
+func (c *gtmServiceClient) ImportContactsCSV(ctx context.Context, req *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
+	return c.importContactsCSV.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -1906,6 +2060,40 @@ type GtmServiceHandler interface {
 	// email: needs_response clears until a newer reply arrives. A person's
 	// (PermissionDenied for an agent).
 	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
+	// ListAccounts lists the org's accounts (companies), newest first, each
+	// flagged suppressed when its domain is on the suppression list.
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
+	// UpsertAccount creates an account (no id, expected_revision 0) or
+	// replaces one at the revision read. A domain another account of the org
+	// holds is AlreadyExists.
+	UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error)
+	// ListContacts lists the org's contacts, newest first, each flagged
+	// suppressed when computed so. Naming a campaign lists its contacts, each
+	// with its status there; status filters within that campaign (and needs
+	// it).
+	ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error)
+	// UpsertContact creates a contact (no id, expected_revision 0) or replaces
+	// one at the revision read. An address another contact of the org holds
+	// is AlreadyExists.
+	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
+	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+	// already in it is left as it is.
+	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
+	// SetCampaignContactStatus sets a contact's status in a campaign. An agent
+	// sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+	// nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+	// a person's (PermissionDenied).
+	SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error)
+	// ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+	// most 1000 rows, by email, then by company and name, and reports each
+	// row. A person's act: an agent is PermissionDenied.
+	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -2403,6 +2591,56 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListAccountsHandler := connect.NewUnaryHandler(
+		GtmServiceListAccountsProcedure,
+		svc.ListAccounts,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAccounts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertAccountHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertAccountProcedure,
+		svc.UpsertAccount,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListContactsHandler := connect.NewUnaryHandler(
+		GtmServiceListContactsProcedure,
+		svc.ListContacts,
+		connect.WithSchema(gtmServiceMethods.ByName("ListContacts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertContactHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertContactProcedure,
+		svc.UpsertContact,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteContactHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteContactProcedure,
+		svc.DeleteContact,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddContactsToCampaignHandler := connect.NewUnaryHandler(
+		GtmServiceAddContactsToCampaignProcedure,
+		svc.AddContactsToCampaign,
+		connect.WithSchema(gtmServiceMethods.ByName("AddContactsToCampaign")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetCampaignContactStatusHandler := connect.NewUnaryHandler(
+		GtmServiceSetCampaignContactStatusProcedure,
+		svc.SetCampaignContactStatus,
+		connect.WithSchema(gtmServiceMethods.ByName("SetCampaignContactStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceImportContactsCSVHandler := connect.NewUnaryHandler(
+		GtmServiceImportContactsCSVProcedure,
+		svc.ImportContactsCSV,
+		connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -2557,6 +2795,22 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetItemThreadHandler.ServeHTTP(w, r)
 		case GtmServiceDismissItemResponseProcedure:
 			gtmServiceDismissItemResponseHandler.ServeHTTP(w, r)
+		case GtmServiceListAccountsProcedure:
+			gtmServiceListAccountsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertAccountProcedure:
+			gtmServiceUpsertAccountHandler.ServeHTTP(w, r)
+		case GtmServiceListContactsProcedure:
+			gtmServiceListContactsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertContactProcedure:
+			gtmServiceUpsertContactHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteContactProcedure:
+			gtmServiceDeleteContactHandler.ServeHTTP(w, r)
+		case GtmServiceAddContactsToCampaignProcedure:
+			gtmServiceAddContactsToCampaignHandler.ServeHTTP(w, r)
+		case GtmServiceSetCampaignContactStatusProcedure:
+			gtmServiceSetCampaignContactStatusHandler.ServeHTTP(w, r)
+		case GtmServiceImportContactsCSVProcedure:
+			gtmServiceImportContactsCSVHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2868,4 +3122,36 @@ func (UnimplementedGtmServiceHandler) GetItemThread(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DismissItemResponse is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAccounts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertAccount is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListContacts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddContactsToCampaign is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetCampaignContactStatus is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ImportContactsCSV is not implemented"))
 }

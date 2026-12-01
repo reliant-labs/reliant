@@ -39,6 +39,7 @@ func (s *Service) UpdateItem(
 		EmailSubject:     m.EmailSubject,
 		Status:           optEnumIn[gtmsvc.ItemStatus](m.Status),
 		PublishedURL:     m.PublishedUrl,
+		ContactID:        m.ContactId,
 		FeedbackReason:   m.FeedbackReason,
 	}
 	if m.GetEmailTo() != nil {

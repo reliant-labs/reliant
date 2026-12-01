@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -310,7 +311,7 @@ func TestFileSystemProxy_ChatFromAnotherProject_IsIgnored(t *testing.T) {
 	require.NotNil(t, resp)
 	assert.Equal(t, []string{fsRoutingDefaultDaemon}, f.router.daemonsFor("fs.get_tree"))
 
-	project, err := f.repo.GetProject(context.Background(), f.projectID)
+	project, err := store.GetProject(context.Background(), f.repo.ORM(), f.projectID)
 	require.NoError(t, err)
 	// The handler scopes the tree with filepreview.ResolveBasePath; the main
 	// checkout stands in for the request machine's own.

@@ -275,6 +275,12 @@ type RunCommandRequest struct {
 	// its chat has no run in progress (shell.ReaperConfig). For an
 	// intentional long-lived server.
 	KeepAlive bool `json:"keep_alive,omitempty"`
+	// CPUWeight is the cpu.weight of the cgroup the daemon starts the command
+	// in: the one the run it belongs to declared (its root workflow's
+	// placement.cpu_weight). Built by the server from the run, never from
+	// tool input. 0 keeps the kernel's 100; a daemon older than the field
+	// ignores it, and an older server never sends it.
+	CPUWeight int `json:"cpu_weight,omitempty"`
 }
 
 // CommandResult is the result of a synchronous command execution.

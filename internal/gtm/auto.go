@@ -607,17 +607,28 @@ func hasUnsubscribeLine(body string) bool {
 	return false
 }
 
-// checkSuppressed refuses (ErrRecipientSuppressed) a send to any address on
-// orgID's suppression list: every send, card or auto.
-func (s *service) checkSuppressed(ctx context.Context, orgID string, to []string) error {
+// checkSuppressed refuses a send of row as orgID's suppression list stands
+// now, every send, card or auto: a recipient on it is
+// ErrRecipientSuppressed, and a linked contact that is suppressed
+// (contactIsSuppressed: its address, or its account's domain or a parent of
+// it) is ErrContactSuppressed, whatever the recipients' own domains. The
+// recipients are never changed.
+func (s *service) checkSuppressed(ctx context.Context, orgID string, row *store.GtmItem) error {
 	sup, err := s.store.ListSuppressions(ctx, orgID, 0)
 	if err != nil {
 		return err
 	}
-	for _, addr := range to {
+	for _, addr := range row.EmailTo {
 		if suppressedBy(sup, addr) {
 			return ErrRecipientSuppressed
 		}
+	}
+	suppressed, err := s.linkedContactSuppressed(ctx, orgID, row, sup)
+	if err != nil {
+		return err
+	}
+	if suppressed {
+		return ErrContactSuppressed
 	}
 	return nil
 }
@@ -637,7 +648,7 @@ func (s *service) CheckSuppression(ctx context.Context, actor Actor, itemID stri
 	if !ItemFormat(row.Format).EmailType() {
 		return nil
 	}
-	return s.checkSuppressed(ctx, actor.OrgID, row.EmailTo)
+	return s.checkSuppressed(ctx, actor.OrgID, row)
 }
 
 // claimsBlock reports whether text has a claim finding that blocks approval
@@ -686,6 +697,13 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 		if suppressedBy(sup, to) {
 			return "a recipient is on the suppression list", nil
 		}
+	}
+	contactSup, err := s.linkedContactSuppressed(ctx, row.OrgID, row, sup)
+	if err != nil {
+		return "", err
+	}
+	if contactSup {
+		return "the email's contact is on the suppression list (their address, or their account's domain)", nil
 	}
 	if ItemFormat(row.Format) == FormatColdOutreach && !hasUnsubscribeLine(row.BodyMd) {
 		return "a cold outreach email needs an unsubscribe line", nil

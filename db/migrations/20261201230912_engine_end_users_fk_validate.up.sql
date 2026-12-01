@@ -1,9 +1,9 @@
 -- forge:backward-compatible — validates the end_user_id foreign keys on existing rows; every existing row has end_user_id NULL, which satisfies them, and nothing is written.
 
 -- Migration: engine_end_users_fk_validate
--- Created: 2026-12-01T20:59:26Z
+-- Created: 2026-12-01T23:09:10Z
 --
--- 20261201205926_engine_end_users added chats_end_user_id_fkey and
+-- 20261201230911_engine_end_users added chats_end_user_id_fkey and
 -- workflows_end_user_id_fkey NOT VALID. Validate them here, in their own
 -- transaction: VALIDATE CONSTRAINT on a foreign key holds SHARE UPDATE
 -- EXCLUSIVE on the referencing table (and ROW SHARE on engine_end_users),
