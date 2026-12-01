@@ -40,7 +40,7 @@ func TestCallLLM_ExcludeSkillCatalogProviderBoundary(t *testing.T) {
 		exclude, preload, retry bool
 	}{
 		{name: "default catalog unchanged"},
-		{name: "default explicit and forge preload unchanged", preload: true},
+		{name: "default explicit preload unchanged", preload: true},
 		{name: "both exclusions", exclude: true},
 		{name: "both exclusions survive activity retry", exclude: true, retry: true},
 		{name: "shared snapshot still usable after exclusion", preload: true},
@@ -98,13 +98,14 @@ func TestCallLLM_ExcludeSkillCatalogProviderBoundary(t *testing.T) {
 						require.Contains(t, text, canary)
 					}
 				}
-				for _, canary := range []string{skillBodyCanary, forgeSkillBodyCanary} {
-					if tc.preload {
-						require.Contains(t, text, canary)
-					} else {
-						require.NotContains(t, text, canary)
-					}
+				if tc.preload {
+					require.Contains(t, text, skillBodyCanary)
+				} else {
+					require.NotContains(t, text, skillBodyCanary)
 				}
+				// This node is offered no tools, so it writes no files and is
+				// not preloaded forge's start-here (withForgeStartHere).
+				require.NotContains(t, text, forgeSkillBodyCanary)
 			}
 			if tc.retry {
 				require.Equal(t, driver.sent[0], driver.sent[1])

@@ -270,7 +270,7 @@ var AllToolNames = []string{
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
-	"coding:default", "coding:plan",
+	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
 	"gtm",
 }

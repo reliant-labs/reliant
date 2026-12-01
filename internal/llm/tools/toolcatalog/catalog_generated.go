@@ -1810,6 +1810,7 @@ var generatedToolParams = map[string]ToolParams{
 // registry's TagDescriptions less its feature-gated tags.
 var generatedKnownTags = []string{
 	"analysis",
+	"coding:core",
 	"coding:default",
 	"coding:plan",
 	"execution",
