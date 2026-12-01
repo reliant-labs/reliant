@@ -32,6 +32,7 @@ import {
   GtmStrategyCategory,
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
+import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
@@ -774,10 +775,15 @@ describe("the writes", () => {
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
+      listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
+      unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
+      listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "drafter" }),
+      upsertWorkflowTemplate: () => client.upsertWorkflowTemplate({ ...other, key: "x", name: "x", purpose: GtmWorkflowPurpose.OTHER, definition: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs.
-    expect(GtmService.methods.length).toBe(37);
+    // r4 dropped the five import, prune and audit rpcs; N6 added the six linked-workflow rpcs.
+    expect(GtmService.methods.length).toBe(43);
   });
 
   it("does not bump the revision when SetIdeaStatus names the status the idea already has", async () => {

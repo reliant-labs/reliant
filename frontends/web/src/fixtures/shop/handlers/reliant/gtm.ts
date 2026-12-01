@@ -89,6 +89,14 @@ import {
   type GtmStrategyLibraryEntry,
   type GtmTailorAnswer,
 } from "@/gen/reliant/v1/gtm_pb";
+import {
+  GtmCampaignWorkflowSchema,
+  GtmWorkflowPurpose,
+  GtmWorkflowTemplateSchema,
+  GtmWorkflowTemplateSource,
+  type GtmCampaignWorkflow,
+  type GtmWorkflowTemplate,
+} from "@/gen/reliant/v1/gtm_workflows_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
@@ -120,6 +128,12 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/UpsertClaim",
+  // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
+  "reliant.v1.GtmService/LinkCampaignWorkflow",
+  "reliant.v1.GtmService/UnlinkCampaignWorkflow",
+  "reliant.v1.GtmService/ListWorkflowTemplates",
+  "reliant.v1.GtmService/GetWorkflowTemplate",
+  "reliant.v1.GtmService/UpsertWorkflowTemplate",
 ] as const;
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
@@ -368,6 +382,19 @@ export function gtmHandlers() {
   /** Display only: an integrated channel on the default connection is connected when another channel of the same integration is. */
   const connectionFor = (channels: GtmChannel[], integrationKind: string, connectionId: string): GtmConnectionState =>
     connectionId ? GtmConnectionState.UNKNOWN : channels.some((c) => c.integrationKind === integrationKind && c.connectionState === GtmConnectionState.CONNECTED) ? GtmConnectionState.CONNECTED : GtmConnectionState.NOT_CONNECTED;
+
+  // Linked workflows: made-up templates and the links made in this page. The
+  // preview has no saved workflows, so a link names any id and is listed by it.
+  let workflowState: { links: GtmCampaignWorkflow[]; templates: GtmWorkflowTemplate[] } | null = null;
+  const workflows = (orgId: string) => {
+    org(orgId);
+    return (workflowState ??= { links: [], templates: sampleWorkflowTemplates(orgId, nowTs()) });
+  };
+  const template = (orgId: string, key: string) => {
+    const t = workflows(orgId).templates.find((w) => w.key === key);
+    if (!t) throw notFound("workflow template");
+    return t;
+  };
 
   const checkEmailFields = (format: GtmItemFormat, to: readonly string[], subject: string) => {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
@@ -833,6 +860,63 @@ export function gtmHandlers() {
       const findings = checkClaims(req.text, org(req.orgId).claims, demoNow());
       return { findings, blocking: findings.some((f) => f.blocking) };
     },
+
+    // ── Linked workflows ─────────────────────────────────────────────────────
+    listCampaignWorkflows: (req) => {
+      campaign(req.orgId, req.campaignId);
+      return { workflows: workflows(req.orgId).links.filter((l) => l.campaignId === req.campaignId) };
+    },
+    linkCampaignWorkflow: (req) => {
+      campaign(req.orgId, req.campaignId);
+      if (!req.workflowId) throw invalid("workflow_id", "required");
+      if (req.purpose === GtmWorkflowPurpose.UNSPECIFIED) throw invalid("purpose", "required");
+      const state = workflows(req.orgId);
+      const existing = state.links.find((l) => l.campaignId === req.campaignId && l.workflowId === req.workflowId);
+      if (existing) return { workflow: existing, created: false };
+      const link = create(GtmCampaignWorkflowSchema, {
+        id: nextId("gtm-link"), orgId: req.orgId, campaignId: req.campaignId, workflowId: req.workflowId,
+        workflowName: req.workflowId, workflowSlug: req.workflowId, workflowOwnerId: GTM_SAMPLE_PERSON,
+        purpose: req.purpose, label: req.label, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), complete: false,
+      });
+      state.links.push(link);
+      return { workflow: link, created: true };
+    },
+    unlinkCampaignWorkflow: (req) => {
+      const state = workflows(req.orgId);
+      const at = state.links.findIndex((l) => l.campaignId === req.campaignId && l.workflowId === req.workflowId);
+      if (at < 0) throw notFound("campaign workflow");
+      state.links.splice(at, 1);
+      return {};
+    },
+    listWorkflowTemplates: (req) => ({
+      templates: workflows(req.orgId).templates.filter((t) => req.purpose === undefined || t.purpose === req.purpose).sort((a, b) => a.key.localeCompare(b.key)),
+    }),
+    getWorkflowTemplate: (req) => ({ template: template(req.orgId, req.key) }),
+    upsertWorkflowTemplate: (req) => {
+      const state = workflows(req.orgId);
+      const existing = req.id ? state.templates.find((t) => t.id === req.id) : undefined;
+      if (req.id && !existing) throw notFound("workflow template");
+      if (existing) checkRevision(req.id, req.expectedRevision, existing.revision);
+      if (!existing && (!req.key || !req.name || req.purpose === undefined || !req.definition)) throw invalid("key", "a new template needs its key, name, purpose and definition");
+      if (!existing && state.templates.some((t) => t.key === req.key)) throw new ConnectError("a workflow template with this key exists", Code.AlreadyExists);
+      const needsMcp = req.needsMcp ?? existing?.needsMcp ?? false;
+      const next = create(GtmWorkflowTemplateSchema, {
+        ...(existing ?? { id: nextId("gtm-wft"), orgId: req.orgId, key: req.key, createdAt: nowTs(), available: true }),
+        name: req.name ?? existing?.name ?? "",
+        purpose: req.purpose ?? existing?.purpose ?? GtmWorkflowPurpose.OTHER,
+        descriptionMd: req.descriptionMd ?? existing?.descriptionMd ?? "",
+        definition: req.definition ?? existing?.definition ?? "",
+        source: GtmWorkflowTemplateSource.PERSON,
+        needsMcp,
+        needsMachine: needsMcp || (req.needsMachine ?? existing?.needsMachine ?? false),
+        defaultMachinePoolId: req.defaultMachinePoolId ?? existing?.defaultMachinePoolId ?? "",
+        revision: (existing?.revision ?? 0) + 1,
+        updatedBy: GTM_SAMPLE_PERSON,
+        updatedAt: nowTs(),
+      });
+      put(state.templates, next);
+      return { template: next, created: !existing };
+    },
   });
 }
 
@@ -897,4 +981,21 @@ export function checkClaims(text: string, claims: readonly GtmClaim[], now: numb
     }
   }
   return findings;
+}
+
+/** Two made-up workflow templates (the real seeds are internal/gtm/workflow_templates.go). */
+function sampleWorkflowTemplates(orgId: string, at: Timestamp): GtmWorkflowTemplate[] {
+  const yaml = (name: string) => `name: ${name}\ninputs:\n  campaign_id:\n    type: string\n    default: ""\nnodes: []\n`;
+  return [
+    create(GtmWorkflowTemplateSchema, {
+      id: "gtm-wft-drafter", orgId, key: "drafter", name: "Weekly drafter", purpose: GtmWorkflowPurpose.DRAFTER,
+      descriptionMd: "Every Monday, drafts the campaign's next items for a person to review.", definition: yaml("gtm-drafter"),
+      source: GtmWorkflowTemplateSource.SEED, available: true, revision: 1, createdAt: at, updatedAt: at,
+    }),
+    create(GtmWorkflowTemplateSchema, {
+      id: "gtm-wft-prospect-finder", orgId, key: "prospect-finder", name: "Prospect finder", purpose: GtmWorkflowPurpose.PROSPECT_FINDER,
+      descriptionMd: "Every Monday, finds target companies and contacts for the campaign.", definition: yaml("gtm-prospect-finder"),
+      source: GtmWorkflowTemplateSource.SEED, needsMcp: true, needsMachine: true, available: true, revision: 1, createdAt: at, updatedAt: at,
+    }),
+  ];
 }

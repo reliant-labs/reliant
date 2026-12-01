@@ -653,7 +653,11 @@ service GtmService {
           id: "response.workflow.id"
         }
         scope: "org_id"
-        detail: ["campaign_id", "workflow_id", "purpose"]
+        detail: [
+          "campaign_id",
+          "workflow_id",
+          "purpose"
+        ]
       }
     };
   }
