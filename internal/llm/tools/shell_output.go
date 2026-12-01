@@ -50,87 +50,18 @@ type shellOutputTool struct{}
 
 const (
 	ShellOutputToolName    = "shell_output"
-	shellOutputDescription = `Retrieves output from a background process with pagination and regex filtering support.
+	shellOutputDescription = `Read the stdout and stderr of a background process (started with run_in_background), with pagination and regex filtering. Any process in the current workspace, whichever chat started it. Output is never cleared by reading; the result says whether the process is still running, and its exit code once it has finished.
 
-WORKSPACE SCOPING:
-- Can read output from any process in the current workspace, regardless of which chat started it
-- Multiple chats in the same workspace share process visibility
-- This enables monitoring: check on servers or builds started by other chats
+Three modes; combining across them errors:
+- Pagination (default): offset (byte, default 0) + limit (bytes, default 16000).
+- Tail: tail=N for the last N lines; alone.
+- Regex: regex filters lines FIRST, then offset/limit page the matches. Add
+  regex_case_insensitive, regex_context_before/after (like grep -B/-A); those need regex.
 
-This tool allows you to check the stdout and stderr output of a process running in the background,
-with support for reading in chunks to handle large outputs efficiently and filtering with regex.
-
-Usage notes:
-- Process IDs are provided when you start a background process with run_in_background: true
-- The tool will indicate if the process is still running or has completed
-- If the process has completed, the exit code will be provided
-- Output is not cleared after reading - you can re-read from any position
-
-MODES OF OPERATION:
-
-1. Standard Pagination (default):
-   - offset: Start reading from byte N (default: 0)
-   - limit: Read up to N bytes (default: 16000)
-   - Can be combined: offset + limit
-
-2. Tail Mode:
-   - tail: Get last N lines
-   - Cannot be combined with: regex, offset, limit
-
-3. Regex Filter Mode:
-   - regex: Filter output to lines matching pattern
-   - When set, tool filters FIRST, then applies offset/limit to filtered results
-   - Can be combined with: offset, limit, regex_case_insensitive, regex_context_before, regex_context_after
-   - Cannot be combined with: tail
-   - Optional parameters:
-     * regex_case_insensitive: Case-insensitive matching
-     * regex_context_before: Include N lines before match (like grep -B)
-     * regex_context_after: Include N lines after match (like grep -A)
-
-PARAMETER COMPATIBILITY:
-✓ Valid combinations:
-  - offset + limit (standard pagination)
-  - tail (alone)
-  - regex (alone)
-  - regex + offset + limit (filtered pagination)
-  - regex + regex_case_insensitive + regex_context_before + regex_context_after
-
-✗ Invalid combinations (will error):
-  - tail + regex
-  - tail + offset
-  - tail + limit
-  - regex_case_insensitive without regex
-  - regex_context_before/after without regex
-
-Examples:
-1. Start a background process:
-   bash(command="npm run dev", run_in_background=true)
-
-2. Get first chunk:
-   shell_output(process_id="<id>")
-
-3. Get next chunk:
-   shell_output(process_id="<id>", offset=16000)
-
-4. Get last 100 lines:
-   shell_output(process_id="<id>", tail=100)
-
-5. Filter for errors:
-   shell_output(process_id="<id>", regex="ERROR|FATAL")
-
-6. Filter with context:
-   shell_output(process_id="<id>", regex="ERROR", regex_context_after=3)
-
-7. Filter and paginate:
-   shell_output(process_id="<id>", regex="WARN", offset=0, limit=10000)
-
-The response includes metadata:
-- has_more: true if more output is available
-- next_offset: where to start reading for the next chunk
-- total_available: total bytes available in the (filtered or original) output
-- filter_applied: true if regex was used
-- total_matches: number of matching lines (when filtered)
-- matches_in_response: number of matches in this chunk`
+e.g. shell_output(process_id="<id>", tail=100), or regex="ERROR|FATAL", regex_context_after=3.
+The response metadata carries has_more, next_offset (where the next chunk starts),
+total_available, and with a regex filter_applied, total_matches and matches_in_response.
+To wait for a process to finish, use shell_wait, not a polling loop.`
 )
 
 func NewShellOutputTool() Tool {

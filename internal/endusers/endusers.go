@@ -44,6 +44,9 @@ func New(deps Deps) Service {
 // Resolve implements Service: an insert that does nothing when the end user
 // exists, then the read of whichever row won.
 func (s *service) Resolve(ctx context.Context, orgID, externalID string) (*core.EndUser, error) {
+	if s.store == nil {
+		return nil, svcerr.Unavailable("end-user store is not configured")
+	}
 	if err := ValidateExternalID(externalID); err != nil {
 		return nil, err
 	}
@@ -58,6 +61,9 @@ func (s *service) Resolve(ctx context.Context, orgID, externalID string) (*core.
 
 // Upsert implements Service.
 func (s *service) Upsert(ctx context.Context, orgID string, in Upsert) (*core.EndUser, bool, error) {
+	if s.store == nil {
+		return nil, false, svcerr.Unavailable("end-user store is not configured")
+	}
 	if err := ValidateExternalID(in.ExternalID); err != nil {
 		return nil, false, err
 	}
@@ -76,17 +82,26 @@ func (s *service) Upsert(ctx context.Context, orgID string, in Upsert) (*core.En
 
 // Get implements Service.
 func (s *service) Get(ctx context.Context, orgID, id string) (*core.EndUser, error) {
+	if s.store == nil {
+		return nil, svcerr.Unavailable("end-user store is not configured")
+	}
 	return s.store.GetEngineEndUserInOrg(ctx, orgID, id)
 }
 
 // GetByExternalID implements Service.
 func (s *service) GetByExternalID(ctx context.Context, orgID, externalID string) (*core.EndUser, error) {
+	if s.store == nil {
+		return nil, svcerr.Unavailable("end-user store is not configured")
+	}
 	return s.store.GetEngineEndUserByExternalID(ctx, orgID, externalID)
 }
 
 // List implements Service. The page token is the last listed external id,
 // opaque to the caller.
 func (s *service) List(ctx context.Context, orgID string, pageSize int, pageToken string) ([]*core.EndUser, string, error) {
+	if s.store == nil {
+		return nil, "", svcerr.Unavailable("end-user store is not configured")
+	}
 	switch {
 	case pageSize < 0 || pageSize > MaxPageSize:
 		return nil, "", svcerr.InvalidArgument(fmt.Sprintf("page_size is 0 to %d", MaxPageSize))
@@ -115,6 +130,9 @@ func (s *service) List(ctx context.Context, orgID string, pageSize int, pageToke
 
 // Delete implements Service.
 func (s *service) Delete(ctx context.Context, orgID, id string) (bool, error) {
+	if s.store == nil {
+		return false, svcerr.Unavailable("end-user store is not configured")
+	}
 	return s.store.DeleteEngineEndUserInOrg(ctx, orgID, id)
 }
 

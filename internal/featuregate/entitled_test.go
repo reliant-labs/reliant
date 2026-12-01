@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 )
 
@@ -27,6 +28,22 @@ func entitledSource(err error, orgs ...string) *featuregate.MockEntitledOrgs {
 		}
 		return orgs, nil
 	}}
+}
+
+func TestEntitledGateEndUserAdmissionPreservesConfinement(t *testing.T) {
+	members := &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true, member + "/" + otherOrg: true}}
+	ctx := authz.WithEndUser(authz.WithCredentialOrg(context.Background(), tenantZero), "end-user")
+	gate := featuregate.NewEntitled(entitledSource(nil, tenantZero, otherOrg), members)
+	allowed, err := gate.Allowed(ctx, featuregate.Engine, member, tenantZero)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.ErrorIs(t, authz.OrgMemberDenial(authz.WithMembership(ctx, members), member, tenantZero), authz.ErrDenied)
+	allowed, err = gate.Allowed(ctx, featuregate.Engine, member, otherOrg)
+	require.NoError(t, err)
+	require.False(t, allowed)
+	allowed, err = gate.Allowed(ctx, featuregate.Engine, outsider, tenantZero)
+	require.NoError(t, err)
+	require.False(t, allowed)
 }
 
 func TestEntitledGateAllowed(t *testing.T) {

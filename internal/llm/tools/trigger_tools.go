@@ -95,13 +95,16 @@ type TriggerSummary struct {
 	MachinePoolID      string
 	MachinePoolName    string
 	MachinePoolMembers *int
-	ConnectionID       string
-	WebhookURL         string
-	NextFireAt         string
-	Health             string
-	HealthDetail       string
-	Source             string // a one-line description of what fires it
-	Filter             string
+	// PlacementPriority is the activation's own placement priority on its
+	// pool; nil when it uses the workflow's placement.priority.
+	PlacementPriority *int32
+	ConnectionID      string
+	WebhookURL        string
+	NextFireAt        string
+	Health            string
+	HealthDetail      string
+	Source            string // a one-line description of what fires it
+	Filter            string
 	// Definition is where its runs read the workflow from ("project workflow
 	// at control-plane/.reliant/workflows/release.yaml on machine cicd"), and
 	// DefinitionWarnings what about that the owner should act on.
@@ -291,6 +294,9 @@ func (l *listTriggersTool) Execute(rctx *rctx.ToolContext, params ListTriggersPa
 		}
 		if t.MachinePoolID != "" {
 			fmt.Fprintf(&b, "  machine pool: %s (id %s); each run goes to one of its members\n", t.MachinePoolName, t.MachinePoolID)
+			if t.PlacementPriority != nil {
+				fmt.Fprintf(&b, "  placement priority: %d (over the workflow's placement.priority)\n", *t.PlacementPriority)
+			}
 		} else if t.NoMachine {
 			b.WriteString("  machine: none (no-machine activation)\n")
 		} else {

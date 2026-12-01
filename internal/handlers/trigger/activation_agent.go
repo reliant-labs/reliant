@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -57,7 +58,7 @@ func savedDefinition(existing *core.Trigger) (*pb.TriggerDefinition, error) {
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	return &pb.TriggerDefinition{Name: rendered.Name, ProjectId: rendered.ProjectId, WorktreeId: rendered.WorktreeId, Enabled: proto.Bool(rendered.Enabled), Workflow: rendered.Workflow, Presets: rendered.Presets, Params: rendered.Params, Message: rendered.Message, DaemonId: rendered.DaemonId, NoMachine: rendered.NoMachine, MachinePoolId: rendered.MachinePoolId, NotifyOnComplete: rendered.NotifyOnComplete, ConnectionId: rendered.ConnectionId, ActingIdentity: rendered.ActingIdentity, Source: &pb.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: rendered.GetWorkflowTrigger()}}, nil
+	return &pb.TriggerDefinition{Name: rendered.Name, ProjectId: rendered.ProjectId, WorktreeId: rendered.WorktreeId, Enabled: proto.Bool(rendered.Enabled), Workflow: rendered.Workflow, Presets: rendered.Presets, Params: rendered.Params, Message: rendered.Message, DaemonId: rendered.DaemonId, NoMachine: rendered.NoMachine, MachinePoolId: rendered.MachinePoolId, PlacementPriority: rendered.PlacementPriority, NotifyOnComplete: rendered.NotifyOnComplete, ConnectionId: rendered.ConnectionId, ActingIdentity: rendered.ActingIdentity, Source: &pb.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: rendered.GetWorkflowTrigger()}}, nil
 }
 
 // approvalMode is the owner's automation-approvals setting for a change to
@@ -229,6 +230,12 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 		} else if def.DaemonId == "" && !def.NoMachine {
 			return nil, tools.ActivationPreview{}, none, refused("an empty machine_pool unbinds the pool, so the activation needs machine_id or no_machine: true in the same call")
 		}
+	}
+	if p.PlacementPriority != nil {
+		if *p.PlacementPriority < math.MinInt32 || *p.PlacementPriority > math.MaxInt32 {
+			return nil, tools.ActivationPreview{}, none, refused(fmt.Sprintf("placement_priority must be between %d and %d", math.MinInt32, math.MaxInt32))
+		}
+		def.PlacementPriority = proto.Int32(int32(*p.PlacementPriority))
 	}
 	if p.ConnectionID != nil {
 		def.ConnectionId = p.ConnectionID
@@ -631,7 +638,7 @@ func (s *Service) manageActivationAtomic(ctx context.Context, user, operation st
 	if err != nil {
 		return tools.TriggerSummary{}, err
 	}
-	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), ConnectionID: out.GetConnectionId()}
+	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, ConnectionID: out.GetConnectionId()}
 	if summary.MachinePoolID != "" {
 		if pool, e := s.ownAgentPool(ctx, user, summary.MachinePoolID); e == nil {
 			summary.MachinePoolName = pool.Name

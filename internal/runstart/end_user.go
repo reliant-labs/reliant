@@ -3,6 +3,18 @@ package runstart
 import "context"
 
 type endUserKey struct{}
+type headlessKey struct{}
+
+// WithHeadlessStart permits a run start without seed messages at the launcher.
+func WithHeadlessStart(ctx context.Context) context.Context {
+	return context.WithValue(ctx, headlessKey{}, true)
+}
+
+// HeadlessStart reports an in-process run start, never a public chat request.
+func HeadlessStart(ctx context.Context) bool {
+	v, _ := ctx.Value(headlessKey{}).(bool)
+	return v
+}
 
 // WithEndUser returns ctx carrying the Reliant Engine end user (an
 // engine_end_users.id) a new chat started under it is attributed to. It is

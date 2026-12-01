@@ -3,9 +3,12 @@ package question
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -17,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 )
 
@@ -42,6 +46,9 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 	f.key, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", "svc-acme", fat.ScopeRunsStart, fat.ScopeRunsRead)
 	require.NoError(t, err)
 	f.svc = NewTestQuestion(t, WithQuestionDeps(Deps{
+		Logger: slog.Default(), Config: &config.Config{},
+		Writer: &MockMessageWriter{}, Refetch: &MockUserRefetch{}, ChatRows: &MockChatRows{},
+		Questions: &MockQuestions{}, Mailbox: &MockMailbox{}, Messages: &MockMessenger{},
 		Repo: &MockRepository{GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -60,6 +67,9 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			q := f.questions[id]
+			if q.Status != db.QuestionStatusPending {
+				return svcerr.FailedPrecondition("question already resolved")
+			}
 			q.Status, q.ResponseData = db.QuestionStatusResolved, data
 			now := time.Now()
 			q.ResolvedAt = &now
@@ -104,6 +114,57 @@ func (f *answerFixture) as(t *testing.T, endUserID string) context.Context {
 	return authz.WithMembership(ctx, memberOf{"acme": true})
 }
 
+func TestConcurrentEndUserAnswers(t *testing.T) {
+	for _, identical := range []bool{false, true} {
+		t.Run(map[bool]string{false: "conflicting", true: "identical"}[identical], func(t *testing.T) {
+			f := newAnswerFixture(t)
+			f.question("q", "eu")
+			ctx := f.as(t, "eu")
+			// Hold both initial reads until both requests have read pending.
+			repo := f.svc.deps.Repo.(*MockRepository)
+			read := repo.GetQuestionByIDFunc
+			var mu sync.Mutex
+			reads := 0
+			ready := make(chan struct{})
+			repo.GetQuestionByIDFunc = func(ctx context.Context, id string) (*db.Question, error) {
+				q, err := read(ctx, id)
+				mu.Lock()
+				reads++
+				n := reads
+				if n == 2 {
+					close(ready)
+				}
+				mu.Unlock()
+				if n <= 2 {
+					<-ready
+				}
+				return q, err
+			}
+			answers := []string{`{"reply":"yes"}`, `{"reply":"no"}`}
+			if identical {
+				answers[1] = answers[0]
+			}
+			type result struct {
+				replay bool
+				err    error
+			}
+			results := make(chan result, 2)
+			for _, answer := range answers {
+				go func() { _, replay, err := f.svc.AnswerAsEndUser(ctx, "q", answer); results <- result{replay, err} }()
+			}
+			a, b := <-results, <-results
+			if identical {
+				require.NoError(t, a.err)
+				require.NoError(t, b.err)
+				require.NotEqual(t, a.replay, b.replay)
+			} else {
+				require.NotEqual(t, a.err == nil, b.err == nil)
+			}
+			require.Len(t, f.signals, 1)
+		})
+	}
+}
+
 func TestEndUserAnswersOnlyTheirOwnQuestions(t *testing.T) {
 	f := newAnswerFixture(t)
 	f.question("q-a", "eu-a")
@@ -117,6 +178,12 @@ func TestEndUserAnswersOnlyTheirOwnQuestions(t *testing.T) {
 
 	// End user A: NotFound on B's question, and on one that does not exist.
 	a := f.as(t, "eu-a")
+	gate := featuregate.NewEntitled(&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) {
+		return []string{"acme"}, nil
+	}}, memberOf{"acme": true})
+	admitted, gateErr := gate.Allowed(a, featuregate.Engine, "svc-acme", "acme")
+	require.NoError(t, gateErr)
+	require.True(t, admitted, "a verified session must pass the real entitlement gate before answering")
 	for _, id := range []string{"q-b", "q-none"} {
 		_, _, err = f.svc.AnswerAsEndUser(a, id, `{"reply":"yes"}`)
 		require.Equal(t, connect.CodeNotFound, svcerr.Code(err), "%s: %v", id, err)

@@ -111,18 +111,42 @@ var gtmToolNames = []string{
 	ToolListGtmIdeas, ToolSaveGtmIdea, ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
-	ToolSendGtmEmail,
+	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
+	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
+	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
+	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 }
 
 var gtmReadTools = map[string]bool{
 	ToolListGtmIdeas: true, ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true,
+	ToolReadProductAnalytics: true, ToolListGtmFacts: true,
+	ToolGetGtmWorkflowTemplate: true,
+	ToolListGtmCampaignSteps:   true,
+	ToolGetGtmDraftingBrief:    true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
 }
 
 // gtmChats is the chat store: chat-1 in tenant zero, another chat in an org
 // that is not allowlisted.
 type gtmChats struct{}
+
+// GetThread is the chat's threads: thread-1 its root, thread-fork a fork the
+// person continues, thread-sub a spawned sub-agent, thread-node a workflow
+// node's.
+func (gtmChats) GetThread(_ context.Context, id string) (*db.Thread, error) {
+	root := "thread-1"
+	switch id {
+	case "thread-1":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, Origin: db.ThreadOriginMain}, nil
+	case "thread-fork":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginFork}, nil
+	case "thread-sub":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginSpawn}, nil
+	case "thread-node":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginNode}, nil
+	}
+	return nil, errors.New("thread not found")
+}
 
 func (gtmChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
 	org := map[string]string{gtmTestChat: gtmTestOrg, gtmOtherChat: gtmOtherOrg}[id]
@@ -156,7 +180,13 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolSaveGtmItem: NewSaveGtmItemTool, ToolListGtmChannels: NewListGtmChannelsTool,
 		ToolSaveGtmChannel: NewSaveGtmChannelTool, ToolGetGtmPositioning: NewGetGtmPositioningTool,
 		ToolCheckGtmClaims: NewCheckGtmClaimsTool, ToolReadProductAnalytics: NewReadProductAnalyticsTool,
-		ToolAttachGtmAsset: NewAttachGtmAssetTool,
+		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolSaveGtmPositioning: NewSaveGtmPositioningTool,
+		ToolListGtmFacts: NewListGtmFactsTool, ToolSaveGtmFact: NewSaveGtmFactTool,
+		ToolLinkGtmWorkflow:        NewLinkGtmWorkflowTool,
+		ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
+		ToolListGtmCampaignSteps:   NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
+		ToolGetGtmDraftingBrief: NewGetGtmDraftingBriefTool, ToolGetGtmCampaignBrief: NewGetGtmCampaignBriefTool,
+		ToolListGtmAngles: NewListGtmAnglesTool, ToolSaveGtmAngle: NewSaveGtmAngleTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)
@@ -375,10 +405,17 @@ func gtmMock(t *testing.T) *gtm.MockService {
 			agent(a)
 			return channel, nil
 		},
-		GetPositioningFunc: func(_ context.Context, a gtm.Actor) (gtm.Positioning, error) {
+		GetFirstPartySourcesFunc: func(_ context.Context, a gtm.Actor) (gtm.FirstPartySources, error) {
 			agent(a)
-			return gtm.Positioning{PositioningMD: "Agents for teams.", Audiences: []string{"founders"}, Revision: 4, UpdatedAt: gtmNow(),
-				BusinessType: gtm.BusinessDeveloperTools, BusinessModels: []gtm.BusinessModel{gtm.ModelFreemium, gtm.ModelSubscription}}, nil
+			return gtm.FirstPartySources{Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, Revision: 1}, nil
+		},
+		GetPositioningAuthorshipFunc: func(_ context.Context, a gtm.Actor, _ gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error) {
+			agent(a)
+			return gtm.PositioningAuthorship{
+				Positioning: gtm.Positioning{PositioningMD: "Agents for teams.", Audiences: []string{"founders"}, Revision: 4, UpdatedAt: gtmNow(),
+					BusinessType: gtm.BusinessDeveloperTools, BusinessModels: []gtm.BusinessModel{gtm.ModelFreemium, gtm.ModelSubscription}},
+				Fields: []gtm.FieldAuthor{{Field: gtm.FieldPositioningMD, Kind: gtm.WrittenByPerson, UserID: "u", Revision: 4, At: gtmNow()}},
+			}, nil
 		},
 		CheckClaimsFunc: func(_ context.Context, a gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error) {
 			agent(a)
@@ -585,6 +622,8 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 			assert.Equal(t, float64(4), out["revision"])
 			assert.Equal(t, "DEVELOPER_TOOLS", out["business_type"])
 			assert.Equal(t, []any{"FREEMIUM", "SUBSCRIPTION"}, out["business_models"])
+			assert.Equal(t, "PERSON", out["fields"].([]any)[0].(map[string]any)["written_by"])
+			assert.Equal(t, []any{"acme.dev"}, out["first_party_sources"].(map[string]any)["domains"])
 		}},
 		{ToolCheckGtmClaims, `{"text":"Free forever."}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			assert.Equal(t, "Free forever.", lastInput[gtm.CheckClaimsInput](t, m, "CheckClaims").Text)
@@ -774,44 +813,83 @@ func TestGTMTools_GateRefusalReadsAsMissing(t *testing.T) {
 type fakeSender struct {
 	prepareErr error
 	sendErr    error
-	prepared   []bool
-	runs       []gtm.EmailRun
-	actors     []gtm.Actor
-	approvals  []string
+	// covered: an auto-send rule covers every send (no card needed).
+	covered bool
+	// refusal: why no rule covers an unattended send, as the Approver
+	// wraps it.
+	refusal     *gtm.AutoRefusalError
+	approvedBy  string
+	prepared    []bool
+	prepareRuns []gtm.EmailRun
+	runs        []gtm.EmailRun
+	actors      []gtm.Actor
+	approvals   []string
 }
 
-func (f *fakeSender) PrepareSend(_ context.Context, actor gtm.Actor, itemID string, rev int32, unattended bool) (string, string, error) {
+func (f *fakeSender) PrepareSend(_ context.Context, actor gtm.Actor, itemID string, rev int32, unattended bool, run gtm.EmailRun) (string, string, bool, error) {
 	f.actors = append(f.actors, actor)
 	f.prepared = append(f.prepared, unattended)
+	f.prepareRuns = append(f.prepareRuns, run)
 	if f.prepareErr != nil {
-		return "", "", f.prepareErr
+		return "", "", false, f.prepareErr
 	}
-	return "Send email “Launch” to 1 recipient?", "itemhash." + itemID + "." + string(rune('0'+rev)), nil
+	hash := "itemhash." + itemID + "." + string(rune('0'+rev))
+	if f.covered {
+		return "auto-approved under Launch list set by Ada. Send email “Launch” to 1 recipient?", hash, false, nil
+	}
+	if unattended && f.refusal != nil {
+		return "", "", false, fmt.Errorf("unattended: %w", f.refusal)
+	}
+	return "Send email “Launch” to 1 recipient?", hash, true, nil
 }
 
-func (f *fakeSender) SendApproved(ctx context.Context, actor gtm.Actor, itemID string, rev int32, run gtm.EmailRun) (gtm.Item, error) {
+func (f *fakeSender) SendApproved(ctx context.Context, actor gtm.Actor, itemID string, rev int32, run gtm.EmailRun) (gtm.Item, string, error) {
 	f.actors = append(f.actors, actor)
 	f.runs = append(f.runs, run)
 	f.approvals = append(f.approvals, automationpolicy.From(ctx).Approvals[run.ToolCallID])
 	if f.sendErr != nil {
-		return gtm.Item{}, f.sendErr
+		return gtm.Item{}, "", f.sendErr
 	}
-	return gtm.Item{ID: itemID, Title: "Launch", Format: gtm.FormatEmail, Status: gtm.ItemSent, Revision: rev + 1}, nil
+	return gtm.Item{ID: itemID, Title: "Launch", Format: gtm.FormatEmail, Status: gtm.ItemSent, Revision: rev + 1}, f.approvedBy, nil
 }
 
 func gtmToolCtx(ctx context.Context) *rctx.ToolContext {
 	return rctx.NewToolContext(ctx, gtmTestChat, "thread-1", nil, nil)
 }
 
-func TestSendGtmEmail_AttendedAlwaysShowsTheCard(t *testing.T) {
+func TestSendGtmEmail_AttendedUncoveredShowsTheCard(t *testing.T) {
 	sender := &fakeSender{}
 	tool := newGTMTestTool(ToolSendGtmEmail, nil, sender).(AutomationApprovalTool)
 	preview, needs, err := tool.PrepareAutomation(gtmToolCtx(context.Background()), ToolCall{ID: "call-1", Name: ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":3}`}, false)
 	require.NoError(t, err)
-	assert.True(t, needs, "every send needs a card")
+	assert.True(t, needs, "a send no rule covers needs a card")
 	assert.Equal(t, ActivationPreview{Title: "Send email “Launch” to 1 recipient?", Hash: "itemhash.item-1.3"}, preview, "the card and its opaque hash pass through")
 	assert.Equal(t, []bool{false}, sender.prepared)
 	assert.Equal(t, []gtm.Actor{gtmAgent}, sender.actors)
+	assert.Equal(t, []gtm.EmailRun{{RunID: "thread-1", ToolCallID: "call-1"}}, sender.prepareRuns, "the rule's evaluation is bound to the runtime's call id")
+}
+
+// A send an auto-send rule covers needs no card, attended or not: the
+// sender's evaluation is the approval, re-checked at the moment of the send.
+func TestSendGtmEmail_CoveredNeedsNoCard(t *testing.T) {
+	for _, unattended := range []bool{false, true} {
+		sender := &fakeSender{covered: true}
+		tool := newGTMTestTool(ToolSendGtmEmail, nil, sender).(AutomationApprovalTool)
+		preview, needs, err := tool.PrepareAutomation(gtmToolCtx(context.Background()), ToolCall{ID: "call-1", Name: ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":3}`}, unattended)
+		require.NoError(t, err, "unattended=%v", unattended)
+		assert.False(t, needs, "unattended=%v", unattended)
+		assert.Equal(t, "itemhash.item-1.3", preview.Hash)
+		assert.Contains(t, preview.Title, "auto-approved under Launch list set by Ada")
+		assert.Equal(t, []bool{unattended}, sender.prepared)
+	}
+
+	sender := &fakeSender{covered: true, approvedBy: "auto-approved under Launch list set by Ada"}
+	resp, err := newGTMTestTool(ToolSendGtmEmail, nil, sender).Run(gtmToolCtx(context.Background()), ToolCall{ID: "call-1", Name: ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":3}`})
+	require.NoError(t, err)
+	out := decodeGTM(t, resp)
+	assert.Equal(t, true, out["sent"])
+	assert.Equal(t, "auto-approved under Launch list set by Ada", out["approved_by"], "the approver of record is in the result")
+	assert.Empty(t, sender.approvals[0], "no card was approved")
 }
 
 func TestSendGtmEmail_RefusalsAreActivationRefusals(t *testing.T) {
@@ -822,12 +900,18 @@ func TestSendGtmEmail_RefusalsAreActivationRefusals(t *testing.T) {
 		reason     string
 	}{
 		"unattended": {&fakeSender{}, true, `{"item_id":"item-1","expected_revision":3}`, gtmUnattendedSend},
+		"unattended, no rule covers it": {&fakeSender{refusal: &gtm.AutoRefusalError{Reason: "the item's campaign is not in any rule's scope"}}, true,
+			`{"item_id":"item-1","expected_revision":3}`, gtmUnattendedSend + ". No auto-send rule covers it: the item's campaign is not in any rule's scope"},
+		"in flight, attended": {&fakeSender{prepareErr: &gtm.AutoRefusalError{Reason: "the rule was switched off", InFlight: true}}, false,
+			`{"item_id":"item-1","expected_revision":3}`, svcerr.ToConnect(gtm.ErrAutoNotApplied).Message() + ": the auto-send rule that covered it no longer applies (the rule was switched off); nothing was sent. Call send_gtm_email again: it will ask the owner with an approval card"},
 		"a store error": {&fakeSender{prepareErr: errors.New("dial tcp db-primary.internal.example:5432: connection refused")}, false,
 			`{"item_id":"item-1","expected_revision":3}`, svcerr.InternalMessage},
 		"a missing item": {&fakeSender{prepareErr: gtm.ErrNotFound}, false, `{"item_id":"item-1","expected_revision":3}`,
 			gtmNotFound("item", "item-1", ToolListGtmCalendar)},
 		"not approved": {&fakeSender{prepareErr: gtm.ErrNotApproved}, false, `{"item_id":"item-1","expected_revision":3}`, gtm.ErrNotApproved.Error()},
-		"no sender":    {nil, false, `{"item_id":"item-1","expected_revision":3}`, "GTM email is unavailable on this server"},
+		"a suppressed recipient": {&fakeSender{prepareErr: gtm.ErrRecipientSuppressed}, true, `{"item_id":"item-1","expected_revision":3}`,
+			svcerr.ToConnect(gtm.ErrRecipientSuppressed).Message()},
+		"no sender": {nil, false, `{"item_id":"item-1","expected_revision":3}`, "GTM email is unavailable on this server"},
 		"a mailbox named by the model": {&fakeSender{}, false, `{"item_id":"item-1","expected_revision":3,"connection_id":"conn-x"}`,
 			"tool input is not a valid send_gtm_email call"},
 		"a hash named by the model": {&fakeSender{}, false, `{"item_id":"item-1","expected_revision":3,"approval_hash":"h"}`,
@@ -843,11 +927,12 @@ func TestSendGtmEmail_RefusalsAreActivationRefusals(t *testing.T) {
 			assert.Equal(t, tc.reason, ActivationRefusalReason(err))
 		})
 	}
-	t.Run("unattended never reaches the sender", func(t *testing.T) {
-		sender := &fakeSender{}
+	t.Run("unattended with no call id never reaches the sender", func(t *testing.T) {
+		sender := &fakeSender{covered: true}
 		tool := newGTMTestTool(ToolSendGtmEmail, nil, sender).(AutomationApprovalTool)
-		_, _, err := tool.PrepareAutomation(gtmToolCtx(context.Background()), ToolCall{ID: "call-1", Input: `{"item_id":"item-1","expected_revision":3}`}, true)
+		_, _, err := tool.PrepareAutomation(gtmToolCtx(context.Background()), ToolCall{Input: `{"item_id":"item-1","expected_revision":3}`}, true)
 		require.Error(t, err)
+		assert.Equal(t, gtmUnattendedSend, ActivationRefusalReason(err))
 		assert.Empty(t, sender.prepared)
 	})
 	t.Run("raw error text never reaches the refusal", func(t *testing.T) {
@@ -862,8 +947,8 @@ func TestSendGtmEmail_RefusalsAreActivationRefusals(t *testing.T) {
 
 type blankHashSender struct{ fakeSender }
 
-func (*blankHashSender) PrepareSend(context.Context, gtm.Actor, string, int32, bool) (string, string, error) {
-	return "title", "", nil
+func (*blankHashSender) PrepareSend(context.Context, gtm.Actor, string, int32, bool, gtm.EmailRun) (string, string, bool, error) {
+	return "title", "", true, nil
 }
 
 // The call id that keys the approval is the runtime's tool call id, never

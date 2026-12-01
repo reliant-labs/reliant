@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -698,6 +699,25 @@ func TestNamedStartReplayKeepsRecordedWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "run-A", result.WorkflowID)
+}
+
+func TestHeadlessNamedStartReplaysWithoutMessages(t *testing.T) {
+	repo, ctx, projectID, _ := launchFixture(t)
+	ctx = runstart.WithHeadlessStart(ctx)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, repo, starter)
+	chatID := uuid.NewString()
+	ev := Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}
+	spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, NewChatID: chatID,
+		Workflow: "builtin://agent", Params: mockModelParams(t), ClientMessageID: uuid.NewString()}
+	first, err := launcher.Launch(ctx, ev, spec)
+	require.NoError(t, err)
+	// Simulate the caller losing its completion receipt after launch committed.
+	second, err := launcher.Launch(ctx, ev, spec)
+	require.NoError(t, err)
+	require.Equal(t, first.Chat.ID, second.Chat.ID)
+	require.Equal(t, first.WorkflowID, second.WorkflowID)
+	require.Len(t, starter.startedIDs(), 1)
 }
 
 func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {

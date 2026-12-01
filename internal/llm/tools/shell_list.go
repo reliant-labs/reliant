@@ -65,34 +65,17 @@ type shellListTool struct {
 
 const (
 	ShellListToolName    = "shell_list"
-	shellListDescription = `Lists background processes in the current workspace.
+	shellListDescription = `Lists background processes in the current workspace (worktree), whichever chat in it started them; shell_output reads and shell_kill stops any of them.
 
-WORKSPACE SCOPING:
-- Processes are scoped to the current workspace (worktree)
-- Multiple chats in the same workspace share the same process list
-- This enables coordination: one chat can start a server, another can check its status
-- Use shell_output to view output and shell_kill to terminate any workspace process
-
-AUTOMATIC STOP:
-- A background process is stopped once it has been idle (no output, and no agent used it with shell_output, shell_wait, shell_list or shell_kill) for 4 hours by default and the chat that started it has no run in progress; one started with keep_alive: true is exempt
-- Each running process shows how long it has been idle and when it could be stopped. Listing a process counts as using it
-
-Usage notes:
-- By default, shows only running processes in the current workspace
-- Use 'all: true' to include completed, failed, and killed processes
-- Running processes come first, newest first, then finished ones, newest first
-- At most 50 processes per call (limit, up to 200); offset pages through the rest, and the last line says what is left
-- A long command is shortened to its first 200 bytes
-- Process IDs can be used with shell_output and shell_kill tools
-
-Example outputs:
-- Running processes: Shows ID, command, and how long they've been running
-- Completed processes: Shows ID, command, exit code, and duration
-- Failed processes: Shows ID, command, exit code, and error indication
-
-Examples:
-1. List running processes: shell_list()
-2. List all processes including completed: shell_list(all=true)`
+- Running processes by default; all: true adds completed, failed and killed ones.
+  Running first, then finished, each newest first, with ID, command (first 200 bytes),
+  duration and exit code.
+- At most 50 per call (limit, up to 200); offset pages through the rest, and the last
+  line says what is left.
+- A process idle for 4 hours (no output, and no agent used it with shell_output,
+  shell_wait, shell_list or shell_kill) whose chat has no run in progress is stopped,
+  unless started with keep_alive: true. Each running process shows how long it has
+  been idle and when it could be stopped; listing it counts as using it.`
 )
 
 func NewShellListTool() Tool {

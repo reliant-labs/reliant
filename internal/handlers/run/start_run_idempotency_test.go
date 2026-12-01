@@ -267,6 +267,26 @@ func TestStartRun_PostAcceptErrorRetainsGeneration(t *testing.T) {
 	require.Equal(t, "run-1", f.keys.CompleteRunStartKeyCalls()[0].RunID)
 }
 
+func TestStartRun_NoMessagesFailedCompleteKeepsStartIdentity(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) {
+		return false, errors.New("connection lost")
+	}
+	request := keyedStart("empty-start")
+	request.Messages = nil
+	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(request))
+	require.NoError(t, err)
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
+	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(request))
+	require.NoError(t, err)
+	starts := f.chats.StartChatCalls()
+	require.Len(t, starts, 2)
+	require.Empty(t, starts[0].Req.Msg.Messages)
+	require.NotEmpty(t, starts[0].Req.Msg.GetClientMessageId())
+	require.Equal(t, starts[0].Req.Msg.GetClientMessageId(), starts[1].Req.Msg.GetClientMessageId())
+}
+
 func TestStartRun_FailedCompleteRecoversOriginalRun(t *testing.T) {
 	t.Parallel()
 	f := newStartFixture(t, proceedUnder("g1"), nil, nil)

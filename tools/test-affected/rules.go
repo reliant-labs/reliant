@@ -75,6 +75,7 @@ var demoBuildInputs = []string{
 // CI's "forge generate is a no-op" job checks the whole tree regardless.
 var forgeInputs = []string{
 	"forge.yaml", "buf.yaml", "buf.gen.yaml",
+	"scripts/openapi-generate.sh", "openapi/engine.yaml",
 	// The Forge Changes declaration: forge generate writes its typed
 	// accessors (internal/changes/changes_gen.go, frontends/web/src/lib/changes_gen.ts).
 	"changes.yaml",
@@ -368,10 +369,23 @@ var rules = []rule{
 		patterns: []string{"proto/**", "proto-vendor/**"},
 		// public-api.txt is read by internal/buildmode's tests and regenerates
 		// through buf.gen.sdk-go.yaml's filters; the forge-generate lane judges it, so
-		// it does not force the web suite.
-		except: []string{"**/*.proto", "**/*.md", "proto/public-api.txt"},
+		// it does not force the web suite. proto-vendor/controlplane/SOURCE
+		// names the control-plane commit the vendored tree came from: only
+		// task contract:controlplane:check reads it, no generator does, and
+		// it changes on every re-vendor, whose protos select their own
+		// clients (proto-source) and whose generated output forge-generate
+		// judges.
+		except: []string{"**/*.proto", "**/*.md", "proto/public-api.txt", "proto-vendor/controlplane/SOURCE"},
 		full:   []lane{laneGo, laneWeb},
 		reason: "proto tooling configuration changed (it regenerates every client)",
+	},
+	{
+		// See proto-config's except. forge-generate still judges it: the whole
+		// vendored tree is a generate.hooks input (forgeGenPaths).
+		id:       "proto-vendor-source",
+		patterns: []string{"proto-vendor/controlplane/SOURCE"},
+		noGraph:  true,
+		note:     "the vendored tree's control-plane commit: no generator reads it",
 	},
 	{
 		id:       "migrations",

@@ -318,18 +318,24 @@ func TestGTMIntegration_AccessTokenActsAsAgent(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
-// send_gtm_email is refused in an unattended run before it reads anything:
-// no card can be shown there, so nothing is sent.
+// send_gtm_email in an unattended run sends only under an auto-send rule:
+// with no call to bind a rule's evaluation to it is refused before it reads
+// anything, and otherwise anything the send would refuse is the refusal.
 func TestGTMIntegration_SendEmailRefusedUnattended(t *testing.T) {
 	s := newGTMStack(t)
 	tool, ok := s.factory.GetToolByName(tools.ToolSendGtmEmail, nil).(tools.AutomationApprovalTool)
 	require.True(t, ok, "send_gtm_email is an approval tool")
 
 	ctx := rctx.NewToolContext(tools.WithCapabilities(context.Background(), s.caps(t, alice, allowedOrg, tools.ToolSendGtmEmail)), s.chats[alice], "thread-1", nil, nil)
-	_, needsApproval, err := tool.PrepareAutomation(ctx, tools.ToolCall{ID: "call-1", Name: tools.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":1}`}, true)
+	_, needsApproval, err := tool.PrepareAutomation(ctx, tools.ToolCall{Name: tools.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":1}`}, true)
 	require.Error(t, err)
 	assert.False(t, needsApproval)
 	assert.Equal(t, email.ErrUnattended.Error(), tools.ActivationRefusalReason(err))
+
+	_, needsApproval, err = tool.PrepareAutomation(ctx, tools.ToolCall{ID: "call-1", Name: tools.ToolSendGtmEmail, Input: `{"item_id":"item-1","expected_revision":1}`}, true)
+	require.Error(t, err)
+	assert.False(t, needsApproval)
+	assert.Contains(t, tools.ActivationRefusalReason(err), `No GTM item "item-1"`)
 }
 
 // analyticsToken is the GTM analytics token the fake control plane expects.

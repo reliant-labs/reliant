@@ -20,31 +20,38 @@ import (
 // ToolName is the agent tool that sends a GTM email through this package.
 const ToolName = names.ToolSendGtmEmail
 
-// senderHashVersion opens the sender part of every CardHash; a change to its
-// format is a new version.
-const senderHashVersion = "gtm-sender-v1"
+// deliveryHashVersion opens the delivery part of every CardHash; a change to
+// its format is a new version. v2 is the first to bind RenderVersion: v1 was
+// the plain-text-only send, so a card approved under it no longer applies.
+const deliveryHashVersion = "gtm-delivery-v2"
 
 // CardHash is what an approval card binds: gtm.ApprovalHash(it), the email,
-// then "." and the lowercase hex SHA-256 of the sender, from, as
+// then "." and the lowercase hex SHA-256 of how it is delivered, from, as
 //
-//	"gtm-sender-v1", from.ConnectionID, from.Address
+//	"gtm-delivery-v2", RenderVersion, from.ConnectionID, from.Address
 //
 // each written as an 8-byte big-endian length followed by its bytes. It is
 // 129 characters: within the service's approval-hash limit (the item part,
 // 64, is all SendItemEmail is given) and the runtime's approval map, which
 // stores it as a plain string.
 //
-// The sender part is what the item hash cannot bind: a changed default
-// connection, a reconnect to another Google account, or a channel re-pointed
-// to another connection all change it, so a card approved for one sender
-// never sends from another.
+// The delivery part is what the item hash cannot bind. The sender: a changed
+// default connection, a reconnect to another Google account, or a channel
+// re-pointed to another connection all change it, so a card approved for one
+// sender never sends from another. And the renderer: the item hash binds the
+// markdown, the HTML and plain-text parts that go out are RenderBody's
+// rendering of it, and RenderVersion names that rendering, so a change to
+// the renderer voids the cards approved under the old one instead of
+// silently changing what an approved email looks like.
 func CardHash(it gtm.Item, from Account) string {
-	return gtm.ApprovalHash(it) + "." + senderHash(from)
+	return gtm.ApprovalHash(it) + "." + deliveryHash(from)
 }
 
-func senderHash(from Account) string {
+func deliveryHash(from Account) string { return deliveryHashFor(RenderVersion, from) }
+
+func deliveryHashFor(renderVersion string, from Account) string {
 	h := sha256.New()
-	for _, field := range []string{senderHashVersion, from.ConnectionID, from.Address} {
+	for _, field := range []string{deliveryHashVersion, renderVersion, from.ConnectionID, from.Address} {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(field)))
 		h.Write(n[:])
@@ -53,10 +60,10 @@ func senderHash(from Account) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// splitCardHash is a CardHash's item and sender parts.
-func splitCardHash(hash string) (item, sender string, ok bool) {
-	item, sender, ok = strings.Cut(hash, ".")
-	return item, sender, ok && item != "" && sender != ""
+// splitCardHash is a CardHash's item and delivery parts.
+func splitCardHash(hash string) (item, delivery string, ok bool) {
+	item, delivery, ok = strings.Cut(hash, ".")
+	return item, delivery, ok && item != "" && delivery != ""
 }
 
 // Card is the approval card for sending one email item: what the owner sees
@@ -64,17 +71,22 @@ func splitCardHash(hash string) (item, sender string, ok bool) {
 type Card struct {
 	// Title is the card as the approval shows it (the activation-card layout
 	// the web client reads in lib/approvalCard.ts): a lead sentence, the
-	// To and Subject rows, the body, then the technical lines.
+	// To and Subject rows, the body as its plain-text part, then the
+	// technical lines.
 	Title string
 	// Hash is what the owner's approval binds (CardHash): the item part,
-	// gtm.ApprovalHash, which SendItemEmail checks, then "." and the sender
-	// part, which Approver.Execute checks against the account it resolves
-	// for the send. It is opaque to the tool: the runtime stores it as the
-	// approved hash and hands it back to Execute unchanged.
+	// gtm.ApprovalHash, which SendItemEmail checks, then "." and the
+	// delivery part (the renderer's version and the sender), which
+	// Approver.Execute checks against the renderer it runs and the account it
+	// resolves for the send. It is opaque to the tool: the runtime stores it
+	// as the approved hash and hands it back to Execute unchanged.
 	Hash string
 	// ItemID and Revision are the item and the revision the card shows.
 	ItemID   string
 	Revision int32
+	// Auto is the auto-send rule that covers the send (PrepareFor): no card
+	// is shown. nil: the owner's approval card is needed.
+	Auto *AutoCover
 }
 
 // Card layout, in step with the web client (frontends/web/src/lib/
@@ -105,11 +117,18 @@ const (
 //     the bidi overrides and zero-width characters) or line-separator
 //     characters, and no curly quotes, which would break the lead's quoting.
 //
-// The body is shown whole. Its invisible characters (Cf, line and paragraph
-// separators, fillers such as U+3164, controls other than tab) are shown
-// escaped, as \u202E: the
-// card shows that they are there rather than letting them reorder or hide
-// what is around them. The hash binds the body's exact bytes either way.
+// The body is shown as it will be read: RenderBody's plain-text part, the
+// text of the email's alternative part and the fallback for a client that
+// shows no HTML. Every link in it is there as "text (address)", so the owner
+// sees each address the HTML part will make clickable, and a link that goes
+// out as plain text (an address that is not http, https or mailto, or an
+// image) is counted in a line of its own. The body's invisible characters
+// (Cf, line and paragraph separators, fillers such as U+3164, controls other
+// than tab) are shown escaped, as \u202E: the card shows that they are there
+// rather than letting them reorder or hide what is around them. The hash
+// binds the markdown's exact bytes and the renderer's version, so the HTML
+// and text that go out are the rendering the owner approved. A body that
+// cannot be rendered is no card (ErrBodyNotRenderable, as a ValidationError).
 //
 // Whether the item may be sent (APPROVED, at the revision named, never
 // SENT, unheld, on a sendable channel) is Approver.Prepare's to check.
@@ -139,15 +158,22 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 	if checkAddress(from.Address) != nil {
 		return Card{}, ErrNoGmailAccount
 	}
+	rendered, err := RenderBody(it.BodyMD)
+	if err != nil {
+		return Card{}, &gtm.ValidationError{Field: "body_md", Reason: err.Error()}
+	}
 	hash := CardHash(it, from)
 	lines := []string{
 		fmt.Sprintf("Send email “%s” to %s?", clip(it.EmailSubject, leadSubjectLimit), recipients(len(it.EmailTo))),
 		"To: " + strings.Join(it.EmailTo, ", "),
 		"Subject: " + it.EmailSubject,
 		"From: " + fromRow(from, ch),
-		"Approval needed: Sending cannot be undone. The email goes out once, exactly as shown, from the account shown. If the email or the account changes first, this approval no longer applies and nothing is sent.",
+		"Approval needed: Sending cannot be undone. The email goes out once, from the account shown, as an HTML message with the plain-text version shown here; each link goes to the address in parentheses. If the email or the account changes first, this approval no longer applies and nothing is sent.",
 	}
-	lines = append(lines, bodyLines(it.BodyMD)...)
+	if rendered.Dropped > 0 {
+		lines = append(lines, droppedNote(rendered.Dropped))
+	}
+	lines = append(lines, bodyLines(rendered.Text)...)
 	lines = append(lines,
 		"",
 		cardDetailsHeading,
@@ -157,6 +183,15 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 		"Approval hash: "+hash,
 	)
 	return Card{Title: strings.Join(lines, "\n"), Hash: hash, ItemID: it.ID, Revision: it.Revision}, nil
+}
+
+// droppedNote says that n links or images go out as plain text. It has no
+// "Label: value" shape, so it is a note, not a row.
+func droppedNote(n int) string {
+	if n == 1 {
+		return "1 link or image in the body is not sent as a link: only http, https and mailto addresses are, and no images. Its text is sent, without the address."
+	}
+	return strconv.Itoa(n) + " links or images in the body are not sent as links: only http, https and mailto addresses are, and no images. Their text is sent, without the addresses."
 }
 
 // fromRow names the account and how it was chosen: the channel's own
@@ -263,8 +298,8 @@ func escapeInvisible(s string) string {
 	return b.String()
 }
 
-// bodyLines is the body as the card shows it: every line, blank ones too,
-// behind bodyMarker, invisible characters escaped.
+// bodyLines is body (the rendered plain text) as the card shows it: every
+// line, blank ones too, behind bodyMarker, invisible characters escaped.
 func bodyLines(body string) []string {
 	raw := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	out := make([]string, len(raw))

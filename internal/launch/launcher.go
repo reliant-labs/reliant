@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -231,7 +232,7 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
 	// Require at least one user message or attachments
-	if !hasUserContent && len(spec.Attachments) == 0 {
+	if !hasUserContent && len(spec.Attachments) == 0 && !runstart.HeadlessStart(ctx) {
 		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
 	}
 
@@ -1280,6 +1281,8 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		Definition: ev.Definition,
 		Outcome:    core.TriggerEventLaunched,
 		ChatID:     &chatID,
+		// A manual fire's; the engine records the resolved one otherwise.
+		PlacementPriority: ev.PlacementPriority,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

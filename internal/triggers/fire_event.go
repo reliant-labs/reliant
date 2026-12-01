@@ -432,7 +432,7 @@ func (f *EventFirer) settle(ctx context.Context, ev *core.TriggerEvent, def *cor
 	// only its non-retryable error.
 	FireSpanFrom(ctx).RecordOutput(out)
 	if cause != nil {
-		return nil, nonRetryable(detail, cause)
+		return nil, refused(detail, cause)
 	}
 	return out, nil
 }

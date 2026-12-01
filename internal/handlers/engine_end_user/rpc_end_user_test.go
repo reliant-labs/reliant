@@ -3,8 +3,11 @@ package engine_end_user_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
@@ -51,6 +54,7 @@ func newFixture(t *testing.T, tokens engine_end_user.Tokens) *fixture {
 		tokens = f.authority
 	}
 	f.svc = engine_end_user.NewTestEngineEndUser(t, engine_end_user.WithEngineEndUserDeps(engine_end_user.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		EndUsers: f.users, Tokens: tokens, Shredder: f.shred,
 	}))
 	var err error
@@ -364,6 +368,7 @@ func TestEngineGateRefusesFirst(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
 	gated := engine_end_user.NewTestEngineEndUser(t, engine_end_user.WithEngineEndUserDeps(engine_end_user.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		EndUsers: f.users, Tokens: f.authority, Shredder: f.shred,
 		Gate: gate{err: svcerr.WithReason(svcerr.PermissionDenied("Reliant Engine is not enabled"), "engine_not_enabled")},
 	}))

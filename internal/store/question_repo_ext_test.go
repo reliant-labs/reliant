@@ -15,6 +15,49 @@ import (
 
 // The questions port (P5b L1b; hand SQL in internal/db), interleaved with
 // the Repository.
+func TestResolveQuestionConcurrentAnswers(t *testing.T) {
+	for _, identical := range []bool{false, true} {
+		t.Run(map[bool]string{false: "conflicting", true: "identical"}[identical], func(t *testing.T) {
+			env := storetest.New(t)
+			ctx := context.Background()
+			at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+			if err := store.InsertChat(ctx, env.ORM, convChat("concurrent-chat", at)); err != nil {
+				t.Fatal(err)
+			}
+			q := &core.Question{ID: "concurrent-q", ChatID: "concurrent-chat", WorkflowID: "wf", ThreadID: "thread", StepID: "ask", Status: core.QuestionStatusPending, CreatedAt: at}
+			if err := store.InsertQuestion(ctx, env.ORM, q); err != nil {
+				t.Fatal(err)
+			}
+			answers := []string{`{"answer":"yes"}`, `{"answer":"no"}`}
+			if identical {
+				answers[1] = answers[0]
+			}
+			start := make(chan struct{})
+			type result struct {
+				answer string
+				err    error
+			}
+			results := make(chan result, 2)
+			for _, answer := range answers {
+				go func() { <-start; results <- result{answer, store.ResolveQuestion(ctx, env.ORM, q.ID, &answer, at)} }()
+			}
+			close(start)
+			first, second := <-results, <-results
+			if (first.err == nil) == (second.err == nil) {
+				t.Fatalf("want exactly one winner: %v, %v", first.err, second.err)
+			}
+			winner := first
+			if winner.err != nil {
+				winner = second
+			}
+			stored, err := store.GetQuestion(ctx, env.ORM, q.ID)
+			if err != nil || stored.ResponseData == nil || *stored.ResponseData != winner.answer {
+				t.Fatalf("answer overwritten: %+v, %v", stored, err)
+			}
+		})
+	}
+}
+
 func TestQuestionQueries(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)

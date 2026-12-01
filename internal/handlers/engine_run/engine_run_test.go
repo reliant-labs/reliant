@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -145,7 +148,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 }
 
 func (f *fixture) deps() engine_run.Deps {
-	return engine_run.Deps{Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Orgs: f.orgs, EndUsers: f.endUsers}
+	return engine_run.Deps{Logger: slog.Default(), Config: &config.Config{}, Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Orgs: f.orgs, EndUsers: f.endUsers}
 }
 
 func (f *fixture) client(t *testing.T) enginev1connect.EngineRunServiceClient {

@@ -28,6 +28,23 @@ func newService(t *testing.T) (endusers.Service, *storetest.Env) {
 
 // Resolve creates the end user on first use and returns the same one after,
 // and concurrent first uses all resolve to one row.
+func TestUnwiredServiceFailsClosed(t *testing.T) {
+	svc := endusers.New(endusers.Deps{})
+	ctx := context.Background()
+	_, err := svc.Resolve(ctx, "org", "user")
+	require.Error(t, err)
+	_, _, err = svc.Upsert(ctx, "org", endusers.Upsert{ExternalID: "user"})
+	require.Error(t, err)
+	_, err = svc.Get(ctx, "org", "id")
+	require.Error(t, err)
+	_, err = svc.GetByExternalID(ctx, "org", "user")
+	require.Error(t, err)
+	_, _, err = svc.List(ctx, "org", 1, "")
+	require.Error(t, err)
+	_, err = svc.Delete(ctx, "org", "id")
+	require.Error(t, err)
+}
+
 func TestResolveIsIdempotentAndRaceSafe(t *testing.T) {
 	t.Parallel()
 	svc, env := newService(t)

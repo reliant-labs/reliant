@@ -25,7 +25,15 @@ import (
 // errAgentCannotEnable is what create, update, enable and activate say when an
 // agent's shell runs them. Enabling an automation is the user's act: in the
 // app, or by approving an agent's create_trigger_activation request in chat.
-var errAgentCannotEnable = fmt.Errorf("an agent cannot create or enable automations from its shell: request it with the create_trigger_activation tool (the user approves it in chat), or ask the user to turn it on in the app (Workflows, open the workflow, Enable)")
+//
+// It names every approval-backed tool, not only create: `trigger update` and
+// `enable` are refused too. Those tools sit at the orchestrator permission
+// tier (tools.MinimumPermissionForTool), so a sub-agent or a preset below it cannot load
+// them; the message says so, or an agent searches for a tool it can never get.
+var errAgentCannotEnable = fmt.Errorf("an agent cannot create, update or enable automations from its shell: " +
+	"request it with the create_trigger_activation, update_trigger_activation or enable_trigger tool (load_tool loads them; the user approves the change in chat). " +
+	"Those tools need the orchestrator permission tier, so a sub-agent or a preset below it cannot load them: hand the request to your parent agent, " +
+	"or ask the user to turn it on in the app (Workflows, open the workflow, Enable)")
 
 // refuseFromAgentShell is the PreRunE of the commands that start something
 // running on its own. See daemonpolicy.AgentShellEnv for why this is a
@@ -99,6 +107,8 @@ type triggerDefinitionFlags struct {
 	presets       []string
 	params        []string
 	disabled      bool
+	// placementPriority is --placement-priority, sent only when passed.
+	placementPriority int32
 }
 
 func (f *triggerDefinitionFlags) bind(cmd *cobra.Command) {
@@ -117,6 +127,7 @@ func (f *triggerDefinitionFlags) bind(cmd *cobra.Command) {
 	fl.StringVar(&f.catchupWindow, "catchup-window", "", "How late a fire missed during an outage may still run (default: 10m)")
 	fl.StringArrayVar(&f.presets, "preset", nil, "Preset assignment as group=name, or just name for the top level; repeatable")
 	fl.StringArrayVar(&f.params, "param", nil, "Workflow input as key=value; repeatable. Values parse as JSON, else as a string")
+	fl.Int32Var(&f.placementPriority, "placement-priority", 0, "Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update)")
 }
 
 // definition builds the wire definition. forUpdate selects the enabled
@@ -200,6 +211,11 @@ func (f *triggerDefinitionFlags) definition(
 	}
 	if f.worktreeID != "" {
 		def.WorktreeId = &f.worktreeID
+	}
+	// Unset keeps the stored value on update (and none on create).
+	if cmd.Flags().Changed("placement-priority") {
+		priority := f.placementPriority
+		def.PlacementPriority = &priority
 	}
 
 	// Leave enabled UNSET unless the user said something. The server reads nil

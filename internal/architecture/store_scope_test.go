@@ -69,7 +69,10 @@ var sealedTableSQL = regexp.MustCompile(
 // functions it may call. An entry's function must take a typed owner (or an
 // id the caller already authorized) and fail closed on an empty one. Empty
 // today: handlers reach the store only through the internal/db facade.
-var storeCallAllowlist = map[string][]string{}
+var storeCallAllowlist = map[string][]string{
+	// Pure enum projection of an already-authorized run; performs no query.
+	"internal/handlers/engine_run": {"EngineRunStatusOf"},
+}
 
 // storeIdents classifies the exported identifiers of internal/store.
 type storeIdents struct {

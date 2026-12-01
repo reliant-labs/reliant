@@ -82,8 +82,11 @@ type Store interface {
 
 // Deps are the Service's collaborators.
 type Deps struct {
-	// Store holds engine_end_users.
+	// Store holds engine_end_users. Without it operations fail closed with
+	// Unavailable, allowing an unwired test instance to be constructed safely.
+	// forge:optional-dep
 	Store Store
 	// NewID mints a new end user's id; nil is a random UUID.
+	// forge:optional-dep
 	NewID func() string
 }
