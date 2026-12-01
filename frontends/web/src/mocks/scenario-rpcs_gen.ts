@@ -194,7 +194,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.FileSystemService
-  // forge:hash=c3be55568a9b3713ce91311867457ca660848a6906830b39443b781ec904e01a
+  // forge:hash=44cca4a85f2c2c87884ba60cd76d69dce5b307d10989ec6f044563d050b9f429
   & {
     "reliant.v1.FileSystemService/GetFileTree"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileTreeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileTreeResponseSchema>>;
     "reliant.v1.FileSystemService/GetFileContent"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileContentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileContentResponseSchema>>;
@@ -215,6 +215,10 @@ export type ScenarioRpcHandlers =
     "reliant.v1.FileSystemService/CommitFileUpload"?: (req: import("@/gen/reliant/v1/filesystem_pb").CommitFileUploadRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").CommitFileUploadResponseSchema>>;
     "reliant.v1.FileSystemService/AbortFileUpload"?: (req: import("@/gen/reliant/v1/filesystem_pb").AbortFileUploadRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").AbortFileUploadResponseSchema>>;
     "reliant.v1.FileSystemService/GetFileUploadStatus"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileUploadStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileUploadStatusResponseSchema>>;
+    "reliant.v1.FileSystemService/ReadFileRange"?: (req: import("@/gen/reliant/v1/filesystem_pb").ReadFileRangeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ReadFileRangeResponseSchema>>;
+    "reliant.v1.FileSystemService/PrepareFolderArchive"?: (req: import("@/gen/reliant/v1/filesystem_pb").PrepareFolderArchiveRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").PrepareFolderArchiveResponseSchema>>;
+    "reliant.v1.FileSystemService/GetFolderArchiveStatus"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFolderArchiveStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFolderArchiveStatusResponseSchema>>;
+    "reliant.v1.FileSystemService/ReleaseFolderArchive"?: (req: import("@/gen/reliant/v1/filesystem_pb").ReleaseFolderArchiveRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ReleaseFolderArchiveResponseSchema>>;
     "reliant.v1.FileSystemService/ListMachineDirectory"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryResponseSchema>>;
   }
 
