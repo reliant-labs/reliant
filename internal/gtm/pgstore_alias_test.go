@@ -55,7 +55,7 @@ func TestPGStoreAlias(t *testing.T) {
 	t.Run("an alias send round-trips, and a rewrite pauses its rule", func(t *testing.T) {
 		em := &MockEmail{SendFunc: sendsAs("gmail-pg")}
 		email := &readBackEmail{MockEmail: em, from: "me@reliant.test"}
-		svc := New(Deps{Store: st, Gate: allowGate(orgB), Email: email, SendAsAliases: true})
+		svc := New(Deps{Store: st, Gate: allowGate(orgB), Email: email, Cfg: aliasesOn})
 		owner := Actor{UserID: "u-person", OrgID: orgB, Kind: ActorPerson}
 		ag := Actor{UserID: "u-person", OrgID: orgB, Kind: ActorAgent, ChatID: "chat-1"}
 
