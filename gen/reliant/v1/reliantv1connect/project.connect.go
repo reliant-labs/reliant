@@ -163,8 +163,7 @@ type ProjectServiceClient interface {
 	// forge:custom — scoped to the calling user's projects
 	ListProjects(context.Context, *connect.Request[v1.ListProjectsRequest]) (*connect.Response[v1.ListProjectsResponse], error)
 	// GetProject retrieves a project by ID
-	// forge:custom — checks the caller owns the project and reconciles its git flag with the daemon
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: it reconciles the stored is_git_repo flag from a live daemon check and records TrackProjectOpened on every call
+	// forge:custom — checks the caller owns the project, or a viewer it is shared with
 	GetProject(context.Context, *connect.Request[v1.GetProjectRequest]) (*connect.Response[v1.GetProjectResponse], error)
 	// UpdateProject updates an existing project
 	// forge:custom — a partial update the caller's ownership check gates
@@ -422,6 +421,7 @@ func NewProjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+ProjectServiceGetProjectProcedure,
 			connect.WithSchema(projectServiceMethods.ByName("GetProject")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		updateProject: connect.NewClient[v1.UpdateProjectRequest, v1.UpdateProjectResponse](
@@ -907,8 +907,7 @@ type ProjectServiceHandler interface {
 	// forge:custom — scoped to the calling user's projects
 	ListProjects(context.Context, *connect.Request[v1.ListProjectsRequest]) (*connect.Response[v1.ListProjectsResponse], error)
 	// GetProject retrieves a project by ID
-	// forge:custom — checks the caller owns the project and reconciles its git flag with the daemon
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: it reconciles the stored is_git_repo flag from a live daemon check and records TrackProjectOpened on every call
+	// forge:custom — checks the caller owns the project, or a viewer it is shared with
 	GetProject(context.Context, *connect.Request[v1.GetProjectRequest]) (*connect.Response[v1.GetProjectResponse], error)
 	// UpdateProject updates an existing project
 	// forge:custom — a partial update the caller's ownership check gates
@@ -1162,6 +1161,7 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 		ProjectServiceGetProjectProcedure,
 		svc.GetProject,
 		connect.WithSchema(projectServiceMethods.ByName("GetProject")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	projectServiceUpdateProjectHandler := connect.NewUnaryHandler(

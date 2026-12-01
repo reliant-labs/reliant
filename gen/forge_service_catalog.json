@@ -41088,7 +41088,7 @@
           "output": "reliant.v1.GetProjectResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -41484,7 +41484,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetProjectRequest",
             "OutputTypeFQ": "reliant.v1.GetProjectResponse",
             "InputProtoFile": "reliant/v1/project.proto",
@@ -60737,6 +60738,11 @@
               "kind": "message",
               "type_name": "reliant.v1.SyncedRepoState",
               "repeated": true
+            },
+            {
+              "name": "is_git_repo",
+              "kind": "bool",
+              "optional": true
             }
           ],
           "reliant.v1.ProjectDiscovery": [
