@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,7 +17,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -36,7 +37,7 @@ func newSpawnWorktreeFixture(t *testing.T) *spawnWorktreeFixture {
 	return &spawnWorktreeFixture{
 		activityPlacementFixture: f,
 		chatID:                   f.chat(t, ""),
-		activity:                 NewCreateWorkflowWithThreadActivity(threads.New(threads.Deps{Repo: f.repo, Messages: store.NewMessageExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM())}), f.repo, workflowRunsOf(f.repo)),
+		activity:                 NewCreateWorkflowWithThreadActivity(threads.New(threads.Deps{Repo: f.repo, Messages: store.NewMessageExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM())}), rowreads.WithRepo(f.repo), workflowRunsOf(f.repo)),
 	}
 }
 
@@ -107,7 +108,7 @@ func TestSpawnWorktree_Refusals(t *testing.T) {
 		creating: reliantv1.WorktreeStatus_WORKTREE_STATUS_CREATING,
 		failed:   reliantv1.WorktreeStatus_WORKTREE_STATUS_FAILED,
 	} {
-		w, err := f.repo.GetWorktree(ctx, id)
+		w, err := store.GetWorktree(ctx, f.repo.ORM(), id)
 		require.NoError(t, err)
 		w.Status = int32(st)
 		require.NoError(t, f.repo.UpdateWorktree(ctx, w))
@@ -170,7 +171,7 @@ func TestSpawnWorktree_ResumeMustMatchBinding(t *testing.T) {
 
 func mustWorktree(t *testing.T, f *spawnWorktreeFixture, id string) *core.Worktree {
 	t.Helper()
-	w, err := f.repo.GetWorktree(context.Background(), id)
+	w, err := store.GetWorktree(context.Background(), f.repo.ORM(), id)
 	require.NoError(t, err)
 	return w
 }
@@ -215,9 +216,9 @@ func TestLoadWorktreeInfo_ThreadBoundRoutesToWorktreeOwner(t *testing.T) {
 	wtID := f.worktree(t, "feature-x", "daemon-b")
 	chat, err := store.GetChat(ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
-	project, err := f.repo.GetProject(ctx, f.projectID)
+	project, err := store.GetProject(ctx, f.repo.ORM(), f.projectID)
 	require.NoError(t, err)
-	a := &ExecuteToolsActivity{repo: tools.WithChats(f.repo), rows: workspaceRowsOf(f.repo)}
+	a := &ExecuteToolsActivity{repo: rowreads.WithRepo(f.repo), rows: workspaceRowsOf(f.repo)}
 
 	spawned := f.spawn(t, "feature-x", "")
 	info, _, err := a.loadWorktreeInfo(ctx, chat, project, spawned.ThreadID)
@@ -276,7 +277,7 @@ func TestEnsureBatchWorkspace_ResumedSubAgentGetsItsHandArchivedWorktreeBack(t *
 	executor.ensure = func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
 		return &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspacePresent, Path: req.Path}, nil
 	}
-	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())}).
+	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())}).
 		WithWorktreeReviver(store.NewWorktreeExtStore(f.repo.ORM()))
 	rtx := &types.RuntimeContext{ChatID: f.chatID, Thread: spawned.ThreadID, ProjectPath: "/home/u/projects/p"}
 	calls := []message.ToolCall{bashCall("git status")}
@@ -337,7 +338,7 @@ func TestSpawnWorktree_ChildToolsRunInWorktreeDespiteInheritedOverrides(t *testi
 
 	run := func(thread string, override string, sel *types.DaemonSelector) *toolexec.ToolRequest {
 		exec := &capturingExecutor{mockToolExecutor: *newMockToolExecutor()}
-		act := NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: exec, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())})
+		act := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: exec, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())})
 		fn := func(ctx context.Context) (message.ToolResult, error) {
 			return act.executeSingleTool(ctx, nil, f.chatID, thread, "shell", `{"command":"pwd"}`,
 				"tc-"+uuid.NewString(), "act", "run", 1, override, sel), nil
@@ -465,7 +466,7 @@ func TestEnsureBatchWorkspace_ThreadBoundWorktree(t *testing.T) {
 	wt := mustWorktree(t, f, wtID)
 
 	executor := &daemonLikeExecutor{}
-	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())})
+	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())})
 	rtx := &types.RuntimeContext{
 		ChatID: f.chatID, Thread: spawned.ThreadID,
 		ProjectPath:    "/home/u/projects/p",

@@ -341,6 +341,9 @@ const (
 	StorageProduct_STORAGE_PRODUCT_BUCKETS          StorageProduct = 5
 	StorageProduct_STORAGE_PRODUCT_TEST_REPORTS     StorageProduct = 6
 	StorageProduct_STORAGE_PRODUCT_SBOM_COPIES      StorageProduct = 7 // never counts toward the pool
+	// Managed-database backups (base backups and WAL), live objects only: GCS
+	// soft-deleted copies are not counted.
+	StorageProduct_STORAGE_PRODUCT_DATABASE_BACKUPS StorageProduct = 8
 )
 
 // Enum value maps for StorageProduct.
@@ -354,6 +357,7 @@ var (
 		5: "STORAGE_PRODUCT_BUCKETS",
 		6: "STORAGE_PRODUCT_TEST_REPORTS",
 		7: "STORAGE_PRODUCT_SBOM_COPIES",
+		8: "STORAGE_PRODUCT_DATABASE_BACKUPS",
 	}
 	StorageProduct_value = map[string]int32{
 		"STORAGE_PRODUCT_UNSPECIFIED":      0,
@@ -364,6 +368,7 @@ var (
 		"STORAGE_PRODUCT_BUCKETS":          5,
 		"STORAGE_PRODUCT_TEST_REPORTS":     6,
 		"STORAGE_PRODUCT_SBOM_COPIES":      7,
+		"STORAGE_PRODUCT_DATABASE_BACKUPS": 8,
 	}
 )
 
@@ -10488,7 +10493,7 @@ const file_services_billing_v1_billing_proto_rawDesc = "" +
 	"%COMPUTE_INELIGIBLE_REASON_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eCOMPUTE_INELIGIBLE_REASON_NONE\x10\x01\x12-\n" +
 	")COMPUTE_INELIGIBLE_REASON_NO_SUBSCRIPTION\x10\x03\x12-\n" +
-	")COMPUTE_INELIGIBLE_REASON_NO_ORGANIZATION\x10\x04*\x9d\x02\n" +
+	")COMPUTE_INELIGIBLE_REASON_NO_ORGANIZATION\x10\x04*\xc3\x02\n" +
 	"\x0eStorageProduct\x12\x1f\n" +
 	"\x1bSTORAGE_PRODUCT_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dSTORAGE_PRODUCT_MACHINE_DISKS\x10\x01\x12\x1f\n" +
@@ -10497,7 +10502,8 @@ const file_services_billing_v1_billing_proto_rawDesc = "" +
 	"\x1cSTORAGE_PRODUCT_STATIC_SITES\x10\x04\x12\x1b\n" +
 	"\x17STORAGE_PRODUCT_BUCKETS\x10\x05\x12 \n" +
 	"\x1cSTORAGE_PRODUCT_TEST_REPORTS\x10\x06\x12\x1f\n" +
-	"\x1bSTORAGE_PRODUCT_SBOM_COPIES\x10\a*\xa8\x01\n" +
+	"\x1bSTORAGE_PRODUCT_SBOM_COPIES\x10\a\x12$\n" +
+	" STORAGE_PRODUCT_DATABASE_BACKUPS\x10\b*\xa8\x01\n" +
 	"\x13StorageBillingBasis\x12%\n" +
 	"!STORAGE_BILLING_BASIS_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cSTORAGE_BILLING_BASIS_BILLED\x10\x01\x12!\n" +

@@ -1161,6 +1161,10 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	if rt := e.runtimeTelemetry(); rt != nil {
 		runInputs["telemetry"] = rt
 	}
+	// The run's CPU weight, for the cgroup of the command (run_cpu_weight.go).
+	if w := runCPUWeightFrom(e.ctx); w != 0 {
+		runInputs["cpu_weight"] = w
+	}
 	runInputs["node_type"] = model.NodeTypeRun
 	// A node a run recorded before llm_gateway's removal declared it on:
 	// ExecuteRunStep refuses its command (removed_definition_keys.go).
@@ -1428,6 +1432,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	}
 	// The run this node belongs to, for the worker's spans (run_telemetry.go).
 	rtx.Telemetry = e.runtimeTelemetry()
+	// The run's CPU weight, for the cgroups of the commands its tools start
+	// (run_cpu_weight.go).
+	rtx.CPUWeight = runCPUWeightFrom(e.ctx)
 	// A call's opt-out also caps any descendants it subsequently spawns on
 	// this thread. Never clear a previously recorded exclusion.
 	rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || excludesAmbientMemory(e.workflowInputs) || e.childTracker.excludesAmbientMemory(rtx.Thread)

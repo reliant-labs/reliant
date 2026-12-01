@@ -287,6 +287,8 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		// record it rather than let the fire retry out with no trace.
 		return f.failPermanently(ctx, rec, fmt.Sprintf("workflow %q cannot be resolved: %v", trigger.Workflow, err), err)
 	}
+	// The activation's own caps, if it sets any, over the workflow's.
+	policy = activationPolicy(ctx, trigger, policy)
 	limits, capped, err := capacityLimits(ctx, f.pools, trigger, policy)
 	if err != nil {
 		return nil, err

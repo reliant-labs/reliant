@@ -140,6 +140,12 @@ enum DeploySuspendReason {
   // An unclaimed claimable deploy reached its expiry and the platform
   // suspended it (ClaimableExpired). Fix: claim it before it is purged.
   DEPLOY_SUSPEND_REASON_CLAIMABLE_EXPIRED = 4;
+  // The platform scaled it to zero because nothing used it for its idle window
+  // (scale-to-zero; condition reason Idle). It wakes by itself on the next
+  // request to its hostname, on a deploy, or on "Wake now". The observed state
+  // stays SUSPENDED, so a client that predates this value still renders a
+  // stopped workload, never an unhealthy one.
+  DEPLOY_SUSPEND_REASON_SLEEPING = 5;
 }
 
 // DeployVerdict is forge's deploystate verdict: whether what was OBSERVED is
@@ -716,7 +722,8 @@ message DeployCustomDomainStatus {
 
 // DeployDnsRecord is one record a tenant publishes at their registrar.
 message DeployDnsRecord {
-  // 'A', 'CNAME' or 'TXT'.
+  // 'A', 'CNAME', 'TXT' or (a sending domain's return path) 'MX', whose
+  // value is '<preference> <host>'.
   string type = 1;
   // The name to create, fully qualified: 'example.com',
   // 'www.example.com', '_reliant-challenge.example.com'.
@@ -756,6 +763,35 @@ message DeployDnsRecord {
   // internal resolver addresses, and this string is rendered verbatim in
   // a browser.
   string detail = 5;
+
+  // What this record is for, so a client can describe it: a routing CNAME
+  // points the name at Reliant's load balancer, a DKIM CNAME delegates to the
+  // mail provider's signing key. UNSPECIFIED is a record from a server older than
+  // this field, whose role is implied by its type and name.
+  DeployDnsRecordPurpose purpose = 6;
+}
+
+// DeployDnsRecordPurpose is the role of one DNS record a tenant publishes.
+enum DeployDnsRecordPurpose {
+  DEPLOY_DNS_RECORD_PURPOSE_UNSPECIFIED = 0;
+  // Points the name at the platform (an A record per ingress address, or a
+  // CNAME to the ingress or the CDN edge).
+  DEPLOY_DNS_RECORD_PURPOSE_ROUTING = 1;
+  // The _reliant-challenge TXT token that proves the org controls the zone.
+  DEPLOY_DNS_RECORD_PURPOSE_OWNERSHIP = 2;
+  // The CDN edge certificate's DNS authorization CNAME.
+  DEPLOY_DNS_RECORD_PURPOSE_CERT_AUTH = 3;
+  // The mail provider's DKIM key: a CNAME at <token>._domainkey to the
+  // provider's key (SES Easy DKIM, three of them), or a TXT carrying it.
+  DEPLOY_DNS_RECORD_PURPOSE_DKIM = 4;
+  // The bounce (Return-Path) domain: SES's custom MAIL FROM MX to the
+  // provider's feedback endpoint.
+  DEPLOY_DNS_RECORD_PURPOSE_RETURN_PATH = 5;
+  // An SPF TXT record (on the MAIL FROM domain, authorising the provider,
+  // which aligns SPF with the From domain).
+  DEPLOY_DNS_RECORD_PURPOSE_SPF = 6;
+  // A DMARC policy TXT at _dmarc.<domain>.
+  DEPLOY_DNS_RECORD_PURPOSE_DMARC = 7;
 }
 
 // DeployCustomDomainState is where a domain is in acquisition.

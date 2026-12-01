@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,7 +57,7 @@ func TestCreateProjectAutoInitRegistersRootRepo(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
 	router := &createProjectDaemonRouter{}
-	s := newProjectService(t, repo, router)
+	s := newProjectService(t, rowreads.WithRepo(repo), router)
 
 	resp, err := s.CreateProject(ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{
 		Name: "fresh-project",
@@ -64,7 +67,7 @@ func TestCreateProjectAutoInitRegistersRootRepo(t *testing.T) {
 	require.True(t, router.gitInitCalled, "auto git-init should run for a fresh empty dir")
 	require.True(t, resp.Msg.Project.IsGitRepo, "project should be git after auto-init")
 
-	repos, err := repo.ListReposByProject(ctx, resp.Msg.Project.Id)
+	repos, err := store.ListReposByProject(ctx, repo.ORM(), resp.Msg.Project.Id)
 	require.NoError(t, err)
 	require.Len(t, repos, 1, "auto-init must register the root repo row (worktrees gate on it)")
 	assert.Equal(t, "", repos[0].RelativePath)

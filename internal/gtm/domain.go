@@ -244,14 +244,28 @@ type Item struct {
 	ApprovalHash   string
 	// PublishedURL is where it went out, recorded by a person; "" for none.
 	PublishedURL string
+	// ContactID is the contact it is for; "" for none.
+	ContactID string
+	// ContactNote, on a save's result only (never stored), says why the
+	// save did not move the contact's campaign status (the contact is not
+	// one of the recipients); "" otherwise.
+	ContactNote string
 	// SentFrom is the address an email went out from, as Gmail recorded it;
 	// SentNote a warning about that send (Gmail sent it from the primary
 	// address, not the channel's alias). Both "" until SENT.
-	SentFrom  string
-	SentNote  string
-	Revision  int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	SentFrom string
+	SentNote string
+	// The reply state of a SENT email (ThreadState): its Gmail thread ("" until
+	// known), whether it waits on a response, the newest reply, and a
+	// person's "no response needed".
+	GmailThreadID       string
+	NeedsResponse       bool
+	LastInboundAt       *time.Time
+	ResponseDismissedAt *time.Time
+	ResponseDismissedBy string
+	Revision            int32
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
@@ -662,6 +676,10 @@ type CreateItemInput struct {
 	// EmailTo and EmailSubject are for an email-type item only.
 	EmailTo      []string
 	EmailSubject string
+	// ContactID is a contact of the org the item is for; "" for none. An
+	// email-type item with no EmailTo gets the contact's address, and one
+	// for a suppressed contact is ErrContactSuppressed.
+	ContactID string
 }
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
@@ -688,6 +706,9 @@ type UpdateItemInput struct {
 	// PublishedURL, when non-nil, records where it went out (http or
 	// https; "" clears it). A person's act; not a content edit.
 	PublishedURL *string
+	// ContactID, when non-nil, links that contact; "" unlinks it. As on
+	// CreateItemInput.
+	ContactID *string
 	// FeedbackReason is a person's reason for this change, kept with the
 	// draft feedback it makes (feedback.go); an agent's is refused.
 	FeedbackReason *string
@@ -854,8 +875,10 @@ type ItemFilter struct {
 	Status        ItemStatus
 	ScheduledFrom *time.Time
 	ScheduledTo   *time.Time
-	Limit         int
-	Offset        int
+	// ContactID, when set, keeps the contact's items.
+	ContactID *string
+	Limit     int
+	Offset    int
 }
 
 // ClaimFilter selects claims for Store.ListClaims.

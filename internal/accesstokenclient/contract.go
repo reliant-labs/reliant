@@ -82,6 +82,11 @@ type Service interface {
 	// is never "no policy". A control plane that predates the rpc answers
 	// ErrUnsupported.
 	ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy, error)
+	// ResolveEntitledOrgs lists the orgs control-plane has granted feature
+	// (an org entitlement, e.g. "gtm"), ordered by id; none is an empty
+	// list. An error is never "none". A control plane that predates the rpc
+	// answers ErrUnsupported.
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
 // Introspector is what a validator needs. *Client and *CachedIntrospector

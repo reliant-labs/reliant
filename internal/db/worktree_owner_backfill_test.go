@@ -65,7 +65,7 @@ func TestWorktreeOwnerBackfill(t *testing.T) {
 	_, err = raw.ExecContext(ctx, string(sqlBytes))
 	require.NoError(t, err)
 
-	wt, err := repo.GetWorktree(ctx, survivingOnA)
+	wt, err := store.GetWorktree(ctx, repo.ORM(), survivingOnA)
 	require.NoError(t, err)
 	assert.Nil(t, wt.DaemonID, "one remaining install is not proof of where a workspace lives")
 

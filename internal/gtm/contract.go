@@ -41,6 +41,7 @@ import (
 	"io"
 	"time"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -138,10 +139,12 @@ type Service interface {
 	// GetAutoSendGrant is what EvaluateAutoSend recorded for run's call;
 	// ErrNotFound when none.
 	GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error)
-	// CheckSuppression refuses (*SuppressedError, ErrRecipientSuppressed)
-	// an email-type item one of whose recipients is on the org's
-	// suppression list: no send reaches one, card or auto, until a person
-	// removes the entry. The approval card asks it before it is raised.
+	// CheckSuppression refuses an email-type item one of whose recipients
+	// is on the org's suppression list (ErrRecipientSuppressed), or whose
+	// linked contact is suppressed by its address or its account's domain
+	// (ErrContactSuppressed): no send reaches one, card or auto, until a
+	// person removes the entry. The approval card asks it before it is
+	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
@@ -149,9 +152,24 @@ type Service interface {
 	// default. It reads the actor's OWN connection with the actor's own
 	// credential (SendAs), read-only. A person's (*PersonOnlyError);
 	// ErrSendAsUnavailable without a SendAs. With aliases off
-	// (Deps.SendAsAliases) it reads nothing and says so (AliasesEnabled
+	// (Deps.Cfg send_as_alias_enabled) it reads nothing and says so (AliasesEnabled
 	// false).
 	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error)
+
+	// GetItemThread returns a sent email's stored thread, oldest first, and
+	// its reply state; every member GTM admits reads it. With in.Refresh,
+	// and only for the person who sent it (a Person actor whose user is the
+	// item's sent_by), it first reads the thread from their own Gmail
+	// (Threads), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and a RefreshNote. A
+	// view by that person also backfills the thread id of an email sent
+	// before threads were recorded. A Gmail failure is a RefreshNote, never
+	// an error: the stored copy is always returned.
+	GetItemThread(ctx context.Context, actor Actor, in GetItemThreadInput) (ItemThread, error)
+	// DismissItemResponse is a person's "no response needed" on a SENT
+	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
+	// needs_response clears until a reply newer than it is stored.
+	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -322,6 +340,43 @@ type Service interface {
 	// AddCampaignStep adds a TODO step at the end of a campaign's order
 	// (MaxCampaignSteps). A person's call.
 	AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error)
+
+	// Prospects (prospects.go). Every Account and Contact read carries its
+	// computed Suppressed flag.
+	//
+	// ListAccounts lists the org's accounts, newest first.
+	ListAccounts(ctx context.Context, actor Actor, in ListAccountsInput) (ListAccountsResult, error)
+	// UpsertAccount creates an account (no ID) or replaces one at the
+	// revision read; a domain the org holds is ErrAccountExists.
+	UpsertAccount(ctx context.Context, actor Actor, in UpsertAccountInput) (UpsertAccountResult, error)
+	// ListContacts lists the org's contacts, newest first; naming a
+	// campaign lists its contacts, each with its status there.
+	ListContacts(ctx context.Context, actor Actor, in ListContactsInput) (ListContactsResult, error)
+	// GetContact returns one contact, with its row in a campaign when one
+	// is named.
+	GetContact(ctx context.Context, actor Actor, in GetContactInput) (Contact, error)
+	// UpsertContact is UpsertAccount for a contact; an address the org
+	// holds is ErrContactExists.
+	UpsertContact(ctx context.Context, actor Actor, in UpsertContactInput) (UpsertContactResult, error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks
+	// its items (scrubbing its address from the unsent ones), and with
+	// Suppress, or when a held item still names the address (HeldItemIDs),
+	// puts the address on the suppression list. A person's call.
+	DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error)
+	// AddContactsToCampaign adds contacts to a campaign, NEW; one already in
+	// it is left alone.
+	AddContactsToCampaign(ctx context.Context, actor Actor, in AddContactsToCampaignInput) (AddContactsToCampaignResult, error)
+	// SetCampaignContactStatus sets a contact's status in a campaign under
+	// checkProspectMove: an agent sets RESEARCHED or NOT_A_FIT (with a
+	// reason) only, and never moves one out of SENT, REPLIED or MEETING.
+	SetCampaignContactStatus(ctx context.Context, actor Actor, in SetCampaignContactStatusInput) (CampaignContact, error)
+	// SaveProspects upserts up to MaxProspectBatch rows of accounts and
+	// contacts (save_gtm_prospect), each reported created, updated,
+	// unchanged or failed.
+	SaveProspects(ctx context.Context, actor Actor, in SaveProspectsInput) (SaveProspectsResult, error)
+	// ImportContactsCSV upserts the contacts of a CSV of at most
+	// MaxImportRows rows, as SaveProspects does. A person's call.
+	ImportContactsCSV(ctx context.Context, actor Actor, in ImportContactsCSVInput) (ImportContactsCSVResult, error)
 	// GetStyleGuides lists the org's style guides, ORG first, then
 	// CHANNEL, FORMAT and ANGLE, each by scope_ref.
 	GetStyleGuides(ctx context.Context, actor Actor, in GetStyleGuidesInput) ([]StyleGuide, error)
@@ -488,7 +543,23 @@ type Email interface {
 	// less the hold's updated_at, which the Service stamps from that same
 	// clock, so every replica's clock must be within a small fraction of
 	// EmailSendTimeout of true time (NTP-synced hosts are).
-	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (gmailMessageID string, err error)
+	//
+	// It returns Gmail's message id and the thread the message went out in
+	// (SendResult); a result with no message id is treated as in doubt.
+	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (SendResult, error)
+}
+
+// Threads reads a Gmail thread through a person's own connection
+// (connauth's ForUser: their own connection and credential, read-only),
+// never anyone else's. internal/gtm/email's ThreadReader implements it.
+type Threads interface {
+	// GetThread reads threadID through connectionID ("" is userID's default
+	// Gmail connection), each body cut to MaxThreadBodyChars. A connection
+	// that is not userID's, or none usable, is ErrNoGmailAccount.
+	GetThread(ctx context.Context, userID, connectionID, threadID string) (GmailThread, error)
+	// MessageThreadID reads the thread id of messageID (message.get
+	// metadata), as GetThread reads.
+	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
 }
 
 // SendAs lists what a person's own Gmail connection can send as
@@ -566,6 +637,12 @@ type Store interface {
 	// becomes APPROVED and held under hash, its revision unchanged (the hash
 	// covers it). A row not in that state is ErrRevisionConflict.
 	AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
+	// RecordSendConnection writes the Gmail connection a held send goes out
+	// on (gmail_connection_id, "" for the owner's default) on the item held
+	// under hash, without moving its revision: the hold's transaction
+	// records it, and SENT keeps it. An item not held under hash is
+	// ErrRevisionConflict.
+	RecordSendConnection(ctx context.Context, orgID, id, hash, connectionID string) error
 
 	// GetAutoSettings returns orgID's approvals settings; an org with no row
 	// gets the defaults (not paused, DefaultAutoHourlyCap, DefaultAutoDailyCap).
@@ -630,6 +707,26 @@ type Store interface {
 	CreateItem(ctx context.Context, row *store.GtmItem) error
 	// UpdateItem is UpdateIdea for an item.
 	UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error
+
+	// PutEmailMessages stores rows (their IDs set by the caller), each
+	// skipped when the org already holds its Gmail message id: storing a
+	// message again is a no-op, except that a stored row with no
+	// rfc822_message_id takes the new row's. It returns how many rows it
+	// wrote. A row for an item the org does not have is a *LinkError.
+	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
+	// ListEmailMessages returns orgID's item's stored messages, oldest
+	// first: the newest limit of them (every one for limit 0).
+	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
+	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
+	// without moving its revision (a backfill); one already set is left.
+	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error
+	// SetItemReplyState writes an item's needs_response and
+	// last_inbound_at, without moving its revision.
+	SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error
+	// DismissItemResponse records a person's "no response needed" on a
+	// SENT item (response_dismissed_at and _by, needs_response false),
+	// without moving its revision. An item that is not SENT is ErrNotFound.
+	DismissItemResponse(ctx context.Context, orgID, itemID, by string, at time.Time) error
 
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
@@ -777,6 +874,55 @@ type Store interface {
 	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
 	// written).
 	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
+
+	// ListAccounts returns the accounts f matches, newest first.
+	ListAccounts(ctx context.Context, f AccountFilter) ([]*store.GtmAccount, error)
+	// GetAccount returns orgID's account id.
+	GetAccount(ctx context.Context, orgID, id string) (*store.GtmAccount, error)
+	// GetAccountsByID returns those of ids that are orgID's accounts.
+	GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error)
+	// GetAccountByDomain returns orgID's account with domain.
+	GetAccountByDomain(ctx context.Context, orgID, domain string) (*store.GtmAccount, error)
+	// FindAccountByName returns orgID's oldest account with no domain whose
+	// name is name, trimmed and case-insensitively.
+	FindAccountByName(ctx context.Context, orgID, name string) (*store.GtmAccount, error)
+	// CreateAccount inserts row (its ID set by the caller); a domain the org
+	// holds is ErrAccountExists.
+	CreateAccount(ctx context.Context, row *store.GtmAccount) error
+	// UpdateAccount is UpdateIdea for an account.
+	UpdateAccount(ctx context.Context, row *store.GtmAccount, expected int32) error
+	// ListContacts returns the contacts f matches, newest first.
+	ListContacts(ctx context.Context, f ContactFilter) ([]*store.GtmContact, error)
+	// GetContact returns orgID's contact id.
+	GetContact(ctx context.Context, orgID, id string) (*store.GtmContact, error)
+	// GetContactByEmail returns orgID's contact with email.
+	GetContactByEmail(ctx context.Context, orgID, email string) (*store.GtmContact, error)
+	// FindContactBySourceRef returns orgID's oldest contact from source
+	// with ref.
+	FindContactBySourceRef(ctx context.Context, orgID string, source ProspectSource, ref string) (*store.GtmContact, error)
+	// FindContactByName returns orgID's oldest contact at accountID ("" for
+	// none) whose name is name, trimmed and case-insensitively.
+	FindContactByName(ctx context.Context, orgID, accountID, name string) (*store.GtmContact, error)
+	// CreateContact inserts row (its ID set by the caller); an address the
+	// org holds is ErrContactExists.
+	CreateContact(ctx context.Context, row *store.GtmContact) error
+	// UpdateContact is UpdateIdea for a contact.
+	UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error
+	// DeleteContact deletes orgID's contact id with its campaign rows, and
+	// unlinks its items; a missing one is ErrNotFound.
+	DeleteContact(ctx context.Context, orgID, id string) error
+	// GetCampaignContact returns contactID's row in orgID's campaignID.
+	GetCampaignContact(ctx context.Context, orgID, campaignID, contactID string) (*store.GtmCampaignContact, error)
+	// ListCampaignContacts returns the rows of contactIDs in orgID's
+	// campaignID.
+	ListCampaignContacts(ctx context.Context, orgID, campaignID string, contactIDs []string) ([]*store.GtmCampaignContact, error)
+	// CreateCampaignContact inserts row; a contact already in the campaign
+	// is ErrRevisionConflict.
+	CreateCampaignContact(ctx context.Context, row *store.GtmCampaignContact) error
+	// UpdateCampaignContact is UpdateIdea for a campaign contact.
+	UpdateCampaignContact(ctx context.Context, row *store.GtmCampaignContact, expected int32) error
+	// CampaignContactCounts counts orgID's campaign's contacts by status.
+	CampaignContactCounts(ctx context.Context, orgID, campaignID string) ([]ContactCount, error)
 	// ListStyleGuides returns up to limit of orgID's guides, of scope ("":
 	// every scope).
 	ListStyleGuides(ctx context.Context, orgID string, scope StyleScope, limit int) ([]*store.GtmStyleGuide, error)
@@ -857,14 +1003,20 @@ type Deps struct {
 	// ListGmailSendAs ErrSendAsUnavailable.
 	// forge:optional-dep
 	SendAs SendAs
-	// SendAsAliases lets a person set a send-as alias on a channel or an
-	// auto-send rule (GTM_SEND_AS_ALIAS_ENABLED). Off, setting one is
+	// Cfg is the GTM config block. Its send_as_alias_enabled
+	// (GTM_SEND_AS_ALIAS_ENABLED) lets a person set a send-as alias on a
+	// channel or an auto-send rule. Off, setting one is
 	// ErrSendAsAliasesOff: a previous-release worker, which does not
 	// enforce aliases, must never meet one this release configured.
 	// Clearing one, and sending as one already set, work either way.
-	// Unset is false (off), the safe default.
+	// nil is off, the safe default.
 	// forge:optional-dep
-	SendAsAliases bool
+	Cfg *configv1.GtmConfig
+	// Threads reads a sent email's Gmail thread as its sender; nil leaves
+	// GetItemThread with the stored copy only (a refresh says it is not
+	// available here).
+	// forge:optional-dep
+	Threads Threads
 	// BriefLimits is what the drafting brief shows of the org's sending
 	// limits; nil leaves them out of the brief.
 	// forge:optional-dep

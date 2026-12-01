@@ -13,9 +13,15 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 )
 
 const aliasAddr = "alias@reliant.test"
+
+// aliasesOn is the GTM config with send-as aliases turned on
+// (GTM_SEND_AS_ALIAS_ENABLED).
+var aliasesOn = &configv1.GtmConfig{SendAsAliasEnabled: true}
 
 // readBackEmail is an Email that also reads a sent message's From back
 // (SentFromReader), as internal/gtm/email's Gmail does.
@@ -48,7 +54,7 @@ func (f *fixture) withReadBack(from string) *readBackEmail {
 	e := &readBackEmail{MockEmail: f.email, from: from}
 	f.svc = New(Deps{
 		Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }},
-		Email: e, Connections: f.conns, SendAsAliases: true,
+		Email: e, Connections: f.conns, Cfg: aliasesOn,
 	})
 	return e
 }
@@ -223,7 +229,7 @@ func TestListGmailSendAs(t *testing.T) {
 	require.ErrorIs(t, err, ErrSendAsUnavailable)
 
 	rec := &recordingSendAs{}
-	f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}, SendAs: rec, SendAsAliases: true})
+	f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}, SendAs: rec, Cfg: aliasesOn})
 	_, err = f.svc.ListGmailSendAs(ctx(), agent, ListGmailSendAsInput{})
 	require.ErrorIs(t, err, ErrPersonOnly)
 	assert.Zero(t, rec.calls)
@@ -281,8 +287,8 @@ func TestSendItemEmail_Alias(t *testing.T) {
 
 	t.Run("an alias Gmail will not send as releases the hold and says why", func(t *testing.T) {
 		f := newFixture(t)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", fmt.Errorf("gmail: %w: %w", ErrEmailNotSent, ErrFromNotSendable)
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, fmt.Errorf("gmail: %w: %w", ErrEmailNotSent, ErrFromNotSendable)
 		}
 		ch := f.aliasChannel(t, "", "pending@reliant.test")
 		it := f.channelMail(t, ch.ID)
