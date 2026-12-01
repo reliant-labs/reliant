@@ -14,12 +14,15 @@
 import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 
 import { appScope, AppScopeProvider } from "@/fixtures/scope";
+import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
+import { settingsPath } from "@/lib/paths";
 
 import { useGtmAccess } from "../../Gtm/shared/access";
 import { consolePageOf, orgPageOf } from "../../Forge/Console/paths";
 import type { GroupedNavInput } from "../../Forge/Console/consoleNavModel";
 import { useConsoleNavModel, type ConsoleNavModel } from "../../Forge/Console/useConsoleNavModel";
 import type { NavConfig, NavCtx } from "./navConfig/types";
+import { isAtOrBelow } from "./navLocation";
 import { NavRenderer, type NavigateOptions, type NavSlots } from "./NavRenderer";
 import type { ShellProject } from "./shellProject";
 
@@ -94,6 +97,9 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
   // GTM is org-gated by the server (Gtm/shared/access.ts): asked only by a nav
   // that has the area, and hidden until the answer is yes.
   const gtm = useGtmAccess({ ask: config.items.some((item) => item.id === "gtm") }).enabled;
+  // Settings › Engine apps is org-gated too (hooks/useEngineAppsAccess.ts):
+  // asked only on a Settings page, where Settings' sections take the nav.
+  const engineApps = useEngineAppsAccess({ ask: isAtOrBelow(pathname, settingsPath()) }).enabled;
   const ctx = useMemo<NavCtx>(
     () => ({
       pathname,
@@ -105,9 +111,9 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
       console,
       page: consolePageOf(pathname)?.page ?? null,
       orgPage: orgPageOf(pathname),
-      features: { gtm },
+      features: { gtm, engineApps },
     }),
-    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm],
+    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, engineApps],
   );
   return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} appendix={appendix} />;
 }
