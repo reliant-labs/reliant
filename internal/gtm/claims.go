@@ -309,10 +309,14 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 	}
 	registry := make([]claimcheck.Claim, 0, len(rows))
 	for _, r := range rows {
+		status := checkStatus(ClaimStatus(r.Status))
+		if status == claimcheck.StatusSourced && checkSourced(r, src) != nil {
+			status = claimcheck.StatusUnverified
+		}
 		registry = append(registry, claimcheck.Claim{
 			ID:        r.ID,
 			Text:      r.Text,
-			Status:    checkStatus(ClaimStatus(r.Status)),
+			Status:    status,
 			Class:     checkClass(ClaimCategory(r.Category)),
 			RecheckAt: r.ExpiresOrRecheckAt,
 		})

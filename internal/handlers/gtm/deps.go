@@ -67,4 +67,13 @@ type ServiceService interface {
 	UpdateCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
 	ReorderCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ReorderCampaignStepsInput) ([]gtm.CampaignStep, error)
 	AddCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.AddCampaignStepInput) (gtm.CampaignStep, error)
+	GetStyleGuides(ctx context.Context, actor gtm.Actor, in gtm.GetStyleGuidesInput) ([]gtm.StyleGuide, error)
+	UpdateStyleGuide(ctx context.Context, actor gtm.Actor, in gtm.UpdateStyleGuideInput) (gtm.UpdateStyleGuideResult, error)
+	ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error)
+	GetAngle(ctx context.Context, actor gtm.Actor, in gtm.GetAngleInput) (gtm.Angle, error)
+	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
+	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
+	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
+	GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
+	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 }

@@ -32,6 +32,8 @@ type fakeStore struct {
 	wfs *fakeWorkflows
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
 	stepsS *fakeSteps
+	// voiceS holds the voice tables (fake_store_voice_test.go).
+	voiceS *fakeVoice
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 }

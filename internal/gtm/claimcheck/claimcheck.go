@@ -850,6 +850,8 @@ var ownWords = func() map[string]bool {
 // unit or an acronym, not a name.
 var reCapitalized = regexp.MustCompile(`\b[A-Z][a-z][\w&.-]*`)
 
+var reOwnIntegration = regexp.MustCompile(`^\s+(?:works with|integrates with|supports)\s+[A-Z][\w.-]*(?:\s+and\s+[A-Z][\w.-]*)?(?:\s+and\s+is\b|[.!]?\s*$)`)
+
 // classifier is Rules compiled for classifying many mentions.
 type classifier struct {
 	rules      Rules
@@ -919,7 +921,8 @@ func Classify(m Mention) ClaimClass { return Rules{}.Classify(m) }
 //     less or fewer excepted), or a quantity in a sentence naming a
 //     competitor (built-in or r.Competitors) is a comparison;
 //   - a certification (SOC 2, ISO 27001, HIPAA, ...) is third-party;
-//   - any other non-quantity is first-party;
+//   - a non-quantity naming another product is third-party (own-product
+//     integrations excepted); other non-quantities are first-party;
 //   - a quantity someone else measured is third-party;
 //   - a quantity said of customers or their outcomes is a customer claim;
 //   - a quantity in a sentence naming anything but r.Products ("Render
@@ -945,6 +948,23 @@ func (c classifier) classify(m Mention) ClaimClass {
 	case m.Kind == KindCertification:
 		return ClassThirdParty
 	case !numeric:
+		subject := m.Context
+		// A license's name is evidence about the subject, not its name.
+		if m.Kind == KindLicense {
+			if at := mentionAt(m); at >= 0 {
+				subject = subject[:at] + subject[at+len(m.Text):]
+			}
+		}
+		// Explicit own-product integrations do not make the integration
+		// partner the subject of the rest of the sentence.
+		if c.products != nil {
+			if loc := c.products.FindStringIndex(subject); loc != nil && loc[0] == 0 {
+				subject = subject[:loc[1]] + reOwnIntegration.ReplaceAllString(subject[loc[1]:], " ")
+			}
+		}
+		if c.namesOther(subject) {
+			return ClassThirdParty
+		}
 		return ClassFirstParty
 	case reThirdPartyWords.MatchString(m.Context):
 		return ClassThirdParty

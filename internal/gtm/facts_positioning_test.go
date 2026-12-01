@@ -164,6 +164,55 @@ func TestCheckClaims_SourcedFacts(t *testing.T) {
 	assert.True(t, res.Blocking)
 }
 
+func TestCheckClaims_RevokedSource(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		url       string
+		kind      ClaimSourceKind
+		remaining FirstPartySources
+	}{
+		{"domain removed", "https://acme.dev/pricing", ClaimSourcePricingCatalog, FirstPartySources{Repos: []string{"github.com/acme/"}}},
+		{"repo removed", pinnedPermalink, ClaimSourceCode, FirstPartySources{Domains: []string{"acme.dev"}}},
+		{"all cleared", "https://acme.dev/pricing", ClaimSourcePricingCatalog, FirstPartySources{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			text := "Hosting costs $5 a month."
+			_, err := f.svc.UpsertClaim(ctx(), agent, sourced(text, tc.url, tc.kind, "$5/mo"))
+			require.NoError(t, err)
+			before, err := f.svc.CheckClaims(ctx(), agent, CheckClaimsInput{Text: text})
+			require.NoError(t, err)
+			require.False(t, before.Blocking)
+			_, err = f.svc.UpdateFirstPartySources(ctx(), person, UpdateFirstPartySourcesInput{ExpectedRevision: 1, Domains: tc.remaining.Domains, Repos: tc.remaining.Repos})
+			require.NoError(t, err)
+			after, err := f.svc.CheckClaims(ctx(), agent, CheckClaimsInput{Text: text})
+			require.NoError(t, err)
+			require.Len(t, after.Findings, 1)
+			assert.Equal(t, FindingMatchedUnverified, after.Findings[0].Kind)
+			assert.True(t, after.Blocking)
+		})
+	}
+}
+
+func TestPositioning_OldWriterCannotLeaveAgentOwnership(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.svc.UpdatePositioning(ctx(), agent, UpdatePositioningInput{PositioningMD: "agent draft"})
+	require.NoError(t, err)
+	// An old server updates only the columns it knows, leaving AGENT behind.
+	row := f.store.positioning[orgA]
+	row.PositioningMd = "person edit"
+	row.Revision++
+	row.UpdatedBy = person.UserID
+	require.Equal(t, string(WrittenByAgent), row.UpdatedByKind)
+	_, err = f.svc.UpdatePositioning(ctx(), agent, UpdatePositioningInput{ExpectedRevision: 2, PositioningMD: "overwrite"})
+	require.ErrorIs(t, err, ErrPersonWritten)
+	// An unrelated agent write records the missing baseline conservatively too.
+	_, err = f.svc.UpdatePositioning(ctx(), agent, UpdatePositioningInput{ExpectedRevision: 2, PositioningMD: "person edit", BusinessType: BusinessB2BSaaS})
+	require.NoError(t, err)
+	_, err = f.svc.UpdatePositioning(ctx(), agent, UpdatePositioningInput{ExpectedRevision: 3, PositioningMD: "overwrite", BusinessType: BusinessB2BSaaS})
+	require.ErrorIs(t, err, ErrPersonWritten)
+}
+
 func TestPositioning_RevisionsHistoryAndRestore(t *testing.T) {
 	f := newFixture(t)
 	first, err := f.svc.UpdatePositioning(ctx(), person, UpdatePositioningInput{PositioningMD: "v1", Audiences: []string{"founders"}, BusinessType: BusinessB2BSaaS})

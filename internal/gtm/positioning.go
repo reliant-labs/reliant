@@ -284,12 +284,13 @@ func (s *service) loadHistory(ctx context.Context, row *store.GtmPositioning, re
 		}
 	}
 	if len(h.revs) == 0 || h.revs[0].Revision != row.Revision {
-		// The current revision predates the history: the row stands in.
+		// An old server may write without history and leave a stale agent
+		// kind. An unrecorded current revision is always person-owned.
 		p := positioningFromRow(row)
 		cur := historyRev{PositioningRevision: PositioningRevision{
 			Revision: p.Revision, PositioningMD: p.PositioningMD, Audiences: p.Audiences,
 			BusinessType: p.BusinessType, BusinessModels: p.BusinessModels,
-			ActorKind: p.UpdatedByKind, ActorUserID: p.UpdatedBy, CreatedAt: p.UpdatedAt,
+			ActorKind: WrittenByPerson, ActorUserID: p.UpdatedBy, CreatedAt: p.UpdatedAt,
 		}}
 		h.revs = append([]historyRev{cur}, h.revs...)
 	}
@@ -422,10 +423,8 @@ func (s *service) recordBaseline(ctx context.Context, row *store.GtmPositioning)
 	if !errors.Is(err, ErrNotFound) || row.UpdatedBy == "" {
 		return err
 	}
-	kind := row.UpdatedByKind
-	if kind == "" {
-		kind = string(WrittenByPerson)
-	}
+	// Missing history means an old writer may have left stale authorship.
+	kind := string(WrittenByPerson)
 	return s.store.CreatePositioningRevision(ctx, &store.GtmPositioningRevision{
 		OrgID:          row.OrgID,
 		Revision:       row.Revision,

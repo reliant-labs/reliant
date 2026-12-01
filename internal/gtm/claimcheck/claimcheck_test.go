@@ -790,6 +790,9 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		{claimcheck.ClassUnqualified, "Acme handles 40,000 a day.", "Acme handles 40,000 a day."},
 		// A quantity said of anything but our products is someone else's, whatever its unit.
 		{claimcheck.ClassThirdParty, "Render takes 10 minutes to deploy.", "Render takes 10 minutes to deploy."},
+		{claimcheck.ClassThirdParty, "Render is free.", "Render is free."},
+		{claimcheck.ClassThirdParty, "Render requires no account.", "Render requires no account."},
+		{claimcheck.ClassThirdParty, "Render is Apache-2.0 licensed.", "Render is Apache-2.0 licensed."},
 		{claimcheck.ClassThirdParty, "Northflank builds take 12 minutes.", "Northflank builds take 12 minutes."},
 		{claimcheck.ClassThirdParty, "Competitor X limits builds to 45 minutes.", "Competitor X limits builds to 45 minutes."},
 		{claimcheck.ClassThirdParty, "Render's free tier sleeps after 15 minutes.", "Render's free tier sleeps after 15 minutes."},

@@ -184,6 +184,12 @@ const (
 	// A GTM campaign's steps (its checklist): read, and mark DOING / DONE.
 	ToolListGtmCampaignSteps  = "list_gtm_campaign_steps"
 	ToolUpdateGtmCampaignStep = "update_gtm_campaign_step"
+	// The GTM voice tools: the drafting and campaign briefs every draft
+	// starts from, and the org's messaging angles.
+	ToolGetGtmDraftingBrief = "get_gtm_drafting_brief"
+	ToolGetGtmCampaignBrief = "get_gtm_campaign_brief"
+	ToolListGtmAngles       = "list_gtm_angles"
+	ToolSaveGtmAngle        = "save_gtm_angle"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -201,6 +207,7 @@ var AllToolNames = []string{
 	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
+	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

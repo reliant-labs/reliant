@@ -297,6 +297,45 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.AddCampaignStep(ctx, connect.NewRequest(&pb.AddCampaignStepRequest{OrgId: org, CampaignId: id, Title: "Retro"}))
 			return err
 		},
+		// Voice and messaging (gtm_voice.proto).
+		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))
+			return err
+		},
+		"UpdateStyleGuide": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpdateStyleGuide(ctx, connect.NewRequest(&pb.UpdateStyleGuideRequest{
+				OrgId: org, Scope: pb.GtmStyleScope_GTM_STYLE_SCOPE_ORG, GuideMd: "Plain words.",
+			}))
+			return err
+		},
+		"ListAngles": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListAngles(ctx, connect.NewRequest(&pb.ListAnglesRequest{OrgId: org}))
+			return err
+		},
+		"GetAngle": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetAngle(ctx, connect.NewRequest(&pb.GetAngleRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"CreateAngle": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateAngle(ctx, connect.NewRequest(&pb.CreateAngleRequest{OrgId: org, Key: "speed", Name: "Speed"}))
+			return err
+		},
+		"UpdateAngle": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateAngle(ctx, connect.NewRequest(&pb.UpdateAngleRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: proto.String("N")}))
+			return err
+		},
+		"SetCampaignDefaultAngle": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SetCampaignDefaultAngle(ctx, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: org, CampaignId: id, AngleId: id}))
+			return err
+		},
+		"GetCampaignDefaultAngle": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetCampaignDefaultAngle(ctx, connect.NewRequest(&pb.GetCampaignDefaultAngleRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		"GetDraftingBrief": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
 	}
 }
 
@@ -716,6 +755,99 @@ func TestGtmViewerMatrix(t *testing.T) {
 		_, err = svc.UpdateCampaignStep(bob, connect.NewRequest(&pb.UpdateCampaignStepRequest{
 			OrgId: orgB, Id: step.GetId(), ExpectedRevision: 2, Status: pb.GtmCampaignStepStatus_GTM_CAMPAIGN_STEP_STATUS_DONE.Enum(),
 		}))
+		requireRefused(t, err, missingRow)
+	})
+
+	t.Run("voice: a token is an Agent (DRAFT angles, no guides), a session a Person", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		guide := &pb.UpdateStyleGuideRequest{OrgId: orgA, Scope: pb.GtmStyleScope_GTM_STYLE_SCOPE_FORMAT, ScopeRef: "GTM_ITEM_FORMAT_LONG_POST", GuideMd: "Blog style."}
+		_, err := svc.UpdateStyleGuide(token, connect.NewRequest(guide))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not write a guide")
+		written, err := svc.UpdateStyleGuide(alice, connect.NewRequest(guide))
+		require.NoError(t, err)
+		assert.True(t, written.Msg.GetCreated())
+		assert.Equal(t, pb.GtmStyleScope_GTM_STYLE_SCOPE_FORMAT, written.Msg.GetGuide().GetScope())
+
+		_, err = svc.CreateAngle(token, connect.NewRequest(&pb.CreateAngleRequest{
+			OrgId: orgA, Key: "own-infra", Name: "Own infra", Status: pb.GtmAngleStatus_GTM_ANGLE_STATUS_ACTIVE.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not create an ACTIVE angle")
+		drafted, err := svc.CreateAngle(token, connect.NewRequest(&pb.CreateAngleRequest{
+			OrgId: orgA, Key: "own-infra", Name: "Own infra", KeyPoints: []string{"Your machines"},
+		}))
+		require.NoError(t, err)
+		angle := drafted.Msg.GetAngle()
+		assert.Equal(t, pb.GtmAngleStatus_GTM_ANGLE_STATUS_DRAFT, angle.GetStatus())
+		assert.Equal(t, pb.GtmAngleSource_GTM_ANGLE_SOURCE_AGENT, angle.GetSource())
+		_, err = svc.CreateAngle(alice, connect.NewRequest(&pb.CreateAngleRequest{OrgId: orgA, Key: "own-infra", Name: "Again"}))
+		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+
+		activate := &pb.UpdateAngleRequest{
+			OrgId: orgA, Id: angle.GetId(), ExpectedRevision: angle.GetRevision(), Status: pb.GtmAngleStatus_GTM_ANGLE_STATUS_ACTIVE.Enum(),
+		}
+		_, err = svc.UpdateAngle(token, connect.NewRequest(activate))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not activate an angle")
+		active, err := svc.UpdateAngle(alice, connect.NewRequest(activate))
+		require.NoError(t, err)
+		_, err = svc.UpdateAngle(token, connect.NewRequest(&pb.UpdateAngleRequest{
+			OrgId: orgA, Id: angle.GetId(), ExpectedRevision: active.Msg.GetAngle().GetRevision(),
+			KeyPoints: &pb.GtmVoiceStringList{Values: []string{"x"}},
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not edit an ACTIVE angle")
+
+		strategyID := strategy.Msg.GetStrategy().GetId()
+		c, err := svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{
+			OrgId: orgA, Name: "Blog", StrategyId: strategyID, PlannedFormats: []pb.GtmItemFormat{pb.GtmItemFormat_GTM_ITEM_FORMAT_LONG_POST},
+		}))
+		require.NoError(t, err)
+		campaignID := c.Msg.GetCampaign().GetId()
+		set, err := svc.SetCampaignDefaultAngle(token, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, AngleId: angle.GetId()}))
+		require.NoError(t, err, "a token may pick while the campaign is a DRAFT")
+		assert.Equal(t, angle.GetId(), set.Msg.GetAngle().GetId())
+		assert.Equal(t, int32(1), set.Msg.GetRevision())
+
+		_, err = svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision(), Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_ACTIVE.Enum(),
+		}))
+		require.NoError(t, err)
+		_, err = svc.UpdateCampaign(token, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: campaignID, ExpectedRevision: c.Msg.GetCampaign().GetRevision() + 1, Status: pb.GtmCampaignStatus_GTM_CAMPAIGN_STATUS_DRAFT.Enum(),
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not take a live campaign back to DRAFT (to repoint its angle)")
+		clearPick := &pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, ExpectedRevision: 1}
+		_, err = svc.SetCampaignDefaultAngle(token, connect.NewRequest(clearPick))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not change a live campaign's angle")
+		_, err = svc.SetCampaignDefaultAngle(alice, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID, AngleId: angle.GetId()}))
+		assert.Equal(t, connect.CodeAborted, svcerr.Code(err), "a person names the pick's revision")
+		reset, err := svc.SetCampaignDefaultAngle(alice, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{
+			OrgId: orgA, CampaignId: campaignID, AngleId: angle.GetId(), ExpectedRevision: 1,
+		}))
+		require.NoError(t, err, "a person may at any time")
+		pick, err := svc.GetCampaignDefaultAngle(token, connect.NewRequest(&pb.GetCampaignDefaultAngleRequest{OrgId: orgA, CampaignId: campaignID}))
+		require.NoError(t, err)
+		assert.Equal(t, reset.Msg.GetRevision(), pick.Msg.GetRevision())
+		assert.Equal(t, int32(2), pick.Msg.GetRevision())
+
+		brief, err := svc.GetDraftingBrief(token, connect.NewRequest(&pb.GetDraftingBriefRequest{
+			OrgId: orgA, CampaignId: campaignID, Format: "GTM_ITEM_FORMAT_LONG_POST",
+		}))
+		require.NoError(t, err)
+		b := brief.Msg.GetBrief()
+		require.Len(t, b.GetGuides(), 1)
+		assert.Equal(t, "Blog style.", b.GetGuides()[0].GetGuideMd())
+		assert.Equal(t, "campaign", b.GetAngleFrom())
+		assert.Equal(t, angle.GetId(), b.GetAngle().GetId())
+		assert.NotEmpty(t, b.GetNote())
+		assert.Nil(t, b.SuppressedCount, "no limits wired here")
+
+		bob := sessionCtx(t, "bob")
+		_, err = svc.GetAngle(bob, connect.NewRequest(&pb.GetAngleRequest{OrgId: orgB, Id: angle.GetId()}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.GetDraftingBrief(bob, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: orgB, CampaignId: campaignID}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.SetCampaignDefaultAngle(bob, connect.NewRequest(&pb.SetCampaignDefaultAngleRequest{OrgId: orgB, CampaignId: campaignID}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.GetCampaignDefaultAngle(bob, connect.NewRequest(&pb.GetCampaignDefaultAngleRequest{OrgId: orgB, CampaignId: campaignID}))
 		requireRefused(t, err, missingRow)
 	})
 
