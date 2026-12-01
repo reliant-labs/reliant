@@ -54,7 +54,7 @@ export function overviewCounts(strategies: readonly GtmStrategy[], campaigns: re
   const week = weekOf(now);
   const from = week.from.getTime();
   const to = week.to.getTime();
-  const byStatus = (s: GtmStrategyStatus) => strategies.filter((x) => x.status === s).length;
+  const byStatus = (s: GtmStrategyStatus) => strategies.filter((x) => (x.status === GtmStrategyStatus.DRAFT ? GtmStrategyStatus.PROPOSED : x.status) === s).length;
   return {
     proposed: byStatus(GtmStrategyStatus.PROPOSED),
     active: byStatus(GtmStrategyStatus.ACTIVE),
@@ -100,7 +100,7 @@ export function OverviewView() {
   const review = reviewQ.data?.items ?? [];
   const dated = datedQ.data?.items ?? [];
   const counts = overviewCounts(strategies, campaignsQ.data?.campaigns ?? [], review, dated, now);
-  const proposed = strategies.filter((s) => s.status === GtmStrategyStatus.PROPOSED).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+  const proposed = strategies.filter((s) => (s.status === GtmStrategyStatus.PROPOSED || s.status === GtmStrategyStatus.DRAFT)).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
   const upcoming = nextItems(dated, now);
   const queries = [strategiesQ, campaignsQ, reviewQ, datedQ];
   const loading = queries.some((q) => q.isPending);

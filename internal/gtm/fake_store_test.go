@@ -16,6 +16,7 @@ import (
 // revision checks, so the service's rules can be exercised end to end
 // without a database. InTx runs fn once and never rolls back.
 type fakeStore struct {
+	ideas       map[string]*store.GtmIdea
 	campaigns   map[string]*store.GtmCampaign
 	items       map[string]*store.GtmItem
 	positioning map[string]*store.GtmPositioning
@@ -43,6 +44,7 @@ type fakeStore struct {
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
+		ideas:       map[string]*store.GtmIdea{},
 		campaigns:   map[string]*store.GtmCampaign{},
 		items:       map[string]*store.GtmItem{},
 		positioning: map[string]*store.GtmPositioning{},

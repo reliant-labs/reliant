@@ -94,6 +94,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		ID:             r.ID,
 		OrgID:          r.OrgID,
 		CampaignID:     deref(r.CampaignID),
+		IdeaID:         deref(r.IdeaID),
 		Format:         ItemFormat(r.Format),
 		ChannelID:      deref(r.ChannelID),
 		Title:          r.Title,

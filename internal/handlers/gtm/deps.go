@@ -13,6 +13,11 @@ import (
 // declared here, by its consumer, so the package knows only what it uses
 // (forge fix narrow-deps). Add a method when the package calls one.
 type ServiceService interface {
+	ListIdeas(context.Context, gtm.Actor, gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
+	GetIdea(context.Context, gtm.Actor, gtm.GetIdeaInput) (gtm.Idea, error)
+	CreateIdea(context.Context, gtm.Actor, gtm.CreateIdeaInput) (gtm.Idea, error)
+	UpdateIdea(context.Context, gtm.Actor, gtm.UpdateIdeaInput) (gtm.Idea, error)
+	SetIdeaStatus(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ListPositioningRevisions(ctx context.Context, actor gtm.Actor, in gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
 	RestorePositioningRevision(ctx context.Context, actor gtm.Actor, in gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)

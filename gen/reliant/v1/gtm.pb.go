@@ -7374,9 +7374,7 @@ func (x *GetCampaignRequest) GetId() string {
 type GetCampaignResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Campaign *GtmCampaign           `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
-	// Deprecated: ideas are folded into strategies; always empty. The
-	// gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
-	// change that needs approval) or keeps it, empty.
+	// Deprecated: prefer strategies. Still populated for v1 callers.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	Ideas []*GtmIdea `protobuf:"bytes,2,rep,name=ideas,proto3" json:"ideas,omitempty"`
@@ -8109,9 +8107,7 @@ type CreateItemRequest struct {
 	ChannelId string `protobuf:"bytes,5,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	// Empty: no campaign.
 	CampaignId string `protobuf:"bytes,6,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
-	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
-	// cleanup PR removes it (reserving its number and name; a breaking change
-	// that needs approval) or keeps it, ignored.
+	// Deprecated: prefer strategies. The v1 idea link is still accepted.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      string                 `protobuf:"bytes,7,opt,name=idea_id,json=ideaId,proto3" json:"idea_id,omitempty"`
@@ -8335,9 +8331,7 @@ type UpdateItemRequest struct {
 	ChannelId *string `protobuf:"bytes,7,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
 	// Set: links the campaign; empty unlinks it.
 	CampaignId *string `protobuf:"bytes,8,opt,name=campaign_id,json=campaignId,proto3,oneof" json:"campaign_id,omitempty"`
-	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
-	// cleanup PR removes it (reserving its number and name; a breaking change
-	// that needs approval) or keeps it, ignored.
+	// Deprecated: prefer strategies. The v1 idea link is still accepted.
 	//
 	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      *string                `protobuf:"bytes,9,opt,name=idea_id,json=ideaId,proto3,oneof" json:"idea_id,omitempty"`

@@ -35,7 +35,7 @@ var (
 		store.GtmCampaignFieldDirectionUpdatedByKind, store.GtmCampaignFieldDirectionUpdatedAt,
 	}
 	itemUpdateCols = []string{
-		store.GtmItemFieldCampaignID, store.GtmItemFieldFormat, store.GtmItemFieldChannelID,
+		store.GtmItemFieldCampaignID, store.GtmItemFieldIdeaID, store.GtmItemFieldFormat, store.GtmItemFieldChannelID,
 		store.GtmItemFieldTitle, store.GtmItemFieldBodyMd, store.GtmItemFieldStatus, store.GtmItemFieldScheduledAt,
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,

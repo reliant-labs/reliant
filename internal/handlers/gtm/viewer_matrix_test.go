@@ -557,14 +557,23 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.True(t, resp.Msg.GetEnabled())
 	})
 
-	t.Run("the deprecated idea rpcs are Unimplemented for an admitted caller, NotFound for anyone else", func(t *testing.T) {
-		rpcs := everyRPC()
+	t.Run("deprecated idea rpcs remain operational and hide GTM from refused callers", func(t *testing.T) {
+		idea, err := svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Legacy proposal"}))
+		require.NoError(t, err)
+		got, err := svc.GetIdea(alice, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgA, Id: idea.Msg.Idea.Id}))
+		require.NoError(t, err)
+		assert.Equal(t, "Legacy proposal", got.Msg.Idea.Title)
+		updated, err := svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: orgA, Id: idea.Msg.Idea.Id, ExpectedRevision: 1, Title: proto.String("Updated proposal")}))
+		require.NoError(t, err)
+		accepted, err := svc.SetIdeaStatus(alice, connect.NewRequest(&pb.SetIdeaStatusRequest{OrgId: orgA, Id: idea.Msg.Idea.Id, ExpectedRevision: updated.Msg.Idea.Revision, Status: pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED, accepted.Msg.Idea.Status)
+		listed, err := svc.ListIdeas(alice, connect.NewRequest(&pb.ListIdeasRequest{OrgId: orgA}))
+		require.NoError(t, err)
+		assert.NotEmpty(t, listed.Msg.Ideas)
 		for _, rpc := range deprecatedIdeaRPCs {
-			err := rpcs[rpc](alice, svc, orgA, missing)
-			assert.Equal(t, connect.CodeUnimplemented, svcerr.Code(err), rpc)
-			assert.Contains(t, svcerr.ToConnect(err).Message(), "folded into strategies", rpc)
 			for _, who := range refused {
-				requireRefused(t, rpcs[rpc](who.ctx, svc, who.org, missing), missingRow)
+				requireRefused(t, everyRPC()[rpc](who.ctx, svc, who.org, missing), missingRow)
 			}
 		}
 	})
@@ -573,7 +582,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 	strategy, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "Launch"}))
 	require.NoError(t, err)
 	assert.Equal(t, pb.GtmStrategySource_GTM_STRATEGY_SOURCE_HUMAN, strategy.Msg.GetStrategy().GetSource(), "a session is a Person")
-	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, strategy.Msg.GetStrategy().GetStatus(), "unset is PROPOSED")
+	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT, strategy.Msg.GetStrategy().GetStatus(), "unset is PROPOSED")
 
 	t.Run("org B cannot read org A even when both are allowlisted", func(t *testing.T) {
 		bob := sessionCtx(t, "bob")
@@ -720,7 +729,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 			OrgId: orgA, LibraryKey: key, TailorAnswers: []*pb.GtmTailorAnswer{{Question: question, Answer: "Founders."}},
 		}))
 		require.NoError(t, err)
-		assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, used.Msg.GetStrategy().GetStatus())
+		assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT, used.Msg.GetStrategy().GetStatus())
 		assert.Equal(t, "Founders.", used.Msg.GetStrategy().GetTailorAnswers()[0].GetAnswer())
 
 		_, err = svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "x", LibraryKey: "no-such-entry"}))

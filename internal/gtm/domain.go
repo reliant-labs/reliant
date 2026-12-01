@@ -148,6 +148,7 @@ type Campaign struct {
 // MaxCampaignItems.
 type CampaignDetail struct {
 	Campaign Campaign
+	Ideas    []Idea
 	// Items are scheduled ones soonest first, then the rest newest first.
 	Items []Item
 	// Truncated is true when the items held more than the cap; ListItems
@@ -166,6 +167,7 @@ type Item struct {
 	OrgID string
 	// CampaignID is "" for none.
 	CampaignID string
+	IdeaID     string
 	Format     ItemFormat
 	// ChannelID is the channel it goes out on; "" for none yet.
 	ChannelID   string
@@ -517,6 +519,7 @@ type CreateItemInput struct {
 	ChannelID string
 	// CampaignID links a campaign of the org; "" for none.
 	CampaignID  string
+	IdeaID      string
 	ScheduledAt *time.Time
 	// EmailTo and EmailSubject are for an email-type item only.
 	EmailTo      []string
@@ -535,6 +538,7 @@ type UpdateItemInput struct {
 	ChannelID *string
 	// CampaignID, when non-nil, links that campaign; "" unlinks.
 	CampaignID       *string
+	IdeaID           *string
 	ScheduledAt      *time.Time
 	ClearScheduledAt bool
 	// EmailTo, when non-nil, replaces the recipients.

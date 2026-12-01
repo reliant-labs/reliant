@@ -21,16 +21,16 @@ import (
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261201111144_gtm_strategies_absorb_ideas (the catalog, with the
-// write-through trigger) and 20261201111145_gtm_strategies_absorb_ideas_copy
+// 20261201145813_gtm_strategies_absorb_ideas (the catalog, with the
+// write-through trigger) and 20261201145814_gtm_strategies_absorb_ideas_copy
 // (the data) fold GTM ideas into strategies. These tests build the schema as
 // it was before (create_gtm and everything up to it), seed the rows prod's
 // allowlisted tenant could hold, and run the current binary's migrator over
 // them; some stop between the two, as a rollout may.
 const (
-	absorbIdeasVersion     = 20261201111144
-	absorbIdeasCopyVersion = 20261201111145
-	absorbIdeasCopyFile    = "20261201111145_gtm_strategies_absorb_ideas_copy.up.sql"
+	absorbIdeasVersion     = 20261201145813
+	absorbIdeasCopyVersion = 20261201145814
+	absorbIdeasCopyFile    = "20261201145814_gtm_strategies_absorb_ideas_copy.up.sql"
 )
 
 // manualCopyBatch is the copy migration's documented manual path, one batch.
@@ -246,6 +246,13 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err)
 		_, err = raw.Exec(`UPDATE gtm_campaigns SET strategy_id = NULL WHERE id = 'c1'`)
 		require.NoError(t, err)
+		// The previous binary's non-pointer field decodes NULL as "" and
+		// writes it on ordinary edits. The compatibility trigger must admit it.
+		_, err = raw.Exec(`UPDATE gtm_campaigns SET name = 'Old binary edit', strategy_id = '' WHERE id = 'c-alone'`)
+		require.NoError(t, err)
+		var unlinked bool
+		require.NoError(t, raw.QueryRow(`SELECT strategy_id IS NULL FROM gtm_campaigns WHERE id = 'c-alone'`).Scan(&unlinked))
+		assert.True(t, unlinked)
 		refused(t, "gtm_campaigns_strategy_same_org_fkey", `UPDATE gtm_campaigns SET strategy_id = 'i-b' WHERE id = 'c1'`)
 		_, err = raw.Exec(`UPDATE gtm_campaigns SET strategy_id = 'i-proposed' WHERE id = 'c1'`)
 		require.NoError(t, err, "a campaign may move under a strategy that was an idea")
@@ -311,6 +318,23 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		assert.Equal(t, again.revision, readStrategy(t, raw, "i-accepted").revision, "an edit of no carried field leaves the strategy alone")
 	})
 
+	t.Run("strategy edits synchronize the deprecated idea and advance its revision", func(t *testing.T) {
+		_, err := raw.Exec(`INSERT INTO gtm_ideas (id, org_id, kind, title, status, created_by) VALUES ('i-reverse', 'org-a', 'GTM_IDEA_KIND_GTM', 'Before', 'GTM_IDEA_STATUS_PROPOSED', 'u1')`)
+		require.NoError(t, err)
+		_, err = raw.Exec(`UPDATE gtm_strategies SET name = 'After', body_md = 'Shared body', status = 'GTM_STRATEGY_STATUS_ACTIVE', revision = revision + 1 WHERE id = 'i-reverse'`)
+		require.NoError(t, err)
+		var title, body, status string
+		var revision int
+		require.NoError(t, raw.QueryRow(`SELECT title, body_md, status, revision FROM gtm_ideas WHERE id = 'i-reverse'`).Scan(&title, &body, &status, &revision))
+		assert.Equal(t, "After", title)
+		assert.Equal(t, "Shared body", body)
+		assert.Equal(t, "GTM_IDEA_STATUS_ACCEPTED", status)
+		assert.Equal(t, 2, revision)
+		_, err = raw.Exec(`UPDATE gtm_ideas SET body_md = 'Legacy edit' WHERE id = 'i-reverse'`)
+		require.NoError(t, err)
+		assert.Equal(t, "Legacy edit", readStrategy(t, raw, "i-reverse").body)
+	})
+
 	t.Run("an edit of a proposed idea is not carried onto a strategy a person moved on; a status change is", func(t *testing.T) {
 		mapRow := func(t *testing.T) (kind, status, campaign string) {
 			t.Helper()
@@ -322,6 +346,15 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "Agent, v2", readStrategy(t, raw, "i-proposed").body)
 
+		// Model a stale legacy proposal left by an older writer that did not
+		// mirror strategy updates. Keep this defense-in-depth case even though
+		// the current reverse trigger normally keeps the idea status in sync.
+		_, err = raw.Exec(`ALTER TABLE gtm_strategies DISABLE TRIGGER gtm_strategy_idea_compat`)
+		require.NoError(t, err)
+		defer func() {
+			_, err := raw.Exec(`ALTER TABLE gtm_strategies ENABLE TRIGGER gtm_strategy_idea_compat`)
+			require.NoError(t, err)
+		}()
 		for _, moved := range []string{"ACTIVE", "DONE", "REJECTED", "ARCHIVED"} {
 			// A person here moves the strategy on.
 			_, err := raw.Exec(`UPDATE gtm_strategies SET status = $1, revision = revision + 1 WHERE id = 'i-proposed'`, "GTM_STRATEGY_STATUS_"+moved)

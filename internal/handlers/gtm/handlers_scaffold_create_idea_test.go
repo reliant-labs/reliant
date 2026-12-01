@@ -28,16 +28,19 @@ func TestCreateIdea_Generated(t *testing.T) {
 			Req:  connect.NewRequest(&pb.CreateIdeaRequest{OrgId: testOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Launch week"}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{Enabled: true}, nil }
+				m.CreateIdeaFunc = func(context.Context, gtmsvc.Actor, gtmsvc.CreateIdeaInput) (gtmsvc.Idea, error) {
+					return gtmsvc.Idea{ID: "i1"}, nil
+				}
 			},
-			WantErr: connect.CodeUnimplemented,
 		},
 		{
 			Name: "a caller GTM refuses gets NotFound",
 			Req:  connect.NewRequest(&pb.CreateIdeaRequest{OrgId: testOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Launch week"}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{}, nil }
+				m.CreateIdeaFunc = func(context.Context, gtmsvc.Actor, gtmsvc.CreateIdeaInput) (gtmsvc.Idea, error) {
+					return gtmsvc.Idea{}, gtmsvc.ErrNotFound
+				}
 			},
 			WantErr: connect.CodeNotFound,
 		},

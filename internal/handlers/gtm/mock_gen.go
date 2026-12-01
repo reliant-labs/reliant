@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=8f241a4c4c4a86e2ca79970758bbcab5cfba53df6b26f04e2f8cf60b9e6818e7
+// forge:hash=06f9b7dea35f9c427693ac69082144078223e2c6c2d841aee301e9cf80da877f
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -27,6 +27,11 @@ import (
 // canonical "MockServiceService.<Method>Func not set" error.
 type MockServiceService struct {
 	contractkit.Recorder
+	ListIdeasFunc                  func(context.Context, gtm.Actor, gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
+	GetIdeaFunc                    func(context.Context, gtm.Actor, gtm.GetIdeaInput) (gtm.Idea, error)
+	CreateIdeaFunc                 func(context.Context, gtm.Actor, gtm.CreateIdeaInput) (gtm.Idea, error)
+	UpdateIdeaFunc                 func(context.Context, gtm.Actor, gtm.UpdateIdeaInput) (gtm.Idea, error)
+	SetIdeaStatusFunc              func(context.Context, gtm.Actor, gtm.SetIdeaStatusInput) (gtm.Idea, error)
 	CheckClaimsFunc                func(context.Context, gtm.Actor, gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ListPositioningRevisionsFunc   func(context.Context, gtm.Actor, gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
 	RestorePositioningRevisionFunc func(context.Context, gtm.Actor, gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)
@@ -95,6 +100,51 @@ type MockServiceService struct {
 	SetCampaignDefaultAngleFunc    func(context.Context, gtm.Actor, gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetCampaignDefaultAngleFunc    func(context.Context, gtm.Actor, gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBriefFunc           func(context.Context, gtm.Actor, gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+}
+
+// ListIdeas records the call and delegates to ListIdeasFunc when set.
+func (m *MockServiceService) ListIdeas(p0 context.Context, p1 gtm.Actor, p2 gtm.ListIdeasInput) (gtm.ListIdeasResult, error) {
+	m.Recorder.Record("ListIdeas", p0, p1, p2)
+	if m.ListIdeasFunc != nil {
+		return m.ListIdeasFunc(p0, p1, p2)
+	}
+	return *new(gtm.ListIdeasResult), contractkit.MockNotSet("MockServiceService", "ListIdeas")
+}
+
+// GetIdea records the call and delegates to GetIdeaFunc when set.
+func (m *MockServiceService) GetIdea(p0 context.Context, p1 gtm.Actor, p2 gtm.GetIdeaInput) (gtm.Idea, error) {
+	m.Recorder.Record("GetIdea", p0, p1, p2)
+	if m.GetIdeaFunc != nil {
+		return m.GetIdeaFunc(p0, p1, p2)
+	}
+	return *new(gtm.Idea), contractkit.MockNotSet("MockServiceService", "GetIdea")
+}
+
+// CreateIdea records the call and delegates to CreateIdeaFunc when set.
+func (m *MockServiceService) CreateIdea(p0 context.Context, p1 gtm.Actor, p2 gtm.CreateIdeaInput) (gtm.Idea, error) {
+	m.Recorder.Record("CreateIdea", p0, p1, p2)
+	if m.CreateIdeaFunc != nil {
+		return m.CreateIdeaFunc(p0, p1, p2)
+	}
+	return *new(gtm.Idea), contractkit.MockNotSet("MockServiceService", "CreateIdea")
+}
+
+// UpdateIdea records the call and delegates to UpdateIdeaFunc when set.
+func (m *MockServiceService) UpdateIdea(p0 context.Context, p1 gtm.Actor, p2 gtm.UpdateIdeaInput) (gtm.Idea, error) {
+	m.Recorder.Record("UpdateIdea", p0, p1, p2)
+	if m.UpdateIdeaFunc != nil {
+		return m.UpdateIdeaFunc(p0, p1, p2)
+	}
+	return *new(gtm.Idea), contractkit.MockNotSet("MockServiceService", "UpdateIdea")
+}
+
+// SetIdeaStatus records the call and delegates to SetIdeaStatusFunc when set.
+func (m *MockServiceService) SetIdeaStatus(p0 context.Context, p1 gtm.Actor, p2 gtm.SetIdeaStatusInput) (gtm.Idea, error) {
+	m.Recorder.Record("SetIdeaStatus", p0, p1, p2)
+	if m.SetIdeaStatusFunc != nil {
+		return m.SetIdeaStatusFunc(p0, p1, p2)
+	}
+	return *new(gtm.Idea), contractkit.MockNotSet("MockServiceService", "SetIdeaStatus")
 }
 
 // CheckClaims records the call and delegates to CheckClaimsFunc when set.
@@ -707,6 +757,116 @@ func (m *MockServiceService) GetDraftingBrief(ctx context.Context, actor gtm.Act
 		return m.GetDraftingBriefFunc(ctx, actor, in)
 	}
 	return *new(gtm.DraftingBrief), contractkit.MockNotSet("MockServiceService", "GetDraftingBrief")
+}
+
+// MockServiceServiceListIdeasCall is one recorded call of MockServiceService.ListIdeas, one
+// field per parameter.
+type MockServiceServiceListIdeasCall struct {
+	P0 context.Context
+	P1 gtm.Actor
+	P2 gtm.ListIdeasInput
+}
+
+// ListIdeasCalls returns every recorded ListIdeas call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListIdeas").
+func (m *MockServiceService) ListIdeasCalls() []MockServiceServiceListIdeasCall {
+	var out []MockServiceServiceListIdeasCall
+	for _, c := range m.Recorder.Calls("ListIdeas") {
+		var r MockServiceServiceListIdeasCall
+		r.P0, _ = c.Args[0].(context.Context)
+		r.P1, _ = c.Args[1].(gtm.Actor)
+		r.P2, _ = c.Args[2].(gtm.ListIdeasInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetIdeaCall is one recorded call of MockServiceService.GetIdea, one
+// field per parameter.
+type MockServiceServiceGetIdeaCall struct {
+	P0 context.Context
+	P1 gtm.Actor
+	P2 gtm.GetIdeaInput
+}
+
+// GetIdeaCalls returns every recorded GetIdea call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetIdea").
+func (m *MockServiceService) GetIdeaCalls() []MockServiceServiceGetIdeaCall {
+	var out []MockServiceServiceGetIdeaCall
+	for _, c := range m.Recorder.Calls("GetIdea") {
+		var r MockServiceServiceGetIdeaCall
+		r.P0, _ = c.Args[0].(context.Context)
+		r.P1, _ = c.Args[1].(gtm.Actor)
+		r.P2, _ = c.Args[2].(gtm.GetIdeaInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceCreateIdeaCall is one recorded call of MockServiceService.CreateIdea, one
+// field per parameter.
+type MockServiceServiceCreateIdeaCall struct {
+	P0 context.Context
+	P1 gtm.Actor
+	P2 gtm.CreateIdeaInput
+}
+
+// CreateIdeaCalls returns every recorded CreateIdea call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateIdea").
+func (m *MockServiceService) CreateIdeaCalls() []MockServiceServiceCreateIdeaCall {
+	var out []MockServiceServiceCreateIdeaCall
+	for _, c := range m.Recorder.Calls("CreateIdea") {
+		var r MockServiceServiceCreateIdeaCall
+		r.P0, _ = c.Args[0].(context.Context)
+		r.P1, _ = c.Args[1].(gtm.Actor)
+		r.P2, _ = c.Args[2].(gtm.CreateIdeaInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateIdeaCall is one recorded call of MockServiceService.UpdateIdea, one
+// field per parameter.
+type MockServiceServiceUpdateIdeaCall struct {
+	P0 context.Context
+	P1 gtm.Actor
+	P2 gtm.UpdateIdeaInput
+}
+
+// UpdateIdeaCalls returns every recorded UpdateIdea call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateIdea").
+func (m *MockServiceService) UpdateIdeaCalls() []MockServiceServiceUpdateIdeaCall {
+	var out []MockServiceServiceUpdateIdeaCall
+	for _, c := range m.Recorder.Calls("UpdateIdea") {
+		var r MockServiceServiceUpdateIdeaCall
+		r.P0, _ = c.Args[0].(context.Context)
+		r.P1, _ = c.Args[1].(gtm.Actor)
+		r.P2, _ = c.Args[2].(gtm.UpdateIdeaInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetIdeaStatusCall is one recorded call of MockServiceService.SetIdeaStatus, one
+// field per parameter.
+type MockServiceServiceSetIdeaStatusCall struct {
+	P0 context.Context
+	P1 gtm.Actor
+	P2 gtm.SetIdeaStatusInput
+}
+
+// SetIdeaStatusCalls returns every recorded SetIdeaStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetIdeaStatus").
+func (m *MockServiceService) SetIdeaStatusCalls() []MockServiceServiceSetIdeaStatusCall {
+	var out []MockServiceServiceSetIdeaStatusCall
+	for _, c := range m.Recorder.Calls("SetIdeaStatus") {
+		var r MockServiceServiceSetIdeaStatusCall
+		r.P0, _ = c.Args[0].(context.Context)
+		r.P1, _ = c.Args[1].(gtm.Actor)
+		r.P2, _ = c.Args[2].(gtm.SetIdeaStatusInput)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockServiceServiceCheckClaimsCall is one recorded call of MockServiceService.CheckClaims, one

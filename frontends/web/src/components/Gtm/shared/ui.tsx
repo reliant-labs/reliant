@@ -98,6 +98,7 @@ export const isEmailFormat = (format: GtmItemFormat) => format === GtmItemFormat
 
 export const STRATEGY_STATUS: Partial<Record<GtmStrategyStatus, Label>> = {
   [GtmStrategyStatus.PROPOSED]: { label: "Proposed", variant: "warning" },
+  [GtmStrategyStatus.DRAFT]: { label: "Proposed", variant: "warning" },
   [GtmStrategyStatus.ACTIVE]: { label: "Active", variant: "success" },
   [GtmStrategyStatus.DONE]: { label: "Done", variant: "neutral" },
   [GtmStrategyStatus.REJECTED]: { label: "Rejected", variant: "error" },

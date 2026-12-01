@@ -24,20 +24,23 @@ func TestListIdeas_Generated(t *testing.T) {
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.ListIdeasRequest, pb.ListIdeasResponse]{
 		{
-			Name: "an admitted caller gets Unimplemented",
+			Name: "an admitted caller can list legacy ideas",
 			Req:  connect.NewRequest(&pb.ListIdeasRequest{OrgId: testOrg}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{Enabled: true}, nil }
+				m.ListIdeasFunc = func(context.Context, gtmsvc.Actor, gtmsvc.ListIdeasInput) (gtmsvc.ListIdeasResult, error) {
+					return gtmsvc.ListIdeasResult{}, nil
+				}
 			},
-			WantErr: connect.CodeUnimplemented,
 		},
 		{
 			Name: "a caller GTM refuses gets NotFound",
 			Req:  connect.NewRequest(&pb.ListIdeasRequest{OrgId: testOrg}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{}, nil }
+				m.ListIdeasFunc = func(context.Context, gtmsvc.Actor, gtmsvc.ListIdeasInput) (gtmsvc.ListIdeasResult, error) {
+					return gtmsvc.ListIdeasResult{}, gtmsvc.ErrNotFound
+				}
 			},
 			WantErr: connect.CodeNotFound,
 		},

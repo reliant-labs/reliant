@@ -1488,8 +1488,16 @@ func TestSendItemEmail(t *testing.T) {
 func TestGetCampaignCapsItsLists(t *testing.T) {
 	for name, n := range map[string]int{"under": 200, "over": 250} {
 		t.Run(name, func(t *testing.T) {
-			var itemLimit int
+			var itemLimit, ideaLimit int
 			st := &MockStore{
+				ListIdeasFunc: func(_ context.Context, f IdeaFilter) ([]*store.GtmIdea, error) {
+					ideaLimit = f.Limit
+					rows := make([]*store.GtmIdea, 0, n)
+					for i := range min(n, f.Limit) {
+						rows = append(rows, &store.GtmIdea{ID: fmt.Sprint(i), OrgID: orgA})
+					}
+					return rows, nil
+				},
 				GetCampaignFunc: func(_ context.Context, org, id string) (*store.GtmCampaign, error) {
 					return &store.GtmCampaign{ID: id, OrgID: org}, nil
 				},
@@ -1506,6 +1514,8 @@ func TestGetCampaignCapsItsLists(t *testing.T) {
 			d, err := New(Deps{Store: st, Gate: allowGate(orgA)}).GetCampaign(ctx(), person, GetCampaignInput{ID: "c"})
 			require.NoError(t, err)
 			assert.Equal(t, MaxCampaignItems+1, itemLimit)
+			assert.Equal(t, MaxCampaignIdeas+1, ideaLimit)
+			assert.Len(t, d.Ideas, MaxCampaignIdeas)
 			assert.Equal(t, 200, MaxCampaignItems)
 			assert.Len(t, d.Items, 200)
 			assert.Equal(t, n > 200, d.Truncated)

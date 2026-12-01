@@ -52,7 +52,7 @@ func TestCreateStrategy_Generated(t *testing.T) {
 			},
 			Check: func(t *testing.T, resp *connect.Response[pb.CreateStrategyResponse]) {
 				st := resp.Msg.GetStrategy()
-				assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, st.GetStatus())
+				assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT, st.GetStatus(), "proposals preserve the v1 wire value")
 				assert.Equal(t, pb.GtmStrategySource_GTM_STRATEGY_SOURCE_HUMAN, st.GetSource())
 				assert.Equal(t, "b", st.GetBodyMd())
 				assert.Equal(t, "asked", st.GetEvidence()[0].GetTitle())

@@ -49,6 +49,11 @@ import (
 // Service is the GTM domain boundary. Every method takes the Actor it acts
 // for; see the package doc for the rules each applies.
 type Service interface {
+	ListIdeas(context.Context, Actor, ListIdeasInput) (ListIdeasResult, error)
+	GetIdea(context.Context, Actor, GetIdeaInput) (Idea, error)
+	CreateIdea(context.Context, Actor, CreateIdeaInput) (Idea, error)
+	UpdateIdea(context.Context, Actor, UpdateIdeaInput) (Idea, error)
+	SetIdeaStatus(context.Context, Actor, SetIdeaStatusInput) (Idea, error)
 	// GetAccess reports whether the actor may use GTM at all. A refusal, and a
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
@@ -482,6 +487,10 @@ type Email interface {
 // not have as a *LinkError, a violated CHECK as a *ValidationError, and a
 // claim text the org already holds as ErrClaimExists.
 type Store interface {
+	ListIdeas(context.Context, IdeaFilter) ([]*store.GtmIdea, error)
+	GetIdea(context.Context, string, string) (*store.GtmIdea, error)
+	CreateIdea(context.Context, *store.GtmIdea) error
+	UpdateIdea(context.Context, *store.GtmIdea, int32) error
 	// InTx runs fn in one SERIALIZABLE transaction, re-run on a serialization
 	// conflict: fn may run more than once and must do nothing outside the
 	// database. Store calls with the ctx fn receives join it.

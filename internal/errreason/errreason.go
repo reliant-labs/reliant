@@ -61,6 +61,17 @@ const (
 	// FileTooLargeToDownload: DownloadFile on a file over its whole-file cap
 	// (25 MB). FailedPrecondition; the message names the size and the cap.
 	FileTooLargeToDownload = "file_too_large_to_download"
+	// RangedDownloadUnsupported: ReadFileRange or PrepareFolderArchive on a
+	// machine whose Reliant predates ranged reads and folder archives.
+	// FailedPrecondition; the message names the machine to update.
+	RangedDownloadUnsupported = "ranged_download_unsupported"
+	// FileChangedDuringDownload: ReadFileRange named an if_version the file
+	// no longer has. FailedPrecondition; the download starts over.
+	FileChangedDuringDownload = "file_changed_during_download"
+	// FolderTooLargeToDownload: PrepareFolderArchive on a folder over the
+	// archive cap (max_folder_archive_size, or the entry cap).
+	// FailedPrecondition; the message names the limit.
+	FolderTooLargeToDownload = "folder_too_large_to_download"
 	// MachineNeedsUpdateForUploads: BeginFileUpload into the machine's
 	// uploads folder (USER_UPLOADS) on a daemon too old to have it.
 	// FailedPrecondition; the message names the machine to update.
@@ -78,6 +89,15 @@ const (
 	// chat, and SubAgentChatHeader carries that chat's id so the client can
 	// open it. Stopping the sub-agent, or letting it finish, clears it.
 	WorktreeSubAgentRunning = "worktree_subagent_running"
+
+	// IdempotencyKeyReused: a StartRun whose idempotency_key the caller
+	// already used, within its 24 hours, with a different request
+	// (internal/runstart). AlreadyExists; OriginalRunIDHeader carries the run
+	// the key is bound to, when it is bound to one.
+	IdempotencyKeyReused = "idempotency_key_reused"
+	// IdempotencyKeyInFlight: a StartRun whose idempotency_key names a start
+	// of the same request that is still in progress. Aborted; retry it.
+	IdempotencyKeyInFlight = "idempotency_key_in_flight"
 
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride
@@ -112,3 +132,7 @@ const NotDeliveredHeader = "X-Reliant-Not-Delivered-Reason"
 // carries: the id of the chat the running sub-agent belongs to, where it is
 // stopped.
 const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"
+
+// OriginalRunIDHeader is the error metadata an IdempotencyKeyReused refusal
+// carries: the id of the run the key is bound to.
+const OriginalRunIDHeader = "X-Reliant-Original-Run-Id"

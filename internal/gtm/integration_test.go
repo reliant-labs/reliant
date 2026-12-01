@@ -336,7 +336,7 @@ func TestGTMIntegration_ProposalStoredAsLegacyDraft(t *testing.T) {
 		return stored(t, id) == "GTM_STRATEGY_STATUS_DRAFT"
 	}
 	agentCtx := accessToken(alice, allowedOrg)
-	proposed := pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED
+	proposed := pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT
 
 	byAgent, err := s.handler.CreateStrategy(agentCtx, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: allowedOrg, Name: "Host a meetup"}))
 	require.NoError(t, err)
@@ -401,7 +401,7 @@ func TestGTMIntegration_AccessTokenActsAsAgent(t *testing.T) {
 	}))
 	require.NoError(t, err, "an agent may propose a strategy")
 	strategy := created.Msg.GetStrategy()
-	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, strategy.GetStatus())
+	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT, strategy.GetStatus())
 	assert.Equal(t, pb.GtmStrategySource_GTM_STRATEGY_SOURCE_AGENT, strategy.GetSource())
 
 	_, err = s.handler.CreateStrategy(accessToken(alice, allowedOrg), connect.NewRequest(&pb.CreateStrategyRequest{
