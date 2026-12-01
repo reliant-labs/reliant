@@ -20,7 +20,11 @@ type fakeStore struct {
 	items       map[string]*store.GtmItem
 	positioning map[string]*store.GtmPositioning
 	claims      map[string]*store.GtmClaim
-	seq         int
+	// revisions are gtm_positioning_revisions, by org then revision.
+	revisions map[string]map[int32]*store.GtmPositioningRevision
+	// firstParty are gtm_first_party_sources, by org.
+	firstParty map[string]*store.GtmFirstPartySource
+	seq        int
 	// r2s holds the r2/r3 tables (fake_store_r2_test.go).
 	r2s *fakeR2
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
@@ -42,6 +46,8 @@ func newFakeStore() *fakeStore {
 		positioning: map[string]*store.GtmPositioning{},
 		claims:      map[string]*store.GtmClaim{},
 		auto:        newFakeAuto(),
+		revisions:   map[string]map[int32]*store.GtmPositioningRevision{},
+		firstParty:  map[string]*store.GtmFirstPartySource{},
 	}
 }
 
@@ -231,6 +237,95 @@ func (f *fakeStore) UpdatePositioning(_ context.Context, row *store.GtmPositioni
 	c := *row
 	c.Revision = expected + 1
 	f.positioning[row.OrgID] = &c
+	return nil
+}
+
+func (f *fakeStore) CreatePositioningRevision(_ context.Context, row *store.GtmPositioningRevision) error {
+	org := f.revisions[row.OrgID]
+	if org == nil {
+		org = map[int32]*store.GtmPositioningRevision{}
+		f.revisions[row.OrgID] = org
+	}
+	if _, ok := org[row.Revision]; ok {
+		return ErrRevisionConflict
+	}
+	c := *row
+	f.seq++
+	c.ID = fmt.Sprintf("rev-%d", f.seq)
+	org[row.Revision] = &c
+	return nil
+}
+
+func (f *fakeStore) ListPositioningRevisions(_ context.Context, orgID string, limit, offset int) ([]*store.GtmPositioningRevision, error) {
+	var out []*store.GtmPositioningRevision
+	for _, r := range f.revisions[orgID] {
+		c := *r
+		out = append(out, &c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Revision > out[j].Revision })
+	if offset >= len(out) {
+		return nil, nil
+	}
+	out = out[offset:]
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (f *fakeStore) GetPositioningRevision(_ context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error) {
+	r, ok := f.revisions[orgID][revision]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	c := *r
+	return &c, nil
+}
+
+func (f *fakeStore) PrunePositioningRevisions(_ context.Context, orgID string, keep int) error {
+	org := f.revisions[orgID]
+	var latest int32
+	targets := map[int32]bool{}
+	for rev, r := range org {
+		latest = max(latest, rev)
+		if r.RestoredFromRevision != nil {
+			targets[*r.RestoredFromRevision] = true
+		}
+	}
+	for rev := range org {
+		if rev <= latest-int32(keep) && !targets[rev] {
+			delete(org, rev)
+		}
+	}
+	return nil
+}
+
+func (f *fakeStore) GetFirstPartySources(_ context.Context, orgID string) (*store.GtmFirstPartySource, error) {
+	r, ok := f.firstParty[orgID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	c := *r
+	return &c, nil
+}
+
+func (f *fakeStore) CreateFirstPartySources(_ context.Context, row *store.GtmFirstPartySource) error {
+	if _, ok := f.firstParty[row.OrgID]; ok {
+		return ErrRevisionConflict
+	}
+	c := *row
+	f.firstParty[row.OrgID] = &c
+	return nil
+}
+
+func (f *fakeStore) UpdateFirstPartySources(_ context.Context, row *store.GtmFirstPartySource, expected int32) error {
+	cur, ok := f.firstParty[row.OrgID]
+	if !ok || cur.Revision != expected {
+		return ErrRevisionConflict
+	}
+	c := *row
+	c.Revision = expected + 1
+	f.firstParty[row.OrgID] = &c
 	return nil
 }
 

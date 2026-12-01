@@ -160,6 +160,23 @@ type Service interface {
 	// type and models included (what FitsMyBusiness reads). Expected
 	// revision 0 creates it.
 	UpdatePositioning(ctx context.Context, actor Actor, in UpdatePositioningInput) (Positioning, error)
+	// ListPositioningRevisions lists the positioning's recorded revisions,
+	// newest first, each whole with who wrote it. Every UpdatePositioning
+	// and restore records one.
+	ListPositioningRevisions(ctx context.Context, actor Actor, in ListPositioningRevisionsInput) (ListPositioningRevisionsResult, error)
+	// RestorePositioningRevision writes a recorded revision back as a NEW
+	// revision, as the actor, at ExpectedRevision: a person's act.
+	RestorePositioningRevision(ctx context.Context, actor Actor, in RestorePositioningRevisionInput) (Positioning, error)
+	// GetPositioningAuthorship returns the positioning, who last changed
+	// each field (person or agent, the user, the revision and when), and
+	// its latest revisions with the fields each changed: what an agent
+	// reads to draft only empty fields and fields an agent wrote.
+	GetPositioningAuthorship(ctx context.Context, actor Actor, in GetPositioningAuthorshipInput) (PositioningAuthorship, error)
+	// GetFirstPartySources returns the org's own domains and repos, where a
+	// SOURCED claim's evidence must be; revision 0 when none are set.
+	GetFirstPartySources(ctx context.Context, actor Actor) (FirstPartySources, error)
+	// UpdateFirstPartySources replaces them: a person's act.
+	UpdateFirstPartySources(ctx context.Context, actor Actor, in UpdateFirstPartySourcesInput) (FirstPartySources, error)
 
 	// ListClaims lists the org's claims registry.
 	ListClaims(ctx context.Context, actor Actor, in ListClaimsInput) (ListClaimsResult, error)
@@ -512,6 +529,27 @@ type Store interface {
 	CreatePositioning(ctx context.Context, row *store.GtmPositioning) error
 	// UpdatePositioning is UpdateStrategy for the positioning.
 	UpdatePositioning(ctx context.Context, row *store.GtmPositioning, expected int32) error
+	// CreatePositioningRevision records one revision of orgID's positioning;
+	// one already recorded at that revision is ErrRevisionConflict.
+	CreatePositioningRevision(ctx context.Context, row *store.GtmPositioningRevision) error
+	// ListPositioningRevisions returns orgID's recorded revisions, newest
+	// first.
+	ListPositioningRevisions(ctx context.Context, orgID string, limit, offset int) ([]*store.GtmPositioningRevision, error)
+	// GetPositioningRevision returns orgID's recorded revision; ErrNotFound
+	// when it was never recorded.
+	GetPositioningRevision(ctx context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error)
+	// PrunePositioningRevisions deletes orgID's recorded revisions older
+	// than its latest keep, except any a kept revision restored.
+	PrunePositioningRevisions(ctx context.Context, orgID string, keep int) error
+
+	// GetFirstPartySources returns orgID's first-party sources; ErrNotFound
+	// when none are set.
+	GetFirstPartySources(ctx context.Context, orgID string) (*store.GtmFirstPartySource, error)
+	// CreateFirstPartySources inserts orgID's first row; one that exists is
+	// ErrRevisionConflict.
+	CreateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource) error
+	// UpdateFirstPartySources is UpdateIdea for the first-party sources.
+	UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error
 
 	// ListClaims returns the claims f matches, newest first.
 	ListClaims(ctx context.Context, f ClaimFilter) ([]*store.GtmClaim, error)

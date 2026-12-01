@@ -19,8 +19,8 @@ import type { AccountEntry } from "@/lib/demoLayer";
 /** When config.js names none, or names one that is not an https URL. */
 export const DEFAULT_SIGNUP_URL = "https://app.reliantlabs.io/auth";
 
-/** Where a call to action sits: an account surface the demo replaced, the welcome, or the shell's card. */
-export type CtaPlacement = AccountEntry | "welcome" | "card";
+/** Where a call to action sits: an account surface the demo replaced, the welcome, the shell's card, or the tour's last step. */
+export type CtaPlacement = AccountEntry | "welcome" | "card" | "tour";
 
 function configuredSignupUrl(): string {
   try {

@@ -47,6 +47,8 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  GtmFirstPartySourcesSchema,
+  GtmPositioningRevisionSchema,
   GtmPositioningSchema,
   GtmStrategyCategory,
   GtmStrategyLibraryEntrySchema,
@@ -61,6 +63,8 @@ import {
   type GtmEvidence,
   type GtmItem,
   type GtmPositioning,
+  type GtmFirstPartySources,
+  type GtmPositioningRevision,
   type GtmStrategy,
   type GtmStrategyLibraryEntry,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -181,6 +185,10 @@ export interface GtmSampleData {
   /** The idea bank's subset, in bank order (category, then the bank's own order). Read-only: no rpc writes it. */
   library: readonly GtmStrategyLibraryEntry[];
   positioning: GtmPositioning;
+  /** The positioning's recorded revisions (ListPositioningRevisions), oldest first. */
+  positioningRevisions: GtmPositioningRevision[];
+  /** The org's own domains and repos (GetFirstPartySources), which a SOURCED fact's evidence must be on. */
+  firstPartySources: GtmFirstPartySources;
   claims: GtmClaim[];
   /** The campaigns' steps, campaign templates, linked workflows and workflow templates (gtmCampaignWork.ts). */
   steps: GtmCampaignStep[];
@@ -631,8 +639,15 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     // What "fits my business" reads in the library: an online shop on subscriptions.
     businessType: GtmBusinessType.ECOMMERCE,
     businessModels: [GtmBusinessModel.SUBSCRIPTION],
-    updatedBy: GTM_SAMPLE_PERSON, revision: 3, updatedAt: ts(at(-5, 10)),
+    updatedBy: GTM_SAMPLE_PERSON, revision: 3, updatedAt: ts(at(-5, 10)), updatedByKind: GtmActorKind.PERSON,
   });
+  const positioningRevisions: GtmPositioningRevision[] = [
+    create(GtmPositioningRevisionSchema, {
+      orgId: DEMO_ORG, revision: 3, positioningMd: positioning.positioningMd, audiences: positioning.audiences,
+      businessType: positioning.businessType, businessModels: positioning.businessModels,
+      actorKind: GtmActorKind.PERSON, actorUserId: GTM_SAMPLE_PERSON, createdAt: positioning.updatedAt,
+    }),
+  ];
 
   // ── Claims ─────────────────────────────────────────────────────────────────
   const C = GtmClaimCategory;
@@ -683,8 +698,12 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     const category = categoryOf.get(p.libraryKey);
     return p.category || category === undefined ? p : create(GtmStrategySchema, { ...p, category });
   });
+  const firstPartySources = create(GtmFirstPartySourcesSchema, {
+    orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Sample Roasters"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
+  });
+
   return {
-    strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, claims,
+    strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, positioningRevisions, firstPartySources, claims,
     steps: gtmSampleSteps(nowMs, GTM_SAMPLE_PERSON),
     campaignTemplates: gtmCampaignTemplates(ts, (d) => at(d)),
     workflows: gtmSampleWorkflows(nowMs),

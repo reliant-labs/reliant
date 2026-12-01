@@ -114,17 +114,36 @@ var gtmToolNames = []string{
 	ToolSendGtmEmail,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 }
 
 var gtmReadTools = map[string]bool{
 	ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true, ToolListGtmCampaignSteps: true, ToolGetGtmWorkflowTemplate: true,
+	ToolReadProductAnalytics: true, ToolListGtmCampaignSteps: true, ToolGetGtmWorkflowTemplate: true, ToolListGtmFacts: true,
 }
 
 // gtmChats is the chat store: chat-1 in tenant zero, another chat in an org
 // that is not allowlisted.
 type gtmChats struct{}
+
+// GetThread is the chat's threads: thread-1 its root, thread-fork a fork the
+// person continues, thread-sub a spawned sub-agent, thread-node a workflow
+// node's.
+func (gtmChats) GetThread(_ context.Context, id string) (*db.Thread, error) {
+	root := "thread-1"
+	switch id {
+	case "thread-1":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, Origin: db.ThreadOriginMain}, nil
+	case "thread-fork":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginFork}, nil
+	case "thread-sub":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginSpawn}, nil
+	case "thread-node":
+		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginNode}, nil
+	}
+	return nil, errors.New("thread not found")
+}
 
 func (gtmChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
 	org := map[string]string{gtmTestChat: gtmTestOrg, gtmOtherChat: gtmOtherOrg}[id]
@@ -160,6 +179,8 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolAttachGtmAsset:       NewAttachGtmAssetTool,
 		ToolListGtmCampaignSteps: NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
 		ToolLinkGtmWorkflow: NewLinkGtmWorkflowTool, ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
+		ToolSaveGtmPositioning: NewSaveGtmPositioningTool,
+		ToolListGtmFacts:       NewListGtmFactsTool, ToolSaveGtmFact: NewSaveGtmFactTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)
@@ -364,10 +385,17 @@ func gtmMock(t *testing.T) *gtm.MockService {
 			agent(a)
 			return channel, nil
 		},
-		GetPositioningFunc: func(_ context.Context, a gtm.Actor) (gtm.Positioning, error) {
+		GetFirstPartySourcesFunc: func(_ context.Context, a gtm.Actor) (gtm.FirstPartySources, error) {
 			agent(a)
-			return gtm.Positioning{PositioningMD: "Agents for teams.", Audiences: []string{"founders"}, Revision: 4, UpdatedAt: gtmNow(),
-				BusinessType: gtm.BusinessDeveloperTools, BusinessModels: []gtm.BusinessModel{gtm.ModelFreemium, gtm.ModelSubscription}}, nil
+			return gtm.FirstPartySources{Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, Revision: 1}, nil
+		},
+		GetPositioningAuthorshipFunc: func(_ context.Context, a gtm.Actor, _ gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error) {
+			agent(a)
+			return gtm.PositioningAuthorship{
+				Positioning: gtm.Positioning{PositioningMD: "Agents for teams.", Audiences: []string{"founders"}, Revision: 4, UpdatedAt: gtmNow(),
+					BusinessType: gtm.BusinessDeveloperTools, BusinessModels: []gtm.BusinessModel{gtm.ModelFreemium, gtm.ModelSubscription}},
+				Fields: []gtm.FieldAuthor{{Field: gtm.FieldPositioningMD, Kind: gtm.WrittenByPerson, UserID: "u", Revision: 4, At: gtmNow()}},
+			}, nil
 		},
 		CheckClaimsFunc: func(_ context.Context, a gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error) {
 			agent(a)
@@ -564,6 +592,8 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 			assert.Equal(t, float64(4), out["revision"])
 			assert.Equal(t, "DEVELOPER_TOOLS", out["business_type"])
 			assert.Equal(t, []any{"FREEMIUM", "SUBSCRIPTION"}, out["business_models"])
+			assert.Equal(t, "PERSON", out["fields"].([]any)[0].(map[string]any)["written_by"])
+			assert.Equal(t, []any{"acme.dev"}, out["first_party_sources"].(map[string]any)["domains"])
 		}},
 		{ToolCheckGtmClaims, `{"text":"Free forever."}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			assert.Equal(t, "Free forever.", lastInput[gtm.CheckClaimsInput](t, m, "CheckClaims").Text)

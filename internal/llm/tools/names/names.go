@@ -177,6 +177,11 @@ const (
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
+	// Write the positioning, and list and propose facts (the claims
+	// registry); a person verifies.
+	ToolSaveGtmPositioning = "save_gtm_positioning"
+	ToolListGtmFacts       = "list_gtm_facts"
+	ToolSaveGtmFact        = "save_gtm_fact"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -193,6 +198,7 @@ var AllToolNames = []string{
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
