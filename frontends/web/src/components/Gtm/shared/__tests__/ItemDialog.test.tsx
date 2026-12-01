@@ -464,6 +464,19 @@ describe("ItemDialog reads its item", () => {
     expect(screen.queryByTestId("gtm-item-edit-moved")).not.toBeInTheDocument();
   });
 
+  it("Reload drops the person's typing and opens the latest version", async () => {
+    let server = post;
+    const { queryClient } = renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": () => ({ item: server }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "My title" } });
+    server = at(4, { title: "Their title" });
+    await queryClient.invalidateQueries();
+    const notice = await screen.findByTestId("gtm-item-edit-moved");
+    fireEvent.click(within(notice).getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Their title"));
+    expect(screen.queryByTestId("gtm-item-edit-moved")).not.toBeInTheDocument();
+  });
+
   it("follows a change elsewhere while the editor holds nothing typed", async () => {
     let server = post;
     const { queryClient } = renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": () => ({ item: server }) });

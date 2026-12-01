@@ -84,7 +84,8 @@ function LiveItemDialog({ id, seed, onClose }: { id: string; seed: GtmItem | und
   const orgId = useGtmOrgId();
   const q = useGetItem({ orgId, id }, { enabled: !!orgId });
   const [saved, setSaved] = useState<GtmItem | undefined>(undefined);
-  const onSaved = useCallback((written: GtmItem | undefined) => written && setSaved((cur) => newestItem(written, cur)), []);
+  // Only this dialog's item: a write that answers another item is not this one's newest.
+  const onSaved = useCallback((written: GtmItem | undefined) => written?.id === id && setSaved((cur) => newestItem(written, cur)), [id]);
   const notFound = q.isError && ConnectError.from(q.error).code === Code.NotFound;
   const item = newestItem(q.data?.item, saved, seed);
   if (notFound || !item) {
@@ -235,7 +236,8 @@ function OpenItemDialog({
           </div>
           {base ? (
             <>
-              {moved && (
+              {/* Only over typing kept: a clean editor follows the new revision at once (the effect above), with no flash. */}
+              {moved && dirty && !rebase && (
                 <p className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-muted px-3 py-2 text-ink-muted" role="status" data-testid="gtm-item-edit-moved">
                   Changed since you opened it: reload to see the latest. Saving as it is will be refused.
                   <Button variant="ghost" size="xs" onClick={() => setRebase(true)}>
