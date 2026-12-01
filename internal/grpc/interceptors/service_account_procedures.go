@@ -15,7 +15,8 @@ import (
 // serviceAccountProcedures are the ONLY procedures a service account may
 // call: an org's app principal, a service-account user with no login whose
 // key is an `rlat_` access token (dev-docs/design/reliant-engine.md §4.1, D2;
-// auth.IsServiceAccount). It is the run, trigger and inbox procedures whose
+// auth.IsServiceAccount). It is the run, trigger and inbox procedures (and
+// Reliant Engine's, reliant.engine.v1 EngineRunService) whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
 // runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
 // inbox:manage), and Reliant Engine's end-user management.
@@ -61,6 +62,13 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       true,
 	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      true,
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: true,
+	// Reliant Engine's runs (reliant.engine.v1): the app principal is who
+	// Engine serves. CancelRun is the app's; deciding an approval never is.
+	enginev1connect.EngineRunServiceStartRunProcedure:        true,
+	enginev1connect.EngineRunServiceGetRunProcedure:          true,
+	enginev1connect.EngineRunServiceListRunsProcedure:        true,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside
@@ -81,7 +89,7 @@ func requireServiceAccountProcedure(procedure string, verified *auth.Verified) e
 func allowedServiceAccountProcedures() string {
 	names := make([]string, 0, len(serviceAccountProcedures))
 	for p := range serviceAccountProcedures {
-		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/"))
+		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/reliant."))
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")

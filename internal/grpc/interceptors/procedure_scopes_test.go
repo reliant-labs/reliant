@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	enginev1 "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
@@ -86,6 +87,16 @@ var runTriggerRows = []scopeRow{
 
 // inboxRows is the inbox slice. The approval decisions need approvals:decide,
 // granted explicitly (enforceRows treats them apart: reliant:api is refused).
+// engineRows is Reliant Engine's runs (reliant.engine.v1): the same scopes
+// as reliant.v1's, so an app's key reaches either API with one grant.
+var engineRows = []scopeRow{
+	{enginev1connect.EngineRunServiceStartRunProcedure, fat.ScopeRunsStart},
+	{enginev1connect.EngineRunServiceGetRunProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineRunServiceListRunsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineRunServiceStreamRunEventsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineRunServiceCancelRunProcedure, fat.ScopeRunsControl},
+}
+
 var inboxRows = []scopeRow{
 	{reliantv1connect.InboxServiceListInboxProcedure, fat.ScopeInboxRead},
 	{reliantv1connect.InboxServiceDismissInboxItemProcedure, fat.ScopeInboxManage},
@@ -320,11 +331,14 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 		}
 		require.Equal(t, want, ScopeForProcedure(row.procedure), row.procedure)
 	}
+	for _, row := range engineRows {
+		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
+	}
 	for procedure, want := range engineEndUserScopes {
 		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
 	}
-	require.Len(t, procedureScopes, 25+len(engineEndUserScopes),
-		"an entry beyond the 25 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+	require.Len(t, procedureScopes, 30+len(engineEndUserScopes),
+		"an entry beyond the 30 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
@@ -337,6 +351,22 @@ var engineEndUserScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+}
+
+// Every rpc of EngineRunService has a row, so a new one cannot ship without
+// a decision about its scope.
+func TestEngineTableCoversEveryRPC(t *testing.T) {
+	sd := enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService")
+	require.NotNil(t, sd)
+	rows := map[string]bool{}
+	for _, row := range engineRows {
+		rows[row.procedure] = true
+	}
+	for i := 0; i < sd.Methods().Len(); i++ {
+		p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
+		require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
+	}
+	require.Len(t, rows, sd.Methods().Len())
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new

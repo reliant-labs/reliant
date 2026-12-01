@@ -72,6 +72,13 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+	// Reliant Engine (reliant.engine.v1) runs need the same scopes as
+	// reliant.v1's: an app's key holds runs:start, runs:read, runs:control.
+	enginev1connect.EngineRunServiceStartRunProcedure:        fat.ScopeRunsStart,
+	enginev1connect.EngineRunServiceGetRunProcedure:          fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceListRunsProcedure:        fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       fat.ScopeRunsControl,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

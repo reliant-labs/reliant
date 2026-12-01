@@ -213,7 +213,9 @@ message StartRunRequest {
         pattern: "^[A-Za-z0-9_.:-]+$"
       }
     }
-    values: {string: {max_len: 512}}
+    values: {
+      string: {max_len: 512}
+    }
   }];
 
   // IdempotencyKey makes the start safe to retry. It is unique per app for
