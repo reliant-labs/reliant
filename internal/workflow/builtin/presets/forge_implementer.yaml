@@ -17,7 +17,7 @@ params:
   # search.
   skills:
     - forge-libraries
-  # tag:coding:default plus the component library (the charter requires a unit to search
+  # tag:coding:core plus the component library (the charter requires a unit to search
   # for a component before hand-rolling one), plus prove_test, which turns "show
   # the new test fails before the fix and passes after" into one call. In the
   # roofers dogfood run all three implementation units skipped that check when
@@ -55,7 +55,7 @@ params:
   # attribute what it sees, and holds the full chrome grant plus a schema that
   # rejects a review submitting no snapshots.
   tools:
-    - tag:coding:default
+    - tag:coding:core
     - component_library
     - prove_test
   spawn_presets:
