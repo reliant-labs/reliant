@@ -32,7 +32,7 @@ schema ApiServerConfigChatCollaboration:
     enabled: bool = False
 
 # forge:section schema ApiServerConfig
-# forge:hash=70a5c3da826d1b4b0a2342182ff37dacf56916fcbbc2188976a71baeed9bd5b5
+# forge:hash=0556a3fba5025126d056e931c6c24ec84b0651e2d97504e14fedcf7bc80a327c
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -116,6 +116,8 @@ schema ApiServerConfig:
     max_upload_size: int = 10485760
     # Largest file uploaded into a workspace through the Files tab, in bytes
     max_workspace_upload_size: int = 2147483648
+    # Largest folder, in bytes of file content, downloaded as .zip through the Files tab
+    max_folder_archive_size: int = 2147483648
     # Worktree auto-archive: dry-run, on or off
     worktree_auto_archive: str = "dry-run"
     # How long a landed worktree's chats must be quiet before it is archived (0 = off)
@@ -235,7 +237,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "apiServerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of ApiServerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section apiServerConfigEnvMap values (root)
-        # forge:hash=e19c7e09f7d047257199de3fa19f0b37af983f13ed4557e138f16ce72f6bfa32
+        # forge:hash=643ccb7adb297573a61e0f32a59f2d0ec7a16e9f54a2b1e18ab4f81430a6315b
         "JWT_PUBLIC_KEY" = c.jwt_public_key
         "JWT_PUBLIC_KEY_FILE" = c.jwt_public_key_file
         "RELIANT_JWKS_URL" = c.jwks_url
@@ -272,6 +274,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "MCP_OAUTH_SCOPES" = c.mcp_oauth_scopes
         "MAX_UPLOAD_SIZE" = str(c.max_upload_size)
         "MAX_WORKSPACE_UPLOAD_SIZE" = str(c.max_workspace_upload_size)
+        "MAX_FOLDER_ARCHIVE_SIZE" = str(c.max_folder_archive_size)
         "RELIANT_WORKTREE_AUTO_ARCHIVE" = c.worktree_auto_archive
         "RELIANT_WORKTREE_LANDED_IDLE" = c.worktree_landed_idle
         "RELIANT_WORKTREE_RECLAIM_QUIET" = c.worktree_reclaim_quiet
@@ -2050,7 +2053,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=b886b9e15f7cbab88cea14d98ac8871540b0f0146dbf82024c98f6fc1d072dbc
+# forge:hash=85be63e6235bb18dc08fa82b43c4b779d58c4f16d2c9c12423dedde5861104d6
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2092,6 +2095,8 @@ schema WorkerConfig:
     ledger_retention_start_delay: str = "1h"
     # Age past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)
     node_observation_retention: str = "0s"
+    # Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)
+    run_event_log_retention: str = "2160h"
 
     check:
         pre_stop_delay != "", "pre_stop_delay = \"\" cannot reach the process: an empty PRE_STOP_DELAY counts as unset, so it would load the default \"5s\" — set a value"
@@ -2102,6 +2107,7 @@ schema WorkerConfig:
         step_execution_retention != "", "step_execution_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_STEP_EXECUTION_RETENTION counts as unset, so it would load the default \"0s\" — set a value"
         ledger_retention_start_delay != "", "ledger_retention_start_delay = \"\" cannot reach the process: an empty RELIANT_WORKER_LEDGER_RETENTION_START_DELAY counts as unset, so it would load the default \"1h\" — set a value"
         node_observation_retention != "", "node_observation_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_NODE_OBSERVATION_RETENTION counts as unset, so it would load the default \"0s\" — set a value"
+        run_event_log_retention != "", "run_event_log_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_RUN_EVENT_LOG_RETENTION counts as unset, so it would load the default \"2160h\" — set a value"
 
 # forge:section env-map workerConfigEnvMap
 # forge:hash=73c8553dedb9f5b3bcefc972bda5c8ae27cb0bf15a6e1addcc5f36ef1a92c4d7
@@ -2148,7 +2154,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=332d9678c869ea4b0a455eda103e315639930151792e6adb703537974125ef11
+        # forge:hash=8a10ddd133b84708e76050358481acd5e09f7428da15744c9142382e11f043ef
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2171,6 +2177,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_STEP_EXECUTION_RETENTION" = c.step_execution_retention
         "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY" = c.ledger_retention_start_delay
         "RELIANT_WORKER_NODE_OBSERVATION_RETENTION" = c.node_observation_retention
+        "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
 
         # forge:section workerConfigEnvMap values (end)
         # forge:hash=fa178fe4044cdbd75d3e720bd63a7af32e878a5551d581a0f83e855bb2cb706b
@@ -2332,7 +2339,7 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root api env (root)
-            # forge:hash=ad9dafb4669d45f2cd7f83d60569745e6f837d4bfacd7c42271db51750e1e20a
+            # forge:hash=b10aa6c43f1401efa267f9b8fe3292c61e2c9e019689a9c9f6909a2ef8c0d3e5
             "JWT_PUBLIC_KEY",
             "JWT_PUBLIC_KEY_FILE",
             "RELIANT_JWKS_URL",
@@ -2369,6 +2376,7 @@ ROOTS: {str: Root} = {
             "MCP_OAUTH_SCOPES",
             "MAX_UPLOAD_SIZE",
             "MAX_WORKSPACE_UPLOAD_SIZE",
+            "MAX_FOLDER_ARCHIVE_SIZE",
             "RELIANT_WORKTREE_AUTO_ARCHIVE",
             "RELIANT_WORKTREE_LANDED_IDLE",
             "RELIANT_WORKTREE_RECLAIM_QUIET",
@@ -2875,7 +2883,7 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_PATH_STYLE",
 
             # forge:section root worker env (root) #3
-            # forge:hash=70d220a87f5a1a77143da462766d214493a2c6a59bee71c9f8c96ba9896ae6b8
+            # forge:hash=bcdfb8d0175c465282d1b9707bf93fe3c7d220099a68fce1586ade7ced152023
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -2896,6 +2904,7 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_STEP_EXECUTION_RETENTION",
             "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY",
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
+            "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
 
             # forge:section root worker env (end)
             # forge:hash=870d2e1cb19ff2c9d8d3359b10e1fe506b0ea907940a4ad023f3f6bc6b0cdf3d
