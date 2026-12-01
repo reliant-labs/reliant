@@ -1596,6 +1596,10 @@ type Trigger struct {
 	MachinePoolId string `protobuf:"bytes,33,opt,name=machine_pool_id,json=machinePoolId,proto3" json:"machine_pool_id,omitempty"`
 	// Read-only: that pool's name.
 	MachinePoolName string `protobuf:"bytes,34,opt,name=machine_pool_name,json=machinePoolName,proto3" json:"machine_pool_name,omitempty"`
+	// The placement priority of the runs this activation launches on a
+	// machine pool; see TriggerDefinition.placement_priority. Unset: the
+	// workflow's `placement.priority` (0 when it declares none).
+	PlacementPriority *int32 `protobuf:"varint,39,opt,name=placement_priority,json=placementPriority,proto3,oneof" json:"placement_priority,omitempty"`
 	// Read-only: how this trigger's recent firings went.
 	Health *TriggerHealth `protobuf:"bytes,15,opt,name=health,proto3" json:"health,omitempty"`
 	// Read-only: name of the project the runs execute in. Empty if it was
@@ -1847,6 +1851,13 @@ func (x *Trigger) GetMachinePoolName() string {
 		return x.MachinePoolName
 	}
 	return ""
+}
+
+func (x *Trigger) GetPlacementPriority() int32 {
+	if x != nil && x.PlacementPriority != nil {
+		return *x.PlacementPriority
+	}
+	return 0
 }
 
 func (x *Trigger) GetHealth() *TriggerHealth {
@@ -2336,9 +2347,14 @@ type TriggerEvent struct {
 	// from, and why it could not run when it could not. Unset for a firing
 	// recorded without one (an ad hoc start, or one recorded before firings
 	// carried it).
-	Definition    *TriggerEventDefinition `protobuf:"bytes,12,opt,name=definition,proto3,oneof" json:"definition,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Definition *TriggerEventDefinition `protobuf:"bytes,12,opt,name=definition,proto3,oneof" json:"definition,omitempty"`
+	// Read-only: the placement priority this firing was resolved to on a
+	// machine pool, once (FireTriggerRequest.placement_priority, else the
+	// trigger's, else the workflow's `placement.priority`). Unset until the
+	// firing needed one, and for a firing that never did.
+	PlacementPriority *int32 `protobuf:"varint,13,opt,name=placement_priority,json=placementPriority,proto3,oneof" json:"placement_priority,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *TriggerEvent) Reset() {
@@ -2453,6 +2469,13 @@ func (x *TriggerEvent) GetDefinition() *TriggerEventDefinition {
 		return x.Definition
 	}
 	return nil
+}
+
+func (x *TriggerEvent) GetPlacementPriority() int32 {
+	if x != nil && x.PlacementPriority != nil {
+		return *x.PlacementPriority
+	}
+	return 0
 }
 
 // TriggerEventDefinition is the workflow definition one firing resolved, so
@@ -2743,6 +2766,16 @@ type TriggerDefinition struct {
 	// for the run's life. Exactly one of daemon_id, no_machine and
 	// machine_pool_id is set. See dev-docs/design/machine-pools.md.
 	MachinePoolId string `protobuf:"bytes,26,opt,name=machine_pool_id,json=machinePoolId,proto3" json:"machine_pool_id,omitempty"`
+	// Orders this activation's runs against every other run waiting for the
+	// same machine pool: higher places first, equal priorities first come,
+	// first served, and a pool's reserved slots go only to runs at or above
+	// its reserved_min_priority. Overrides the workflow's `placement.priority`
+	// for this activation; unset uses it (0 when it declares none). Means
+	// nothing without machine_pool_id or a workflow `daemon: {pool: …}`.
+	//
+	// Unlike the rest of this message, unset on UpdateTrigger keeps the stored
+	// value (a client that predates the field sends it unset); set replaces it.
+	PlacementPriority *int32 `protobuf:"varint,29,opt,name=placement_priority,json=placementPriority,proto3,oneof" json:"placement_priority,omitempty"`
 	// Send an OS notification when a run completes successfully
 	// (Trigger.notify_on_complete); never an Inbox item. Replaced on update, like every
 	// other field here, so a client editing a trigger must send the current
@@ -2893,6 +2926,13 @@ func (x *TriggerDefinition) GetMachinePoolId() string {
 		return x.MachinePoolId
 	}
 	return ""
+}
+
+func (x *TriggerDefinition) GetPlacementPriority() int32 {
+	if x != nil && x.PlacementPriority != nil {
+		return *x.PlacementPriority
+	}
+	return 0
 }
 
 func (x *TriggerDefinition) GetNotifyOnComplete() bool {
@@ -3922,6 +3962,11 @@ type EnableWorkflowRequest struct {
 	DaemonId      string `protobuf:"bytes,4,opt,name=daemon_id,json=daemonId,proto3" json:"daemon_id,omitempty"`
 	NoMachine     bool   `protobuf:"varint,5,opt,name=no_machine,json=noMachine,proto3" json:"no_machine,omitempty"`
 	MachinePoolId string `protobuf:"bytes,15,opt,name=machine_pool_id,json=machinePoolId,proto3" json:"machine_pool_id,omitempty"`
+	// The placement priority of every activation's runs, as
+	// TriggerDefinition.placement_priority. Unset keeps an existing
+	// activation's stored value (a new one gets none: the workflow's
+	// `placement.priority`).
+	PlacementPriority *int32 `protobuf:"varint,17,opt,name=placement_priority,json=placementPriority,proto3,oneof" json:"placement_priority,omitempty"`
 	// The connection each integration trigger listens through, keyed by
 	// integration id (e.g. "github"). One entry serves every trigger of that
 	// integration. An integration with no entry keeps the connection an
@@ -4036,6 +4081,13 @@ func (x *EnableWorkflowRequest) GetMachinePoolId() string {
 	return ""
 }
 
+func (x *EnableWorkflowRequest) GetPlacementPriority() int32 {
+	if x != nil && x.PlacementPriority != nil {
+		return *x.PlacementPriority
+	}
+	return 0
+}
+
 func (x *EnableWorkflowRequest) GetConnectionIds() map[string]string {
 	if x != nil {
 		return x.ConnectionIds
@@ -4119,6 +4171,9 @@ type WorkflowTriggerOverride struct {
 	DaemonId      *string `protobuf:"bytes,3,opt,name=daemon_id,json=daemonId,proto3,oneof" json:"daemon_id,omitempty"`
 	NoMachine     *bool   `protobuf:"varint,4,opt,name=no_machine,json=noMachine,proto3,oneof" json:"no_machine,omitempty"`
 	MachinePoolId *string `protobuf:"bytes,8,opt,name=machine_pool_id,json=machinePoolId,proto3,oneof" json:"machine_pool_id,omitempty"`
+	// Replaces the shared placement priority for this trigger
+	// (EnableWorkflowRequest.placement_priority).
+	PlacementPriority *int32 `protobuf:"varint,10,opt,name=placement_priority,json=placementPriority,proto3,oneof" json:"placement_priority,omitempty"`
 	// Replaces the shared connection for this integration trigger.
 	ConnectionId *string `protobuf:"bytes,5,opt,name=connection_id,json=connectionId,proto3,oneof" json:"connection_id,omitempty"`
 	// Replaces the shared prompt for this trigger.
@@ -4198,6 +4253,13 @@ func (x *WorkflowTriggerOverride) GetMachinePoolId() string {
 		return *x.MachinePoolId
 	}
 	return ""
+}
+
+func (x *WorkflowTriggerOverride) GetPlacementPriority() int32 {
+	if x != nil && x.PlacementPriority != nil {
+		return *x.PlacementPriority
+	}
+	return 0
 }
 
 func (x *WorkflowTriggerOverride) GetConnectionId() string {
@@ -4565,9 +4627,15 @@ func (x *TriggerFailure) GetMessage() string {
 type FireTriggerRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Id of the trigger to run now.
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The placement priority of this one run, over the trigger's and its
+	// workflow's (TriggerDefinition.placement_priority): e.g. to put an urgent
+	// manual run at the head of its machine pool's queue. Recorded on the
+	// event it creates (TriggerEvent.placement_priority). Unset uses the
+	// trigger's.
+	PlacementPriority *int32 `protobuf:"varint,2,opt,name=placement_priority,json=placementPriority,proto3,oneof" json:"placement_priority,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *FireTriggerRequest) Reset() {
@@ -4605,6 +4673,13 @@ func (x *FireTriggerRequest) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *FireTriggerRequest) GetPlacementPriority() int32 {
+	if x != nil && x.PlacementPriority != nil {
+		return *x.PlacementPriority
+	}
+	return 0
 }
 
 // FireTriggerResponse is the response for FireTrigger.
@@ -5614,7 +5689,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
-	"\x06source\"\x97\x0f\n" +
+	"\x06source\"\xe2\x0f\n" +
 	"\aTrigger\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -5641,7 +5716,8 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\n" +
 	"no_machine\x18\x1b \x01(\bR\tnoMachine\x12&\n" +
 	"\x0fmachine_pool_id\x18! \x01(\tR\rmachinePoolId\x12*\n" +
-	"\x11machine_pool_name\x18\" \x01(\tR\x0fmachinePoolName\x121\n" +
+	"\x11machine_pool_name\x18\" \x01(\tR\x0fmachinePoolName\x122\n" +
+	"\x12placement_priority\x18' \x01(\x05H\x04R\x11placementPriority\x88\x01\x01\x121\n" +
 	"\x06health\x18\x0f \x01(\v2\x19.reliant.v1.TriggerHealthR\x06health\x12!\n" +
 	"\fproject_name\x18\x10 \x01(\tR\vprojectName\x12\x1f\n" +
 	"\vdaemon_name\x18\x11 \x01(\tR\n" +
@@ -5655,14 +5731,14 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x0eworkflow_event\x18\x17 \x01(\v2\x1f.reliant.v1.WorkflowEventSourceH\x00R\rworkflowEvent\x12<\n" +
 	"\n" +
 	"record_due\x18& \x01(\v2\x1b.reliant.v1.RecordDueSourceH\x00R\trecordDue\x12(\n" +
-	"\rconnection_id\x18\x18 \x01(\tH\x04R\fconnectionId\x88\x01\x01\x12$\n" +
-	"\vwebhook_url\x18\x19 \x01(\tH\x05R\n" +
+	"\rconnection_id\x18\x18 \x01(\tH\x05R\fconnectionId\x88\x01\x01\x12$\n" +
+	"\vwebhook_url\x18\x19 \x01(\tH\x06R\n" +
 	"webhookUrl\x88\x01\x01\x12.\n" +
-	"\x10workflow_trigger\x18\x1a \x01(\tH\x06R\x0fworkflowTrigger\x88\x01\x01\x12C\n" +
+	"\x10workflow_trigger\x18\x1a \x01(\tH\aR\x0fworkflowTrigger\x88\x01\x01\x12C\n" +
 	"\x0facting_identity\x18\x1c \x01(\x0e2\x1a.reliant.v1.ActingIdentityR\x0eactingIdentity\x12'\n" +
 	"\x0fwebhook_managed\x18\x1d \x01(\bR\x0ewebhookManaged\x12P\n" +
 	"\x11definition_source\x18  \x01(\v2#.reliant.v1.TriggerDefinitionSourceR\x10definitionSource\x12\x1a\n" +
-	"\x06org_id\x18# \x01(\tH\aR\x05orgId\x88\x01\x01\x12#\n" +
+	"\x06org_id\x18# \x01(\tH\bR\x05orgId\x88\x01\x01\x12#\n" +
 	"\rpaused_reason\x18$ \x01(\tR\fpausedReason\x12L\n" +
 	"\x12unattended_funding\x18% \x01(\x0e2\x1d.reliant.v1.UnattendedFundingR\x11unattendedFunding\x1a:\n" +
 	"\fPresetsEntry\x12\x10\n" +
@@ -5674,7 +5750,8 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x06sourceB\x0e\n" +
 	"\f_worktree_idB\x0f\n" +
 	"\r_next_fire_atB\r\n" +
-	"\v_last_eventB\x10\n" +
+	"\v_last_eventB\x15\n" +
+	"\x13_placement_priorityB\x10\n" +
 	"\x0e_connection_idB\x0e\n" +
 	"\f_webhook_urlB\x13\n" +
 	"\x11_workflow_triggerB\t\n" +
@@ -5704,7 +5781,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\bapproval\x18\n" +
 	" \x01(\tR\bapproval\x12-\n" +
 	"\x12capabilities_added\x18\v \x03(\tR\x11capabilitiesAdded\x121\n" +
-	"\x14capabilities_removed\x18\f \x03(\tR\x13capabilitiesRemoved\"\xe4\x04\n" +
+	"\x14capabilities_removed\x18\f \x03(\tR\x13capabilitiesRemoved\"\xaf\x05\n" +
 	"\fTriggerEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\"\n" +
 	"\n" +
@@ -5722,13 +5799,15 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x10fire_workflow_id\x18\v \x01(\tR\x0efireWorkflowId\x12G\n" +
 	"\n" +
 	"definition\x18\f \x01(\v2\".reliant.v1.TriggerEventDefinitionH\x04R\n" +
-	"definition\x88\x01\x01B\r\n" +
+	"definition\x88\x01\x01\x122\n" +
+	"\x12placement_priority\x18\r \x01(\x05H\x05R\x11placementPriority\x88\x01\x01B\r\n" +
 	"\v_trigger_idB\n" +
 	"\n" +
 	"\b_chat_idB\x06\n" +
 	"\x04_runB\t\n" +
 	"\a_senderB\r\n" +
-	"\v_definition\"\xec\x02\n" +
+	"\v_definitionB\x15\n" +
+	"\x13_placement_priority\"\xec\x02\n" +
 	"\x16TriggerEventDefinition\x12\x1a\n" +
 	"\bworkflow\x18\x01 \x01(\tR\bworkflow\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
@@ -5750,7 +5829,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x1a\n" +
-	"\bverified\x18\x04 \x01(\bR\bverified\"\xae\n" +
+	"\bverified\x18\x04 \x01(\bR\bverified\"\xf9\n" +
 	"\n" +
 	"\x11TriggerDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
@@ -5766,12 +5845,13 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\tdaemon_id\x18\t \x01(\tR\bdaemonId\x12\x1d\n" +
 	"\n" +
 	"no_machine\x18\x0e \x01(\bR\tnoMachine\x12&\n" +
-	"\x0fmachine_pool_id\x18\x1a \x01(\tR\rmachinePoolId\x12,\n" +
+	"\x0fmachine_pool_id\x18\x1a \x01(\tR\rmachinePoolId\x122\n" +
+	"\x12placement_priority\x18\x1d \x01(\x05H\x03R\x11placementPriority\x88\x01\x01\x12,\n" +
 	"\x12notify_on_complete\x18\n" +
 	" \x01(\bR\x10notifyOnComplete\x12\x16\n" +
 	"\x06filter\x18\v \x01(\tR\x06filter\x12(\n" +
-	"\rconnection_id\x18\f \x01(\tH\x03R\fconnectionId\x88\x01\x01\x123\n" +
-	"\x13webhook_hmac_secret\x18\r \x01(\tH\x04R\x11webhookHmacSecret\x88\x01\x01\x128\n" +
+	"\rconnection_id\x18\f \x01(\tH\x04R\fconnectionId\x88\x01\x01\x123\n" +
+	"\x13webhook_hmac_secret\x18\r \x01(\tH\x05R\x11webhookHmacSecret\x88\x01\x01\x128\n" +
 	"\bschedule\x18\x14 \x01(\v2\x1a.reliant.v1.ScheduleSourceH\x00R\bschedule\x125\n" +
 	"\awebhook\x18\x15 \x01(\v2\x19.reliant.v1.WebhookSourceH\x00R\awebhook\x12A\n" +
 	"\vintegration\x18\x16 \x01(\v2\x1d.reliant.v1.IntegrationSourceH\x00R\vintegration\x12H\n" +
@@ -5790,7 +5870,8 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x06sourceB\x0e\n" +
 	"\f_worktree_idB\n" +
 	"\n" +
-	"\b_enabledB\x10\n" +
+	"\b_enabledB\x15\n" +
+	"\x13_placement_priorityB\x10\n" +
 	"\x0e_connection_idB\x16\n" +
 	"\x14_webhook_hmac_secret\";\n" +
 	"\x11WebhookCredential\x12\x14\n" +
@@ -5839,7 +5920,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"\x96\x01\n" +
 	"\x19SetTriggerEnabledResponse\x12-\n" +
 	"\atrigger\x18\x01 \x01(\v2\x13.reliant.v1.TriggerR\atrigger\x12J\n" +
-	"\x0ffunding_warning\x18\x02 \x01(\v2!.reliant.v1.TriggerFundingWarningR\x0efundingWarning\"\x86\b\n" +
+	"\x0ffunding_warning\x18\x02 \x01(\v2!.reliant.v1.TriggerFundingWarningR\x0efundingWarning\"\xd1\b\n" +
 	"\x15EnableWorkflowRequest\x12\x1a\n" +
 	"\bworkflow\x18\x01 \x01(\tR\bworkflow\x12\x1d\n" +
 	"\n" +
@@ -5849,7 +5930,8 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x04 \x01(\tR\bdaemonId\x12\x1d\n" +
 	"\n" +
 	"no_machine\x18\x05 \x01(\bR\tnoMachine\x12&\n" +
-	"\x0fmachine_pool_id\x18\x0f \x01(\tR\rmachinePoolId\x12[\n" +
+	"\x0fmachine_pool_id\x18\x0f \x01(\tR\rmachinePoolId\x122\n" +
+	"\x12placement_priority\x18\x11 \x01(\x05H\x01R\x11placementPriority\x88\x01\x01\x12[\n" +
 	"\x0econnection_ids\x18\x06 \x03(\v24.reliant.v1.EnableWorkflowRequest.ConnectionIdsEntryR\rconnectionIds\x12E\n" +
 	"\x06params\x18\a \x03(\v2-.reliant.v1.EnableWorkflowRequest.ParamsEntryR\x06params\x12H\n" +
 	"\apresets\x18\b \x03(\v2..reliant.v1.EnableWorkflowRequest.PresetsEntryR\apresets\x12,\n" +
@@ -5871,18 +5953,21 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\fPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +
-	"\f_worktree_id\"\xc9\x04\n" +
+	"\f_worktree_idB\x15\n" +
+	"\x13_placement_priority\"\x94\x05\n" +
 	"\x17WorkflowTriggerOverride\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12 \n" +
 	"\tdaemon_id\x18\x03 \x01(\tH\x01R\bdaemonId\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"no_machine\x18\x04 \x01(\bH\x02R\tnoMachine\x88\x01\x01\x12+\n" +
-	"\x0fmachine_pool_id\x18\b \x01(\tH\x03R\rmachinePoolId\x88\x01\x01\x12(\n" +
-	"\rconnection_id\x18\x05 \x01(\tH\x04R\fconnectionId\x88\x01\x01\x12\x1d\n" +
-	"\amessage\x18\x06 \x01(\tH\x05R\amessage\x88\x01\x01\x12G\n" +
+	"\x0fmachine_pool_id\x18\b \x01(\tH\x03R\rmachinePoolId\x88\x01\x01\x122\n" +
+	"\x12placement_priority\x18\n" +
+	" \x01(\x05H\x04R\x11placementPriority\x88\x01\x01\x12(\n" +
+	"\rconnection_id\x18\x05 \x01(\tH\x05R\fconnectionId\x88\x01\x01\x12\x1d\n" +
+	"\amessage\x18\x06 \x01(\tH\x06R\amessage\x88\x01\x01\x12G\n" +
 	"\x06params\x18\a \x03(\v2/.reliant.v1.WorkflowTriggerOverride.ParamsEntryR\x06params\x123\n" +
-	"\x13webhook_hmac_secret\x18\t \x01(\tH\x06R\x11webhookHmacSecret\x88\x01\x01\x1aQ\n" +
+	"\x13webhook_hmac_secret\x18\t \x01(\tH\aR\x11webhookHmacSecret\x88\x01\x01\x1aQ\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01B\a\n" +
@@ -5890,7 +5975,8 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\n" +
 	"_daemon_idB\r\n" +
 	"\v_no_machineB\x12\n" +
-	"\x10_machine_pool_idB\x10\n" +
+	"\x10_machine_pool_idB\x15\n" +
+	"\x13_placement_priorityB\x10\n" +
 	"\x0e_connection_idB\n" +
 	"\n" +
 	"\b_messageB\x16\n" +
@@ -5920,9 +6006,11 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\n" +
 	"trigger_id\x18\x01 \x01(\tR\ttriggerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"$\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"o\n" +
 	"\x12FireTriggerRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"?\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x122\n" +
+	"\x12placement_priority\x18\x02 \x01(\x05H\x00R\x11placementPriority\x88\x01\x01B\x15\n" +
+	"\x13_placement_priority\"?\n" +
 	"\x13FireTriggerResponse\x12(\n" +
 	"\x10fire_workflow_id\x18\x01 \x01(\tR\x0efireWorkflowId\"\xc7\x01\n" +
 	"\x18ListTriggerEventsRequest\x12%\n" +
@@ -6344,6 +6432,7 @@ func file_reliant_v1_trigger_proto_init() {
 	file_reliant_v1_trigger_proto_msgTypes[33].OneofWrappers = []any{}
 	file_reliant_v1_trigger_proto_msgTypes[34].OneofWrappers = []any{}
 	file_reliant_v1_trigger_proto_msgTypes[37].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[40].OneofWrappers = []any{}
 	file_reliant_v1_trigger_proto_msgTypes[42].OneofWrappers = []any{}
 	file_reliant_v1_trigger_proto_msgTypes[45].OneofWrappers = []any{}
 	file_reliant_v1_trigger_proto_msgTypes[49].OneofWrappers = []any{}

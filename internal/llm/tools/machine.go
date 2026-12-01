@@ -123,6 +123,8 @@ var serverSafeTools = map[string]struct{}{
 	ToolSaveGtmItem: {}, ToolListGtmChannels: {}, ToolSaveGtmChannel: {}, ToolGetGtmPositioning: {},
 	ToolCheckGtmClaims: {}, ToolReadProductAnalytics: {}, ToolAttachGtmAsset: {}, ToolSendGtmEmail: {},
 	ToolSaveGtmPositioning: {}, ToolListGtmFacts: {}, ToolSaveGtmFact: {},
+	ToolLinkGtmWorkflow: {}, ToolGetGtmWorkflowTemplate: {},
+	ToolListGtmCampaignSteps: {}, ToolUpdateGtmCampaignStep: {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and
