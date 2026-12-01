@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -125,6 +126,9 @@ type Claim struct {
 	// RecheckAt, when set and not after the check time, makes a verified claim
 	// stale.
 	RecheckAt *time.Time
+	// SourceRevoked marks a SOURCED claim whose source is no longer one of the
+	// org's first-party sources: it vouches for nothing (ReasonSourceRevoked).
+	SourceRevoked bool
 }
 
 // FindingKind is what the registry says about one mention.
@@ -146,6 +150,9 @@ const (
 	ReasonUnverified     = "unverified"
 	ReasonRetired        = "retired"
 	ReasonRecheckOverdue = "recheck overdue"
+	// ReasonSourceRevoked is a SOURCED claim whose source the org no longer
+	// lists among its first-party sources.
+	ReasonSourceRevoked = "sourced, but its source is no longer one of your first-party sources"
 	// ReasonAmbiguousNegation is an UnmatchedRisky mention whose negation
 	// scope cannot be decided: it is never matched, whatever the registry
 	// holds.
@@ -764,6 +771,9 @@ func vouch(c *Claim, cls ClaimClass, now time.Time) (FindingKind, string) {
 		if c.Status == StatusVerified {
 			return MatchedVerified, ""
 		}
+		if c.SourceRevoked {
+			return MatchedUnverified, ReasonSourceRevoked
+		}
 		if cls != ClassFirstParty {
 			return MatchedUnverified, ReasonSourcedInsufficient(cls)
 		}
@@ -836,6 +846,7 @@ var ownWords = func() map[string]bool {
 		query queries sync syncs webhook webhooks email emails message messages file files workflow workflows
 		pipeline pipelines worker workers function functions database databases user users team teams member members
 		account accounts uptime latency startup setup install installs everything extra additional type
+		get start started try sign self always use licensed roll bills custom cron single
 		free pro starter hobby enterprise business basic premium standard growth scale
 		supports includes works ships handles scales starts costs stores keeps sends gives lets
 		january february march april may june july august september october november december
@@ -845,10 +856,66 @@ var ownWords = func() map[string]bool {
 	return m
 }()
 
-// reCapitalized is a capitalized word with a lower-case letter after its
-// first ("Render", "Northflank's"); an all-caps token (GB, SSO, API) is a
-// unit or an acronym, not a name.
-var reCapitalized = regexp.MustCompile(`\b[A-Z][a-z][\w&.-]*`)
+// acronyms are the all-caps tokens that are units, protocols, formats,
+// licences, regions and generic terms, not names. Any other all-caps token
+// of two or more letters ("IBM", "OVH") is a name.
+var acronyms = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`KB MB GB TB PB KIB MIB GIB TIB VCPU CPU GPU TPU RAM SSD HDD NVME IOPS RPS QPS MS
+		API SDK CLI UI UX URL URI DNS CDN TLS SSL SSH SFTP FTP HTTP HTTPS TCP UDP IP IPV4 IPV6 VPN VPC SMTP IMAP
+		SSO SAML OIDC OAUTH MFA TOTP JWT SCIM RBAC ACL LDAP SLA SLO SLI SOC GDPR HIPAA PCI DSS ISO CCPA DPA TOS
+		US USA EU UK EEA APAC EMEA UTC GMT USD EUR GBP AI LLM ML GPT NLP OCR
+		SQL JSON YAML TOML CSV XML PDF HTML CSS JS TS REST RPC GRPC CRUD ORM SPA PWA SSR CI CD QA ID FAQ
+		SAAS PAAS IAAS OSS MIT BSD GPL AGPL LGPL MPL BSL SSPL VM VMS OS ARM IDE PR GA LTS ETA KPI ROI MVP B2B B2C
+		FREE NEW NOW AM PM OK`) {
+		m[w] = true
+	}
+	return m
+}()
+
+// namesIn reports whether s names someone: a capitalized word ("Render",
+// "Northflank's", "Österreich") that isName accepts, or an all-caps token of
+// two or more letters ("IBM", "OVH"; a plural "IBMs" too) that is not one of
+// acronyms. Letter case is Unicode's, so a non-ASCII name is caught.
+func namesIn(s string, isName func(string) bool) bool {
+	inWord := func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("&.-'’_", r)
+	}
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !inWord(r) }) {
+		w = strings.Trim(w, "&.-'’_")
+		w = strings.TrimSuffix(strings.TrimSuffix(w, "'s"), "’s")
+		rs := []rune(w)
+		if len(rs) < 2 || !unicode.IsUpper(rs[0]) {
+			continue
+		}
+		if unicode.IsLower(rs[1]) {
+			if isName(w) {
+				return true
+			}
+			continue
+		}
+		letters, caps := strings.TrimSuffix(w, "s"), 0
+		lower := false
+		for _, r := range letters {
+			switch {
+			case unicode.IsUpper(r):
+				caps++
+			case unicode.IsLower(r):
+				lower = true
+			}
+		}
+		key := strings.ToUpper(strings.Map(func(r rune) rune {
+			if strings.ContainsRune("&.-'’_", r) {
+				return -1
+			}
+			return r
+		}, letters))
+		if !lower && caps >= 2 && !acronyms[key] && !acronyms[strings.TrimRight(key, "0123456789")] {
+			return true
+		}
+	}
+	return false
+}
 
 var reOwnIntegration = regexp.MustCompile(`^\s+(?:works with|integrates with|supports)\s+[A-Z][\w.-]*(?:\s+and\s+[A-Z][\w.-]*)?(?:\s+and\s+is\b|[.!]?\s*$)`)
 
@@ -887,13 +954,14 @@ func (c classifier) namesOther(ctx string) bool {
 	if c.products != nil {
 		ctx = c.products.ReplaceAllStringFunc(ctx, func(m string) string { return strings.Repeat(" ", len(m)) })
 	}
-	for _, w := range reCapitalized.FindAllString(ctx, -1) {
-		w = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(w, ".-"), "'s"), "’s")
-		if !ownWords[strings.ToLower(w)] {
-			return true
-		}
-	}
-	return false
+	// A lower-case competitor name ("render is free") is not caught: telling
+	// it from an ordinary word would flag too much own copy, so it is left to
+	// the competitor lists and a person's review.
+	return namesIn(ctx, func(w string) bool {
+		lw := strings.ToLower(w)
+		first, _, _ := strings.Cut(lw, "-")
+		return !ownWords[lw] && !ownWords[first]
+	})
 }
 
 // comparing reports whether ctx holds comparative phrasing; "than" after
@@ -948,13 +1016,10 @@ func (c classifier) classify(m Mention) ClaimClass {
 	case m.Kind == KindCertification:
 		return ClassThirdParty
 	case !numeric:
-		subject := m.Context
-		// A license's name is evidence about the subject, not its name.
-		if m.Kind == KindLicense {
-			if at := mentionAt(m); at >= 0 {
-				subject = subject[:at] + subject[at+len(m.Text):]
-			}
-		}
+		// A licence's name is evidence about the subject, not its name:
+		// every licence mention in the sentence is set aside ("Open source,
+		// MIT licensed").
+		subject := reLicense.ReplaceAllStringFunc(m.Context, func(l string) string { return strings.Repeat(" ", len(l)) })
 		// Explicit own-product integrations do not make the integration
 		// partner the subject of the rest of the sentence.
 		if c.products != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/gtm/claimcheck"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -491,7 +492,10 @@ type gtmCampaignView struct {
 	PlannedChannelIDs []string `json:"planned_channel_ids,omitempty"`
 	PlannedFormats    []string `json:"planned_formats,omitempty"`
 	Revision          int32    `json:"revision"`
-	DirectionMD       string   `json:"direction_md,omitempty"`
+	// HasDirection says the campaign has an agent direction. Its text is
+	// org-written guidance, read only from get_gtm_campaign_brief's fenced,
+	// attributed block, never inline with the campaign's fields.
+	HasDirection bool `json:"has_direction,omitempty"`
 }
 
 func gtmCampaign(c gtm.Campaign) gtmCampaignView {
@@ -499,7 +503,7 @@ func gtmCampaign(c gtm.Campaign) gtmCampaignView {
 		ID: c.ID, Name: c.Name, Goal: c.Goal, Status: gtmShort(gtmCampaignStatus, string(c.Status)), StrategyID: c.StrategyID,
 		PeriodStart: gtmTimeOut(c.PeriodStart), PeriodEnd: gtmTimeOut(c.PeriodEnd),
 		PlannedChannelIDs: c.PlannedChannelIDs, PlannedFormats: gtmShorts(gtmItemFormat, c.PlannedFormats), Revision: c.Revision,
-		DirectionMD: c.DirectionMD,
+		HasDirection: strings.TrimSpace(c.DirectionMD) != "",
 	}
 }
 
@@ -933,7 +937,7 @@ type ListGtmCampaignsParams struct {
 	PageToken  string `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page."`
 }
 
-const listGtmCampaignsDescription = "List the org's GTM campaigns, newest first, or read one with id: its linked ideas and items, and its coverage, one row per planned or used (channel, format) pair with its items counted by status, so you can see what is planned but not drafted (\"reddit SHORT_POST planned, nothing drafted\")."
+const listGtmCampaignsDescription = "List the org's GTM campaigns, newest first, or read one with id: its linked ideas and items, and its coverage, one row per planned or used (channel, format) pair with its items counted by status, so you can see what is planned but not drafted (\"reddit SHORT_POST planned, nothing drafted\"). has_direction says a campaign has an agent direction: read it with get_gtm_campaign_brief."
 
 type gtmCoverageView struct {
 	ChannelID string         `json:"channel_id,omitempty"`
@@ -1021,7 +1025,7 @@ type SaveGtmCampaignParams struct {
 	TemplateKey       string    `json:"template_key,omitempty" jsonschema:"description=Create only: start the campaign with this template's steps (outreach or blog-post\\, or another template of the org) and its default formats when planned_formats is omitted."`
 }
 
-const saveGtmCampaignDescription = "Create a GTM campaign under a strategy, or edit one: name, goal, period, the channels and formats it plans (which list_gtm_campaigns' coverage checks the items against), and its agent direction (direction_md). You may set or change direction_md only while the campaign is DRAFT: once a person has made it ACTIVE (or DONE or ARCHIVED) every linked workflow runs on it, so propose the new direction in the chat and let a person apply it. A campaign you create is a DRAFT; a person moves it to ACTIVE, DONE or ARCHIVED. On create, template_key gives it a template's steps (list_gtm_campaign_steps reads them). Edit with id and expected_revision; fields you omit are left alone. Link ideas and items to it with save_gtm_idea and save_gtm_item campaign_id."
+const saveGtmCampaignDescription = "Create a GTM campaign under a strategy, or edit one: name, goal, period, the channels and formats it plans (which list_gtm_campaigns' coverage checks the items against), and its agent direction (direction_md). You may set or change direction_md only while the campaign is DRAFT: once a person has made it ACTIVE (or DONE or ARCHIVED) every linked workflow runs on it, so propose the new direction in the chat and let a person apply it. A campaign you create is a DRAFT; a person moves it to ACTIVE, DONE or ARCHIVED. On create, template_key gives it a template's steps (list_gtm_campaign_steps reads them). Edit with id and expected_revision; fields you omit are left alone. Link items to it with save_gtm_item campaign_id."
 
 func saveGtmCampaign(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmCampaignParams) ToolResponse {
 	start, err := gtmTime("period_start", p.PeriodStart)
@@ -1580,6 +1584,8 @@ type gtmFactView struct {
 	CreatedByKind    string `json:"created_by_kind,omitempty"`
 	VerifiedBy       string `json:"verified_by,omitempty"`
 	Revision         int32  `json:"revision"`
+	// SourceNote says a SOURCED fact no longer backs anything.
+	SourceNote string `json:"source_note,omitempty"`
 }
 
 func gtmFact(c gtm.Claim, full bool) gtmFactView {
@@ -1590,6 +1596,9 @@ func gtmFact(c gtm.Claim, full bool) gtmFactView {
 	}
 	if c.SourceKind != gtm.ClaimSourceNone {
 		v.SourceKind = gtmShort(gtmClaimSourceKind, string(c.SourceKind))
+	}
+	if c.SourceRevoked {
+		v.SourceNote = claimcheck.ReasonSourceRevoked + ": check_gtm_claims treats it as unverified until it is re-sourced on a first-party source or a person verifies it"
 	}
 	if !full {
 		v.Excerpt, v.ExcerptTruncated = gtmPreview(c.Excerpt)
