@@ -11618,7 +11618,7 @@ func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetC
 var _ MachinePause = (*MockMachinePause)(nil)
 
 // forge:section MockWorkflowStatusStore
-// forge:hash=81c5d31716966b14b449757878f1599730b0f274105649bf10c8b4f5cf4f5239
+// forge:hash=e8e22e3247abf90d85550a9075a829f0545096daecb337e89ebb3361f973c31d
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -11686,6 +11686,7 @@ type MockWorkflowStatusStore struct {
 	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
 	GetProjectFunc                                           func(context.Context, string) (*db.Project, error)
 	GetWorktreeFunc                                          func(context.Context, string) (*db.Worktree, error)
+	SaveMessageToThreadFunc                                  func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
 }
 
 // SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
@@ -12199,6 +12200,15 @@ func (m *MockWorkflowStatusStore) GetWorktree(ctx context.Context, id string) (*
 		return m.GetWorktreeFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "GetWorktree")
+}
+
+// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
+func (m *MockWorkflowStatusStore) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
+	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+	if m.SaveMessageToThreadFunc != nil {
+		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "SaveMessageToThread")
 }
 
 // MockWorkflowStatusStoreSaveMessageToThreadOnceCall is one recorded call of MockWorkflowStatusStore.SaveMessageToThreadOnce, one
@@ -13410,6 +13420,38 @@ func (m *MockWorkflowStatusStore) GetWorktreeCalls() []MockWorkflowStatusStoreGe
 		var r MockWorkflowStatusStoreGetWorktreeCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowStatusStoreSaveMessageToThreadCall is one recorded call of MockWorkflowStatusStore.SaveMessageToThread, one
+// field per parameter.
+type MockWorkflowStatusStoreSaveMessageToThreadCall struct {
+	Ctx           context.Context
+	ChatID        string
+	Thread        string
+	Role          int32
+	Content       string
+	WorkflowID    *string
+	AttachmentIDs []string
+	DisplayStyle  *int32
+}
+
+// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
+func (m *MockWorkflowStatusStore) SaveMessageToThreadCalls() []MockWorkflowStatusStoreSaveMessageToThreadCall {
+	var out []MockWorkflowStatusStoreSaveMessageToThreadCall
+	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
+		var r MockWorkflowStatusStoreSaveMessageToThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Thread, _ = c.Args[2].(string)
+		r.Role, _ = c.Args[3].(int32)
+		r.Content, _ = c.Args[4].(string)
+		r.WorkflowID, _ = c.Args[5].(*string)
+		r.AttachmentIDs, _ = c.Args[6].([]string)
+		r.DisplayStyle, _ = c.Args[7].(*int32)
 		out = append(out, r)
 	}
 	return out
