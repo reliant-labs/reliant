@@ -13,6 +13,29 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.49.0" description="December 1, 2026">
+### 4 new features, 1 fix and 2 other changes
+
+Every pull request merged since v1.48.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **release: release-tag.sh --branch-version tags the version rc-train bumps on the release branch** [#4194](https://github.com/reliant-labs/reliant/pull/4194)
+- **gtm: gate GTM on control-plane's gtm org entitlement OR the deprecated GTM_ALLOWED_ORG_IDS** [#4056](https://github.com/reliant-labs/reliant/pull/4056)
+- **auth: service-account keys reach only an allowlist of run, trigger and inbox rpcs** [#4100](https://github.com/reliant-labs/reliant/pull/4100)
+- **web: Settings › Engine apps, where an org admin creates and manages Engine app keys** [#4191](https://github.com/reliant-labs/reliant/pull/4191)
+
+#### Changed
+
+- **contract: re-vendor control-plane's public contract at 3f55c0386199** [#4145](https://github.com/reliant-labs/reliant/pull/4145)
+- **feat(workflows): judge loop bodies' declared failures too (failure_handled, opt-in propagate_outcome) (#3968)** [#4119](https://github.com/reliant-labs/reliant/pull/4119)
+
+#### Fixed
+
+- **get_run: a live run shows the retry of a released attempt instead of a lost result** [#4166](https://github.com/reliant-labs/reliant/pull/4166)
+
+</Update>
+
 <Update label="v1.47.0" description="December 1, 2026">
 ### 3 new features, 12 fixes and 5 other changes
 
