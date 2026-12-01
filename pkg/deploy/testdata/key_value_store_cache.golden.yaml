@@ -1,0 +1,278 @@
+---
+apiVersion: v1
+data:
+  acl-rules: ~* &* +@all -debug -module -monitor -shutdown -replicaof -slaveof -failover
+    -sync -psync -replconf -save -bgsave -bgrewriteaof -config|set -config|rewrite
+    -config|resetstat -acl|setuser -acl|deluser -acl|save -acl|load -cluster -migrate
+    -restore -restore-asking
+  valkey.conf: |
+    # Rendered by forge (pkg/deploy RenderManagedKeyValueStore). Do not edit:
+    # the next render replaces it.
+    port 6379
+    bind * -::*
+    protected-mode yes
+    daemonize no
+    dir /data
+    aclfile /run/valkey/users.acl
+    enable-debug-command no
+    enable-module-command no
+    enable-protected-configs no
+    latency-tracking yes
+    maxmemory 409mb
+    maxmemory-policy allkeys-lru
+    save ""
+    appendonly no
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: queue
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+    forge.dev/kind: key-value-store
+  name: queue-valkey-config
+  namespace: demo-prod
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: queue
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+    forge.dev/kind: key-value-store
+  name: queue
+  namespace: demo-prod
+spec:
+  ports:
+  - name: valkey
+    port: 6379
+    protocol: TCP
+    targetPort: valkey
+  selector:
+    app.kubernetes.io/name: queue
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: queue
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+    forge.dev/kind: key-value-store
+  name: queue-hl
+  namespace: demo-prod
+spec:
+  clusterIP: None
+  ports:
+  - name: valkey
+    port: 6379
+    protocol: TCP
+    targetPort: valkey
+  selector:
+    app.kubernetes.io/name: queue
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  annotations:
+    forge.dev/deletion-policy: delete
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: queue
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+    forge.dev/kind: key-value-store
+  name: queue
+  namespace: demo-prod
+spec:
+  podManagementPolicy: Parallel
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: queue
+  serviceName: queue-hl
+  template:
+    metadata:
+      annotations:
+        forge.dev/config-hash: 065ce9393d172ba9
+      labels:
+        app.kubernetes.io/managed-by: forge
+        app.kubernetes.io/name: queue
+        app.kubernetes.io/part-of: demo
+        forge.dev/env: prod
+        forge.dev/kind: key-value-store
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - command:
+        - valkey-server
+        - /etc/valkey/valkey.conf
+        env:
+        - name: REDISCLI_AUTH
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: forge-kvs-queue
+        image: docker.io/valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 3
+          periodSeconds: 20
+          tcpSocket:
+            port: valkey
+          timeoutSeconds: 5
+        name: valkey
+        ports:
+        - containerPort: 6379
+          name: valkey
+          protocol: TCP
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - valkey-cli -p 6379 ping | grep -qx PONG
+          failureThreshold: 3
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          limits:
+            cpu: 250m
+            memory: 512Mi
+          requests:
+            cpu: 125m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 999
+        startupProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - valkey-cli -p 6379 ping | grep -qx PONG
+          failureThreshold: 180
+          periodSeconds: 5
+          timeoutSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/valkey
+          name: config
+          readOnly: true
+        - mountPath: /run/valkey
+          name: auth
+          readOnly: true
+        - mountPath: /data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+      - env:
+        - name: REDIS_ADDR
+          value: redis://127.0.0.1:6379
+        - name: REDIS_USER
+          value: default
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: forge-kvs-queue
+        image: docker.io/oliver006/redis_exporter:v1.99.0@sha256:2c0cdc2452096b5af460d870e72fa6ee2ebb971780f443a616885685d2c0ebad
+        imagePullPolicy: IfNotPresent
+        name: metrics
+        ports:
+        - containerPort: 9121
+          name: metrics
+          protocol: TCP
+        resources:
+          limits:
+            cpu: 100m
+            memory: 32Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 999
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - |-
+          set -eu
+          umask 077
+          test -s /secret/password || { echo "secret forge-kvs-queue has no password key" >&2; exit 1; }
+          hash=$(sha256sum /secret/password | cut -d' ' -f1)
+          printf 'user default on #%s %s\n' "$hash" "$(cat /etc/valkey/acl-rules)" > /run/valkey/users.acl
+        image: docker.io/valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+        imagePullPolicy: IfNotPresent
+        name: auth
+        resources:
+          limits:
+            cpu: 100m
+            memory: 32Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 999
+        volumeMounts:
+        - mountPath: /secret
+          name: credential
+          readOnly: true
+        - mountPath: /etc/valkey
+          name: config
+          readOnly: true
+        - mountPath: /run/valkey
+          name: auth
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      volumes:
+      - configMap:
+          name: queue-valkey-config
+        name: config
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 1Mi
+        name: auth
+      - name: credential
+        secret:
+          defaultMode: 288
+          items:
+          - key: password
+            path: password
+          secretName: forge-kvs-queue
+      - emptyDir: {}
+        name: tmp
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: data
