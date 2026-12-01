@@ -173,7 +173,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge debug step-in`](#reliant-forge-debug-step-in) | Step into the current function call |
 | [`reliant forge debug step-out`](#reliant-forge-debug-step-out) | Step out of the current function |
 | [`reliant forge debug stop`](#reliant-forge-debug-stop) | Stop the debug session (detaches from attached processes; kills only what forge launched) |
-| [`reliant forge dev`](#reliant-forge-dev) | The local inner loop: the k3d dev cluster, a debugger, and curl for an rpc |
+| [`reliant forge dev`](#reliant-forge-dev) | The local inner loop: the k3d dev cluster, a debugger, curl for an rpc, and air's build step |
+| [`reliant forge dev air-build`](#reliant-forge-dev-air-build) | Run air's build so a failed build leaves the running server alone (plumbing) |
 | [`reliant forge dev cluster`](#reliant-forge-dev-cluster) | Manage the local k3d cluster and inspect dev state |
 | [`reliant forge dev cluster down`](#reliant-forge-dev-cluster-down) | Delete the k3d cluster |
 | [`reliant forge dev cluster info`](#reliant-forge-dev-cluster-info) | Print static dev-loop config (cluster name, expected context, declared ports) |
@@ -279,6 +280,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge env verify`](#reliant-forge-env-verify) | Prove, without deploying anything, that what forge would ship is what is running |
 | [`reliant forge explain`](#reliant-forge-explain) | Explain a forge failure: what it means, the command to run next, and whether retrying helps |
 | [`reliant forge fix`](#reliant-forge-fix) | Rewrite your code to what a lint asks for (codemods, run on request) |
+| [`reliant forge fix air-keep-running`](#reliant-forge-fix-air-keep-running) | Make a failed air rebuild leave the running server alone instead of restarting the old binary |
 | [`reliant forge fix build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge fix ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
 | [`reliant forge fix cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
@@ -314,6 +316,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge ledger where`](#reliant-forge-ledger-where) | Print which backend holds an environment's ledger, and the declaration that chose it |
 | [`reliant forge lint`](#reliant-forge-lint) | Run linters on the project (report-only: writes nothing unless --fix) |
 | [`reliant forge lint fix`](#reliant-forge-lint-fix) | Rewrite your code to what a lint asks for (codemods, run on request) |
+| [`reliant forge lint fix air-keep-running`](#reliant-forge-lint-fix-air-keep-running) | Make a failed air rebuild leave the running server alone instead of restarting the old binary |
 | [`reliant forge lint fix build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge lint fix ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
 | [`reliant forge lint fix cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
@@ -336,6 +339,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge logout`](#reliant-forge-logout) | Forget the stored credential for this project's control plane(s) |
 | [`reliant forge machine`](#reliant-forge-machine) | This machine's housekeeping: heavy-job slots, storage, and forge's pinned tools |
 | [`reliant forge machine slot`](#reliant-forge-machine-slot) | Queue heavy work behind host-wide slots: at most N heavy jobs at once on this machine |
+| [`reliant forge machine slot pressure`](#reliant-forge-machine-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`reliant forge machine slot run`](#reliant-forge-machine-slot-run) | Run a command holding a host slot, waiting while every slot is held |
 | [`reliant forge machine slot status`](#reliant-forge-machine-slot-status) | Show a slot class's capacity, why, who holds its slots and who waits |
 | [`reliant forge machine storage`](#reliant-forge-machine-storage) | Inspect and bound local caches; preserve persistent application data |
@@ -501,6 +505,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge skill load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
 | [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills across all scopes by keyword (path/name=3, desc/body=1) |
 | [`reliant forge slot`](#reliant-forge-slot) | Queue heavy work behind host-wide slots: at most N heavy jobs at once on this machine |
+| [`reliant forge slot pressure`](#reliant-forge-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`reliant forge slot run`](#reliant-forge-slot-run) | Run a command holding a host slot, waiting while every slot is held |
 | [`reliant forge slot status`](#reliant-forge-slot-status) | Show a slot class's capacity, why, who holds its slots and who waits |
 | [`reliant forge start`](#reliant-forge-start) | Print where to start: deploy the app in this directory, or create one (no account needed) |
@@ -1523,7 +1528,7 @@ reliant forge
 | [`component`](#reliant-forge-component) | Manage UI components from the component library |
 | [`db`](#reliant-forge-db) | Database and migration commands |
 | [`debug`](#reliant-forge-debug) | Debug a running service with Delve |
-| [`dev`](#reliant-forge-dev) | The local inner loop: the k3d dev cluster, a debugger, and curl for an rpc |
+| [`dev`](#reliant-forge-dev) | The local inner loop: the k3d dev cluster, a debugger, curl for an rpc, and air's build step |
 | [`doctor`](#reliant-forge-doctor) | Check that the PROJECT is well-formed (deployability, payload caps, tooling, cluster capability) |
 | [`domain`](#reliant-forge-domain) | Manage custom domains and what they serve |
 | [`env`](#reliant-forge-env) | Manage deploy environments: bring stacks up/down, deploy releases, and inspect |
@@ -5529,7 +5534,9 @@ The env's data_access policy (forge.DataAccess) decides who may query:
 open (the default of a local or ephemeral env), audited (the default of any
 other env: pass --confirm-env `<env>` and a --reason) or deny. A hosted env is
 judged by the control plane from the policy its deployed release recorded, and
-an audited one is open to people only (and to a db:query grant).
+an audited one is open to people only (and to a db:query grant). A hosted
+database the platform put to sleep (scale-to-zero) is woken by the query:
+forge says so on stderr and retries for up to 90s while it wakes.
 
 A real env (lifecycle neither local nor ephemeral) is read only as a role that
 cannot write: forge asks the server what the role it signed in as can do, and
@@ -6391,7 +6398,7 @@ reliant forge debug stop [flags]
 
 ### reliant forge dev
 
-The local inner loop: the k3d dev cluster, a debugger, and curl for an rpc
+The local inner loop: the k3d dev cluster, a debugger, curl for an rpc, and air's build step
 
 ```
 reliant forge dev
@@ -6401,9 +6408,45 @@ reliant forge dev
 
 | Command | Description |
 |---------|-------------|
+| [`air-build`](#reliant-forge-dev-air-build) | Run air's build so a failed build leaves the running server alone (plumbing) |
 | [`cluster`](#reliant-forge-dev-cluster) | Manage the local k3d cluster and inspect dev state |
 | [`curl`](#reliant-forge-dev-curl) | Print a copy-pasteable curl command for a Connect RPC method |
 | [`debug`](#reliant-forge-dev-debug) | Debug a running service with Delve |
+
+---
+
+#### reliant forge dev air-build
+
+Run air's build so a failed build leaves the running server alone (plumbing)
+
+Runs \<build command> exactly as given (no shell), for air's [build] cmd.
+A non-zero --precheck-status skips the build and returns that status immediately,
+even after a successful build, so storage refusals always reach air.
+
+air restarts the binary it runs whenever a build command returns, a failed
+one included, so a compile error used to cost a full restart onto the old
+binary. Under air, a failed build therefore never returns while air runs:
+forge prints one line and the process waits (as a small /bin/sh loop on Linux
+and macOS) until air exits. The running server keeps serving the last good
+build, and the next successful build restarts it once, with the fresh code.
+
+On success, `<out>`.tmp (where the build writes, `go build -o <out>.tmp`) is moved onto
+`<out>` atomically, and the command exits 0. A failed build exits with the
+build's status at once when nothing is running to keep: on Windows (air stops
+the binary before it builds there), for the first build under an air process,
+or outside air. A held build exits with the build's status once air is gone,
+its tmp_dir is removed, or on SIGINT/SIGTERM.
+
+```
+reliant forge dev air-build --out <binary> -- <build command> [args...] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--out` | `string` | - | The binary air runs; the build's `<out>`.tmp is installed here |
+| `--precheck-status` | `int` | `0` | Exit status of the pre-build storage check; non-zero skips the build |
 
 ---
 
@@ -11075,6 +11118,7 @@ reliant forge fix [flags]
 
 | Command | Description |
 |---------|-------------|
+| [`air-keep-running`](#reliant-forge-fix-air-keep-running) | Make a failed air rebuild leave the running server alone instead of restarting the old binary |
 | [`build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
 | [`cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
@@ -11099,6 +11143,38 @@ reliant forge fix [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge fix air-keep-running
+
+Make a failed air rebuild leave the running server alone instead of restarting the old binary
+
+Rewrite the [build] cmd of .air.toml and .air-debug.toml (and any air_config
+an OnHost declares) to build through `forge dev air-build`, as forge
+scaffolds them from v1.14.0. air restarts its binary whenever a build
+returns, a failed one included; `forge dev air-build` holds a failed build until
+air exits, so air never restarts the server for it and the server keeps
+serving the last good build. The next successful build restarts it once.
+
+Only a command that is byte for byte what an older forge scaffolded is
+rewritten; the rest of the file, [build.windows] and the leading
+`forge storage check ./tmp` are left as they are. An edited command is reported
+with the edit to make by hand. forge.yaml must pin v1.14.0 or later, since a
+bare `air` runs the forge on PATH: `forge project upgrade --to v1.14.0` moves the pin
+and then runs this. Re-running it changes nothing.
+The rest of the story: `forge skill load migrations/v1.14.0/air-keep-running`.
+
+```
+reliant forge fix air-keep-running [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
 
 ---
 
@@ -12884,6 +12960,7 @@ reliant forge lint fix [flags]
 
 | Command | Description |
 |---------|-------------|
+| [`air-keep-running`](#reliant-forge-lint-fix-air-keep-running) | Make a failed air rebuild leave the running server alone instead of restarting the old binary |
 | [`build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
 | [`cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
@@ -12908,6 +12985,38 @@ reliant forge lint fix [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge lint fix air-keep-running
+
+Make a failed air rebuild leave the running server alone instead of restarting the old binary
+
+Rewrite the [build] cmd of .air.toml and .air-debug.toml (and any air_config
+an OnHost declares) to build through `forge dev air-build`, as forge
+scaffolds them from v1.14.0. air restarts its binary whenever a build
+returns, a failed one included; `forge dev air-build` holds a failed build until
+air exits, so air never restarts the server for it and the server keeps
+serving the last good build. The next successful build restarts it once.
+
+Only a command that is byte for byte what an older forge scaffolded is
+rewritten; the rest of the file, [build.windows] and the leading
+`forge storage check ./tmp` are left as they are. An edited command is reported
+with the edit to make by hand. forge.yaml must pin v1.14.0 or later, since a
+bare `air` runs the forge on PATH: `forge project upgrade --to v1.14.0` moves the pin
+and then runs this. Re-running it changes nothing.
+The rest of the story: `forge skill load migrations/v1.14.0/air-keep-running`.
+
+```
+reliant forge lint fix air-keep-running [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
 
 ---
 
@@ -13789,6 +13898,13 @@ its own GOMAXPROCS keeps it. FORGE_HEAVY_SHARE=`<n>` fixes the share; =off expor
 their own. Anything running inside a slot passes it to its children (FORGE_SLOT_HELD),
 so a nested heavy command never waits on its own parent.
 
+CPU pressure (Linux PSI) can also hold bulk waiters back while the machine's CPUs are
+saturated: `forge machine slot pressure 40` makes every bulk waiter on this machine wait (5 minutes at
+most) while /proc/pressure/cpu's some avg10 is above 40%, releasing them one at a time.
+FORGE_HEAVY_CPU_PRESSURE=`<percent>`[,\<max wait>] or =off overrides it per process. Express
+waiters never wait on it, nor does a waiter whose cgroup or an ancestor has a cpu.weight above 100 (work its
+machine's daemon declared priority, such as a CI pipeline's).
+
 ```
 reliant forge machine slot
 ```
@@ -13797,8 +13913,32 @@ reliant forge machine slot
 
 | Command | Description |
 |---------|-------------|
+| [`pressure`](#reliant-forge-machine-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`run`](#reliant-forge-machine-slot-run) | Run a command holding a host slot, waiting while every slot is held |
 | [`status`](#reliant-forge-machine-slot-status) | Show a slot class's capacity, why, who holds its slots and who waits |
+
+---
+
+#### reliant forge machine slot pressure
+
+Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent
+
+Writes the class's cpu-pressure file in the slot directory, which every waiter on this machine
+reads (no restart): while /proc/pressure/cpu's some avg10 is above `<percent>`, a bulk waiter waits
+before queueing for a slot, --max-wait at most, and waiters are released one at a time while
+the machine is busy. Express waiters and priority ones (cpu.weight above 100 on their cgroup or an ancestor) never
+wait on it. `off` removes the file. FORGE_HEAVY_CPU_PRESSURE overrides it per process.
+
+```
+reliant forge machine slot pressure <percent|off> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--class` | `string` | `heavy` | Slot class |
+| `--max-wait` | `duration` | `5m0s` | The longest one waiter waits on pressure |
 
 ---
 
@@ -20317,7 +20457,7 @@ service and a frontend, every env declares a managed database, which hosting
 provisions and bills. --disable migrations alone keeps it.
 
 Valid feature names: orm, codegen, migrations, ci, build, deploy,
-contracts, docs, frontend, observability, hot_reload.
+contracts, docs, frontend, observability, hot_reload, sign_in.
 
 --connect picks the connect-go major a service project's Go code targets:
 v2 (connectrpc.com/connect/v2, the default) or v1 (connectrpc.com/connect,
@@ -20335,7 +20475,7 @@ native (the default) scaffolds today's: the users in deploy/kcl/identity.k,
 the dev identity provider and mail catcher, the sign-in pages and the route
 guard. none scaffolds an app nobody signs in to: no identity, no dev IdP, a
 public frontend with no route guard, no sign-in pages and no session requests,
-and a login broker that is never mounted. The API still authenticates,
+and no login broker. The API still authenticates,
 fail-closed: an rpc answers anonymous callers only when its proto declares
 `option (forge.v1.method) = {auth_required: false}`; every other rpc
 answers 401, because nothing can issue the token it requires. So in such a
@@ -20343,11 +20483,23 @@ project `forge scaffold` births each entity's CRUD rpcs with
 auth_required: false written out, and `forge lint` warns about any rpc
 that still requires a caller.
 
+A project with no --frontend is born without forge's browser sign-in: its
+config declares the bearer-token (jwt_*) fields and none of the oidc_*/idp_*
+ones, so it gets no login broker (internal/app/login_broker.go), no Sessions
+provider, no auth_sessions table and no idp-steps.yaml. Bearer tokens and API
+keys authenticate every rpc as before. --disable sign_in says the same for a
+project WITH a frontend whose users sign in through someone else (Clerk, Auth0,
+a hosted page): no identity, dev IdP, sign-in pages or broker, and, unlike
+--auth-mode none, the API keeps requiring a credential on every rpc that does
+not declare auth_required: false. It pins features.sign_in: false, so
+`forge generate` never births the broker later.
+
 Example:
   forge project new my-project --mod github.com/example/my-project
   forge project new my-project --mod github.com/example/my-project --service gateway
   forge project new my-project --mod github.com/example/my-project --frontend web
   forge project new my-project --mod github.com/example/my-project --frontend web --auth-mode none
+  forge project new my-project --mod github.com/example/my-project --frontend web --disable sign_in
   forge project new my-project --mod github.com/example/my-project --service orders --connect v1
   forge project new mycli      --mod github.com/example/mycli --kind cli
   forge project new mylib      --mod github.com/example/mylib --kind library
@@ -20400,8 +20552,9 @@ reliant forge project new [project-name] --mod [module-path] [flags]
 | `--buf-plugins` | `string` | `local` | Default proto plugin source: 'local' (resolved from PATH; no BSR auth needed) or 'remote' (BSR-hosted, requires login under load) |
 | `--claimable` | `bool` | - | Scaffold prod for an ANONYMOUS deploy: forge env deploy prod --claimable then publishes with no account and prints a claim link. prod declares control_plane = forge.ControlPlane `{claimable = True}` and sizes its hosted services and jobs to the claimable plan (125m / 128 MiB, request and limit) instead of the billed shape band. A static site needs nothing extra |
 | `--connect` | `string` | - | connect-go major of a service project: v2 (default; connectrpc.com/connect/v2) or v1 (connectrpc.com/connect). Chooses what go.mod requires; from then on forge generate reads the major from go.mod (a direct require of connectrpc.com/connect/v2 is v2). With --in-place and no --connect, the existing go.mod's major is kept |
-| `--disable` | `stringSlice` | `[]` | Features to leave out of the scaffold (comma-separated): orm, codegen, migrations, ci, build, deploy, contracts, frontend, observability, hot_reload. Each is pinned off in forge.yaml's features: block (orm, which has no key, only steers this scaffold). |
+| `--disable` | `stringSlice` | `[]` | Features to leave out of the scaffold (comma-separated): orm, codegen, migrations, ci, build, deploy, contracts, frontend, observability, hot_reload, sign_in. Each is pinned off in forge.yaml's features: block (orm, which has no key, only steers this scaffold). |
 | `--dry-run` | `bool` | - | Print the plan and write nothing. --kind app and --kind site print what was detected and every file with its content; a service, cli or library project lists every file it would write, keep or (--force) replace, and the steps a real run takes after |
+| `--envs` | `stringSlice` | `[]` | Environments a service project is born with (comma-separated): dev, plus any of staging and prod, each hosted on Reliant (forge.OnHosted). Default: dev,staging,prod. --envs dev scaffolds the local loop alone, for a project that deploys nowhere yet or deploys with its own tooling (a Helm chart, its own CI): no hosted bindings, and no deploy workflow with nothing to deploy. 'forge env new `<name>` --from dev' adds an env later |
 | `--force` | `bool` | - | With --in-place: scaffold over an existing forge.yaml, and REPLACE every pre-existing file the scaffold writes (README.md, go.mod, Taskfile.yml, …) with forge's version. Without it, existing files are kept and listed. .gitignore is always merged, never replaced |
 | `--forge-root` | `string` | - | The forge checkout --link-forge bridges to (also: FORGE_ROOT). Default: the checkout this binary was built from, else the go.mod replace it embeds forge through, else the checkout it sits or was started in |
 | `--frontend` | `stringSlice` | `[]` | Name(s) of Next.js frontends (can be repeated or comma-separated). With --kind site: the one name the site's frontend is declared under (default web) |
@@ -23525,6 +23678,13 @@ its own GOMAXPROCS keeps it. FORGE_HEAVY_SHARE=`<n>` fixes the share; =off expor
 their own. Anything running inside a slot passes it to its children (FORGE_SLOT_HELD),
 so a nested heavy command never waits on its own parent.
 
+CPU pressure (Linux PSI) can also hold bulk waiters back while the machine's CPUs are
+saturated: `forge machine slot pressure 40` makes every bulk waiter on this machine wait (5 minutes at
+most) while /proc/pressure/cpu's some avg10 is above 40%, releasing them one at a time.
+FORGE_HEAVY_CPU_PRESSURE=`<percent>`[,\<max wait>] or =off overrides it per process. Express
+waiters never wait on it, nor does a waiter whose cgroup or an ancestor has a cpu.weight above 100 (work its
+machine's daemon declared priority, such as a CI pipeline's).
+
 ```
 reliant forge slot
 ```
@@ -23533,8 +23693,32 @@ reliant forge slot
 
 | Command | Description |
 |---------|-------------|
+| [`pressure`](#reliant-forge-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`run`](#reliant-forge-slot-run) | Run a command holding a host slot, waiting while every slot is held |
 | [`status`](#reliant-forge-slot-status) | Show a slot class's capacity, why, who holds its slots and who waits |
+
+---
+
+#### reliant forge slot pressure
+
+Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent
+
+Writes the class's cpu-pressure file in the slot directory, which every waiter on this machine
+reads (no restart): while /proc/pressure/cpu's some avg10 is above `<percent>`, a bulk waiter waits
+before queueing for a slot, --max-wait at most, and waiters are released one at a time while
+the machine is busy. Express waiters and priority ones (cpu.weight above 100 on their cgroup or an ancestor) never
+wait on it. `off` removes the file. FORGE_HEAVY_CPU_PRESSURE overrides it per process.
+
+```
+reliant forge slot pressure <percent|off> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--class` | `string` | `heavy` | Slot class |
+| `--max-wait` | `duration` | `5m0s` | The longest one waiter waits on pressure |
 
 ---
 
@@ -26035,9 +26219,13 @@ comma-separated key=value); without one a new pool selects pool=`<name>`.
 no bound). --min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
-before it sleeps (1m-4h; default 10m).
+before it sleeps (1m-4h; default 10m). --reserved holds that many of each
+member's --max-runs-per-member slots back for runs of placement priority at
+least --reserved-min-priority (a workflow's placement.priority, or an
+activation's --placement-priority); 0 reserves none.
 
   reliant machine pool put pipeline --max-runs-per-member 2
+  reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
   reliant machine pool put gate --selector pool=pipeline,gate=yes
 
 ```
@@ -26053,6 +26241,8 @@ reliant machine pool put <name> [flags]
 | `--member-idle-timeout` | `string` | - | How long a member may sit idle before it sleeps, 1m-4h (default 10m) |
 | `--member-size` | `string` | - | Machine size a scale-up creates (s1, s2, m, l, xl, 2xl, 3xl) |
 | `--min-members` | `uint32` | `0` | Fewest members the pool should have (advisory: warned about when unmet) |
+| `--reserved` | `uint32` | `0` | Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member) |
+| `--reserved-min-priority` | `int32` | `0` | Placement priority a run needs to use the reserved slots (at least 1 when --reserved is set) |
 | `--selector` | `key=value` | - | Labels a member must carry, key=value (repeatable, or comma-separated; default pool=`<name>`) |
 
 ---
@@ -27111,6 +27301,20 @@ brought to them.
 them) and leaves the workflow's other activations as they are. A named
 trigger that is already activated is brought to the flags, not duplicated.
 
+--placement-priority orders the activations' runs against every other run
+waiting for the same machine pool (higher first) and lets them use a pool's
+reserved slots when it is at least the pool's --reserved-min-priority. It
+overrides the workflow's placement.priority; without the flag an existing
+activation keeps the one it has.
+
+--max-running, --max-running-per-key and --per-member give the activations
+their own concurrency caps over the workflow's concurrency block, each in its
+own capacity pool, separate from the pool the workflow's other activations
+share (key, waiting, priority and cancel_running stay the workflow's). Only
+the flags passed are sent: 0 clears that cap back to the workflow's, and an
+existing activation keeps each cap not named. To change only the caps of an
+existing activation, `reliant trigger update <activation> --max-running N`.
+
 A webhook trigger's URL and token are printed when its activation is created,
 once: store the token in the sender then. `reliant trigger rotate` issues a new
 one. A webhook that declares hmac: needs the secret its sender signs with:
@@ -27140,12 +27344,16 @@ reliant trigger activate [flags]
 | `--connection` | `stringArray` | `[]` | Connection an integration listens through, as integration=connection-id (default: your default connection) |
 | `--hmac-secret-file` | `stringArray` | `[]` | Signing secret of a webhook trigger that declares hmac:, as trigger=path (path - reads standard input); repeatable |
 | `--machine` | `string` | - | Machine the runs execute on, by daemon id or hostname (or --no-machine) |
+| `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
+| `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | Prompt for a declared trigger that has none (not needed when the workflow runs no agent) |
 | `--name-prefix` | `string` | - | Names new activations "`<prefix>` · `<trigger>`" (default: the workflow) |
 | `--no-machine` | `bool` | - | Run without a machine (workflows that only need the web and integrations) |
 | `--notify` | `bool` | - | Desktop notification when a run succeeds; never an Inbox item (failures always notify) |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
 | `--params-json` | `string` | - | Workflow inputs as one JSON object; --param entries win over its keys |
+| `--per-member` | `uint32` | `0` | This activation's own runs per machine pool member, over the workflow's concurrency.per_member (0: back to the workflow's; default: unchanged) |
+| `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged; the workflow's for a new activation) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
 | `--project-id` | `string` | - | Project id, if you already have it |
@@ -27172,10 +27380,14 @@ reliant trigger create [flags]
 | `--daemon` | `string` | - | Daemon the runs execute on, by id or hostname (required) |
 | `--disabled` | `bool` | - | Create the trigger paused |
 | `--interval` | `string` | - | Fire every interval, as a Go duration (e.g. 30m); at least 1m |
+| `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
+| `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | The prompt each run starts from (required) |
 | `--name` | `string` | - | Trigger name, unique per project (defaults to the workflow name) |
 | `--overlap` | `string` | - | What to do when the previous run is still going: skip (default) or allow |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
+| `--per-member` | `uint32` | `0` | This activation's own runs per machine pool member, over the workflow's concurrency.per_member (0: back to the workflow's; default: unchanged) |
+| `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
 | `--project-id` | `string` | - | Project id, if you already have it |
@@ -27354,9 +27566,20 @@ trigger's name and project, which are kept unless you pass --name or
 --project-id / --project.
 
 --org-accounts-only makes the trigger's runs spend only its organization's AI
-accounts, never your own. Given alone, it changes only that and keeps the rest
-of the stored definition. The CLI only tightens: letting an automation spend
+accounts, never your own. The CLI only tightens: letting an automation spend
 your own accounts is done in the app.
+
+--max-running, --max-running-per-key and --per-member give the trigger its own
+concurrency caps over its workflow's concurrency block, and its own capacity
+pool, separate from the one the workflow's other activations share. Each is
+sent only when passed: 0 clears that cap back to the workflow's, and an
+omitted one keeps its value. Its queued firings move to the new pool in order.
+
+Given alone, --org-accounts-only, --placement-priority and the concurrency
+flags change only what they name and keep the rest of the stored definition,
+for an activation of a workflow's declared trigger too:
+
+  reliant trigger update pr-forge --max-running 4
 
 ```
 reliant trigger update <id-or-name> [flags]
@@ -27371,11 +27594,15 @@ reliant trigger update <id-or-name> [flags]
 | `--daemon` | `string` | - | Daemon the runs execute on, by id or hostname (required) |
 | `--disabled` | `bool` | - | Pause the trigger (omit to leave its current state alone) |
 | `--interval` | `string` | - | Fire every interval, as a Go duration (e.g. 30m); at least 1m |
+| `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
+| `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | The prompt each run starts from (required) |
 | `--name` | `string` | - | Trigger name, unique per project (defaults to the workflow name) |
 | `--org-accounts-only` | `bool` | - | Run only on the trigger's organization's AI accounts, never your own (alone: changes only that) |
 | `--overlap` | `string` | - | What to do when the previous run is still going: skip (default) or allow |
 | `--param` | `stringArray` | `[]` | Workflow input as key=value; repeatable. Values parse as JSON, else as a string |
+| `--per-member` | `uint32` | `0` | This activation's own runs per machine pool member, over the workflow's concurrency.per_member (0: back to the workflow's; default: unchanged) |
+| `--placement-priority` | `int32` | `0` | Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update) |
 | `--preset` | `stringArray` | `[]` | Preset assignment as group=name, or just name for the top level; repeatable |
 | `--project` | `string` | - | Project path (resolved to a project id; defaults to the working directory) |
 | `--project-id` | `string` | - | Project id, if you already have it |

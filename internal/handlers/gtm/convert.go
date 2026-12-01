@@ -146,6 +146,7 @@ func channelOut(c gtmsvc.Channel) *pb.GtmChannel {
 		Source:               enumOut[pb.GtmChannelSource](c.Source, pb.GtmChannelSource_value),
 		CreatedBy:            c.CreatedBy,
 		ChannelTypes:         c.ChannelTypes,
+		FromAddress:          c.FromAddress,
 	}
 }
 
@@ -327,6 +328,11 @@ func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 		StrategyId:        c.StrategyID,
 		PlannedChannelIds: c.PlannedChannelIDs,
 		PlannedFormats:    formatsOut(c.PlannedFormats),
+		DirectionMd:       c.DirectionMD,
+
+		DirectionUpdatedBy:     c.DirectionUpdatedBy,
+		DirectionUpdatedByKind: enumOut[pb.GtmActorKind](c.DirectionUpdatedByKind, pb.GtmActorKind_value),
+		DirectionUpdatedAt:     optTimeOut(c.DirectionUpdatedAt),
 	}
 }
 
@@ -361,26 +367,33 @@ func coverageOut(rows []gtmsvc.CoverageRow) []*pb.GtmCoverageRow {
 
 func itemOut(i gtmsvc.Item) *pb.GtmItem {
 	return &pb.GtmItem{
-		Id:             i.ID,
-		OrgId:          i.OrgID,
-		CampaignId:     i.CampaignID,
-		IdeaId:         i.IdeaID,
-		Format:         enumOut[pb.GtmItemFormat](i.Format, pb.GtmItemFormat_value),
-		ChannelId:      i.ChannelID,
-		Title:          i.Title,
-		BodyMd:         i.BodyMD,
-		Status:         enumOut[pb.GtmItemStatus](i.Status, pb.GtmItemStatus_value),
-		ScheduledAt:    optTimeOut(i.ScheduledAt),
-		EmailTo:        i.EmailTo,
-		EmailSubject:   i.EmailSubject,
-		GmailMessageId: i.GmailMessageID,
-		SentAt:         optTimeOut(i.SentAt),
-		SentBy:         i.SentBy,
-		ApprovalHash:   i.ApprovalHash,
-		Revision:       i.Revision,
-		CreatedAt:      timeOut(i.CreatedAt),
-		UpdatedAt:      timeOut(i.UpdatedAt),
-		PublishedUrl:   i.PublishedURL,
+		Id:                  i.ID,
+		OrgId:               i.OrgID,
+		CampaignId:          i.CampaignID,
+		IdeaId:              i.IdeaID,
+		Format:              enumOut[pb.GtmItemFormat](i.Format, pb.GtmItemFormat_value),
+		ChannelId:           i.ChannelID,
+		Title:               i.Title,
+		BodyMd:              i.BodyMD,
+		Status:              enumOut[pb.GtmItemStatus](i.Status, pb.GtmItemStatus_value),
+		ScheduledAt:         optTimeOut(i.ScheduledAt),
+		EmailTo:             i.EmailTo,
+		EmailSubject:        i.EmailSubject,
+		GmailMessageId:      i.GmailMessageID,
+		SentAt:              optTimeOut(i.SentAt),
+		SentBy:              i.SentBy,
+		ApprovalHash:        i.ApprovalHash,
+		Revision:            i.Revision,
+		CreatedAt:           timeOut(i.CreatedAt),
+		UpdatedAt:           timeOut(i.UpdatedAt),
+		PublishedUrl:        i.PublishedURL,
+		SentFrom:            i.SentFrom,
+		SentNote:            i.SentNote,
+		GmailThreadId:       i.GmailThreadID,
+		NeedsResponse:       i.NeedsResponse,
+		LastInboundAt:       optTimeOut(i.LastInboundAt),
+		ResponseDismissedAt: optTimeOut(i.ResponseDismissedAt),
+		ResponseDismissedBy: i.ResponseDismissedBy,
 	}
 }
 
@@ -403,7 +416,39 @@ func positioningOut(p gtmsvc.Positioning) *pb.GtmPositioning {
 
 		BusinessType:   enumOut[pb.GtmBusinessType](p.BusinessType, pb.GtmBusinessType_value),
 		BusinessModels: enumsOut[pb.GtmBusinessModel](p.BusinessModels, pb.GtmBusinessModel_value),
+		UpdatedByKind:  enumOut[pb.GtmActorKind](p.UpdatedByKind, pb.GtmActorKind_value),
 	}
+}
+
+func positioningRevisionOut(orgID string, r gtmsvc.PositioningRevision) *pb.GtmPositioningRevision {
+	return &pb.GtmPositioningRevision{
+		OrgId:                orgID,
+		Revision:             r.Revision,
+		PositioningMd:        r.PositioningMD,
+		Audiences:            r.Audiences,
+		BusinessType:         enumOut[pb.GtmBusinessType](r.BusinessType, pb.GtmBusinessType_value),
+		BusinessModels:       enumsOut[pb.GtmBusinessModel](r.BusinessModels, pb.GtmBusinessModel_value),
+		ActorKind:            enumOut[pb.GtmActorKind](r.ActorKind, pb.GtmActorKind_value),
+		ActorUserId:          r.ActorUserID,
+		RestoredFromRevision: r.RestoredFromRevision,
+		CreatedAt:            timeOut(r.CreatedAt),
+		ConfirmedByPerson:    r.ConfirmedByPerson,
+	}
+}
+
+func firstPartySourcesOut(f gtmsvc.FirstPartySources) *pb.GtmFirstPartySources {
+	out := &pb.GtmFirstPartySources{
+		OrgId:        f.OrgID,
+		Domains:      f.Domains,
+		Repos:        f.Repos,
+		Revision:     f.Revision,
+		ProductNames: f.ProductNames,
+		UpdatedBy:    f.UpdatedBy,
+	}
+	if f.Revision > 0 {
+		out.UpdatedAt = timeOut(f.UpdatedAt)
+	}
+	return out
 }
 
 func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
@@ -420,6 +465,8 @@ func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
 		VerifiedBy:         c.VerifiedBy,
 		ExpiresOrRecheckAt: optTimeOut(c.ExpiresOrRecheckAt),
 		Notes:              c.Notes,
+		Excerpt:            c.Excerpt,
+		CreatedByKind:      enumOut[pb.GtmActorKind](c.CreatedByKind, pb.GtmActorKind_value),
 		Revision:           c.Revision,
 		CreatedAt:          timeOut(c.CreatedAt),
 		UpdatedAt:          timeOut(c.UpdatedAt),
@@ -446,6 +493,7 @@ func findingsOut(fs []gtmsvc.ClaimFinding) []*pb.GtmClaimFinding {
 			ClaimText:   f.ClaimText,
 			Reason:      f.Reason,
 			Blocking:    f.Blocking,
+			ClaimClass:  f.ClaimClass,
 		})
 	}
 	return out

@@ -224,6 +224,12 @@ type RuntimeContext struct {
 	// worker's spans carry it (internal/telemetry/ai_attrs.go). Set by the
 	// runtime, never authored; nil from a workflow that predates it.
 	Telemetry *RunTelemetry `json:"telemetry,omitempty"`
+
+	// CPUWeight is the run's cpu.weight (its root workflow's
+	// placement.cpu_weight): the daemon starts every command this activity's
+	// tools run in a cgroup at it. Set by the runtime, never authored; 0 for
+	// none (the kernel's 100) and from a workflow that predates it.
+	CPUWeight int `json:"cpu_weight,omitempty"`
 }
 
 // RunTelemetry is a run's identity on its spans (internal/telemetry): which

@@ -2,11 +2,13 @@ package trigger
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/triggers"
 )
 
 // The activation approval card is one string: it is what the owner reads,
@@ -421,6 +423,13 @@ func (c activationCard) details() []string {
 	}
 	if c.Pool != nil {
 		out = append(out, c.Pool.detail())
+	}
+	if c.Row.PlacementPriority != nil {
+		out = append(out, fmt.Sprintf("Placement priority: %d (orders its runs on a machine pool; over the workflow's placement.priority)", *c.Row.PlacementPriority))
+	}
+	if !c.Row.Concurrency.IsZero() {
+		out = append(out, "Concurrency: "+activationConcurrencySummary(triggers.ConcurrencyToProto(c.Row.Concurrency)).String()+
+			" (its own capacity pool; the rest from the workflow's concurrency block)")
 	}
 	out = append(out, "Integration identity: "+string(c.Row.ActingIdentity.OrOwner()))
 	if c.Connection != nil {

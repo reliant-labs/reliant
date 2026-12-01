@@ -129,6 +129,9 @@ func unmarshalWorkflow(node *yaml.Node) (*reliantv1.Workflow, error) {
 		case "concurrency":
 			wf.Concurrency, err = unmarshalWorkflowConcurrency(val)
 
+		case "placement":
+			wf.Placement, err = unmarshalWorkflowPlacement(val)
+
 		case "timeout":
 			wf.Timeout, err = unmarshalCelString(val)
 
@@ -445,6 +448,13 @@ func marshalWorkflow(wf *reliantv1.Workflow) (*yaml.Node, error) {
 			return nil, err
 		}
 		m.Content = append(m.Content, scalarNode("concurrency", ""), policy)
+	}
+	if wf.Placement != nil {
+		placement, err := marshalWorkflowPlacement(wf.Placement)
+		if err != nil {
+			return nil, err
+		}
+		m.Content = append(m.Content, scalarNode("placement", ""), placement)
 	}
 	// timeout — the run's bound (Workflow.timeout); unset means none.
 	if tn, _ := marshalCelString(wf.Timeout); tn != nil {

@@ -101,9 +101,10 @@ var (
 		[]string{"reason"},
 	)
 	// DaemonCommandsHeldTotal counts daemon commands the gateway held for a
-	// stream that had not answered anything yet, by outcome: released (the
-	// link proved itself and the command was sent) or reconnecting (it did
-	// not in time, and the command was answered unsent).
+	// stream that had not answered anything yet, or that had gone quiet, by
+	// outcome: released (the daemon was heard from and the command was sent)
+	// or reconnecting (it was not in time, and the command was answered
+	// unsent).
 	DaemonCommandsHeldTotal = newCounterVec(
 		prometheus.CounterOpts{
 			Namespace: "reliant",

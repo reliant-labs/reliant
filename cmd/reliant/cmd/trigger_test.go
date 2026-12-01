@@ -312,6 +312,11 @@ func TestTriggerCommandsThatEnableRefuseFromAnAgentShell(t *testing.T) {
 		err := cmd.PreRunE(cmd, nil)
 		require.ErrorIs(t, err, errAgentCannotEnable, cmd.Name())
 		assert.Contains(t, err.Error(), "turn it on in the app")
+		// update is refused too, so the message names its tool, and says who
+		// cannot load these tools (a sub-agent) and where it turns instead.
+		assert.Contains(t, err.Error(), "update_trigger_activation")
+		assert.Contains(t, err.Error(), "orchestrator permission tier")
+		assert.Contains(t, err.Error(), "parent agent")
 	}
 	for _, cmd := range []*cobra.Command{newTriggerDisableCmd(), newTriggerListCmd(), newTriggerGetCmd(), newTriggerDeleteCmd(), newTriggerDeactivateCmd()} {
 		assert.Nil(t, cmd.PreRunE, "%s stays available to an agent", cmd.Name())

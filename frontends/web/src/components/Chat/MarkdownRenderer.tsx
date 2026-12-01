@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils';
 import type { Components } from 'react-markdown';
 import { useState, useMemo, useCallback } from 'react';
 import { ImagePreviewModal } from './ImagePreviewModal';
+import { cachedImageSize, rememberImageSize, type ImageSize } from './imageSizeCache';
 import { isFilePath } from '../../lib/filePath';
 import { isHttpUrl } from '../../lib/url';
 import { FileLink } from './FileLink';
@@ -67,8 +68,25 @@ function convertPlainImageUrlsToMarkdown(content: string): string {
   });
 }
 
+/** The `max-h-[480px]` on a markdown image. */
+const MARKDOWN_IMAGE_MAX_HEIGHT_PX = 480;
+
+function fitHeight(size: ImageSize, maxHeight: number): ImageSize {
+  const scale = Math.min(1, maxHeight / size.height);
+  return { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
+}
+
 function MarkdownImage({ src, alt, onImageClick, imageErrors, setImageErrors, ...props }: MarkdownImageProps) {
-  const [isLoading, setIsLoading] = useState(true);
+  // An image this page has loaded before (a transcript row the virtualizer
+  // remounted on scroll-back) renders at its known size on its first frame,
+  // with no "Loading image..." box first: that box, then the image, changed
+  // the row's height under a reader mid-scroll.
+  const knownSize = src ? cachedImageSize(src) : undefined;
+  const [isLoading, setIsLoading] = useState(!knownSize);
+  // As attributes, the size the image is DISPLAYED at: max-h-[480px] scales a
+  // tall image down, and a natural-size width attribute would stretch it
+  // instead. Narrower columns still shrink it through max-w-full + h-auto.
+  const shown = knownSize && fitHeight(knownSize, MARKDOWN_IMAGE_MAX_HEIGHT_PX);
   
   if (!src) return null;
   
@@ -86,7 +104,11 @@ function MarkdownImage({ src, alt, onImageClick, imageErrors, setImageErrors, ..
       ) : (
         <>
           {isLoading && (
-            <div className="flex items-center justify-center p-8 bg-muted animate-pulse">
+            // The wrapper is inline-block, so an empty box shrinks to its text
+            // (162x83) and the row then grows by hundreds of px when the image
+            // arrives. Reserve a 16:9 box up to the size a loaded image is
+            // capped at (max-h-[480px]); a loaded image is not affected.
+            <div className="flex aspect-video w-96 max-w-full items-center justify-center bg-muted animate-pulse">
               <div className="text-sm text-muted-foreground">Loading image...</div>
             </div>
           )}
@@ -94,9 +116,14 @@ function MarkdownImage({ src, alt, onImageClick, imageErrors, setImageErrors, ..
             src={src}
             alt={alt || 'Image'}
             className="max-h-[480px] max-w-full h-auto cursor-pointer hover:opacity-90 transition-opacity"
+            width={shown?.width}
+            height={shown?.height}
             style={{ display: isLoading ? 'none' : 'block' }}
             onClick={() => onImageClick(src, alt || 'Image')}
-            onLoad={() => setIsLoading(false)}
+            onLoad={(event) => {
+              rememberImageSize(src, event.currentTarget);
+              setIsLoading(false);
+            }}
             onError={() => {
               setIsLoading(false);
               setImageErrors(new Set(imageErrors).add(src));

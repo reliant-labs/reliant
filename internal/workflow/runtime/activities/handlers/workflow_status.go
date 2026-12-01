@@ -124,6 +124,7 @@ type WorkflowStatusOutput struct {
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
 	repo         WorkflowStatusStore
+	messages     TransitionMessageWriter
 	machinePause MachinePause
 	triggers     StatusTriggers
 	runs         RunRecords
@@ -148,6 +149,7 @@ type WorkflowStatusActivity struct {
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
 		repo:         deps.Repo,
+		messages:     deps.Messages,
 		machinePause: deps.MachinePause,
 		triggers:     deps.Triggers,
 		runs:         deps.Runs,
@@ -294,6 +296,11 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	// having to go re-read the run afterwards.
 	if input.Outcome != "" {
 		updateData["outcome"] = input.Outcome
+	}
+	// A "started" that resumes a self-paused run says so: the run event log
+	// records it as run.resumed rather than a second run.started.
+	if input.Resumed {
+		updateData["resumed"] = true
 	}
 
 	// Marshal update data
@@ -957,7 +964,7 @@ func (a *WorkflowStatusActivity) markWorkflowCompleted(ctx context.Context, inpu
 		if thread == "" {
 			thread = input.WorkflowID
 		}
-		EmitTransitionMessage(ctx, a.repo, input.ChatID, thread, input.WorkflowID, transitionedTo)
+		EmitTransitionMessage(ctx, a.messages, input.ChatID, thread, input.WorkflowID, transitionedTo)
 	}
 	// A completed run never resumes at position — drop the checkpoint so a
 	// later fresh run can't pick up a stale position.

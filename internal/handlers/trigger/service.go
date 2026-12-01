@@ -180,7 +180,7 @@ type Syncer interface {
 // workflow client rather than a schedule client, and because a deployment
 // could in principle converge schedules without allowing run-now.
 type FireStarter interface {
-	StartManualFire(ctx context.Context, triggerID string) (string, error)
+	StartManualFire(ctx context.Context, triggerID string, opts triggers.ManualFireOptions) (string, error)
 }
 
 // AutomationTokens mints and revokes the delegated daemon:resume tokens of

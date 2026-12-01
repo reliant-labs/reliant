@@ -261,6 +261,12 @@ var purgeSteps = []step{
 	// payloads included, keyed by chat with no foreign key.
 	{"chat_update_heads", `
 		DELETE FROM chat_update_heads WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	// The run event log projected from chat_updates, and its per-run
+	// counters: keyed by chat with no foreign key.
+	{"run_event_log", `
+		DELETE FROM run_event_log WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	{"run_event_log_counters", `
+		DELETE FROM run_event_log_counters WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
 	// Per-person grants (chat-collaboration.md §3.1): the grants the user
 	// holds on other people's chats, and every grant on their own chats
 	// (which chats would cascade, deleted explicitly so a future FK change
@@ -404,6 +410,10 @@ var purgeSteps = []step{
 	{"integration_writes", `DELETE FROM integration_writes WHERE user_id = $1`},
 	// Video generation jobs: the provider's job id and the attachment made.
 	{"video_generation_jobs", `DELETE FROM video_generation_jobs WHERE user_id = $1`},
+	// The idempotency keys the person's StartRun calls named
+	// (internal/runstart), with the runs they are bound to. Kept 24 hours
+	// otherwise.
+	{"run_start_idempotency_keys", `DELETE FROM run_start_idempotency_keys WHERE user_id = $1`},
 }
 
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted

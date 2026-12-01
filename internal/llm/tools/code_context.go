@@ -74,88 +74,34 @@ const (
 	codeContextToolDescription = `Resolve a code symbol to its definition, callers, callees, and implementations in ONE call.
 
 ⚠️ GO AND TYPESCRIPT/JAVASCRIPT ONLY. Call graphs are resolved by a language server
-(gopls for .go, tsserver for .ts/.tsx/.js/.jsx), and only those two are supported.
-For any other language — Python, Ruby, Java, Rust, C# — this falls back to a text
-search that CANNOT resolve call edges, and you should use bash + rg instead.
+(gopls for .go, tsserver for .ts/.tsx/.js/.jsx). For any other language this falls
+back to a text search that CANNOT resolve call edges (labelled as such in the
+response), and you should use the shell with rg instead.
 
 Use this INSTEAD of a multi-step grep walk whenever the question is about a symbol's
-relationships. A grep walk costs one turn per hop and each turn re-derives what to
-search next; this returns the whole neighborhood at once.
-
-WHEN TO USE THIS TOOL:
-- "Who calls X?" / "What does X call?" — the answers grep cannot compute, because a
-  call site never names the receiver's type.
-- "What implements this interface?" — neither Go nor TypeScript records that at the
-  implementation site, so there is no text to search for.
-- "Where is X defined?" when the name is ambiguous across packages or modules.
-- Orienting in unfamiliar code: one call replaces the definition->callers->callees walk.
-
-LANGUAGE SUPPORT:
-- Go (.go) — resolved by gopls. Authoritative.
-- TypeScript / JavaScript (.ts .tsx .js .jsx .mts .cts) — resolved by tsserver from
-  the project's own TypeScript install. Authoritative.
-- Everything else (Python, Ruby, Java, ...) — a text engine reports call sites and
-  their enclosing function. Useful for locating, but approximate: it cannot see
-  dynamic dispatch and may include same-named methods on unrelated types. The
-  response labels this explicitly.
-
-WHEN NOT TO USE THIS TOOL:
-- Full-text or pattern search ("find every TODO", "which files mention retry") — use bash + rg.
-- Reading a file you already located — use view.
-
-PREFER THIS OVER GREP FOR ANY NAMED SYMBOL. If you are about to run
-` + "`rg 'SomeFunction'`" + ` or ` + "`grep -n 'SomeType'`" + ` against Go or TypeScript,
-call this instead — it returns everything that search would have found plus the
-things it cannot find, in one call rather than one call per hop.
+relationships: "who calls X", "what does X call", "what implements this interface",
+"where is X defined" when the name is ambiguous, or orienting in unfamiliar code.
+A call site never names its receiver's type and an implementation never names its
+interface, so grep cannot answer these; a grep walk also costs a turn per hop.
+Not for full-text search ("find every TODO") — use rg — or for reading a file — use view.
 
 HOW TO USE:
-Usually just: code_context(symbol: "ResolveDaemon"). The defaults are the common case —
-the definition, its source, and a 3-level call map, which is what "how does this work"
-actually needs. Every parameter below is optional.
+Usually just code_context(symbol: "ResolveDaemon"): the definition, its source, and a
+3-level call map. Every other parameter is optional.
+- symbol: the identifier alone — not "svc.ResolveDaemon", "Resolve.*" or "func ResolveDaemon".
+- want: "callers" traces a path inbound, "callees" the work it delegates,
+  "implementations" on an interface lists implementers (on a concrete method, the
+  interfaces it satisfies).
+- depth: 1 for immediate neighbours as flat lists; up to 5.
+- file: a path fragment to disambiguate a name declared many times; the response
+  says when it is needed and lists the alternatives.
+- scope: "project" (default) includes sibling repos linked into the workspace and
+  excludes the standard library, node_modules and vendored code; "all" reads into
+  dependencies.
 
-- symbol (REQUIRED): the identifier alone, unqualified and with no regex.
-  Good: "ResolveDaemon", "classifyDaemonWait", "DaemonRegistryService".
-  Bad: "svc.ResolveDaemon" (drop the receiver), "Resolve.*" (not a pattern),
-  "func ResolveDaemon" (just the name).
-
-- want: which relationships to return. Default "all".
-  "all"             definition + source + call map + implementations
-  "callers"         who reaches this — trace a request path inbound
-  "callees"         what this drives — see the work a function delegates
-  "implementations" on an interface: who implements it. On a concrete method:
-                    which interfaces it satisfies (the reverse lookup).
-  "definition"      still includes the graph; narrows the emphasis, not the answer.
-
-- depth: levels of call graph to expand as a tree. Default 3, max 5. Depth 3
-  answers "who ultimately triggers this" for typical handler->service->repo
-  layering. Use depth 1 when you only want the immediate neighbors as flat lists.
-
-- file: a path FRAGMENT to disambiguate when a name is declared many times
-  (` + "`Execute`" + ` has dozens here). The response tells you when this is needed and
-  lists the alternatives — pass e.g. file: "daemon_router_nats.go".
-
-- include_source: first ~30 lines of the definition. On by default, because the
-  usual next question is "what does it do" and that would cost another turn.
-  Set false when you want only the graph.
-
-- scope: "project" (default) keeps results in this workspace INCLUDING sibling
-  repos linked into it, and excludes the standard library, node_modules and
-  vendored code. Use "all" only to deliberately read into a dependency.
-
-- repo: multi-repo projects only — "root" or a repo name. Omit otherwise.
-
-- limit: max entries per flat section. Default 25, max 200. The response says
-  when a section was truncated.
-
-OUTPUT:
-An ENGINE line naming what resolved the query and how far to trust it, a DEFINITION
-line with the first ~30 lines of source, then either a CALL MAP tree (depth > 1) or
-flat CALLERS / CALLEES / IMPLEMENTATIONS sections. Truncation is always stated.
-
-NOTES:
-- The first call in a large repo pays a one-time index cost (a few seconds); later calls are fast.
-- Results include test files; they are real callers.
-- If a language server is missing, the response says so and names the install command.`
+The response starts with an ENGINE line saying how far to trust it, and states any
+truncation. Results include test files (real callers). The first call in a large repo
+pays a one-time index cost. A missing language server is reported with its install command.`
 
 	// codeContextDefaultLimit bounds each section. The point of the tool is to
 	// answer a question in one turn, and a 400-entry caller dump neither fits

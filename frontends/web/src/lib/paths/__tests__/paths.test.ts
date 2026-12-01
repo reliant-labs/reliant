@@ -67,6 +67,7 @@ const ROWS: Record<string, Row> = {
   gtmPath: { build: () => paths.gtmPath("ideas"), url: "/gtm/ideas", template: "/gtm/ideas" },
   gtmIdeaPath: { build: () => paths.gtmIdeaPath("idea-1"), url: "/gtm/ideas/idea-1", template: "/gtm/ideas/$ideaId", params: { ideaId: "idea-1" } },
   gtmLibraryPath: { build: () => paths.gtmLibraryPath("e-1"), url: "/gtm/strategy?view=library&entry=e-1" },
+  gtmApprovalsPath: { build: () => paths.gtmApprovalsPath(), url: "/gtm/settings/approvals", template: "/gtm/settings/approvals" },
   usagePath: { build: () => paths.usagePath(), url: "/usage", template: "/usage" },
   usageBillingPath: { build: () => paths.usageBillingPath(), url: "/usage", template: "/usage" },
   connectorsPath: { build: () => paths.connectorsPath(), url: "/connectors", template: "/connectors" },
@@ -116,6 +117,7 @@ const ROWS: Record<string, Row> = {
     params: { machineId: "d-1" },
   },
   onboardingPath: { build: () => paths.onboardingPath(), url: "/onboarding", template: "/onboarding" },
+  demoBuiltPath: { build: () => paths.demoBuiltPath(), url: "/how-it-was-built", template: "/how-it-was-built" },
   authPath: { build: () => paths.authPath(), url: "/auth", template: "/auth" },
   proxyAuthPath: { build: () => paths.proxyAuthPath(), url: "/auth/proxy", template: "/auth/proxy" },
   forgeSignInPath: { build: () => paths.forgeSignInPath(), url: "/auth/sign-in", template: "/auth/sign-in" },
@@ -190,6 +192,12 @@ const ROWS: Record<string, Row> = {
     template: "/forge/observability/$view",
     params: { view: "logs" },
   },
+  "orgPath(ml)": {
+    build: () => orgPath({ kind: "ml", view: "runs" }),
+    url: "/forge/ml/runs",
+    template: "/forge/ml/$view",
+    params: { view: "runs" },
+  },
   orgUsagePath: { build: () => orgUsagePath(), url: "/settings/billing", template: "/settings/$section", params: { section: "billing" } },
 };
 
@@ -214,6 +222,7 @@ const ORG_URLS: Record<string, string> = {
   gtmPath: "/o/acme/gtm/ideas",
   gtmIdeaPath: "/o/acme/gtm/ideas/idea-1",
   gtmLibraryPath: "/o/acme/gtm/strategy?view=library&entry=e-1",
+  gtmApprovalsPath: "/o/acme/gtm/settings/approvals",
   usagePath: "/o/acme/usage",
   usageBillingPath: "/o/acme/usage",
   connectorsPath: "/o/acme/connectors",
@@ -231,6 +240,7 @@ const ORG_URLS: Record<string, string> = {
   "consolePath(environment)": "/o/acme/apps/shop/environments/prod",
   "orgPath(observability)": "/o/acme/observability",
   "orgPath(obs-view)": "/o/acme/observability/logs",
+  "orgPath(ml)": "/o/acme/ml/runs",
 };
 
 /** Builders that take an id, with the template the old call sites passed it to. */
@@ -258,6 +268,7 @@ function orgTemplateOf(template: string): string {
   if (template === "/") return "/o/$org";
   if (template.startsWith("/forge/p/")) return `/o/$org/apps/${template.slice("/forge/p/".length)}`;
   if (template.startsWith("/forge/observability")) return `/o/$org${template.slice("/forge".length)}`;
+  if (template.startsWith("/forge/ml")) return `/o/$org${template.slice("/forge".length)}`;
   return `/o/$org${template}`;
 }
 

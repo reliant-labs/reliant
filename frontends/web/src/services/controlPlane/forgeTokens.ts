@@ -187,7 +187,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
   {
     id: "reliant",
     title: "Reliant",
-    description: "Act as you in Reliant: your runs, triggers and inbox.",
+    description: "Act as you in Reliant: your runs, triggers, inbox and connections.",
     scopes: [
       { scope: "reliant:api", label: "The whole Reliant API as you (includes every scope below in this group)" },
       { scope: "runs:start", label: "Start runs" },
@@ -199,6 +199,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       { scope: "inbox:manage", label: "Dismiss and restore inbox items" },
       { scope: "approvals:decide", label: "Approve or deny pending approvals" },
       { scope: "questions:answer", label: "Answer questions agents asked you" },
+      { scope: "connections:manage", label: "Add, test and remove your own OAuth and API-key connections" },
     ],
   },
   {

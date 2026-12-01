@@ -394,9 +394,14 @@ func TestLoadTool_SearchByTagName_ReturnsAllWorkflowTools(t *testing.T) {
 	for _, name := range workflowTagToolNames() {
 		assert.Contains(t, resp.Content, "**"+name+"**")
 	}
-	// Plus anything NAMED for workflows without the tag (github__workflow_dispatch).
+	// Plus anything NAMED for workflows without the tag (github__workflow_dispatch),
+	// but a feature-gated one (the GTM workflow tools): this caller is not
+	// entitled to it, so search never lists it.
 	matches := 0
 	for _, def := range GetToolRegistry() {
+		if _, gated := FeatureGate(def.Name); gated {
+			continue
+		}
 		if def.hasTag(TagWorkflow) || strings.Contains(def.Name, "workflow") {
 			matches++
 		}
