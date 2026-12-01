@@ -864,57 +864,72 @@ var acronyms = func() map[string]bool {
 	for _, w := range strings.Fields(`KB MB GB TB PB KIB MIB GIB TIB VCPU CPU GPU TPU RAM SSD HDD NVME IOPS RPS QPS MS
 		API SDK CLI UI UX URL URI DNS CDN TLS SSL SSH SFTP FTP HTTP HTTPS TCP UDP IP IPV4 IPV6 VPN VPC SMTP IMAP
 		SSO SAML OIDC OAUTH MFA TOTP JWT SCIM RBAC ACL LDAP SLA SLO SLI SOC GDPR HIPAA PCI DSS ISO CCPA DPA TOS
-		US USA EU UK EEA APAC EMEA UTC GMT USD EUR GBP AI LLM ML GPT NLP OCR
+		US USA EU UK EEA APAC EMEA UTC GMT USD EUR GBP AI LLM ML NLP OCR
 		SQL JSON YAML TOML CSV XML PDF HTML CSS JS TS REST RPC GRPC CRUD ORM SPA PWA SSR CI CD QA ID FAQ
-		SAAS PAAS IAAS OSS MIT BSD GPL AGPL LGPL MPL BSL SSPL VM VMS OS ARM IDE PR GA LTS ETA KPI ROI MVP B2B B2C
+		SAAS PAAS IAAS OSS MIT BSD GPL AGPL LGPL MPL BSL SSPL VM VMS OS IDE PR GA LTS ETA KPI ROI MVP B2B B2C
 		FREE NEW NOW AM PM OK`) {
 		m[w] = true
 	}
 	return m
 }()
 
-// namesIn reports whether s names someone: a capitalized word ("Render",
-// "Northflank's", "Österreich") that isName accepts, or an all-caps token of
-// two or more letters ("IBM", "OVH"; a plural "IBMs" too) that is not one of
-// acronyms. Letter case is Unicode's, so a non-ASCII name is caught.
+// namesIn reports whether s names someone. Each hyphen-separated part of a
+// word is judged on its own, so "Self-hosting" is an own word and
+// "Self-Render" names Render: a part with a lower-case letter after its first
+// ("Render", "Österreich", "OVHcloud", "AWSome") is a name when isName
+// accepts it; an all-caps part of two or more letters ("IBM", "OVH", "GPT";
+// a plural "IBMs" too) is a name unless it is one of acronyms. Letter case is
+// Unicode's, so a non-ASCII name is caught.
 func namesIn(s string, isName func(string) bool) bool {
 	inWord := func(r rune) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("&.-'’_", r)
 	}
 	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !inWord(r) }) {
-		w = strings.Trim(w, "&.-'’_")
-		w = strings.TrimSuffix(strings.TrimSuffix(w, "'s"), "’s")
-		rs := []rune(w)
-		if len(rs) < 2 || !unicode.IsUpper(rs[0]) {
-			continue
-		}
-		if unicode.IsLower(rs[1]) {
-			if isName(w) {
+		w = strings.TrimSuffix(strings.TrimSuffix(strings.Trim(w, "&.-'’_"), "'s"), "’s")
+		for _, part := range strings.Split(w, "-") {
+			if namePart(strings.Trim(part, "&.'’_"), isName) {
 				return true
 			}
-			continue
-		}
-		letters, caps := strings.TrimSuffix(w, "s"), 0
-		lower := false
-		for _, r := range letters {
-			switch {
-			case unicode.IsUpper(r):
-				caps++
-			case unicode.IsLower(r):
-				lower = true
-			}
-		}
-		key := strings.ToUpper(strings.Map(func(r rune) rune {
-			if strings.ContainsRune("&.-'’_", r) {
-				return -1
-			}
-			return r
-		}, letters))
-		if !lower && caps >= 2 && !acronyms[key] && !acronyms[strings.TrimRight(key, "0123456789")] {
-			return true
 		}
 	}
 	return false
+}
+
+// namePart is namesIn for one part of a word.
+func namePart(w string, isName func(string) bool) bool {
+	rs := []rune(w)
+	if len(rs) < 2 || !unicode.IsUpper(rs[0]) {
+		return false
+	}
+	// A plural acronym ("APIs") is judged without its s.
+	body := w
+	if b := strings.TrimSuffix(w, "s"); b != w && !strings.ContainsFunc(b, unicode.IsLower) {
+		body = b
+	}
+	if strings.ContainsFunc(body, unicode.IsLower) {
+		return isName(w)
+	}
+	key := strings.ToUpper(strings.Map(func(r rune) rune {
+		if strings.ContainsRune("&.'’_", r) {
+			return -1
+		}
+		return r
+	}, body))
+	caps := 0
+	for _, r := range key {
+		if unicode.IsUpper(r) {
+			caps++
+		}
+	}
+	if caps < 2 || acronyms[key] {
+		return false
+	}
+	// Trailing digits are a version ("SOC2", "ISO27001") only when a real
+	// acronym is left: "AI21" is a name, not "AI".
+	if stem := strings.TrimRight(key, "0123456789"); stem != key && utf8.RuneCountInString(stem) >= 3 && acronyms[stem] {
+		return false
+	}
+	return true
 }
 
 var reOwnIntegration = regexp.MustCompile(`^\s+(?:works with|integrates with|supports)\s+[A-Z][\w.-]*(?:\s+and\s+[A-Z][\w.-]*)?(?:\s+and\s+is\b|[.!]?\s*$)`)
@@ -957,11 +972,7 @@ func (c classifier) namesOther(ctx string) bool {
 	// A lower-case competitor name ("render is free") is not caught: telling
 	// it from an ordinary word would flag too much own copy, so it is left to
 	// the competitor lists and a person's review.
-	return namesIn(ctx, func(w string) bool {
-		lw := strings.ToLower(w)
-		first, _, _ := strings.Cut(lw, "-")
-		return !ownWords[lw] && !ownWords[first]
-	})
+	return namesIn(ctx, func(w string) bool { return !ownWords[strings.ToLower(w)] })
 }
 
 // comparing reports whether ctx holds comparative phrasing; "than" after

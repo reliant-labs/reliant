@@ -275,5 +275,6 @@ func TestGTMVoiceTools_ClaimsWordingIsCurrent(t *testing.T) {
 	assert.Contains(t, angles, "SOURCED ones for first-party product claims only")
 	d := NewSaveGtmCampaignTool(gtmChats{}, nil).Description()
 	assert.Contains(t, d, "Link items to it with save_gtm_item campaign_id")
+	assert.Contains(t, d, "read the current direction first with get_gtm_campaign_brief")
 	assert.NotContains(t, d, "save_gtm_idea")
 }

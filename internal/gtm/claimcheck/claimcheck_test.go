@@ -841,6 +841,22 @@ func TestMatch_ClassByStatus(t *testing.T) {
 		{claimcheck.ClassFirstParty, "Licensed under MIT.", "Licensed under MIT."},
 		{claimcheck.ClassFirstParty, "Acme is free and Apache-2.0 licensed.", "Acme is free and Apache-2.0 licensed."},
 		{claimcheck.ClassThirdParty, "IBM Cloud is open source.", "IBM Cloud is open source."},
+		// Each part of a hyphenated word is its own: an own word before a name hides nothing.
+		{claimcheck.ClassThirdParty, "Self-Render is free.", "Self-Render is free."},
+		{claimcheck.ClassThirdParty, "Get-Render is free.", "Get-Render is free."},
+		{claimcheck.ClassThirdParty, "Single-Northflank is free.", "Single-Northflank is free."},
+		{claimcheck.ClassThirdParty, "Custom-Render hosting costs $5/mo.", "Custom-Render hosting costs $5/mo."},
+		{claimcheck.ClassFirstParty, "Single-sign-on is free.", "Single-sign-on is free."},
+		// Mixed case is a name; a trailing version is stripped only off a real acronym.
+		{claimcheck.ClassThirdParty, "OVHcloud is free.", "OVHcloud is free."},
+		{claimcheck.ClassThirdParty, "OVHcloud charges $5/mo.", "OVHcloud charges $5/mo."},
+		{claimcheck.ClassThirdParty, "AWSome is free.", "AWSome is free."},
+		{claimcheck.ClassThirdParty, "GPT-4o is free.", "GPT-4o is free."},
+		{claimcheck.ClassThirdParty, "AI21 is free.", "AI21 is free."},
+		{claimcheck.ClassThirdParty, "AI21 charges $5/mo.", "AI21 charges $5/mo."},
+		{claimcheck.ClassThirdParty, "ARM charges $5/mo.", "ARM charges $5/mo."},
+		{claimcheck.ClassFirstParty, "The APIs allow 100 requests per second.", "The APIs allow 100 requests per second."},
+		{claimcheck.ClassFirstParty, "Each plan includes 50 HTTP2 requests.", "Each plan includes 50 HTTP2 requests."},
 	}
 	want := map[claimcheck.Status]func(claimcheck.ClaimClass) claimcheck.FindingKind{
 		claimcheck.StatusVerified: func(claimcheck.ClaimClass) claimcheck.FindingKind { return claimcheck.MatchedVerified },
