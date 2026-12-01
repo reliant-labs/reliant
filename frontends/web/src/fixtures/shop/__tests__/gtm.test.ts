@@ -34,7 +34,6 @@ import {
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
-import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";

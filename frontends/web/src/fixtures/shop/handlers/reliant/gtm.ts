@@ -108,7 +108,6 @@ import {
   type GtmWorkflowTemplate,
 } from "@/gen/reliant/v1/gtm_workflows_pb";
 
-import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmCampaignStepKind,
   GtmCampaignStepProgressSchema,
