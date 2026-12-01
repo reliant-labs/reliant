@@ -102,6 +102,19 @@ describe("the observability verdict of a sleeping workload", () => {
     expect(healthStatusOf({ health: "suspended", healthReason: "" }).label).toBe("Suspended");
   });
 
+  it("prefers the structured suspend reason over the wording when the control plane sends one", () => {
+    expect(isAsleep({ health: "suspended", healthReason: "", suspendReason: "sleeping" })).toBe(true);
+    expect(healthStatusOf({ health: "suspended", healthReason: "Paused for a nap", suspendReason: "sleeping" }).label).toBe("Asleep");
+    // The structured reason wins even when the prose would have matched.
+    expect(isAsleep({ health: "suspended", healthReason: SLEEPING, suspendReason: "owner" })).toBe(false);
+    expect(isAsleep({ health: "suspended", healthReason: SLEEPING, suspendReason: "billing_lapsed" })).toBe(false);
+  });
+
+  it("falls back to the wording only when the reason is unspecified (an older control plane)", () => {
+    expect(isAsleep({ health: "suspended", healthReason: SLEEPING, suspendReason: "unspecified" })).toBe(true);
+    expect(isAsleep({ health: "suspended", healthReason: "Stopped by its owner", suspendReason: "unspecified" })).toBe(false);
+  });
+
   it("only a suspended verdict can be asleep", () => {
     expect(isAsleep({ health: "pending", healthReason: SLEEPING })).toBe(false);
     expect(healthStatusOf({ health: "healthy", healthReason: "" }).label).toBe("Healthy");

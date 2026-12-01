@@ -22,19 +22,28 @@ export const HEALTH_STATUS: Record<WorkloadHealth, { tone: StatusTone; label: st
 /** A workload the platform scaled to zero for inactivity: SUSPENDED on the wire, never a stop. */
 export const ASLEEP_STATUS = { tone: "neutral", label: "Asleep" } as const satisfies { tone: StatusTone; label: string };
 
+/** What isAsleep reads: the verdict, its sentence, and the structured reason when the control plane sends one. */
+export type SleepInput = Pick<Workload, "health" | "healthReason" | "suspendReason">;
+
 /**
- * Whether the server's SUSPENDED verdict is scale-to-zero sleep. The
- * observability Workload carries no structured suspend reason, only the
- * plain-language one control-plane's workloadhealth writes for a sleeping
+ * Whether the server's SUSPENDED verdict is scale-to-zero sleep, on the
+ * surfaces that read only the observability verdict (the deploy ledger's
+ * reason, runStateVocabulary, is the same fact elsewhere).
+ *
+ * The structured `suspendReason` decides whenever the control plane names one.
+ * A control plane that predates the field sends none ("unspecified"), and only
+ * then is the plain-language reason its workloadhealth writes for a sleeping
  * workload ("Sleeping: nothing used it for a while, and it wakes on its next
- * visit"). The deploy ledger's reason (runStateVocabulary) is exact; this is
- * the same fact on the surfaces that only read the observability verdict.
+ * visit") matched instead. The wording match is that fallback alone: keep it
+ * until no supported control plane lacks the field.
  */
-export function isAsleep(workload: Pick<Workload, "health" | "healthReason">): boolean {
+export function isAsleep(workload: SleepInput): boolean {
+  const reason = workload.suspendReason ?? "unspecified";
+  if (reason !== "unspecified") return reason === "sleeping";
   return workload.health === "suspended" && /^sleeping\b/i.test(workload.healthReason.trim());
 }
 
 /** The verdict's dot and word: HEALTH_STATUS, except that a sleeping workload reads "Asleep", not "Suspended". */
-export function healthStatusOf(workload: Pick<Workload, "health" | "healthReason">): { tone: StatusTone; label: string } {
+export function healthStatusOf(workload: SleepInput): { tone: StatusTone; label: string } {
   return isAsleep(workload) ? ASLEEP_STATUS : HEALTH_STATUS[workload.health];
 }

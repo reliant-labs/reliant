@@ -79,6 +79,7 @@ function sleepingWorkloads(name: string, stopped: readonly string[] = []): Fixtu
         healthReason: stopped.includes(w.workload) ? "Stopped by its owner" : SLEEPING_HEALTH_REASON,
         healthCause: WorkloadCause.NONE,
         healthDetail: "",
+        suspendReason: stopped.includes(w.workload) ? DeploySuspendReason.OWNER : DeploySuspendReason.SLEEPING,
         replicasObserved: 0,
         readyReplicas: 0,
         desiredReplicas: 0,
