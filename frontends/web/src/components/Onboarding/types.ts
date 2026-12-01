@@ -262,6 +262,30 @@ export interface Journey {
    */
   phone?: React.ComponentType<JourneyPhoneProps>;
   /**
+   * Draw the journey's steps as the phone's bottom sheet in the Reliant shell
+   * too, instead of "Open this on a computer": for a journey whose pages are
+   * the shell's responsive ones (the public demo's). The forge shell always
+   * uses the sheet. Ignored when `phone` is set.
+   */
+  phoneSheet?: boolean;
+  /**
+   * Finish and Exit tour just close the tour, on the page the visitor is on:
+   * no landing, no return to the start, nothing after it (the Reliant shell's
+   * chat and API-key prompt). For a journey whose every page is one to keep
+   * exploring (the public demo's). Default false.
+   */
+  closeInPlace?: boolean;
+  /**
+   * Journeys this one replaces wherever it is available: they leave the
+   * picker, and a `?tour=` naming one of them (or a step of one) opens this
+   * journey instead, at `aliases[step]` or its first step. Old links keep
+   * working where the successor runs; elsewhere the replaced journeys run as
+   * they always did.
+   */
+  supersedes?: JourneyId[];
+  /** A replaced journey's step ids (`supersedes`) → this journey's step that covers the same ground. */
+  aliases?: Readonly<Record<string, string>>;
+  /**
    * How a step's controls are drawn.
    *  - "bar" (default): the bottom nav bar (progress, Back, Skip step, Next, End tour).
    *  - "callout": no bar. Each card carries its own small controls: the step
