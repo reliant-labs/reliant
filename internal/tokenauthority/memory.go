@@ -11,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
 
@@ -40,11 +42,33 @@ func SetMemoryUnavailable(m *Memory, v bool) {
 	m.unavailable = v
 }
 
+// SetMemoryClock makes m read the time from now (nil: time.Now), so a test
+// can expire a token. A test-only control, so a function (see
+// SetMemoryUnavailable).
+func SetMemoryClock(m *Memory, now func() time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if now == nil {
+		now = time.Now
+	}
+	m.now = now
+}
+
 type memToken struct {
 	info      TokenInfo
 	actingID  string
 	hash      string
 	revokedAt *time.Time
+	// orgID is the token's org: its acting user's id, except for a
+	// service-account key and its session tokens, which act in their org.
+	orgID string
+	// serviceAccount marks a service-account key (MintMemoryServiceAccountKey)
+	// and every end-user session token minted from one.
+	serviceAccount bool
+	// endUserID binds an end-user session token; parentID is the key it was
+	// minted from, which must stay live for it to be.
+	endUserID string
+	parentID  string
 }
 
 // NewMemory returns an empty in-memory Authority.
@@ -53,7 +77,33 @@ func NewMemory() *Memory {
 }
 
 func (m *Memory) live(t *memToken) bool {
-	return t.revokedAt == nil && (t.info.ExpiresAt == nil || t.info.ExpiresAt.After(m.now()))
+	if t.revokedAt != nil || (t.info.ExpiresAt != nil && !t.info.ExpiresAt.After(m.now())) {
+		return false
+	}
+	if t.parentID == "" {
+		return true
+	}
+	// A session token lives only while the key it was minted from does.
+	parent := m.byID(t.parentID)
+	return parent != nil && m.live(parent)
+}
+
+// byID is the token with id, or nil. m.mu is held.
+func (m *Memory) byID(id string) *memToken {
+	for _, t := range m.tokens {
+		if t.info.ID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+// org is t's org.
+func (t *memToken) org() string {
+	if t.orgID != "" {
+		return t.orgID
+	}
+	return t.actingID
 }
 
 // Introspect implements Authority.
@@ -75,16 +125,129 @@ func (m *Memory) Introspect(_ context.Context, token string) (*fat.Principal, er
 		return nil, err
 	}
 	return &fat.Principal{
-		TokenID: t.info.ID, OrgID: t.actingID, ActingUserID: t.actingID, Scopes: scopes,
+		TokenID: t.info.ID, OrgID: t.org(), ActingUserID: t.actingID, Scopes: scopes,
 		Resource: t.info.Resource, Ephemeral: t.info.Ephemeral, ExpiresAt: t.info.ExpiresAt,
 	}, nil
 }
 
 // IntrospectAccount implements Authority. Like LocalStore, Memory keeps no
-// user records, so it names no email.
+// user records, so it names no email. It names a service-account key
+// (MintMemoryServiceAccountKey) and an end-user session token's binding, as
+// control-plane does.
 func (m *Memory) IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error) {
 	p, err := m.Introspect(ctx, token)
-	return auth.AccessTokenAccount{Principal: p}, err
+	if err != nil {
+		return auth.AccessTokenAccount{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.tokens[fat.Hash(token)]
+	if t == nil {
+		return auth.AccessTokenAccount{}, ErrInactive
+	}
+	return auth.AccessTokenAccount{Principal: p, ServiceAccount: t.serviceAccount, EndUserID: t.endUserID}, nil
+}
+
+// MintMemoryServiceAccountKey mints, in m, a service-account key: an access
+// token acting as the service-account user userID in orgID, with scopes, as
+// control-plane's ServiceAccountService does. A test-only control, so a
+// function rather than a method (see SetMemoryUnavailable).
+func MintMemoryServiceAccountKey(m *Memory, orgID, userID string, scopes ...fat.Scope) (Minted, error) {
+	if orgID == "" || userID == "" || len(scopes) == 0 {
+		return Minted{}, fmt.Errorf("%w: a service-account key needs an org, a user and scopes", fat.ErrInvalidGrant)
+	}
+	minted, err := fat.Mint()
+	if err != nil {
+		return Minted{}, err
+	}
+	set := fat.SetOf(scopes...)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := uuid.NewString()
+	m.tokens[minted.Hash] = &memToken{
+		info:     TokenInfo{ID: id, Name: "app key", DisplayPrefix: minted.DisplayPrefix, Scopes: set.Strings(), CreatedAt: m.now()},
+		actingID: userID, hash: minted.Hash, orgID: orgID, serviceAccount: true,
+	}
+	return Minted{TokenID: id, Plaintext: minted.Plaintext, DisplayPrefix: minted.DisplayPrefix, Scopes: set.Strings()}, nil
+}
+
+// ExchangeEndUserSessionToken implements Authority with control-plane's
+// rules: only a live, unbound service-account key of req.OrgID mints; the
+// scopes are a non-empty subset of the session scopes, runs:read only when
+// the key holds it; the lifetime is 1s to 1h (0 is 1h); and the token lives
+// only while its key does.
+func (m *Memory) ExchangeEndUserSessionToken(_ context.Context, req EndUserSessionRequest) (EndUserSession, error) {
+	if req.EndUserID == "" || len(req.EndUserID) > accesstokenclient.MaxEndUserIDLen {
+		return EndUserSession{}, svcerr.InvalidArgument("end_user_id is required, at most 128 characters")
+	}
+	ttl := req.TTL
+	if ttl == 0 {
+		ttl = accesstokenclient.MaxEndUserSessionTTL
+	}
+	if ttl < accesstokenclient.MinEndUserSessionTTL || ttl > accesstokenclient.MaxEndUserSessionTTL {
+		return EndUserSession{}, svcerr.InvalidArgument("ttl must be between 1s and 1h")
+	}
+	if len(req.Scopes) == 0 {
+		return EndUserSession{}, svcerr.InvalidArgument("scopes must name at least one end-user session scope")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	subject := m.byID(req.SubjectTokenID)
+	switch {
+	case subject == nil || !m.live(subject):
+		return EndUserSession{}, svcerr.WithReason(svcerr.PermissionDenied("the app key is not live"), accesstokenclient.ReasonSubjectInactive)
+	case subject.endUserID != "":
+		return EndUserSession{}, svcerr.WithReason(svcerr.PermissionDenied("an end-user session token cannot mint a token"), accesstokenclient.ReasonSessionTokenCannotMint)
+	case !subject.serviceAccount:
+		return EndUserSession{}, svcerr.WithReason(svcerr.PermissionDenied("only a service-account key mints end-user session tokens"), accesstokenclient.ReasonServiceAccountRequired)
+	case subject.org() != req.OrgID:
+		return EndUserSession{}, svcerr.WithReason(svcerr.PermissionDenied("the org is not the app key's"), accesstokenclient.ReasonOrgMismatch)
+	}
+	held := map[string]bool{}
+	for _, s := range subject.info.Scopes {
+		held[s] = true
+	}
+	var granted []fat.Scope
+	for _, s := range req.Scopes {
+		if !contains(scopeNames(accesstokenclient.EndUserSessionScopes), string(s)) {
+			return EndUserSession{}, svcerr.InvalidArgument(fmt.Sprintf("%s is not an end-user session scope", s))
+		}
+		if s == fat.ScopeRunsRead && !held[string(s)] {
+			return EndUserSession{}, svcerr.InvalidArgument("runs:read needs the app key to hold runs:read")
+		}
+		granted = append(granted, s)
+	}
+	minted, err := fat.Mint()
+	if err != nil {
+		return EndUserSession{}, err
+	}
+	set := fat.SetOf(granted...)
+	expires := m.now().Add(ttl).UTC()
+	id := uuid.NewString()
+	m.tokens[minted.Hash] = &memToken{
+		info: TokenInfo{ID: id, Name: "end-user session", DisplayPrefix: minted.DisplayPrefix, Scopes: set.Strings(),
+			CreatedAt: m.now(), ExpiresAt: &expires},
+		actingID: subject.actingID, hash: minted.Hash, orgID: req.OrgID, serviceAccount: true,
+		endUserID: req.EndUserID, parentID: subject.info.ID,
+	}
+	return EndUserSession{TokenID: id, Plaintext: minted.Plaintext, DisplayPrefix: minted.DisplayPrefix,
+		ExpiresAt: expires, Scopes: set.Strings(), EndUserID: req.EndUserID}, nil
+}
+
+// RevokeEndUserTokens implements Authority.
+func (m *Memory) RevokeEndUserTokens(_ context.Context, orgID, endUserID string) (int64, error) {
+	if endUserID == "" {
+		return 0, svcerr.InvalidArgument("end_user_id is required")
+	}
+	return m.revokeWhere(func(t *memToken) bool { return t.endUserID == endUserID && t.org() == orgID }), nil
+}
+
+func scopeNames(scopes []fat.Scope) []string {
+	out := make([]string, len(scopes))
+	for i, s := range scopes {
+		out[i] = string(s)
+	}
+	return out
 }
 
 // MintForUser implements Authority.

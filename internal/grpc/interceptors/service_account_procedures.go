@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
@@ -17,7 +18,7 @@ import (
 // auth.IsServiceAccount). It is the run, trigger and inbox procedures whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
 // runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
-// inbox:manage).
+// inbox:manage), and Reliant Engine's end-user management.
 //
 // It is deny-by-default: a service account calling any other procedure is
 // refused with person_required whatever scopes its key holds, so every new
@@ -50,6 +51,16 @@ var serviceAccountProcedures = map[string]bool{
 	reliantv1connect.InboxServiceListInboxProcedure:        true,
 	reliantv1connect.InboxServiceDismissInboxItemProcedure: true,
 	reliantv1connect.InboxServiceRestoreInboxItemProcedure: true,
+
+	// Reliant Engine's end-user management (reliant.engine.v1): the app
+	// key's alone. Its handler also refuses every caller but an unbound
+	// service-account key (app_key_required), and an end-user session never
+	// gets this far (endUserProcedures).
+	enginev1connect.EngineEndUserServiceUpsertEndUserProcedure:      true,
+	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         true,
+	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       true,
+	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      true,
+	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside
@@ -70,7 +81,7 @@ func requireServiceAccountProcedure(procedure string, verified *auth.Verified) e
 func allowedServiceAccountProcedures() string {
 	names := make([]string, 0, len(serviceAccountProcedures))
 	for p := range serviceAccountProcedures {
-		names = append(names, strings.TrimPrefix(p, "/reliant.v1."))
+		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/"))
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")

@@ -242,7 +242,7 @@ func (r *Relay) routeBound(ctx context.Context, d core.TriggerDelivery) (*trigge
 	if err != nil {
 		return nil, err
 	}
-	if t == nil || !t.Enabled || !authz.CanAccessPersonal(body.OwnerID, t.UserID) || t.CreatedAt.After(d.ReceivedAt) {
+	if t == nil || !t.Enabled || !authz.CanAccessPersonal(ctx, body.OwnerID, t.UserID) || t.CreatedAt.After(d.ReceivedAt) {
 		return nil, nil
 	}
 	if d.Source == core.TriggerDeliveryWebhook {
@@ -265,7 +265,7 @@ func (r *Relay) routeBound(ctx context.Context, d core.TriggerDelivery) (*trigge
 	if err != nil {
 		return nil, err
 	}
-	if conn == nil || conn.Status != core.ConnectionStatusActive || conn.IntegrationID != d.Provider || !authz.CanAccessPersonal(t.UserID, conn.UserID) {
+	if conn == nil || conn.Status != core.ConnectionStatusActive || conn.IntegrationID != d.Provider || !authz.CanAccessPersonal(ctx, t.UserID, conn.UserID) {
 		return nil, nil
 	}
 	account, _ := body.Event.Payload["account"].(string)

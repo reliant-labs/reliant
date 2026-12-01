@@ -21,6 +21,16 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 type UnaryReturn<T> = T | Promise<T>;
 
 export type ScenarioRpcHandlers =
+  // forge:section reliant.engine.v1.EngineEndUserService
+  // forge:hash=3da17c27ed6f36d085d6ecb6e12b61d9508fd3b4fcceea630cbc14033e252273
+  & {
+    "reliant.engine.v1.EngineEndUserService/UpsertEndUser"?: (req: import("@/gen/reliant/engine/v1/end_user_pb").UpsertEndUserRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/end_user_pb").UpsertEndUserResponseSchema>>;
+    "reliant.engine.v1.EngineEndUserService/GetEndUser"?: (req: import("@/gen/reliant/engine/v1/end_user_pb").GetEndUserRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/end_user_pb").GetEndUserResponseSchema>>;
+    "reliant.engine.v1.EngineEndUserService/ListEndUsers"?: (req: import("@/gen/reliant/engine/v1/end_user_pb").ListEndUsersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/end_user_pb").ListEndUsersResponseSchema>>;
+    "reliant.engine.v1.EngineEndUserService/DeleteEndUser"?: (req: import("@/gen/reliant/engine/v1/end_user_pb").DeleteEndUserRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/end_user_pb").DeleteEndUserResponseSchema>>;
+    "reliant.engine.v1.EngineEndUserService/CreateSessionToken"?: (req: import("@/gen/reliant/engine/v1/end_user_pb").CreateSessionTokenRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/end_user_pb").CreateSessionTokenResponseSchema>>;
+  }
+
   // forge:section reliant.engine.v1.EngineRunService
   // forge:hash=3fc4f1983fc918d98f2d62fe748953ea5c97b16ff3ca39204da65086d01277af
   & {

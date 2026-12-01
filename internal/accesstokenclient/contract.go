@@ -82,6 +82,14 @@ type Service interface {
 	// is never "no policy". A control plane that predates the rpc answers
 	// ErrUnsupported.
 	ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy, error)
+	// ExchangeEndUserSessionToken mints an end-user session token from a
+	// live service-account key (end_user.go). A control plane that predates
+	// the rpc answers ErrEndUserTokensUnsupported (FailedPrecondition).
+	ExchangeEndUserSessionToken(ctx context.Context, req EndUserSessionRequest) (EndUserSession, error)
+	// RevokeEndUserTokens revokes every live session token bound to
+	// endUserID in orgID. Idempotent. A control plane that predates the rpc
+	// answers ErrEndUserTokensUnsupported.
+	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
 }
 
 // Introspector is what a validator needs. *Client and *CachedIntrospector

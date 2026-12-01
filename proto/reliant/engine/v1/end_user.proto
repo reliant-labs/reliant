@@ -1,0 +1,277 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.engine.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/engine/v1;enginev1";
+
+// EngineEndUserService manages an app's END USERS (dev-docs/design/reliant-engine.md
+// §4.2, D3): the customer's own users, kept under the customer's
+// organization and keyed by the customer's own id for them (external_id). A
+// run started for an end user is attributed to them, and an END-USER SESSION
+// TOKEN (CreateSessionToken) reaches only that end user's runs. That token is
+// what a browser, an embedded component or a mobile app holds; the app key
+// never leaves the customer's backend.
+//
+// Every rpc is the app key's alone: a service-account key with no end-user
+// binding (the customer's backend). A person's session or access token, and
+// an end-user session token, are refused PERMISSION_DENIED with reason
+// `app_key_required`. The organization is always the key's own, so an end
+// user of another organization is NOT_FOUND.
+//
+// The (buf.validate) rules state the contract; the user API chain does not
+// run them (serverkit.NoValidate), so the service checks each one and answers
+// INVALID_ARGUMENT.
+//
+// REST (/engine/v1/end-users): an end user is named by its id in the path, or
+// by external_id in the query (`:lookup`) or the body; Connect takes either.
+service EngineEndUserService {
+  // UpsertEndUser creates the end user with this external_id in the key's
+  // organization, or replaces its display_name and metadata with the
+  // request's (unset clears them). Calling it again with the same request
+  // changes nothing. A run naming an end user that does not exist yet creates
+  // it too, with no display name or metadata.
+  // forge:custom — creates or replaces an end user of the app key's organization
+  rpc UpsertEndUser(UpsertEndUserRequest) returns (UpsertEndUserResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {
+      post: "/engine/v1/end-users"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "end_user"
+          id: "response.end_user.id"
+          label: "response.end_user.external_id"
+        }
+      }
+    };
+  }
+
+  // GetEndUser returns one end user of the key's organization, by id or by
+  // external_id. Any other is NOT_FOUND.
+  // forge:custom — reads an end user of the app key's organization by id or external id
+  rpc GetEndUser(GetEndUserRequest) returns (GetEndUserResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      get: "/engine/v1/end-users/{end_user_id}"
+      additional_bindings: {get: "/engine/v1/end-users:lookup"}
+    };
+    option (forge.v1.method) = {
+      activity: {none: "read-only: one end user"}
+    };
+  }
+
+  // ListEndUsers lists the key's organization's end users, by external_id.
+  // forge:custom — pages the app key's organization's end users by external id
+  rpc ListEndUsers(ListEndUsersRequest) returns (ListEndUsersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/end-users"};
+    option (forge.v1.method) = {
+      activity: {none: "read-only: a page of end users"}
+    };
+  }
+
+  // DeleteEndUser deletes an end user: its session tokens stop working at
+  // once, its chats and runs keep running as the app's but no longer name it,
+  // and its stored data is destroyed. A missing end user is NOT_FOUND.
+  // forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+  rpc DeleteEndUser(DeleteEndUserRequest) returns (DeleteEndUserResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {
+      delete: "/engine/v1/end-users/{end_user_id}"
+      additional_bindings: {delete: "/engine/v1/end-users:lookup"}
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "end_user"
+          id: "response.end_user_id"
+        }
+      }
+    };
+  }
+
+  // CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
+  // token bound to one end user of the key's organization, for at most an
+  // hour, carrying a subset of the end-user session scopes (`runs:read`,
+  // `approvals:decide`, `questions:answer`). It reaches only that end user's
+  // runs, and it can never mint, exchange or widen a token itself. Revoking
+  // the app key, or deleting the end user, ends it. `runs:read` needs the app
+  // key to hold `runs:read`. The secret is returned exactly once.
+  // forge:custom — exchanges the app key for an attenuated token bound to one end user
+  rpc CreateSessionToken(CreateSessionTokenRequest) returns (CreateSessionTokenResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/end-users/{end_user_id}/session-tokens"
+      body: "*"
+      additional_bindings: {
+        post: "/engine/v1/session-tokens"
+        body: "*"
+      }
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "create"
+        target: {
+          kind: "end_user_session_token"
+          id: "response.token_id"
+          label: "response.end_user_id"
+        }
+      }
+    };
+  }
+}
+
+// EndUser is one of an app's end users.
+message EndUser {
+  // id is Reliant's id for the end user: what a run and a session token name.
+  string id = 1;
+  // external_id is the customer's own id for the end user, unique in the
+  // organization.
+  string external_id = 2;
+  optional string display_name = 3;
+  // metadata is the customer's own tags (plan, region, ...): at most 16 keys,
+  // each key and value at most 256 characters. It is never a security
+  // boundary.
+  map<string, string> metadata = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message UpsertEndUserRequest {
+  string external_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 256
+  }];
+  // Unset clears it.
+  optional string display_name = 2 [(buf.validate.field).string.max_len = 256];
+  // Replaces the end user's metadata; empty clears it.
+  map<string, string> metadata = 3 [(buf.validate.field).map = {
+    max_pairs: 16
+    keys: {
+      string: {
+        min_len: 1
+        max_len: 256
+      }
+    }
+    values: {
+      string: {max_len: 256}
+    }
+  }];
+}
+
+message UpsertEndUserResponse {
+  EndUser end_user = 1;
+  // created is true when this call created the end user.
+  bool created = 2;
+}
+
+message GetEndUserRequest {
+  oneof end_user {
+    option (buf.validate.oneof).required = true;
+    string end_user_id = 1 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 128
+    }];
+    string external_id = 2 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }];
+  }
+}
+
+message GetEndUserResponse {
+  EndUser end_user = 1;
+}
+
+message ListEndUsersRequest {
+  // At most 200; 0 is 50.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  // The next_page_token of the previous page; empty for the first.
+  string page_token = 2;
+}
+
+message ListEndUsersResponse {
+  repeated EndUser end_users = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message DeleteEndUserRequest {
+  oneof end_user {
+    option (buf.validate.oneof).required = true;
+    string end_user_id = 1 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 128
+    }];
+    string external_id = 2 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }];
+  }
+}
+
+message DeleteEndUserResponse {
+  // The deleted end user's id.
+  string end_user_id = 1;
+  // How many live session tokens were revoked.
+  int64 revoked_tokens = 2;
+}
+
+message CreateSessionTokenRequest {
+  oneof end_user {
+    option (buf.validate.oneof).required = true;
+    string end_user_id = 1 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 128
+    }];
+    string external_id = 2 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }];
+  }
+  // A non-empty subset of `runs:read`, `approvals:decide` and
+  // `questions:answer`.
+  repeated string scopes = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 3
+    unique: true
+    items: {
+      string: {
+        in: [
+          "runs:read",
+          "approvals:decide",
+          "questions:answer"
+        ]
+      }
+    }
+  }];
+  // How long the token lives: 1s to 1h. Unset is 1h.
+  google.protobuf.Duration ttl = 4 [(buf.validate.field).duration = {
+    gte: {seconds: 1}
+    lte: {seconds: 3600}
+  }];
+}
+
+message CreateSessionTokenResponse {
+  // token is the `rlat_` secret, returned exactly once.
+  string token = 1 [debug_redact = true];
+  google.protobuf.Timestamp expires_at = 2;
+  // The scopes the token carries.
+  repeated string scopes = 3;
+  string end_user_id = 4;
+  // token_id identifies the token without its secret.
+  string token_id = 5;
+}
