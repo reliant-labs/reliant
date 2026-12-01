@@ -16,6 +16,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -282,6 +283,24 @@ func SetWorkflowDraftForkedFrom(ctx context.Context, db orm.Context, id, forkedF
 	return updateWorkflowDraft(ctx, db, id, func(q *bun.UpdateQuery) *bun.UpdateQuery {
 		return q.Set("forked_from = ?", forkedFrom)
 	})
+}
+
+// SetWorkflowDraftOrg gives ownerID's draft id orgID when it has no org, and
+// returns its org afterwards: orgID, or the one it already had. Neither the
+// content nor the version changes: the org is fixed once, as the lazy
+// backfill fixes it. A draft that is missing or not ownerID's is NotFound.
+// Its caller holds the owner's org lock (workflowdrafts.AssignOrg).
+func SetWorkflowDraftOrg(ctx context.Context, db orm.Context, id, ownerID, orgID string) (string, error) {
+	var org sql.NullString
+	err := db.QueryRow(ctx, `UPDATE workflow_drafts SET org_id = COALESCE(org_id, $3) WHERE id = $1 AND user_id = $2 RETURNING org_id`,
+		id, ownerID, orgID).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", missing("workflow draft")
+	}
+	if err != nil {
+		return "", fmt.Errorf("set workflow draft org: %w", err)
+	}
+	return org.String, nil
 }
 
 // RemoveWorkflowDraft deletes the draft with id and returns it; a miss is
