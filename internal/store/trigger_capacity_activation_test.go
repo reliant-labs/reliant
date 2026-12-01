@@ -3,7 +3,6 @@ package store_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +17,7 @@ func TestTriggerConcurrencyOverridesRoundTrip(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := capacityT0
 
 	trg := newStoreTrigger("trg-conc", "conc", now)
 	trg.Concurrency = core.TriggerConcurrency{MaxRunning: 4, PerMember: 2}
@@ -49,7 +48,7 @@ func TestRescopeTriggerCapacityEventsMovesOnlyTheTriggersWaitingFirings(t *testi
 	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := capacityT0
 	require.NoError(t, store.InsertTrigger(ctx, env.ORM, newStoreTrigger("trg-move", "move", now)))
 	require.NoError(t, store.InsertTrigger(ctx, env.ORM, newStoreTrigger("trg-stay", "stay", now)))
 

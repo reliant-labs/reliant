@@ -8,6 +8,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -281,7 +282,7 @@ func prepareCapacity(ctx context.Context, events capacityEvents, repo CapacitySt
 // (errCapacityScopeChanged).
 func rescopeCapacity(ctx context.Context, repo CapacityStore, t *core.Trigger, event *core.TriggerEvent, scope store.TriggerCapacityScope) error {
 	if event.CapacityProjectID == nil || event.CapacityWorkflowRef == nil || *event.CapacityProjectID != scope.ProjectID ||
-		event.TriggerID == nil || *event.TriggerID != t.ID || event.UserID != scope.UserID {
+		event.TriggerID == nil || *event.TriggerID != t.ID || !authz.CanAccessPersonal(scope.UserID, event.UserID) {
 		return errCapacityScopeChanged
 	}
 	from := store.TriggerCapacityScope{UserID: event.UserID, ProjectID: *event.CapacityProjectID, WorkflowRef: *event.CapacityWorkflowRef}
