@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -335,6 +336,20 @@ func TestSendCommand_HeldUntilTheLinkAnswers(t *testing.T) {
 	require.Less(t, req.TimeoutMs, int32(5000), "the daemon gets the budget the hold left, not the whole of it")
 }
 
+// linkWaitContext signals when the command evaluates the cancellation arm of
+// its hold select. Unlike a sleep, this proves the hold path has been entered.
+// The embedded background context has no cancellation channel of its own.
+type linkWaitContext struct {
+	context.Context
+	entered chan struct{}
+	once    sync.Once
+}
+
+func (c *linkWaitContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.entered) })
+	return c.Context.Done()
+}
+
 // A proven link that has carried nothing inbound for longer than a heartbeat
 // interval has gone quiet (prod 2026-11-30: a laptop that slept again with its
 // stream still registered, and every worktree poll sent into it waited its
@@ -377,23 +392,21 @@ func TestSendCommand_HeldWhileTheLinkIsQuiet(t *testing.T) {
 		err  error
 	}
 	got := make(chan result, 1)
+	ctx := &linkWaitContext{Context: context.Background(), entered: make(chan struct{})}
 	go func() {
-		resp, err := svc.sendCommandToConn(context.Background(), conn, req)
+		resp, err := svc.sendCommandToConn(ctx, conn, req)
 		got <- result{resp, err}
 	}()
-	// forge:lint-disable-next-line forge-test-fixed-sleep: asserting nothing happens — a command correctly held sends nothing, so there is no event to wait for
-	time.Sleep(50 * time.Millisecond)
+	// awaitLinkForCommand evaluates ctx.Done when entering its hold select,
+	// after choosing the quiet-link channel and starting the hold timer.
+	testkit.Receive(t, "the command entering the quiet-link wait", ctx.entered)
 	require.Equal(t, []string{toolexec.LinkProbeCommand, "worktree.validate_path"}, link.received(),
 		"still held while the daemon is quiet")
 
 	svc.noteReceived(conn, time.Now().UTC())
-	select {
-	case r := <-got:
-		require.NoError(t, r.err)
-		require.True(t, r.resp.GetSuccess())
-	case <-time.After(5 * time.Second):
-		t.Fatal("the held command was not sent once the daemon was heard from")
-	}
+	r := testkit.Receive(t, "the held command released once the daemon was heard from", got)
+	require.NoError(t, r.err)
+	require.True(t, r.resp.GetSuccess())
 	require.Equal(t, []string{toolexec.LinkProbeCommand, "worktree.validate_path", "worktree.git_changes"}, link.received())
 	require.Less(t, req.TimeoutMs, int32(5000), "the daemon gets the budget the hold left, not the whole of it")
 }
