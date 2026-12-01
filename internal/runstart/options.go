@@ -1,6 +1,10 @@
 package runstart
 
-import "google.golang.org/protobuf/proto"
+import (
+	"context"
+
+	"google.golang.org/protobuf/proto"
+)
 
 // Options are what an in-process caller of reliant.v1's RunService.Start asks
 // beyond its StartRunRequest: reliant.engine.v1's EngineRunService.StartRun
@@ -23,4 +27,13 @@ type Options struct {
 	// returned for the caller's org, never one a request named unchecked.
 	// Headless starts only (no session_id). "" attributes nothing.
 	EndUserID string
+
+	// Admit, when set, is asked once the start is known to be a NEW one —
+	// after the idempotency key claims it, or at once for an unkeyed start —
+	// and before anything is created. An error refuses the start as it is
+	// (the key is released, so a retry asks again). A replay of a run the
+	// key is already bound to never asks it: that run was admitted when it
+	// started. reliant.engine.v1's StartRun admits the run's org here
+	// (internal/engineadmission).
+	Admit func(ctx context.Context) error
 }

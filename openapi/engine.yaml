@@ -174,288 +174,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
-  /engine/v1/webhook-deliveries/{deliveryId}:redeliver:
-    post:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: RedeliverWebhookDelivery
-      description: |-
-        RedeliverWebhookDelivery sends a settled delivery again, with the same
-         webhook-id. A delivery still in flight, or to a disabled endpoint, is
-         FAILED_PRECONDITION.
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.RedeliverWebhookDelivery
-      parameters:
-        - name: deliveryId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: delivery_id
-            maxLength: 1024
-            minLength: 1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                orgId:
-                  type: string
-                  title: org_id
-                  maxLength: 255
-              title: RedeliverWebhookDeliveryRequest
-              additionalProperties: false
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.RedeliverWebhookDeliveryResponse'
-  /engine/v1/webhook-endpoints:
+  /engine/v1/usage:
     get:
       tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: ListWebhookEndpoints lists the org's endpoints, oldest first.
-      description: forge:custom — webhookout's org-scoped read, not the generated CRUD
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.ListWebhookEndpoints
-      parameters:
-        - name: orgId
-          in: query
-          schema:
-            type: string
-            title: org_id
-            maxLength: 255
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.ListWebhookEndpointsResponse'
-    post:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
+        - reliant.engine.v1.EngineUsageService
       summary: |-
-        CreateWebhookEndpoint registers an endpoint and returns it with its
-         signing secret. The secret is returned only here and by
-         RotateWebhookEndpointSecret: store it, it cannot be read again.
-      description: forge:custom — webhookout creates the endpoint with its sealed secret, not the generated CRUD
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.CreateWebhookEndpoint
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/reliant.engine.v1.CreateWebhookEndpointRequest'
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.CreateWebhookEndpointResponse'
-  /engine/v1/webhook-endpoints/{endpointId}:
-    get:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: GetWebhookEndpoint returns one endpoint.
-      description: forge:custom — webhookout's org-scoped read, not the generated CRUD
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.GetWebhookEndpoint
+        GetUsage reads one page of usage rows over [start_time, end_time), keyed
+         by the group_by dimensions in order, and paged by page_token.
+      description: forge:custom — a read of control-plane's run-attributed wallet charges, not an entity table
+      operationId: reliant.engine.v1.EngineUsageService.GetUsage
       parameters:
-        - name: endpointId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: endpoint_id
-            maxLength: 255
-            minLength: 1
-        - name: orgId
+        - name: groupBy
           in: query
+          description: GroupBy is 1 to 3 distinct dimensions; rows are keyed by them in order.
           schema:
-            type: string
-            title: org_id
-            maxLength: 255
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.GetWebhookEndpointResponse'
-    delete:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: |-
-        DeleteWebhookEndpoint deletes an endpoint with its secrets and its
-         delivery log.
-      description: forge:custom — webhookout deletes the endpoint's secrets and log with it, not the generated CRUD
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.DeleteWebhookEndpoint
-      parameters:
-        - name: endpointId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: endpoint_id
-            maxLength: 255
-            minLength: 1
-        - name: orgId
+            type: array
+            items:
+              $ref: '#/components/schemas/reliant.engine.v1.UsageGroupBy'
+            title: group_by
+            maxItems: 3
+            minItems: 1
+            uniqueItems: true
+        - name: startTime
           in: query
+          description: StartTime is inclusive, EndTime exclusive; at most 400 days apart.
           schema:
             type: string
-            title: org_id
-            maxLength: 255
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.DeleteWebhookEndpointResponse'
-    patch:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: |-
-        UpdateWebhookEndpoint changes an endpoint's url, description, filter or
-         enabled flag; an unset field is left as it is. Enabling an endpoint that
-         was disabled clears its failure streak. Disabling one ends its deliveries
-         in flight at their next attempt.
-      description: forge:custom — webhookout's partial update, not the generated CRUD
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.UpdateWebhookEndpoint
-      parameters:
-        - name: endpointId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: endpoint_id
-            maxLength: 255
-            minLength: 1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                orgId:
-                  type: string
-                  title: org_id
-                  maxLength: 255
-                url:
-                  type:
-                    - string
-                    - "null"
-                  title: url
-                  maxLength: 2048
-                description:
-                  type:
-                    - string
-                    - "null"
-                  title: description
-                  maxLength: 500
-                eventTypes:
-                  title: event_types
-                  $ref: '#/components/schemas/reliant.engine.v1.EventTypeFilter'
-                enabled:
-                  type:
-                    - boolean
-                    - "null"
-                  title: enabled
-              title: UpdateWebhookEndpointRequest
-              additionalProperties: false
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.UpdateWebhookEndpointResponse'
-  /engine/v1/webhook-endpoints/{endpointId}/deliveries:
-    get:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: |-
-        ListWebhookDeliveries lists an endpoint's deliveries, newest first, each
-         with its latest attempts (status code, latency, error).
-      description: forge:custom — webhookout's delivery log read, not the generated CRUD
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.ListWebhookDeliveries
-      parameters:
-        - name: endpointId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: endpoint_id
-            maxLength: 255
-            minLength: 1
-        - name: orgId
+            examples:
+              - "2023-01-15T01:30:15.01Z"
+              - "2024-12-25T12:00:00Z"
+            format: date-time
+        - name: endTime
           in: query
+          description: A point in time in RFC 3339 format, with up to nanosecond precision. Output uses UTC (`Z`); input may use an offset from UTC.
           schema:
             type: string
-            title: org_id
-            maxLength: 255
-        - name: status
-          in: query
-          description: Status lists only the deliveries in this status; UNSPECIFIED lists all.
-          schema:
-            title: status
-            $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryStatus'
+            examples:
+              - "2023-01-15T01:30:15.01Z"
+              - "2024-12-25T12:00:00Z"
+            format: date-time
         - name: pageSize
           in: query
-          description: 'PageSize is the most deliveries to return: 50 when unset, at most 200.'
+          description: 'PageSize is the most rows to return: 1000 when unset, at most 10000.'
           schema:
             type: integer
             title: page_size
-            maximum: 200
+            maximum: 10000
             minimum: 0
             format: int32
         - name: pageToken
           in: query
-          description: PageToken is a previous response's next_page_token.
+          description: PageToken is a previous response's next_page_token, for the same query.
           schema:
             type: string
             title: page_token
-            maxLength: 1024
+            maxLength: 4096
       responses:
         default:
           description: An unexpected error response.
@@ -468,61 +241,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/reliant.engine.v1.ListWebhookDeliveriesResponse'
-  /engine/v1/webhook-endpoints/{endpointId}:rotateSecret:
-    post:
-      tags:
-        - reliant.engine.v1.EngineWebhookEndpointService
-      summary: RotateWebhookEndpointSecret
-      description: |-
-        RotateWebhookEndpointSecret gives an endpoint a new signing secret and
-         returns it. The previous secret keeps signing until previous_expire_time
-         (the overlap, a day unless the request says otherwise): until then every
-         delivery carries both signatures, so a receiver can switch secrets with
-         no failed verification. An overlap of 0 retires it at once (a leaked
-         secret).
-      operationId: reliant.engine.v1.EngineWebhookEndpointService.RotateWebhookEndpointSecret
-      parameters:
-        - name: endpointId
-          in: path
-          required: true
-          schema:
-            type: string
-            title: endpoint_id
-            maxLength: 255
-            minLength: 1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                orgId:
-                  type: string
-                  title: org_id
-                  maxLength: 255
-                overlap:
-                  title: overlap
-                  description: |-
-                    Overlap is how long the previous secret keeps signing: a day when unset,
-                     at most 7 days, 0 to retire it at once.
-                  $ref: '#/components/schemas/google.protobuf.Duration'
-              title: RotateWebhookEndpointSecretRequest
-              additionalProperties: false
-        required: true
-      responses:
-        default:
-          description: An unexpected error response.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/google.rpc.Status'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/reliant.engine.v1.RotateWebhookEndpointSecretResponse'
+                $ref: '#/components/schemas/reliant.engine.v1.GetUsageResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -599,10 +318,6 @@ components:
           description: A URL/resource name that uniquely identifies the type of the serialized message.
       additionalProperties: true
       description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
-    google.protobuf.Duration:
-      type: string
-      pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
-      description: A signed duration in seconds, with up to nine fractional digits and an `s` suffix (for example, `3s` or `-0.001s`).
     google.protobuf.ListValue:
       type: array
       items:
@@ -698,85 +413,52 @@ components:
         Compute says where a run's tools execute (D7).
 
         At most one of `noMachine`, `daemonId` may be set.
-    reliant.engine.v1.CreateWebhookEndpointRequest:
+    reliant.engine.v1.ExportUsageRequest:
       type: object
       properties:
-        orgId:
-          type: string
-          title: org_id
-          maxLength: 255
-          description: |-
-            OrgId is the org the endpoint belongs to; empty is the caller's (a key's
-             own org, a person's default).
-        url:
-          type: string
-          title: url
-          maxLength: 2048
-          minLength: 1
-          description: |-
-            Url is an absolute https URL with a public host, no credentials and no
-             fragment.
-        description:
-          type: string
-          title: description
-          maxLength: 500
-        eventTypes:
+        groupBy:
           type: array
           items:
-            type: string
-          title: event_types
-          maxItems: 32
-          description: EventTypes is the filter; empty delivers every type.
-        disabled:
-          type: boolean
-          title: disabled
-          description: Disabled creates the endpoint disabled.
-      title: CreateWebhookEndpointRequest
+            $ref: '#/components/schemas/reliant.engine.v1.UsageGroupBy'
+          title: group_by
+          maxItems: 3
+          minItems: 1
+          uniqueItems: true
+          description: GroupBy is 1 to 3 distinct dimensions, the file's key columns in order.
+        startTime:
+          title: start_time
+          description: StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        endTime:
+          title: end_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        format:
+          not:
+            enum:
+              - USAGE_FORMAT_UNSPECIFIED
+          title: format
+          $ref: '#/components/schemas/reliant.engine.v1.UsageFormat'
+      title: ExportUsageRequest
+      required:
+        - startTime
+        - endTime
       additionalProperties: false
-    reliant.engine.v1.CreateWebhookEndpointResponse:
+    reliant.engine.v1.ExportUsageResponse:
       type: object
       properties:
-        endpoint:
-          title: endpoint
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
-        secret:
+        data:
           type: string
-          title: secret
-          description: Secret is the signing secret, "whsec_" + base64. Returned only here.
-      title: CreateWebhookEndpointResponse
-      additionalProperties: false
-    reliant.engine.v1.DeleteWebhookEndpointRequest:
-      type: object
-      properties:
-        orgId:
+          title: data
+          format: byte
+          description: Data is the next chunk of the file.
+        contentType:
           type: string
-          title: org_id
-          maxLength: 255
-        endpointId:
-          type: string
-          title: endpoint_id
-          maxLength: 255
-          minLength: 1
-      title: DeleteWebhookEndpointRequest
+          title: content_type
+          description: |-
+            ContentType is the file's media type (text/csv or application/json), set
+             on the first response only.
+      title: ExportUsageResponse
       additionalProperties: false
-    reliant.engine.v1.DeleteWebhookEndpointResponse:
-      type: object
-      title: DeleteWebhookEndpointResponse
-      additionalProperties: false
-    reliant.engine.v1.EventTypeFilter:
-      type: object
-      properties:
-        eventTypes:
-          type: array
-          items:
-            type: string
-          title: event_types
-          maxItems: 32
-      title: EventTypeFilter
-      additionalProperties: false
-      description: |-
-        EventTypeFilter is an endpoint's event-type filter, a message so an update
-         can tell "unchanged" (unset) from "every type" (set, empty).
     reliant.engine.v1.GetRunRequest:
       type: object
       properties:
@@ -794,27 +476,55 @@ components:
           $ref: '#/components/schemas/reliant.engine.v1.Run'
       title: GetRunResponse
       additionalProperties: false
-    reliant.engine.v1.GetWebhookEndpointRequest:
+    reliant.engine.v1.GetUsageRequest:
       type: object
       properties:
-        orgId:
+        groupBy:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.UsageGroupBy'
+          title: group_by
+          maxItems: 3
+          minItems: 1
+          uniqueItems: true
+          description: GroupBy is 1 to 3 distinct dimensions; rows are keyed by them in order.
+        startTime:
+          title: start_time
+          description: StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        endTime:
+          title: end_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 10000
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most rows to return: 1000 when unset, at most 10000.'
+        pageToken:
           type: string
-          title: org_id
-          maxLength: 255
-        endpointId:
-          type: string
-          title: endpoint_id
-          maxLength: 255
-          minLength: 1
-      title: GetWebhookEndpointRequest
+          title: page_token
+          maxLength: 4096
+          description: PageToken is a previous response's next_page_token, for the same query.
+      title: GetUsageRequest
+      required:
+        - startTime
+        - endTime
       additionalProperties: false
-    reliant.engine.v1.GetWebhookEndpointResponse:
+    reliant.engine.v1.GetUsageResponse:
       type: object
       properties:
-        endpoint:
-          title: endpoint
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
-      title: GetWebhookEndpointResponse
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.UsageRow'
+          title: rows
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken fetches the next page. Empty on the last.
+      title: GetUsageResponse
       additionalProperties: false
     reliant.engine.v1.Heartbeat:
       type: object
@@ -890,125 +600,6 @@ components:
           title: next_page_token
           description: NextPageToken fetches the next page. Empty on the last.
       title: ListRunsResponse
-      additionalProperties: false
-    reliant.engine.v1.ListWebhookDeliveriesRequest:
-      type: object
-      properties:
-        orgId:
-          type: string
-          title: org_id
-          maxLength: 255
-        endpointId:
-          type: string
-          title: endpoint_id
-          maxLength: 255
-          minLength: 1
-        status:
-          title: status
-          description: Status lists only the deliveries in this status; UNSPECIFIED lists all.
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryStatus'
-        pageSize:
-          type: integer
-          title: page_size
-          maximum: 200
-          minimum: 0
-          format: int32
-          description: 'PageSize is the most deliveries to return: 50 when unset, at most 200.'
-        pageToken:
-          type: string
-          title: page_token
-          maxLength: 1024
-          description: PageToken is a previous response's next_page_token.
-      title: ListWebhookDeliveriesRequest
-      additionalProperties: false
-    reliant.engine.v1.ListWebhookDeliveriesResponse:
-      type: object
-      properties:
-        deliveries:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.WebhookDelivery'
-          title: deliveries
-        nextPageToken:
-          type: string
-          title: next_page_token
-          description: NextPageToken fetches the next page. Empty on the last.
-      title: ListWebhookDeliveriesResponse
-      additionalProperties: false
-    reliant.engine.v1.ListWebhookEndpointsRequest:
-      type: object
-      properties:
-        orgId:
-          type: string
-          title: org_id
-          maxLength: 255
-      title: ListWebhookEndpointsRequest
-      additionalProperties: false
-    reliant.engine.v1.ListWebhookEndpointsResponse:
-      type: object
-      properties:
-        endpoints:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
-          title: endpoints
-      title: ListWebhookEndpointsResponse
-      additionalProperties: false
-    reliant.engine.v1.RedeliverWebhookDeliveryRequest:
-      type: object
-      properties:
-        orgId:
-          type: string
-          title: org_id
-          maxLength: 255
-        deliveryId:
-          type: string
-          title: delivery_id
-          maxLength: 1024
-          minLength: 1
-      title: RedeliverWebhookDeliveryRequest
-      additionalProperties: false
-    reliant.engine.v1.RedeliverWebhookDeliveryResponse:
-      type: object
-      properties:
-        delivery:
-          title: delivery
-          description: Delivery is the delivery, PENDING again.
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookDelivery'
-      title: RedeliverWebhookDeliveryResponse
-      additionalProperties: false
-    reliant.engine.v1.RotateWebhookEndpointSecretRequest:
-      type: object
-      properties:
-        orgId:
-          type: string
-          title: org_id
-          maxLength: 255
-        endpointId:
-          type: string
-          title: endpoint_id
-          maxLength: 255
-          minLength: 1
-        overlap:
-          title: overlap
-          description: |-
-            Overlap is how long the previous secret keeps signing: a day when unset,
-             at most 7 days, 0 to retire it at once.
-          $ref: '#/components/schemas/google.protobuf.Duration'
-      title: RotateWebhookEndpointSecretRequest
-      additionalProperties: false
-    reliant.engine.v1.RotateWebhookEndpointSecretResponse:
-      type: object
-      properties:
-        secret:
-          type: string
-          title: secret
-          description: Secret is the new signing secret. Returned only here.
-        previousExpireTime:
-          title: previous_expire_time
-          description: PreviousExpireTime is when the previous secret stops signing.
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: RotateWebhookEndpointSecretResponse
       additionalProperties: false
     reliant.engine.v1.Run:
       type: object
@@ -1225,196 +816,87 @@ components:
       title: StreamRunEventsResponse
       additionalProperties: false
       description: At most one of `event`, `heartbeat` may be set.
-    reliant.engine.v1.UpdateWebhookEndpointRequest:
+    reliant.engine.v1.UsageFormat:
+      type: string
+      title: UsageFormat
+      enum:
+        - USAGE_FORMAT_UNSPECIFIED
+        - USAGE_FORMAT_CSV
+        - USAGE_FORMAT_JSON
+      description: UsageFormat is an export's file format.
+    reliant.engine.v1.UsageGroupBy:
+      type: string
+      title: UsageGroupBy
+      enum:
+        - USAGE_GROUP_BY_UNSPECIFIED
+        - USAGE_GROUP_BY_END_USER
+        - USAGE_GROUP_BY_WORKFLOW
+        - USAGE_GROUP_BY_RUN
+        - USAGE_GROUP_BY_MODEL
+        - USAGE_GROUP_BY_DAY
+        - USAGE_GROUP_BY_ENGINE_APP
+      description: UsageGroupBy is one dimension usage rows are keyed by.
+    reliant.engine.v1.UsageRow:
       type: object
       properties:
-        orgId:
+        endUser:
           type: string
-          title: org_id
-          maxLength: 255
-        endpointId:
+          title: end_user
+        workflow:
           type: string
-          title: endpoint_id
-          maxLength: 255
-          minLength: 1
-        url:
-          type:
-            - string
-            - "null"
-          title: url
-          maxLength: 2048
-        description:
-          type:
-            - string
-            - "null"
-          title: description
-          maxLength: 500
-        eventTypes:
-          title: event_types
-          $ref: '#/components/schemas/reliant.engine.v1.EventTypeFilter'
-        enabled:
-          type:
-            - boolean
-            - "null"
-          title: enabled
-      title: UpdateWebhookEndpointRequest
-      additionalProperties: false
-    reliant.engine.v1.UpdateWebhookEndpointResponse:
-      type: object
-      properties:
-        endpoint:
-          title: endpoint
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpoint'
-      title: UpdateWebhookEndpointResponse
-      additionalProperties: false
-    reliant.engine.v1.WebhookDelivery:
-      type: object
-      properties:
-        id:
-          type: string
-          title: id
-          description: Id is whd-<endpoint>-<run>-<seq>.
-        endpointId:
-          type: string
-          title: endpoint_id
+          title: workflow
         runId:
           type: string
           title: run_id
-        seq:
+        model:
           type: string
-          title: seq
+          title: model
+        day:
+          type: string
+          title: day
+          description: Day is the UTC day, YYYY-MM-DD.
+        engineAppId:
+          type: string
+          title: engine_app_id
+        llmCostUsdNanos:
+          type: string
+          title: llm_cost_usd_nanos
           format: int64
-          description: Seq is the event's position in its run's log.
-        eventType:
+          description: LlmCostUsdNanos is the cost of the group's LLM calls.
+        llmCalls:
           type: string
-          title: event_type
-          description: EventType is the run event's type ("run.completed").
-        status:
-          title: status
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryStatus'
-        messageId:
+          title: llm_calls
+          format: int64
+        inputTokens:
           type: string
-          title: message_id
-          description: MessageId is the webhook-id header every attempt carries.
-        attemptCount:
-          type: integer
-          title: attempt_count
-          format: int32
-          description: AttemptCount is how many attempts were made, redeliveries included.
-        createTime:
-          title: create_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        completeTime:
-          title: complete_time
-          description: CompleteTime is when the delivery settled; unset while PENDING.
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        attempts:
-          type: array
-          items:
-            $ref: '#/components/schemas/reliant.engine.v1.WebhookDeliveryAttempt'
-          title: attempts
-          description: Attempts are the latest attempts (at most 10), newest first.
-      title: WebhookDelivery
+          title: input_tokens
+          format: int64
+        outputTokens:
+          type: string
+          title: output_tokens
+          format: int64
+        nodeExecutions:
+          type: string
+          title: node_executions
+          format: int64
+        nodeExecutionCostUsdNanos:
+          type: string
+          title: node_execution_cost_usd_nanos
+          format: int64
+          description: NodeExecutionCostUsdNanos is the cost of the group's node executions.
+        totalCostUsdNanos:
+          type: string
+          title: total_cost_usd_nanos
+          format: int64
+          description: TotalCostUsdNanos is llm_cost_usd_nanos + node_execution_cost_usd_nanos.
+      title: UsageRow
       additionalProperties: false
-      description: WebhookDelivery is one run event's delivery to one endpoint.
-    reliant.engine.v1.WebhookDeliveryAttempt:
-      type: object
-      properties:
-        attempt:
-          type: integer
-          title: attempt
-          format: int32
-          description: Attempt is its number in the delivery, from 1.
-        attemptTime:
-          title: attempt_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        statusCode:
-          type:
-            - integer
-            - "null"
-          title: status_code
-          format: int32
-          description: |-
-            StatusCode is the response's; unset when no response came (a refused
-             destination, a failed connection, a timeout).
-        latencyMs:
-          type: integer
-          title: latency_ms
-          format: int32
-        error:
-          type: string
-          title: error
-        succeeded:
-          type: boolean
-          title: succeeded
-      title: WebhookDeliveryAttempt
-      additionalProperties: false
-      description: WebhookDeliveryAttempt is one HTTP attempt of a delivery.
-    reliant.engine.v1.WebhookDeliveryStatus:
-      type: string
-      title: WebhookDeliveryStatus
-      enum:
-        - WEBHOOK_DELIVERY_STATUS_UNSPECIFIED
-        - WEBHOOK_DELIVERY_STATUS_PENDING
-        - WEBHOOK_DELIVERY_STATUS_SUCCEEDED
-        - WEBHOOK_DELIVERY_STATUS_FAILED
-      description: WebhookDeliveryStatus is where a delivery is.
-    reliant.engine.v1.WebhookEndpoint:
-      type: object
-      properties:
-        id:
-          type: string
-          title: id
-        url:
-          type: string
-          title: url
-          description: Url is the absolute https URL deliveries are POSTed to.
-        description:
-          type: string
-          title: description
-        eventTypes:
-          type: array
-          items:
-            type: string
-          title: event_types
-          description: |-
-            EventTypes is the filter: the run event types delivered ("run.completed").
-             Empty delivers every type.
-        enabled:
-          type: boolean
-          title: enabled
-        disabledReason:
-          title: disabled_reason
-          description: |-
-            DisabledReason is why the endpoint is disabled; UNSPECIFIED while it is
-             enabled.
-          $ref: '#/components/schemas/reliant.engine.v1.WebhookEndpointDisabledReason'
-        disableTime:
-          title: disable_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        failingSince:
-          title: failing_since
-          description: |-
-            FailingSince is the first failed attempt since the last successful one,
-             unset while the last attempt succeeded.
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        createTime:
-          title: create_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        updateTime:
-          title: update_time
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: WebhookEndpoint
-      additionalProperties: false
-      description: WebhookEndpoint is a URL an org's run events are delivered to.
-    reliant.engine.v1.WebhookEndpointDisabledReason:
-      type: string
-      title: WebhookEndpointDisabledReason
-      enum:
-        - WEBHOOK_ENDPOINT_DISABLED_REASON_UNSPECIFIED
-        - WEBHOOK_ENDPOINT_DISABLED_REASON_USER
-        - WEBHOOK_ENDPOINT_DISABLED_REASON_FAILING
-      description: WebhookEndpointDisabledReason is why an endpoint is disabled.
+      description: |-
+        UsageRow is the usage of one group. Only the requested dimensions are set.
+         A requested dimension that is empty is spend with no value for it:
+           - END_USER "" is spend of runs started for no end user;
+           - WORKFLOW "" is spend of runs the org has no workflow for (deleted);
+           - MODEL "" is node executions.
 security: []
 tags:
   - name: reliant.engine.v1.EngineRunService
@@ -1424,28 +906,16 @@ tags:
 
        The caller is the app: a service account's `rlat_` key, scoped to its org.
        It sees only the runs it started, in its own org.
-  - name: reliant.engine.v1.EngineWebhookEndpointService
+  - name: reliant.engine.v1.EngineUsageService
     description: |-
-      EngineWebhookEndpointService registers the URLs an org's run events are
-       delivered to (dev-docs/design/reliant-engine.md §3.4,
-       dev-docs/design/webhooks-out.md).
+      EngineUsageService reads what the org's Engine runs cost, grouped by end
+       user, workflow, run, model, day or Engine app, so the app can bill its own
+       users (dev-docs/design/reliant-engine.md §6.4).
 
-       Every event of the org's runs (RunEvent's closed type set: run.started,
-       node.completed, approval.requested, ...) that an endpoint's filter admits
-       is POSTed to it as JSON, signed per the Standard Webhooks specification
-       (https://www.standardwebhooks.com): the webhook-id, webhook-timestamp and
-       webhook-signature headers, v1 (HMAC-SHA256) under the endpoint's secret.
-       Delivery is at least once: a delivery that does not get a 2xx is retried
-       with exponential backoff for 3 days, and a receiver dedupes on webhook-id,
-       which is the same on every attempt and every redelivery of one delivery. An
-       endpoint that fails every attempt for 3 days is disabled.
+       The org read is always the caller's: an app key reads the org it is bound
+       to, a person their default org. No request names an org. The caller needs
+       billing:read: on an app (service-account) key as a key scope, for a person
+       as their grant in the org.
 
-       The body is {"type": "<event type>", "timestamp": "<when it occurred,
-       RFC 3339>", "data": {"run_id", "seq", "event_version", "workflow_id",
-       "payload"}}; seq is the event's position in its run's log, from which
-       EngineRunService.StreamRunEvents resumes.
-
-       The caller is the app (a service account's key, which acts in its own org)
-       or an owner or admin of the org signed in to Reliant. Each request may name
-       the org (org_id); a key acts in its own org only, and a person's default org
-       stands in for an empty one. Another org's endpoint or delivery is NOT_FOUND.
+       The figures are what Reliant charged the org's wallet for each LLM call and
+       node execution a run made. Costs are USD nanos (1e-9 USD).

@@ -216,6 +216,14 @@ func newTestEngineRunDeps(cfg *testConfig) Deps {
 	if deps.Gate == nil {
 		deps.Gate = &featuregate.MockGate{}
 	}
+	// Admission (Admission) gets the mock forge generates for it,
+	// MockAdmission. A test that reaches this dependency sets the methods it
+	// calls — WithEngineRunDeps(Deps{Admission: &MockAdmission{...}}) — or
+	// supplies a real implementation; an unset method returns
+	// contractkit.MockNotSet, never a nil error.
+	if deps.Admission == nil {
+		deps.Admission = &MockAdmission{}
+	}
 	return deps
 }
 

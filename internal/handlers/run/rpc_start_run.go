@@ -84,7 +84,8 @@ func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opt
 	return resp.Msg.GetRun(), nil
 }
 
-// start runs whichever path the request takes. clientMessageID, when set, is
+// start runs whichever path the request takes, once opts.Admit (if any)
+// admits it. clientMessageID, when set, is
 // the client_message_id the start is delegated with; started is called with
 // the run's id as soon as it is known, before the run is read back.
 func (s *Service) start(
@@ -96,6 +97,13 @@ func (s *Service) start(
 	started func(runID string),
 	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
+	// A new start, never a replay (startIdempotent replays before it gets
+	// here): the caller's admission decides it before anything is created.
+	if opts.Admit != nil {
+		if err := opts.Admit(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if msg.SessionId != "" {
 		return s.startInSession(ctx, userID, msg, clientMessageID, started, delegating...)
 	}

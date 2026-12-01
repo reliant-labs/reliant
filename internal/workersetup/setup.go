@@ -177,6 +177,13 @@ type Config struct {
 	// owner is offered in the run's org. nil entitles nothing: every gated
 	// tool is absent.
 	FeatureGate featuregate.Gate
+	// EngineSwitch decides, when a run's root loads, whether its org has
+	// Reliant Engine on, so its node executions are metered. nil is Engine
+	// off for every org.
+	EngineSwitch handlers.EngineSwitch
+	// NodeExecutions reports an Engine run's node executions for billing.
+	// nil reports nothing (no control plane).
+	NodeExecutions handlers.NodeExecutionReporter
 
 	// AccountLimits records the rate-limit state of the accounts that serve
 	// requests and benches one the provider refused. Optional: nil records
@@ -333,6 +340,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.AllowPrivateEgress = cfg.AllowPrivateEgress
 	activityDeps.WriteLedger = cfg.WriteLedger
 	activityDeps.FeatureGate = cfg.FeatureGate
+	activityDeps.EngineSwitch = cfg.EngineSwitch
+	activityDeps.NodeExecutions = cfg.NodeExecutions
 	if cfg.Database != nil {
 		usage, err := llmusage.NewInstrumented(llmusage.Deps{Ledger: store.NewLlmCallUsageExtStore(cfg.Database.ORM()), Tools: store.NewToolCallUsageExtStore(cfg.Database.ORM()), Tx: cfg.Database})
 		if err != nil {

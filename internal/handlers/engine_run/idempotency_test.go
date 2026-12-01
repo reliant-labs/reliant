@@ -14,6 +14,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
@@ -110,4 +111,28 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	next, err := c.StartRun(ctx, connect.NewRequest(r))
 	require.NoError(t, err)
 	require.Equal(t, "run-idem-2", next.Msg.GetRun().GetId())
+	require.Len(t, f.admission.AdmitCalls(), 2, "each new run is admitted")
+
+	// The org's wallet runs dry: a replay still answers with the run it
+	// started (it was admitted then), and admission is not asked again.
+	f.admission.AdmitFunc = func(context.Context, string) error {
+		return &engineadmission.Refusal{Reason: engineadmission.ReasonWalletInsufficient}
+	}
+	replay, err := c.StartRun(ctx, connect.NewRequest(req()))
+	require.NoError(t, err)
+	require.Equal(t, first.Msg.GetRun().GetId(), replay.Msg.GetRun().GetId())
+	require.Len(t, f.admission.AdmitCalls(), 2, "a replay is never re-admitted")
+
+	// ... while a new key is refused before it starts, and its key is freed:
+	// once the wallet is topped up, the same key starts the run.
+	fresh := req()
+	fresh.IdempotencyKey = proto.String("start-T-9-dry")
+	_, err = c.StartRun(ctx, connect.NewRequest(fresh))
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "%v", err)
+	require.Equal(t, string(engineadmission.ReasonWalletInsufficient), reasonOf(err))
+	require.Equal(t, int32(2), started.Load(), "a refused run starts nothing")
+	f.admission.AdmitFunc = func(context.Context, string) error { return nil }
+	topped, err := c.StartRun(ctx, connect.NewRequest(fresh))
+	require.NoError(t, err, "the refused start's key was released")
+	require.Equal(t, "run-idem-3", topped.Msg.GetRun().GetId())
 }

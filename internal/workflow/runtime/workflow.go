@@ -1222,6 +1222,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Who the run's charges belong to, decided from the recorded load
+	// (node_metering.go): every activity carries it from here, and an Engine
+	// run reports the nodes it completes under it.
+	ctx = startRunAttribution(ctx, loadedWf, execCtx)
 	// Publish recorded provenance only after the actual root load confirms
 	// the same pin, origin and raw bytes. Neither an old activity result
 	// nor a later unpinned chat turn can supply launch evidence.
@@ -2900,6 +2904,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				if err != nil {
 					return nil, fmt.Errorf("approval %s failed: %w", step.Node.GetId(), err)
 				}
+				// Reported once resolved: the wait is never charged.
+				reportNodeExecution(ctx, execCtx, step.Node.GetId(), model.NodeTypeApproval)
 				nodeOutputs[step.Node.GetId()] = approvalOutput
 				events = append(events, &core.WorkflowEvent{
 					ID:           fmt.Sprintf("approval-%s-%s", workflowID, step.Node.GetId()),
@@ -3288,6 +3294,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				// Store output for edge routing
 				if !running.tolerated {
 					running.Output = publishWorkflowNodeOutputs(ctx, running.Node, running.Output)
+					if running.Node.GetType() == model.NodeTypeWorkflow {
+						reportNodeExecution(ctx, execCtx, running.StepID, model.NodeTypeWorkflow)
+					}
 				}
 				nodeOutputStore.Set(running.StepID, running.Output)
 
@@ -3648,6 +3657,13 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// EngineMetered, EndUserID and EngineAppID are the run's billing
+	// identity beyond its org, from the root load
+	// (handlers.LoadWorkflowOutput): the run's RunAttribution
+	// (run_attribution.go). Empty from a worker that predates them.
+	EngineMetered bool   `json:"engine_metered,omitempty"`
+	EndUserID     string `json:"end_user_id,omitempty"`
+	EngineAppID   string `json:"engine_app_id,omitempty"`
 	// WorkflowSource is where the run's definitions come from (the
 	// db.RunWorkflowSource JSON), from a root load: the run records it with
 	// its "started" status. Empty from a worker that predates it.

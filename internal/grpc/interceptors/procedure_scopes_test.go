@@ -138,6 +138,13 @@ var inboxRows = []scopeRow{
 	{reliantv1connect.ApprovalServiceBatchDenyProcedure, fat.ScopeApprovalsDecide},
 }
 
+// engineUsageRows is Engine's usage read: billing:read, the scope that gates
+// the org's spend.
+var engineUsageRows = []scopeRow{
+	{enginev1connect.EngineUsageServiceGetUsageProcedure, fat.ScopeBillingRead},
+	{enginev1connect.EngineUsageServiceExportUsageProcedure, fat.ScopeBillingRead},
+}
+
 // wrongScope is a scope that does not permit need, nor satisfy an unmapped rpc.
 func wrongScope(need fat.Scope) fat.Scope {
 	if need == fat.ScopeRunsRead {
@@ -358,8 +365,11 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for procedure, want := range engineEndUserScopes {
 		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
 	}
-	require.Len(t, procedureScopes, 47+len(engineEndUserScopes),
-		"an entry beyond the 47 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+	for _, row := range engineUsageRows {
+		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
+	}
+	require.Len(t, procedureScopes, 49+len(engineEndUserScopes),
+		"an entry beyond the 49 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
@@ -403,6 +413,25 @@ func TestEngineTableCoversEveryRPC(t *testing.T) {
 func TestEngineDecisionsNeedTheirScopeExplicitly(t *testing.T) {
 	for _, p := range []string{enginev1connect.EngineApprovalServiceDecideProcedure, enginev1connect.EngineApprovalServiceAnswerProcedure} {
 		require.True(t, explicitScopeProcedures[p], p)
+	}
+}
+
+// Every EngineUsageService rpc has a row, so a new one cannot ship without a
+// decision about its scope.
+func TestEngineUsageTableCoversEveryRPC(t *testing.T) {
+	sd := enginev1.File_reliant_engine_v1_usage_proto.Services().ByName("EngineUsageService")
+	require.NotNil(t, sd)
+	declared := map[string]bool{}
+	for i := 0; i < sd.Methods().Len(); i++ {
+		declared["/reliant.engine.v1.EngineUsageService/"+string(sd.Methods().Get(i).Name())] = false
+	}
+	for _, row := range engineUsageRows {
+		_, ok := declared[row.procedure]
+		require.True(t, ok, "%s is in the table but not in the service", row.procedure)
+		declared[row.procedure] = true
+	}
+	for procedure, covered := range declared {
+		require.True(t, covered, "%s has no row in engineUsageRows: decide its scope", procedure)
 	}
 }
 

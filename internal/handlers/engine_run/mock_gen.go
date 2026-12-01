@@ -387,6 +387,53 @@ func (m *MockOrgResolver) ActingOrgCalls() []MockOrgResolverActingOrgCall {
 // Compile-time check.
 var _ OrgResolver = (*MockOrgResolver)(nil)
 
+// forge:section MockAdmission
+// forge:hash=15186dc2ed70a9debc9fad49c33195ff371be21b97f44eb68b1260685fd88668
+
+// MockAdmission is a test mock for the Admission interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAdmission.<Method>Func not set" error.
+type MockAdmission struct {
+	contractkit.Recorder
+	AdmitFunc func(context.Context, string) error
+}
+
+// Admit records the call and delegates to AdmitFunc when set.
+func (m *MockAdmission) Admit(ctx context.Context, orgID string) error {
+	m.Recorder.Record("Admit", ctx, orgID)
+	if m.AdmitFunc != nil {
+		return m.AdmitFunc(ctx, orgID)
+	}
+	return contractkit.MockNotSet("MockAdmission", "Admit")
+}
+
+// MockAdmissionAdmitCall is one recorded call of MockAdmission.Admit, one
+// field per parameter.
+type MockAdmissionAdmitCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// AdmitCalls returns every recorded Admit call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Admit").
+func (m *MockAdmission) AdmitCalls() []MockAdmissionAdmitCall {
+	var out []MockAdmissionAdmitCall
+	for _, c := range m.Recorder.Calls("Admit") {
+		var r MockAdmissionAdmitCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Admission = (*MockAdmission)(nil)
+
 // forge:section MockGate
 // forge:hash=877bd50cede611694151ff9ae5a74eed27303b6d72695fb72c422ec205c132fc
 

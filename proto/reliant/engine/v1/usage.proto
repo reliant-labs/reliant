@@ -1,0 +1,168 @@
+// Copyright (c) 2025 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.engine.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/engine/v1;enginev1";
+
+// EngineUsageService reads what the org's Engine runs cost, grouped by end
+// user, workflow, run, model, day or Engine app, so the app can bill its own
+// users (dev-docs/design/reliant-engine.md §6.4).
+//
+// The org read is always the caller's: an app key reads the org it is bound
+// to, a person their default org. No request names an org. The caller needs
+// billing:read: on an app (service-account) key as a key scope, for a person
+// as their grant in the org.
+//
+// The figures are what Reliant charged the org's wallet for each LLM call and
+// node execution a run made. Costs are USD nanos (1e-9 USD).
+service EngineUsageService {
+  // GetUsage reads one page of usage rows over [start_time, end_time), keyed
+  // by the group_by dimensions in order, and paged by page_token.
+  //
+  // forge:custom — a read of control-plane's run-attributed wallet charges, not an entity table
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/usage"};
+  }
+
+  // ExportUsage streams every usage row over [start_time, end_time) as one
+  // file, CSV or JSON, in chunks: concatenate each response's data in order.
+  // The first response carries content_type. The caller is authorized and
+  // the query validated before any data is sent, so a refusal arrives with
+  // no data; an error after the first chunk means the file is incomplete.
+  //
+  // It is a server stream of plain bytes rather than google.api.HttpBody, so
+  // it has no REST transcoding and no google.api.http annotation (a REST
+  // mapping of a stream needs HttpBody). Connect and gRPC callers read it
+  // directly. REST callers page GetUsage until a REST download route exists.
+  rpc ExportUsage(ExportUsageRequest) returns (stream ExportUsageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// UsageGroupBy is one dimension usage rows are keyed by.
+enum UsageGroupBy {
+  USAGE_GROUP_BY_UNSPECIFIED = 0;
+  // END_USER: the end user each run was started for (StartRunRequest.end_user).
+  USAGE_GROUP_BY_END_USER = 1;
+  // WORKFLOW: the workflow each run executed.
+  USAGE_GROUP_BY_WORKFLOW = 2;
+  // RUN: each run.
+  USAGE_GROUP_BY_RUN = 3;
+  // MODEL: the model of each LLM call. Node executions have none.
+  USAGE_GROUP_BY_MODEL = 4;
+  // DAY: the UTC day of each charge.
+  USAGE_GROUP_BY_DAY = 5;
+  // ENGINE_APP: the Engine app (service account) that started each run.
+  USAGE_GROUP_BY_ENGINE_APP = 6;
+}
+
+// UsageFormat is an export's file format.
+enum UsageFormat {
+  USAGE_FORMAT_UNSPECIFIED = 0;
+  // CSV: a header row (the group_by dimensions, then the figures), then one
+  // row per group. Content type text/csv.
+  USAGE_FORMAT_CSV = 1;
+  // JSON: one document, the query's fields and a rows array of objects.
+  // Content type application/json.
+  USAGE_FORMAT_JSON = 2;
+}
+
+// UsageRow is the usage of one group. Only the requested dimensions are set.
+// A requested dimension that is empty is spend with no value for it:
+//   - END_USER "" is spend of runs started for no end user;
+//   - WORKFLOW "" is spend of runs the org has no workflow for (deleted);
+//   - MODEL "" is node executions.
+message UsageRow {
+  string end_user = 1;
+  string workflow = 2;
+  string run_id = 3;
+  string model = 4;
+  // Day is the UTC day, YYYY-MM-DD.
+  string day = 5;
+  string engine_app_id = 6;
+
+  // LlmCostUsdNanos is the cost of the group's LLM calls.
+  int64 llm_cost_usd_nanos = 7;
+  int64 llm_calls = 8;
+  int64 input_tokens = 9;
+  int64 output_tokens = 10;
+  int64 node_executions = 11;
+  // NodeExecutionCostUsdNanos is the cost of the group's node executions.
+  int64 node_execution_cost_usd_nanos = 12;
+  // TotalCostUsdNanos is llm_cost_usd_nanos + node_execution_cost_usd_nanos.
+  int64 total_cost_usd_nanos = 13;
+}
+
+message GetUsageRequest {
+  // GroupBy is 1 to 3 distinct dimensions; rows are keyed by them in order.
+  repeated UsageGroupBy group_by = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 3
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+
+  // StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
+
+  // PageSize is the most rows to return: 1000 when unset, at most 10000.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+
+  // PageToken is a previous response's next_page_token, for the same query.
+  string page_token = 5 [(buf.validate.field).string.max_len = 4096];
+}
+
+message GetUsageResponse {
+  repeated UsageRow rows = 1;
+
+  // NextPageToken fetches the next page. Empty on the last.
+  string next_page_token = 2;
+}
+
+message ExportUsageRequest {
+  // GroupBy is 1 to 3 distinct dimensions, the file's key columns in order.
+  repeated UsageGroupBy group_by = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 3
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+
+  // StartTime is inclusive, EndTime exclusive; at most 400 days apart.
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
+
+  UsageFormat format = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message ExportUsageResponse {
+  // Data is the next chunk of the file.
+  bytes data = 1;
+
+  // ContentType is the file's media type (text/csv or application/json), set
+  // on the first response only.
+  string content_type = 2;
+}

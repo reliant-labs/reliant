@@ -31,6 +31,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
+	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
@@ -72,6 +74,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/engine_approval"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
@@ -723,6 +726,9 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the feature gate call_llm decides gated tools with.
 		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
+		// ... and the token authority whose grants say which orgs' runs
+		// are metered as Engine runs.
+		Authority: g.TokenAuthority(),
 	})
 }
 
@@ -1162,6 +1168,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineApproval:        g.EngineApproval(),
 		EngineWorkflow:        g.EngineWorkflow(),
 		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
+		EngineUsage:           g.EngineUsage(),
 	})
 }
 
@@ -2401,14 +2408,15 @@ func (g *Graph) newWebhookoutSender() (sender.Service, error) {
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
-		Logger:   g.Log,
-		Config:   g.Cfg,
-		Runs:     g.Run(),
-		Records:  store.NewEngineRunExtStore(g.Database().ORM()),
-		Events:   g.Runlog(),
-		Gate:     g.EngineGate(),
-		Orgs:     engineOrgs(g.OrgResolver()),
-		EndUsers: g.Endusers(),
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Runs:      g.Run(),
+		Records:   store.NewEngineRunExtStore(g.Database().ORM()),
+		Events:    g.Runlog(),
+		Gate:      g.EngineGate(),
+		Orgs:      engineOrgs(g.OrgResolver()),
+		EndUsers:  g.Endusers(),
+		Admission: g.Engineadmission(),
 	})
 }
 
@@ -2502,5 +2510,46 @@ func (g *Graph) newEngineWebhookEndpoint() (*engine_webhook_endpoint.Service, er
 		Webhooks: g.Webhookout(),
 		Orgs:     engineOrgs(g.OrgResolver()),
 		Gate:     g.EngineGate(),
+	})
+}
+
+// newEngineadmission constructs the engineadmission package
+// (internal/engineadmission): Engine's StartRun admission check, asked of
+// control-plane as the internal service.
+func (g *Graph) newEngineadmission() (engineadmission.Service, error) {
+	svc, err := engineadmission.New(engineadmission.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		ControlPlane: g.engineAdmitter(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineadmission.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineusage constructs the engineusage package (internal/engineusage):
+// Engine's usage read, control-plane's run-attributed figures (read as the
+// internal service; nil when self-hosted) named by this database's runs.
+func (g *Graph) newEngineusage() (engineusage.Service, error) {
+	svc, err := engineusage.New(engineusage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.InternalControlPlane().Client(),
+		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Orgs:   g.OrgResolver(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineusage.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineUsage constructs the engine-usage handler (internal/handlers/engine_usage).
+func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
+	return engine_usage.New(engine_usage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.Engineusage(),
 	})
 }
