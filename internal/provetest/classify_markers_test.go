@@ -36,3 +36,38 @@ func TestCompileMarkersRecogniseCFamilyAndSwift(t *testing.T) {
 	classify(r)
 	assert.Equal(t, VerdictBaselineDoesNotCompile, r.Verdict)
 }
+
+// A harness that quotes a compiler diagnostic in its own failure message ran
+// and failed an assertion: that is proof, not a build failure (bug report
+// 25c7c73a, a bash self-test whose fixture was "foo.go:42:1: undefined: bar").
+// A real diagnostic still counts at the start of a line, behind go vet's
+// prefix, and inside a go test -json Output field.
+func TestCompileMarkersIgnoreDiagnosticsQuotedInAssertions(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		output string
+		kind   string
+	}{
+		"quoted go diagnostic":      {"FAIL: an independent compile (got 'before: foo.go:42:1: undefined: bar')\n2 case(s) failed", ""},
+		"quoted after an arrow":     {"  expected -> internal/x.go:3:4: undefined: y", ""},
+		"quoted swift diagnostic":   {"not ok 1 - parses 'A.swift:7:12: error: boom'", ""},
+		"go compile error":          {"# example.com/calc\n./calc_test.go:6:9: undefined: Mul", "Go compile error"},
+		"indented go compile error": {"\tinternal/a.go:1:2: undefined: b", "Go compile error"},
+		"go vet prefix":             {"vet: internal/a.go:9:2: undefined: c", "Go compile error"},
+		"go test -json":             {`{"ImportPath":"x [x.test]","Action":"build-output","Output":"x_test.go:6:9: undefined: Mul\n"}`, "Go compile error"},
+		"absolute c path":           {"/src/lib/a.c:3:10: error: unknown type name 'foo'", "C/C++/Objective-C compile error"},
+	} {
+		m := findCompileMarker(tc.output)
+		if tc.kind == "" {
+			assert.Nil(t, m, name)
+			continue
+		}
+		if assert.NotNil(t, m, name) {
+			assert.Equal(t, tc.kind, m.Kind, name)
+		}
+	}
+
+	r := &Report{Before: &RunOutcome{ExitCode: 1, Output: "FAIL: an independent compile (got 'before: foo.go:42:1: undefined: bar')"}, After: &RunOutcome{}}
+	classify(r)
+	assert.Equal(t, VerdictProven, r.Verdict)
+}
