@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/oauth2"
@@ -584,11 +585,48 @@ func printMachinePools(out io.Writer, pools []*reliantv1.MachinePool) error {
 				return err
 			}
 		}
+		if reserved := p.GetSpec().GetReservedSlots(); reserved > 0 {
+			fmt.Fprintf(out, "  reserved %d for priority ≥ %d: a run below it uses at most %d slot(s) of a member\n",
+				reserved, p.GetSpec().GetReservedMinPriority(), p.GetSpec().GetMaxRunsPerMember()-min(reserved, p.GetSpec().GetMaxRunsPerMember()))
+		}
+		if err := printPoolWaiters(out, p.GetWaiting()); err != nil {
+			return err
+		}
 		for _, warning := range p.GetWarnings() {
 			fmt.Fprintf(out, "  warning: %s\n", warning)
 		}
 	}
 	return nil
+}
+
+// printPoolWaiters prints the runs waiting for a slot on a pool, in the
+// order they will be placed.
+func printPoolWaiters(out io.Writer, waiting []*reliantv1.MachinePoolWaiter) error {
+	if len(waiting) == 0 {
+		return nil
+	}
+	fmt.Fprintf(out, "  %d run(s) waiting for a slot:\n", len(waiting))
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "  #\tPRIORITY\tWORKFLOW\tWAITING SINCE\tWHAT")
+	for _, wt := range waiting {
+		priority := fmt.Sprint(wt.GetPriority())
+		if wt.GetEffectivePriority() != wt.GetPriority() {
+			priority = fmt.Sprintf("%d (aged to %d)", wt.GetPriority(), wt.GetEffectivePriority())
+		}
+		what := "run " + wt.GetWorkflowId()
+		if wt.GetScope() != "" {
+			what += " node " + wt.GetScope()
+		}
+		if wt.GetTriggerEventId() != "" {
+			what = "firing " + wt.GetTriggerEventId()
+		}
+		since := "-"
+		if wt.GetEnqueuedAt() != nil {
+			since = wt.GetEnqueuedAt().AsTime().UTC().Format(time.RFC3339)
+		}
+		fmt.Fprintf(w, "  %d\t%s\t%s\t%s\t%s\n", wt.GetPosition(), priority, orDash(wt.GetWorkflow()), since, what)
+	}
+	return w.Flush()
 }
 
 func newMachinePoolPutCmd() *cobra.Command {
@@ -599,6 +637,8 @@ func newMachinePoolPutCmd() *cobra.Command {
 		maxMembers       uint32
 		memberSize       string
 		idleTimeout      string
+		reserved         uint32
+		reservedMinPrio  int32
 	)
 	cmd := &cobra.Command{
 		Use:   "put <name>",
@@ -612,9 +652,13 @@ comma-separated key=value); without one a new pool selects pool=<name>.
 no bound). --min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
-before it sleeps (1m-4h; default 10m).
+before it sleeps (1m-4h; default 10m). --reserved holds that many of each
+member's --max-runs-per-member slots back for runs of placement priority at
+least --reserved-min-priority (a workflow's placement.priority, or an
+activation's --placement-priority); 0 reserves none.
 
   reliant machine pool put pipeline --max-runs-per-member 2
+  reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
   reliant machine pool put gate --selector pool=pipeline,gate=yes`,
 		Args:    cobra.ExactArgs(1),
 		PreRunE: refuseLabelsFromAgentShell,
@@ -662,6 +706,14 @@ before it sleeps (1m-4h; default 10m).
 			if flags.Changed("member-idle-timeout") {
 				spec.MemberIdleTimeout = strings.TrimSpace(idleTimeout)
 			}
+			// Unset, the stored reservation is sent back as read (or, from a
+			// server that predates it, not at all, which keeps it there too).
+			if flags.Changed("reserved") {
+				spec.ReservedSlots = &reserved
+			}
+			if flags.Changed("reserved-min-priority") {
+				spec.ReservedMinPriority = &reservedMinPrio
+			}
 			resp, err := client.PutMachinePool(cmd.Context(), connect.NewRequest(&reliantv1.PutMachinePoolRequest{Pool: spec}))
 			if err != nil {
 				return explainRegistryErr(err)
@@ -675,6 +727,8 @@ before it sleeps (1m-4h; default 10m).
 	cmd.Flags().Uint32Var(&maxMembers, "max-members", 0, "Most members a scale-up may grow the pool to (0: it never grows)")
 	cmd.Flags().StringVar(&memberSize, "member-size", "", "Machine size a scale-up creates (s1, s2, m, l, xl, 2xl, 3xl)")
 	cmd.Flags().StringVar(&idleTimeout, "member-idle-timeout", "", "How long a member may sit idle before it sleeps, 1m-4h (default 10m)")
+	cmd.Flags().Uint32Var(&reserved, "reserved", 0, "Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member)")
+	cmd.Flags().Int32Var(&reservedMinPrio, "reserved-min-priority", 0, "Placement priority a run needs to use the reserved slots (at least 1 when --reserved is set)")
 	return cmd
 }
 

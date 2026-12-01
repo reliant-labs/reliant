@@ -62,7 +62,8 @@ const triggerSourceOneof protoreflect.Name = "source"
 // are templates over `trigger`, rendered when the firing is recorded, and its
 // output reads the node outputs of a run that has ended. `attention` is
 // evaluated once by the root unattended launch runtime over finalized inputs,
-// never the generic resolver.
+// never the generic resolver. `placement` is a CEL expression over `trigger`,
+// evaluated by the placement layer once per firing or run.
 var runtimeEvaluatedTopLevelKeys = map[string]bool{
 	"outputs":     true,
 	"triggers":    true,
@@ -71,6 +72,7 @@ var runtimeEvaluatedTopLevelKeys = map[string]bool{
 	"concurrency": true,
 	"attention":   true,
 	"check":       true,
+	"placement":   true,
 }
 
 // IsRuntimeEvaluatedTopLevelKey reports whether a top-level workflow key's
