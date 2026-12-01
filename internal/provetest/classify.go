@@ -32,11 +32,16 @@ const diagAtLineStart = `(?:^|"Output":")\s*`
 // diagPath is the source path a compiler prints before :line:col. A rooted
 // path (/, ~/, ./, ../ or a drive letter) is read up to the colon, so a
 // directory with a space or an apostrophe in its name still counts
-// ("/src/My Project/a.c:3:10: error: …"). An unrooted path is one token: it may
-// hold an apostrophe but no whitespace, because a line that starts with prose
-// ("FAIL: … got 'foo.go:42:1: undefined: bar'", "expected -> x.go:3:4: …") is
-// otherwise indistinguishable from a relative path with spaces in it.
-const diagPath = `(?:(?:/|~/|\.\.?/|[A-Za-z]:[\\/])[^":\n]*|[^\s'"][^\s"]*)`
+// ("/src/My Project/a.c:3:10: error: …"). An unrooted path is words joined by
+// single spaces ("My Project/a.c:3:10: error: …"); a word holds no colon,
+// quote, < > or |, and an apostrophe only inside it ("Bob's/x.go"). Those are
+// what assertion prose quoting a diagnostic carries before it ("FAIL: … got
+// 'foo.go:42:1: undefined: bar'", "expected -> x.go:3:4: …", "parses
+// 'A.swift:7:12: …'"), so such a line still never counts. Unpunctuated prose
+// ("got x.go:3:4: undefined: y") does count: it errs toward refusing a proof.
+const diagPath = `(?:(?:/|~/|\.\.?/|[A-Za-z]:[\\/])[^":\n]*|` + diagWord + `(?: ` + diagWord + `)*)`
+
+const diagWord = `[^\s"'<>|:]+(?:'[^\s"'<>|:]+)*`
 
 var compileMarkers = []struct {
 	kind string

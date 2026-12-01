@@ -89,7 +89,12 @@ func TestCompileMarkersKeepPathsWithSpacesAndApostrophes(t *testing.T) {
 		"go -json with a space":         {`{"Action":"build-output","Output":"/src/My Project/x_test.go:6:9: undefined: Mul\n"}`, "Go compile error"},
 		"swift path with a space":       {"/Users/me/My App/Lock.swift:7:12: error: cannot find 'lock' in scope", "Swift compile error"},
 		"windows path with a space":     {`C:\src\My Project\a.cpp:3:10: error: boom`, "C/C++/Objective-C compile error"},
+		"unrooted c path with a space":  {"My Project/a.c:3:10: error: unknown type name 'foo'", "C/C++/Objective-C compile error"},
+		"unrooted go path with spaces":  {"My Big Pkg/calc_test.go:6:9: undefined: Mul", "Go compile error"},
+		"unrooted swift, (copy) dir":    {"My App (copy)/Lock.swift:7:12: error: boom", "Swift compile error"},
+		"unrooted space and apostrophe": {"Bob's Project/a.c:3:10: error: boom", "C/C++/Objective-C compile error"},
 		"rooted prose stops at a colon": {"/tmp/self-test.sh: line 4: got 'foo.go:42:1: undefined: bar'", ""},
+		"prose quoting with a dash":     {"not ok 1 - parses 'A.swift:7:12: error: boom'", ""},
 	} {
 		m := findCompileMarker(tc.output)
 		if tc.kind == "" {
@@ -104,6 +109,7 @@ func TestCompileMarkersKeepPathsWithSpacesAndApostrophes(t *testing.T) {
 	for _, before := range []string{
 		"/src/My Project/a.c:3:10: error: unknown type name 'foo'",
 		"/src/Bob's App/a.c:3:10: error: unknown type name 'foo'",
+		"My Project/a.c:3:10: error: unknown type name 'foo'",
 	} {
 		r := &Report{Before: &RunOutcome{ExitCode: 1, Output: before}, After: &RunOutcome{}}
 		classify(r)
