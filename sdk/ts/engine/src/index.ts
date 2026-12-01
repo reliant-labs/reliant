@@ -11,6 +11,8 @@ export {
   RateLimitedError,
   IdempotencyKeyReusedError,
   EngineNotEnabledError,
+  EndUserSessionRequiredError,
+  NotPendingError,
   isEngineError,
   type EngineErrorCode,
   type EngineErrorReason,
@@ -59,6 +61,21 @@ export {
   type CreateWebhookEndpointParams,
   type UpdateWebhookEndpointParams,
 } from "./webhook-endpoints.js";
+export {
+  ApprovalsClient,
+  type Decision,
+  type Decider,
+  type ApprovalKind,
+  type PendingItem,
+  type PendingApproval,
+  type PendingQuestion,
+  type PendingPage,
+  type ListPendingParams,
+  type DecideParams,
+  type DecideResult,
+  type AnswerParams,
+  type AnswerResult,
+} from "./approvals.js";
 export { UsageClient, type UsageDimension, type UsageQuery, type UsageRow } from "./usage.js";
 export {
   verifyWebhook,

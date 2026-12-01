@@ -1,5 +1,5 @@
 name: triage
-description: Classify a support ticket and draft a reply. Needs no machine.
+description: Classify a support ticket, draft a reply, and wait for your user to approve it. Needs no machine.
 inputs:
   ticket:
     type: string
@@ -12,10 +12,21 @@ sequence:
       content: "{{inputs.ticket}}"
   - id: draft
     type: call_llm
-    outcome: success
     save_message:
       role: "{{output.message.role}}"
       content: "{{output.message.text}}"
     args:
       model: fast
       system_prompt: Classify this support ticket as billing, bug or other, then draft a short, friendly reply.
+  - id: approve
+    type: approval
+    args:
+      title: Send this reply to the customer?
+      timeout: 24h
+  - id: approved
+    type: save_message
+    condition: nodes.approve.status == 'approved'
+    outcome: success
+    args:
+      role: assistant
+      content: Approved.

@@ -56,6 +56,18 @@ export type EngineErrorCode =
  * - `workflow_invalid`, `workflow_version_exists`,
  *   `workflow_version_out_of_order`, `workflow_catalog_limit`: a publish the
  *   catalog refused.
+ * - `end_user_session_required`: deciding an approval or answering a question
+ *   takes an end-user session token; the app key never can
+ *   ({@link EndUserSessionRequiredError}).
+ * - `end_user_session_not_allowed`: the call is not one an end-user session
+ *   token may make.
+ * - `scope_missing`: the credential lacks the scope the call needs (a session
+ *   token minted without `approvals:decide`, say).
+ * - `approval_not_pending`, `question_not_pending`: it was decided or
+ *   answered otherwise, expired, or its run ended ({@link NotPendingError}).
+ * - `org_member_decider_required`: the workflow declares `approval.decider:
+ *   org_member`, so a member of your organization decides it in the Reliant
+ *   app.
  */
 export type EngineErrorReason =
   | "rate_limited"
@@ -68,6 +80,12 @@ export type EngineErrorReason =
   | "workflow_version_exists"
   | "workflow_version_out_of_order"
   | "workflow_catalog_limit"
+  | "end_user_session_required"
+  | "end_user_session_not_allowed"
+  | "scope_missing"
+  | "approval_not_pending"
+  | "question_not_pending"
+  | "org_member_decider_required"
   // Any other reason the server sends, typed as a string so a new one never
   // breaks a build.
   | (string & {});
@@ -122,6 +140,11 @@ export class EngineError extends Error {
         return new IdempotencyKeyReusedError(ce);
       case "engine_not_enabled":
         return new EngineNotEnabledError(ce);
+      case "end_user_session_required":
+        return new EndUserSessionRequiredError(ce);
+      case "approval_not_pending":
+      case "question_not_pending":
+        return new NotPendingError(ce);
     }
     return new EngineError(ce);
   }
@@ -149,7 +172,7 @@ export class RateLimitedError extends EngineError {
 
 /**
  * The idempotency key was used within the last 24 hours with a different
- * request. Nothing was started; `originalRunId` is the run the key started,
+ * request. Nothing was done; `originalRunId` is the run the key started,
  * when it started one.
  */
 export class IdempotencyKeyReusedError extends EngineError {
@@ -169,6 +192,28 @@ export class IdempotencyKeyReusedError extends EngineError {
  */
 export class EngineNotEnabledError extends EngineError {
   override name = "EngineNotEnabledError";
+}
+
+/**
+ * Deciding an approval or answering a question takes an end-user session
+ * token, and this call was made with something else: usually the app key,
+ * which never decides (an automated credential never approves its own run).
+ * Mint a token for the end user (`engine.endUsers.createSessionToken` with
+ * `approvals:decide` or `questions:answer`) and call with
+ * `new Engine({ sessionToken })`.
+ */
+export class EndUserSessionRequiredError extends EngineError {
+  override name = "EndUserSessionRequiredError";
+}
+
+/**
+ * The approval or question is no longer pending: it was decided or answered
+ * differently, it expired, or its run ended. A repeat of the decision or
+ * answer it already has is not this error; it succeeds with `replayed` set.
+ * `reason` says which: `approval_not_pending` or `question_not_pending`.
+ */
+export class NotPendingError extends EngineError {
+  override name = "NotPendingError";
 }
 
 /**

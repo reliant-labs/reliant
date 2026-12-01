@@ -22,7 +22,30 @@ const TRIAGE_RUN: ScriptedEvent[] = [
   { type: "node.started", payload: { node_id: "draft", node_type: "call_llm", status: "running" } },
   { type: "message.completed", payload: { message_id: "msg_1", role: "assistant", node_id: "draft" } },
   { type: "node.completed", payload: { node_id: "draft", node_type: "call_llm", status: "completed" } },
+  { type: "node.started", payload: { node_id: "approve", node_type: "approval", status: "running" } },
+  {
+    type: "approval.requested",
+    payload: {
+      approval_id: "appr_1",
+      approval_type: "approval",
+      title: "Send this reply to the customer?",
+      status: "pending",
+      thread_id: "thr_1",
+    },
+    // The run waits here until the end user decides (approve.ts).
+    waits: true,
+  },
+  // The fake writes approval.decided here, once approve.ts has decided.
+  { type: "node.completed", payload: { node_id: "approve", node_type: "approval", status: "completed" } },
+  { type: "node.started", payload: { node_id: "approved", node_type: "save_message", status: "running" } },
+  { type: "node.completed", payload: { node_id: "approved", node_type: "save_message", status: "completed" } },
   { type: "run.completed", payload: { workflow_name: "triage", status: "completed", outcome: "success" } },
+];
+/** What the run's log holds once it is decided. */
+const TRIAGE_LOG = [
+  ...TRIAGE_RUN.slice(0, 8).map((e) => e.type),
+  "approval.decided",
+  ...TRIAGE_RUN.slice(8).map((e) => e.type),
 ];
 
 let fake: FakeEngine;
@@ -56,26 +79,37 @@ describe("the quickstart", () => {
     expect(fake.calls("PublishWorkflow")[0]?.headers.get("authorization")).toBe(`Bearer ${KEY}`);
   });
 
-  it("3. starts a run for an end user and streams its events through a dropped connection", async () => {
+  it("3. starts a run for an end user and streams its events through a dropped connection, and 4. the end user approves it", async () => {
     log.length = 0;
-    await import("../examples/quickstart/run.js");
-    expect(log).toEqual([
-      "1 run.started",
-      "2 node.started",
-      "3 node.completed",
-      "4 node.started",
-      "5 message.completed",
-      "6 node.completed",
-      "7 run.completed",
-      "outcome: success",
-    ]);
+    // run.ts follows the run to its end, so it is still streaming, the run
+    // waiting on the approval, when the end user approves (step 4).
+    const ran = import("../examples/quickstart/run.js");
+    await vi.waitFor(() => expect(fake.approvals.get("appr_1")).toBeDefined());
     const [run] = [...fake.runs.values()];
     expect(run).toMatchObject({ workflow: "triage", endUser: "cust_8812" });
+    await vi.waitFor(() => expect(log).toContain("8 approval.requested"), { timeout: 5_000 });
+
+    const { approveReply } = await import("../examples/quickstart/approve.js");
+    await approveReply("cust_8812", run!.id);
+    await ran;
+    const approved = "approve: Send this reply to the customer?";
+    expect(log.filter((l) => l === approved)).toHaveLength(1);
+    expect(log.filter((l) => l !== approved)).toEqual([
+      ...TRIAGE_LOG.map((type, i) => `${i + 1} ${type}`),
+      "outcome: success",
+    ]);
     expect(fake.calls("StreamRunEvents")).toHaveLength(2);
     expect(fake.calls("StartRun")[0]?.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+
+    // The decision was the end user's, on a session token bound to them.
+    const issued = fake.sessionTokens.at(-1)!;
+    expect(issued.scopes).toEqual(["runs:read", "approvals:decide"]);
+    expect(issued.endUserId).toBe(fake.endUsers.get("cust_8812")?.id);
+    expect(fake.calls("Decide").at(-1)?.headers.get("authorization")).toBe(`Bearer ${issued.token}`);
+    expect(fake.approvals.get("appr_1")?.decision).toMatchObject({ comment: "Reviewed in the support inbox" });
   });
 
-  it("4. mints a session token on the backend, and the browser follows the run with it", async () => {
+  it("5. mints a session token on the backend, and the browser follows the run with it", async () => {
     const { sessionTokenFor } = await import("../examples/quickstart/session-token.js");
     const { followRun } = await import("../examples/quickstart/follow-run.js");
     const [run] = [...fake.runs.values()];
@@ -89,7 +123,7 @@ describe("the quickstart", () => {
       },
       (event) => types.push(event.type),
     );
-    expect(types).toEqual(TRIAGE_RUN.map((e) => e.type));
+    expect(types).toEqual(TRIAGE_LOG);
     const issued = fake.sessionTokens.at(-1)!;
     expect(issued.scopes).toEqual(["runs:read"]);
     expect(issued.endUserId).toBe(fake.endUsers.get("cust_8812")?.id);
@@ -99,7 +133,7 @@ describe("the quickstart", () => {
     expect(minted).toBeGreaterThan(0);
   });
 
-  it("5. registers a webhook endpoint, and the handler verifies a delivery", async () => {
+  it("6. registers a webhook endpoint, and the handler verifies a delivery", async () => {
     log.length = 0;
     await import("../examples/quickstart/webhook-endpoint.js");
     const [endpoint] = [...fake.endpoints.values()];

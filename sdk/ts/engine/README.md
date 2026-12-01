@@ -34,12 +34,14 @@ verbatim.
 | `engine.workflows` | `publish` (one YAML document or a bundle), `validate`, `get`, `list`, `deprecate`, `promote`. |
 | `engine.endUsers` | `upsert`, `get`, `list`, `delete`, `createSessionToken`. |
 | `engine.webhookEndpoints` | `create` (returns the secret once), `update`, `rotateSecret`, `listDeliveries`, `redeliver`, ... |
+| `engine.approvals` | `listPending`/`listAllPending` (the app key, or a session token for its own end user), and `decide` and `answer`, which take an end-user session token (`approvals:decide`, `questions:answer`): the app key is always refused (`end_user_session_required`). Both are idempotent: a repeat returns `replayed: true`. |
 | `engine.usage` | `get` and `export` (needs reliant#4133). |
 | `verifyWebhook` | Standard Webhooks v1 (HMAC-SHA256), timestamp tolerance, several secrets during a rotation. Returns the same `RunEvent` the stream yields. `signWebhook` builds a delivery for your handler's tests. |
-| `EngineError` | Every failure: the Connect `code` and the server's stable `reason`. `RateLimitedError` (`retryAfterMs`), `IdempotencyKeyReusedError` (`originalRunId`), `EngineNotEnabledError`. |
+| `EngineError` | Every failure: the Connect `code` and the server's stable `reason`. `RateLimitedError` (`retryAfterMs`), `IdempotencyKeyReusedError` (`originalRunId`), `EngineNotEnabledError`, `EndUserSessionRequiredError`, `NotPendingError`. |
 
 Retries are automatic only for calls that are safe to repeat: those with an
-idempotency key, and those the proto declares `NO_SIDE_EFFECTS` or `IDEMPOTENT`.
+idempotency key, and those the proto declares `NO_SIDE_EFFECTS` or `IDEMPOTENT`
+(every read, `endUsers.upsert`/`delete`, `approvals.decide`/`answer`).
 They retry on `rate_limited` (after `Retry-After`), `idempotency_key_in_flight`,
 `unavailable`, `aborted` and dropped connections.
 

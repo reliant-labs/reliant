@@ -1,6 +1,7 @@
 // The Engine client: one object per credential, its resources hung off it.
 
 import type { Interceptor, Transport } from "@connectrpc/connect";
+import { ApprovalsClient } from "./approvals.js";
 import { EndUsersClient } from "./end-users.js";
 import { resolveRetry, type RetryOptions } from "./retry.js";
 import { RunsClient } from "./runs.js";
@@ -70,6 +71,11 @@ export class Engine {
   readonly webhookEndpoints: WebhookEndpointsClient;
   /** What your runs cost. App key with billing:read only. */
   readonly usage: UsageClient;
+  /**
+   * What your runs wait on a person for. The app key lists them; deciding and
+   * answering take your end user's session token.
+   */
+  readonly approvals: ApprovalsClient;
 
   constructor(options: EngineOptions = {}) {
     if (options.apiKey !== undefined && options.sessionToken !== undefined) {
@@ -99,6 +105,7 @@ export class Engine {
     this.endUsers = new EndUsersClient(transport, ctx);
     this.webhookEndpoints = new WebhookEndpointsClient(transport, ctx);
     this.usage = new UsageClient(transport, ctx);
+    this.approvals = new ApprovalsClient(transport, ctx);
   }
 }
 

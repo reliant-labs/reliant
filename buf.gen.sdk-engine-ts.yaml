@@ -26,6 +26,7 @@ plugins:
       - reliant.engine.v1.EngineEndUserService
       - reliant.engine.v1.EngineWebhookEndpointService
       - reliant.engine.v1.EngineUsageService
+      - reliant.engine.v1.EngineApprovalService
     opt:
       - target=ts
       - ts_nocheck=true
