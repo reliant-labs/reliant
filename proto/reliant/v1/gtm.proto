@@ -672,7 +672,10 @@ service GtmService {
           id: "org_id"
         }
         scope: "org_id"
-        detail: ["hourly_cap", "daily_cap"]
+        detail: [
+          "hourly_cap",
+          "daily_cap"
+        ]
       }
     };
   }
@@ -690,7 +693,10 @@ service GtmService {
           label: "response.rule.name"
         }
         scope: "org_id"
-        detail: ["kind", "settings.enabled"]
+        detail: [
+          "kind",
+          "settings.enabled"
+        ]
       }
     };
   }
