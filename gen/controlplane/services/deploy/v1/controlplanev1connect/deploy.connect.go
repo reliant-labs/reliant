@@ -126,6 +126,9 @@ const (
 	// DeployServiceSetEnvironmentRunStateProcedure is the fully-qualified name of the DeployService's
 	// SetEnvironmentRunState RPC.
 	DeployServiceSetEnvironmentRunStateProcedure = "/controlplane.v1.DeployService/SetEnvironmentRunState"
+	// DeployServiceWakeEnvironmentProcedure is the fully-qualified name of the DeployService's
+	// WakeEnvironment RPC.
+	DeployServiceWakeEnvironmentProcedure = "/controlplane.v1.DeployService/WakeEnvironment"
 	// DeployServiceRestartWorkloadProcedure is the fully-qualified name of the DeployService's
 	// RestartWorkload RPC.
 	DeployServiceRestartWorkloadProcedure = "/controlplane.v1.DeployService/RestartWorkload"
@@ -365,6 +368,25 @@ type DeployServiceClient interface {
 	// refused with the billing reason instead. ADMIN, like Scale and
 	// DeleteEnvironment.
 	SetEnvironmentRunState(context.Context, *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error)
+	// WakeEnvironment wakes every workload of an environment that the platform
+	// put to sleep for inactivity (scale-to-zero), and its databases and
+	// key-value stores when the whole environment sleeps: the console's "Wake
+	// now" button. A sleeping environment also wakes by itself on the next
+	// request to any of its hostnames, and on a deploy.
+	//
+	// IT ONLY UNDOES SLEEP. A workload its owner stopped, or one the platform
+	// holds for billing (no compute plan, a lapsed plan, an expired claimable
+	// deploy), is refused with FailedPrecondition naming the hold: a wake never
+	// lifts a higher-precedence hold. Resuming an owner's stop is
+	// SetEnvironmentRunState.
+	//
+	// IDEMPOTENT. An environment with nothing asleep, or already waking, is a
+	// success that says so (sleeping false, or already_waking). The response
+	// returns once the wake is RECORDED, not once the workloads are ready;
+	// GetDeploymentStatus shows them coming up. A MEMBER may wake: waking
+	// changes no declared state and costs only what the environment was
+	// already allowed to run.
+	WakeEnvironment(context.Context, *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error)
 	// RestartWorkload asks the platform to restart one workload's pods, one at a
 	// time behind their readiness gates (a rolling restart). The release and the
 	// declared spec do NOT change, and nothing here scales: replicas are declared
@@ -911,6 +933,12 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(deployServiceMethods.ByName("SetEnvironmentRunState")),
 			connect.WithClientOptions(opts...),
 		),
+		wakeEnvironment: connect.NewClient[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse](
+			httpClient,
+			baseURL+DeployServiceWakeEnvironmentProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("WakeEnvironment")),
+			connect.WithClientOptions(opts...),
+		),
 		restartWorkload: connect.NewClient[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse](
 			httpClient,
 			baseURL+DeployServiceRestartWorkloadProcedure,
@@ -1159,6 +1187,7 @@ type deployServiceClient struct {
 	listRollbackFloors           *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
 	scale                        *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
 	setEnvironmentRunState       *connect.Client[v1.SetEnvironmentRunStateRequest, v1.SetEnvironmentRunStateResponse]
+	wakeEnvironment              *connect.Client[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse]
 	restartWorkload              *connect.Client[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse]
 	getStatus                    *connect.Client[v1.GetDeploymentStatusRequest, v1.GetDeploymentStatusResponse]
 	streamLogs                   *connect.Client[v1.StreamDeploymentLogsRequest, v1.StreamDeploymentLogsResponse]
@@ -1346,6 +1375,11 @@ func (c *deployServiceClient) Scale(ctx context.Context, req *connect.Request[v1
 // SetEnvironmentRunState calls controlplane.v1.DeployService.SetEnvironmentRunState.
 func (c *deployServiceClient) SetEnvironmentRunState(ctx context.Context, req *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error) {
 	return c.setEnvironmentRunState.CallUnary(ctx, req)
+}
+
+// WakeEnvironment calls controlplane.v1.DeployService.WakeEnvironment.
+func (c *deployServiceClient) WakeEnvironment(ctx context.Context, req *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error) {
+	return c.wakeEnvironment.CallUnary(ctx, req)
 }
 
 // RestartWorkload calls controlplane.v1.DeployService.RestartWorkload.
@@ -1655,6 +1689,25 @@ type DeployServiceHandler interface {
 	// refused with the billing reason instead. ADMIN, like Scale and
 	// DeleteEnvironment.
 	SetEnvironmentRunState(context.Context, *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error)
+	// WakeEnvironment wakes every workload of an environment that the platform
+	// put to sleep for inactivity (scale-to-zero), and its databases and
+	// key-value stores when the whole environment sleeps: the console's "Wake
+	// now" button. A sleeping environment also wakes by itself on the next
+	// request to any of its hostnames, and on a deploy.
+	//
+	// IT ONLY UNDOES SLEEP. A workload its owner stopped, or one the platform
+	// holds for billing (no compute plan, a lapsed plan, an expired claimable
+	// deploy), is refused with FailedPrecondition naming the hold: a wake never
+	// lifts a higher-precedence hold. Resuming an owner's stop is
+	// SetEnvironmentRunState.
+	//
+	// IDEMPOTENT. An environment with nothing asleep, or already waking, is a
+	// success that says so (sleeping false, or already_waking). The response
+	// returns once the wake is RECORDED, not once the workloads are ready;
+	// GetDeploymentStatus shows them coming up. A MEMBER may wake: waking
+	// changes no declared state and costs only what the environment was
+	// already allowed to run.
+	WakeEnvironment(context.Context, *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error)
 	// RestartWorkload asks the platform to restart one workload's pods, one at a
 	// time behind their readiness gates (a rolling restart). The release and the
 	// declared spec do NOT change, and nothing here scales: replicas are declared
@@ -2197,6 +2250,12 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(deployServiceMethods.ByName("SetEnvironmentRunState")),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceWakeEnvironmentHandler := connect.NewUnaryHandler(
+		DeployServiceWakeEnvironmentProcedure,
+		svc.WakeEnvironment,
+		connect.WithSchema(deployServiceMethods.ByName("WakeEnvironment")),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceRestartWorkloadHandler := connect.NewUnaryHandler(
 		DeployServiceRestartWorkloadProcedure,
 		svc.RestartWorkload,
@@ -2473,6 +2532,8 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceScaleHandler.ServeHTTP(w, r)
 		case DeployServiceSetEnvironmentRunStateProcedure:
 			deployServiceSetEnvironmentRunStateHandler.ServeHTTP(w, r)
+		case DeployServiceWakeEnvironmentProcedure:
+			deployServiceWakeEnvironmentHandler.ServeHTTP(w, r)
 		case DeployServiceRestartWorkloadProcedure:
 			deployServiceRestartWorkloadHandler.ServeHTTP(w, r)
 		case DeployServiceGetStatusProcedure:
@@ -2668,6 +2729,10 @@ func (UnimplementedDeployServiceHandler) Scale(context.Context, *connect.Request
 
 func (UnimplementedDeployServiceHandler) SetEnvironmentRunState(context.Context, *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.SetEnvironmentRunState is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) WakeEnvironment(context.Context, *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.WakeEnvironment is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) RestartWorkload(context.Context, *connect.Request[v1.RestartWorkloadRequest]) (*connect.Response[v1.RestartWorkloadResponse], error) {
