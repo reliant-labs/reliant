@@ -624,29 +624,37 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
   const library = gtmLibrary();
 
   // ── Positioning ────────────────────────────────────────────────────────────
+  // Revision 4, the current one, is an agent's draft the person said yes to in a chat: it adds the café owners and the
+  // skip-a-week line to the person's revision 3. Revision 2 is the person's first business profile.
+  const positioningLines = (skipLine: string) => [
+    `Brightwell Coffee brings freshly roasted beans to your door on the day you choose, and ${skipLine}`,
+    "",
+    "For home brewers who care how their coffee tastes: the Weekly Box ships beans roasted to order, and the Tasting Club sends one small-lot origin a month with notes on what to look for.",
+    "",
+    "Unlike supermarket bags, every bag has a roast date you can read. Unlike a one-off order, a subscription gets better as we learn how you brew.",
+    "",
+    "(Sample positioning for a fictional company.)",
+  ].join("\n");
   const positioning = create(GtmPositioningSchema, {
     orgId: DEMO_ORG,
-    positioningMd: [
-      "Brightwell Coffee brings freshly roasted beans to your door on the day you choose, and lets you skip or pause without a phone call.",
-      "",
-      "For home brewers who care how their coffee tastes: the Weekly Box ships beans roasted to order, and the Tasting Club sends one small-lot origin a month with notes on what to look for.",
-      "",
-      "Unlike supermarket bags, every bag has a roast date you can read. Unlike a one-off order, a subscription gets better as we learn how you brew.",
-      "",
-      "(Sample positioning for a fictional company.)",
-    ].join("\n"),
+    positioningMd: positioningLines("lets you skip a week or pause from your account, without a phone call."),
     audiences: ["Home brewers", "Office managers", "Gift buyers", "Café owners"],
     // What "fits my business" reads in the library: an online shop on subscriptions.
     businessType: GtmBusinessType.ECOMMERCE,
     businessModels: [GtmBusinessModel.SUBSCRIPTION],
-    updatedBy: GTM_SAMPLE_PERSON, revision: 3, updatedAt: ts(at(-5, 10)), updatedByKind: GtmActorKind.PERSON,
+    updatedBy: GTM_SAMPLE_PERSON, revision: 4, updatedAt: ts(at(-1, 15)), updatedByKind: GtmActorKind.AGENT,
   });
-  const positioningRevisions: GtmPositioningRevision[] = [
+  const revisionOf = (revision: number, fields: MessageInitShape<typeof GtmPositioningRevisionSchema>) =>
     create(GtmPositioningRevisionSchema, {
-      orgId: DEMO_ORG, revision: 3, positioningMd: positioning.positioningMd, audiences: positioning.audiences,
-      businessType: positioning.businessType, businessModels: positioning.businessModels,
-      actorKind: GtmActorKind.PERSON, actorUserId: GTM_SAMPLE_PERSON, createdAt: positioning.updatedAt,
+      orgId: DEMO_ORG, revision, positioningMd: positioning.positioningMd, audiences: positioning.audiences,
+      businessType: positioning.businessType, businessModels: positioning.businessModels, actorKind: GtmActorKind.PERSON, actorUserId: GTM_SAMPLE_PERSON, ...fields,
+    });
+  const positioningRevisions: GtmPositioningRevision[] = [
+    revisionOf(2, {
+      positioningMd: positioningLines("lets you pause without a phone call."), audiences: ["Home brewers", "Office managers"], businessModels: [], createdAt: ts(at(-21, 9)),
     }),
+    revisionOf(3, { positioningMd: positioningLines("lets you pause without a phone call."), audiences: ["Home brewers", "Office managers", "Gift buyers"], createdAt: ts(at(-5, 10)) }),
+    revisionOf(4, { actorKind: GtmActorKind.AGENT, confirmedByPerson: true, createdAt: positioning.updatedAt }),
   ];
 
   // ── Claims ─────────────────────────────────────────────────────────────────
@@ -680,8 +688,19 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     }, at(-70)),
     claim({
       id: "gtm-claim-pause", text: "A subscriber can pause a box from the app without contacting anyone.", category: C.CAPABILITY, status: GtmClaimStatus.UNVERIFIED,
-      notes: "Proposed by an agent; needs a help-page link.",
+      notes: "Proposed by an agent; needs a help-page link.", createdByKind: GtmActorKind.AGENT,
     }, at(-6)),
+    // SOURCED: an agent found first-party evidence (on example.com, and under github.com/example/) and quoted it; a person has not verified them yet.
+    claim({
+      id: "gtm-claim-skip-week", text: "Subscribers can skip any week's box from their account page.", category: C.CAPABILITY, status: GtmClaimStatus.SOURCED,
+      sourceUrl: "https://example.com/help/skip-a-week", sourceKind: SK.DOCS, createdByKind: GtmActorKind.AGENT,
+      excerpt: "Skip any week from Account › Deliveries, up to the Friday before it ships.",
+    }, at(-2)),
+    claim({
+      id: "gtm-claim-bag-sizes", text: "The Weekly Box comes in 12 oz and 2 lb bags.", category: C.CAPABILITY, status: GtmClaimStatus.SOURCED,
+      sourceUrl: "https://github.com/example/brightwell-shop/blob/0123456789abcdef0123456789abcdef01234567/catalog/box_sizes.yaml#L3-L8", sourceKind: SK.CODE,
+      createdByKind: GtmActorKind.AGENT, excerpt: "sizes: [{ label: 12 oz, grams: 340 }, { label: 2 lb, grams: 907 }]",
+    }, at(-2)),
     claim({
       id: "gtm-claim-decaf", text: "Other coffee subscriptions charge extra for decaf.", category: C.COMPARISON, status: GtmClaimStatus.UNVERIFIED,
       notes: "A claim about other companies needs a dated source of theirs before it can be verified.",
@@ -699,7 +718,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     return p.category || category === undefined ? p : create(GtmStrategySchema, { ...p, category });
   });
   const firstPartySources = create(GtmFirstPartySourcesSchema, {
-    orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Sample Roasters"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
+    orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Brightwell Coffee", "Weekly Box", "Tasting Club"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
   });
 
   return {

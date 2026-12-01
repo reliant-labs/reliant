@@ -14,6 +14,7 @@ import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmAssetStatus,
+  GtmAutoActionOutcome,
   GtmAutoRuleKind,
   GtmBusinessModel,
   GtmBusinessType,
@@ -92,7 +93,7 @@ describe("the GTM sample pack", () => {
     expect((await rejection(client.listStrategies({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
   });
 
-  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
+  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15 items around today, 2 assets, 25 bank entries, 10 claims", async () => {
     const client = gtmClient();
     const { strategies } = await client.listStrategies(org);
     expect(strategies.length).toBeGreaterThanOrEqual(15);
@@ -123,8 +124,18 @@ describe("the GTM sample pack", () => {
     expect(entries.every((e) => !/placeholder/i.test(e.name))).toBe(true);
 
     const { claims } = await client.listClaims(org);
-    expect(claims).toHaveLength(8);
-    expect(new Set(claims.map((c) => c.status))).toEqual(new Set([GtmClaimStatus.VERIFIED, GtmClaimStatus.UNVERIFIED, GtmClaimStatus.RETIRED]));
+    expect(claims).toHaveLength(10);
+    expect(new Set(claims.map((c) => c.status))).toEqual(new Set([GtmClaimStatus.VERIFIED, GtmClaimStatus.SOURCED, GtmClaimStatus.UNVERIFIED, GtmClaimStatus.RETIRED]));
+    // Each SOURCED fact carries its evidence and the words quoted from it, an agent added it, and it sits on the first-party sources.
+    const { sources } = await client.getFirstPartySources(org);
+    const sourced = claims.filter((c) => c.status === GtmClaimStatus.SOURCED);
+    expect(sourced).toHaveLength(2);
+    for (const c of sourced) {
+      expect([c.excerpt !== "", c.createdByKind]).toEqual([true, GtmActorKind.AGENT]);
+      const url = new URL(c.sourceUrl);
+      expect(sources!.domains.includes(url.hostname) || sources!.repos.some((r) => `${url.hostname}${url.pathname}`.startsWith(r)), c.sourceUrl).toBe(true);
+    }
+    expect(sources?.productNames).toEqual(["Brightwell Coffee", "Weekly Box", "Tasting Club"]);
 
     const { positioning } = await client.getPositioning(org);
     expect(positioning?.positioningMd).not.toBe("");
@@ -561,11 +572,19 @@ describe("the writes", () => {
   it("records every positioning revision, newest first, and restores one as a new revision", async () => {
     const client = gtmClient();
     const before = (await client.getPositioning(org)).positioning!;
-    expect((await client.listPositioningRevisions(org)).revisions.map((r) => r.revision)).toEqual([before.revision]);
+    // The sample: the person's revisions 2 and 3, then revision 4, an agent's draft the person said yes to in a chat.
+    const sample = (await client.listPositioningRevisions(org)).revisions;
+    expect(sample.map((r) => [r.revision, r.actorKind, r.confirmedByPerson])).toEqual([
+      [before.revision, GtmActorKind.AGENT, true],
+      [3, GtmActorKind.PERSON, false],
+      [2, GtmActorKind.PERSON, false],
+    ]);
+    expect([before.revision, before.updatedByKind, sample[0]?.positioningMd]).toEqual([4, GtmActorKind.AGENT, before.positioningMd]);
+    expect(sample[1]?.positioningMd).not.toBe(before.positioningMd);
     const edited = (await client.updatePositioning({ ...org, expectedRevision: before.revision, positioningMd: "Edited.", audiences: before.audiences })).positioning!;
     expect(edited.updatedByKind).toBe(GtmActorKind.PERSON);
     const { revisions } = await client.listPositioningRevisions(org);
-    expect(revisions.map((r) => [r.revision, r.positioningMd])).toEqual([[edited.revision, "Edited."], [before.revision, before.positioningMd]]);
+    expect(revisions.slice(0, 2).map((r) => [r.revision, r.positioningMd])).toEqual([[edited.revision, "Edited."], [before.revision, before.positioningMd]]);
 
     const restored = (await client.restorePositioningRevision({ ...org, revision: before.revision, expectedRevision: edited.revision })).positioning!;
     expect([restored.revision, restored.positioningMd]).toEqual([edited.revision + 1, before.positioningMd]);
@@ -845,9 +864,15 @@ describe("the writes", () => {
     expect(GtmService.methods.length).toBe(64);
   });
 
-  it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
+  it("keeps approvals in memory from the sample: the kill switch, rules by revision, the suppression list and the week's audit; no rule ever acts", async () => {
     const client = gtmClient();
-    expect(await client.getApprovalSettings(org)).toMatchObject({ paused: false, rules: [] });
+    const sample = await client.getApprovalSettings(org);
+    expect(sample).toMatchObject({ paused: false, hourlyCap: 5, dailyCap: 20 });
+    expect(sample.rules.map((r) => [r.name, r.enabled, r.sendFromReview])).toEqual([
+      ["Weekly Box social posts", true, false],
+      ["Subscriber follow-ups", true, true],
+      ["Tasting Club blog posts", false, false],
+    ]);
     expect((await client.setAutoRulesPaused({ ...org, paused: true })).paused).toBe(true);
     expect((await client.getApprovalSettings(org)).paused).toBe(true);
 
@@ -865,13 +890,22 @@ describe("the writes", () => {
     expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);
     expect((await rejection(client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings }))).code).toBe(Code.Aborted);
     await client.deleteAutoRule({ ...org, id: made.id });
-    expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
+    expect((await client.getApprovalSettings(org)).rules).toHaveLength(sample.rules.length);
 
     await client.addSuppression({ ...org, entry: "Ann@Example.com" });
-    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com"]);
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com", "example.net", "unsubscribed@lists.example.com"]);
     await client.removeSuppression({ ...org, entry: "ann@example.com" });
     expect((await rejection(client.removeSuppression({ ...org, entry: "ann@example.com" }))).code).toBe(Code.NotFound);
-    expect((await client.listAutoActions(org)).actions).toHaveLength(0);
+    // The sample's audit: newest first, each on a sample item, inside the window asked for.
+    const { actions } = await client.listAutoActions(org);
+    expect(actions.map((a) => [a.itemId, a.outcome])).toEqual([
+      ["gtm-item-grind-guide-email", GtmAutoActionOutcome.IN_DOUBT],
+      ["gtm-item-show-hn", GtmAutoActionOutcome.APPROVED],
+      ["gtm-item-launch-linkedin", GtmAutoActionOutcome.APPROVED],
+    ]);
+    const items = new Set((await client.listItems(org)).items.map((i) => i.id));
+    expect(actions.every((a) => items.has(a.itemId))).toBe(true);
+    expect((await client.listAutoActions({ ...org, days: 2 })).actions).toHaveLength(2);
   });
 
   it("caps GetCampaign's items at 200 and says when it cut them", async () => {

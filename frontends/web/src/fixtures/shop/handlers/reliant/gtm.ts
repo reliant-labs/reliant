@@ -40,9 +40,10 @@
  *   - there is no bucket in the preview: CreateAssetUpload and
  *     ConfirmAssetUpload are Unavailable, and GetAssetDownload answers an
  *     inline image as its download_url;
- *   - approvals: the kill switch, the rules and the suppression list live in
- *     memory and start empty; no rule ever acts here (nothing is sent), so
- *     ListAutoActions is always empty;
+ *   - approvals: the kill switch, the caps, the rules and the suppression
+ *     list live in memory, starting from the sample (../../data/gtmApprovals.ts);
+ *     no rule ever acts here (nothing is sent), so ListAutoActions answers
+ *     only the sample's audit rows inside the window asked for;
  *   - CheckClaims is a small deterministic stand-in for the Go claim checker:
  *     it flags prices, percentages, durations, "free" and absolutes, and
  *     matches each against the registry.
@@ -104,6 +105,7 @@ import { GtmCampaignStepKind, GtmCampaignStepSchema, GtmCampaignStepStatus, GtmC
 import { GtmCampaignWorkflowSchema, GtmWorkflowPurpose, GtmWorkflowTemplateSchema, GtmWorkflowTemplateSource } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
+import { gtmSampleApprovals, type GtmSampleApprovals } from "../../data/gtmApprovals";
 import { stepFromTemplate } from "../../data/gtmCampaignWork";
 import { APP_USER } from "../../user";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
@@ -504,8 +506,9 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
 
-  // Approvals: the org's kill switch, rules and suppression list.
-  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
+  // Approvals: the org's kill switch, caps, rules, suppression list and audit, from the sample (../../data/gtmApprovals.ts).
+  let approvalsData: GtmSampleApprovals | null = null;
+  const approvals = () => (approvalsData ??= gtmSampleApprovals(demoNow(), GTM_SAMPLE_PERSON));
   const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
     org(orgId);
     if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
@@ -525,7 +528,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   };
   const rule = (orgId: string, id: string) => {
     org(orgId);
-    return find(approvals.rules, id, "rule");
+    return find(approvals().rules, id, "rule");
   };
 
   return serve(GtmService, {
@@ -534,52 +537,59 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     // ── Approvals ────────────────────────────────────────────────────────────
     getApprovalSettings: (req) => {
       org(req.orgId);
-      return { paused: approvals.paused, hourlyCap: approvals.hourlyCap, dailyCap: approvals.dailyCap, updatedBy: GTM_SAMPLE_PERSON, rules: [...approvals.rules].reverse() };
+      const a = approvals();
+      return { paused: a.paused, hourlyCap: a.hourlyCap, dailyCap: a.dailyCap, updatedBy: GTM_SAMPLE_PERSON, rules: [...a.rules].reverse() };
     },
     setAutoSendCaps: (req) => {
       org(req.orgId);
       if (req.hourlyCap < 1 || req.dailyCap < 1 || req.hourlyCap > req.dailyCap) throw invalid("hourly_cap", "from 1, and at most the daily cap");
-      approvals.hourlyCap = req.hourlyCap;
-      approvals.dailyCap = req.dailyCap;
+      approvals().hourlyCap = req.hourlyCap;
+      approvals().dailyCap = req.dailyCap;
       return { hourlyCap: req.hourlyCap, dailyCap: req.dailyCap };
     },
     setAutoRulesPaused: (req) => {
       org(req.orgId);
-      approvals.paused = req.paused;
+      approvals().paused = req.paused;
       return { paused: req.paused };
     },
-    createAutoRule: (req) => ({ rule: put(approvals.rules, ruleOf(req.orgId, req.kind, req.settings)) }),
+    createAutoRule: (req) => ({ rule: put(approvals().rules, ruleOf(req.orgId, req.kind, req.settings)) }),
     updateAutoRule: (req) => {
       const current = rule(req.orgId, req.id);
       checkRevision(req.id, req.expectedRevision, current.revision);
-      return { rule: put(approvals.rules, ruleOf(req.orgId, current.kind, req.settings, current)) };
+      return { rule: put(approvals().rules, ruleOf(req.orgId, current.kind, req.settings, current)) };
     },
     deleteAutoRule: (req) => {
       rule(req.orgId, req.id);
-      approvals.rules = approvals.rules.filter((r) => r.id !== req.id);
+      approvals().rules = approvals().rules.filter((r) => r.id !== req.id);
       return {};
     },
     listSuppressions: (req) => {
       org(req.orgId);
-      return { suppressions: [...approvals.suppressions].sort().map((entry) => create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON })) };
+      const rows = [...approvals().suppressions].sort((a, b) => a.entry.localeCompare(b.entry));
+      return { suppressions: rows.map(({ entry, createdAt }) => create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON, createdAt })) };
     },
     addSuppression: (req) => {
       org(req.orgId);
       const entry = req.entry.trim().toLowerCase();
       if (!/^([^@\s]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(entry)) throw invalid("entry", "an address or a bare domain");
-      if (!approvals.suppressions.includes(entry)) approvals.suppressions.push(entry);
-      return { suppression: create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }) };
+      const a = approvals();
+      const createdAt = a.suppressions.find((x) => x.entry === entry)?.createdAt ?? nowTs();
+      if (!a.suppressions.some((x) => x.entry === entry)) a.suppressions.push({ entry, createdAt });
+      return { suppression: create(GtmSuppressionSchema, { entry, createdBy: GTM_SAMPLE_PERSON, createdAt }) };
     },
     removeSuppression: (req) => {
       org(req.orgId);
       const entry = req.entry.trim().toLowerCase();
-      if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
-      approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
+      const a = approvals();
+      if (!a.suppressions.some((x) => x.entry === entry)) throw notFound("suppression");
+      a.suppressions = a.suppressions.filter((x) => x.entry !== entry);
       return {};
     },
     listAutoActions: (req) => {
       org(req.orgId);
-      return { actions: [], truncated: false };
+      // The window the request names (0 is 7 days), newest first; no rule acts here, so the sample rows are all there is.
+      const since = demoNow() - (req.days || 7) * 86_400_000;
+      return { actions: approvals().actions.filter((x) => ms(x.createdAt) >= since), truncated: false };
     },
 
     // ── Strategies ───────────────────────────────────────────────────────────
