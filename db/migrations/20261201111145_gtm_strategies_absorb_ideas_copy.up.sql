@@ -56,18 +56,18 @@ DECLARE
     pending BIGINT;
     next_id TEXT;
 BEGIN
-    SELECT count(*) INTO pending FROM gtm_ideas i
-    WHERE NOT EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = i.id);
+    SELECT count(*) INTO pending FROM public.gtm_ideas i
+    WHERE NOT EXISTS (SELECT 1 FROM public.gtm_idea_strategy_map m WHERE m.idea_id = i.id);
     IF pending > bound THEN
         RAISE EXCEPTION 'gtm_strategies_absorb_ideas_copy: % gtm_ideas rows wait to be copied, over this migration''s bound of %', pending, bound
             USING HINT = 'Copy them in batches first (SELECT gtm_copy_idea_to_strategy(i.id) FROM gtm_ideas i WHERE NOT EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = i.id) ORDER BY i.id LIMIT 5000), then redeploy; see db/migrations/20261201111145_gtm_strategies_absorb_ideas_copy.up.sql.';
     END IF;
     FOR next_id IN
-        SELECT i.id FROM gtm_ideas i
-        WHERE NOT EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = i.id)
+        SELECT i.id FROM public.gtm_ideas i
+        WHERE NOT EXISTS (SELECT 1 FROM public.gtm_idea_strategy_map m WHERE m.idea_id = i.id)
         ORDER BY i.id
     LOOP
-        PERFORM gtm_copy_idea_to_strategy(next_id);
+        PERFORM public.gtm_copy_idea_to_strategy(next_id);
     END LOOP;
 END
 $$;

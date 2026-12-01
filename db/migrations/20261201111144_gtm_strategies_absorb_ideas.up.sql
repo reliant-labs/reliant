@@ -58,7 +58,10 @@
 --   changed (title -> name, body_md, evidence, status mapped as above,
 --   library_key, tailor_answers, suggested_workflow_md), advancing the
 --   strategy's revision; a field the edit left alone keeps what this release
---   wrote. The map row takes the idea's kind, status and campaign.
+--   wrote. Content an agent may have written is not carried onto a strategy
+--   a person here has moved past proposal (see gtm_ideas_write_through for
+--   the rule, and for status changes). The map row takes the idea's kind,
+--   status and campaign.
 -- It is installed here, before 20261201111145 copies the existing ideas, so
 -- no write falls between the two: an idea the trigger copied is mapped, and
 -- the copy skips it. gtm_copy_idea_to_strategy locks the idea's row (FOR
@@ -150,9 +153,15 @@ CREATE TABLE IF NOT EXISTS gtm_idea_strategy_map (
 );
 COMMENT ON TABLE gtm_idea_strategy_map IS 'forge:no-entity';
 
+-- The functions below pin search_path (public, then pg_temp last) and name
+-- every table by schema, so a caller's search_path never changes what they
+-- read or write.
+
 -- The stored strategy status an idea's status maps to (see above).
-CREATE OR REPLACE FUNCTION gtm_idea_strategy_status(idea_status TEXT) RETURNS TEXT
-LANGUAGE sql IMMUTABLE AS $$
+CREATE OR REPLACE FUNCTION public.gtm_idea_strategy_status(idea_status TEXT) RETURNS TEXT
+LANGUAGE sql IMMUTABLE
+SET search_path = public, pg_temp
+AS $$
     SELECT CASE idea_status
         WHEN 'GTM_IDEA_STATUS_ACCEPTED' THEN 'GTM_STRATEGY_STATUS_ACTIVE'
         WHEN 'GTM_IDEA_STATUS_DONE' THEN 'GTM_STRATEGY_STATUS_DONE'
@@ -165,74 +174,106 @@ $$;
 -- above), unless it is gone or already mapped. Its row is locked first, so a
 -- concurrent copy of the same idea waits, then finds it mapped. The copy
 -- migration (20261201111145) and the write-through trigger both call it.
-CREATE OR REPLACE FUNCTION gtm_copy_idea_to_strategy(p_idea_id TEXT) RETURNS void
-LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION public.gtm_copy_idea_to_strategy(p_idea_id TEXT) RETURNS void
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
 DECLARE
-    i gtm_ideas%ROWTYPE;
+    i public.gtm_ideas%ROWTYPE;
     sid TEXT;
 BEGIN
-    SELECT * INTO i FROM gtm_ideas WHERE id = p_idea_id FOR UPDATE;
-    IF NOT FOUND OR EXISTS (SELECT 1 FROM gtm_idea_strategy_map m WHERE m.idea_id = p_idea_id) THEN
+    SELECT * INTO i FROM public.gtm_ideas WHERE id = p_idea_id FOR UPDATE;
+    IF NOT FOUND OR EXISTS (SELECT 1 FROM public.gtm_idea_strategy_map m WHERE m.idea_id = p_idea_id) THEN
         RETURN;
     END IF;
-    sid := CASE WHEN EXISTS (SELECT 1 FROM gtm_strategies s WHERE s.id = i.id) THEN 'idea-' || i.id ELSE i.id END;
-    INSERT INTO gtm_strategies (
+    sid := CASE WHEN EXISTS (SELECT 1 FROM public.gtm_strategies s WHERE s.id = i.id) THEN 'idea-' || i.id ELSE i.id END;
+    INSERT INTO public.gtm_strategies (
         id, org_id, name, goal_md, target_metric, status, revision, created_by, updated_by, created_at, updated_at,
         library_key, body_md, evidence, source, source_chat_id, tailor_answers, suggested_workflow_md)
     VALUES (
-        sid, i.org_id, left(btrim(i.title), 200), '', '', gtm_idea_strategy_status(i.status),
+        sid, i.org_id, left(btrim(i.title), 200), '', '', public.gtm_idea_strategy_status(i.status),
         1, i.created_by, i.created_by, i.created_at, i.updated_at,
         i.library_key, i.body_md, i.evidence,
         CASE i.source WHEN 'GTM_IDEA_SOURCE_AGENT' THEN 'GTM_STRATEGY_SOURCE_AGENT' ELSE 'GTM_STRATEGY_SOURCE_HUMAN' END,
         i.source_chat_id, i.tailor_answers, i.suggested_workflow_md);
-    INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status, idea_campaign_id)
+    INSERT INTO public.gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status, idea_campaign_id)
     VALUES (i.id, i.org_id, sid, i.kind, i.status, i.campaign_id);
 END
 $$;
 
--- Carries a gtm_ideas write into gtm_strategies (see above).
-CREATE OR REPLACE FUNCTION gtm_ideas_write_through() RETURNS trigger
-LANGUAGE plpgsql AS $$
+-- Carries a gtm_ideas write into gtm_strategies (see above), keeping the
+-- agents-edit-proposals-only rule across releases. The previous release lets
+-- an agent edit an idea's content only while the idea is PROPOSED, and makes
+-- every status change a person's (SetIdeaStatus refuses an agent any move).
+-- So, on a mapped idea:
+--   content (title, body_md, evidence, library_key, tailor_answers,
+--   suggested_workflow_md) is carried only while the strategy is still a
+--   proposal (stored DRAFT), or when the idea was not PROPOSED before the
+--   edit, which only a person could make. An edit of a PROPOSED idea whose
+--   strategy a person here has moved on (ACTIVE, DONE, REJECTED, ARCHIVED)
+--   may be an agent's, and is not carried: this release would refuse that
+--   agent the same edit. It is still recorded in gtm_ideas.
+--   a status change is always carried, mapped as above: only a person makes
+--   one, so the latest person's decision stands, on whichever release it was
+--   made, as two people's decisions here do; the strategy's revision
+--   advances, so an editor holding the old one conflicts.
+-- The map row takes the idea's kind, status and campaign either way: they
+-- are the idea's own facts (for the cleanup PR), which this release neither
+-- reads nor shows, so recording them bypasses nothing.
+CREATE OR REPLACE FUNCTION public.gtm_ideas_write_through() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
 DECLARE
     sid TEXT;
     -- OLD on an UPDATE; all NULL on an INSERT (an id the map already names),
     -- so every field counts as changed.
-    o gtm_ideas%ROWTYPE;
+    o public.gtm_ideas%ROWTYPE;
+    -- The strategy's stored status, read under its row lock.
+    stored TEXT;
+    carry_content BOOLEAN;
+    content_changed BOOLEAN;
+    status_changed BOOLEAN;
 BEGIN
-    SELECT m.strategy_id INTO sid FROM gtm_idea_strategy_map m WHERE m.idea_id = NEW.id;
+    SELECT m.strategy_id INTO sid FROM public.gtm_idea_strategy_map m WHERE m.idea_id = NEW.id;
     IF NOT FOUND THEN
-        PERFORM gtm_copy_idea_to_strategy(NEW.id);
+        PERFORM public.gtm_copy_idea_to_strategy(NEW.id);
         RETURN NULL;
     END IF;
     IF TG_OP = 'UPDATE' THEN
         o := OLD;
     END IF;
-    IF NEW.title IS DISTINCT FROM o.title OR NEW.body_md IS DISTINCT FROM o.body_md
-        OR NEW.evidence IS DISTINCT FROM o.evidence OR NEW.status IS DISTINCT FROM o.status
-        OR NEW.library_key IS DISTINCT FROM o.library_key OR NEW.tailor_answers IS DISTINCT FROM o.tailor_answers
-        OR NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md THEN
-        UPDATE gtm_strategies s SET
-            name = CASE WHEN NEW.title IS DISTINCT FROM o.title THEN left(btrim(NEW.title), 200) ELSE s.name END,
-            body_md = CASE WHEN NEW.body_md IS DISTINCT FROM o.body_md THEN NEW.body_md ELSE s.body_md END,
-            evidence = CASE WHEN NEW.evidence IS DISTINCT FROM o.evidence THEN NEW.evidence ELSE s.evidence END,
-            status = CASE WHEN NEW.status IS DISTINCT FROM o.status THEN gtm_idea_strategy_status(NEW.status) ELSE s.status END,
-            library_key = CASE WHEN NEW.library_key IS DISTINCT FROM o.library_key THEN NEW.library_key ELSE s.library_key END,
-            tailor_answers = CASE WHEN NEW.tailor_answers IS DISTINCT FROM o.tailor_answers THEN NEW.tailor_answers ELSE s.tailor_answers END,
-            suggested_workflow_md = CASE WHEN NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md THEN NEW.suggested_workflow_md ELSE s.suggested_workflow_md END,
+    SELECT s.status INTO stored FROM public.gtm_strategies s WHERE s.org_id = NEW.org_id AND s.id = sid FOR UPDATE;
+    carry_content := stored = 'GTM_STRATEGY_STATUS_DRAFT'
+        OR coalesce(o.status, NEW.status) <> 'GTM_IDEA_STATUS_PROPOSED';
+    content_changed := NEW.title IS DISTINCT FROM o.title OR NEW.body_md IS DISTINCT FROM o.body_md
+        OR NEW.evidence IS DISTINCT FROM o.evidence OR NEW.library_key IS DISTINCT FROM o.library_key
+        OR NEW.tailor_answers IS DISTINCT FROM o.tailor_answers
+        OR NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md;
+    status_changed := NEW.status IS DISTINCT FROM o.status;
+    IF (carry_content AND content_changed) OR status_changed THEN
+        UPDATE public.gtm_strategies s SET
+            name = CASE WHEN carry_content AND NEW.title IS DISTINCT FROM o.title THEN left(btrim(NEW.title), 200) ELSE s.name END,
+            body_md = CASE WHEN carry_content AND NEW.body_md IS DISTINCT FROM o.body_md THEN NEW.body_md ELSE s.body_md END,
+            evidence = CASE WHEN carry_content AND NEW.evidence IS DISTINCT FROM o.evidence THEN NEW.evidence ELSE s.evidence END,
+            status = CASE WHEN status_changed THEN public.gtm_idea_strategy_status(NEW.status) ELSE s.status END,
+            library_key = CASE WHEN carry_content AND NEW.library_key IS DISTINCT FROM o.library_key THEN NEW.library_key ELSE s.library_key END,
+            tailor_answers = CASE WHEN carry_content AND NEW.tailor_answers IS DISTINCT FROM o.tailor_answers THEN NEW.tailor_answers ELSE s.tailor_answers END,
+            suggested_workflow_md = CASE WHEN carry_content AND NEW.suggested_workflow_md IS DISTINCT FROM o.suggested_workflow_md THEN NEW.suggested_workflow_md ELSE s.suggested_workflow_md END,
             revision = s.revision + 1,
             updated_at = now()
         WHERE s.org_id = NEW.org_id AND s.id = sid;
     END IF;
-    UPDATE gtm_idea_strategy_map m
+    UPDATE public.gtm_idea_strategy_map m
     SET idea_kind = NEW.kind, idea_status = NEW.status, idea_campaign_id = NEW.campaign_id
     WHERE m.idea_id = NEW.id;
     RETURN NULL;
 END
 $$;
 
-DROP TRIGGER IF EXISTS gtm_ideas_write_through ON gtm_ideas;
-CREATE TRIGGER gtm_ideas_write_through AFTER INSERT OR UPDATE ON gtm_ideas
-    FOR EACH ROW EXECUTE FUNCTION gtm_ideas_write_through();
+DROP TRIGGER IF EXISTS gtm_ideas_write_through ON public.gtm_ideas;
+CREATE TRIGGER gtm_ideas_write_through AFTER INSERT OR UPDATE ON public.gtm_ideas
+    FOR EACH ROW EXECUTE FUNCTION public.gtm_ideas_write_through();
 
 COMMENT ON TABLE gtm_ideas IS 'Deprecated: folded into gtm_strategies (20261201111144_gtm_strategies_absorb_ideas, gtm_idea_strategy_map); this release never reads or writes it, and the trigger gtm_ideas_write_through carries the previous release''s writes into gtm_strategies. Dropped by the gtm_ideas cleanup PR.';
 COMMENT ON COLUMN gtm_items.idea_id IS 'Deprecated: ideas are folded into gtm_strategies; never written. Dropped by the gtm_ideas cleanup PR.';

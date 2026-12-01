@@ -311,6 +311,76 @@ func TestMigrate_GtmStrategiesAbsorbIdeas(t *testing.T) {
 		assert.Equal(t, again.revision, readStrategy(t, raw, "i-accepted").revision, "an edit of no carried field leaves the strategy alone")
 	})
 
+	t.Run("an edit of a proposed idea is not carried onto a strategy a person moved on; a status change is", func(t *testing.T) {
+		mapRow := func(t *testing.T) (kind, status, campaign string) {
+			t.Helper()
+			require.NoError(t, raw.QueryRow(`SELECT idea_kind, idea_status, coalesce(idea_campaign_id, '') FROM gtm_idea_strategy_map WHERE idea_id = 'i-proposed'`).Scan(&kind, &status, &campaign))
+			return
+		}
+		// While it is a proposal, an old pod's edit (an agent's, maybe) is carried.
+		_, err := raw.Exec(`UPDATE gtm_ideas SET body_md = 'Agent, v2' WHERE id = 'i-proposed'`)
+		require.NoError(t, err)
+		require.Equal(t, "Agent, v2", readStrategy(t, raw, "i-proposed").body)
+
+		for _, moved := range []string{"ACTIVE", "DONE", "REJECTED", "ARCHIVED"} {
+			// A person here moves the strategy on.
+			_, err := raw.Exec(`UPDATE gtm_strategies SET status = $1, revision = revision + 1 WHERE id = 'i-proposed'`, "GTM_STRATEGY_STATUS_"+moved)
+			require.NoError(t, err)
+			before := readStrategy(t, raw, "i-proposed")
+			// The idea is still PROPOSED on the previous release, so an agent there may edit it.
+			_, err = raw.Exec(`UPDATE gtm_ideas SET title = $1, body_md = $1, kind = 'GTM_IDEA_KIND_CONTENT', campaign_id = NULL, revision = revision + 1 WHERE id = 'i-proposed'`, "Agent edit after "+moved)
+			require.NoError(t, err, "the previous release's write itself succeeds")
+			assert.Equal(t, before, readStrategy(t, raw, "i-proposed"), "%s: not carried, revision unmoved", moved)
+			kind, status, campaign := mapRow(t)
+			assert.Equal(t, [3]string{"GTM_IDEA_KIND_CONTENT", "GTM_IDEA_STATUS_PROPOSED", ""}, [3]string{kind, status, campaign}, "%s: the map still records the idea", moved)
+			_, err = raw.Exec(`UPDATE gtm_ideas SET kind = 'GTM_IDEA_KIND_GTM', campaign_id = 'c1' WHERE id = 'i-proposed'`)
+			require.NoError(t, err)
+		}
+
+		// A status change on the previous release is a person's: it is carried.
+		before := readStrategy(t, raw, "i-proposed")
+		_, err = raw.Exec(`UPDATE gtm_ideas SET status = 'GTM_IDEA_STATUS_REJECTED', revision = revision + 1 WHERE id = 'i-proposed'`)
+		require.NoError(t, err)
+		rejected := readStrategy(t, raw, "i-proposed")
+		assert.Equal(t, "GTM_STRATEGY_STATUS_REJECTED", rejected.status)
+		assert.Equal(t, before.body, rejected.body)
+		assert.Equal(t, before.revision+1, rejected.revision)
+		_, status, _ := mapRow(t)
+		assert.Equal(t, "GTM_IDEA_STATUS_REJECTED", status)
+
+		// An edit of an idea that is no longer PROPOSED is a person's: carried.
+		_, err = raw.Exec(`UPDATE gtm_ideas SET body_md = 'A person, after the rejection' WHERE id = 'i-proposed'`)
+		require.NoError(t, err)
+		assert.Equal(t, "A person, after the rejection", readStrategy(t, raw, "i-proposed").body)
+	})
+
+	t.Run("the functions pin search_path, so a caller's cannot redirect them", func(t *testing.T) {
+		rows, err := raw.Query(`SELECT proname, coalesce(array_to_string(proconfig, ','), '') FROM pg_proc
+			WHERE pronamespace = 'public'::regnamespace AND proname IN ('gtm_idea_strategy_status', 'gtm_copy_idea_to_strategy', 'gtm_ideas_write_through') ORDER BY proname`)
+		require.NoError(t, err)
+		defer rows.Close()
+		got := map[string]string{}
+		for rows.Next() {
+			var name, cfg string
+			require.NoError(t, rows.Scan(&name, &cfg))
+			got[name] = cfg
+		}
+		require.NoError(t, rows.Err())
+		want := "search_path=public, pg_temp"
+		assert.Equal(t, map[string]string{"gtm_copy_idea_to_strategy": want, "gtm_idea_strategy_status": want, "gtm_ideas_write_through": want}, got)
+
+		tx, err := raw.Begin()
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback() }()
+		_, err = tx.Exec(`SET LOCAL search_path = pg_catalog`)
+		require.NoError(t, err)
+		_, err = tx.Exec(`INSERT INTO public.gtm_ideas (id, org_id, kind, title, status, created_by) VALUES ('i-path', 'org-a', 'GTM_IDEA_KIND_GTM', 'Odd search_path', 'GTM_IDEA_STATUS_PROPOSED', 'u5')`)
+		require.NoError(t, err, "the trigger and the copy run under their own search_path")
+		var status string
+		require.NoError(t, tx.QueryRow(`SELECT status FROM public.gtm_strategies WHERE id = 'i-path'`).Scan(&status))
+		assert.Equal(t, "GTM_STRATEGY_STATUS_DRAFT", status)
+	})
+
 	t.Run("a map row names a strategy of its own org, and goes with it", func(t *testing.T) {
 		refused(t, "gtm_idea_strategy_map_strategy_same_org_fkey", `INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status) VALUES ('i-x', 'org-b', 'i-done', 'k', 's')`)
 		refused(t, "gtm_idea_strategy_map_org_id_check", `INSERT INTO gtm_idea_strategy_map (idea_id, org_id, strategy_id, idea_kind, idea_status) VALUES ('i-y', '', 'i-done', 'k', 's')`)
