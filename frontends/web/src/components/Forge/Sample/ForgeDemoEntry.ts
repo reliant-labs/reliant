@@ -21,7 +21,7 @@ import { useAuthStore } from "@/store/authStore";
 
 import { consolePath, isObsNavView, withSearch, type ConsolePage } from "../Console/paths";
 import { leaveForDemo } from "../Demo/demoHandoff";
-import { SAMPLE_APP } from "./sampleApp";
+import { tourSampleApp } from "./sampleApp";
 
 /** The panel's keys that name nothing on the console: its sections and its embedded browsers. */
 const PANEL_ONLY = new Set(["section", "browser"]);
@@ -31,7 +31,7 @@ export function sampleTargetForDemo(search: Record<string, unknown>): { to: stri
   const { view, ...rest } = search;
   const page: ConsolePage = typeof view === "string" && isObsNavView(view) ? { kind: "obs-view", view } : { kind: "overview" };
   const kept = Object.fromEntries(Object.entries(rest).filter(([key, value]) => !PANEL_ONLY.has(key) && value !== undefined));
-  return { to: consolePath(SAMPLE_APP, page), search: kept };
+  return { to: consolePath(tourSampleApp(), page), search: kept };
 }
 
 /** The same, as one href (tests, links). */
