@@ -71,14 +71,14 @@ var (
 	allowedForUserTimeout = 5 * time.Second
 )
 
-// member is authz.OrgMemberDenial over the gate's membership, bounded by
+// memberOf is authz.OrgMemberDenial over membership, bounded by
 // checkTimeout: so a credential bound to another org is refused here exactly
 // as it is at every org resource. err is set only for an outage (or a check
 // that ran out of time); any other refusal is (false, nil).
-func (g *staticGate) member(ctx context.Context, userID, orgID string) (bool, error) {
+func memberOf(ctx context.Context, membership Membership, userID, orgID string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	switch err := authz.OrgMemberDenial(authz.WithMembership(ctx, g.membership), userID, orgID); {
+	switch err := authz.OrgMemberDenial(authz.WithMembership(ctx, membership), userID, orgID); {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, authz.ErrMembershipUnavailable):
@@ -97,7 +97,7 @@ func (g *staticGate) Allowed(ctx context.Context, f Feature, userID, orgID strin
 	if userID == "" || orgID == "" {
 		return false, nil
 	}
-	member, err := g.member(ctx, userID, orgID)
+	member, err := memberOf(ctx, g.membership, userID, orgID)
 	if err != nil || !member {
 		return false, err
 	}
@@ -117,20 +117,28 @@ func (g *staticGate) AllowedForUser(ctx context.Context, f Feature, userID strin
 	if userID == "" {
 		return false, nil
 	}
+	return anyMember(ctx, g.membership, userID, g.features[f])
+}
+
+// anyMember reports whether userID is a live member of one of orgs, asking
+// one org at a time and stopping at the first yes. The checks run on a fork
+// of the credential binding (staticGate.AllowedForUser has why), and are
+// bounded together by allowedForUserTimeout.
+func anyMember(ctx context.Context, membership Membership, userID string, orgs []string) (bool, error) {
 	if bound, _, _ := authz.CredentialRefusal(ctx); bound != "" {
 		ctx = authz.WithCredentialOrg(ctx, bound)
 	}
 	ctx, cancel := context.WithTimeout(ctx, allowedForUserTimeout)
 	defer cancel()
 	var firstErr error
-	for _, orgID := range g.features[f] {
+	for _, orgID := range orgs {
 		if err := ctx.Err(); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
 			break
 		}
-		member, err := g.member(ctx, userID, orgID)
+		member, err := memberOf(ctx, membership, userID, orgID)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err

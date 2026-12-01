@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
@@ -14,7 +15,8 @@ import (
 // serviceAccountProcedures are the ONLY procedures a service account may
 // call: an org's app principal, a service-account user with no login whose
 // key is an `rlat_` access token (dev-docs/design/reliant-engine.md §4.1, D2;
-// auth.IsServiceAccount). It is the run, trigger and inbox procedures whose
+// auth.IsServiceAccount). It is the run, trigger and inbox procedures (and
+// Reliant Engine's, reliant.engine.v1 EngineRunService) whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
 // runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
 // inbox:manage).
@@ -50,6 +52,19 @@ var serviceAccountProcedures = map[string]bool{
 	reliantv1connect.InboxServiceListInboxProcedure:        true,
 	reliantv1connect.InboxServiceDismissInboxItemProcedure: true,
 	reliantv1connect.InboxServiceRestoreInboxItemProcedure: true,
+
+	// Reliant Engine's runs (reliant.engine.v1): the app principal is who
+	// Engine serves. CancelRun is the app's; deciding an approval never is.
+	enginev1connect.EngineRunServiceStartRunProcedure:        true,
+	enginev1connect.EngineRunServiceGetRunProcedure:          true,
+	enginev1connect.EngineRunServiceListRunsProcedure:        true,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
+	// TODO(engine slice 1, stream 3: end users): an end-user-bound token
+	// (an `rlat_` key with an end_user_id binding) is checked first, against
+	// its own deny-by-default list. Of EngineRunService that list holds the
+	// reads only: GetRun, ListRuns and StreamRunEvents, never StartRun or
+	// CancelRun (D4). engine_run's reads then narrow to that end user's runs.
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside
@@ -70,7 +85,7 @@ func requireServiceAccountProcedure(procedure string, verified *auth.Verified) e
 func allowedServiceAccountProcedures() string {
 	names := make([]string, 0, len(serviceAccountProcedures))
 	for p := range serviceAccountProcedures {
-		names = append(names, strings.TrimPrefix(p, "/reliant.v1."))
+		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/reliant."))
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")
