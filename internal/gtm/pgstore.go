@@ -58,15 +58,21 @@ var (
 		store.GtmChannelFieldChannelTypes,
 		store.GtmChannelFieldRevision,
 	}
+	firstPartySourceUpdateCols = []string{
+		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos, store.GtmFirstPartySourceFieldProductNames,
+		store.GtmFirstPartySourceFieldUpdatedBy, store.GtmFirstPartySourceFieldRevision,
+		store.GtmFirstPartySourceFieldUpdatedAt,
+	}
 	positioningUpdateCols = []string{
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,
 		store.GtmPositioningFieldUpdatedBy, store.GtmPositioningFieldRevision,
 		store.GtmPositioningFieldBusinessType, store.GtmPositioningFieldBusinessModels,
+		store.GtmPositioningFieldUpdatedByKind,
 	}
 	claimUpdateCols = []string{
 		store.GtmClaimFieldStatus, store.GtmClaimFieldSourceURL, store.GtmClaimFieldSourceKind,
 		store.GtmClaimFieldVerifiedAt, store.GtmClaimFieldVerifiedBy, store.GtmClaimFieldExpiresOrRecheckAt,
-		store.GtmClaimFieldNotes, store.GtmClaimFieldRevision,
+		store.GtmClaimFieldNotes, store.GtmClaimFieldExcerpt, store.GtmClaimFieldRevision,
 	}
 )
 
@@ -244,6 +250,63 @@ func (p pgStore) UpdatePositioning(ctx context.Context, row *store.GtmPositionin
 		orm.WhereEq(store.GtmPositioningFieldOrgID, row.OrgID),
 		orm.WhereEq(store.GtmPositioningFieldRevision, expected))
 	return updated(n, err, "update gtm positioning")
+}
+
+func (p pgStore) CreatePositioningRevision(ctx context.Context, row *store.GtmPositioningRevision) error {
+	err := store.CreateGtmPositioningRevision(ctx, p.db, row)
+	if orm.IsUniqueViolation(err) {
+		// Another write recorded this revision first.
+		return ErrRevisionConflict
+	}
+	return classify(err, "create gtm positioning revision")
+}
+
+func (p pgStore) ListPositioningRevisions(ctx context.Context, orgID string, limit, offset int) ([]*store.GtmPositioningRevision, error) {
+	rows, err := store.ListGtmPositioningRevision(ctx, p.db,
+		orm.WhereEq(store.GtmPositioningRevisionFieldOrgID, orgID),
+		orm.WithOrderBy("revision DESC", orm.Desc), pageOpts(limit, offset))
+	return rows, classify(err, "list gtm positioning revisions")
+}
+
+func (p pgStore) GetPositioningRevision(ctx context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error) {
+	rows, err := store.ListGtmPositioningRevision(ctx, p.db,
+		orm.WhereEq(store.GtmPositioningRevisionFieldOrgID, orgID),
+		orm.WhereEq(store.GtmPositioningRevisionFieldRevision, revision), orm.WithLimit(1))
+	return one(rows, err, "gtm positioning revision")
+}
+
+func (p pgStore) PrunePositioningRevisions(ctx context.Context, orgID string, keep int) error {
+	_, err := p.db.Exec(ctx, `DELETE FROM gtm_positioning_revisions r
+		WHERE r.org_id = $1
+		  AND r.revision <= (SELECT max(revision) FROM gtm_positioning_revisions WHERE org_id = $1) - $2
+		  AND NOT EXISTS (SELECT 1 FROM gtm_positioning_revisions t WHERE t.org_id = $1 AND t.restored_from_revision = r.revision)`,
+		orgID, keep)
+	return classify(err, "prune gtm positioning revisions")
+}
+
+// --- first-party sources ---
+
+func (p pgStore) GetFirstPartySources(ctx context.Context, orgID string) (*store.GtmFirstPartySource, error) {
+	rows, err := store.ListGtmFirstPartySource(ctx, p.db, orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, orgID), orm.WithLimit(1))
+	return one(rows, err, "gtm first-party sources")
+}
+
+func (p pgStore) CreateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource) error {
+	err := store.CreateGtmFirstPartySource(ctx, p.db, row)
+	if orm.IsUniqueViolation(err) {
+		// The org's row appeared since the read: someone else wrote first.
+		return ErrRevisionConflict
+	}
+	return classify(err, "create gtm first-party sources")
+}
+
+func (p pgStore) UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error {
+	v := *row
+	v.Revision = expected + 1
+	n, err := store.UpdateGtmFirstPartySourceWhere(ctx, p.db, &v, firstPartySourceUpdateCols,
+		orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, row.OrgID),
+		orm.WhereEq(store.GtmFirstPartySourceFieldRevision, expected))
+	return updated(n, err, "update gtm first-party sources")
 }
 
 // --- claims ---

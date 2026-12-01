@@ -22,11 +22,12 @@ func (s *Service) UpdatePositioning(
 		return nil, err
 	}
 	p, err := s.deps.Service.UpdatePositioning(ctx, a, gtmsvc.UpdatePositioningInput{
-		ExpectedRevision: m.GetExpectedRevision(),
-		PositioningMD:    m.GetPositioningMd(),
-		Audiences:        m.GetAudiences(),
-		BusinessType:     enumIn[gtmsvc.BusinessType](m.GetBusinessType()),
-		BusinessModels:   enumsIn[gtmsvc.BusinessModel](m.GetBusinessModels()),
+		ExpectedRevision:  m.GetExpectedRevision(),
+		PositioningMD:     m.GetPositioningMd(),
+		Audiences:         m.GetAudiences(),
+		BusinessType:      enumIn[gtmsvc.BusinessType](m.GetBusinessType()),
+		BusinessModels:    enumsIn[gtmsvc.BusinessModel](m.GetBusinessModels()),
+		ConfirmedByPerson: m.GetConfirmedByPerson(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

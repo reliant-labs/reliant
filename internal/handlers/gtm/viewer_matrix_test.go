@@ -199,6 +199,22 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdatePositioning(ctx, connect.NewRequest(&pb.UpdatePositioningRequest{OrgId: org, PositioningMd: "p"}))
 			return err
 		},
+		"ListPositioningRevisions": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListPositioningRevisions(ctx, connect.NewRequest(&pb.ListPositioningRevisionsRequest{OrgId: org}))
+			return err
+		},
+		"RestorePositioningRevision": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RestorePositioningRevision(ctx, connect.NewRequest(&pb.RestorePositioningRevisionRequest{OrgId: org, Revision: 1, ExpectedRevision: 1}))
+			return err
+		},
+		"GetFirstPartySources": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetFirstPartySources(ctx, connect.NewRequest(&pb.GetFirstPartySourcesRequest{OrgId: org}))
+			return err
+		},
+		"UpdateFirstPartySources": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpdateFirstPartySources(ctx, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: org, Domains: []string{"acme.dev"}}))
+			return err
+		},
 		"ListClaims": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListClaims(ctx, connect.NewRequest(&pb.ListClaimsRequest{OrgId: org}))
 			return err
@@ -730,6 +746,11 @@ func TestGtmViewerMatrix(t *testing.T) {
 			Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum(),
 		}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not activate a strategy")
+		_, err = svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, Domains: []string{"evil.example"}}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not name the org's first-party sources")
+		_, err = svc.UpdatePositioning(token, connect.NewRequest(&pb.UpdatePositioningRequest{OrgId: orgA, ExpectedRevision: 1, ConfirmedByPerson: true}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "no person is behind a token to confirm")
+		assert.Contains(t, svcerr.ToConnect(err).Message(), "confirmed_by_person")
 		for _, c := range []auth.Credential{auth.CredentialOAuthClient, auth.CredentialIdentityToken, auth.CredentialUnknown} {
 			_, err = svc.DeleteAsset(credentialCtx("alice", c), connect.NewRequest(&pb.DeleteAssetRequest{OrgId: orgA, AssetId: missing}))
 			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), c.String())

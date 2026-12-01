@@ -375,7 +375,7 @@ func (s *service) ListAccounts(ctx context.Context, actor Actor, in ListAccounts
 		return ListAccountsResult{}, err
 	}
 	rows, next := nextToken(rows, limit, offset)
-	sup, err := s.store.ListSuppressions(ctx, actor.OrgID, maxSuppressions)
+	sup, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 	if err != nil {
 		return ListAccountsResult{}, err
 	}
@@ -391,7 +391,7 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 	if err := s.admit(ctx, actor); err != nil {
 		return UpsertAccountResult{}, err
 	}
-	domain, err := normalizeDomain(in.Domain, "")
+	domain, err := normalizeAccountDomain(in.Domain, "")
 	if err != nil {
 		return UpsertAccountResult{}, err
 	}
@@ -462,7 +462,7 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 		if err != nil {
 			return s.notFound(ctx, err, "account", row.ID)
 		}
-		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, maxSuppressions)
+		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 		if err != nil {
 			return err
 		}
@@ -555,7 +555,7 @@ func (s *service) contactsOut(ctx context.Context, orgID, campaignID string, row
 			links[l.ContactID] = l
 		}
 	}
-	sup, err := s.store.ListSuppressions(ctx, orgID, maxSuppressions)
+	sup, err := s.store.ListSuppressions(ctx, orgID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -1096,7 +1096,7 @@ func (s *service) contactIsRecipient(ctx context.Context, orgID string, row *sto
 // contactSuppressed reports whether c is suppressed (contactIsSuppressed),
 // reading its account's domain and the org's list.
 func (s *service) contactSuppressed(ctx context.Context, orgID string, c *store.GtmContact) (bool, error) {
-	sup, err := s.store.ListSuppressions(ctx, orgID, maxSuppressions)
+	sup, err := s.store.ListSuppressions(ctx, orgID, 0)
 	if err != nil {
 		return false, err
 	}
@@ -1153,9 +1153,11 @@ func (s *service) checkAccountLink(ctx context.Context, orgID, id string) error 
 
 // --- validation ---
 
-// normalizeDomain is a bare domain lower-cased, from domain, or else from
-// website's host; a leading "www." is dropped. "" stays "".
-func normalizeDomain(domain, website string) (string, error) {
+// normalizeAccountDomain is an account's bare domain lower-cased, from
+// domain, or else from website's host; a leading "www." is dropped. ""
+// stays "". (normalizeDomain, in firstparty.go, is the stricter
+// first-party form.)
+func normalizeAccountDomain(domain, website string) (string, error) {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if d == "" && website != "" {
 		if u, err := url.Parse(strings.TrimSpace(website)); err == nil {

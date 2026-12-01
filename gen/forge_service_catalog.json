@@ -564,6 +564,7 @@
         "LedgerRetention",
         "MachineController",
         "MergeQueue",
+        "Messagewrite",
         "NATSConn",
         "OrgMoves",
         "OrgPolicyResolver",
@@ -19600,6 +19601,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetFirstPartySources",
+          "name": "GetFirstPartySources",
+          "input": "reliant.v1.GetFirstPartySourcesRequest",
+          "output": "reliant.v1.GetFirstPartySourcesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmAccess",
           "name": "GetGtmAccess",
           "input": "reliant.v1.GetGtmAccessRequest",
@@ -19830,6 +19841,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListPositioningRevisions",
+          "name": "ListPositioningRevisions",
+          "input": "reliant.v1.ListPositioningRevisionsRequest",
+          "output": "reliant.v1.ListPositioningRevisionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListStrategies",
           "name": "ListStrategies",
           "input": "reliant.v1.ListStrategiesRequest",
@@ -19894,6 +19915,16 @@
           "name": "ResolveItemSend",
           "input": "reliant.v1.ResolveItemSendRequest",
           "output": "reliant.v1.ResolveItemSendResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/RestorePositioningRevision",
+          "name": "RestorePositioningRevision",
+          "input": "reliant.v1.RestorePositioningRevisionRequest",
+          "output": "reliant.v1.RestorePositioningRevisionResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20004,6 +20035,16 @@
           "name": "UpdateChannel",
           "input": "reliant.v1.UpdateChannelRequest",
           "output": "reliant.v1.UpdateChannelResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateFirstPartySources",
+          "name": "UpdateFirstPartySources",
+          "input": "reliant.v1.UpdateFirstPartySourcesRequest",
+          "output": "reliant.v1.UpdateFirstPartySourcesResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20854,7 +20895,93 @@
               "TargetKind": "gtm_positioning",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdatePositioning replaces the org's positioning. expected_revision 0\ncreates it."
+            "Description": "UpdatePositioning replaces the org's positioning. expected_revision 0\ncreates it. An agent changes a non-empty field a person last wrote only\nwith confirmed_by_person."
+          },
+          {
+            "Name": "ListPositioningRevisions",
+            "InputType": "ListPositioningRevisionsRequest",
+            "OutputType": "ListPositioningRevisionsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListPositioningRevisionsRequest",
+            "OutputTypeFQ": "reliant.v1.ListPositioningRevisionsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListPositioningRevisions lists the positioning's recorded revisions,\nnewest first: each whole, with who wrote it."
+          },
+          {
+            "Name": "RestorePositioningRevision",
+            "InputType": "RestorePositioningRevisionRequest",
+            "OutputType": "RestorePositioningRevisionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RestorePositioningRevisionRequest",
+            "OutputTypeFQ": "reliant.v1.RestorePositioningRevisionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "restore",
+              "TargetKind": "gtm_positioning",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RestorePositioningRevision writes a recorded revision back as a NEW\nrevision, as the caller: a person's act. expected_revision is the\ncurrent revision the caller read; a stale one is Aborted, so nobody's\nlater edit is overwritten."
+          },
+          {
+            "Name": "GetFirstPartySources",
+            "InputType": "GetFirstPartySourcesRequest",
+            "OutputType": "GetFirstPartySourcesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetFirstPartySourcesRequest",
+            "OutputTypeFQ": "reliant.v1.GetFirstPartySourcesResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetFirstPartySources returns the org's own domains and repos: where a\nSOURCED claim's evidence must be. An org that has none gets empty lists\nat revision 0, and nothing can be SOURCED until a person sets them."
+          },
+          {
+            "Name": "UpdateFirstPartySources",
+            "InputType": "UpdateFirstPartySourcesRequest",
+            "OutputType": "UpdateFirstPartySourcesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateFirstPartySourcesRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateFirstPartySourcesResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_first_party_sources",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateFirstPartySources replaces the org's own domains and repos: a\nperson's act (an agent or access token is PermissionDenied).\nexpected_revision 0 creates them; a stale one is Aborted."
           },
           {
             "Name": "ListClaims",
@@ -20897,7 +21024,7 @@
               "TargetKind": "gtm_claim",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,\nwith expected_revision). A claim's text and category are fixed at\ncreation: they are what a verification vouches for. A create whose text\nnormalizes (text_norm) to a claim the org already holds is AlreadyExists.\n\nWho may do what:\n  - Setting status VERIFIED is a person's act and needs the evidence\n    (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY\n    source); the verifier and time are the caller's and now.\n  - An agent creates UNVERIFIED claims and edits UNVERIFIED claims only.\n    It never changes a VERIFIED or RETIRED claim in any field (status,\n    source_url, source_kind, expires_or_recheck_at, notes):\n    PermissionDenied."
+            "Description": "UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,\nwith expected_revision). A claim's text and category are fixed at\ncreation: they are what a verification vouches for. A create whose text\nnormalizes (text_norm) to a claim the org already holds is AlreadyExists.\n\nWho may do what:\n  - Setting status VERIFIED is a person's act and needs the evidence\n    (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY\n    source); the verifier and time are the caller's and now.\n  - Setting status SOURCED needs concrete first-party evidence: a\n    source_url that is https and, for a repo link, a commit-pinned\n    permalink (a full 40-hex SHA, a file and a line range), a source_kind\n    (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.\n  - An agent creates and edits UNVERIFIED and SOURCED claims only, and\n    every claim it writes carries a source (source_url, or a citation in\n    notes). It never sets VERIFIED or RETIRED, and never changes a\n    VERIFIED or RETIRED claim in any field: PermissionDenied."
           },
           {
             "Name": "CheckClaims",
@@ -21200,199 +21327,6 @@
             "Description": "AddCampaignStep adds a TODO step at the end of a campaign's order (at\nmost 50 per campaign: ResourceExhausted). A person's act: an agent is\nPermissionDenied."
           },
           {
-            "Name": "GetStyleGuides",
-            "InputType": "GetStyleGuidesRequest",
-            "OutputType": "GetStyleGuidesResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.v1.GetStyleGuidesRequest",
-            "OutputTypeFQ": "reliant.v1.GetStyleGuidesResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": false,
-              "Declared": true,
-              "None": "read-only"
-            },
-            "Description": "GetStyleGuides lists the org's style guides: its voice, each channel's\ntone, each format's style and each angle's."
-          },
-          {
-            "Name": "UpdateStyleGuide",
-            "InputType": "UpdateStyleGuideRequest",
-            "OutputType": "UpdateStyleGuideResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.UpdateStyleGuideRequest",
-            "OutputTypeFQ": "reliant.v1.UpdateStyleGuideResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "update",
-              "TargetKind": "gtm_style_guide",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "UpdateStyleGuide creates (expected_revision 0) or replaces the org's\nguide for one scope. A person's act: an agent is PermissionDenied (it\nproposes style rules instead)."
-          },
-          {
-            "Name": "ListAngles",
-            "InputType": "ListAnglesRequest",
-            "OutputType": "ListAnglesResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.v1.ListAnglesRequest",
-            "OutputTypeFQ": "reliant.v1.ListAnglesResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": false,
-              "Declared": true,
-              "None": "read-only"
-            },
-            "Description": "ListAngles lists the org's messaging angles by key."
-          },
-          {
-            "Name": "GetAngle",
-            "InputType": "GetAngleRequest",
-            "OutputType": "GetAngleResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.v1.GetAngleRequest",
-            "OutputTypeFQ": "reliant.v1.GetAngleResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": false,
-              "Declared": true,
-              "None": "read-only"
-            },
-            "Description": "GetAngle returns one angle with its proof facts."
-          },
-          {
-            "Name": "CreateAngle",
-            "InputType": "CreateAngleRequest",
-            "OutputType": "CreateAngleResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.CreateAngleRequest",
-            "OutputTypeFQ": "reliant.v1.CreateAngleResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "create",
-              "TargetKind": "gtm_angle",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org\nholds is AlreadyExists, a claim it does not hold NotFound."
-          },
-          {
-            "Name": "UpdateAngle",
-            "InputType": "UpdateAngleRequest",
-            "OutputType": "UpdateAngleResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.UpdateAngleRequest",
-            "OutputTypeFQ": "reliant.v1.UpdateAngleResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "update",
-              "TargetKind": "gtm_angle",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "UpdateAngle edits an angle. Unset fields are left alone. An agent edits\nDRAFT angles only and never changes an angle's status; ACTIVE and\nARCHIVED are a person's (PermissionDenied)."
-          },
-          {
-            "Name": "SetCampaignDefaultAngle",
-            "InputType": "SetCampaignDefaultAngleRequest",
-            "OutputType": "SetCampaignDefaultAngleResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.SetCampaignDefaultAngleRequest",
-            "OutputTypeFQ": "reliant.v1.SetCampaignDefaultAngleResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "set_default_angle",
-              "TargetKind": "gtm_campaign",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the\nangle a campaign's items are drafted under when they name none, at the\npick's revision read. An agent may only while the campaign is DRAFT; on\nany other campaign it is PermissionDenied, and a person applies the\nchange."
-          },
-          {
-            "Name": "GetDraftingBrief",
-            "InputType": "GetDraftingBriefRequest",
-            "OutputType": "GetDraftingBriefResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.v1.GetDraftingBriefRequest",
-            "OutputTypeFQ": "reliant.v1.GetDraftingBriefResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": false,
-              "Declared": true,
-              "None": "read-only"
-            },
-            "Description": "GetDraftingBrief assembles what a draft is written from: the org's\nguides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof\nfacts, the positioning, the channel, and what limits apply. Agents read\nit before drafting; the web shows it as \"What the agent sees\"."
-          },
-          {
-            "Name": "GetCampaignDefaultAngle",
-            "InputType": "GetCampaignDefaultAngleRequest",
-            "OutputType": "GetCampaignDefaultAngleResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.v1.GetCampaignDefaultAngleRequest",
-            "OutputTypeFQ": "reliant.v1.GetCampaignDefaultAngleResponse",
-            "InputProtoFile": "reliant/v1/gtm_voice.proto",
-            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
-            "Activity": {
-              "Mutating": false,
-              "Declared": true,
-              "None": "read-only"
-            },
-            "Description": "GetCampaignDefaultAngle returns a campaign's default angle and the\npick's revision (what SetCampaignDefaultAngle names)."
-          },
-          {
             "Name": "GetApprovalSettings",
             "InputType": "GetApprovalSettingsRequest",
             "OutputType": "GetApprovalSettingsResponse",
@@ -21608,6 +21542,199 @@
               "None": "read-only"
             },
             "Description": "ListAutoActions lists what the org's rules approved or sent in the\nlast days (newest first): the audit."
+          },
+          {
+            "Name": "GetStyleGuides",
+            "InputType": "GetStyleGuidesRequest",
+            "OutputType": "GetStyleGuidesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetStyleGuidesRequest",
+            "OutputTypeFQ": "reliant.v1.GetStyleGuidesResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetStyleGuides lists the org's style guides: its voice, each channel's\ntone, each format's style and each angle's."
+          },
+          {
+            "Name": "UpdateStyleGuide",
+            "InputType": "UpdateStyleGuideRequest",
+            "OutputType": "UpdateStyleGuideResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateStyleGuideRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateStyleGuideResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_style_guide",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateStyleGuide creates (expected_revision 0) or replaces the org's\nguide for one scope. A person's act: an agent is PermissionDenied (it\nproposes style rules instead)."
+          },
+          {
+            "Name": "ListAngles",
+            "InputType": "ListAnglesRequest",
+            "OutputType": "ListAnglesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListAnglesRequest",
+            "OutputTypeFQ": "reliant.v1.ListAnglesResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListAngles lists the org's messaging angles by key."
+          },
+          {
+            "Name": "GetAngle",
+            "InputType": "GetAngleRequest",
+            "OutputType": "GetAngleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetAngleRequest",
+            "OutputTypeFQ": "reliant.v1.GetAngleResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetAngle returns one angle with its proof facts."
+          },
+          {
+            "Name": "CreateAngle",
+            "InputType": "CreateAngleRequest",
+            "OutputType": "CreateAngleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateAngleRequest",
+            "OutputTypeFQ": "reliant.v1.CreateAngleResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_angle",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org\nholds is AlreadyExists, a claim it does not hold NotFound."
+          },
+          {
+            "Name": "UpdateAngle",
+            "InputType": "UpdateAngleRequest",
+            "OutputType": "UpdateAngleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateAngleRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateAngleResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_angle",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateAngle edits an angle. Unset fields are left alone. An agent edits\nDRAFT angles only and never changes an angle's status; ACTIVE and\nARCHIVED are a person's (PermissionDenied)."
+          },
+          {
+            "Name": "SetCampaignDefaultAngle",
+            "InputType": "SetCampaignDefaultAngleRequest",
+            "OutputType": "SetCampaignDefaultAngleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetCampaignDefaultAngleRequest",
+            "OutputTypeFQ": "reliant.v1.SetCampaignDefaultAngleResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_default_angle",
+              "TargetKind": "gtm_campaign",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the\nangle a campaign's items are drafted under when they name none, at the\npick's revision read. An agent may only while the campaign is DRAFT; on\nany other campaign it is PermissionDenied, and a person applies the\nchange."
+          },
+          {
+            "Name": "GetDraftingBrief",
+            "InputType": "GetDraftingBriefRequest",
+            "OutputType": "GetDraftingBriefResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetDraftingBriefRequest",
+            "OutputTypeFQ": "reliant.v1.GetDraftingBriefResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetDraftingBrief assembles what a draft is written from: the org's\nguides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof\nfacts, the positioning, the channel, and what limits apply. Agents read\nit before drafting; the web shows it as \"What the agent sees\"."
+          },
+          {
+            "Name": "GetCampaignDefaultAngle",
+            "InputType": "GetCampaignDefaultAngleRequest",
+            "OutputType": "GetCampaignDefaultAngleResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetCampaignDefaultAngleRequest",
+            "OutputTypeFQ": "reliant.v1.GetCampaignDefaultAngleResponse",
+            "InputProtoFile": "reliant/v1/gtm_voice.proto",
+            "OutputProtoFile": "reliant/v1/gtm_voice.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetCampaignDefaultAngle returns a campaign's default angle and the\npick's revision (what SetCampaignDefaultAngle names)."
           },
           {
             "Name": "ListAccounts",
@@ -22673,6 +22800,21 @@
               "MessageType": "reliant.v1.GtmDraftingBrief"
             }
           ],
+          "GetFirstPartySourcesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetFirstPartySourcesResponse": [
+            {
+              "Name": "sources",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
           "GetGtmAccessRequest": [
             {
               "Name": "org_id",
@@ -23375,6 +23517,36 @@
               "IsOptional": false
             }
           ],
+          "ListPositioningRevisionsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListPositioningRevisionsResponse": [
+            {
+              "Name": "revisions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPositioningRevision"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
           "ListStrategiesRequest": [
             {
               "Name": "org_id",
@@ -23592,6 +23764,31 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            }
+          ],
+          "RestorePositioningRevisionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RestorePositioningRevisionResponse": [
+            {
+              "Name": "positioning",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPositioning"
             }
           ],
           "SetAutoRulesPausedRequest": [
@@ -24065,6 +24262,41 @@
               "MessageType": "reliant.v1.GtmChannel"
             }
           ],
+          "UpdateFirstPartySourcesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "domains",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "repos",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "product_names",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "UpdateFirstPartySourcesResponse": [
+            {
+              "Name": "sources",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
           "UpdateIdeaRequest": [
             {
               "Name": "org_id",
@@ -24253,6 +24485,11 @@
             {
               "Name": "business_models",
               "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "confirmed_by_person",
+              "ProtoType": "bool",
               "IsOptional": false
             }
           ],
@@ -24549,6 +24786,11 @@
             },
             {
               "Name": "notes",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "excerpt",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -25757,6 +25999,22 @@
               "name": "brief",
               "kind": "message",
               "type_name": "reliant.v1.GtmDraftingBrief"
+            }
+          ],
+          "reliant.v1.GetFirstPartySourcesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetFirstPartySourcesResponse": [
+            {
+              "name": "sources",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmFirstPartySources"
             }
           ],
           "reliant.v1.GetGtmAccessRequest": [
@@ -26998,6 +27256,15 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "excerpt",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmClaimFinding": [
@@ -27033,6 +27300,10 @@
             {
               "name": "blocking",
               "kind": "bool"
+            },
+            {
+              "name": "claim_class",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmContact": [
@@ -27255,6 +27526,40 @@
               "name": "evidence",
               "kind": "message",
               "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.GtmFirstPartySources": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "domains",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "repos",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "product_names",
+              "kind": "string",
               "repeated": true
             }
           ],
@@ -27486,6 +27791,63 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmBusinessModel",
               "repeated": true
+            },
+            {
+              "name": "updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            }
+          ],
+          "reliant.v1.GtmPositioningRevision": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "positioning_md",
+              "kind": "string"
+            },
+            {
+              "name": "audiences",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "business_type",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmBusinessType"
+            },
+            {
+              "name": "business_models",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmBusinessModel",
+              "repeated": true
+            },
+            {
+              "name": "actor_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "actor_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "restored_from_revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "confirmed_by_person",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmProspectImportRow": [
@@ -28442,6 +28804,39 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListPositioningRevisionsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "100"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListPositioningRevisionsResponse": [
+            {
+              "name": "revisions",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPositioningRevision",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ListStrategiesRequest": [
             {
               "name": "org_id",
@@ -28693,6 +29088,36 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            }
+          ],
+          "reliant.v1.RestorePositioningRevisionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.RestorePositioningRevisionResponse": [
+            {
+              "name": "positioning",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPositioning"
             }
           ],
           "reliant.v1.SetAutoRulesPausedRequest": [
@@ -29250,6 +29675,44 @@
               "type_name": "reliant.v1.GtmChannel"
             }
           ],
+          "reliant.v1.UpdateFirstPartySourcesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "domains",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "repos",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "product_names",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.UpdateFirstPartySourcesResponse": [
+            {
+              "name": "sources",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
           "reliant.v1.UpdateIdeaRequest": [
             {
               "name": "org_id",
@@ -29469,6 +29932,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmBusinessModel",
               "repeated": true
+            },
+            {
+              "name": "confirmed_by_person",
+              "kind": "bool"
             }
           ],
           "reliant.v1.UpdatePositioningResponse": [
@@ -29832,6 +30299,14 @@
               "name": "notes",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "excerpt",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
+              }
             }
           ],
           "reliant.v1.UpsertClaimResponse": [
@@ -30146,6 +30621,8 @@
           "reliant.v1.GetChannelResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetDraftingBriefRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetDraftingBriefResponse": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GetFirstPartySourcesRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetIdeaRequest": "reliant/v1/gtm.proto",
@@ -30191,11 +30668,13 @@
           "reliant.v1.GtmEmailRecipients": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidence": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidenceList": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmFirstPartySources": "reliant/v1/gtm.proto",
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
@@ -30235,6 +30714,8 @@
           "reliant.v1.ListIdeasResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListPositioningRevisionsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.ListPositioningRevisionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
@@ -30249,6 +30730,8 @@
           "reliant.v1.ReorderCampaignStepsResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ResolveItemSendRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.RestorePositioningRevisionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.RestorePositioningRevisionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
@@ -30271,6 +30754,8 @@
           "reliant.v1.UpdateCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpdateChannelRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateChannelResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateFirstPartySourcesRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateIdeaRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateItemRequest": "reliant/v1/gtm.proto",
@@ -30427,20 +30912,23 @@
             "GTM_CLAIM_FINDING_KIND_UNSPECIFIED",
             "GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED",
             "GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED",
-            "GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY"
+            "GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY",
+            "GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED"
           ],
           "reliant.v1.GtmClaimSourceKind": [
             "GTM_CLAIM_SOURCE_KIND_UNSPECIFIED",
             "GTM_CLAIM_SOURCE_KIND_DOCS",
             "GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG",
             "GTM_CLAIM_SOURCE_KIND_CODE",
-            "GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY"
+            "GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY",
+            "GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE"
           ],
           "reliant.v1.GtmClaimStatus": [
             "GTM_CLAIM_STATUS_UNSPECIFIED",
             "GTM_CLAIM_STATUS_VERIFIED",
             "GTM_CLAIM_STATUS_UNVERIFIED",
-            "GTM_CLAIM_STATUS_RETIRED"
+            "GTM_CLAIM_STATUS_RETIRED",
+            "GTM_CLAIM_STATUS_SOURCED"
           ],
           "reliant.v1.GtmConnectionState": [
             "GTM_CONNECTION_STATE_UNSPECIFIED",
@@ -30701,20 +31189,23 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.GtmClaimSourceKind": [
             0,
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.GtmClaimStatus": [
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.GtmConnectionState": [
             0,
@@ -49186,7 +49677,7 @@
           "output": "reliant.v1.GetConfigHealthResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -50067,7 +50558,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetConfigHealthRequest",
             "OutputTypeFQ": "reliant.v1.GetConfigHealthResponse",
             "InputProtoFile": "reliant/v1/settings.proto",
@@ -77376,6 +77868,20 @@
       ],
       "providers": [
         "CredentialsProvideraccounts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
+      "field": "TransitionMessages",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },

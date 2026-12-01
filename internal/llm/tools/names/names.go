@@ -173,6 +173,11 @@ const (
 	ToolAttachGtmAsset         = "attach_gtm_asset"
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
+	// Write the positioning, and list and propose facts (the claims
+	// registry); a person verifies.
+	ToolSaveGtmPositioning = "save_gtm_positioning"
+	ToolListGtmFacts       = "list_gtm_facts"
+	ToolSaveGtmFact        = "save_gtm_fact"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
@@ -204,6 +209,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
@@ -283,7 +289,7 @@ var AllToolNames = []string{
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
-	"coding:default", "coding:plan",
+	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
 	"gtm",
 }

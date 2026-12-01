@@ -309,7 +309,7 @@ func normalizeProspectRow(actor Actor, in ProspectRow) prospectRow {
 		return fail(err)
 	}
 	if a := in.Account; a != nil {
-		domain, err := normalizeDomain(a.Domain, a.Website)
+		domain, err := normalizeAccountDomain(a.Domain, a.Website)
 		if err != nil {
 			return fail(err)
 		}
@@ -362,7 +362,7 @@ func (s *service) saveProspectRows(ctx context.Context, actor Actor, campaignID 
 		if err := s.checkCampaignLink(ctx, actor.OrgID, campaignID); err != nil {
 			return err
 		}
-		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, maxSuppressions)
+		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 		if err != nil {
 			return err
 		}

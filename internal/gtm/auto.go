@@ -388,7 +388,7 @@ func (s *service) ListSuppressions(ctx context.Context, actor Actor) ([]Suppress
 	if err := s.requirePerson(ctx, actor, "see the suppression list"); err != nil {
 		return nil, err
 	}
-	rows, err := s.store.ListSuppressions(ctx, actor.OrgID, maxSuppressions)
+	rows, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -589,7 +589,7 @@ func hasUnsubscribeLine(body string) bool {
 // checkSuppressed refuses (ErrRecipientSuppressed) a send to any address on
 // orgID's suppression list: every send, card or auto.
 func (s *service) checkSuppressed(ctx context.Context, orgID string, to []string) error {
-	sup, err := s.store.ListSuppressions(ctx, orgID, maxSuppressions)
+	sup, err := s.store.ListSuppressions(ctx, orgID, 0)
 	if err != nil {
 		return err
 	}
@@ -655,7 +655,7 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 			return "a recipient is outside the rule's allowed recipients", nil
 		}
 	}
-	sup, err := s.store.ListSuppressions(ctx, row.OrgID, maxSuppressions)
+	sup, err := s.store.ListSuppressions(ctx, row.OrgID, 0)
 	if err != nil {
 		return "", err
 	}

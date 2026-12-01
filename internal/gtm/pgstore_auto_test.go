@@ -24,6 +24,24 @@ func TestPGStoreAuto(t *testing.T) {
 	st := NewStore(env.ORM)
 	ctx := context.Background()
 
+	t.Run("suppression enforcement and settings include entries beyond ten thousand", func(t *testing.T) {
+		const org = "suppression-overflow"
+		_, err := env.ORM.Exec(ctx, `INSERT INTO gtm_suppressions (org_id, entry, created_by)
+			SELECT $1, 'a' || lpad(i::text, 5, '0') || '@example.com', 'u'
+			FROM generate_series(1, 10000) AS i`, org)
+		require.NoError(t, err)
+		require.NoError(t, st.AddSuppression(ctx, &store.GtmSuppression{
+			OrgID: org, Entry: "z@example.com", CreatedBy: "u", CreatedAt: time.Now(),
+		}))
+		rows, err := st.ListSuppressions(ctx, org, 0)
+		require.NoError(t, err)
+		require.Len(t, rows, 10001)
+		require.Equal(t, "z@example.com", rows[10000].Entry)
+		svc := &service{store: st}
+		require.ErrorIs(t, svc.checkSuppressed(ctx, org, []string{"Z+news@example.com"}), ErrRecipientSuppressed)
+		require.NoError(t, svc.checkSuppressed(ctx, "another-org", []string{"z@example.com"}))
+	})
+
 	t.Run("the CHECKs admit only the two item rule kinds", func(t *testing.T) {
 		n := 0
 		// insert writes a rule of kind over formats with the fields its kind
@@ -146,6 +164,26 @@ func TestPGStoreAuto(t *testing.T) {
 			assert.Equal(t, "u-person", a.Approver)
 			assert.Equal(t, "u-person", a.RuleCreatedBy)
 		}
+	})
+
+	t.Run("a rule updates over Postgres: its settings, revision and updated_at move", func(t *testing.T) {
+		svc := New(Deps{Store: st, Gate: allowGate(orgA), Clock: &MockClock{NowFunc: time.Now}})
+		rule, err := svc.CreateAutoRule(ctx, person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{
+			Name: "Update me", AllCampaigns: true, Formats: []ItemFormat{FormatEmail}, AllowedDomains: []string{"example.com"},
+			ConnectionID: "conn-1", SenderAddress: "me@reliant.test",
+		}})
+		require.NoError(t, err)
+		set := rule.AutoRuleSettings
+		set.Name, set.Enabled, set.HourlyCap = "Updated", true, 2
+		updated, err := svc.UpdateAutoRule(ctx, person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.NoError(t, err)
+		assert.Equal(t, rule.Revision+1, updated.Revision)
+		stored, err := st.GetAutoRule(ctx, orgA, rule.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"Updated", true, int32(2), rule.Revision + 1}, []any{stored.Name, stored.Enabled, stored.HourlyCap, stored.Revision})
+		assert.False(t, stored.UpdatedAt.Before(rule.UpdatedAt), "updated_at is stamped")
+		_, err = svc.UpdateAutoRule(ctx, person, UpdateAutoRuleInput{ID: rule.ID, ExpectedRevision: rule.Revision, Settings: set})
+		require.ErrorIs(t, err, ErrRevisionConflict, "a stale revision is refused")
 	})
 
 	t.Run("settings, suppressions and grants round-trip", func(t *testing.T) {

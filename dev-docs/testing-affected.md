@@ -205,7 +205,8 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | `buf*.yaml` (root) | forge-generate only: the code it generates is in the diff and selects its own tests, or the no-op check fails |
 | `Taskfile.yml` | **forge-generate and docs-generate: full** (the tasks they run); the test lanes do not run through the Taskfile |
 | `forge.yaml` (the forge pin) | Go and forge-generate: full (Go narrows on a forge pin move alone, above) |
-| `proto/**` that is not a `.proto` | **Go and web: full** |
+| `proto/**`, `proto-vendor/**` that is not a `.proto` | **Go and web: full** |
+| `proto-vendor/controlplane/SOURCE` (the vendored tree's control-plane commit) | forge-generate only: no generator reads it, and a re-vendor's protos select their own clients |
 | a deleted web module | the vitest files that still reach it (the graph resolves specifiers against the base tree's files too); its importers changed too and select their own |
 | anything else | **everything: full** |
 

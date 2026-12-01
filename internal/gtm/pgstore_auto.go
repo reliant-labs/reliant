@@ -12,13 +12,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
+// autoRuleUpdateCols are the columns UpdateAutoRule writes. updated_at is
+// not one: the ORM stamps it on every write, and refuses it in a mask.
 var autoRuleUpdateCols = []string{
 	store.GtmAutoRuleFieldName, store.GtmAutoRuleFieldEnabled, store.GtmAutoRuleFieldAllCampaigns,
 	store.GtmAutoRuleFieldCampaignIds, store.GtmAutoRuleFieldFormats, store.GtmAutoRuleFieldAllowAnyRecipient,
 	store.GtmAutoRuleFieldAllowedDomains, store.GtmAutoRuleFieldAllowedAddresses, store.GtmAutoRuleFieldHourlyCap,
 	store.GtmAutoRuleFieldDailyCap, store.GtmAutoRuleFieldConnectionID, store.GtmAutoRuleFieldSenderAddress,
 	store.GtmAutoRuleFieldSendFromReview, store.GtmAutoRuleFieldUpdatedBy, store.GtmAutoRuleFieldRevision,
-	store.GtmAutoRuleFieldUpdatedAt,
 }
 
 func (p pgStore) AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error {
@@ -101,9 +102,14 @@ func (p pgStore) DeleteAutoRule(ctx context.Context, orgID, id string) error {
 
 // --- suppressions ---
 
+// ListSuppressions returns all entries when limit is zero. Send enforcement
+// must never use a truncated list, including entries stored before normalization.
 func (p pgStore) ListSuppressions(ctx context.Context, orgID string, limit int) ([]*store.GtmSuppression, error) {
-	rows, err := store.ListGtmSuppression(ctx, p.db, orm.WhereEq(store.GtmSuppressionFieldOrgID, orgID),
-		orm.WithOrderBy("entry ASC", orm.Asc), orm.WithLimit(limit))
+	opts := []orm.QueryOption{orm.WhereEq(store.GtmSuppressionFieldOrgID, orgID), orm.WithOrderBy("entry ASC", orm.Asc)}
+	if limit > 0 {
+		opts = append(opts, orm.WithLimit(limit))
+	}
+	rows, err := store.ListGtmSuppression(ctx, p.db, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("list gtm suppressions: %w", err)
 	}
