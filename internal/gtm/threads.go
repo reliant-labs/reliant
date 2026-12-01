@@ -25,7 +25,8 @@ import (
 
 // Bounds on what a thread stores and returns.
 const (
-	// maxThreadMessages is how many stored messages GetItemThread returns.
+	// maxThreadMessages is how many stored messages GetItemThread returns:
+	// the newest.
 	maxThreadMessages = 200
 	// threadReadTimeout bounds one Gmail read of a view.
 	threadReadTimeout = 30 * time.Second
@@ -61,16 +62,16 @@ func (s *service) GetItemThread(ctx context.Context, actor Actor, in GetItemThre
 	var out ItemThread
 	sent := ItemStatus(row.Status) == ItemSent && row.GmailMessageID != ""
 	out.CanRefresh = sent && actor.Person() && refreshesAsSender(row, actor)
-	if out.CanRefresh && s.threads != nil {
+	if in.Refresh && out.CanRefresh && s.threads != nil {
 		conn := s.threadConnection(ctx, org, row)
 		if row.GmailThreadID == "" {
 			// An email sent before threads were recorded: its thread, from
-			// the sent message, on the sender's first view.
+			// the sent message. Only on a refresh, never a plain view, so
+			// a Gmail that does not answer never slows reading the stored
+			// copy.
 			s.backfillThreadID(ctx, actor, row, conn)
 		}
-		if in.Refresh {
-			out.Refreshed, out.RefreshNote = s.refreshThread(ctx, actor, row, conn)
-		}
+		out.Refreshed, out.RefreshNote = s.refreshThread(ctx, actor, row, conn)
 	}
 	if in.Refresh && !out.Refreshed && out.RefreshNote == "" {
 		switch {

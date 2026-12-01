@@ -5,6 +5,7 @@ package gtm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -214,20 +215,49 @@ func TestGetItemThread_BackfillsAnOlderSendsThread(t *testing.T) {
 		return "thread-1", nil
 	}
 
-	got, err := f.svc.GetItemThread(ctx(), Actor{UserID: "u-other", OrgID: orgA, Kind: ActorPerson}, GetItemThreadInput{ItemID: f.sent.ID})
+	f.threads.GetThreadFunc = func(_ context.Context, _, _, threadID string) (GmailThread, error) {
+		f.gets++
+		assert.Equal(t, "thread-1", threadID, "the backfilled thread")
+		return GmailThread{}, nil
+	}
+
+	got, err := f.svc.GetItemThread(ctx(), Actor{UserID: "u-other", OrgID: orgA, Kind: ActorPerson}, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
 	require.NoError(t, err)
-	assert.Empty(t, got.State.GmailThreadID, "only the sender's view reads Gmail")
+	assert.Empty(t, got.State.GmailThreadID, "only the sender's refresh reads Gmail")
 	assert.Zero(t, f.ids)
 
 	got, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID})
 	require.NoError(t, err)
+	assert.Empty(t, got.State.GmailThreadID, "a plain view never reads Gmail, even the sender's")
+	assert.Zero(t, f.ids)
+
+	got, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
+	require.NoError(t, err)
+	assert.True(t, got.Refreshed)
 	assert.Equal(t, "thread-1", got.State.GmailThreadID)
 	assert.Equal(t, 1, f.ids)
-	assert.Zero(t, f.gets, "a view without refresh reads no thread")
+	assert.Equal(t, 1, f.gets, "then the thread is read")
 
-	_, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID})
+	_, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
 	require.NoError(t, err)
 	assert.Equal(t, 1, f.ids, "backfilled once")
+}
+
+// A thread longer than a view returns its newest messages, oldest first.
+func TestGetItemThread_ReturnsTheNewestMessages(t *testing.T) {
+	f := newThreadFixture(t)
+	var rows []*store.GtmEmailMessage
+	for i := range maxThreadMessages + 5 {
+		rows = append(rows, &store.GtmEmailMessage{ID: fmt.Sprintf("m-%03d", i), OrgID: orgA, ItemID: f.sent.ID, GmailMessageID: fmt.Sprintf("g-%03d", i),
+			Direction: string(EmailInbound), SentAt: t0.Add(time.Duration(i+1) * time.Minute), IngestedVia: string(IngestedViaFetch)})
+	}
+	_, err := f.store.PutEmailMessages(ctx(), rows)
+	require.NoError(t, err)
+	got, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID})
+	require.NoError(t, err)
+	require.Len(t, got.Messages, maxThreadMessages)
+	assert.Equal(t, "g-005", got.Messages[0].GmailMessageID, "the oldest kept")
+	assert.Equal(t, fmt.Sprintf("g-%03d", maxThreadMessages+4), got.Messages[maxThreadMessages-1].GmailMessageID, "the newest, last")
 }
 
 func TestGetItemThread_UnsentAndUnavailable(t *testing.T) {

@@ -70,7 +70,7 @@ func (f *fakeStore) ListEmailMessages(_ context.Context, orgID, itemID string, l
 		return out[i].ID < out[j].ID
 	})
 	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+		out = out[len(out)-limit:]
 	}
 	return out, nil
 }

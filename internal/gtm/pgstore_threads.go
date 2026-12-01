@@ -5,6 +5,7 @@ package gtm
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -48,13 +49,15 @@ func (p pgStore) PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMes
 }
 
 func (p pgStore) ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error) {
+	// The newest limit, read newest first and returned oldest first.
 	rows, err := store.ListGtmEmailMessage(ctx, p.db,
 		orm.WhereEq(store.GtmEmailMessageFieldOrgID, orgID),
 		orm.WhereEq(store.GtmEmailMessageFieldItemID, itemID),
-		orm.WithOrderBy("sent_at ASC, id ASC", orm.Asc), pageOpts(limit, 0))
+		orm.WithOrderBy("sent_at DESC, id DESC", orm.Desc), pageOpts(limit, 0))
 	if err != nil {
 		return nil, fmt.Errorf("list gtm email messages: %w", err)
 	}
+	slices.Reverse(rows)
 	return rows, nil
 }
 

@@ -674,8 +674,8 @@ type Store interface {
 	// rfc822_message_id takes the new row's. It returns how many rows it
 	// wrote. A row for an item the org does not have is a *LinkError.
 	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
-	// ListEmailMessages returns up to limit of orgID's item's stored
-	// messages, oldest first.
+	// ListEmailMessages returns orgID's item's stored messages, oldest
+	// first: the newest limit of them (every one for limit 0).
 	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
 	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
 	// without moving its revision (a backfill); one already set is left.

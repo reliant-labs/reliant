@@ -5,6 +5,7 @@ package gtm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +113,43 @@ func TestPGStoreThreads(t *testing.T) {
 		require.NotNil(t, m.BodyText)
 		assert.Equal(t, "Hello", *m.BodyText)
 		assert.True(t, m.SentAt.Equal(at))
+	})
+
+	t.Run("a body over the stored cap still sends, and its thread row is cut", func(t *testing.T) {
+		em := &MockEmail{SendFunc: func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{MessageID: "gmail-long", ThreadID: "thread-long"}, nil
+		}}
+		svc := New(Deps{Store: st, Gate: allowGate(orgB), Clock: clock, Email: em})
+		body := strings.Repeat("y", MaxThreadBodyChars+1)
+		it, err := svc.CreateItem(ctx, owner, CreateItemInput{Format: FormatEmail, Title: "Long", BodyMD: body, EmailTo: []string{"ann@example.com"}, EmailSubject: "Long"})
+		require.NoError(t, err)
+		it, err = svc.UpdateItem(ctx, owner, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		long, err := svc.SendItemEmail(ctx, ag, sendIn(it))
+		require.NoError(t, err, "a long email is never held over its thread row")
+		assert.Equal(t, ItemSent, long.Status)
+		msgs, err := st.ListEmailMessages(ctx, orgB, long.ID, 0)
+		require.NoError(t, err)
+		require.Len(t, msgs, 1)
+		require.NotNil(t, msgs[0].BodyText)
+		assert.Len(t, *msgs[0].BodyText, MaxThreadBodyChars)
+		assert.True(t, msgs[0].BodyTruncated)
+	})
+
+	t.Run("a view lists the newest messages, oldest first", func(t *testing.T) {
+		var rows []*store.GtmEmailMessage
+		for i := range 5 {
+			rows = append(rows, &store.GtmEmailMessage{ID: fmt.Sprintf("m-new-%d", i), OrgID: orgB, ItemID: sent.ID, GmailMessageID: fmt.Sprintf("g-new-%d", i),
+				Direction: string(EmailInbound), SentAt: at.Add(time.Duration(10+i) * time.Hour), IngestedVia: string(IngestedViaFetch)})
+		}
+		_, err := st.PutEmailMessages(ctx, rows)
+		require.NoError(t, err)
+		msgs, err := st.ListEmailMessages(ctx, orgB, sent.ID, 3)
+		require.NoError(t, err)
+		require.Len(t, msgs, 3)
+		assert.Equal(t, []string{"g-new-2", "g-new-3", "g-new-4"}, []string{msgs[0].GmailMessageID, msgs[1].GmailMessageID, msgs[2].GmailMessageID})
+		_, err = env.ORM.Exec(ctx, `DELETE FROM gtm_email_messages WHERE gmail_message_id LIKE 'g-new-%'`)
+		require.NoError(t, err)
 	})
 
 	t.Run("storing a message again is a no-op but for its Message-ID", func(t *testing.T) {
