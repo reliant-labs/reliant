@@ -4,6 +4,7 @@ package tools_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -147,6 +148,18 @@ func (m *sendRow) store() *gtm.MockStore {
 			}
 			return &g, nil
 		},
+		PauseAutoRuleFunc: func(_ context.Context, _, id string, at time.Time) error {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			for i := range m.rules {
+				if m.rules[i].ID == id {
+					m.rules[i].Enabled, m.rules[i].UpdatedAt = false, at
+					m.rules[i].Revision++
+					return nil
+				}
+			}
+			return gtm.ErrNotFound
+		},
 		CreateAutoActionFunc: func(_ context.Context, a *store.GtmAutoAction) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -171,11 +184,16 @@ func (m *sendRow) settings(_ context.Context, org string) (*store.GtmAutoSetting
 type sendMail struct {
 	mu   sync.Mutex
 	sent []gtm.EmailMessage
+	// err, when set, is every send's failure.
+	err error
 }
 
 func (e *sendMail) Send(_ context.Context, _ gtm.Actor, _ gtm.EmailRun, msg gtm.EmailMessage) (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.err != nil {
+		return "", e.err
+	}
 	e.sent = append(e.sent, msg)
 	return "gmail-1", nil
 }
@@ -286,6 +304,21 @@ func TestSendGtmEmail_SendsOnceUnderTheApprovedCard(t *testing.T) {
 	again := f.send(t, "call-1", approved("call-1", preview.Hash))
 	assert.True(t, again.IsError)
 	assert.Equal(t, 1, f.mail.count(), "never sent twice")
+}
+
+// A send-as alias Gmail will not send as (pending verification) is refused
+// before anything is posted, and the agent reads what a person must do.
+func TestSendGtmEmail_AliasNotSendable(t *testing.T) {
+	f := newSendFixture(t, true)
+	f.mail.err = fmt.Errorf("gmail send: %w: %w", gtm.ErrEmailNotSent, gtm.ErrFromNotSendable)
+	preview, _, err := f.card(t, false)
+	require.NoError(t, err)
+	resp := f.send(t, "call-1", approved("call-1", preview.Hash))
+	require.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "Send mail as", "the fixed text reaches the agent")
+	f.row.mu.Lock()
+	defer f.row.mu.Unlock()
+	assert.Empty(t, f.row.row.ApprovalHash, "released: nothing was sent")
 }
 
 func TestSendGtmEmail_RefusedUnattended(t *testing.T) {

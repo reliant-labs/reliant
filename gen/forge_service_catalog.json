@@ -19560,6 +19560,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListGmailSendAs",
+          "name": "ListGmailSendAs",
+          "input": "reliant.v1.ListGmailSendAsRequest",
+          "output": "reliant.v1.ListGmailSendAsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListIdeas",
           "name": "ListIdeas",
           "input": "reliant.v1.ListIdeasRequest",
@@ -19948,6 +19958,27 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "UpdateChannel edits a channel. Unset fields are left alone. An agent may\nchange a MANUAL channel's name, key, manual_instructions_md, status and\nchannel_types; only a person sets\nmode INTEGRATED, integration_kind or connection_id, or changes any field\nof an INTEGRATED channel's integration (PermissionDenied for an agent). A\nnew key the org already holds is AlreadyExists."
+          },
+          {
+            "Name": "ListGmailSendAs",
+            "InputType": "ListGmailSendAsRequest",
+            "OutputType": "ListGmailSendAsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListGmailSendAsRequest",
+            "OutputTypeFQ": "reliant.v1.ListGmailSendAsResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListGmailSendAs lists the addresses a Gmail connection can send as (its\nprimary address and its \"Send mail as\" aliases, with each one's\nverification), for a person choosing a channel's from_address. It reads\nthe caller's OWN connection (the channel's connection_id, else\nconnection_id, else the caller's default Gmail connection) through the\ncaller's own credential, read-only. A person's (PermissionDenied for an\nagent)."
           },
           {
             "Name": "ListAssets",
@@ -21020,6 +21051,11 @@
               "Name": "channel_types",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "from_address",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateChannelResponse": [
@@ -21678,6 +21714,31 @@
               "IsOptional": false
             }
           ],
+          "ListGmailSendAsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "channel_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListGmailSendAsResponse": [
+            {
+              "Name": "addresses",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSendAs"
+            }
+          ],
           "ListIdeasRequest": [
             {
               "Name": "org_id",
@@ -22202,6 +22263,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmChannelTypeList"
+            },
+            {
+              "Name": "from_address",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateChannelResponse": [
@@ -22863,6 +22929,13 @@
               "name": "channel_types",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "from_address",
+              "kind": "string",
+              "validate": {
+                "max_len": 320
+              }
             }
           ],
           "reliant.v1.CreateChannelResponse": [
@@ -23505,6 +23578,10 @@
             {
               "name": "rule_created_by",
               "kind": "string"
+            },
+            {
+              "name": "from_address",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmAutoRule": [
@@ -23599,6 +23676,10 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "from_address",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmAutoRuleSettings": [
@@ -23670,6 +23751,13 @@
             {
               "name": "send_from_review",
               "kind": "bool"
+            },
+            {
+              "name": "from_address",
+              "kind": "string",
+              "validate": {
+                "max_len": 320
+              }
             }
           ],
           "reliant.v1.GtmCampaign": [
@@ -23805,6 +23893,10 @@
               "name": "channel_types",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "from_address",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmChannelIdList": [
@@ -24154,6 +24246,14 @@
             {
               "name": "published_url",
               "kind": "string"
+            },
+            {
+              "name": "sent_from",
+              "kind": "string"
+            },
+            {
+              "name": "sent_note",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -24212,6 +24312,32 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmBusinessModel",
               "repeated": true
+            }
+          ],
+          "reliant.v1.GtmSendAs": [
+            {
+              "name": "email",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            },
+            {
+              "name": "is_primary",
+              "kind": "bool"
+            },
+            {
+              "name": "is_default",
+              "kind": "bool"
+            },
+            {
+              "name": "verification_status",
+              "kind": "string"
+            },
+            {
+              "name": "sendable",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmStrategy": [
@@ -24594,6 +24720,31 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.ListGmailSendAsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListGmailSendAsResponse": [
+            {
+              "name": "addresses",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSendAs",
+              "repeated": true
             }
           ],
           "reliant.v1.ListIdeasRequest": [
@@ -25194,6 +25345,14 @@
               "name": "channel_types",
               "kind": "message",
               "type_name": "reliant.v1.GtmChannelTypeList"
+            },
+            {
+              "name": "from_address",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 320
+              }
             }
           ],
           "reliant.v1.UpdateChannelResponse": [
@@ -25691,6 +25850,7 @@
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSuppression": "reliant/v1/gtm.proto",
@@ -25706,6 +25866,8 @@
           "reliant.v1.ListChannelsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListClaimsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListClaimsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsRequest": "reliant/v1/gtm.proto",

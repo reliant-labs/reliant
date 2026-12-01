@@ -235,7 +235,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=002a4eb643a43a0604d6c667a23bd60ed6aacb0520f4a037cd26e2e3bb19db99
+  // forge:hash=e1fd66946787d831f3566cb71a1b7ac7a0ffb6924a0f66093bf7e73ee7918165
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -246,6 +246,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/GetChannel"?: (req: import("@/gen/reliant/v1/gtm_pb").GetChannelRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetChannelResponseSchema>>;
     "reliant.v1.GtmService/CreateChannel"?: (req: import("@/gen/reliant/v1/gtm_pb").CreateChannelRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CreateChannelResponseSchema>>;
     "reliant.v1.GtmService/UpdateChannel"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateChannelRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateChannelResponseSchema>>;
+    "reliant.v1.GtmService/ListGmailSendAs"?: (req: import("@/gen/reliant/v1/gtm_pb").ListGmailSendAsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListGmailSendAsResponseSchema>>;
     "reliant.v1.GtmService/ListAssets"?: (req: import("@/gen/reliant/v1/gtm_pb").ListAssetsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListAssetsResponseSchema>>;
     "reliant.v1.GtmService/GetAsset"?: (req: import("@/gen/reliant/v1/gtm_pb").GetAssetRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetAssetResponseSchema>>;
     "reliant.v1.GtmService/CreateAssetUpload"?: (req: import("@/gen/reliant/v1/gtm_pb").CreateAssetUploadRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CreateAssetUploadResponseSchema>>;

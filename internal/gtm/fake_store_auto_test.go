@@ -112,6 +112,19 @@ func (f *fakeStore) UpdateAutoRule(_ context.Context, row *store.GtmAutoRule, ex
 	return nil
 }
 
+func (f *fakeStore) PauseAutoRule(_ context.Context, orgID, id string, at time.Time) error {
+	r, ok := f.auto.rules[id]
+	if !ok || r.OrgID != orgID {
+		return ErrNotFound
+	}
+	c := *r
+	c.Enabled = false
+	c.Revision++
+	c.UpdatedAt = at
+	f.auto.rules[id] = &c
+	return nil
+}
+
 func (f *fakeStore) DeleteAutoRule(_ context.Context, orgID, id string) error {
 	r, ok := f.auto.rules[id]
 	if !ok || r.OrgID != orgID {

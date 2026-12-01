@@ -58,6 +58,9 @@ const (
 	// GtmServiceUpdateChannelProcedure is the fully-qualified name of the GtmService's UpdateChannel
 	// RPC.
 	GtmServiceUpdateChannelProcedure = "/reliant.v1.GtmService/UpdateChannel"
+	// GtmServiceListGmailSendAsProcedure is the fully-qualified name of the GtmService's
+	// ListGmailSendAs RPC.
+	GtmServiceListGmailSendAsProcedure = "/reliant.v1.GtmService/ListGmailSendAs"
 	// GtmServiceListAssetsProcedure is the fully-qualified name of the GtmService's ListAssets RPC.
 	GtmServiceListAssetsProcedure = "/reliant.v1.GtmService/ListAssets"
 	// GtmServiceGetAssetProcedure is the fully-qualified name of the GtmService's GetAsset RPC.
@@ -209,6 +212,14 @@ type GtmServiceClient interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -449,6 +460,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceUpdateChannelProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+			connect.WithClientOptions(opts...),
+		),
+		listGmailSendAs: connect.NewClient[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse](
+			httpClient,
+			baseURL+GtmServiceListGmailSendAsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listAssets: connect.NewClient[v1.ListAssetsRequest, v1.ListAssetsResponse](
@@ -709,6 +727,7 @@ type gtmServiceClient struct {
 	getChannel              *connect.Client[v1.GetChannelRequest, v1.GetChannelResponse]
 	createChannel           *connect.Client[v1.CreateChannelRequest, v1.CreateChannelResponse]
 	updateChannel           *connect.Client[v1.UpdateChannelRequest, v1.UpdateChannelResponse]
+	listGmailSendAs         *connect.Client[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse]
 	listAssets              *connect.Client[v1.ListAssetsRequest, v1.ListAssetsResponse]
 	getAsset                *connect.Client[v1.GetAssetRequest, v1.GetAssetResponse]
 	createAssetUpload       *connect.Client[v1.CreateAssetUploadRequest, v1.CreateAssetUploadResponse]
@@ -792,6 +811,11 @@ func (c *gtmServiceClient) CreateChannel(ctx context.Context, req *connect.Reque
 // UpdateChannel calls reliant.v1.GtmService.UpdateChannel.
 func (c *gtmServiceClient) UpdateChannel(ctx context.Context, req *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return c.updateChannel.CallUnary(ctx, req)
+}
+
+// ListGmailSendAs calls reliant.v1.GtmService.ListGmailSendAs.
+func (c *gtmServiceClient) ListGmailSendAs(ctx context.Context, req *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return c.listGmailSendAs.CallUnary(ctx, req)
 }
 
 // ListAssets calls reliant.v1.GtmService.ListAssets.
@@ -1034,6 +1058,14 @@ type GtmServiceHandler interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -1270,6 +1302,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceUpdateChannelProcedure,
 		svc.UpdateChannel,
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListGmailSendAsHandler := connect.NewUnaryHandler(
+		GtmServiceListGmailSendAsProcedure,
+		svc.ListGmailSendAs,
+		connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceListAssetsHandler := connect.NewUnaryHandler(
@@ -1536,6 +1575,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceCreateChannelHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateChannelProcedure:
 			gtmServiceUpdateChannelHandler.ServeHTTP(w, r)
+		case GtmServiceListGmailSendAsProcedure:
+			gtmServiceListGmailSendAsHandler.ServeHTTP(w, r)
 		case GtmServiceListAssetsProcedure:
 			gtmServiceListAssetsHandler.ServeHTTP(w, r)
 		case GtmServiceGetAssetProcedure:
@@ -1655,6 +1696,10 @@ func (UnimplementedGtmServiceHandler) CreateChannel(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateChannel is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListGmailSendAs is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error) {

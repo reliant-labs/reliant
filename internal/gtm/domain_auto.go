@@ -116,6 +116,10 @@ type AutoRuleSettings struct {
 	// SendFromReview ("send drafts without item review") also covers an
 	// email still in REVIEW, approved as it sends. Off: APPROVED only.
 	SendFromReview bool
+	// FromAddress is the send-as alias the rule sends as: a covered send
+	// goes out From exactly it. "" is the primary address only, never any
+	// alias.
+	FromAddress string
 }
 
 // ApprovalSettings is an org's approvals settings: the kill switch and
@@ -177,7 +181,10 @@ type AutoAction struct {
 	SendFromReview bool
 	// FromStatus is the item's status the rule acted on ("" for none).
 	FromStatus ItemStatus
-	CreatedAt  time.Time
+	// FromAddress is the send-as alias a SEND asked to go out as ("" the
+	// primary address).
+	FromAddress string
+	CreatedAt   time.Time
 }
 
 // Text is how the audit, the UI and the tools say who approved it.
@@ -208,8 +215,11 @@ type EvaluateAutoSendInput struct {
 	ExpectedRevision int32
 	ConnectionID     string
 	SenderAddress    string
+	// FromAddress is the send-as alias the send resolves to go out as (the
+	// item's channel's from_address; "" the primary address).
+	FromAddress string
 	// CardHash is ApprovalHash(item) + "." + the sender's hash
-	// (internal/gtm/email.CardHash).
+	// (internal/gtm/email.CardHash), which binds FromAddress too.
 	CardHash string
 	Run      EmailRun
 }
@@ -252,4 +262,24 @@ type AutoSendInput struct {
 	// SenderAddress is the address of the account the caller resolved; it
 	// must be the rule's.
 	SenderAddress string
+}
+
+// ListGmailSendAsInput is the input to Service.ListGmailSendAs: the channel
+// being edited, else (for one not created yet) a connection; neither is the
+// actor's default Gmail connection.
+type ListGmailSendAsInput struct {
+	ChannelID    string
+	ConnectionID string
+}
+
+// SendAsAddress is one address a Gmail mailbox can send as.
+type SendAsAddress struct {
+	Email              string
+	DisplayName        string
+	IsPrimary          bool
+	IsDefault          bool
+	VerificationStatus string
+	// Sendable: the primary, or an alias Gmail accepted. A send as any other
+	// is refused (ErrFromNotSendable).
+	Sendable bool
 }

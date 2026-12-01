@@ -23,6 +23,7 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  GtmSendAsSchema,
   GtmSuppressionSchema,
   type AddSuppressionRequest,
   type SetAutoSendCapsRequest,
@@ -207,7 +208,46 @@ describe("the rules", () => {
       connectionId: "conn-1",
       senderAddress: "ada@acme.test",
       sendFromReview: true,
+      fromAddress: "",
     });
+  });
+
+  it("binds an email rule to a send-as alias, the primary address only by default, and lists it", async () => {
+    const listSendAs = vi.fn(() => ({
+      addresses: [
+        create(GtmSendAsSchema, { email: "ada@acme.test", isPrimary: true, verificationStatus: "accepted", sendable: true }),
+        create(GtmSendAsSchema, { email: "news@acme.test", verificationStatus: "accepted", sendable: true }),
+        create(GtmSendAsSchema, { email: "press@acme.test", verificationStatus: "pending", sendable: false }),
+      ],
+    }));
+    const updated = vi.fn((req: UpdateAutoRuleRequest) => ({ rule: create(GtmAutoRuleSchema, { ...sendRule, fromAddress: req.settings?.fromAddress ?? "" }) }));
+    renderGtm(<ApprovalsView />, reads({ "GtmService.ListGmailSendAs": listSendAs, "GtmService.UpdateAutoRule": updated }), at);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Launch list" }));
+    const form = await screen.findByTestId("gtm-rule-form");
+    const picker = within(form).getByRole("combobox", { name: "Sends as" });
+    expect(picker).toHaveValue("");
+    expect(await within(picker).findByRole("option", { name: "Primary address only (ada@acme.test)" })).toBeInTheDocument();
+    expect(within(picker).getByRole("option", { name: "press@acme.test (pending verification)" })).toBeDisabled();
+    expect(listSendAs).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, connectionId: "conn-1" }));
+    fireEvent.change(picker, { target: { value: "news@acme.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+    expect(updated.mock.calls[0]![0]).toMatchObject({ settings: { connectionId: "conn-1", senderAddress: "ada@acme.test", fromAddress: "news@acme.test" } });
+    cleanup();
+
+    const aliased = create(GtmAutoRuleSchema, { ...sendRule, fromAddress: "news@acme.test" });
+    const audited = create(GtmAutoActionSchema, { ...action, fromAddress: "news@acme.test" });
+    renderGtm(
+      <ApprovalsView />,
+      reads({
+        "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [aliased] } },
+        "GtmService.ListAutoActions": { response: { actions: [audited] } },
+      }),
+      at,
+    );
+    const rules = await screen.findByTestId("gtm-approvals-rules");
+    expect(await within(rules).findByText(/from news@acme\.test via ada@acme\.test/)).toBeInTheDocument();
+    expect(await screen.findByText("(as news@acme.test)")).toBeInTheDocument();
   });
 
   it("edits a rule on the revision it read, its kind fixed", async () => {

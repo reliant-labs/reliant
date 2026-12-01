@@ -86,6 +86,16 @@ var (
 	// to the owner's approval card.
 	ErrAutoNotApplied = svcerr.FailedPrecondition("no auto-approve rule covers this")
 
+	// ErrFromNotSendable is a send whose channel's send-as alias the Gmail
+	// account cannot send as: pending verification, or not one of its
+	// addresses (FailedPrecondition). Gmail's own check refused it before
+	// anything was sent.
+	ErrFromNotSendable = svcerr.FailedPrecondition("the channel's send-as alias is not an address this Gmail account can send as (it is pending verification, or not one of its aliases), so nothing was sent; a person must finish verifying it in Gmail (Settings, Accounts, Send mail as) or change the channel's alias")
+
+	// ErrSendAsUnavailable is ListGmailSendAs on a server that cannot read
+	// Gmail settings (Unavailable).
+	ErrSendAsUnavailable = svcerr.Unavailable("listing Gmail send-as addresses is not available on this server")
+
 	// ErrRecipientSuppressed is a send to an email-type item one of whose
 	// recipients is on the org's suppression list (FailedPrecondition):
 	// card or auto, nothing is sent until a person removes the entry.

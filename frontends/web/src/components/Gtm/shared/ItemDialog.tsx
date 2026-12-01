@@ -94,6 +94,11 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
     >
       <div className="space-y-5 text-sm" data-testid="gtm-item-dialog">
         {isHeld(item) && <HeldSend item={item} />}
+        {item.sentNote && (
+          <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-item-sent-note">
+            {item.sentNote}
+          </p>
+        )}
 
         <Fields
           columns={2}
@@ -105,6 +110,7 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
             ...(isEmail ? [{ label: "To", value: item.emailTo.length ? item.emailTo.join(", ") : "No recipients yet" }] : []),
             ...(isEmail ? [{ label: "Subject", value: item.emailSubject || "No subject yet" }] : []),
             ...(item.sentBy ? [{ label: "Sent by", value: item.sentBy }] : []),
+            ...(item.sentFrom ? [{ label: "Sent from", value: item.sentFrom }] : []),
             ...(item.publishedUrl
               ? [
                   {

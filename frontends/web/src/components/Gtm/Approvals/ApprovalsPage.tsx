@@ -115,7 +115,7 @@ export function ApprovalsView() {
         r.kind === GtmAutoRuleKind.EMAIL_SEND ? (
           <span className="block whitespace-normal text-ink-muted">
             {r.allowAnyRecipient ? "anyone" : [...r.allowedDomains.map((d) => `@${d}`), ...r.allowedAddresses].join(", ")} · {ruleLimits(r)}from{" "}
-            {r.senderAddress}
+            {r.fromAddress ? `${r.fromAddress} via ${r.senderAddress}` : r.senderAddress}
           </span>
         ) : (
           <span className="text-ink-muted">—</span>
@@ -357,6 +357,7 @@ function RecentActions({ personName }: { personName: (userId: string) => string 
         <span className="block whitespace-normal text-ink">
           auto-approved under {a.ruleName} (rev {a.ruleRevision}) set by {personName(a.approver)}
           {a.sendFromReview && <span className="text-ink-muted"> (sent from review)</span>}
+          {a.fromAddress && <span className="text-ink-muted"> (as {a.fromAddress})</span>}
         </span>
       ),
     },

@@ -186,6 +186,21 @@ service GtmService {
     };
   }
 
+  // ListGmailSendAs lists the addresses a Gmail connection can send as (its
+  // primary address and its "Send mail as" aliases, with each one's
+  // verification), for a person choosing a channel's from_address. It reads
+  // the caller's OWN connection (the channel's connection_id, else
+  // connection_id, else the caller's default Gmail connection) through the
+  // caller's own credential, read-only. A person's (PermissionDenied for an
+  // agent).
+  rpc ListGmailSendAs(ListGmailSendAsRequest) returns (ListGmailSendAsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
   // ListAssets lists the files attached to an item or a campaign (exactly
   // one of the two), newest first. Metadata only.
   rpc ListAssets(ListAssetsRequest) returns (ListAssetsResponse) {
@@ -1156,6 +1171,11 @@ message GtmChannel {
   // entry's channel_types are matched against (UseLibraryStrategy). The org
   // chooses its own; the seeded defaults carry a small generic set.
   repeated string channel_types = 16;
+  // INTEGRATED gmail only: the "send mail as" alias its emails go out as, a
+  // lower-cased bare address; empty (NULL in the table) is the mailbox's
+  // primary address. Only a person sets it. ListGmailSendAs lists the
+  // addresses a connection can send as.
+  string from_address = 17;
 }
 
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
@@ -1394,6 +1414,12 @@ message GtmItem {
   // Where it went out (http or https), recorded by a person; required to mark
   // an item on a MANUAL channel PUBLISHED. Empty: not recorded.
   string published_url = 20;
+  // Email-type, once SENT: the address it went out from, as Gmail recorded
+  // it (read back after the send).
+  string sent_from = 21;
+  // Email-type, once SENT: a warning about the send, e.g. that Gmail sent it
+  // from the primary address rather than the channel's alias. Empty: none.
+  string sent_note = 22;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -1625,6 +1651,37 @@ message CreateChannelRequest {
       string: {pattern: "^[a-z0-9-]{1,32}$"}
     }
   }];
+  // INTEGRATED gmail only: the send-as alias (a person's to set); empty is
+  // the primary address.
+  string from_address = 10 [(buf.validate.field).string.max_len = 320];
+}
+
+message ListGmailSendAsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The channel being edited: its connection is listed. Empty: a channel
+  // not created yet, listed for connection_id.
+  string channel_id = 2;
+  // Used only without channel_id: the connection to list; empty is the
+  // caller's default Gmail connection.
+  string connection_id = 3;
+}
+
+// GtmSendAs is one address a Gmail mailbox can send as.
+message GtmSendAs {
+  string email = 1;
+  string display_name = 2;
+  bool is_primary = 3;
+  bool is_default = 4;
+  // Gmail's verificationStatus: "accepted" or "pending" (the primary reports
+  // accepted).
+  string verification_status = 5;
+  // Whether a send may go out as it: the primary, or an accepted alias. A
+  // channel set to any other is refused at the send.
+  bool sendable = 6;
+}
+
+message ListGmailSendAsResponse {
+  repeated GtmSendAs addresses = 1;
 }
 
 message CreateChannelResponse {
@@ -1657,6 +1714,10 @@ message UpdateChannelRequest {
   optional string key = 10 [(buf.validate.field).string.pattern = "^[a-z0-9-]{1,32}$"];
   // Set: replaces channel_types (empty clears them).
   GtmChannelTypeList channel_types = 11;
+  // Set: replaces the send-as alias (a person's to set); empty clears it, so
+  // the channel sends from the primary address. A change voids every
+  // approval card issued for the channel's emails.
+  optional string from_address = 12 [(buf.validate.field).string.max_len = 320];
 }
 
 message UpdateChannelResponse {
@@ -2413,6 +2474,9 @@ message GtmAutoRule {
   int32 revision = 19;
   google.protobuf.Timestamp created_at = 20;
   google.protobuf.Timestamp updated_at = 21;
+  // EMAIL_SEND: the send-as alias the rule sends as; empty is the primary
+  // address only, never any alias.
+  string from_address = 22;
 }
 
 // GtmAutoRuleSettings is a rule's settings as a person writes them.
@@ -2450,6 +2514,10 @@ message GtmAutoRuleSettings {
   string connection_id = 11;
   string sender_address = 12;
   bool send_from_review = 13;
+  // EMAIL_SEND: the send-as alias the rule sends as. Empty: the primary
+  // address only, never any alias. A send covered by the rule must go out
+  // From exactly this.
+  string from_address = 14 [(buf.validate.field).string.max_len = 320];
 }
 
 // GtmAutoAction is one audit row: what a rule approved or sent.
@@ -2472,6 +2540,8 @@ message GtmAutoAction {
   string text = 14;
   // The rule's creator.
   string rule_created_by = 15;
+  // SEND: the send-as alias it asked to go out as; empty is the primary.
+  string from_address = 16;
 }
 
 message GtmSuppression {

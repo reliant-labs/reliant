@@ -100,6 +100,9 @@ func sendable(row *store.GtmItem, expected int32) error {
 type sendRecord struct {
 	GmailMessageID string
 	ApprovalHash   string
+	// SentFrom and SentNote are verifySentFrom's ("" when unread).
+	SentFrom string
+	SentNote string
 }
 
 // autoSendable is sendable for an auto-send: an email-type item never sent,
@@ -135,6 +138,8 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	row.SentAt = &now
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
+	row.SentFrom = rec.SentFrom
+	row.SentNote = rec.SentNote
 	return s.writeItem(ctx, actor.OrgID, row, expected)
 }
 
@@ -180,7 +185,17 @@ func (s *service) checkSendChannel(ctx context.Context, orgID string, row *store
 // sendRun is the run a send goes through: in's, on the channel's Gmail
 // connection when the channel names one. A run that names another is
 // ErrChannelNotSendable: the channel decides which mailbox it sends from.
+// The run's From must be the channel's send-as alias as it is now ("" for
+// none, and for no channel): one resolved against another (the alias
+// changed since the card or the rule's evaluation) is ErrApprovalMismatch.
 func sendRun(in EmailRun, ch *store.GtmChannel) (EmailRun, error) {
+	var from string
+	if ch != nil {
+		from = deref(ch.FromAddress)
+	}
+	if in.From != from {
+		return EmailRun{}, ErrApprovalMismatch
+	}
 	if ch == nil || deref(ch.ConnectionID) == "" {
 		return in, nil
 	}
@@ -291,7 +306,7 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := s.checkSuppressed(ctx, org, row.EmailTo); err != nil {
 			return err
 		}
-		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd}
+		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From}
 		hold := s.store.HoldItemSend
 		if in.Auto != nil {
 			// Every auto-send guardrail, again, on the row as it is now and
@@ -338,6 +353,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 				s.log.WarnContext(ctx, "gtm: releasing a send hold failed", "item_id", id, "error", relErr)
 			}
 			s.settleAuto(detached, auto, AutoOutcomeNotSent, "")
+			if errors.Is(err, ErrFromNotSendable) {
+				// The one not-sent a person must act on outside the
+				// item: the alias needs verifying, or changing.
+				return Item{}, ErrFromNotSendable
+			}
 			return Item{}, ErrEmailNotSent
 		}
 		s.log.ErrorContext(ctx, "gtm: email send failed; the send is in doubt and the item held", "item_id", id, "error", err)
@@ -350,6 +370,18 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		return Item{}, &SendInDoubtError{ItemID: id, MayBeInFlight: true}
 	}
 
+	// What it went out from, as Gmail recorded it: an alias send Gmail
+	// rewrote to the primary address is still SENT, with a note, and the
+	// auto-send rule that sent it pauses.
+	sentFrom, note := s.verifySentFrom(detached, actor, run, id, sentID)
+	if note != "" && auto != nil {
+		if pErr := s.store.InTx(detached, func(ctx context.Context) error {
+			return s.store.PauseAutoRule(ctx, org, auto.RuleID, s.now())
+		}); pErr != nil {
+			s.log.ErrorContext(ctx, "gtm: pausing the auto-send rule whose send went out from another address failed", "rule_id", auto.RuleID, "item_id", id, "error", pErr)
+		}
+	}
+
 	// 3. Record.
 	var out Item
 	err = s.store.InTx(detached, func(ctx context.Context) error {
@@ -357,7 +389,7 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err != nil {
 			return err
 		}
-		out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: sentID, ApprovalHash: hash})
+		out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: sentID, ApprovalHash: hash, SentFrom: sentFrom, SentNote: note})
 		return err
 	})
 	if err != nil {
@@ -377,6 +409,32 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 	// never undo the item's SENT record.
 	s.settleAuto(detached, auto, AutoOutcomeSent, sentID)
 	return out, nil
+}
+
+// verifySentFrom reads back the From message sentID went out with, when
+// Email can (SentFromReader), bounded by the send timeout. It returns that
+// address and, when run asked for an alias and Gmail sent it from another
+// address (it rewrites an alias it will not send as to the primary), the
+// note to record. A read that fails is logged and records nothing: the
+// email was sent either way.
+func (s *service) verifySentFrom(ctx context.Context, actor Actor, run EmailRun, itemID, sentID string) (from, note string) {
+	reader, ok := s.email.(SentFromReader)
+	if !ok {
+		return "", ""
+	}
+	readCtx, cancel := context.WithTimeout(ctx, s.sendTimeout)
+	defer cancel()
+	got, err := reader.SentFrom(readCtx, actor, run, sentID)
+	if err != nil {
+		s.log.WarnContext(ctx, "gtm: reading back a sent email's From failed", "item_id", itemID, "gmail_message_id", sentID, "error", err)
+		return "", ""
+	}
+	got = strings.ToLower(strings.TrimSpace(got))
+	if run.From != "" && got != run.From {
+		s.log.WarnContext(ctx, "gtm: Gmail sent an email from another address than the channel's alias", "item_id", itemID, "gmail_message_id", sentID, "alias", run.From, "sent_from", got)
+		return got, "sent from the primary address " + got + ", not the alias " + run.From
+	}
+	return got, ""
 }
 
 // ResolveInDoubtSend settles a held item, a person's call after checking

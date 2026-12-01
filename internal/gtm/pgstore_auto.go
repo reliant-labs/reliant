@@ -17,7 +17,7 @@ var autoRuleUpdateCols = []string{
 	store.GtmAutoRuleFieldCampaignIds, store.GtmAutoRuleFieldFormats, store.GtmAutoRuleFieldAllowAnyRecipient,
 	store.GtmAutoRuleFieldAllowedDomains, store.GtmAutoRuleFieldAllowedAddresses, store.GtmAutoRuleFieldHourlyCap,
 	store.GtmAutoRuleFieldDailyCap, store.GtmAutoRuleFieldConnectionID, store.GtmAutoRuleFieldSenderAddress,
-	store.GtmAutoRuleFieldSendFromReview, store.GtmAutoRuleFieldUpdatedBy, store.GtmAutoRuleFieldRevision,
+	store.GtmAutoRuleFieldSendFromReview, store.GtmAutoRuleFieldFromAddress, store.GtmAutoRuleFieldUpdatedBy, store.GtmAutoRuleFieldRevision,
 	store.GtmAutoRuleFieldUpdatedAt,
 }
 
@@ -92,6 +92,12 @@ func (p pgStore) UpdateAutoRule(ctx context.Context, row *store.GtmAutoRule, exp
 	v.Revision = expected + 1
 	n, err := store.UpdateGtmAutoRuleWhere(ctx, p.db, &v, autoRuleUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
 	return updated(n, err, "update gtm auto rule")
+}
+
+func (p pgStore) PauseAutoRule(ctx context.Context, orgID, id string, at time.Time) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_auto_rules SET enabled = false, revision = revision + 1, updated_at = $1
+		WHERE org_id = $2 AND id = $3`, at, orgID, id)
+	return deleted(res, err, "pause gtm auto rule")
 }
 
 func (p pgStore) DeleteAutoRule(ctx context.Context, orgID, id string) error {

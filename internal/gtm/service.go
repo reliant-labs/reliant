@@ -29,6 +29,8 @@ type service struct {
 	connections Connections
 	assets      AssetStore
 	attachments Attachments
+	// sendAs lists a person's Gmail send-as addresses (nil: unavailable).
+	sendAs SendAs
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -51,6 +53,7 @@ func New(deps Deps) Service {
 		connections: deps.Connections,
 		assets:      deps.Assets,
 		attachments: deps.Attachments,
+		sendAs:      deps.SendAs,
 		log:         slog.Default(),
 		sendTimeout: EmailSendTimeout,
 	}

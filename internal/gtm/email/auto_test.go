@@ -62,6 +62,18 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 		}
 		return nil, gtm.ErrNotFound
 	}
+	st.PauseAutoRuleFunc = func(_ context.Context, orgID, id string, at time.Time) error {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for i := range m.auto.rules {
+			if r := &m.auto.rules[i]; r.OrgID == orgID && r.ID == id {
+				r.Enabled, r.UpdatedAt = false, at
+				r.Revision++
+				return nil
+			}
+		}
+		return gtm.ErrNotFound
+	}
 	st.ListSuppressionsFunc = func(context.Context, string, int) ([]*store.GtmSuppression, error) {
 		m.mu.Lock()
 		defer m.mu.Unlock()

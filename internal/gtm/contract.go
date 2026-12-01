@@ -138,6 +138,13 @@ type Service interface {
 	// suppression list: no send reaches one, card or auto, until a person
 	// removes the entry. The approval card asks it before it is raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+	// ListGmailSendAs lists the addresses a Gmail connection can send as,
+	// for a person choosing a channel's from_address: the channel's
+	// connection (in.ChannelID), else in.ConnectionID, else the actor's
+	// default. It reads the actor's OWN connection with the actor's own
+	// credential (SendAs), read-only. A person's (*PersonOnlyError);
+	// ErrSendAsUnavailable without a SendAs.
+	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) ([]SendAsAddress, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -369,6 +376,26 @@ type Email interface {
 	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (gmailMessageID string, err error)
 }
 
+// SendAs lists what a person's own Gmail connection can send as
+// (gmail/sendas.list@1, through connauth's ForUser: the user's own
+// connection and credential, read-only). internal/gtm/email's SendAsReader
+// implements it.
+type SendAs interface {
+	// ListSendAs lists the addresses connectionID ("" is userID's default
+	// Gmail connection) can send as. A connection that is not userID's own
+	// is ErrNoGmailAccount.
+	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
+}
+
+// SentFromReader reads back the From a sent message went out with, as the
+// mailbox recorded it (a bare lower-cased address). An Email that can
+// implements it (internal/gtm/email's Gmail, by message.get metadata);
+// SendItemEmail then checks that an alias send was not rewritten to the
+// primary address.
+type SentFromReader interface {
+	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
+}
+
 // Store is GTM's persistence, over the generated internal/store entities.
 // NewStore is the implementation over the ORM.
 //
@@ -438,6 +465,11 @@ type Store interface {
 	ListAutoRules(ctx context.Context, orgID string, kind AutoRuleKind) ([]*store.GtmAutoRule, error)
 	// GetAutoRule returns orgID's rule id.
 	GetAutoRule(ctx context.Context, orgID, id string) (*store.GtmAutoRule, error)
+	// PauseAutoRule switches orgID's rule id off (enabled = false), moving
+	// its revision and updated_at but not updated_by: the rule paused
+	// itself (an auto-send it covered went out from another address than
+	// its alias). A missing rule is ErrNotFound.
+	PauseAutoRule(ctx context.Context, orgID, id string, at time.Time) error
 	// CreateAutoRule inserts row, assigning its ID when empty.
 	CreateAutoRule(ctx context.Context, row *store.GtmAutoRule) error
 	// UpdateAutoRule is UpdateIdea for a rule (its kind is never written).
@@ -572,4 +604,8 @@ type Deps struct {
 	// ErrAttachmentsUnavailable.
 	// forge:optional-dep
 	Attachments Attachments
+	// SendAs lists a person's Gmail send-as addresses; nil makes
+	// ListGmailSendAs ErrSendAsUnavailable.
+	// forge:optional-dep
+	SendAs SendAs
 }
