@@ -174,8 +174,8 @@ function WorkflowRow({ workflow: w, mine, onUnlink }: { workflow: GtmCampaignWor
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" data-testid="gtm-workflow-row" aria-label={name}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          {mine && !w.workflowMissing ? (
-            <Link href={workflowBuilderPath(w.workflowName)} className="text-sm font-medium text-ink underline-offset-2 hover:underline">
+          {mine && !w.workflowMissing && w.workflowSlug ? (
+            <Link href={workflowBuilderPath(w.workflowSlug)} className="text-sm font-medium text-ink underline-offset-2 hover:underline">
               {name}
             </Link>
           ) : (
@@ -204,7 +204,7 @@ function WorkflowRow({ workflow: w, mine, onUnlink }: { workflow: GtmCampaignWor
         ) : (
           <span>Never run</span>
         )}
-        <Button variant="ghost" size="xs" leftIcon={<Unlink />} onClick={onUnlink} aria-haspopup="dialog" aria-label={`Unlink: ${name}`}>
+        <Button variant="ghost" size="xs" className="max-sm:h-8" leftIcon={<Unlink />} onClick={onUnlink} aria-haspopup="dialog" aria-label={`Unlink: ${name}`}>
           Unlink
         </Button>
       </div>

@@ -166,6 +166,17 @@ describe("tailoredWorkflowPrompt", () => {
     expect(prompt).not.toMatch(/gtm_idea/);
   });
 
+  it("falls back from the brief to the campaign and its steps both when tailoring and on every run, and declares the trigger without activating it", () => {
+    const prompt = tailoredWorkflowPrompt(base);
+    const fallback = "get_gtm_campaign_brief if it is available, else list_gtm_campaigns and list_gtm_campaign_steps";
+    expect(prompt.split(fallback)).toHaveLength(3);
+    expect(prompt).toContain(`starts each run by reading the campaign (${fallback})`);
+    expect(prompt).toContain("declares the template's trigger but leaves it unactivated");
+    expect(prompt).toContain("Never enable it or run it");
+    // No line may tell it to drop the trigger, nor to keep it live.
+    expect(prompt).not.toMatch(/live trigger|keeps the template's trigger/);
+  });
+
   it("relays where it can run: MCP or a checkout needs a machine or pool, with the template's pool", () => {
     const mcp = tailoredWorkflowPrompt({ ...base, needsMcp: true, needsMachine: true, defaultPoolName: "Sales pool" });
     expect(mcp).toContain("MCP tools, which only a run on a machine reaches");

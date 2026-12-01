@@ -934,12 +934,14 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const all = org(req.orgId);
       const existing = req.id ? find(all.workflowTemplates, req.id, "workflow template") : undefined;
       if (existing) checkRevision(req.id, req.expectedRevision, existing.revision);
+      const needsMcp = req.needsMcp ?? existing?.needsMcp ?? false;
       const next = create(GtmWorkflowTemplateSchema, {
         id: existing?.id ?? nextId("gtm-wtpl"), orgId: req.orgId, key: existing?.key ?? req.key, createdAt: existing?.createdAt ?? nowTs(),
         available: existing?.available ?? true, missingTools: existing?.missingTools ?? [],
         name: req.name ?? existing?.name ?? "", purpose: req.purpose ?? existing?.purpose ?? GtmWorkflowPurpose.OTHER, descriptionMd: req.descriptionMd ?? existing?.descriptionMd ?? "",
-        definition: req.definition ?? existing?.definition ?? "", needsMcp: req.needsMcp ?? existing?.needsMcp ?? false,
-        needsMachine: (req.needsMachine ?? existing?.needsMachine ?? false) || (req.needsMcp ?? false),
+        definition: req.definition ?? existing?.definition ?? "", needsMcp,
+        // An MCP template runs only on a machine, whether its MCP flag came with this request or was set before.
+        needsMachine: (req.needsMachine ?? existing?.needsMachine ?? false) || needsMcp,
         defaultMachinePoolId: req.defaultMachinePoolId ?? existing?.defaultMachinePoolId ?? "",
         source: GtmWorkflowTemplateSource.PERSON, revision: (existing?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
       });

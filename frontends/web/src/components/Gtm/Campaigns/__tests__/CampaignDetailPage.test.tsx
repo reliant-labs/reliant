@@ -79,7 +79,7 @@ const templates = [
   create(GtmCampaignTemplateSchema, { key: "outreach", name: "Outreach", steps: [create(GtmCampaignTemplateStepSchema, { title: "Find", kind: GtmCampaignStepKind.FIND })] }),
 ];
 const mineWf = create(GtmCampaignWorkflowSchema, {
-  id: "l-1", campaignId: "cmp-1", workflowId: "wf-1", workflowName: "prospect-finder", workflowOwnerId: ME, purpose: GtmWorkflowPurpose.PROSPECT_FINDER,
+  id: "l-1", campaignId: "cmp-1", workflowId: "wf-1", workflowName: "prospect-finder", workflowSlug: "wb-prospect-finder", workflowOwnerId: ME, purpose: GtmWorkflowPurpose.PROSPECT_FINDER,
   complete: true, enabled: true, activationCount: 1, lastFiredAt: day(-1), lastRunState: GtmWorkflowRunState.SUCCEEDED, lastRunChatId: "run-9",
 });
 const teammateWf = create(GtmCampaignWorkflowSchema, {
@@ -165,6 +165,52 @@ describe("CampaignDetailView: header and Overview", () => {
     expect(req.name).toBeUndefined();
   });
 
+  it("keeps what the person typed when the campaign moves to a new revision, and clears it only on Cancel or a save", async () => {
+    let current = live;
+    const update = vi.fn((req: UpdateCampaignRequest) => {
+      current = create(GtmCampaignSchema, { ...current, directionMd: req.directionMd ?? current.directionMd, revision: current.revision + 1 });
+      return { campaign: current };
+    });
+    const { queryClient } = renderGtm(<CampaignDetailView />, reads({ "GtmService.GetCampaign": () => ({ campaign: current, coverage: [] }), "GtmService.UpdateCampaign": update }), at());
+    const direction = (await screen.findByTestId("gtm-campaign-direction")).closest("div")!.parentElement!;
+    fireEvent.click(within(direction).getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Agent direction"), { target: { value: "Offices first." } });
+
+    // Someone marks it done meanwhile (a new revision, the direction untouched): the draft stays, with no warning.
+    current = create(GtmCampaignSchema, { ...current, status: GtmCampaignStatus.DONE, revision: 4 });
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText(/This campaign is done, so agents/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Agent direction")).toHaveValue("Offices first.");
+    expect(screen.queryByTestId("gtm-direction-moved")).not.toBeInTheDocument();
+
+    // The direction itself changes under the draft: still kept, and the card says what it reads now.
+    current = create(GtmCampaignSchema, { ...current, directionMd: "Cafés first.", revision: 5 });
+    await queryClient.invalidateQueries();
+    expect(await screen.findByTestId("gtm-direction-moved")).toHaveTextContent("Cafés first.");
+    expect(screen.getByLabelText("Agent direction")).toHaveValue("Offices first.");
+
+    // Cancel drops the draft; the next edit starts from the current direction.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(direction).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Agent direction")).toHaveValue("Cafés first.");
+    expect(screen.queryByTestId("gtm-direction-moved")).not.toBeInTheDocument();
+
+    // A save goes on the revision now on screen, and closes the editor.
+    fireEvent.change(screen.getByLabelText("Agent direction"), { target: { value: "Offices first." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save direction" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: "cmp-1", expectedRevision: 5, directionMd: "Offices first." })));
+    await waitFor(() => expect(screen.queryByLabelText("Agent direction")).not.toBeInTheDocument());
+  });
+
+  it.each([
+    [GtmCampaignStatus.ACTIVE, "This campaign is live"],
+    [GtmCampaignStatus.DONE, "This campaign is done"],
+    [GtmCampaignStatus.ARCHIVED, "This campaign is archived"],
+  ])("names the campaign's status in the direction note (%s)", async (status, words) => {
+    renderGtm(<CampaignDetailView />, reads({ "GtmService.GetCampaign": { response: { campaign: create(GtmCampaignSchema, { ...live, status }), coverage: [] } } }), at());
+    expect(await screen.findByTestId("gtm-direction-live-note")).toHaveTextContent(`${words}, so agents can only propose a change`);
+  });
+
   it("says when the campaign is not there", async () => {
     const { ConnectError, Code } = await import("@connectrpc/connect");
     renderGtm(<CampaignDetailView />, reads({ "GtmService.GetCampaign": { error: new ConnectError("no", Code.NotFound) } }), at());
@@ -213,7 +259,10 @@ describe("Steps", () => {
     const add = vi.fn(() => ({ step: step(3, GtmCampaignStepStatus.TODO) }));
     renderGtm(<CampaignDetailView />, reads({ "GtmService.UpdateCampaignStep": update, "GtmService.AddCampaignStep": add }), at());
     const panel = await screen.findByTestId("gtm-campaign-steps");
-    fireEvent.click(await within(panel).findByRole("button", { name: "Note: Step 2" }));
+    const toggle = await within(panel).findByRole("button", { name: "Note: Step 2" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     const note = within(panel).getByLabelText("Note for Step 2");
     expect(note).toHaveAttribute("maxLength", "2000");
     fireEvent.change(note, { target: { value: " Ten done by Friday. " } });
@@ -246,7 +295,8 @@ describe("Workflows", () => {
     expect(within(mine).getByText("Yours")).toBeInTheDocument();
     expect(within(mine).getByText("Succeeded")).toBeInTheDocument();
     expect(within(mine).getByRole("link", { name: /Open run/ })).toHaveAttribute("href", "/workflows/runs/run-9");
-    expect(within(mine).getByRole("link", { name: "prospect-finder" })).toHaveAttribute("href", "/workflow/prospect-finder");
+    // The builder opens the workflow by its slug, not its display name.
+    expect(within(mine).getByRole("link", { name: "prospect-finder" })).toHaveAttribute("href", "/workflow/wb-prospect-finder");
     const theirs = within(panel).getByRole("listitem", { name: "monday-drafter" });
     expect(within(theirs).getByText("Paused")).toBeInTheDocument();
     expect(within(theirs).getByText("A teammate's")).toBeInTheDocument();

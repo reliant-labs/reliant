@@ -171,7 +171,7 @@ export function CampaignDetailView() {
                 </p>
               </CardBody>
             </Card>
-            <DirectionCard key={`${campaign.id}@${campaign.revision}`} campaign={campaign} />
+            <DirectionCard key={campaign.id} campaign={campaign} />
           </div>
           <StepsPanel campaignId={campaign.id} />
         </div>
@@ -183,21 +183,31 @@ export function CampaignDetailView() {
   );
 }
 
+/** What the direction note calls a campaign that is past DRAFT, when an agent can only propose a change to its direction. */
+const DIRECTION_LOCKED: Partial<Record<GtmCampaignStatus, string>> = {
+  [GtmCampaignStatus.ACTIVE]: "This campaign is live",
+  [GtmCampaignStatus.DONE]: "This campaign is done",
+  [GtmCampaignStatus.ARCHIVED]: "This campaign is archived",
+};
+
 /**
  * The agent direction: what the campaign's agents and linked workflows do
  * now. A person edits it here (UpdateCampaign direction_md, on the revision
- * on screen); once the campaign is live, an agent can only propose a change.
- * Keyed on the revision by its caller, so a conflict starts again from the
- * current one.
+ * on screen); past DRAFT, an agent can only propose a change. Keyed on the
+ * campaign alone, so what the person typed survives a new revision (an
+ * Activate, a form save, a conflict re-read) and clears only on a save or
+ * Cancel, as TailorAnswers does; when the direction itself moved under the
+ * draft, it says so.
  */
 function DirectionCard({ campaign }: { campaign: GtmCampaign }) {
   const orgId = useGtmOrgId();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(campaign.directionMd);
+  // null: not editing. Otherwise the person's text, and the direction it started from.
+  const [draft, setDraft] = useState<{ text: string; from: string } | null>(null);
   const onError = useGtmWriteError();
-  const update = useUpdateCampaign({ onSuccess: () => setEditing(false), onError });
+  const update = useUpdateCampaign({ onSuccess: () => setDraft(null), onError });
   const changed = directionChangedLabel(campaign);
-  const live = campaign.status !== GtmCampaignStatus.DRAFT;
+  const locked = DIRECTION_LOCKED[campaign.status];
+  const editing = draft !== null;
   return (
     <Card>
       <CardBody>
@@ -209,27 +219,29 @@ function DirectionCard({ campaign }: { campaign: GtmCampaign }) {
           {!editing && (
             <div className="flex items-center gap-2">
               <PersonOnlyTag />
-              <Button variant="ghost" size="xs" leftIcon={<Pencil />} onClick={() => setEditing(true)}>
+              <Button variant="ghost" size="xs" leftIcon={<Pencil />} onClick={() => setDraft({ text: campaign.directionMd, from: campaign.directionMd })}>
                 Edit
               </Button>
             </div>
           )}
         </div>
-        {editing ? (
+        {draft ? (
           <div className="mt-3 space-y-2">
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} maxLength={DIRECTION_MAX} aria-label="Agent direction" resize="vertical" />
+            {draft.from !== campaign.directionMd && (
+              <p className="rounded-md bg-warning-surface px-2.5 py-1.5 text-xs text-warning-ink" role="status" data-testid="gtm-direction-moved">
+                The direction changed while you were editing. Saving replaces it with your text; it now reads: “{campaign.directionMd || "(empty)"}”
+              </p>
+            )}
+            <Textarea value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} rows={6} maxLength={DIRECTION_MAX} aria-label="Agent direction" resize="vertical" />
             <div className="flex justify-end gap-2">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  setText(campaign.directionMd);
-                  setEditing(false);
-                }}
+                onClick={() => setDraft(null)}
               >
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" loading={update.isPending} disabled={text === campaign.directionMd} onClick={() => update.mutate({ orgId, id: campaign.id, expectedRevision: campaign.revision, directionMd: text })}>
+              <Button variant="primary" size="sm" loading={update.isPending} disabled={draft.text === campaign.directionMd} onClick={() => update.mutate({ orgId, id: campaign.id, expectedRevision: campaign.revision, directionMd: draft.text })}>
                 Save direction
               </Button>
             </div>
@@ -244,9 +256,9 @@ function DirectionCard({ campaign }: { campaign: GtmCampaign }) {
             {changed}
           </p>
         )}
-        {live && (
+        {locked && (
           <p className="mt-3 rounded-md bg-surface-sunken px-2.5 py-1.5 text-xs text-ink-muted" data-testid="gtm-direction-live-note">
-            This campaign is live, so agents can only propose a change to its direction in a chat. You apply it here.
+            {locked}, so agents can only propose a change to its direction in a chat. You apply it here.
           </p>
         )}
       </CardBody>

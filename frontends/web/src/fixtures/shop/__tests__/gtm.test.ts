@@ -11,6 +11,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
+import { GtmCampaignStepKind } from "@/gen/reliant/v1/gtm_steps_pb";
 import {
   GtmAssetStatus,
   GtmBusinessModel,
@@ -35,7 +36,7 @@ import {
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
-import { GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
+import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
 import { GTM_ANSWERS } from "../handlers/reliant/gtm";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
@@ -51,6 +52,7 @@ function gtmClient() {
 }
 
 const org = { orgId: DEMO_ORG };
+const WEEKLY_BOX = GTM_CAMPAIGN_IDS.weeklyBox;
 
 /** Whole calendar days from the day `now` falls on to the day `at` falls on (negative: before). */
 function daysFromToday(now: number, at: number): number {
@@ -757,6 +759,32 @@ describe("the writes", () => {
     expect((await rejection(client.getAsset({ ...org, id: "gtm-asset-hn-hero" }))).code).toBe(Code.NotFound);
   });
 
+  it("refuses a step edit or a direction save on a revision that moved, naming the current one", async () => {
+    const client = gtmClient();
+    const [first] = (await client.listCampaignSteps({ ...org, campaignId: WEEKLY_BOX })).steps;
+    const noted = (await client.updateCampaignStep({ ...org, id: first!.id, expectedRevision: first!.revision, note: "First note." })).step!;
+    expect(noted.revision).toBe(first!.revision + 1);
+    const stale = await rejection(client.updateCampaignStep({ ...org, id: first!.id, expectedRevision: first!.revision, note: "From the old copy." }));
+    expect(stale.code).toBe(Code.Aborted);
+    expect(stale.findDetails(GtmRevisionConflictSchema)[0]).toMatchObject({ id: first!.id, expectedRevision: first!.revision, currentRevision: noted.revision });
+    expect((await client.listCampaignSteps({ ...org, campaignId: WEEKLY_BOX })).steps[0]?.note).toBe("First note.");
+
+    const { campaign } = await client.getCampaign({ ...org, id: WEEKLY_BOX });
+    const saved = (await client.updateCampaign({ ...org, id: WEEKLY_BOX, expectedRevision: campaign!.revision, directionMd: "Cafés first." })).campaign!;
+    const late = await rejection(client.updateCampaign({ ...org, id: WEEKLY_BOX, expectedRevision: campaign!.revision, directionMd: "Offices first." }));
+    expect(late.code).toBe(Code.Aborted);
+    expect(late.findDetails(GtmRevisionConflictSchema)[0]).toMatchObject({ id: WEEKLY_BOX, expectedRevision: campaign!.revision, currentRevision: saved.revision });
+    expect((await client.getCampaign({ ...org, id: WEEKLY_BOX })).campaign?.directionMd).toBe("Cafés first.");
+  });
+
+  it("keeps an MCP workflow template on a machine when an edit leaves its MCP flag out", async () => {
+    const client = gtmClient();
+    const { template } = await client.getWorkflowTemplate({ ...org, key: "crm-sync" });
+    expect([template?.needsMcp, template?.needsMachine]).toEqual([true, true]);
+    const edited = (await client.upsertWorkflowTemplate({ ...org, id: template!.id, expectedRevision: template!.revision, name: "CRM sync, renamed" })).template!;
+    expect([edited.name, edited.needsMcp, edited.needsMachine]).toEqual(["CRM sync, renamed", true, true]);
+  });
+
   it("answers every GtmService rpc, and refuses every one for another org but GetGtmAccess", async () => {
     const client = gtmClient();
     const other = { orgId: "org-someone-else" };
@@ -772,6 +800,19 @@ describe("the writes", () => {
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
       updatePositioning: () => client.updatePositioning({ ...other, expectedRevision: 0 }),
       createAssetUpload: () => client.createAssetUpload({ ...other, target: { case: "itemId", value: "x" }, filename: "a", contentType: "image/png", sizeBytes: 1n }), deleteAsset: () => client.deleteAsset({ ...other, assetId: "x" }),
+      // Campaign steps and templates (N5), and linked workflows (N6): refused even naming the shop org's own rows.
+      listCampaignTemplates: () => client.listCampaignTemplates(other),
+      upsertCampaignTemplate: () => client.upsertCampaignTemplate({ ...other, key: "outreach", expectedRevision: 1, name: "Outreach", steps: [{ title: "Find", kind: GtmCampaignStepKind.FIND }] }),
+      applyCampaignTemplate: () => client.applyCampaignTemplate({ ...other, campaignId: WEEKLY_BOX, templateKey: "outreach" }),
+      listCampaignSteps: () => client.listCampaignSteps({ ...other, campaignId: WEEKLY_BOX }),
+      updateCampaignStep: () => client.updateCampaignStep({ ...other, id: "gtm-step-weekly-box-1", expectedRevision: 1, note: "x" }),
+      reorderCampaignSteps: () => client.reorderCampaignSteps({ ...other, campaignId: WEEKLY_BOX, steps: [{ id: "gtm-step-weekly-box-1", expectedRevision: 1 }] }),
+      addCampaignStep: () => client.addCampaignStep({ ...other, campaignId: WEEKLY_BOX, title: "Retro" }),
+      listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: WEEKLY_BOX }),
+      linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: WEEKLY_BOX, workflowId: "wf-sample-prospects" }),
+      unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: WEEKLY_BOX, workflowId: "wf-sample-prospects" }),
+      listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "crm-sync" }),
+      upsertWorkflowTemplate: () => client.upsertWorkflowTemplate({ ...other, id: "gtm-wtpl-crm-sync", expectedRevision: 1, name: "CRM sync" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven (steps and templates), N6 six (linked workflows).

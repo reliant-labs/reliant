@@ -28,6 +28,9 @@ import { useGtmWriteError } from "../shared/writes";
 /** The longest note a step takes (UpdateCampaignStepRequest.note). */
 export const STEP_NOTE_MAX = 2000;
 
+/** A step action's tap target on a phone: at least 32px each way (an xs button is 24px). */
+const TAP = "max-sm:h-8 max-sm:min-w-8";
+
 /** A step's derived counter: "12/40 researched"; empty when the step has none. */
 export function progressLabel(step: Pick<GtmCampaignStep, "progress">): string {
   const p = step.progress;
@@ -130,15 +133,18 @@ function StepRow({
     <li className="px-4 py-3" data-testid="gtm-step" aria-label={step.title}>
       {/* On a phone the actions drop under the text, so the text keeps the row's width. */}
       <div className="flex flex-wrap items-start gap-x-3 sm:flex-nowrap">
-        <input
-          id={id}
-          type="checkbox"
-          className="mt-1 size-4 shrink-0 accent-ink"
-          checked={checked}
-          disabled={busy || skipped}
-          onChange={onToggle}
-          aria-label={`Done: ${step.title}`}
-        />
+        {/* The padding is the checkbox's tap target on a phone (at least 32px); the negative margin keeps the layout. */}
+        <label className="-m-2 shrink-0 p-2">
+          <input
+            id={id}
+            type="checkbox"
+            className="mt-1 block size-4 accent-ink"
+            checked={checked}
+            disabled={busy || skipped}
+            onChange={onToggle}
+            aria-label={`Done: ${step.title}`}
+          />
+        </label>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor={id} className={`text-sm font-medium ${skipped ? "text-ink-muted line-through" : "text-ink"}`}>
@@ -162,16 +168,16 @@ function StepRow({
           {noting ? <NoteEditor step={step} onClose={() => setNoting(false)} /> : step.note && <p className="mt-1 whitespace-pre-wrap rounded-md bg-surface-sunken px-2 py-1 text-xs text-ink">{step.note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 max-sm:mt-1 max-sm:basis-full max-sm:pl-5">
-          <Button variant="ghost" size="xs" onClick={() => setNoting((v) => !v)} aria-label={`Note: ${step.title}`} disabled={busy}>
+          <Button variant="ghost" size="xs" className={TAP} onClick={() => setNoting((v) => !v)} aria-label={`Note: ${step.title}`} aria-expanded={noting} disabled={busy}>
             <StickyNote className="size-3.5" aria-hidden="true" />
           </Button>
-          <Button variant="ghost" size="xs" onClick={() => onMove(-1)} disabled={busy || first} aria-label={`Move up: ${step.title}`}>
+          <Button variant="ghost" size="xs" className={TAP} onClick={() => onMove(-1)} disabled={busy || first} aria-label={`Move up: ${step.title}`}>
             <ArrowUp className="size-3.5" aria-hidden="true" />
           </Button>
-          <Button variant="ghost" size="xs" onClick={() => onMove(1)} disabled={busy || last} aria-label={`Move down: ${step.title}`}>
+          <Button variant="ghost" size="xs" className={TAP} onClick={() => onMove(1)} disabled={busy || last} aria-label={`Move down: ${step.title}`}>
             <ArrowDown className="size-3.5" aria-hidden="true" />
           </Button>
-          <Button variant="ghost" size="xs" onClick={onSkip} disabled={busy || checked} aria-label={`${skipped ? "Unskip" : "Skip"}: ${step.title}`}>
+          <Button variant="ghost" size="xs" className={TAP} onClick={onSkip} disabled={busy || checked} aria-label={`${skipped ? "Unskip" : "Skip"}: ${step.title}`}>
             {skipped ? "Unskip" : "Skip"}
           </Button>
         </div>
