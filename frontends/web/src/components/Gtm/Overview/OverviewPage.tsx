@@ -93,7 +93,8 @@ export function OverviewView() {
   const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, pageSize: 200 }, { enabled: !!orgId });
   const datedQ = useListItems({ orgId, scheduledFrom: weekStart, pageSize: 200 }, { enabled: !!orgId });
   const channels = useGtmChannels();
-  const [openItem, setOpenItem] = useState<GtmItem | null>(null);
+  // The open item's id: the dialog reads the item itself, so it stays current after an edit and once it leaves these lists.
+  const [openItemId, setOpenItemId] = useState<string | null>(null);
 
   const strategies = strategiesQ.data?.strategies ?? [];
   const review = reviewQ.data?.items ?? [];
@@ -169,7 +170,7 @@ export function OverviewView() {
                   {review.slice(0, LIST_LIMIT).map((i) => (
                     <li key={i.id} className="flex items-center gap-3 px-4 py-3">
                       <div className="min-w-0 flex-1">
-                        <button type="button" onClick={() => setOpenItem(i)} className="block max-w-full truncate rounded-sm text-left text-sm font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <button type="button" onClick={() => setOpenItemId(i.id)} className="block max-w-full truncate rounded-sm text-left text-sm font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           {i.title}
                         </button>
                         <span className="text-xs text-ink-muted">{formatAndChannel(i.format, channelOf(i))}</span>
@@ -189,7 +190,7 @@ export function OverviewView() {
                     <li key={i.id} className="flex items-center gap-3 px-4 py-3">
                       <time className="w-24 shrink-0 text-xs tabular-nums text-ink-muted sm:w-40">{formatWhen(i.scheduledAt)}</time>
                       <div className="min-w-0 flex-1">
-                        <button type="button" onClick={() => setOpenItem(i)} className="block max-w-full truncate rounded-sm text-left text-sm font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <button type="button" onClick={() => setOpenItemId(i.id)} className="block max-w-full truncate rounded-sm text-left text-sm font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           {i.title}
                         </button>
                         <span className="text-xs text-ink-muted">{formatAndChannel(i.format, channelOf(i))}</span>
@@ -203,7 +204,7 @@ export function OverviewView() {
           </div>
         </>
       )}
-      <ItemDialog item={openItem} onClose={() => setOpenItem(null)} />
+      <ItemDialog itemId={openItemId} item={[...review, ...dated].find((i) => i.id === openItemId)} onClose={() => setOpenItemId(null)} />
     </div>
   );
 }

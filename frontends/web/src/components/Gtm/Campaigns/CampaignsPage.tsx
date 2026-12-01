@@ -267,7 +267,7 @@ export function CampaignsView() {
           onCardClick={(card) => setOpenItemId(card.id.slice(ITEM_CARD.length))}
         />
       </div>
-      <ItemDialog item={items.find((i) => i.id === openItemId) ?? null} onClose={() => setOpenItemId(null)} />
+      <ItemDialog itemId={openItemId} item={items.find((i) => i.id === openItemId)} onClose={() => setOpenItemId(null)} />
       {form}
       {approving && (
         <PersonActionDialog
