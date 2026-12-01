@@ -5,6 +5,7 @@ package gtm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -751,3 +752,41 @@ var (
 	_ = slices.Contains[[]string]
 	_ = strings.Contains
 )
+
+// A definite not-sent whose release fails leaves the item held: its audit
+// row stays PENDING (not NOT_SENT while the item is still held), and a
+// person's resolve settles it and puts the item back where the hold took it
+// from (REVIEW). A row already settled NOT_SENT by an earlier release
+// failure still decides the status restored, and is left as it is.
+func TestAutoSend_NotSentWithAFailedRelease(t *testing.T) {
+	for _, settled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "row pending", true: "row already NOT_SENT"}[settled], func(t *testing.T) {
+			f := newFixture(t)
+			f.emailRule(t, func(s *AutoRuleSettings) { s.SendFromReview = true })
+			it := f.mail(t, FormatEmail, ItemReview, "")
+			f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+				return "", fmt.Errorf("refused: %w", ErrEmailNotSent)
+			}
+			f.store.failRelease = errors.New("db down")
+			_, err := f.evaluateAndSend(t, it, "c1")
+			require.ErrorIs(t, err, ErrEmailNotSent)
+
+			held, err := f.store.GetItem(ctx(), orgA, it.ID)
+			require.NoError(t, err)
+			require.Equal(t, ApprovalHash(it), held.ApprovalHash, "the release failed: still held")
+			acts := f.store.sendActions(orgA)
+			require.Len(t, acts, 1)
+			assert.Equal(t, string(AutoOutcomePending), acts[0].Outcome, "not NOT_SENT while the item is held")
+			if settled {
+				require.NoError(t, f.store.SettleAutoAction(ctx(), orgA, acts[0].ID, AutoOutcomeNotSent, "", t0))
+			}
+
+			f.pastInFlight()
+			got, err := f.svc.ResolveInDoubtSend(ctx(), person, ResolveInDoubtSendInput{ItemID: it.ID, ApprovalHash: held.ApprovalHash})
+			require.NoError(t, err)
+			assert.Equal(t, ItemReview, got.Status, "back where the hold took it from")
+			assert.Empty(t, got.ApprovalHash)
+			assert.Equal(t, string(AutoOutcomeNotSent), f.store.sendActions(orgA)[0].Outcome)
+		})
+	}
+}

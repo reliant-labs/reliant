@@ -34,6 +34,8 @@ type fakeStore struct {
 	pros *fakeProspects
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
+	// failRelease, when set, is returned by the next ReleaseItemSend.
+	failRelease error
 }
 
 func newFakeStore() *fakeStore {
@@ -204,6 +206,10 @@ func (f *fakeStore) HoldItemSend(_ context.Context, orgID, id string, revision i
 }
 
 func (f *fakeStore) ReleaseItemSend(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error {
+	if err := f.failRelease; err != nil {
+		f.failRelease = nil
+		return err
+	}
 	r, ok := f.items[id]
 	if !ok || r.OrgID != orgID || r.Revision != revision || r.Status != string(ItemApproved) || r.ApprovalHash != hash {
 		return ErrRevisionConflict

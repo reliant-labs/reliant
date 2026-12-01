@@ -353,7 +353,10 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 				return s.store.ReleaseItemSend(ctx, org, id, rev, hash, s.now(), false, status)
 			}); relErr != nil {
 				// A hold that stays costs a person's resolve, never a resend.
+				// Its audit row stays PENDING: the item is still held, and
+				// ResolveInDoubtSend settles the row with the person's answer.
 				s.log.WarnContext(ctx, "gtm: releasing a send hold failed", "item_id", id, "error", relErr)
+				return Item{}, ErrEmailNotSent
 			}
 			s.settleAuto(detached, auto, AutoOutcomeNotSent, "")
 			return Item{}, ErrEmailNotSent
@@ -442,23 +445,25 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		if subtle.ConstantTimeCompare([]byte(row.ApprovalHash), []byte(in.ApprovalHash)) != 1 {
 			return ErrApprovalMismatch
 		}
-		// The auto-send that took the hold, if one did: its audit row is
-		// settled with the person's answer, and a hold it took from REVIEW
-		// is released back to REVIEW.
+		// The auto-send that took the hold, if one did: a hold it took from
+		// REVIEW is released back to REVIEW, whatever its audit row says
+		// (a row already settled NOT_SENT whose release failed still names
+		// the status the hold took the item from), and the row is settled
+		// with the person's answer only while it is unsettled (PENDING or
+		// IN_DOUBT).
 		auto, err := s.store.LatestAutoSend(ctx, actor.OrgID, row.ID, row.ApprovalHash)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			auto = nil
 		case err != nil:
 			return err
-		case AutoActionOutcome(auto.Outcome) != AutoOutcomePending && AutoActionOutcome(auto.Outcome) != AutoOutcomeInDoubt:
-			auto = nil
 		}
+		unsettled := auto != nil && (AutoActionOutcome(auto.Outcome) == AutoOutcomePending || AutoActionOutcome(auto.Outcome) == AutoOutcomeInDoubt)
 		if in.GmailMessageID != nil {
 			if out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: *in.GmailMessageID, ApprovalHash: in.ApprovalHash}); err != nil {
 				return err
 			}
-			if auto != nil {
+			if unsettled {
 				return s.store.SettleAutoAction(ctx, actor.OrgID, auto.ID, AutoOutcomeSent, *in.GmailMessageID, s.now())
 			}
 			return nil
@@ -479,7 +484,7 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 				return cur.Revision, nil
 			})
 		}
-		if auto != nil {
+		if unsettled {
 			if err := s.store.SettleAutoAction(ctx, actor.OrgID, auto.ID, AutoOutcomeNotSent, "", s.now()); err != nil {
 				return err
 			}
