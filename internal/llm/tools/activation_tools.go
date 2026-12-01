@@ -45,13 +45,16 @@ type ActivationParams struct {
 	// owner's machine pools (TriggerDefinition.machine_pool_id), by id or by
 	// name: give at most one. A pool replaces machine_id/no_machine, and
 	// either of those set on an update replaces the pool.
-	MachinePoolID  *string           `json:"machine_pool_id,omitempty" jsonschema:"description=Id of one of the owner's machine pools to run on instead of one machine (list_machines lists pools). Each run goes to the pool's least-loaded member\\, so machines can be added or swapped without editing the activation. Cannot be combined with machine_id or no_machine. On update an explicit empty string unbinds the pool; then give machine_id or no_machine."`
-	MachinePool    *string           `json:"machine_pool,omitempty" jsonschema:"description=Name of one of the owner's machine pools (e.g. pipeline): the same as machine_pool_id\\, by name. Give machine_pool or machine_pool_id\\, not both."`
-	ConnectionID   *string           `json:"connection_id,omitempty" jsonschema:"description=Connection ID; empty selects the default connection."`
-	Params         map[string]any    `json:"params,omitempty" jsonschema:"description=Typed workflow inputs; replaces the params map when supplied."`
-	Presets        map[string]string `json:"presets,omitempty" jsonschema:"description=Workflow preset assignments."`
-	Message        *string           `json:"message,omitempty" jsonschema:"description=Seed prompt; omitted uses declaration prompt on create."`
-	ActingIdentity *string           `json:"acting_identity,omitempty" jsonschema:"description=Who GitHub writes speak as: app (the Reliant GitHub bot) or owner. Defaults to app on create and to unchanged on update; choose owner only to write under the owner's own account."`
+	MachinePoolID *string `json:"machine_pool_id,omitempty" jsonschema:"description=Id of one of the owner's machine pools to run on instead of one machine (list_machines lists pools). Each run goes to the pool's least-loaded member\\, so machines can be added or swapped without editing the activation. Cannot be combined with machine_id or no_machine. On update an explicit empty string unbinds the pool; then give machine_id or no_machine."`
+	MachinePool   *string `json:"machine_pool,omitempty" jsonschema:"description=Name of one of the owner's machine pools (e.g. pipeline): the same as machine_pool_id\\, by name. Give machine_pool or machine_pool_id\\, not both."`
+	// PlacementPriority is TriggerDefinition.placement_priority: nil keeps
+	// the saved value on update (none on create).
+	PlacementPriority *int              `json:"placement_priority,omitempty" jsonschema:"description=Orders this activation's runs against every other run waiting for the same machine pool: higher places first\\, and a pool's reserved slots go only to runs at or above its reserved_min_priority. Overrides the workflow's placement.priority (default 0). Omitted keeps the saved value on update."`
+	ConnectionID      *string           `json:"connection_id,omitempty" jsonschema:"description=Connection ID; empty selects the default connection."`
+	Params            map[string]any    `json:"params,omitempty" jsonschema:"description=Typed workflow inputs; replaces the params map when supplied."`
+	Presets           map[string]string `json:"presets,omitempty" jsonschema:"description=Workflow preset assignments."`
+	Message           *string           `json:"message,omitempty" jsonschema:"description=Seed prompt; omitted uses declaration prompt on create."`
+	ActingIdentity    *string           `json:"acting_identity,omitempty" jsonschema:"description=Who GitHub writes speak as: app (the Reliant GitHub bot) or owner. Defaults to app on create and to unchanged on update; choose owner only to write under the owner's own account."`
 }
 
 // ActivationPreview is a validated, immutable approval description, never a grant.

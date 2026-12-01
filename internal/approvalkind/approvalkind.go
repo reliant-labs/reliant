@@ -49,6 +49,7 @@ const (
 	toolManageMachinePool       = "manage_machine_pool"
 	toolManageChange            = "manage_change"
 	toolProposeConnection       = "propose_connection"
+	toolSendGtmEmail            = "send_gtm_email"
 )
 
 // toolRoles is every card-raising tool and the level that decides its card.
@@ -71,6 +72,9 @@ var toolRoles = map[string]Role{
 	// (approval/connection_proposal.go); a collaborator approving would put
 	// their credential into the owner's run.
 	toolProposeConnection: Owner,
+	// Sending GTM email leaves Reliant through the owner's connection and
+	// requires the owner's approval for every send.
+	toolSendGtmEmail: Owner,
 }
 
 // Source is what raised an approval, as ApprovalCreate knows it.

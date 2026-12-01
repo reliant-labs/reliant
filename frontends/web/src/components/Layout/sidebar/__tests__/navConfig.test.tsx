@@ -64,6 +64,7 @@ describe("the hybrid nav's shape", () => {
       "agents",
       "dashboards",
       "observability",
+      "ml",
       "analytics",
       "deployments",
       "tests",
@@ -85,7 +86,7 @@ describe("the hybrid nav's shape", () => {
     expect(flattenIds(hybridNav.items, ctx)).not.toContain("security");
     const unregister = registerConsoleNavEntry({ id: "advisories", label: "Advisories", segment: "advisories", after: "more-tools", group: "security" });
     try {
-      expect(topIds(ctx)).toEqual(["overview", "slot-inbox", "agents", "dashboards", "observability", "analytics", "deployments", "tests", "data", "storage", "auth", "security", "configure"]);
+      expect(topIds(ctx)).toEqual(["overview", "slot-inbox", "agents", "dashboards", "observability", "ml", "analytics", "deployments", "tests", "data", "storage", "auth", "security", "configure"]);
       expect(flattenIds(hybridNav.items, ctx)).toContain("registered-advisories");
       // Not in Analytics: a Security row joins Security alone.
       const analytics = hybridNav.items.find((item) => item.id === "analytics")!;
@@ -100,8 +101,8 @@ describe("the hybrid nav's shape", () => {
     expect(hybridNav.footer.find((item) => item.id === "settings")?.kind).toBe("row");
   });
 
-  it("drills in only for Agents, GTM and Observability", () => {
-    expect(drillInIds(hybridNav)).toEqual(["agents", "gtm", "observability"]);
+  it("drills in only for Agents, Observability, ML and GTM", () => {
+    expect(drillInIds(hybridNav)).toEqual(["agents", "observability", "ml", "gtm"]);
   });
 
   it("lists Dashboards once, and Inbox once at the top level and once in Agents", () => {
@@ -279,6 +280,7 @@ describe("drill-in is derived from the route", () => {
     // The old name still names the page.
     [consolePath("shopfront", { kind: "speed-insights" }), "observability"],
     [orgPath({ kind: "obs-view", view: "traces" }), "observability"],
+    [orgPath({ kind: "ml", view: "runs" }), "ml"],
     [consolePath("shopfront", { kind: "analytics" }), null],
     [consolePath("shopfront", { kind: "obs-view", view: "dashboards" }), null],
     [inboxPath(), null],
@@ -410,6 +412,21 @@ describe("the nav's tour anchors", () => {
   });
 });
 
+describe("the Agent sandboxes rows' housekeeping dot", () => {
+  const slots = { "sandboxes-housekeeping": () => <span data-testid="housekeeping-slot" /> };
+
+  it("Agents › Sandboxes carries it", () => {
+    render(<NavRenderer config={hybridNav} ctx={ctxAt(sandboxesPath())} slots={slots} onNavigate={vi.fn()} />);
+    expect(screen.getByTestId("nav-sandboxes")).toContainElement(screen.getByTestId("housekeeping-slot"));
+  });
+
+  it("Settings › Agent sandboxes carries it, and no other Settings row does", () => {
+    render(<NavRenderer config={hybridNav} ctx={ctxAt(settingsPath("notifications"))} slots={slots} onNavigate={vi.fn()} />);
+    expect(screen.getAllByTestId("housekeeping-slot")).toHaveLength(1);
+    expect(screen.getByTestId("nav-settings-machines")).toContainElement(screen.getByTestId("housekeeping-slot"));
+  });
+});
+
 describe("GTM ›, gated per org", () => {
   const on = { features: { gtm: true } };
 
@@ -419,10 +436,13 @@ describe("GTM ›, gated per org", () => {
     expect(topIds(ctxAt(inboxPath(), { features: { gtm: false } }))).not.toContain("gtm");
   });
 
-  it("sits right after Agents when shown, and drills into its six pages", () => {
+  it("sits below Security, right before Configure, when shown, and drills into its six pages", () => {
     const ctx = ctxAt(inboxPath(), on);
     const ids = topIds(ctx);
-    expect(ids.indexOf("gtm")).toBe(ids.indexOf("agents") + 1);
+    expect(ids.indexOf("gtm")).toBeGreaterThan(ids.indexOf("auth"));
+    expect(ids.indexOf("gtm")).toBe(ids.indexOf("configure") - 1);
+    const order = hybridNav.items.map((item) => item.id);
+    expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
     expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
     expect(hrefOf(gtm, ctx)).toBe(gtmPath("ideas"));

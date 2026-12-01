@@ -93,6 +93,29 @@ func TestProjectMergeNamesEveryProjectColumn(t *testing.T) {
 	})
 }
 
+func TestProjectMergeExplicitGroupMemberships(t *testing.T) {
+	f := newMergeFixture(t, nil, nil)
+	for _, group := range []string{"source-only", "both", "target-only"} {
+		f.exec(`INSERT INTO project_groups (id, created_by, name) VALUES ($1, $2, $1)`, group, mergeOwner)
+	}
+	f.exec(`INSERT INTO project_group_members (group_id, project_id, position) VALUES
+		('source-only', $1, 3), ('both', $1, 2), ('both', $2, 7), ('target-only', $2, 4)`, mergeSource, mergeTarget)
+	if _, err := f.merge(); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(`SELECT count(*) FROM project_group_members WHERE project_id = $1`, mergeSource); n != 0 {
+		t.Fatalf("source retains %d group memberships", n)
+	}
+	if n := f.count(`SELECT count(*) FROM project_group_members WHERE project_id = $1`, mergeTarget); n != 3 {
+		t.Fatalf("target has %d group memberships, want 3", n)
+	}
+	for group, position := range map[string]int{"source-only": 3, "both": 7, "target-only": 4} {
+		if n := f.count(`SELECT position FROM project_group_members WHERE group_id = $1 AND project_id = $2`, group, mergeTarget); n != position {
+			t.Errorf("group %s: position %d, want %d", group, n, position)
+		}
+	}
+}
+
 const (
 	mergeOwner  = "merge-owner"
 	mergeSource = "p-src"

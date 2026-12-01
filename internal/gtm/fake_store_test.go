@@ -24,6 +24,8 @@ type fakeStore struct {
 	seq         int
 	// r2s holds the r2/r3 tables (fake_store_r2_test.go).
 	r2s *fakeR2
+	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
+	stepsS *fakeSteps
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 }

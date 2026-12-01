@@ -391,6 +391,14 @@ what needs a person (a question, an approval, a failed run, a broken automation)
 the automation's failure item. A workflow that must tell a person something after a success does it with an explicit
 step: a Slack, SMS or email message, or an async ask_user question.
 
+**When a run should stand down: `outcome: skipped`.** A run that chose not to do its work this time, for
+a reason that clears on its own (its machine or environment is unhealthy, another run holds the work, a person must
+first fix something it already reported), and will be asked again on its next tick, routes to a node with
+`outcome: skipped`, not `outcome: failure`. It is not a failure anywhere: no `on_failure`, no failure
+notification, no Inbox item, and it neither ends nor extends the automation's failure streak. It archives like a
+success, a run of three or more reads Degraded on the automations page, and a GitHub check concludes `cancelled`.
+Use `outcome: failure` for anything a person must act on.
+
 What `trigger.payload` holds, by source:
 
 | Source | trigger.payload |
@@ -971,6 +979,7 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `check` | WorkflowCheck | No | *A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending (success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, head_sha, output, timeout}. See WorkflowCheck below.* |
 | `observe` | NodeObserve | No | *The default observe block for every node of this graph ({attributes, events, metrics}, templates over each node's `output` and `node`), merged with a node's own: attributes by key and metrics by name (the node wins), events concatenated. Not inherited by sub-workflows. See the nodes reference, Observability. This release reads and validates it and records nothing yet.* |
 | `timeout` | string | No | *Bounds a run, as a literal Go duration more than zero and at most 168h (7 days), e.g. `timeout: 3h`, counted from the run's start and across continue-as-new; it keeps counting while the run is paused or waits for an approval, a question, a machine or capacity. When it passes the run is stopped like a user stop and ends FAILED with "run timeout <d> exceeded" (failure.error_code `run_timeout`); on_failure and finally still run, outside it. Only the run's root workflow's applies. Unset: no bound.* |
+| `placement` | WorkflowPlacement | No | *How the workflow's runs queue for a slot on a machine pool: {priority: <int \| CEL>}. It orders runs of EVERY workflow sharing the pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.* |
 
 ## Edge
 

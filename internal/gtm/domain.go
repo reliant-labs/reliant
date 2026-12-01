@@ -175,6 +175,13 @@ type Campaign struct {
 	Revision          int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	// DirectionMD is the agent direction every linked workflow reads.
+	DirectionMD string
+	// DirectionUpdatedBy, DirectionUpdatedByKind and DirectionUpdatedAt
+	// say who last changed DirectionMD, and when; zero until it changes.
+	DirectionUpdatedBy     string
+	DirectionUpdatedByKind ActorKindName
+	DirectionUpdatedAt     *time.Time
 }
 
 // CampaignDetail is a campaign with the ideas and items linked to it, each
@@ -271,7 +278,9 @@ type ClaimFinding struct {
 	// ClaimID and ClaimText are the registry claim it matched, if any.
 	ClaimID   string
 	ClaimText string
-	// Reason says why a matched claim does not vouch for it.
+	// Reason says why a matched claim does not vouch for it (MATCHED_UNVERIFIED),
+	// or, on UNMATCHED_RISKY, "ambiguous negation" when whether the text
+	// negates the mention cannot be decided (claimcheck.Reason*).
 	Reason string
 	// Blocking is true for every kind but MATCHED_VERIFIED.
 	Blocking bool
@@ -418,6 +427,11 @@ type CreateCampaignInput struct {
 	// PlannedChannelIDs are channels of the org; PlannedFormats formats.
 	PlannedChannelIDs []string
 	PlannedFormats    []ItemFormat
+	// TemplateKey, when set, starts the campaign with that template's steps
+	// (and its default formats when PlannedFormats is empty).
+	TemplateKey string
+	// DirectionMD is the agent direction (MaxDirectionLen).
+	DirectionMD string
 }
 
 // UpdateCampaignInput is the input to Service.UpdateCampaign. A nil field is
@@ -438,6 +452,8 @@ type UpdateCampaignInput struct {
 	// (empty clears them).
 	PlannedChannelIDs *[]string
 	PlannedFormats    *[]ItemFormat
+	// DirectionMD, when set, replaces the agent direction ("" clears it).
+	DirectionMD *string
 }
 
 // ListItemsInput is the input to Service.ListItems.

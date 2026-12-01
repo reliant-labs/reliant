@@ -221,6 +221,18 @@ func TestR2MethodsAreNotFoundWhenTheGateRefuses(t *testing.T) {
 			})
 		}
 	}
+	// No store: the same bare refusal, never a panic on the first read.
+	for mname, call := range methods {
+		t.Run("no store/"+mname, func(t *testing.T) {
+			blobs := newFakeBlobs()
+			svc := New(Deps{Store: nil, Gate: allowGate(orgA), Assets: blobs, Connections: &MockConnections{}, Attachments: &fakeAttachments{}})
+			var err error
+			require.NotPanics(t, func() { err = call(svc, person) })
+			require.ErrorIs(t, err, ErrNotFound)
+			assert.Equal(t, "not found", err.Error())
+			assert.Empty(t, blobs.puts)
+		})
+	}
 }
 
 func TestStrategies(t *testing.T) {

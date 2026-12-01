@@ -13,6 +13,124 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.45.0" description="November 30, 2026">
+### 2 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.44.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: tag:gtm loads every GTM tool, for entitled callers only** [#4104](https://github.com/reliant-labs/reliant/pull/4104)
+- **workflows: a run records its workflow source, the catalog its definitions are pinned to (#1829 stage 1c)** [#4102](https://github.com/reliant-labs/reliant/pull/4102)
+
+#### Changed
+
+- **workflows: one fs.FS indexer for project workflows, presets and scenarios, shared by daemon and server (#1829 stage 1a)** [#4095](https://github.com/reliant-labs/reliant/pull/4095)
+- **workflows: user workflows need no repo or machine sync** [#4106](https://github.com/reliant-labs/reliant/pull/4106)
+- **pin: forge@fae2ca41847e (concurrent build stages, SBOM scans and snapshot reads; per-service release_health skips)** [#4105](https://github.com/reliant-labs/reliant/pull/4105)
+- **merge-gate: forge generate skips the compile check the gate repeats (--skip-compile-check)** [#4113](https://github.com/reliant-labs/reliant/pull/4113)
+- **deploy: retire reliant's deprecated demo env** [#4110](https://github.com/reliant-labs/reliant/pull/4110)
+
+#### Fixed
+
+- **web: make the shop fixture world demo-ready** [#4103](https://github.com/reliant-labs/reliant/pull/4103)
+
+</Update>
+
+<Update label="v1.44.0" description="November 30, 2026">
+### 3 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.43.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: project groups and tags as scopes — switcher, breadcrumb zoom, group editor** [#4060](https://github.com/reliant-labs/reliant/pull/4060)
+- **web: GTM sits below Security in the left nav** [#4092](https://github.com/reliant-labs/reliant/pull/4092)
+- **web: start a chat on a project or a group; retire ad-hoc multi-project chats** [#4058](https://github.com/reliant-labs/reliant/pull/4058)
+
+#### Changed
+
+- **ci: web-release-build.sh can keep its bundle (WEB_RELEASE_BUILD_DIST), so the PR check builds the renderer once** [#4088](https://github.com/reliant-labs/reliant/pull/4088)
+- **web: assert scope chip on legacy project routes** [#4090](https://github.com/reliant-labs/reliant/pull/4090)
+- **test-affected: go.mod selects the codegen lanes only when a generator can see it** [#4089](https://github.com/reliant-labs/reliant/pull/4089)
+- **design: record the owner's approval of Reliant Engine's decisions** [#4093](https://github.com/reliant-labs/reliant/pull/4093)
+- **db: remove obsolete machine-state forwarding methods** [#4097](https://github.com/reliant-labs/reliant/pull/4097)
+
+#### Fixed
+
+- **gtm: post-launch follow-ups (analytics error details, fixture check, idea body, claimcheck reason, nil-store refusal)** [#4087](https://github.com/reliant-labs/reliant/pull/4087)
+
+</Update>
+
+<Update label="v1.43.0" description="November 30, 2026">
+### 2 new features and 2 other changes
+
+Every pull request merged since v1.42.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **projects: project groups and tags; start a chat on a group** [#4062](https://github.com/reliant-labs/reliant/pull/4062)
+- **inbox: prioritize questions and quiet recurring automation failures** [#3754](https://github.com/reliant-labs/reliant/pull/3754)
+
+#### Changed
+
+- **orgs: skip lazy backfill locks when nothing needs stamping** [#3757](https://github.com/reliant-labs/reliant/pull/3757)
+- **daemonruntime: request housekeeping in inbox approval proof** [#4085](https://github.com/reliant-labs/reliant/pull/4085)
+
+</Update>
+
+<Update label="v1.42.0" description="November 30, 2026">
+### 2 new features and 3 other changes
+
+Every pull request merged since v1.41.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **files: upload any file into the Files tab** [#3665](https://github.com/reliant-labs/reliant/pull/3665)
+- **gtm: compose GTM in internal/app (gate, domain, handlers, tools, assets) + integration test** [#3879](https://github.com/reliant-labs/reliant/pull/3879)
+
+#### Changed
+
+- **web: ObservabilityService's panels and service graph run on its generated hooks; paged logs and traces over its client, with relative time windows** [#3724](https://github.com/reliant-labs/reliant/pull/3724)
+- **feat(web): per-chat Trace tab on GetChatTrace with the GenAI steps lens (#4070)** [#4077](https://github.com/reliant-labs/reliant/pull/4077)
+- **web: delete flaky sampleScope.enumeration (flake:removed #4082)** [#4083](https://github.com/reliant-labs/reliant/pull/4083)
+
+</Update>
+
+<Update label="v1.41.0" description="November 30, 2026">
+### 6 new features, 3 fixes and 9 other changes
+
+Every pull request merged since v1.40.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: Calendar and Positioning & facts pages on GtmService** [#3819](https://github.com/reliant-labs/reliant/pull/3819)
+- **gtm: forge-bucket AssetStore, GtmAssetsConfig and the stale-PENDING sweep** [#3873](https://github.com/reliant-labs/reliant/pull/3873)
+- **gtm: GtmService Connect handlers over the domain service** [#3864](https://github.com/reliant-labs/reliant/pull/3864)
+- **gtm: GTM agent tools (ideas, strategies, campaigns, calendar, channels, claims, analytics, assets, send_gtm_email)** [#3870](https://github.com/reliant-labs/reliant/pull/3870)
+- **web: thumbs up/down on agent replies, sent as the ai_feedback product event** [#4069](https://github.com/reliant-labs/reliant/pull/4069)
+- **web: per-chat Trace tab on GetChatTrace with the GenAI steps lens** [#4070](https://github.com/reliant-labs/reliant/pull/4070)
+
+#### Changed
+
+- **workflow: inject machine pause state store** [#4065](https://github.com/reliant-labs/reliant/pull/4065)
+- **trigger: drop the Gmail e2e test's wall-clock-dependent mailbox read count (flake:removed #4071)** [#4072](https://github.com/reliant-labs/reliant/pull/4072)
+- **design: Reliant Engine — API and white-label access to Reliant workflows** [#4068](https://github.com/reliant-labs/reliant/pull/4068)
+- **Revert "feat(web): per-chat Trace tab on GetChatTrace with the GenAI steps lens (#4070)"** [#4076](https://github.com/reliant-labs/reliant/pull/4076)
+- **web: include Trace in sidebar geometry expectations** [#4079](https://github.com/reliant-labs/reliant/pull/4079)
+- **refactor(web): VulnerabilityService reads run on its generated hooks (#3706)** [#4053](https://github.com/reliant-labs/reliant/pull/4053)
+- **reconciliation: write recovery notes through message service** [#4067](https://github.com/reliant-labs/reliant/pull/4067)
+- **pgo: refresh default.pgo from prod profiles** [#4075](https://github.com/reliant-labs/reliant/pull/4075)
+- **refactor(web): DeliveryInsightsService and ActivityService reads run on their generated hooks, with relative windows (#3728)** [#4052](https://github.com/reliant-labs/reliant/pull/4052)
+
+#### Fixed
+
+- **daemonruntime: single-checkout git commands are admitted by the checkout they name, not refused during every recovery lease on the machine** [#4066](https://github.com/reliant-labs/reliant/pull/4066)
+- **approvalkind: classify GTM email approvals as owner-only** [#4073](https://github.com/reliant-labs/reliant/pull/4073)
+- **workflow: a slow run-outcome read no longer fails the terminal status write** [#4064](https://github.com/reliant-labs/reliant/pull/4064)
+
+</Update>
+
 <Update label="v1.40.0" description="November 30, 2026">
 ### 7 new features, 6 fixes and 9 other changes
 

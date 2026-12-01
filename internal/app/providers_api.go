@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
@@ -1381,7 +1382,9 @@ type WorkflowReconciler struct{ reconciler *reconciliation.Reconciler }
 
 // WorkflowReconcilerDeps is everything a pass reads and repairs through.
 type WorkflowReconcilerDeps struct {
-	DB         *db.Repo
+	DB *db.Repo
+	// Messages is the transactional writer for reconciler recovery notes.
+	Messages   messagewrite.Service
 	Temporal   *TemporalClient
 	Namespace  string
 	ResetGuard *v2workflow.ResetAttemptGuard
@@ -1451,6 +1454,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	}
 	r := reconciliation.New(reconciliation.Deps{
 		Store:            d.DB,
+		Messages:         d.Messages,
 		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
 		ToolCalls:        store.NewToolCallExtStore(d.DB.ORM()),

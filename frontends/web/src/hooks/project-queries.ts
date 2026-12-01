@@ -103,6 +103,8 @@ export interface Project {
   // When it was last shared with its org (Project.shared_at, RFC 3339);
   // absent while it is private.
   shared_at?: string;
+  /** The project's tags, `key:value` (Project.tags): what a group's tag rule and a `?tag=` scope match. */
+  tags?: string[];
 }
 
 // ProjectDaemonInfo mirrors the proto ProjectDaemon row — one record per
@@ -171,6 +173,7 @@ export function projectFromProto(proto: ProtoProject): Project {
     viewer_access: proto.viewerAccess || undefined,
     visibility: proto.visibility === ResourceVisibility.ORG ? "org" : undefined,
     shared_at: proto.visibility === ResourceVisibility.ORG ? proto.sharedAt || undefined : undefined,
+    tags: proto.tags?.length ? [...proto.tags] : undefined,
   };
 }
 
@@ -243,7 +246,7 @@ export function sameProject(a: Project, b: Project): boolean {
  * shell's pickers render before a session lands) wait for the session rather
  * than going out without a credential and coming back 401.
  */
-const useHasSession = useHasAuthSession;
+export const useHasSession = useHasAuthSession;
 
 // ── The project list ────────────────────────────────────────────────────────
 

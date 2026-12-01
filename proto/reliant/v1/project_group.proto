@@ -1,0 +1,264 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "reliant/v1/common.proto";
+import "reliant/v1/project.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// ProjectGroupService keeps named groups of projects: the scopes the shell's
+// switcher offers between "all projects" and one project, and what a chat can
+// be started on (StartChatRequest.project_group_id).
+//
+// A group belongs to an organization. It is PRIVATE (its creator's alone) or
+// ORG (every live member of the organization sees it). Its members are either
+// listed (EXPLICIT, in an order) or every project carrying one of the tags of
+// its rule (TAG_RULE, "team:mobile or kind:expo"; Project.tags).
+//
+// A group never widens access. Its members are resolved on the server for the
+// caller, at each read: only the projects the caller may read are members,
+// their own and those shared with the organization (SharingService), so two
+// members of one org can see different members of one group, and a project
+// the caller cannot read is never named, not even by id.
+//
+// Who may change a group: its creator, for a PRIVATE group; an owner or admin
+// of its organization, acting as a person, for an ORG group. Anyone else who
+// can see it gets PERMISSION_DENIED; anyone who cannot see it gets NOT_FOUND.
+//
+// The (buf.validate) rules state the contract; the user API chain does not
+// run them (serverkit.NoValidate), so the service checks each one and answers
+// InvalidArgument.
+service ProjectGroupService {
+  // ListProjectGroups lists the groups the caller sees in an organization:
+  // their own PRIVATE groups and the organization's ORG groups, by name.
+  // Each carries its members resolved for the caller.
+  // forge:custom — the caller's private groups plus the org's, each resolved for the caller
+  rpc ListProjectGroups(ListProjectGroupsRequest) returns (ListProjectGroupsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      activity: {none: "read-only: lists groups and their members as the caller sees them"}
+    };
+  }
+
+  // GetProjectGroup returns one group with its members resolved for the
+  // caller, in group order, each as the caller reads the project (a shared
+  // project in the viewer's shape, without path).
+  // forge:custom — resolves the group's members for the caller
+  rpc GetProjectGroup(GetProjectGroupRequest) returns (GetProjectGroupResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      activity: {none: "read-only: one group and its members as the caller sees them"}
+    };
+  }
+
+  // CreateProjectGroup creates a group in an organization. An ORG group may
+  // be created only by an owner or admin of the organization (acting as a
+  // person); a PRIVATE one by any live member. Every listed member must be a
+  // project of the organization the caller may read (NOT_FOUND otherwise).
+  // forge:custom — validates the members against what the caller may read and decides who may create an org group
+  rpc CreateProjectGroup(CreateProjectGroupRequest) returns (CreateProjectGroupResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "create"
+        target: {
+          kind: "project_group"
+          id: "response.group.id"
+          label: "response.group.name"
+        }
+        detail: ["response.group.visibility"]
+      }
+    };
+  }
+
+  // UpdateProjectGroup changes a group. Unset fields are left alone; a set
+  // members or tag_rule replaces the whole list. A listed member the caller
+  // cannot read is NOT_FOUND. Members someone else added that the caller
+  // cannot read are kept, after the caller's list, so an editor never drops
+  // what they cannot see. Making an ORG group PRIVATE is its creator's alone
+  // (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+  // forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
+  rpc UpdateProjectGroup(UpdateProjectGroupRequest) returns (UpdateProjectGroupResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "update"
+        target: {
+          kind: "project_group"
+          id: "group_id"
+          label: "response.group.name"
+        }
+      }
+    };
+  }
+
+  // DeleteProjectGroup deletes a group. Chats started on it keep their
+  // projects (they were snapshotted at the start) and their
+  // Chat.project_group_id, which then names no group.
+  // forge:custom — decides who may delete (creator, or an org admin for an org group)
+  rpc DeleteProjectGroup(DeleteProjectGroupRequest) returns (DeleteProjectGroupResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "project_group"
+          id: "group_id"
+        }
+      }
+    };
+  }
+}
+
+// ProjectGroupMembership is how a group's members are chosen.
+enum ProjectGroupMembership {
+  PROJECT_GROUP_MEMBERSHIP_UNSPECIFIED = 0;
+  // The listed projects, in their listed order.
+  PROJECT_GROUP_MEMBERSHIP_EXPLICIT = 1;
+  // Every project carrying at least one of the rule's tags, by name. Kept up
+  // to date as tags change.
+  PROJECT_GROUP_MEMBERSHIP_TAG_RULE = 2;
+}
+
+// ProjectGroup is a named group of projects, resolved for the caller.
+message ProjectGroup {
+  string id = 1;
+  // The organization the group belongs to. Unset only in a deployment with
+  // no organizations, where every group is PRIVATE.
+  optional string org_id = 2;
+  // Who created the group. A PRIVATE group is theirs alone.
+  string created_by_user_id = 3;
+  string name = 4;
+  // PRIVATE (its creator's) or ORG (every live member of the org sees it).
+  ResourceVisibility visibility = 5;
+  ProjectGroupMembership membership = 6;
+  // The rule of a TAG_RULE group: a project is a member when it carries any
+  // of these `key:value` tags. Empty for an EXPLICIT group.
+  repeated string tag_rule = 7;
+  // The members the caller may read, in group order (EXPLICIT: the listed
+  // order; TAG_RULE: by name). Never a project the caller cannot read.
+  repeated string member_project_ids = 8;
+  // len(member_project_ids), for a list that shows counts only.
+  int32 member_count = 9;
+  // True when the caller may change or delete the group: its creator for a
+  // PRIVATE group, an owner or admin of its org for an ORG group.
+  bool can_edit = 10;
+  // RFC 3339.
+  string created_at = 11;
+  string updated_at = 12;
+}
+
+message ListProjectGroupsRequest {
+  // The organization to list in; it must be one the caller is a live member
+  // of. Unset: the caller's default organization.
+  optional string org_id = 1;
+}
+
+message ListProjectGroupsResponse {
+  repeated ProjectGroup groups = 1;
+}
+
+message GetProjectGroupRequest {
+  string group_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetProjectGroupResponse {
+  ProjectGroup group = 1;
+  // The members the caller may read, in group order, each as the caller
+  // reads it (viewer_access set, path left out, for a project shared with
+  // the org that is not theirs).
+  repeated Project members = 2;
+}
+
+// ProjectGroupMembers is an explicit group's member list, in order.
+message ProjectGroupMembers {
+  repeated string project_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+  }];
+}
+
+// ProjectGroupTagRule is a tag rule: any of tags.
+message ProjectGroupTagRule {
+  repeated string tags = 1 [(buf.validate.field).repeated = {
+    max_items: 20
+    unique: true
+  }];
+}
+
+message CreateProjectGroupRequest {
+  // The organization to create in; it must be one the caller is a live
+  // member of. Unset: the caller's default organization.
+  optional string org_id = 1;
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // PRIVATE or ORG.
+  ResourceVisibility visibility = 3 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
+  // EXPLICIT or TAG_RULE.
+  ProjectGroupMembership membership = 4 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
+  // The members of an EXPLICIT group, in order. Must be empty for TAG_RULE.
+  repeated string member_project_ids = 5 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+  }];
+  // The rule of a TAG_RULE group (at least one tag). Must be empty for
+  // EXPLICIT. Each tag is `key:value` (see Project.tags).
+  repeated string tag_rule = 6 [(buf.validate.field).repeated = {
+    max_items: 20
+    unique: true
+  }];
+}
+
+message CreateProjectGroupResponse {
+  ProjectGroup group = 1;
+}
+
+message UpdateProjectGroupRequest {
+  string group_id = 1 [(buf.validate.field).string.min_len = 1];
+  optional string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  optional ResourceVisibility visibility = 3 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
+  // Set: switches how members are chosen. Switching to TAG_RULE needs a
+  // tag_rule (set here or already stored); switching to EXPLICIT keeps the
+  // stored member list, if any, unless members is set too.
+  optional ProjectGroupMembership membership = 4 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
+  // Set: replaces an EXPLICIT group's member list (see UpdateProjectGroup).
+  ProjectGroupMembers members = 5;
+  // Set: replaces a TAG_RULE group's rule.
+  ProjectGroupTagRule tag_rule = 6;
+}
+
+message UpdateProjectGroupResponse {
+  ProjectGroup group = 1;
+}
+
+message DeleteProjectGroupRequest {
+  string group_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message DeleteProjectGroupResponse {}

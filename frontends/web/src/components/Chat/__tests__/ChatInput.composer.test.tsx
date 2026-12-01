@@ -99,18 +99,11 @@ vi.mock("../WorkflowSelector", () => ({ WorkflowSelector: () => <span data-testi
 vi.mock("../../../store/chatStoreHooks", () => ({ useActiveChatId: () => undefined }));
 
 // The chat's projects (hooks/useChatProjects), as each test sets them: by
-// default a chat that cannot have more (a new chat, or an older server).
+// default a chat in one project (or a new chat, or an older server).
 const chatProjects = vi.hoisted(() => {
   const none = {
     projects: [] as Array<{ projectId: string; name: string; primary: boolean }>,
-    supported: false,
-    installs: [],
-    pending: new Set<string>(),
-    add: () => {},
-    remove: () => {},
-    setUp: null,
-    confirmSetUp: () => {},
-    dismissSetUp: () => {},
+    groupId: undefined as string | undefined,
   };
   return { none, current: none, seen: [] as unknown[] };
 });
@@ -119,6 +112,9 @@ vi.mock("../../../hooks/useChatProjects", () => ({
     chatProjects.seen.push(chat);
     return chatProjects.current;
   },
+}));
+vi.mock("../../../hooks/project-group-queries", () => ({
+  useProjectGroups: () => ({ groups: [{ id: "g-platform", name: "Platform" }], available: true }),
 }));
 
 import { ChatInput } from "../ChatInput";
@@ -514,14 +510,16 @@ describe("⊕ sheet", () => {
 describe("the chat's projects", () => {
   const primary = { projectId: "p-api", name: "api", primary: true };
   const docs = { projectId: "p-docs", name: "docs", primary: false };
+  const web = { projectId: "p-web", name: "web", primary: false };
   afterEach(() => {
     chatProjects.current = chatProjects.none;
     chatProjects.seen = [];
   });
 
-  it("adds nothing to the composer where the chat cannot have more projects", () => {
+  it("adds nothing to the composer for a chat in one project", () => {
+    chatProjects.current = { ...chatProjects.none, projects: [primary] };
     renderWithQuery(<ChatInput onSend={vi.fn()} chatId="chat-started" />);
-    expect(screen.queryByTestId("chat-project-chips")).toBeNull();
+    expect(screen.queryByTestId("chat-scope-strip")).toBeNull();
     expect(screen.queryByTestId("composer-chips")).toBeNull();
   });
 
@@ -530,30 +528,30 @@ describe("the chat's projects", () => {
     expect(chatProjects.seen.every((chat) => chat === undefined)).toBe(true);
   });
 
-  it("is one small \"+ Project\" in the tools row while the chat has only its own", () => {
-    chatProjects.current = { ...chatProjects.none, supported: true, projects: [primary] };
+  it("shows an older chat's attached projects read-only, as its projects", () => {
+    chatProjects.current = { ...chatProjects.none, projects: [primary, docs] };
     renderWithQuery(<ChatInput onSend={vi.fn()} chatId="chat-started" />);
-    const tools = screen.getByTestId("composer-tools");
-    expect(within(tools).getByTestId("chat-project-add")).toHaveTextContent("Project");
-    expect(within(tools).queryAllByTestId(/^chat-project-chip-/)).toHaveLength(0);
-  });
-
-  it("shows every project as a chip once another is attached, the attached one removable", () => {
-    const remove = vi.fn();
-    chatProjects.current = { ...chatProjects.none, supported: true, projects: [primary, docs], remove };
-    renderWithQuery(<ChatInput onSend={vi.fn()} chatId="chat-started" />);
-    expect(within(screen.getByTestId("composer-tools")).queryByTestId("chat-project-add")).toBeNull();
-    const chips = screen.getAllByTestId(/^chat-project-chip-/);
-    expect(chips.map((chip) => chip.textContent)).toEqual(["api", "docs"]);
-    fireEvent.click(screen.getByRole("button", { name: "Remove docs from this chat" }));
-    expect(remove).toHaveBeenCalledWith("p-docs");
-  });
-
-  it("lists them in the ⊕ sheet too, for a composer too narrow for the row", () => {
-    chatProjects.current = { ...chatProjects.none, supported: true, projects: [primary, docs] };
-    renderWithQuery(<ChatInput onSend={vi.fn()} chatId="chat-started" />);
+    const strip = screen.getByTestId("chat-scope-strip");
+    expect(strip).toHaveAttribute("data-variant", "projects-chat");
+    expect(strip).toHaveTextContent("Projects · api and docs");
+    // Nothing to add or remove, in the row or the ⊕ sheet.
+    expect(within(strip).queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId("chat-project-add")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Chat options" }));
-    expect(screen.getByTestId("options-projects-row")).toHaveTextContent("2 projects");
+    expect(screen.queryByTestId("options-projects-row")).toBeNull();
+  });
+
+  it("shows a group chat's group and the projects snapshotted from it", () => {
+    chatProjects.current = { projects: [primary, docs, web], groupId: "g-platform" };
+    renderWithQuery(<ChatInput onSend={vi.fn()} chatId="chat-started" />);
+    const strip = screen.getByTestId("chat-scope-strip");
+    expect(strip).toHaveAttribute("data-variant", "group-chat");
+    expect(strip).toHaveTextContent("Group: Platform · api, docs and web");
+  });
+
+  it("shows the host's scope line on a new chat", () => {
+    renderWithQuery(<ChatInput onSend={vi.fn()} header={<div data-testid="host-scope">Group chat</div>} />);
+    expect(screen.getByTestId("host-scope")).toBeInTheDocument();
   });
 });
 

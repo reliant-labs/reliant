@@ -41,6 +41,8 @@ func TestFor(t *testing.T) {
 		// The machine: owner.
 		{tools.ToolManageMachine, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageMachine}, approvalkind.Owner},
 		{tools.ToolManageMachinePool, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageMachinePool}, approvalkind.Owner},
+		// Every GTM email send requires the owner's approval.
+		{tools.ToolSendGtmEmail, approvalkind.Source{ToolCall: true, ToolName: tools.ToolSendGtmEmail}, approvalkind.Owner},
 		// A Forge Change: owner (design open question 3).
 		{tools.ToolManageChange, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageChange}, approvalkind.Owner},
 		// A connection proposal: owner, forced.
@@ -149,6 +151,7 @@ func TestEveryCardRaisingToolIsClassified(t *testing.T) {
 		"machinePoolTool",       // manage_machine_pool: owner
 		"machineTool",           // manage_machine: owner
 		"proposeConnectionTool", // propose_connection: owner
+		"sendGtmEmailTool",      // send_gtm_email: owner
 	}
 	if len(got) != len(classified) {
 		t.Fatalf("PrepareAutomation implementers = %v, want %v: classify the new card-raising tool in internal/approvalkind", got, classified)

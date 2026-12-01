@@ -30,6 +30,7 @@
       "PackageCommandsService",
       "PlanService",
       "PresetService",
+      "ProjectGroupService",
       "ProjectService",
       "ProviderAccountService",
       "QuestionService",

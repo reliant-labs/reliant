@@ -43,6 +43,17 @@ func (s *Service) startChat(
 	if err != nil {
 		return nil, err
 	}
+	// A start on a project group is a start on its primary with the others
+	// attached, resolved (and snapshotted) here, before anything reads
+	// project_id.
+	var groupID *string
+	if msg.GetProjectGroupId() != "" {
+		if msg, err = s.startOnGroup(ctx, userID, msg); err != nil {
+			return nil, err
+		}
+		id := msg.GetProjectGroupId()
+		groupID = &id
+	}
 
 	// An interactive chat start is a trigger event too, of kind chat.start: it
 	// has no stored definition, and its dedupe key is the chat id, which is what
@@ -84,13 +95,15 @@ func (s *Service) startChat(
 		ChatID:      msg.GetChatId(),
 		NewChatID:   newChatID,
 		AppName:     appName,
-		Title:       msg.Title,
-		Workflow:    msg.Workflow,
-		Presets:     msg.SelectedPresets,
-		Params:      msg.WorkflowParams,
-		Mode:        msg.Mode,
-		Messages:    seedMessagesFromInput(msg.Messages),
-		Attachments: msg.Attachments,
+
+		ProjectGroupID: groupID,
+		Title:          msg.Title,
+		Workflow:       msg.Workflow,
+		Presets:        msg.SelectedPresets,
+		Params:         msg.WorkflowParams,
+		Mode:           msg.Mode,
+		Messages:       seedMessagesFromInput(msg.Messages),
+		Attachments:    msg.Attachments,
 
 		ClientMessageID: clientID,
 

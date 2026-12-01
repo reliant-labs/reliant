@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 )
 
 // OrgResolver answers the org questions of project rpcs. *orgs.Resolver is
@@ -184,6 +185,19 @@ type ProjectMerges interface {
 // through authz. store.ShareEventExtStore satisfies it.
 type SharedProjects interface {
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
+}
+
+// ProjectTagWriter replaces normalized tags only while the authorized project's
+// owner, org and visibility are unchanged and it is not scheduled for deletion.
+// store.ProjectExtStore satisfies it.
+type ProjectTagWriter interface {
+	SetProjectTagsIfAuthorized(ctx context.Context, project *core.Project, tags []string) error
+}
+
+// TagCounter counts the tags in use in an org over the projects a caller may
+// read. projectgroups.Resolver satisfies it.
+type TagCounter interface {
+	TagCounts(ctx context.Context, userID, orgID string) ([]projectgroups.TagCount, error)
 }
 
 // Router sends commands to a user's daemon. toolexec.DaemonRouter

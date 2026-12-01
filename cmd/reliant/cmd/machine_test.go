@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,6 +235,9 @@ func personGatedServer(t *testing.T, fake *fakeRegistry, p *fat.Principal, write
 				return nil
 			},
 			ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) { return nil, nil },
+			GetMachinePoolByNameFunc: func(context.Context, string, string) (*core.MachinePool, error) {
+				return nil, core.ErrMachinePoolNotFound
+			},
 			ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 				return nil, nil
 			},
@@ -416,4 +420,76 @@ func TestMachineLabelAndPoolCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, fake.puts, 2)
 	assert.Equal(t, []string{"gate"}, fake.deleted)
+}
+
+// put --reserved / --reserved-min-priority set the reservation and leave the
+// rest of the pool as stored; a put without them sends the stored reservation
+// back unchanged; ls says what is reserved, and for whom.
+func TestMachinePoolReservedSlots(t *testing.T) {
+	isolateControlPlaneEnv(t)
+	fake := &fakeRegistry{
+		labels: map[string]map[string]string{"d-box": {"pool": "pipeline"}},
+		pools: map[string]*reliantv1.MachinePoolSpec{"pipeline": {
+			Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, MemberIdleTimeout: "10m",
+			ReservedSlots: proto.Uint32(0), ReservedMinPriority: proto.Int32(0),
+		}},
+	}
+	mux := http.NewServeMux()
+	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(envToken, "rlat_login")
+	t.Setenv(daemonpolicy.AgentShellEnv, "")
+	run := func(args ...string) (string, error) {
+		return executeRoot(t, append([]string{"machine"}, args...)...)
+	}
+
+	out, err := run("pool", "put", "pipeline", "--reserved", "2", "--reserved-min-priority", "10")
+	require.NoError(t, err)
+	require.Len(t, fake.puts, 1)
+	assert.True(t, proto.Equal(&reliantv1.MachinePoolSpec{
+		Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, MemberIdleTimeout: "10m",
+		ReservedSlots: proto.Uint32(2), ReservedMinPriority: proto.Int32(10),
+	}, fake.puts[0]), "got %v", fake.puts[0])
+	assert.Contains(t, out, "reserved 2 for priority ≥ 10: a run below it uses at most 8 slot(s) of a member")
+
+	// A put of another field sends the stored reservation back as it is.
+	_, err = run("pool", "put", "pipeline", "--max-runs-per-member", "12")
+	require.NoError(t, err)
+	require.Len(t, fake.puts, 2)
+	assert.Equal(t, uint32(12), fake.puts[1].GetMaxRunsPerMember())
+	assert.Equal(t, uint32(2), fake.puts[1].GetReservedSlots())
+	assert.Equal(t, int32(10), fake.puts[1].GetReservedMinPriority())
+
+	out, err = run("pool", "ls")
+	require.NoError(t, err)
+	assert.Contains(t, out, "reserved 2 for priority ≥ 10: a run below it uses at most 10 slot(s) of a member")
+
+	// --reserved 0 clears it, and ls then says nothing about it.
+	_, err = run("pool", "put", "pipeline", "--reserved", "0")
+	require.NoError(t, err)
+	require.Len(t, fake.puts, 3)
+	require.NotNil(t, fake.puts[2].ReservedSlots)
+	assert.Equal(t, uint32(0), fake.puts[2].GetReservedSlots())
+	out, err = run("pool", "ls")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "reserved")
+}
+
+// ls lists a pool's waiting runs in placement order, saying what each is.
+func TestPrintPoolWaiters(t *testing.T) {
+	var b strings.Builder
+	require.NoError(t, printPoolWaiters(&b, []*reliantv1.MachinePoolWaiter{
+		{Position: 1, Priority: 10, EffectivePriority: 10, Workflow: "main-red-fix", TriggerEventId: "ev-1"},
+		{Position: 2, Priority: 0, EffectivePriority: 2, Workflow: "pr", WorkflowId: "wf-1", Scope: "review"},
+	}))
+	out := b.String()
+	assert.Contains(t, out, "2 run(s) waiting for a slot:")
+	assert.Regexp(t, `1\s+10\s+main-red-fix\s+-\s+firing ev-1`, out)
+	assert.Regexp(t, `2\s+0 \(aged to 2\)\s+pr\s+-\s+run wf-1 node review`, out)
+
+	b.Reset()
+	require.NoError(t, printPoolWaiters(&b, nil))
+	assert.Empty(t, b.String())
 }

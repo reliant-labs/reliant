@@ -2,7 +2,7 @@
 
 `deploy/kcl/preview/main.k` declares a hosted, clickable preview of the web
 app. Visitors see the shop world, signed in as its user, and nothing they do
-reaches a backend.
+reaches a backend. It is also the public demo: the demo layer is on (below).
 
 ## What it is
 
@@ -27,12 +27,53 @@ get. Only the env's `config.js` differs:
 - **The fetch boundary** is `src/fixtures/outside.ts`. It answers the configured
   Supabase origin's `/auth/v1/*` with a fixed session for the pack's user, which
   it writes to localStorage before the Supabase client exists. It returns 204 for
-  telemetry sinks, and throws on an RPC that escaped the transport or on any other
-  request off the page.
+  telemetry sinks (except the demo layer's own ingest, below), and throws on an
+  RPC that escaped the transport or on any other request off the page.
 
 A config.js without the keys loads none of this. The entry-chunk guard
 (`vite-plugin-fixture-entry-guard.ts`) keeps fixture code out of the app's entry
 chunks.
+
+## The demo layer
+
+The preview's `config.js` also sets `DEMO_LAYER = "true"`. Only fixture mode
+honours it (`src/lib/demoLayer.ts`): a config.js with the key and no fixture
+scenario does nothing. When it is on, `fixturesBoot.ts` also loads
+`src/demoLayer` before the first render. It adds:
+
+- a welcome page at `/`, with the tour and "explore on your own";
+- the tour: one walk through the whole product on the shop story, ending on
+  How it was built (`src/demoLayer/tour.tsx`, JOURNEYS.md "The public demo's
+  tour"). It replaces the app's two journeys there, and old `?tour=forge:…`
+  links open its matching stop;
+- the How it was built page, `/how-it-was-built`, in the nav;
+- the old demo host's links, resolved in place so demo.reliantlabs.io can move
+  to this build without breaking one (`src/demoLayer/legacyLinks.ts`):
+  `/forge/demo` and `/demo` with `section=home` (or none) open the welcome,
+  `section=built` How it was built, `section=releases` shop's Releases,
+  `section=agents` the workflow library, `view=`/`trace=`/`issue=` that view of
+  shop's console, and an old `tour=` its stop's page; `/forge/p/sample_shop/…`
+  opens shop's same page. Attribution (`journey`, `utm_*`) rides along, and
+  `demoAppOrigin()` is the page's own origin, so nothing leaves for another host;
+- a call to action in place of every sign-up, sign-in, onboarding, billing and
+  settings entry. Each one links to the real app's sign-up, `DEMO_SIGNUP_URL`
+  (default `https://app.reliantlabs.io/auth`). It is a link the visitor
+  follows; the page never fetches it.
+
+It also records the anonymous visitor, as the forge demo does: page views,
+tour events and masked session replay (`DEMO_TELEMETRY`), under service
+`reliant-forge-demo`. A browser that sends Do Not Track or Global Privacy
+Control is never recorded. The events go to the platform's ingest on the
+page's own origin, `OTEL_ENDPOINT = "/_otel"`. **That ingest is the one live
+thing the page reaches.** `outside.ts` passes a same-origin POST to it through
+and still answers every other request.
+
+`telemetry = forge.BrowserTelemetry { replay = True }` on the frontend renders
+`OTEL_REPLAY = "true"`, and `observability = forge.Observability {}` on the env
+opts it in to replay, so the platform keeps the replay events.
+
+Only this env may set `DEMO_LAYER`: `fixtures_env_test.go` fails it in any
+other env's source, and a non-empty value in any other env's render.
 
 ## The same pack as the harness
 
@@ -60,14 +101,20 @@ it:
   - it fails on a fixture key, or `forge.Fixtures`, in any other env's KCL source;
   - it fails when another env's render carries one;
   - `TestThePreviewEnvRendersFixtureMode` renders this env and asserts the shop
-    scenario, read-only, every origin (each `*_URL` key and `OTEL_ENDPOINT`)
-    empty or under `.invalid`, and no real key (no Stripe key, no Supabase
-    key shaped like a real one, no replay). It also holds the render equal to
+    scenario, read-only, the demo layer on with `OTEL_ENDPOINT = "/_otel"`,
+    every other origin (each `*_URL` key) empty or under `.invalid` (except
+    `DEMO_SIGNUP_URL`, which must be https on reliantlabs.io), and no real key
+    (no Stripe key, no Supabase key shaped like a real one). Without the demo
+    layer, `OTEL_ENDPOINT` must be empty and replay off. It also holds the render equal to
     `deploy/kcl/preview/runtime_config.golden.json`, the config.js the browser
     test serves (`UPDATE_PREVIEW_CONFIG=1` rewrites it).
 - **`deploy/kcl/fixtures_guard.k`** refuses the render when a frontend in
   fixture mode (forge's `fixtures`, or the key set by hand) names any origin
   that is neither empty nor under `.invalid`. A `WorkloadURL` counts as live.
+  Two values are exceptions. With `DEMO_LAYER = "true"`, `OTEL_ENDPOINT` may
+  be exactly `/_otel`, the same-origin ingest. `DEMO_SIGNUP_URL` may be an
+  https URL on reliantlabs.io or a subdomain, with or without the demo key: it
+  is a link, and the app reads it only while the layer is on.
   This env renders through it, and control-plane's prod frontend will import
   it (`import reliant.fixtures_guard`). `internal/forgetest/fixtures_guard_test.go`
   tests it both ways, over `deploy/kcl/testdata/fixtures_guard_*.k`.
@@ -75,7 +122,8 @@ it:
   screenshots) runs `vite preview` of `dist/` with that exact config.js, on a
   fresh profile. On each surface it aborts and records every request off the
   page origin (fetch, XHR, images, WebSocket, sendBeacon) and asserts there are
-  none. It also asserts that `/auth/v1/*` is answered in the page with the
+  none. Same-origin requests, the demo layer's `/_otel` posts among them, are
+  not recorded. It also asserts that `/auth/v1/*` is answered in the page with the
   fixture session, and that the page is noindex. Then it makes real writes
   through the UI (sending a chat message from the home composer, and two
   settings saves) and asserts that the read-only guard refuses each one, again

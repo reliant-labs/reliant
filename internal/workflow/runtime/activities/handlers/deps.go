@@ -446,6 +446,13 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
+// RunSourceRecorder records where a run's definitions came from (db.Repo).
+// LoadWorkflowActivity records through it when its store has it; a store
+// without it (a scenario's, a test's) records nothing.
+type RunSourceRecorder interface {
+	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).
@@ -658,6 +665,10 @@ type WorkflowStatusStore interface {
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
+	// PriorTriggerFailures is each trigger's newest failed firing in the
+	// window before a bound: whether a new failure streak follows a quiet
+	// spell (failureNotifies).
+	PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error)
 	threads.Repository
 	ChatTransitioner
 	TransitionMessageWriter

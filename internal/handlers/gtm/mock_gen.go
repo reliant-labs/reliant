@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=864b22df12bf5bbca77d817b2f22823cae5ce078cfbaf458c49939d45dedb1e6
+// forge:hash=3d95ff51729bc8da9bc82c4b0197bd03c33eb70e9e43ca971edceba87b2a0601
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -64,6 +64,13 @@ type MockServiceService struct {
 	UpdateStrategyFunc          func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaimFunc             func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	UseLibraryStrategyFunc      func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
+	ListCampaignTemplatesFunc   func(context.Context, gtm.Actor) (gtm.ListCampaignTemplatesResult, error)
+	UpsertCampaignTemplateFunc  func(context.Context, gtm.Actor, gtm.UpsertCampaignTemplateInput) (gtm.UpsertCampaignTemplateResult, error)
+	ApplyCampaignTemplateFunc   func(context.Context, gtm.Actor, gtm.ApplyCampaignTemplateInput) ([]gtm.CampaignStep, error)
+	ListCampaignStepsFunc       func(context.Context, gtm.Actor, gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
+	UpdateCampaignStepFunc      func(context.Context, gtm.Actor, gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
+	ReorderCampaignStepsFunc    func(context.Context, gtm.Actor, gtm.ReorderCampaignStepsInput) ([]gtm.CampaignStep, error)
+	AddCampaignStepFunc         func(context.Context, gtm.Actor, gtm.AddCampaignStepInput) (gtm.CampaignStep, error)
 }
 
 // CheckClaims records the call and delegates to CheckClaimsFunc when set.
@@ -397,6 +404,69 @@ func (m *MockServiceService) UseLibraryStrategy(ctx context.Context, actor gtm.A
 		return m.UseLibraryStrategyFunc(ctx, actor, in)
 	}
 	return *new(gtm.UseLibraryStrategyResult), contractkit.MockNotSet("MockServiceService", "UseLibraryStrategy")
+}
+
+// ListCampaignTemplates records the call and delegates to ListCampaignTemplatesFunc when set.
+func (m *MockServiceService) ListCampaignTemplates(ctx context.Context, actor gtm.Actor) (gtm.ListCampaignTemplatesResult, error) {
+	m.Recorder.Record("ListCampaignTemplates", ctx, actor)
+	if m.ListCampaignTemplatesFunc != nil {
+		return m.ListCampaignTemplatesFunc(ctx, actor)
+	}
+	return *new(gtm.ListCampaignTemplatesResult), contractkit.MockNotSet("MockServiceService", "ListCampaignTemplates")
+}
+
+// UpsertCampaignTemplate records the call and delegates to UpsertCampaignTemplateFunc when set.
+func (m *MockServiceService) UpsertCampaignTemplate(ctx context.Context, actor gtm.Actor, in gtm.UpsertCampaignTemplateInput) (gtm.UpsertCampaignTemplateResult, error) {
+	m.Recorder.Record("UpsertCampaignTemplate", ctx, actor, in)
+	if m.UpsertCampaignTemplateFunc != nil {
+		return m.UpsertCampaignTemplateFunc(ctx, actor, in)
+	}
+	return *new(gtm.UpsertCampaignTemplateResult), contractkit.MockNotSet("MockServiceService", "UpsertCampaignTemplate")
+}
+
+// ApplyCampaignTemplate records the call and delegates to ApplyCampaignTemplateFunc when set.
+func (m *MockServiceService) ApplyCampaignTemplate(ctx context.Context, actor gtm.Actor, in gtm.ApplyCampaignTemplateInput) ([]gtm.CampaignStep, error) {
+	m.Recorder.Record("ApplyCampaignTemplate", ctx, actor, in)
+	if m.ApplyCampaignTemplateFunc != nil {
+		return m.ApplyCampaignTemplateFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ApplyCampaignTemplate")
+}
+
+// ListCampaignSteps records the call and delegates to ListCampaignStepsFunc when set.
+func (m *MockServiceService) ListCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error) {
+	m.Recorder.Record("ListCampaignSteps", ctx, actor, in)
+	if m.ListCampaignStepsFunc != nil {
+		return m.ListCampaignStepsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ListCampaignSteps")
+}
+
+// UpdateCampaignStep records the call and delegates to UpdateCampaignStepFunc when set.
+func (m *MockServiceService) UpdateCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error) {
+	m.Recorder.Record("UpdateCampaignStep", ctx, actor, in)
+	if m.UpdateCampaignStepFunc != nil {
+		return m.UpdateCampaignStepFunc(ctx, actor, in)
+	}
+	return *new(gtm.CampaignStep), contractkit.MockNotSet("MockServiceService", "UpdateCampaignStep")
+}
+
+// ReorderCampaignSteps records the call and delegates to ReorderCampaignStepsFunc when set.
+func (m *MockServiceService) ReorderCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ReorderCampaignStepsInput) ([]gtm.CampaignStep, error) {
+	m.Recorder.Record("ReorderCampaignSteps", ctx, actor, in)
+	if m.ReorderCampaignStepsFunc != nil {
+		return m.ReorderCampaignStepsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ReorderCampaignSteps")
+}
+
+// AddCampaignStep records the call and delegates to AddCampaignStepFunc when set.
+func (m *MockServiceService) AddCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.AddCampaignStepInput) (gtm.CampaignStep, error) {
+	m.Recorder.Record("AddCampaignStep", ctx, actor, in)
+	if m.AddCampaignStepFunc != nil {
+		return m.AddCampaignStepFunc(ctx, actor, in)
+	}
+	return *new(gtm.CampaignStep), contractkit.MockNotSet("MockServiceService", "AddCampaignStep")
 }
 
 // MockServiceServiceCheckClaimsCall is one recorded call of MockServiceService.CheckClaims, one
@@ -1204,6 +1274,158 @@ func (m *MockServiceService) UseLibraryStrategyCalls() []MockServiceServiceUseLi
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.UseLibraryStrategyInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListCampaignTemplatesCall is one recorded call of MockServiceService.ListCampaignTemplates, one
+// field per parameter.
+type MockServiceServiceListCampaignTemplatesCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// ListCampaignTemplatesCalls returns every recorded ListCampaignTemplates call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignTemplates").
+func (m *MockServiceService) ListCampaignTemplatesCalls() []MockServiceServiceListCampaignTemplatesCall {
+	var out []MockServiceServiceListCampaignTemplatesCall
+	for _, c := range m.Recorder.Calls("ListCampaignTemplates") {
+		var r MockServiceServiceListCampaignTemplatesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpsertCampaignTemplateCall is one recorded call of MockServiceService.UpsertCampaignTemplate, one
+// field per parameter.
+type MockServiceServiceUpsertCampaignTemplateCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpsertCampaignTemplateInput
+}
+
+// UpsertCampaignTemplateCalls returns every recorded UpsertCampaignTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertCampaignTemplate").
+func (m *MockServiceService) UpsertCampaignTemplateCalls() []MockServiceServiceUpsertCampaignTemplateCall {
+	var out []MockServiceServiceUpsertCampaignTemplateCall
+	for _, c := range m.Recorder.Calls("UpsertCampaignTemplate") {
+		var r MockServiceServiceUpsertCampaignTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpsertCampaignTemplateInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceApplyCampaignTemplateCall is one recorded call of MockServiceService.ApplyCampaignTemplate, one
+// field per parameter.
+type MockServiceServiceApplyCampaignTemplateCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ApplyCampaignTemplateInput
+}
+
+// ApplyCampaignTemplateCalls returns every recorded ApplyCampaignTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ApplyCampaignTemplate").
+func (m *MockServiceService) ApplyCampaignTemplateCalls() []MockServiceServiceApplyCampaignTemplateCall {
+	var out []MockServiceServiceApplyCampaignTemplateCall
+	for _, c := range m.Recorder.Calls("ApplyCampaignTemplate") {
+		var r MockServiceServiceApplyCampaignTemplateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ApplyCampaignTemplateInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListCampaignStepsCall is one recorded call of MockServiceService.ListCampaignSteps, one
+// field per parameter.
+type MockServiceServiceListCampaignStepsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListCampaignStepsInput
+}
+
+// ListCampaignStepsCalls returns every recorded ListCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignSteps").
+func (m *MockServiceService) ListCampaignStepsCalls() []MockServiceServiceListCampaignStepsCall {
+	var out []MockServiceServiceListCampaignStepsCall
+	for _, c := range m.Recorder.Calls("ListCampaignSteps") {
+		var r MockServiceServiceListCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListCampaignStepsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateCampaignStepCall is one recorded call of MockServiceService.UpdateCampaignStep, one
+// field per parameter.
+type MockServiceServiceUpdateCampaignStepCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateCampaignStepInput
+}
+
+// UpdateCampaignStepCalls returns every recorded UpdateCampaignStep call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCampaignStep").
+func (m *MockServiceService) UpdateCampaignStepCalls() []MockServiceServiceUpdateCampaignStepCall {
+	var out []MockServiceServiceUpdateCampaignStepCall
+	for _, c := range m.Recorder.Calls("UpdateCampaignStep") {
+		var r MockServiceServiceUpdateCampaignStepCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateCampaignStepInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceReorderCampaignStepsCall is one recorded call of MockServiceService.ReorderCampaignSteps, one
+// field per parameter.
+type MockServiceServiceReorderCampaignStepsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ReorderCampaignStepsInput
+}
+
+// ReorderCampaignStepsCalls returns every recorded ReorderCampaignSteps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReorderCampaignSteps").
+func (m *MockServiceService) ReorderCampaignStepsCalls() []MockServiceServiceReorderCampaignStepsCall {
+	var out []MockServiceServiceReorderCampaignStepsCall
+	for _, c := range m.Recorder.Calls("ReorderCampaignSteps") {
+		var r MockServiceServiceReorderCampaignStepsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ReorderCampaignStepsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceAddCampaignStepCall is one recorded call of MockServiceService.AddCampaignStep, one
+// field per parameter.
+type MockServiceServiceAddCampaignStepCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.AddCampaignStepInput
+}
+
+// AddCampaignStepCalls returns every recorded AddCampaignStep call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddCampaignStep").
+func (m *MockServiceService) AddCampaignStepCalls() []MockServiceServiceAddCampaignStepCall {
+	var out []MockServiceServiceAddCampaignStepCall
+	for _, c := range m.Recorder.Calls("AddCampaignStep") {
+		var r MockServiceServiceAddCampaignStepCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.AddCampaignStepInput)
 		out = append(out, r)
 	}
 	return out

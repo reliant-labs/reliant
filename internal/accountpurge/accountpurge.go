@@ -261,6 +261,12 @@ var purgeSteps = []step{
 	// payloads included, keyed by chat with no foreign key.
 	{"chat_update_heads", `
 		DELETE FROM chat_update_heads WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	// The run event log projected from chat_updates, and its per-run
+	// counters: keyed by chat with no foreign key.
+	{"run_event_log", `
+		DELETE FROM run_event_log WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	{"run_event_log_counters", `
+		DELETE FROM run_event_log_counters WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
 	// Per-person grants (chat-collaboration.md §3.1): the grants the user
 	// holds on other people's chats, and every grant on their own chats
 	// (which chats would cascade, deleted explicitly so a future FK change
@@ -325,6 +331,12 @@ var purgeSteps = []step{
 	{"worktrees", `
 		DELETE FROM worktrees WHERE project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
 	{"projects", `DELETE FROM projects WHERE user_id = $1`},
+	// A person's private project groups are theirs alone (their members
+	// went with the projects above, or are other people's projects, which
+	// a member row only names). An org group they created is the org's and
+	// stays.
+	{"project_groups", `
+		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org'`},
 
 	// --- Depth 5: standalone user-owned rows, no ordering constraints. ---
 

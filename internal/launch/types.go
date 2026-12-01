@@ -63,6 +63,10 @@ type Event struct {
 	// Definition is which workflow definition the firing resolved, recorded
 	// on its event row. nil for a start that records none.
 	Definition *core.TriggerEventDefinition
+	// PlacementPriority is a FireTrigger request's own placement priority,
+	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
+	// for every other start.
+	PlacementPriority *int32
 }
 
 // SeedMessage is one message written to the root thread before the run starts.
@@ -92,6 +96,12 @@ type Spec struct {
 	// a forge.yaml name the caller already validated. nil tags nothing.
 	// Ignored for an existing chat, whose tag was fixed at creation.
 	AppName *string
+
+	// ProjectGroupID records the project group a new chat was started on
+	// (core.Chat.ProjectGroupID), for display; the caller already resolved
+	// the group's members into ProjectID and OnChatCreated. Ignored for an
+	// existing chat.
+	ProjectGroupID *string
 
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.

@@ -3,21 +3,17 @@
 /**
  * The sidebar's header (U6, owner, after Vercel and Cloudflare), top to bottom:
  *
- *   [avatar] Org name [Plan] ⇕     the org, the row that anchors the nav (OrgHeaderRow)
+ *   [A] Org / [■] Scope ⇕          the org, then what every row below is about (ShellScopeHeaderRow)
  *   Find…                    F     the command palette (FindBox)
- *   [mark] Project ⌄               the project(s) every row below is about (ProjectSwitcherRow)
  *
- * The project row is the project selector (Projects/ProjectSelector.tsx), in
- * two panels:
- *
- *   one project   a click switches the whole nav to that project: on an
- *                 app's page, to the same section of its app; else to its
- *                 chats, or (an app with no code here) its Overview.
- *                 "All projects" and "Select several…" lead the list.
- *   several       choose N of M (the selector's multi-select,
- *                 hooks/useChatProjectFilter: `?projects=` and the
- *                 `sidebar.projects` setting). One left is that project;
- *                 none is every project.
+ * One chip on the nav's top bar (project groups, owner 2026-11-29; mockups-nav
+ * scope-switcher.png): its org half opens the org menu, its scope half the
+ * scope switcher (Layout/scope/ScopeSwitcher.tsx):
+ * All projects, a group, a project or a tag (project groups, owner
+ * 2026-11-29). A project switches the whole nav to it: on an app's page, to
+ * the same section of its app; else to its chats, or (an app with no code
+ * here) its Overview. ⇧↵ adds a project to the ones in view (a choice of
+ * several, hooks/useChatProjectFilter).
  *
  * This is the app's one project filter: the chat list follows it, and has
  * no project filter of its own.
@@ -27,23 +23,21 @@
  * several…" stay listed, disabled with that reason as their title.
  */
 
-import { useCallback, useMemo, useState } from "react";
-import { AppWindow, ChevronDown, Layers, LayoutGrid, ListChecks } from "lucide-react";
+import { useRef, useState } from "react";
+import { AppWindow, ChevronsUpDown } from "lucide-react";
 
-import { useChatProjectFilter, useChatProjectFilterStore } from "@/hooks/useChatProjectFilter";
-import { chatShellRouteOf } from "@/lib/chatRoute";
-import { homePath, projectChatsPath } from "@/lib/paths";
+import Popover from "@/components/forge-ui/popover";
 import { cn } from "@/lib/utils";
-import { appRowKey } from "@/services/projects/catalog";
 
-import { consolePageOf, consolePath } from "../../Forge/Console/paths";
 import { useObsReadOnly } from "../../Forge/Observability/obsReadOnly";
 import { ForgeBrand } from "../../ForgeShell/ForgeBrand";
 import { OrgSwitcher } from "../../Orgs/OrgSwitcher";
-import { ProjectSelector, type ProjectSelection, type ProjectSelectorLeadItem } from "../../Projects/ProjectSelector";
 import { isForgeShell } from "../../../lib/shell";
 import { ProjectMark } from "../ProjectMark";
-import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
+import { GroupEditor } from "../scope/GroupEditor";
+import { AllMark, GroupMark, TagMark } from "../scope/ScopeMarks";
+import { ScopeSwitcherPanel } from "../scope/ScopeSwitcher";
+import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, ShellBrandMark, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
 
 /**
  * The org row: the org switcher at full width (avatar, name, plan, ⇕), on the
@@ -65,10 +59,12 @@ export function OrgHeaderRow({ onSwitched }: { onSwitched?: (orgId: string) => v
     </SidebarOrgRow>
   );
 }
-import { navigateWithShellScope } from "../shellScopeNav";
 import { useNavDrawer } from "../shell/shellFrame";
 import { releaseNavDrawerHold } from "./navDrawerHold";
-import { ALL_PROJECTS_PICK, sectionInAnotherApp, sectionsAppOf, useShellLastPick, type ShellProject } from "./shellProject";
+import type { ShellProject } from "./shellProject";
+
+// Where a pick goes lives with the other scope moves (scope/scopeActions.ts).
+export { pickTarget } from "../scope/scopeActions";
 
 /** A pick opens a page: the narrow window's drawer closes, as for any row of the nav (shell/AppShell.tsx). */
 function closeNavDrawer(): void {
@@ -76,137 +72,102 @@ function closeNavDrawer(): void {
   useNavDrawer.getState().setOpen(false);
 }
 
-/** Where picking `selection` goes from `pathname`, and the key it becomes. */
-export function pickTarget(selection: ProjectSelection, pathname: string): { key: string; href: string } {
-  const key = selection.kind === "project" ? selection.row.key : (selection.project?.key ?? appRowKey(selection.app.name));
-  const app = selection.kind === "project" ? sectionsAppOf(selection.row) : selection.app.name;
-  const projectId = selection.kind === "project" ? selection.row.project.id : (selection.project?.project.id ?? null);
-  const onConsole = consolePageOf(pathname);
-  if (onConsole && app) return { key, href: consolePath(app, sectionInAnotherApp(onConsole.page)) };
-  if (projectId) return { key, href: projectChatsPath(projectId) };
-  return { key, href: consolePath(app ?? "", { kind: "overview" }) };
+/** What the scope row says: the lens, the one project, or All. */
+export function scopeLabelOf(shell: ShellProject): { label: string; kind: "all" | "group" | "tag" | "several" | "project" | "app" } {
+  if (shell.lens && shell.mode === "many") {
+    if (shell.lens.kind === "group") return { label: shell.lensName ?? "Group", kind: "group" };
+    return { label: shell.lensName ?? shell.lens.tags.join(" or "), kind: "tag" };
+  }
+  if (shell.mode === "all") return { label: "All projects", kind: "all" };
+  if (shell.mode === "many") return { label: `${shell.ids.length} projects`, kind: "several" };
+  const appOnly = shell.row?.kind === "app" || (!shell.projectId && !!shell.name);
+  return { label: shell.name ?? "Choose a project", kind: appOnly ? "app" : "project" };
+}
+
+const KIND_WORD: Partial<Record<ReturnType<typeof scopeLabelOf>["kind"], string>> = { group: "Group", tag: "Tag", project: "Project" };
+
+/**
+ * The nav's top bar: the org (its menu) / the scope (the switcher). With no
+ * org (no control plane, or a person in none) the brand's mark stands in for
+ * the org half.
+ */
+export function ShellScopeHeaderRow({
+  shell,
+  pathname,
+  onPicked,
+  onOrgSwitched,
+}: {
+  shell: ShellProject;
+  pathname: string;
+  onPicked?: () => void;
+  onOrgSwitched?: (orgId: string) => void;
+}) {
+  return (
+    <SidebarOrgRow>
+      <div className="flex min-w-0 flex-1 items-center gap-0.5" data-testid="shell-scope-header">
+        <OrgSwitcher
+          variant="sidebar-scope"
+          onSwitched={onOrgSwitched}
+          fallback={
+            <span className="flex shrink-0 items-center px-1.5" data-testid="org-header-brand">
+              <ShellBrandMark />
+            </span>
+          }
+        />
+        <span aria-hidden="true" className="shrink-0 select-none text-muted-foreground/60">
+          /
+        </span>
+        <ProjectSwitcherRow shell={shell} pathname={pathname} onPicked={onPicked} inline />
+      </div>
+    </SidebarOrgRow>
+  );
 }
 
 export function ProjectSwitcherRow({
   shell,
   pathname,
   onPicked = closeNavDrawer,
+  inline = false,
 }: {
   shell: ShellProject;
   pathname: string;
   /** Closes the host's drawer after a pick (the phone's, Mobile/MobileNavDrawer); by default the narrow window's. */
   onPicked?: () => void;
+  /** In the header's chip (ShellScopeHeaderRow), not a row of its own. */
+  inline?: boolean;
 }) {
-  const setLastPick = useShellLastPick((state) => state.set);
-  const rememberSeveral = useShellLastPick((state) => state.setSeveral);
-  const filter = useChatProjectFilter();
   const [open, setOpen] = useState(false);
-  const [several, setSeveral] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const { label, kind } = scopeLabelOf(shell);
+  const word = inline ? undefined : KIND_WORD[kind];
 
-  const pickOne = useCallback(
-    (selection: ProjectSelection) => {
-      const { key, href } = pickTarget(selection, pathname);
-      // Out of a choice of several, without the filter's own navigation.
-      useChatProjectFilterStore.getState().setMany([]);
-      setLastPick(key);
-      // One project: the URL drops the several or All it carried (the page names its own).
-      navigateWithShellScope(undefined, { to: href });
-      onPicked();
-    },
-    [pathname, setLastPick, onPicked],
-  );
-
-  const pickAll = useCallback(() => {
-    useChatProjectFilterStore.getState().setMany([]);
-    setLastPick(ALL_PROJECTS_PICK);
-    // `?projects=all`: a chat page shows every project's chats from the home; any other page stays.
-    navigateWithShellScope({ mode: "all" }, chatShellRouteOf(pathname) ? { to: homePath() } : {});
-    onPicked();
-  }, [pathname, setLastPick, onPicked]);
-
-  // Where the nav always shows one project (the public demo), All and several stay listed, disabled.
   const unavailable = useObsReadOnly().unavailableReason;
-  const leadItems = useMemo<ProjectSelectorLeadItem[]>(
-    () => [
-      {
-        key: "all-projects",
-        label: "All projects",
-        icon: <LayoutGrid className="size-4 text-muted-foreground" aria-hidden="true" />,
-        selected: shell.mode === "all",
-        onSelect: pickAll,
-        testId: "shell-switcher-all-projects",
-        disabledReason: unavailable,
-      },
-      {
-        key: "select-several",
-        label: "Select several projects…",
-        icon: <ListChecks className="size-4 text-muted-foreground" aria-hidden="true" />,
-        onSelect: () => {
-          setSeveral(true);
-          // The pick closed the panel: open it again, choosing several.
-          requestAnimationFrame(() => setOpen(true));
-        },
-        testId: "shell-switcher-select-several",
-        disabledReason: unavailable,
-      },
-    ],
-    [shell.mode, pickAll, unavailable],
-  );
-
-  const chosen = shell.mode === "many" ? shell.ids : shell.mode === "one" && shell.projectId ? [shell.projectId] : [];
-  const onChangeSeveral = (ids: string[]) => {
-    if (ids.length >= 2) {
-      filter.set(ids);
-      rememberSeveral(ids);
-      return;
-    }
-    if (ids.length === 1) {
-      const row = shell.catalog?.rows.find((candidate) => candidate.kind === "project" && candidate.project.id === ids[0]);
-      if (row?.kind === "project") pickOne({ kind: "project", row });
-      return;
-    }
-    pickAll();
-  };
-
-  const appOnly = shell.mode === "one" && (shell.row?.kind === "app" || (!shell.projectId && !!shell.name));
-  const label =
-    shell.mode === "all" ? "All projects" : shell.mode === "many" ? `${shell.ids.length} projects` : (shell.name ?? "Choose a project");
-
-  return (
-    <SidebarProjectRow testId="shell-switcher">
-      <ProjectSelector
+  const control = (
+    <>
+      <Popover
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          // Closing ends a choice of several; the next open starts on one project.
-          if (!next) setSeveral(false);
-        }}
-        {...(several
-          ? {
-              mode: "chat" as const,
-              multiple: { selected: chosen, onChange: onChangeSeveral },
-              placeholder: "Choose projects…",
-            }
-          : {
-              mode: "navigate" as const,
-              selectedKey: shell.mode === "one" ? shell.key : null,
-              leadItems,
-              placeholder: "Switch project…",
-              onSelect: pickOne,
-            })}
+        onOpenChange={setOpen}
         align="left"
+        label="Switch scope"
+        panelClassName="overflow-hidden"
+        onOpenFocus={() => inputRef.current?.focus({ preventScroll: true })}
         trigger={(props) => (
           <button
             {...props}
             type="button"
             data-testid="shell-project-switcher"
             data-mode={shell.mode}
-            aria-label={`Project: ${label}. Switch project`}
-            className={SIDEBAR_PROJECT_TRIGGER}
+            data-scope-kind={kind}
+            aria-label={`Scope: ${label}. Switch scope`}
+            className={inline ? cn(SIDEBAR_ORG_TRIGGER, "h-9 gap-2 px-1.5") : SIDEBAR_PROJECT_TRIGGER}
           >
-            {shell.mode !== "one" ? (
-              <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            ) : appOnly ? (
+            {kind === "group" ? (
+              <GroupMark />
+            ) : kind === "tag" ? (
+              <TagMark />
+            ) : kind === "all" || kind === "several" ? (
+              <AllMark />
+            ) : kind === "app" ? (
               <AppWindow className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
               <ProjectMark name={shell.name ?? "?"} className="size-5 text-meta" />
@@ -214,10 +175,27 @@ export function ProjectSwitcherRow({
             <span className="min-w-0 truncate font-semibold" data-testid="shell-project-name">
               {label}
             </span>
-            <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {word ? <span className={cn("ml-auto shrink-0 text-meta text-muted-foreground")}>{word}</span> : null}
+            <ChevronsUpDown className={cn("size-4 shrink-0 text-muted-foreground", !word && "ml-auto")} aria-hidden="true" />
           </button>
         )}
-      />
-    </SidebarProjectRow>
+      >
+        {({ close }) => (
+          <fieldset
+            disabled={!!unavailable}
+            aria-disabled={!!unavailable}
+            title={unavailable}
+            onClickCapture={unavailable ? (event) => { event.preventDefault(); event.stopPropagation(); } : undefined}
+            onKeyDownCapture={unavailable ? (event) => { if (event.key !== "Escape") { event.preventDefault(); event.stopPropagation(); } } : undefined}
+          >
+            <ScopeSwitcherPanel pathname={pathname} onClose={close} onPicked={onPicked} inputRef={inputRef} />
+          </fieldset>
+        )}
+      </Popover>
+      {/* The one group editor (its New group, pencil, and the breadcrumb's Edit group open it). */}
+      <GroupEditor />
+    </>
   );
+  if (inline) return <div className="flex min-w-0 flex-1" data-testid="shell-switcher">{control}</div>;
+  return <SidebarProjectRow testId="shell-switcher">{control}</SidebarProjectRow>;
 }

@@ -124,6 +124,8 @@ const EXPECTED_CODES: ReadonlySet<Code> = new Set([
  */
 const PROBED_SERVICES: ReadonlySet<string> = new Set([
   "reliant.v1.ProviderAccountService",
+  // A server without project groups: a new chat offers projects only (hooks/project-group-queries).
+  "reliant.v1.ProjectGroupService",
   "controlplane.v1.TestsService",
   "controlplane.v1.VulnerabilityService",
 ]);

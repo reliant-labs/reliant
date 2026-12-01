@@ -205,6 +205,21 @@ func approvedCtx(hash string) context.Context {
 	})
 }
 
+// A card approved under another renderer version is stale: the email it
+// would send is a different rendering from the one the owner read, so
+// nothing is sent and a new card is needed.
+func TestExecute_ACardFromAnotherRendererVersionIsStale(t *testing.T) {
+	sender := &recordingEmail{}
+	f := newFixture(t, approvedEmail(), sender)
+	old := gtm.ApprovalHash(approvedEmail()) + "." + email.DeliveryHashFor("gtm-render-v0", founder)
+	require.NotEqual(t, email.CardHash(approvedEmail(), founder), old)
+
+	_, err := f.approver.Execute(approvedCtx(old), agent, sendReq, sendRun)
+	require.ErrorIs(t, err, email.ErrCardStale)
+	assert.Zero(t, sender.count(), "nothing is sent")
+	assert.Equal(t, string(gtm.ItemApproved), f.items.snapshot().Status)
+}
+
 // Attended, every send needs a card: Prepare always returns one, over the
 // stored content.
 func TestPrepare_AttendedAlwaysNeedsACard(t *testing.T) {
@@ -214,7 +229,7 @@ func TestPrepare_AttendedAlwaysNeedsACard(t *testing.T) {
 	assert.Equal(t, email.CardHash(approvedEmail(), founder), card.Hash)
 	assert.Contains(t, card.Title, "To: ann@example.com, bo@example.com")
 	assert.Contains(t, card.Title, "Subject: Launch week")
-	assert.Contains(t, card.Title, "│ We **shipped** it.")
+	assert.Contains(t, card.Title, "│ We shipped it.", "the card shows the plain-text rendering")
 	assert.Zero(t, f.email.(*recordingEmail).count(), "preparing sends nothing")
 }
 

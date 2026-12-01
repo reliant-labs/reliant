@@ -1888,6 +1888,15 @@ export function ChatShellNav({
             testId: i === 0 ? `sidebar-project-header-${group.projectId}` : undefined,
           }),
         )}
+        {group.chats.length === 0 && group.workspaces.length === 0 && (
+          <button
+            type="button"
+            onClick={() => void openNewChat({ projectId: group.projectId })}
+            className="flex h-7 w-full items-center rounded-md pl-8 text-left text-meta text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            No chats yet · start one
+          </button>
+        )}
       </section>
     );
   };
@@ -2231,8 +2240,8 @@ export function ChatShellNav({
                       </div>
                     )}
 
-                    {/* Empty: one quiet line under New chat. */}
-                    {!hasAnyVisibleChats && !listLoading && !listFailed && !noChatsHere && !(machineFilter && hiddenByMachineCount > 0) && (
+                    {/* Grouped projects already say when they have no chats. */}
+                    {!hasAnyVisibleChats && !listLoading && !listFailed && !noChatsHere && !(machineFilter && hiddenByMachineCount > 0) && !(viewMode === "grouped" && !projectFilterId && projectGroups.length > 0) && (
                       <p className="py-1 pl-14 pr-2 text-meta text-muted-foreground" data-testid="sidebar-chats-empty">
                         {chatListTab === "active" ? (shell.mode === "one" && shell.name ? `No chats in ${shell.name} yet` : "No chats yet") : "No archived chats"}
                       </p>

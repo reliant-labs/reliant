@@ -336,14 +336,16 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 
 	// Create chat object (not yet persisted) - model/temperature/max_tokens are workflow input params, not stored on chat
 	chat := &db.Chat{
-		ID:           chatID,
-		UserID:       userID,
-		Title:        title,
-		ProjectID:    spec.ProjectID,
-		OrgID:        orgID,
-		AppName:      spec.AppName,
-		WorkflowName: &workflowName,
-		State:        db.ChatStateIdle,
+		ID:        chatID,
+		UserID:    userID,
+		Title:     title,
+		ProjectID: spec.ProjectID,
+		OrgID:     orgID,
+		AppName:   spec.AppName,
+		// The group the chat was started on, for display only.
+		ProjectGroupID: spec.ProjectGroupID,
+		WorkflowName:   &workflowName,
+		State:          db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
 		// list) or a run (Runs), for the life of the chat.
 		Origin: core.ChatOriginOf(ev.Kind),
@@ -1267,6 +1269,8 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		Definition: ev.Definition,
 		Outcome:    core.TriggerEventLaunched,
 		ChatID:     &chatID,
+		// A manual fire's; the engine records the resolved one otherwise.
+		PlacementPriority: ev.PlacementPriority,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

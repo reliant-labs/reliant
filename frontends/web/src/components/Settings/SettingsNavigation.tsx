@@ -151,6 +151,7 @@ const sectionGroups: SectionGroup[] = [
     label: "Preferences",
     items: [
       { id: "appearance", label: "Appearance", icon: Monitor },
+      { id: "navigation", label: "Navigation & scope", icon: Layers },
       { id: "chat-editor", label: "Chat & editor", icon: MessageSquare },
       { id: "notifications", label: "Notifications", icon: Bell },
       { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },

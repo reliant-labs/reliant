@@ -319,6 +319,10 @@ type ChatServiceClient interface {
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// Deprecated: start the chat on a project group instead
+	// (StartChatRequest.project_group_id); clients no longer attach projects
+	// one by one. It keeps working, unchanged, for older clients.
+	//
 	// AttachProjectToChat attaches another of the caller's projects to a chat,
 	// beside its primary project. The chat's tools can then work in that
 	// project's main checkout (each file, search and shell tool takes a
@@ -1042,6 +1046,10 @@ type ChatServiceHandler interface {
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// Deprecated: start the chat on a project group instead
+	// (StartChatRequest.project_group_id); clients no longer attach projects
+	// one by one. It keeps working, unchanged, for older clients.
+	//
 	// AttachProjectToChat attaches another of the caller's projects to a chat,
 	// beside its primary project. The chat's tools can then work in that
 	// project's main checkout (each file, search and shell tool takes a

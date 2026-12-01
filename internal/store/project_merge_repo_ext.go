@@ -173,6 +173,12 @@ var projectMergeColumns = []projectMergeColumn{
 		other: true,
 	},
 	{
+		table: "project_group_members", column: "project_id", policy: projectMergeDedupe,
+		why: "An explicit group follows the merged project. If it already includes the target, " +
+			"keep the target's position; otherwise move the source's membership with its position.",
+		steps: projectMergeDedupeSteps("project_group_members", "group_id"), other: true,
+	},
+	{
 		table: "chats", column: "project_id", policy: projectMergeMove,
 		why: "Every chat, archived ones included. Neither updated_at nor last_active moves: a merge is not " +
 			"activity in a chat. Both projects are in one org, so org_id and shares stay as they are.",
@@ -204,6 +210,12 @@ var projectMergeColumns = []projectMergeColumn{
 			"project_merged change. A name the target already uses (unique per user and project) is " +
 			"renamed with a suffix. Their schedules are converged after the commit.",
 		run: mergeProjectTriggers,
+	},
+	{
+		table: "machine_pool_waiters", column: "project_id", policy: projectMergeMove,
+		why: "A waiter is a firing of a trigger, or a run of a chat, that moved: it keeps its place in its " +
+			"pool's queue (the pool is the owner's, not the project's) and is placed for the target.",
+		steps: []string{projectMergeMoveStep("machine_pool_waiters")}, other: true,
 	},
 	{
 		table: "workflow_catalog_snapshots", column: "project_id", policy: projectMergeMove,

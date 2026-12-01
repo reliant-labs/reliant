@@ -125,6 +125,8 @@ export const DEMO_FORBIDDEN: readonly DemoForbiddenRule[] = [
       "src/components/Settings/cloud/machineLifecycle.ts",
       "src/components/Settings/cloud/machineAccess.tsx",
       "src/components/Settings/cloud/MachineDiskCard.tsx",
+      // The machine's Inbox rows, on the same fixture transport as Inbox itself.
+      "src/components/Settings/cloud/MachineHousekeepingCard.tsx",
       "src/components/Settings/cloud/MachineResourcesCard.tsx",
       "src/components/Settings/cloud/RenameMachine.tsx",
     ],

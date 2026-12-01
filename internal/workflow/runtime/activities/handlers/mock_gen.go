@@ -8576,6 +8576,55 @@ func (m *MockLoadPresetParamsStore) GetPinnedProjectCatalogCalls() []MockLoadPre
 // Compile-time check.
 var _ LoadPresetParamsStore = (*MockLoadPresetParamsStore)(nil)
 
+// forge:section MockRunSourceRecorder
+// forge:hash=7950723988f506dc7624af3d2e3ea8ce6590bd38d975c1a484144f8db95524e8
+
+// MockRunSourceRecorder is a test mock for the RunSourceRecorder interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRunSourceRecorder.<Method>Func not set" error.
+type MockRunSourceRecorder struct {
+	contractkit.Recorder
+	RecordRunWorkflowSourceFunc func(context.Context, string, db.RunWorkflowSource) (bool, error)
+}
+
+// RecordRunWorkflowSource records the call and delegates to RecordRunWorkflowSourceFunc when set.
+func (m *MockRunSourceRecorder) RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (bool, error) {
+	m.Recorder.Record("RecordRunWorkflowSource", ctx, workflowID, src)
+	if m.RecordRunWorkflowSourceFunc != nil {
+		return m.RecordRunWorkflowSourceFunc(ctx, workflowID, src)
+	}
+	return false, contractkit.MockNotSet("MockRunSourceRecorder", "RecordRunWorkflowSource")
+}
+
+// MockRunSourceRecorderRecordRunWorkflowSourceCall is one recorded call of MockRunSourceRecorder.RecordRunWorkflowSource, one
+// field per parameter.
+type MockRunSourceRecorderRecordRunWorkflowSourceCall struct {
+	Ctx        context.Context
+	WorkflowID string
+	Src        db.RunWorkflowSource
+}
+
+// RecordRunWorkflowSourceCalls returns every recorded RecordRunWorkflowSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordRunWorkflowSource").
+func (m *MockRunSourceRecorder) RecordRunWorkflowSourceCalls() []MockRunSourceRecorderRecordRunWorkflowSourceCall {
+	var out []MockRunSourceRecorderRecordRunWorkflowSourceCall
+	for _, c := range m.Recorder.Calls("RecordRunWorkflowSource") {
+		var r MockRunSourceRecorderRecordRunWorkflowSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		r.Src, _ = c.Args[2].(db.RunWorkflowSource)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ RunSourceRecorder = (*MockRunSourceRecorder)(nil)
+
 // forge:section MockLoadWorkflowStore
 // forge:hash=31a946a713ef23e8c647fff6b9bd4a4d4b4e3177d5035fe05b4fa6aa62f703e1
 
@@ -11569,7 +11618,7 @@ func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetC
 var _ MachinePause = (*MockMachinePause)(nil)
 
 // forge:section MockWorkflowStatusStore
-// forge:hash=dc9e10a0108606715a4e1f146373bae727d7086c7d2c4489d7eaed8ce97780e1
+// forge:hash=e8e22e3247abf90d85550a9075a829f0545096daecb337e89ebb3361f973c31d
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -11593,6 +11642,7 @@ type MockWorkflowStatusStore struct {
 	UpdateChatStateFunc                                      func(context.Context, string, db.ChatState, string) error
 	UpdateChatUnreadFunc                                     func(context.Context, string, bool, string) error
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+	PriorTriggerFailuresFunc                                 func(context.Context, string, []string, []time.Time, time.Duration) ([]*time.Time, error)
 	CreateThreadFunc                                         func(context.Context, *db.Thread) (*db.Thread, error)
 	GetThreadWithParentFunc                                  func(context.Context, string) (*db.Thread, *string, error)
 	GetRootThreadFunc                                        func(context.Context, string) (*db.Thread, error)
@@ -11754,6 +11804,15 @@ func (m *MockWorkflowStatusStore) CreateChatUpdate(ctx context.Context, chatID s
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockWorkflowStatusStore", "CreateChatUpdate")
+}
+
+// PriorTriggerFailures records the call and delegates to PriorTriggerFailuresFunc when set.
+func (m *MockWorkflowStatusStore) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	m.Recorder.Record("PriorTriggerFailures", ctx, userID, triggerIDs, before, window)
+	if m.PriorTriggerFailuresFunc != nil {
+		return m.PriorTriggerFailuresFunc(ctx, userID, triggerIDs, before, window)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "PriorTriggerFailures")
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -12443,6 +12502,32 @@ func (m *MockWorkflowStatusStore) CreateChatUpdateCalls() []MockWorkflowStatusSt
 		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
 		r.EntityID, _ = c.Args[3].(string)
 		r.Data, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowStatusStorePriorTriggerFailuresCall is one recorded call of MockWorkflowStatusStore.PriorTriggerFailures, one
+// field per parameter.
+type MockWorkflowStatusStorePriorTriggerFailuresCall struct {
+	Ctx        context.Context
+	UserID     string
+	TriggerIDs []string
+	Before     []time.Time
+	Window     time.Duration
+}
+
+// PriorTriggerFailuresCalls returns every recorded PriorTriggerFailures call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PriorTriggerFailures").
+func (m *MockWorkflowStatusStore) PriorTriggerFailuresCalls() []MockWorkflowStatusStorePriorTriggerFailuresCall {
+	var out []MockWorkflowStatusStorePriorTriggerFailuresCall
+	for _, c := range m.Recorder.Calls("PriorTriggerFailures") {
+		var r MockWorkflowStatusStorePriorTriggerFailuresCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.TriggerIDs, _ = c.Args[2].([]string)
+		r.Before, _ = c.Args[3].([]time.Time)
+		r.Window, _ = c.Args[4].(time.Duration)
 		out = append(out, r)
 	}
 	return out

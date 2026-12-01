@@ -1,7 +1,12 @@
 version: "2"
 
 run:
-  timeout: 10m
+  # 20m, forge's scaffolded value: a cold run over the whole module (no analysis
+  # cache: a go.mod change, which every RC pin commit and forge bump is) took
+  # ~780s on a 48-CPU host and more on a GitHub runner, so 10m timed out
+  # loading packages (v1.46.0-rc.1's release gate, 2026-11-30). The release
+  # gate's lint part restores the cache across go.mod changes too (ci.yml).
+  timeout: 20m
   tests: true
 
 formatters:

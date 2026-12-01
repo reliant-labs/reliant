@@ -93,6 +93,10 @@ type GTMService interface {
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
+
+	// Campaign steps (gtm_outreach_tools.go).
+	ListCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
+	UpdateCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -220,25 +224,40 @@ func gtmErrorText(err error, notFound string) string {
 	case errors.As(err, &personOnly):
 		return "Only a person can " + personOnly.Action + ", in the GTM pages of the Reliant web app; tell the user what you would like them to do"
 	}
-	// Only return the known sentinel's fixed message, never a wrapper's
-	// text: dependencies may wrap domain errors with internal details.
-	for _, safe := range []error{
-		gtm.ErrInvalidArgument, gtm.ErrRevisionConflict, gtm.ErrPersonOnly, gtm.ErrLinkNotFound,
-		gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
-		gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
-		gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
-		gtm.ErrClaimExists, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
-		gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
-		gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
-		gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
-		gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
-	} {
+	// A gtm.CallerDetailError's detail is fixed text written for the
+	// caller, so it follows the sentinel it wraps.
+	var detailed gtm.CallerDetailError
+	if errors.As(err, &detailed) {
+		for _, safe := range gtmSafeSentinels {
+			if errors.Is(detailed, safe) {
+				return svcerr.ToConnect(safe).Message() + ": " + detailed.CallerDetail()
+			}
+		}
+	}
+	// Otherwise only return the known sentinel's fixed message, never a
+	// wrapper's text: dependencies may wrap domain errors with internal
+	// details.
+	for _, safe := range gtmSafeSentinels {
 		if errors.Is(err, safe) {
 			return svcerr.ToConnect(safe).Message()
 		}
 	}
 	logging.Error("GTM tool service failed", "error", fmt.Errorf("GTM operation: %w", err))
 	return svcerr.InternalMessage
+}
+
+// gtmSafeSentinels are the gtm sentinels whose fixed message a tool may
+// return as is.
+var gtmSafeSentinels = []error{
+	gtm.ErrInvalidArgument, gtm.ErrRevisionConflict, gtm.ErrPersonOnly, gtm.ErrLinkNotFound,
+	gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
+	gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
+	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
+	gtm.ErrClaimExists, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
+	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
+	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
+	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -430,6 +449,7 @@ type gtmCampaignView struct {
 	PlannedChannelIDs []string `json:"planned_channel_ids,omitempty"`
 	PlannedFormats    []string `json:"planned_formats,omitempty"`
 	Revision          int32    `json:"revision"`
+	DirectionMD       string   `json:"direction_md,omitempty"`
 }
 
 func gtmCampaign(c gtm.Campaign) gtmCampaignView {
@@ -437,6 +457,7 @@ func gtmCampaign(c gtm.Campaign) gtmCampaignView {
 		ID: c.ID, Name: c.Name, Goal: c.Goal, Status: gtmShort(gtmCampaignStatus, string(c.Status)), StrategyID: c.StrategyID,
 		PeriodStart: gtmTimeOut(c.PeriodStart), PeriodEnd: gtmTimeOut(c.PeriodEnd),
 		PlannedChannelIDs: c.PlannedChannelIDs, PlannedFormats: gtmShorts(gtmItemFormat, c.PlannedFormats), Revision: c.Revision,
+		DirectionMD: c.DirectionMD,
 	}
 }
 
@@ -954,9 +975,11 @@ type SaveGtmCampaignParams struct {
 	ClearPeriodEnd    bool      `json:"clear_period_end,omitempty"`
 	PlannedChannelIDs *[]string `json:"planned_channel_ids,omitempty" jsonschema:"description=The channels it plans to use (list_gtm_channels ids). On an edit it replaces the list."`
 	PlannedFormats    *[]string `json:"planned_formats,omitempty" jsonschema:"description=The formats it plans: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD or OTHER. On an edit it replaces the list."`
+	DirectionMD       *string   `json:"direction_md,omitempty" jsonschema:"description=The agent direction (markdown): what the campaign's agents and linked workflows should do now. You may set it only while the campaign is DRAFT; on an edit it replaces it and empty clears it."`
+	TemplateKey       string    `json:"template_key,omitempty" jsonschema:"description=Create only: start the campaign with this template's steps (outreach or blog-post\\, or another template of the org) and its default formats when planned_formats is omitted."`
 }
 
-const saveGtmCampaignDescription = "Create a GTM campaign under a strategy, or edit one: name, goal, period, and the channels and formats it plans (which list_gtm_campaigns' coverage checks the items against). A campaign you create is a DRAFT; a person moves it to ACTIVE, DONE or ARCHIVED. Edit with id and expected_revision; fields you omit are left alone. Link ideas and items to it with save_gtm_idea and save_gtm_item campaign_id."
+const saveGtmCampaignDescription = "Create a GTM campaign under a strategy, or edit one: name, goal, period, the channels and formats it plans (which list_gtm_campaigns' coverage checks the items against), and its agent direction (direction_md). You may set or change direction_md only while the campaign is DRAFT: once a person has made it ACTIVE (or DONE or ARCHIVED) every linked workflow runs on it, so propose the new direction in the chat and let a person apply it. A campaign you create is a DRAFT; a person moves it to ACTIVE, DONE or ARCHIVED. On create, template_key gives it a template's steps (list_gtm_campaign_steps reads them). Edit with id and expected_revision; fields you omit are left alone. Link ideas and items to it with save_gtm_idea and save_gtm_item campaign_id."
 
 func saveGtmCampaign(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmCampaignParams) ToolResponse {
 	start, err := gtmTime("period_start", p.PeriodStart)
@@ -985,7 +1008,8 @@ func saveGtmCampaign(ctx context.Context, svc GTMService, actor gtm.Actor, p Sav
 		if p.ClearPeriodStart || p.ClearPeriodEnd {
 			return gtmInvalid("clear_period_start and clear_period_end apply to an edit")
 		}
-		in := gtm.CreateCampaignInput{Name: *p.Name, Goal: ptr.From(p.Goal), PeriodStart: start, PeriodEnd: end, Status: gtm.CampaignDraft, StrategyID: strings.TrimSpace(*p.StrategyID)}
+		in := gtm.CreateCampaignInput{Name: *p.Name, Goal: ptr.From(p.Goal), PeriodStart: start, PeriodEnd: end, Status: gtm.CampaignDraft, StrategyID: strings.TrimSpace(*p.StrategyID),
+			DirectionMD: ptr.From(p.DirectionMD), TemplateKey: strings.TrimSpace(p.TemplateKey)}
 		if channels != nil {
 			in.PlannedChannelIDs = *channels
 		}
@@ -1001,6 +1025,10 @@ func saveGtmCampaign(ctx context.Context, svc GTMService, actor gtm.Actor, p Sav
 	in := gtm.UpdateCampaignInput{
 		ID: id, ExpectedRevision: p.ExpectedRevision, Name: p.Name, Goal: p.Goal, PeriodStart: start, PeriodEnd: end,
 		ClearPeriodStart: p.ClearPeriodStart, ClearPeriodEnd: p.ClearPeriodEnd, PlannedChannelIDs: channels, PlannedFormats: formats,
+		DirectionMD: p.DirectionMD,
+	}
+	if strings.TrimSpace(p.TemplateKey) != "" {
+		return gtmInvalid("template_key applies to a new campaign only")
 	}
 	if p.StrategyID != nil {
 		s := strings.TrimSpace(*p.StrategyID)

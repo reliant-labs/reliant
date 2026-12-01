@@ -37,6 +37,13 @@
 //      read is a missing fixture). A run's detail by direct URL is warn-only: it
 //      can say "This run could not be loaded" (a known bug; opening a run from the
 //      list works, and the AGENTS pass does it).
+//    - an ML page (`/forge/ml/<view>[/<drill-down>]`, the org's ML tab,
+//      Forge/Ml/MlRoute.tsx) not showing its view: the shop pack answers the
+//      org's entitlements with `ml` enabled, so the access page ("Reach out to
+//      Reliant for access", [data-testid=ml-access-page]), the no-org and
+//      gate-error states, a gate still loading, or a page with no h1 all fail,
+//      as does a page without the demo's action row (DemoScreenActions: its
+//      read-only line and telemetry notice, under the org console's bar there).
 //    Per page it also prints how often "Sample data isn't available" showed (an
 //    RPC the demo has no sample data for): a content gap, not a failure (on the
 //    other pages; on the agent pages an unknown RPC fails).
@@ -52,7 +59,7 @@
 //    signed-in app's own items in its order (Layout/sidebar/navConfig/hybrid.ts,
 //    Forge/Demo/demoNavConfig.ts) plus the demo's own rows: Dashboards, Analytics,
 //    Deployments, Tests, Security and Configure are buttons that fold, and must
-//    hold their pages (navGroups below); Observability is a drill-in (navDrill):
+//    hold their pages (navGroups below); Observability and ML are drill-ins (navDrill):
 //    its row opens its Overview and its rows replace the nav under a "‹ Back"
 //    header; Agents is a second drill-in (its row opens the project's chats; its
 //    rows are New chat, Inbox, Workflows (a group: Runs, Library), Sandboxes and
@@ -175,6 +182,21 @@ const agentPages = [
   { path: "/settings/machines", heading: "Agent sandboxes" },
   { path: "/machines", lands: "/settings/machines", heading: "Agent sandboxes" },
 ];
+// The ML tab's views (Console/paths.ts ML_VIEWS, in nav order) and one drill-down
+// of each kind, by the shop pack's ML world's ids (fixtures/shop/model/ml).
+const mlViews = ["overview", "runs", "evals", "models", "inference", "fleet", "queues", "recommendations", "setup"];
+const mlPages = [
+  ...mlViews.map((view) => `/forge/ml/${view}`),
+  "/forge/ml/runs/llama-8b-support-v3",
+  "/forge/ml/runs/llama-8b-support-v3/phases/sft?tab=system",
+  "/forge/ml/runs/compare?compare=llama-8b-support-lr-sweep-t1,llama-8b-support-lr-sweep-t2,llama-8b-support-lr-sweep-t3",
+  "/forge/ml/evals/runs/eval_01JDVGATEV3SFT40K",
+  "/forge/ml/models/support-assistant/v2",
+  "/forge/ml/inference/support-assistant-prod",
+  "/forge/ml/fleet/pools/gke-us-central1-train/h100-train",
+  "/forge/ml/fleet/gke-us-central1-train/gke-train-h100-r4vb",
+];
+const isMlPage = (path) => path.startsWith("/forge/ml/");
 const pages = [
   "/",
   demoSection("built"),
@@ -202,6 +224,7 @@ const pages = [
   ...(auditedEnvs.length ? audited.map((surface) => `${surface.path}?env=${auditedEnvs[0]}`) : []),
   sampleImagePage,
   ...agentPages.map((spec) => spec.path),
+  ...mlPages,
 ];
 const viewports = [
   { name: "desktop", width: 1440, height: 900, mobile: false },
@@ -252,6 +275,8 @@ const navDrill = {
     first: `/project/${shopProjectId}`,
     pages: ["/new", "/inbox", "/workflows/runs", "/workflows/library", "/settings/machines", "/connectors"],
   },
+  // An org page, not one of the app's: its rows lead to /forge/ml/<view>.
+  ML: { row: "nav-ml", area: "ml", pages: mlViews.map((view) => `/forge/ml/${view}`) },
 };
 const navRows = [
   { label: "Home", to: (key) => key === demoSection("home") },
@@ -259,6 +284,7 @@ const navRows = [
   { label: "Inbox", to: (key) => key === "/inbox" },
   { label: "Agents", to: (key) => key === `/project/${shopProjectId}` },
   { label: "Observability", to: (key) => key === `${home}/observability` },
+  { label: "ML", to: (key) => key === "/forge/ml/overview" },
   { label: "Data", to: (key) => key === `${home}/data` },
   { label: "Storage", to: (key) => key === `${home}/storage` },
   // Users became Auth (/users redirects there).
@@ -286,8 +312,8 @@ const navKey = (href) => {
   const section = url.pathname === "/forge/demo" ? url.searchParams.get("section") : null;
   return section ? demoSection(section) : url.pathname;
 };
-/** A nav item the nav pass clicks: a project page, or a demo page of its own. */
-const inScope = (key) => key.startsWith(home) || key.startsWith("/forge/demo?section=") || agentRoute.test(key);
+/** A nav item the nav pass clicks: a project, ML, agent or demo page. */
+const inScope = (key) => key.startsWith(home) || isMlPage(key) || key.startsWith("/forge/demo?section=") || agentRoute.test(key);
 
 const systemChrome = "/usr/bin/google-chrome";
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? (fs.existsSync(systemChrome) ? systemChrome : undefined);
@@ -379,6 +405,18 @@ async function checkAgentPage(page, spec) {
   }
   const unknown = await unknownRpcs(page);
   if (unknown.length) problems.push(`${spec.path}: RPCs no sample data answers (a missing fixture): ${unknown.join(", ")}`);
+  return problems;
+}
+
+/** An ML page shows its view, entitled: never the gate's states. Returns problems. */
+async function checkMl(page) {
+  const gate = { "ml-access-page": "the access page (the demo's org is entitled to ML)", "ml-no-org": "no organization", "ml-gate-error": "the entitlement check failed", "ml-gate-loading": "the gate is still loading" };
+  const problems = [];
+  for (const [id, what] of Object.entries(gate)) if (await page.locator(`[data-testid='${id}']`).count()) problems.push(`shows ${what} ([data-testid=${id}])`);
+  const heading = (await page.getByTestId("shell-main").locator("h1").first().textContent({ timeout: 2000 }).catch(() => null))?.trim();
+  if (!heading) problems.push("no page heading (h1): the view did not render");
+  // Under the org console's bar, not the app's: the demo's row (read-only line, telemetry notice, CTAs) must still be there.
+  if (!(await page.getByTestId("demo-screen-actions").count())) problems.push("no demo action row ([data-testid=demo-screen-actions]) under the page's bar");
   return problems;
 }
 
@@ -727,6 +765,7 @@ try {
       if (path === experimentPage && !(await page.getByTestId("results-verdict").count())) problems.push("the A/B test shows no results readout");
     }
     if (agentSpec) (agentSpec.soft ? warnings : problems).push(...(await checkAgentPage(page, agentSpec)));
+    if (isMlPage(path)) problems.push(...(await checkMl(page)));
     if (process.env.SCREENSHOT_DIR) {
       fs.mkdirSync(process.env.SCREENSHOT_DIR, { recursive: true });
       const name = path === "/" ? "root" : path.replace(/^\//, "").replace(/\//g, "_");
@@ -1068,21 +1107,21 @@ try {
       await page.keyboard.press("Escape");
     });
 
-    // The project switcher: All projects and Select several are there, disabled, and inert.
-    await step("project switcher: All projects and Select several are disabled", async () => {
+    // Main's scope switcher replaces the old All / Select several picker; scope changes stay inert.
+    await step("project switcher: scope changes are disabled", async () => {
       await visit(home);
       await page.waitForTimeout(settle);
       await nav("shell-project-switcher").click({ timeout: 8000 });
-      await page.getByTestId("shell-switcher-all-projects").waitFor({ timeout: 5000 }).catch(() => need(false, "the project switcher opened no list ([data-testid=shell-switcher-all-projects])"));
+      const panel = page.getByTestId("scope-switcher");
+      await panel.waitFor({ timeout: 5000 });
+      const gate = panel.locator("..");
+      need(await gate.getAttribute("disabled") !== null, "scope switcher is not disabled");
+      need(await gate.getAttribute("title") === "Not available in the demo", "scope switcher has no unavailable reason");
       const before = page.url();
-      for (const label of ["All projects", "Select several projects…", "New project", "Add an app"]) {
-        const item = page.locator("[aria-disabled='true']").filter({ hasText: new RegExp(`^${label}$`) }).first();
-        need(await item.count(), `the project switcher has no disabled "${label}"`);
-        const bad = await disabledProblems(item, `the project switcher's "${label}"`);
-        need(!bad.length, bad.join("; "));
-      }
+      const all = panel.getByTestId("scope-all");
+      need(await all.count(), "scope switcher has no All projects row");
       await shot("project-switcher");
-      await page.locator("[aria-disabled='true']").filter({ hasText: /^All projects$/ }).first().click({ force: true, timeout: 5000 }).catch(() => {});
+      await all.click({ force: true, timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(600);
       need(page.url() === before, `clicking "All projects" moved the URL to ${page.url()}`);
       need(/^shop$/.test((await nav("shell-project-switcher").innerText()).replace(/\s+/g, " ").trim().replace(/^S\s*/, "")), `clicking "All projects" changed the project switcher to "${(await nav("shell-project-switcher").innerText()).trim()}"`);

@@ -277,15 +277,16 @@ describe("Sidebar selected chat scroll", () => {
       </QueryClientProvider>
     );
 
-    // The header (U6, owner): the org row (the brand with no org), then Find,
-    // then the project switcher on a row of its own, then the nav.
+    // The header (project groups, owner 2026-11-29): one `Org / Scope` chip on
+    // the nav's top bar (the brand with no org), then Find, then the nav.
     const nav = screen.getByTestId("nav-top");
-    const header = [screen.getByTestId("org-header-brand"), screen.getByTestId("nav-find"), screen.getByTestId("shell-project-switcher"), nav];
+    const header = [screen.getByTestId("org-header-brand"), screen.getByTestId("shell-project-switcher"), screen.getByTestId("nav-find"), nav];
     for (let i = 1; i < header.length; i++) {
       expect(header[i - 1].compareDocumentPosition(header[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    // Not beside the org: the project row is its own row.
-    expect(screen.getByTestId("org-header-brand").parentElement!.contains(screen.getByTestId("shell-project-switcher"))).toBe(false);
+    // Beside the org: the scope is the chip's second half.
+    expect(screen.getByTestId("shell-scope-header").contains(screen.getByTestId("org-header-brand"))).toBe(true);
+    expect(screen.getByTestId("shell-scope-header").contains(screen.getByTestId("shell-project-switcher"))).toBe(true);
     expect(screen.getByTestId("sidebar-home-button")).toHaveTextContent("Overview");
     expect(within(nav).getByTestId("nav-agents")).toHaveTextContent("Agents");
     // No chat list off an Agents route: it lives in the Agents drill-in.

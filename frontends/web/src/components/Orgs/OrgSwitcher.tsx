@@ -14,6 +14,7 @@ import type { MyOrg } from "@/services/controlPlane/orgs";
 import { useObsReadOnly } from "../Forge/Observability/obsReadOnly";
 import { SIDEBAR_ORG_TRIGGER, SidebarOrgLabel } from "../Layout/sidebar/primitives";
 import { CreateOrganizationDialog } from "./CreateOrganizationDialog";
+import { demoAccountDialog } from "@/lib/demoLayer";
 import { OrgPlanBadge } from "./OrgPlanBadge";
 import { useOrgPlanLabel } from "./orgPlan";
 
@@ -47,8 +48,12 @@ export function OrgSwitcher({
   fallback = null,
   onSwitched,
 }: {
-  /** `sidebar-switcher`: the project shell's `[Org ▾] / [Project ▾]` row, the org half sized to its name. */
-  variant?: "sidebar" | "sidebar-top" | "sidebar-switcher" | "sidebar-header" | "list";
+  /**
+   * `sidebar-switcher`: the project shell's `[Org ▾] / [Project ▾]` row, the org half sized to its name.
+   * `sidebar-scope`: the scope chip's org half (`[A] Acme / [■] Platform ⇕`, Layout/sidebar/ProjectSwitcher.tsx):
+   * the avatar and the name, muted, with no chevron of its own (the chip's ⇕ is the scope's).
+   */
+  variant?: "sidebar" | "sidebar-top" | "sidebar-switcher" | "sidebar-scope" | "sidebar-header" | "list";
   /** What to render with no org (no control plane, or a person in none). */
   fallback?: ReactNode;
   /** Runs after a pick moved the tab to another org (the phone's drawer leaves the old org's chat). */
@@ -65,8 +70,9 @@ export function OrgSwitcher({
         select(orgId);
         if (orgId !== active.id) onSwitched?.(orgId);
       }}
-      top={variant === "sidebar-top" || variant === "sidebar-switcher"}
-      compact={variant === "sidebar-switcher"}
+      top={variant === "sidebar-top" || variant === "sidebar-switcher" || variant === "sidebar-scope"}
+      compact={variant === "sidebar-switcher" || variant === "sidebar-scope"}
+      scope={variant === "sidebar-scope"}
       header={variant === "sidebar-header"}
     />
   );
@@ -84,6 +90,7 @@ function SidebarOrgSwitcher({
   top,
   compact = false,
   header = false,
+  scope = false,
 }: {
   orgs: MyOrg[];
   active: MyOrg;
@@ -91,13 +98,15 @@ function SidebarOrgSwitcher({
   top: boolean;
   compact?: boolean;
   header?: boolean;
+  scope?: boolean;
 }) {
   const setDefault = useSetDefaultOrg();
+  const plan = useOrgPlanLabel(active.id);
   const [creating, setCreating] = useState(false);
-  // Where there is no account to act in (the public demo), every entry stays, disabled; the
-  // actions' group is labelled with why (a menu item has no tooltip of its own).
+  // Where there is no account to act in (the public demo), every entry stays, disabled.
   const unavailable = useObsReadOnly().unavailableReason;
   const off = unavailable ? { disabled: true } : {};
+  const DemoDialog = demoAccountDialog();
 
   const groups: MenuGroup[] = [
     {
@@ -149,19 +158,29 @@ function SidebarOrgSwitcher({
         label="Switch organization"
         density="compact"
         menuClassName="min-w-[220px] max-w-[280px]"
-        triggerClassName="w-full"
+        // The scope chip's org half is sized to its name, at most half the row; every other trigger takes the row.
+        triggerClassName={scope ? "flex min-w-0 max-w-[45%] flex-none" : "w-full"}
         trigger={(props) =>
           header ? (
             <OrgHeaderTrigger {...props} org={active} />
           ) : top ? (
             <button {...props} type="button" data-testid="org-switcher" className={cn(SIDEBAR_ORG_TRIGGER, compact && "w-auto max-w-full flex-none gap-1.5 px-1.5")}>
-              {compact ? (
+              {scope ? (
+                <>
+                  <OrgAvatar name={active.name} className="size-5 rounded-md text-meta" />
+                  <span className="min-w-0 truncate text-muted-foreground" data-testid="org-switcher-name">
+                    {active.name}
+                  </span>
+                  {plan && <OrgPlanBadge label={plan} />}
+                </>
+              ) : compact ? (
                 // Sized to the name (a flex-1 name would shrink-wrap to nothing beside the project);
                 // no mark: the row is tight, and the project half carries one.
                 <>
                   <span className="min-w-0 truncate font-semibold" data-testid="org-switcher-name">
                     {active.name}
                   </span>
+                  {plan && <OrgPlanBadge label={plan} />}
                   <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </>
               ) : (
@@ -188,7 +207,12 @@ function SidebarOrgSwitcher({
           )
         }
       />
-      <CreateOrganizationDialog open={creating} onClose={() => setCreating(false)} />
+      {/* The public demo creates no organization: its sign-up dialog instead (lib/demoLayer.ts). */}
+      {DemoDialog ? (
+        <DemoDialog entry="create-org" open={creating} onClose={() => setCreating(false)} />
+      ) : (
+        <CreateOrganizationDialog open={creating} onClose={() => setCreating(false)} />
+      )}
     </>
   );
 }
