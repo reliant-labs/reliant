@@ -68591,7 +68591,7 @@
       "id": "OrgPolicyResolver",
       "name": "OrgPolicyResolver",
       "kind": "provider",
-      "type": "",
+      "type": "*github.com/reliant-labs/reliant/internal/orgpolicy.Resolver",
       "source": {
         "path": "internal/app/providers.go",
         "symbol": "NewOrgPolicyResolver"
@@ -75842,14 +75842,6 @@
       "source": {
         "path": "",
         "line": 0
-      }
-    },
-    {
-      "code": "type_unresolved",
-      "component": "OrgPolicyResolver",
-      "source": {
-        "path": "internal/app/providers.go",
-        "symbol": "NewOrgPolicyResolver"
       }
     }
   ]
