@@ -194,6 +194,53 @@ func TestDaemonSessionsOnly_DropsCLILoginsInOrder(t *testing.T) {
 	}
 }
 
+func TestGitHubGH_ResumesWatchWithSplitAuthenticationError(t *testing.T) {
+	const message = "failed to get run: HTTP 401: Bad credentials (https://api.github.com/...)\n"
+	// Exercise every boundary, including inside both phrases and between them.
+	for split := 1; split < len(message); split++ {
+		var rec recordedGitHub
+		var forwarded bytes.Buffer
+		runs := 0
+		run := func(cmd *cobra.Command, _, _ []string) (int, error) {
+			runs++
+			if runs > 1 {
+				return 0, nil
+			}
+			for _, chunk := range []string{message[:split], message[split:]} {
+				n, err := cmd.ErrOrStderr().Write([]byte(chunk))
+				if err != nil || n != len(chunk) {
+					t.Fatalf("split %d: Write = %d, %v", split, n, err)
+				}
+			}
+			return 1, nil
+		}
+		cmd := newGitHubCmdWith(rec.fetch(nil), run)
+		cmd.SetErr(&forwarded)
+		cmd.SetArgs([]string{"gh", "--repo", "a/b", "--", "run", "watch", "123"})
+		if err := cmd.Execute(); err != nil || runs != 2 || len(rec.reqs) != 2 {
+			t.Fatalf("split %d: err %v, %d runs, %d tokens; want one resume", split, err, runs, len(rec.reqs))
+		}
+		if !strings.HasPrefix(forwarded.String(), message) {
+			t.Fatalf("split %d: stderr changed: %q", split, forwarded.String())
+		}
+	}
+}
+
+func TestBadCredentialsWriterBoundedState(t *testing.T) {
+	var forwarded bytes.Buffer
+	writer := &badCredentialsWriter{w: &forwarded}
+	message := strings.Repeat("x", 10000) + "HTTP 401: Bad credentials\n"
+	for i := range len(message) {
+		_, _ = writer.Write([]byte{message[i]})
+		if len(writer.recent) > 1024 {
+			t.Fatal("detection state exceeded its bound")
+		}
+	}
+	if !writer.seen || forwarded.String() != message {
+		t.Fatal("expected detection and unchanged stderr")
+	}
+}
+
 // A token minted for a watch may expire while the watch runs. GitHub then
 // refuses gh with 401 and gh exits 1 though the run is still going (bug report
 // 0e0d2d58). A read-only watch is resumed with a fresh token, a bounded number

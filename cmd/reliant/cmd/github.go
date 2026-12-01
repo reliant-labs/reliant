@@ -351,7 +351,7 @@ request stay yours: run git and gh as usual for those.`,
 					return fmt.Errorf("reliant github gh: refreshing the token after gh's 401: %w", err)
 				}
 				_, _ = fmt.Fprintln(stderr.w, "reliant github gh: GitHub refused the token mid-watch (it expired); resuming the watch with a fresh one")
-				stderr.seen = false
+				*stderr = badCredentialsWriter{w: stderr.w}
 				code, err = run(cmd, args, ghEnv(os.Environ(), tok, repository)) //nolint:forbidigo // as above
 			}
 			if err != nil {
@@ -388,16 +388,27 @@ func resumableGHWatch(args []string) bool {
 }
 
 // badCredentialsWriter passes gh's stderr through and notes whether GitHub
-// refused its token ("HTTP 401: Bad credentials"). A line split across two
-// writes is not seen; gh writes its error in one.
+// refused its token ("HTTP 401: Bad credentials"). Keep a bounded rolling
+// window because os/exec's stderr pipe may split the error at any byte.
 type badCredentialsWriter struct {
-	w    io.Writer
-	seen bool
+	w      io.Writer
+	seen   bool
+	recent []byte
 }
 
 func (b *badCredentialsWriter) Write(p []byte) (int, error) {
-	if bytes.Contains(p, []byte("HTTP 401")) && bytes.Contains(p, []byte("Bad credentials")) {
-		b.seen = true
+	const window = 1024
+	for remaining := p; len(remaining) > 0 && !b.seen; {
+		n := min(len(remaining), window)
+		b.recent = append(b.recent, remaining[:n]...)
+		remaining = remaining[n:]
+		if bytes.Contains(b.recent, []byte("HTTP 401")) && bytes.Contains(b.recent, []byte("Bad credentials")) {
+			b.seen = true
+		}
+		if len(b.recent) > window {
+			copy(b.recent, b.recent[len(b.recent)-window:])
+			b.recent = b.recent[:window]
+		}
 	}
 	return b.w.Write(p)
 }
