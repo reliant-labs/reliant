@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -74,7 +75,21 @@ func TestWorkflowStatus_TransitionToOnCompletion(t *testing.T) {
 		Status:       db.Active(),
 	}))
 
-	activity := NewWorkflowStatusActivity(workflowStatusDeps(h.Repo()))
+	var noteCalls int
+	deps := workflowStatusDeps(h.Repo())
+	deps.Messages = &MockTransitionMessageWriter{SaveMessageToThreadFunc: func(_ context.Context, gotChat, gotThread string, role int32, content string, gotWorkflow *string, attachments []string, style *int32) (*db.Message, error) {
+		noteCalls++
+		assert.Equal(t, chatID, gotChat)
+		assert.Equal(t, chatID, gotThread)
+		assert.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), role)
+		assert.Equal(t, transitionChatMessage, content)
+		require.NotNil(t, gotWorkflow)
+		assert.Equal(t, workflowID, *gotWorkflow)
+		assert.Nil(t, attachments)
+		assert.Nil(t, style)
+		return &db.Message{}, nil
+	}}
+	activity := NewWorkflowStatusActivity(deps)
 	input := WorkflowStatusInput{
 		ChatID:       chatID,
 		WorkflowID:   workflowID,
@@ -96,14 +111,16 @@ func TestWorkflowStatus_TransitionToOnCompletion(t *testing.T) {
 
 		// Chat graduated to the target workflow.
 		assert.Equal(t, agentWF, chatWorkflowName(t, ctx, h.Repo(), chatID))
+		assert.Equal(t, 1, noteCalls)
 	})
 
 	t.Run("re-running completion is idempotent (already transitioned)", func(t *testing.T) {
 		var out WorkflowStatusOutput
 		require.NoError(t, h.ExecuteActivity(activity.Execute, input, &out))
 		assert.True(t, out.Success)
-		// Still on the target; not re-switched or cycled.
+		// Still on the target; not re-switched, cycled or announced twice.
 		assert.Equal(t, agentWF, chatWorkflowName(t, ctx, h.Repo(), chatID))
+		assert.Equal(t, 1, noteCalls)
 	})
 }
 

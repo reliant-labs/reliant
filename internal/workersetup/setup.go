@@ -75,6 +75,8 @@ type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
 	Database       *db.Repo
+	// TransitionMessages writes workflow transition notes; nil skips the note.
+	TransitionMessages handlers.TransitionMessageWriter
 	// Checks records what a workflow's `check:` fire and run activities
 	// report (workflowcheck), never writing GitHub; nil builds the
 	// record-only one over Database.
@@ -304,6 +306,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.TemporalClient,
 		cfg.ConfigProvider,
 	)
+
+	activityDeps.TransitionMessages = cfg.TransitionMessages
 
 	// Apply overrides for testing
 	if cfg.RunExecutorOverride != nil {
