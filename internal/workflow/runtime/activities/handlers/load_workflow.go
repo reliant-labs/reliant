@@ -18,6 +18,7 @@ import (
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
@@ -47,6 +48,11 @@ type LoadWorkflowOutput struct {
 	// ProjectDefinition attests to the original bytes from which this load
 	// parsed the workflow, not the re-marshaled YAML used by the evaluator.
 	ProjectDefinition *types.ProjectDefinition `json:"project_definition,omitempty"`
+	// WorkflowSource is where the run's definitions come from, from a root
+	// load (LoadWorkflowInput.Root): the runtime records it on the run with
+	// its "started" status (WorkflowStatusInput.WorkflowSource). nil from any
+	// other load, or when it could not be described.
+	WorkflowSource *db.RunWorkflowSource `json:"workflow_source,omitempty"`
 	// OrgID is the org of the run's chat, as the worker stamps it on every
 	// span of the run (the run-scope interceptor's chat-owner lookup): the
 	// workflow names its own span with it (runtime.nameRunOrg), which it
@@ -91,6 +97,11 @@ type loadedWorkflow struct {
 	Workflow          *reliantv1.Workflow
 	HasTemplates      bool
 	ProjectDefinition *types.ProjectDefinition
+	// Source is where the ref resolved, and ContentHash the hash of the
+	// definition's raw bytes (config.DefinitionHash): the root's, for the
+	// run's workflow source.
+	Source      workflowref.Source
+	ContentHash string
 }
 
 // Execute loads a workflow definition from DB (or embedded builtins) and returns both raw YAML and validated JSON.
@@ -143,14 +154,26 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		}
 	}
 
-	return &LoadWorkflowOutput{
+	out := &LoadWorkflowOutput{
 		YAML:              yamlData,
 		WorkflowJSON:      jsonData,
 		HasTemplates:      loaded.HasTemplates,
 		CatalogPin:        wfCtx.catalogPin,
 		ProjectDefinition: loaded.ProjectDefinition,
 		OrgID:             telemetry.RunScopeFromContext(ctx).OrgID,
-	}, nil
+	}
+	if input.Root {
+		// Provenance, not resolution, which the pin already governs: a
+		// source that cannot be described is logged and the run goes on.
+		src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
+		if err != nil {
+			logging.WarnContext(ctx, "could not describe the run's workflow source; its loads still read the pinned catalog",
+				"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+		} else {
+			out.WorkflowSource = &src
+		}
+	}
+	return out, nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the
@@ -170,6 +193,39 @@ func (a *LoadWorkflowActivity) pinCatalog(ctx context.Context, wfCtx *workflowCo
 	}
 	wfCtx.catalogPin = pinned
 	return nil
+}
+
+// describeWorkflowSource is a root load's db.RunWorkflowSource: the catalog
+// it pinned, whose machine and git state that is, and the definition the root
+// ref resolved to.
+func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (db.RunWorkflowSource, error) {
+	src := db.RunWorkflowSource{
+		Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash},
+	}
+	if loaded.ProjectDefinition != nil {
+		src.Root.Path = loaded.ProjectDefinition.Path
+	}
+	if wfCtx.catalogPin == "" {
+		return src, nil
+	}
+	src.CatalogPin = wfCtx.catalogPin
+	pinned, ok := a.repo.(workflowsource.PinnedStore)
+	if !ok {
+		return src, fmt.Errorf("this store cannot read catalog %s", wfCtx.catalogPin)
+	}
+	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
+	if err != nil {
+		return src, err
+	}
+	if !found {
+		return src, fmt.Errorf("catalog %s is no longer stored", wfCtx.catalogPin)
+	}
+	src.Kind = db.RunSourceUnion
+	if catalog.DaemonID != "" {
+		src.Kind, src.DaemonID, src.Repos = db.RunSourceMachine, catalog.DaemonID, catalog.RepoStates
+	}
+	return src, nil
 }
 
 // workflowContext holds the resolved context needed for workflow loading
@@ -313,8 +369,9 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	}
 
 	hasTemplates := bytes.Contains(resolved.YAML, []byte("{{"))
+	contentHash := cfg.DefinitionHash(resolved.YAML)
 	if resolved.Source == workflowref.SourceBuiltin {
-		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates}, nil
+		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}, nil
 	}
 
 	// Re-marshal to YAML for template resolution
@@ -322,10 +379,10 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal workflow to YAML: %w", err)
 	}
-	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates}
+	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}
 	if resolved.Source == workflowref.SourceProject {
 		loaded.ProjectDefinition = &types.ProjectDefinition{
-			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: cfg.DefinitionHash(resolved.YAML),
+			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: contentHash,
 		}
 	}
 	return yamlData, loaded, nil

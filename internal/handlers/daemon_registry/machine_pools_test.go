@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	daemon_registry "github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -231,6 +232,17 @@ func TestPutMachinePoolReservedSlots(t *testing.T) {
 		},
 		PutMachinePoolFunc: func(_ context.Context, p *core.MachinePool, _ string, _ time.Time) (*core.MachinePool, error) {
 			copied := *p
+			if current := stored[p.Name]; current != nil {
+				if p.KeepReservedSlots {
+					copied.ReservedSlots = current.ReservedSlots
+				}
+				if p.KeepReservedMinPriority {
+					copied.ReservedMinPriority = current.ReservedMinPriority
+				}
+			}
+			if err := machinepool.ValidateReservation(&copied); err != nil {
+				return nil, err
+			}
 			copied.ID = "pool-" + p.Name
 			stored[p.Name] = &copied
 			return &copied, nil

@@ -191,7 +191,11 @@ func handPoolTurn(ctx context.Context, placer Placer, wake *capacityWake, events
 			"trigger_id", t.ID, "error", err)
 		return
 	}
-	if err := refireWaiters(ctx, events, wake.starter, wake.taskQueue, waiters, self, time.Now(), nil); err != nil {
+	now := time.Now()
+	if wake.now != nil {
+		now = wake.now()
+	}
+	if err := refireWaiters(ctx, events, wake.starter, wake.taskQueue, waiters, self, now, nil); err != nil {
 		slog.WarnContext(ctx, "machine pool: cannot fire the firings owed a slot; the redriver will", "trigger_id", t.ID, "error", err)
 	}
 }

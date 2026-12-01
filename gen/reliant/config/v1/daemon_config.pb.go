@@ -262,8 +262,18 @@ type DaemonConfig struct {
 	// security or emergency RestartRequested is not held. 0 installs at the
 	// first quiet moment.
 	AutoUpdateSoak *durationpb.Duration `protobuf:"bytes,38,opt,name=auto_update_soak,json=autoUpdateSoak,proto3" json:"auto_update_soak,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Per-tree Go build cache overlays (internal/proctree, gotreecache_linux.go).
+	// A command the daemon runs inside an agent worktree
+	// (~/.reliant/worktrees/<project>/<name>) or a chat's scratch tree
+	// (~/.reliant/scratch/<chat>/<agent>) builds into a GOCACHE of that tree's
+	// own, <the shared GOCACHE's parent>/go-build-trees/<tree>, when the
+	// machine's GOCACHEPROG is forge's `cache prog`: it still reads the shared
+	// trusted tier, and writes only the tree's overlay, which the daemon
+	// removes once the tree is gone or idle for a day. Unset or "on" turns it
+	// on; "off" leaves every command on the shared GOCACHE.
+	GoTreeCache   string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -548,6 +558,13 @@ func (x *DaemonConfig) GetAutoUpdateSoak() *durationpb.Duration {
 	return nil
 }
 
+func (x *DaemonConfig) GetGoTreeCache() string {
+	if x != nil {
+		return x.GoTreeCache
+	}
+	return ""
+}
+
 // DaemonStatusConfig is `reliant daemon status`'s config.
 type DaemonStatusConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -740,7 +757,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc61\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\x953\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -822,7 +839,9 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
 	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
 	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
-	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak:\x1c\xca\xc1\x18\x18\n" +
+	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak\x12\xcc\x01\n" +
+	"\rgo_tree_cache\x18' \x01(\tB\xa7\x01\x82\xce\x18\xa2\x01\n" +
+	"\x15RELIANT_GO_TREE_CACHE*\x88\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or offR\vgoTreeCache:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +

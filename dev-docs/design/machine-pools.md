@@ -97,7 +97,7 @@ The migration is backward-compatible. A release that does not know the column
 sees a pool-bound trigger with no daemon, and fails it loudly ("trigger's
 daemon no longer exists") instead of running it on some other machine.
 
-Migration `20261130155200_machine_pool_priority` (reliant#4091, priority
+Migration `20261130215301_machine_pool_priority` (reliant#4091, priority
 placement):
 
 - `machine_pools.reserved_slots`, `reserved_min_priority` (default 0): on

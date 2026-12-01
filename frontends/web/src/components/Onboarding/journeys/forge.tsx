@@ -23,7 +23,9 @@
  *    (Finish, Exit tour, Back off the first step) returns to the page it was
  *    started from (`returnToStart`), and no sample is left in the nav. While
  *    it is live (`onLiveChange`) the switcher lists the sample, and its
- *    cache goes when it ends (fixtures/scope.tsx);
+ *    cache goes when it ends (fixtures/scope.tsx). In fixture mode (the
+ *    hosted preview) the world's own app instead (`/forge/p/shop/…`,
+ *    sampleApp.ts tourSampleApp), already in the switcher;
  *  - the public demo host: shop's console pages (`/forge/p/shop/…`), on the
  *    same shell and the same nav anchors;
  *  - signed out on an app host: `/forge/demo`, which leaves for the demo host.
@@ -57,7 +59,7 @@ import { FORGE_ONE_LINER } from "../../Forge/Demo/demoCopy";
 import { trackEvent } from "../../../lib/analytics";
 import { notOnShortDemo, onDemo, onDemoFull } from "../../../lib/demoTour";
 import { DemoCta } from "../../Forge/Demo/DemoCta";
-import { SAMPLE_APP, SAMPLE_ID_PREFIX } from "../../Forge/Sample/sampleApp";
+import { SAMPLE_APP, SAMPLE_ID_PREFIX, tourSampleApp } from "../../Forge/Sample/sampleApp";
 import { setSampleTourActive } from "../../Forge/Sample/sampleTour";
 import { getDemoTourHooks, getReliantTourHooks } from "../tourShell";
 import type { Journey, JourneyRoute, RouteTarget } from "../types";
@@ -117,8 +119,11 @@ type StopView = "overview" | "traces" | "errors" | "graph" | "alerts";
  * app host: `/forge/demo`, which leaves for the demo host).
  */
 function walkedApp(): string | null {
-  return getDemoTourHooks()?.app ?? (inAppShell() ? SAMPLE_APP : null);
+  return getDemoTourHooks()?.app ?? (inAppShell() ? tourSampleApp() : null);
 }
+
+/** Whether the tour walks the scoped sample (`sample_shop`): signed in, outside fixture mode. */
+const walksScopedSample = (): boolean => walkedApp() === SAMPLE_APP;
 
 /**
  * A step's page: the walked app's console page for `view` (an Observability
@@ -166,12 +171,12 @@ const storyScope = (): Record<string, unknown> => (onPublicDemo() ? { env: DEFAU
  * the step is, like its route.
  */
 function shown(id: string): string {
-  return walkedApp() === SAMPLE_APP ? `${SAMPLE_ID_PREFIX}${id}` : id;
+  return walksScopedSample() ? `${SAMPLE_ID_PREFIX}${id}` : id;
 }
 
-/** A shell step's page: one of the sample app's console pages. */
+/** A shell step's page: one of the walked sample app's console pages. */
 function samplePage(page: ConsolePage): JourneyRoute {
-  const path = consolePath(SAMPLE_APP, page);
+  const path = consolePath(walkedApp() ?? tourSampleApp(), page);
   return { path, open: { to: path, search: CLOSED }, label: "Open the sample app", message: "This step is on the sample app's console." };
 }
 
@@ -395,7 +400,8 @@ export const forgeJourney: Journey = {
   returnToStart: () => inAppShell(),
   // While it walks the sample there, the switcher lists it ("shop (sample)"); when the tour stops, however it
   // stops, the row goes and so does everything the sample's scope cached (fixtures/scope.tsx).
-  onLiveChange: (live) => setSampleTourActive(live && inAppShell()),
+  // In fixture mode the walked app is the world's own (sampleApp.ts tourSampleApp), already listed: no sample row.
+  onLiveChange: (live) => setSampleTourActive(live && inAppShell() && walksScopedSample()),
   steps: [
     {
       id: "fg-intro",

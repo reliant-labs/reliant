@@ -49,15 +49,8 @@ func (s *Service) PutMachinePool(
 		MaxRunsPerMember:  int(spec.GetMaxRunsPerMember()),
 		MemberIdleTimeout: spec.GetMemberIdleTimeout(),
 	}
-	if spec.ReservedSlots == nil || spec.ReservedMinPriority == nil {
-		current, err := s.deps.Pools.GetMachinePoolByName(ctx, userID, pool.Name)
-		switch {
-		case err == nil:
-			pool.ReservedSlots, pool.ReservedMinPriority = current.ReservedSlots, current.ReservedMinPriority
-		case !errors.Is(err, core.ErrMachinePoolNotFound):
-			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the machine pool"))
-		}
-	}
+	pool.KeepReservedSlots = spec.ReservedSlots == nil
+	pool.KeepReservedMinPriority = spec.ReservedMinPriority == nil
 	if spec.ReservedSlots != nil {
 		pool.ReservedSlots = int(spec.GetReservedSlots())
 	}
@@ -69,7 +62,7 @@ func (s *Service) PutMachinePool(
 	}
 	stored, err := s.deps.Pools.PutMachinePool(ctx, pool, uuid.NewString(), time.Now().UTC())
 	if errors.Is(err, core.ErrInvalidMachinePoolReservation) {
-		// A concurrent put changed the stored reservation after it was read.
+		// The effective reservation must fit the new run limit.
 		return nil, svcerr.InvalidArgument(err.Error())
 	}
 	if err != nil {

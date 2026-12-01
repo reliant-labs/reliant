@@ -2,6 +2,8 @@ package core
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"time"
 )
 
@@ -45,8 +47,35 @@ type MachinePool struct {
 	// ReservedMinPriority >= 1, when it is set.
 	ReservedSlots       int
 	ReservedMinPriority int
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// KeepReservedSlots and KeepReservedMinPriority are write-only presence
+	// flags: PutMachinePool preserves these fields atomically when true.
+	KeepReservedSlots       bool
+	KeepReservedMinPriority bool
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+}
+
+// ValidateReservation checks the effective reservation after merging omitted fields.
+func (p *MachinePool) ValidateReservation() error {
+	if p.ReservedSlots < 0 {
+		return errors.New("reserved_slots cannot be negative")
+	}
+	if p.ReservedMinPriority < math.MinInt32 || p.ReservedMinPriority > math.MaxInt32 {
+		return fmt.Errorf("reserved_min_priority must be between %d and %d", math.MinInt32, math.MaxInt32)
+	}
+	if p.ReservedSlots == 0 {
+		return nil
+	}
+	if p.MaxRunsPerMember == 0 {
+		return fmt.Errorf("reserved_slots (%d) needs max_runs_per_member: slots are reserved out of a member's run limit, and the pool has none (set max_runs_per_member, or reserved_slots 0)", p.ReservedSlots)
+	}
+	if p.ReservedSlots >= p.MaxRunsPerMember {
+		return fmt.Errorf("reserved_slots (%d) must be below max_runs_per_member (%d), leaving at least one slot on each member for every run", p.ReservedSlots, p.MaxRunsPerMember)
+	}
+	if p.ReservedMinPriority < 1 {
+		return fmt.Errorf("reserved_slots (%d) needs reserved_min_priority of at least 1: the placement priority a run needs to use them (a run's priority defaults to 0)", p.ReservedSlots)
+	}
+	return nil
 }
 
 // MachinePoolMemberRow is one of a pool's machines with what placement reads

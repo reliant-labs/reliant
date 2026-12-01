@@ -251,6 +251,11 @@ export function useTourNavigation(): TourNavigation {
    */
   const land = useCallback(
     async (journey: JourneyId) => {
+      // A journey of pages to keep exploring (the public demo's) just closes where the visitor is.
+      if (getJourney(journey).closeInPlace) {
+        setTourParam(undefined);
+        return;
+      }
       const shell = getTourShell();
       const origin = tourOriginOf(journey);
       const target = getJourney(journey).finish?.(shell);

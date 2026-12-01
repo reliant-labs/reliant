@@ -1,12 +1,13 @@
 # Reliant Engine: API and white-label access to Reliant workflows
 
-Status: **proposal. Nothing here is decided beyond the name and the direction.**
-Written 2026-11-30.
+Status: **approved; slice 0 in implementation.** Written 2026-11-30.
 
 Owner, 2026-11-30: "allowing whitelabeled/api access to reliant workflows (name
-the product reliant engine) is a good idea". Everything past that sentence is a
-recommendation for the owner to accept or change. The decisions are collected,
-numbered, in [Owner decisions](#10-owner-decisions).
+the product reliant engine) is a good idea", then, after reading the decision
+list, "ok let's go for it". The recommendation of every decision in
+[Owner decisions](#10-owner-decisions) is therefore settled, except the parts
+that section still leaves to the owner: price points (D9), whether branding
+removal is a plan tier or contract-only (D10), and the exact API hostname (D13).
 
 Citation convention: a bare path is in this repo (`reliant/`). `control-plane/…`
 and `forge/…` are the sibling checkouts. `research/…` at the project root is not
@@ -403,7 +404,9 @@ types are a closed, versioned set:
 
 The log projects what the run already writes to `run_events` and the chat update
 ledger (`db/migrations/20261014050404_baseline.up.sql:1048`), so it is not a
-second source of truth.
+second source of truth. Slice 0 built the log (`run_event_log`, appended in the
+ledger write's transaction) and its internal read; the design, the mapping and
+its gaps are in [run-event-log.md](run-event-log.md).
 
 - **Stream:** `StreamRunEvents(run_id, after_seq)` as a Connect server stream,
   and as SSE on REST. A reconnect resumes from the last `seq`. The SDK's
@@ -900,8 +903,10 @@ S ≈ ≤3 days, M ≈ 1–2 weeks, L ≈ 3–5 weeks, XL ≈ a quarter. All are
 
 ## 10. Owner decisions
 
-Each lists the options, the trade-off and a recommendation. Nothing is decided
-until the owner says so.
+Each lists the options, the trade-off and a recommendation. **The owner
+accepted every recommendation on 2026-11-30 ("ok let's go for it").** Still
+open: D9's price points, D10's tier-or-contract question for branding removal,
+and D13's exact hostname.
 
 1. **D1: Where Engine lives.** (a) Extend `reliant.v1`. (b) A new
    `reliant.engine.v1` in `reliant-api-server`. (c) A control-plane facade.

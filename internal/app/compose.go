@@ -31,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/runlog"
 
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -673,27 +674,28 @@ func (g *Graph) newAccountRecorder() (*AccountRecorder, error) {
 
 func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 	return NewTemporalWorker(TemporalWorkerDeps{
-		Checks:           g.RecordOnlyChecks(),
-		ConnectionVault:  g.CredentialsConnectionvault(),
-		Updates:          g.chatUpdates(),
-		ProviderAccounts: g.CredentialsProvideraccounts(),
-		OrgAccounts:      g.CredentialsOrgaccounts(),
-		Temporal:         g.TemporalClient(),
-		Streaming:        g.StreamingHub(),
-		Tools:            g.WorkerToolsFactory(),
-		Executor:         g.RemoteExecutor(),
-		Router:           g.WorkerDaemonRouter(),
-		ConfigProvider:   g.StoredConfigProvider(),
-		Launcher:         g.RunLauncher(),
-		Runs:             g.RunLifecycle(),
-		Credentials:      g.WorkerIntegrationCredentials(),
-		WriteLedger:      g.IntegrationsWriteledger(),
-		Pollers:          g.TriggerPollers(),
-		ControlPlane:     g.ServerProcessConfig.GetControlPlane(),
-		Network:          g.ServerProcessConfig.GetNetwork(),
-		Pipeline:         g.ServerProcessConfig.GetPipeline(),
-		Recorder:         g.AccountRecorder(),
-		DB:               g.Database(),
+		Checks:             g.RecordOnlyChecks(),
+		ConnectionVault:    g.CredentialsConnectionvault(),
+		Updates:            g.chatUpdates(),
+		TransitionMessages: g.Messagewrite(),
+		ProviderAccounts:   g.CredentialsProvideraccounts(),
+		OrgAccounts:        g.CredentialsOrgaccounts(),
+		Temporal:           g.TemporalClient(),
+		Streaming:          g.StreamingHub(),
+		Tools:              g.WorkerToolsFactory(),
+		Executor:           g.RemoteExecutor(),
+		Router:             g.WorkerDaemonRouter(),
+		ConfigProvider:     g.StoredConfigProvider(),
+		Launcher:           g.RunLauncher(),
+		Runs:               g.RunLifecycle(),
+		Credentials:        g.WorkerIntegrationCredentials(),
+		WriteLedger:        g.IntegrationsWriteledger(),
+		Pollers:            g.TriggerPollers(),
+		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
+		Network:            g.ServerProcessConfig.GetNetwork(),
+		Pipeline:           g.ServerProcessConfig.GetPipeline(),
+		Recorder:           g.AccountRecorder(),
+		DB:                 g.Database(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
@@ -2226,6 +2228,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Gate:            g.FeatureGate(),
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Assets:          g.GtmAssets(),
+		WorkflowDrafts:  g.Workflowdrafts(),
 	})
 }
 
@@ -2260,6 +2263,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
 		Assets:          g.GtmAssets(),
+		WorkflowDrafts:  g.Workflowdrafts(),
 	})
 }
 
@@ -2314,4 +2318,20 @@ func (g *Graph) newProjectGroup() (*project_group.Service, error) {
 func (g *Graph) projectGroupResolver() projectgroups.Resolver {
 	o := g.Database().ORM()
 	return projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
+}
+
+// newRunlog constructs the runlog package (internal/runlog): the run event
+// log's read, which Engine's StreamRunEvents will serve.
+func (g *Graph) newRunlog() (runlog.Service, error) {
+	svc, err := runlog.New(runlog.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Events: store.NewRunEventLogExtStore(g.Database().ORM()),
+		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Chats:  store.NewChatExtStore(g.Database().ORM()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return runlog.NewServiceWithForgeMiddleware(svc), nil
 }

@@ -45,8 +45,12 @@ export const CONFIG = {
   FIXTURES_READ_ONLY: 'true',
 }
 
-/** Every page's overlay: unanswered reads answer empty (plan D6). The hosted preview does not use it. */
-const HARNESS_OVERLAYS = ['empty-reads']
+/**
+ * Every page's overlays: unanswered reads answer empty (plan D6), and the
+ * early-access areas (GTM) are granted, so their surfaces and nav rows stay
+ * covered. The hosted preview uses neither: it shows only GA surfaces.
+ */
+const HARNESS_OVERLAYS = ['empty-reads', 'early-access']
 
 export interface HarnessOptions {
   /** Overlays of the shop app pack for this page (src/fixtures/shop/overlays.ts), in order. */

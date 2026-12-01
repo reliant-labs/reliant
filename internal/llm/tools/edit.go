@@ -38,94 +38,22 @@ const (
 	EditToolName    = "edit"
 	editDescription = `Make a precise text replacement in a single file, or create/delete file content. One edit per call.
 
-NOTE: To make several edits at once, issue multiple edit tool calls IN THE SAME MESSAGE — they run in parallel. Do NOT try to pack multiple edits into one call.
+- Replace: old_string is the exact text to find (whitespace and indentation included),
+  new_string its replacement. old_string must match exactly once unless replace_all
+  is true (renames); include 3-5 lines of context around the change to make it unique.
+- Create a file: empty old_string. Delete content: empty new_string.
+- Move or rename a file with the shell's mv, not this tool.
 
-Edits to DIFFERENT files in one message run at the same time. Edits to the SAME file are applied one at a time, in an unspecified order, each one seeing the result of the ones before it. So batch same-file edits freely — but only when they are independent: each old_string must still match after the others have applied. Two edits whose old_string regions overlap, or where one creates the text the other matches, must be sent in separate messages, or the second will fail to match.
+SEVERAL EDITS: issue one edit call per change, all IN THE SAME MESSAGE — they run in
+parallel. Edits to different files run at once; edits to the same file apply one at a
+time, in an unspecified order, each seeing the ones before it. So batch same-file
+edits only when they are independent: two whose old_string regions overlap, or where
+one creates the text the other matches, must go in separate messages.
 
-WHEN TO USE:
-- Precise text replacements
-- Creating a new file (empty old_string)
-- Deleting specific content (empty new_string)
-- Renaming a variable/function (with replace_all)
-
-ALWAYS PREFER THIS TOOL OVER write. Turn latency is set by how many tokens you
-GENERATE, so rewriting an existing file costs minutes of generation for a change
-edit makes in seconds. write is for creating NEW files; for anything that already
-exists, use edit. If an old_string fails to match, re-read the exact region and
-retry the edit — falling back to a full rewrite is the most expensive move available.
-
-WHEN NOT TO USE:
-- Moving/renaming files: Use the shell tool's mv command
-
-COMMON MISTAKES TO AVOID:
-- Insufficient context in old_string (needs 3-5 lines)
-- Forgetting whitespace/indentation must match exactly
-- Not checking if text appears multiple times
-
-USAGE PATTERNS:
-
-## Replace Text
-file_path: "/path/to/file.go"
-old_string: "Include 3-5 lines before AND after"
-new_string: "Your replacement text"
-replace_all: false
-
-## Multiple Edits
-Issue one edit call per change, all in the same message. For example, to edit two
-files at once, send two edit tool calls in parallel:
-  edit(file_path="/path/to/file1.go", old_string="old text 1", new_string="new text 1")
-  edit(file_path="/path/to/file2.go", old_string="old text 2", new_string="new text 2")
-
-## Create New File
-file_path: "/path/to/new/file.go"
-old_string: ""
-new_string: "file contents"
-
-## Delete Content
-file_path: "/path/to/file.go"
-old_string: "text to remove"
-new_string: ""
-
-## Rename Variable
-file_path: "/path/to/file.go"
-old_string: "oldName"
-new_string: "newName"
-replace_all: true
-
-# 🎯 CRITICAL REQUIREMENTS
-
-1. UNIQUENESS (when replace_all=false):
-   - Include 3-5 lines of context BEFORE
-   - Include 3-5 lines of context AFTER
-   - Match whitespace/indentation EXACTLY
-
-2. VERIFICATION CHECKLIST:
-   □ Check how many times text appears
-   □ Include enough context for uniqueness
-   □ Verify parent directories exist (new files)
-
-3. FAILURE CONDITIONS:
-   - old_string not found → FAILS
-   - Multiple matches (without replace_all) → FAILS
-   - Whitespace mismatch → FAILS
-
-# 💡 BEST PRACTICES
-- Include ample context
-- Use replace_all for systematic renames
-- Parallelize independent edits as separate calls in one message
-- Verify edits don't break code
-
-# 🔄 WORKS WELL WITH
-- AFTER: shell (test changes)
-- ALTERNATIVE: Write (complete rewrite)
-
-# 📝 PARAMETERS
-- file_path: Absolute path (required)
-- old_string: Text to find (exact match)
-- new_string: Replacement text
-- replace_all: Replace all occurrences (optional)
-
-Remember: This tool requires EXACT text matching including all whitespace and indentation.`
+ALWAYS PREFER THIS TOOL OVER write for a file that exists. Turn latency is set by how
+many tokens you GENERATE, so rewriting a file costs minutes for a change edit makes in
+seconds. If an old_string fails to match, re-read the exact region and retry the
+edit — falling back to a full rewrite is the most expensive move available.`
 )
 
 func NewEditTool() Tool {

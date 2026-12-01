@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -74,6 +75,8 @@ type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
 	Database       *db.Repo
+	// TransitionMessages writes workflow transition notes; nil skips the note.
+	TransitionMessages handlers.TransitionMessageWriter
 	// Checks records what a workflow's `check:` fire and run activities
 	// report (workflowcheck), never writing GitHub; nil builds the
 	// record-only one over Database.
@@ -304,6 +307,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.ConfigProvider,
 	)
 
+	activityDeps.TransitionMessages = cfg.TransitionMessages
+
 	// Apply overrides for testing
 	if cfg.RunExecutorOverride != nil {
 		activityDeps.RunExecutor = cfg.RunExecutorOverride
@@ -432,6 +437,10 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 			pools = pools.WithWaker(poolMemberWaker{w: w})
 		}
 		pause := triggerAutoPause(cfg)
+		// A fire that records why its event cannot launch (the trigger's
+		// inputs, its workflow, its daemon) is the owner's to fix and shows
+		// in their run log: the SDK's line about it must not page.
+		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
 			triggers.NewFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},

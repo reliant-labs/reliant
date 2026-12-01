@@ -63,6 +63,9 @@ func (s *Service) startOnGroup(ctx context.Context, userID string, msg *reliantv
 	if len(members) == 0 {
 		return nil, svcerr.FailedPrecondition("none of this group's projects is yours to work in; add one of your projects to it, or start the chat on a project")
 	}
+	if len(members) > core.MaxChatProjects+1 {
+		return nil, svcerr.ResourceExhausted("a group chat supports at most 11 projects; choose a smaller group")
+	}
 	primary := members[0]
 	for _, id := range members {
 		if id == msg.GetProjectId() {

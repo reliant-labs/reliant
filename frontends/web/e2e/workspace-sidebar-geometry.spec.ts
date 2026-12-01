@@ -12,7 +12,7 @@ test('New workspace matches every selector, including after the controls wrap', 
   await page.getByRole('link', { name: 'New chat', exact: true }).click();
   const controls = page.locator('[data-onboarding="workspace-buttons"]');
   await expect(controls.getByRole('button', { name: 'New workspace', exact: true })).toBeVisible();
-  await expect(controls.getByTestId('new-chat-project-chip')).toBeVisible();
+  await expect(controls.getByTestId('new-chat-scope-chip')).toBeVisible();
   await expect(controls.getByTestId('machine-picker')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
@@ -20,10 +20,9 @@ test('New workspace matches every selector, including after the controls wrap', 
     // The pane can be split or resized independently of the viewport. Bound
     // just its controls to exercise wrapping without switching to mobile UI.
     await controls.evaluate((el, value) => { el.style.width = `${value}px`; }, width);
-    // Attached-project actions are compact secondary controls, not selectors.
-    // Keep checking all four original controls against New workspace's height.
-    await expect(controls.getByTestId('chat-project-add')).toBeVisible();
-    const geometry = await controls.evaluate((el) => Array.from(el.querySelectorAll('button:not([data-testid="chat-project-add"])')).map((button) => {
+    // The scope selector replaces the project picker and attachment action.
+    // Check every selector against New workspace's height.
+    const geometry = await controls.evaluate((el) => Array.from(el.querySelectorAll('button')).map((button) => {
       const rect = button.getBoundingClientRect();
       return { label: button.textContent, height: rect.height, top: rect.top };
     }));

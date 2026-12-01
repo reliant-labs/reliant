@@ -63,6 +63,12 @@
 // undumpable, and the ledger is how a workspace retirement knows what it holds
 // open without reading its descriptors (reliant#1998).
 //
+// Prepare also gives each command its own GOTMPDIR (gotmp_linux.go), and a
+// command run inside an agent worktree or a chat's scratch tree its tree's own
+// Go build cache overlay, when the machine's GOCACHEPROG is forge's cache
+// prog (gotreecache.go): transient trees' compiles go to a directory removed
+// with the tree (internal/diskwatch, gotreecache.go), not the shared cache.
+//
 //forge:exclude-contract: one concrete policy over exec.Cmd values and the daemon's own cgroup v2 subtree; local /proc and /sys only, no second implementation
 package proctree
 
@@ -183,6 +189,9 @@ type Limiter struct {
 	// nproc is the RLIMIT_NPROC a command with no cgroup gets; 0 leaves it
 	// alone.
 	nproc uint64
+	// goTrees is where commands get a Go build cache overlay of their tree's
+	// own (gotreecache.go); nil for none.
+	goTrees *goTreePolicy
 }
 
 // cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
@@ -201,6 +210,15 @@ type Config struct {
 	// CgroupRoot overrides the detected delegated cgroup directory; tests
 	// use it. "-" turns cgroups off.
 	CgroupRoot string
+	// GoTreeCache is DaemonConfig go_tree_cache: "off" gives no command a
+	// Go build cache overlay of its tree's own (gotreecache.go); "" or "on"
+	// does, in the trees below WorktreeRoots and ScratchRoots.
+	GoTreeCache string
+	// WorktreeRoots hold agent worktrees, <root>/<project>/<name>, and
+	// ScratchRoots chats' scratch trees, <root>/<chat>/<agent>. A command
+	// run inside one gets that tree's overlay. None: no command does.
+	WorktreeRoots []string
+	ScratchRoots  []string
 }
 
 var (
@@ -245,6 +263,9 @@ func (l *Limiter) String() string {
 		} else {
 			s += fmt.Sprintf("; RLIMIT_NPROC %d per command (the rest of the user's threads are the daemon's reserve)", l.nproc)
 		}
+	}
+	if l.goTrees != nil && goTreeCacheSupported {
+		s += "; a command in an agent worktree or scratch tree builds into its tree's own Go cache overlay when GOCACHEPROG is forge's cache prog (go_tree_cache, env RELIANT_GO_TREE_CACHE)"
 	}
 	return s
 }
@@ -379,6 +400,9 @@ func (l *Limiter) Prepare(cmd *exec.Cmd, owner Owner) *Tree {
 		t.prepareCgroup(cmd, seq)
 	}
 	t.prepareGoTmp(cmd, seq)
+	// And, inside an agent worktree or scratch tree, its tree's own Go
+	// build cache overlay (gotreecache.go).
+	l.prepareGoTreeCache(cmd)
 	return t
 }
 

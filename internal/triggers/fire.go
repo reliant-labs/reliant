@@ -62,7 +62,7 @@ func (f *Firer) WithRunCanceller(c RunCanceller) *Firer {
 // WithCapacityWake lets a capped launch fire the next waiting event of its
 // scope at once (capacityWake), instead of leaving it to the redriver.
 func (f *Firer) WithCapacityWake(starter WorkflowStarter, taskQueue string) *Firer {
-	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue}
+	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue, now: func() time.Time { return f.now() }}
 	return f
 }
 
@@ -269,7 +269,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		if _, err := f.recordOutcome(ctx, rec, core.TriggerEventFailed, daemonMissingDetail); err != nil {
 			return nil, err
 		}
-		return nil, nonRetryable(daemonMissingDetail, err)
+		return nil, refused(daemonMissingDetail, err)
 	}
 
 	spec, err := f.buildSpec(ctx, trigger, sched, req, decl)
@@ -344,7 +344,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		eventID = existing.ID
 	}
 	if capped {
-		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: recorded}
+		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: ev.PlacementPriority}
 		if existing != nil {
 			row = existing
 		} else if !resuming {
@@ -459,7 +459,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		if _, err := f.recordOutcome(ctx, rec, core.TriggerEventFailed, launchErr.Error()); err != nil {
 			return nil, err
 		}
-		return nil, nonRetryable("trigger cannot launch: "+launchErr.Error(), launchErr)
+		return nil, refused("trigger cannot launch: "+launchErr.Error(), launchErr)
 	}
 
 	return nil, fmt.Errorf("launch trigger %s: %w", trigger.ID, launchErr)
@@ -758,7 +758,7 @@ func (f *Firer) failPermanently(ctx context.Context, rec fireRecord, detail stri
 	if _, err := f.recordOutcome(ctx, rec, core.TriggerEventFailed, detail); err != nil {
 		return nil, err
 	}
-	return nil, nonRetryable(detail, cause)
+	return nil, refused(detail, cause)
 }
 
 // refuseCreatorLeftOrg ends a fire whose trigger's creator has left its org:
@@ -800,4 +800,11 @@ func paramsToProto(params map[string]any) (map[string]*structpb.Value, error) {
 
 func nonRetryable(msg string, cause error) error {
 	return temporal.NewNonRetryableApplicationError(msg, nonRetryableFireError, cause)
+}
+
+// refused ends a fire whose verdict is already recorded on its event: the
+// trigger can never launch as written (FireRefusedErrorType). Call it only
+// after the failed outcome and its detail are written.
+func refused(msg string, cause error) error {
+	return temporal.NewNonRetryableApplicationError(msg, FireRefusedErrorType, cause)
 }

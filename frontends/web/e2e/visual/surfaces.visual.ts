@@ -262,15 +262,15 @@ const SURFACES: Surface[] = [
     act: openFixtureChat,
   },
   {
-    // The fixture chat with a second project attached: the composer lists
-    // both as chips (the attached one removable) and offers Add project.
+    // The fixture chat with a second project attached before groups: the
+    // composer's scope line names both, read-only, as its projects.
     name: 'chat-projects',
     path: '/',
     on: ['desktop'],
     ready: (page) => page.getByText(FIXTURE_BOTTOM).first(),
     act: async (page) => {
       await openFixtureChat(page)
-      await expect(page.getByTestId('chat-project-chips')).toBeVisible()
+      await expect(page.getByTestId('chat-scope-strip')).toBeVisible()
     },
     harness: { overlays: ['chat-attached-projects'] },
   },
@@ -593,6 +593,25 @@ const SURFACES: Surface[] = [
     on: ['desktop'],
     ready: (page) => page.getByTestId('scope-breadcrumb').getByText('Platform'),
     harness: { overlays: ['project-groups'] },
+  },
+  {
+    // A new chat on a project group (Chat/NewChatScopeChip): the shell is on
+    // Platform, so the home's new chat starts on Group Platform, and its
+    // picker lists the groups, then the projects, each labelled by what
+    // starting there does to the machine, with "+ New group" (the shell's
+    // group editor) at its foot.
+    name: 'new-chat-group',
+    path: '/?group=grp-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('new-chat-scope-chip').getByText('Platform'),
+    act: async (page) => {
+      // The home focuses its composer once it has rendered, and the picker
+      // closes on losing focus (as scope-switcher says): open it after.
+      await expect(page.getByTestId('chat-input')).toBeFocused()
+      await page.getByTestId('new-chat-scope-chip').click()
+      await expect(page.getByTestId('scope-new-group')).toBeVisible()
+    },
+    harness: { overlays: ['project-groups-new-chat'] },
   },
   {
     // The chat list once three projects are chosen, from the URL: the

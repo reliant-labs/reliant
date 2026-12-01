@@ -312,8 +312,32 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"get_gtm_campaign_brief": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"get_gtm_drafting_brief": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"channel_id":  {},
+			"format":      {},
+			"item_id":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"get_gtm_positioning": {
-		Bindable:   map[string]struct{}{},
+		Bindable: map[string]struct{}{
+			"history":      {},
+			"history_text": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"get_gtm_workflow_template": {
+		Bindable: map[string]struct{}{
+			"key": {},
+		},
 		Unbindable: map[string]string{},
 	},
 	"get_integration_schema": {
@@ -684,6 +708,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -724,6 +749,7 @@ var generatedToolParams = map[string]ToolParams{
 			"bcc":         {},
 			"cc":          {},
 			"connection":  {},
+			"from":        {},
 			"html":        {},
 			"in_reply_to": {},
 			"references":  {},
@@ -731,6 +757,22 @@ var generatedToolParams = map[string]ToolParams{
 			"text":        {},
 			"thread_id":   {},
 			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__sendas_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__thread_get": {
+		Bindable: map[string]struct{}{
+			"connection":      {},
+			"format":          {},
+			"id":              {},
+			"max_body_chars":  {},
+			"max_total_chars": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -921,11 +963,26 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"link_gtm_workflow": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"label":       {},
+			"purpose":     {},
+			"workflow_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_changes": {
 		Bindable: map[string]struct{}{
 			"environment": {},
 			"org_id":      {},
 			"project":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_angles": {
+		Bindable: map[string]struct{}{
+			"status": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -940,6 +997,12 @@ var generatedToolParams = map[string]ToolParams{
 			"page_token":  {},
 			"status":      {},
 			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_campaign_steps": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -958,6 +1021,16 @@ var generatedToolParams = map[string]ToolParams{
 			"id":     {},
 			"mode":   {},
 			"status": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_facts": {
+		Bindable: map[string]struct{}{
+			"category":   {},
+			"page_size":  {},
+			"page_token": {},
+			"search":     {},
+			"status":     {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1248,10 +1321,25 @@ var generatedToolParams = map[string]ToolParams{
 			"save_to":       "every save would target the same file, so each call destroys the last one's output",
 		},
 	},
+	"save_gtm_angle": {
+		Bindable: map[string]struct{}{
+			"audience_md":       {},
+			"claim_ids":         {},
+			"donts":             {},
+			"dos":               {},
+			"expected_revision": {},
+			"id":                {},
+			"key":               {},
+			"key_points":        {},
+			"name":              {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"save_gtm_campaign": {
 		Bindable: map[string]struct{}{
 			"clear_period_end":    {},
 			"clear_period_start":  {},
+			"direction_md":        {},
 			"expected_revision":   {},
 			"goal":                {},
 			"id":                  {},
@@ -1261,6 +1349,7 @@ var generatedToolParams = map[string]ToolParams{
 			"planned_channel_ids": {},
 			"planned_formats":     {},
 			"strategy_id":         {},
+			"template_key":        {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1273,6 +1362,20 @@ var generatedToolParams = map[string]ToolParams{
 			"manual_instructions_md": {},
 			"name":                   {},
 			"status":                 {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_fact": {
+		Bindable: map[string]struct{}{
+			"category":          {},
+			"citation":          {},
+			"excerpt":           {},
+			"expected_revision": {},
+			"id":                {},
+			"source_kind":       {},
+			"source_url":        {},
+			"status":            {},
+			"text":              {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1306,6 +1409,17 @@ var generatedToolParams = map[string]ToolParams{
 			"scheduled_at":       {},
 			"status":             {},
 			"title":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_positioning": {
+		Bindable: map[string]struct{}{
+			"audiences":           {},
+			"business_models":     {},
+			"business_type":       {},
+			"confirmed_by_person": {},
+			"expected_revision":   {},
+			"positioning_md":      {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1633,6 +1747,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"update_gtm_campaign_step": {
+		Bindable: map[string]struct{}{
+			"expected_revision": {},
+			"id":                {},
+			"note":              {},
+			"status":            {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"update_plan": {
 		Bindable: map[string]struct{}{
 			"complexity":  {},
@@ -1756,10 +1879,11 @@ var generatedToolParams = map[string]ToolParams{
 	},
 }
 
-// generatedKnownTags is the tool-tag vocabulary, projected from the
-// registry's TagDescriptions.
+// generatedKnownTags is the public tool-tag vocabulary, projected from the
+// registry's TagDescriptions less its feature-gated tags.
 var generatedKnownTags = []string{
 	"analysis",
+	"coding:core",
 	"coding:default",
 	"coding:plan",
 	"execution",
@@ -1781,18 +1905,35 @@ var generatedKnownTags = []string{
 var generatedFeatureGated = map[string]string{
 	"attach_gtm_asset":          "gtm",
 	"check_gtm_claims":          "gtm",
+	"get_gtm_campaign_brief":    "gtm",
+	"get_gtm_drafting_brief":    "gtm",
 	"get_gtm_positioning":       "gtm",
+	"get_gtm_workflow_template": "gtm",
+	"link_gtm_workflow":         "gtm",
+	"list_gtm_angles":           "gtm",
 	"list_gtm_calendar":         "gtm",
+	"list_gtm_campaign_steps":   "gtm",
 	"list_gtm_campaigns":        "gtm",
 	"list_gtm_channels":         "gtm",
+	"list_gtm_facts":            "gtm",
 	"list_gtm_ideas":            "gtm",
 	"list_gtm_strategies":       "gtm",
 	"list_gtm_strategy_library": "gtm",
 	"read_product_analytics":    "gtm",
+	"save_gtm_angle":            "gtm",
 	"save_gtm_campaign":         "gtm",
 	"save_gtm_channel":          "gtm",
+	"save_gtm_fact":             "gtm",
 	"save_gtm_idea":             "gtm",
 	"save_gtm_item":             "gtm",
+	"save_gtm_positioning":      "gtm",
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
+	"update_gtm_campaign_step":  "gtm",
+}
+
+// generatedFeatureGatedTags are the tags every carrier of which is
+// feature-gated (tools.FeatureGatedTags).
+var generatedFeatureGatedTags = []string{
+	"gtm",
 }

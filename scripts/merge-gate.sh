@@ -417,10 +417,34 @@ gen_forge() {
     judge generate "$b" "$wt"
     return
   fi
+  # forge generate's compile check (`go list -export -deps -test ./...`) is
+  # skipped here, because this gate compiles the same tree again in the same
+  # run, and the cache that second compile filled was most of a shared build
+  # host's Go cache fill (2026-11-30, ovh-build-1: ~58 of ~73 GiB/h). The
+  # gate's own compile covers it, on HEAD's tree either way (in place, or
+  # wt-gen, a checkout of HEAD that judge requires generate to leave as is):
+  #   - testbuild (scripts/test-build.sh): every test package and its test
+  #     variants, `go list -test -export`, plus the build-tagged ones, minus
+  #     those the test phase compiles itself (`go test`: the same compile keys);
+  #   - build (build_check): every package whose build contains a change, and
+  #     ./... on a full Go lane: the packages no test reaches (cmd/reliant,
+  #     the gen/controlplane clients, e2e/stories, tools/docgen) and
+  #     cmd/reliant's PGO build of its dependencies (its default.pgo), which
+  #     only a change can break.
+  # Measured on main (2026-11-30): validate over a tree whose test packages
+  # testbuild had compiled was another 590s of compile on a loaded host, all of
+  # it those packages and PGO variants: what build compiles when a change
+  # reaches them, and what main compiled already when none does.
+  # Both run whenever the gate can still pass. The deploy KCL load check
+  # still runs (--skip-validate would drop it too). A pinned forge without the
+  # flag validates as before.
+  local gen_args=() gen_help
+  gen_help=$("${forge[@]}" generate --help-dev 2>/dev/null) || gen_help=''
+  case "$gen_help" in *--skip-compile-check*) gen_args=(-- --skip-compile-check) ;; esac
   # generate.log stays on the runner and the queue's generate is its longest
   # phase: scripts/generate-timings.sh puts its five slowest steps in the
   # summary (forge's FORGE_GENERATE_TIMINGS table) and keeps its exit status.
-  (cd "$wt" && GOMAXPROCS=$gen_procs "$root/scripts/generate-timings.sh" "$L/notes" task generate:forge) || return 1
+  (cd "$wt" && GOMAXPROCS=$gen_procs "$root/scripts/generate-timings.sh" "$L/notes" task generate:forge ${gen_args[@]+"${gen_args[@]}"}) || return 1
   judge generate "$b" "$wt" || return 1
   (cd "$wt" && GOMAXPROCS=$gen_procs "${forge[@]}" lint --no-fix --conventions) || { echo "forge lint --conventions failed"; return 1; }
 }

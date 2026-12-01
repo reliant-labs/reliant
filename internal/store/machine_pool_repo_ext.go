@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -93,6 +94,43 @@ func ListMachinePoolsForUser(ctx context.Context, db orm.Context, userID string)
 // definition (keeping its id), and returns the stored row. A reservation
 // machine_pools_reserved_slots_valid refuses is core.ErrInvalidMachinePoolReservation.
 func PutMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, newID string, now time.Time) (*core.MachinePool, error) {
+	var stored *core.MachinePool
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		// Lock the owner/name even on creation: a row lock alone cannot
+		// serialize two writers when the pool does not exist yet.
+		key, err := json.Marshal([]string{p.UserID, p.Name})
+		if err != nil {
+			return err
+		}
+		if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, "machine-pool:"+string(key)).Exec(ctx); err != nil {
+			return fmt.Errorf("lock machine pool: %w", err)
+		}
+		merged := *p
+		if p.KeepReservedSlots || p.KeepReservedMinPriority {
+			current, err := GetMachinePoolByName(ctx, db, p.UserID, p.Name)
+			if err != nil && !errors.Is(err, core.ErrMachinePoolNotFound) {
+				return err
+			}
+			if current == nil {
+				current = &core.MachinePool{}
+			}
+			if p.KeepReservedSlots {
+				merged.ReservedSlots = current.ReservedSlots
+			}
+			if p.KeepReservedMinPriority {
+				merged.ReservedMinPriority = current.ReservedMinPriority
+			}
+			if err := merged.ValidateReservation(); err != nil {
+				return svcerr.InvalidArgument(err.Error())
+			}
+		}
+		stored, err = putMachinePool(ctx, db, &merged, newID, now)
+		return err
+	})
+	return stored, err
+}
+
+func putMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, newID string, now time.Time) (*core.MachinePool, error) {
 	selector, err := json.Marshal(p.Selector)
 	if err != nil {
 		return nil, fmt.Errorf("encode machine pool selector: %w", err)

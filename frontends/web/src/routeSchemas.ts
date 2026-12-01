@@ -625,10 +625,10 @@ export const newChatSearchSchema = z.object({
   // set by a screen that starts a chat from an app, so a refresh keeps the
   // tag. Anything but a string is dropped rather than failing the route.
   app: z.string().optional().catch(undefined),
-  // `?with=<id>,<id>`: the projects the draft has attached beside its project
-  // (store/newChatProjectsStore), in the order the person added them, so a
-  // refresh or a shared `/new` link keeps them. Comma-separated ids (a lone
-  // numeric id arrives JSON-parsed); anything unreadable is none.
+  // `?with=<id>,<id>`: RETIRED. It named projects attached to the draft one
+  // by one, before a chat was started on one project or one group
+  // (lib/chatScope.ts). Still parsed, so an old link opens; never applied,
+  // and the route drops it from the URL (hooks/useChatRoute.ts).
   with: z
     .union([z.string(), z.number()])
     .transform(String)
@@ -1111,6 +1111,34 @@ export const forgeOrgObsSearchSchema = z.object({
   project: z.string().optional(),
   forgeProject: forgeProjectParam,
   ...legacyObsShape,
+});
+
+/**
+ * The ML tab's pages (/forge/ml/$view, Forge/Ml). `app` narrows Runs, Models
+ * and Inference to one app (their requests' `project`). Not `project`: on an
+ * org page that key names an app to open (OrgConsoleLayout renders bare and
+ * the legacy forward leaves it to the resolver), and this is a filter.
+ */
+export const forgeOrgMlSearchSchema = z.object({
+  app: z.string().optional().catch(undefined),
+  /** The open tab of a detail page (a run's "metrics", a node's "devices"). */
+  tab: z.string().optional().catch(undefined),
+  /** Scopes a run's tabs to one attempt of the phase in the path. */
+  attempt: z.coerce.number().int().positive().optional().catch(undefined),
+  rank: z.coerce.number().int().nonnegative().optional().catch(undefined),
+  /** Comma-separated ids to compare (runs, revisions, eval rows). */
+  compare: z.string().optional().catch(undefined),
+  /** The selected row whose side panel is open (a finding, a trace, a profile, a sample). */
+  sel: z.string().optional().catch(undefined),
+  /** A training chart's x axis: step, tokens or time. */
+  axis: z.enum(['step', 'tokens', 'time']).optional().catch(undefined),
+  suite: z.string().optional().catch(undefined),
+  baseline: z.string().optional().catch(undefined),
+  task: z.string().optional().catch(undefined),
+  /** List grouping and filters: "category", "experiment", a state, a search. */
+  group: z.string().optional().catch(undefined),
+  filter: z.string().optional().catch(undefined),
+  q: z.string().optional().catch(undefined),
 });
 
 /**

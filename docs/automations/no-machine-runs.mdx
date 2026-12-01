@@ -5,6 +5,8 @@ description: "Automations that run on Reliant's servers alone, with no computer 
 
 Most runs need a [machine](/machines/overview): that is where files are read and commands run. But many useful automations do neither. "When a customer emails, summarize it and post to Slack" talks only to Gmail and Slack. A web-research digest only reads web pages. These can run with **no machine**, entirely on Reliant's servers, so they fire even when your laptop is shut and no cloud machine is awake.
 
+The workflow can be one of your own, made in the builder or with `create_workflow` and marked complete, and does not have to be in a repository: nothing needs to be committed or synced from a machine. A draft cannot run until you mark it complete. If a project workflow has the same name as one of yours, the project workflow is the one that runs, and only you can run your own workflow from a trigger.
+
 You choose this when you enable a workflow, by picking **No machine** in its **Runs on** control (schedules created with `reliant trigger create` always need a machine).
 
 ## What a no-machine run can use

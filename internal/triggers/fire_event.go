@@ -116,7 +116,7 @@ func (f *EventFirer) WithAutoPause(p *AutoPause) *EventFirer {
 // WithCapacityWake lets a capped launch fire the next waiting event of its
 // scope at once (capacityWake), instead of leaving it to the redriver.
 func (f *EventFirer) WithCapacityWake(starter WorkflowStarter, taskQueue string) *EventFirer {
-	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue}
+	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue, now: func() time.Time { return f.now() }}
 	return f
 }
 
@@ -451,7 +451,7 @@ func (f *EventFirer) settle(ctx context.Context, ev *core.TriggerEvent, def *cor
 	// only its non-retryable error.
 	FireSpanFrom(ctx).RecordOutput(out)
 	if cause != nil {
-		return nil, nonRetryable(detail, cause)
+		return nil, refused(detail, cause)
 	}
 	return out, nil
 }

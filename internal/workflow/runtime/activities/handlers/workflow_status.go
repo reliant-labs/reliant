@@ -103,6 +103,12 @@ type WorkflowStatusInput struct {
 	// Attention is independent of execution status and outcome. Older workers
 	// and activities omit it and retain their existing notification behavior.
 	Attention *core.AttentionUpdate `json:"attention,omitempty"`
+
+	// WorkflowSource is where the run's definitions come from, on "started"
+	// (its root load's LoadWorkflowOutput.WorkflowSource): recorded on the
+	// row the status creates or revives. nil from a workflow that predates
+	// it, which records nothing.
+	WorkflowSource *db.RunWorkflowSource `json:"workflow_source,omitempty"`
 }
 
 // WorkflowStatusOutput is the output from WorkflowStatus activity
@@ -118,6 +124,7 @@ type WorkflowStatusOutput struct {
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
 	repo         WorkflowStatusStore
+	messages     TransitionMessageWriter
 	machinePause MachinePause
 	triggers     StatusTriggers
 	runs         RunRecords
@@ -142,6 +149,7 @@ type WorkflowStatusActivity struct {
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
 		repo:         deps.Repo,
+		messages:     deps.Messages,
 		machinePause: deps.MachinePause,
 		triggers:     deps.Triggers,
 		runs:         deps.Runs,
@@ -204,6 +212,10 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 		}
 		// Log but don't fail - chat_update is more important for UI
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to track workflow", "error", err)
+	}
+
+	if input.Status == "started" && input.WorkflowSource != nil && trackErr == nil {
+		a.recordWorkflowSource(ctx, input)
 	}
 
 	// Preserve semantic failure in the launch receipt even when the separate
@@ -284,6 +296,11 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	// having to go re-read the run afterwards.
 	if input.Outcome != "" {
 		updateData["outcome"] = input.Outcome
+	}
+	// A "started" that resumes a self-paused run says so: the run event log
+	// records it as run.resumed rather than a second run.started.
+	if input.Resumed {
+		updateData["resumed"] = true
 	}
 
 	// Marshal update data
@@ -602,6 +619,22 @@ func (a *WorkflowStatusActivity) reviveThreadForNewRun(ctx context.Context, inpu
 }
 
 // trackWorkflow creates or updates a workflow record in the database
+// recordWorkflowSource records on the run's row where its definitions come
+// from (db.RunWorkflowSource). It is provenance, not resolution (the run's
+// catalog pin governs every load), so a failure is logged and the run goes
+// on, and a store that cannot record it (a scenario's, a test's) records
+// nothing.
+func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) {
+	recorder, ok := a.repo.(RunSourceRecorder)
+	if !ok {
+		return
+	}
+	if _, err := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, *input.WorkflowSource); err != nil {
+		logging.WarnContext(ctx, "[WorkflowStatus] could not record the run's workflow source; its loads still read the pinned catalog",
+			"workflow_id", input.WorkflowID, "catalog_pin", input.WorkflowSource.CatalogPin, "error", err)
+	}
+}
+
 func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input WorkflowStatusInput) error {
 	a.trackPausedForMachine(ctx, input)
 	switch input.Status {
@@ -931,7 +964,7 @@ func (a *WorkflowStatusActivity) markWorkflowCompleted(ctx context.Context, inpu
 		if thread == "" {
 			thread = input.WorkflowID
 		}
-		EmitTransitionMessage(ctx, a.repo, input.ChatID, thread, input.WorkflowID, transitionedTo)
+		EmitTransitionMessage(ctx, a.messages, input.ChatID, thread, input.WorkflowID, transitionedTo)
 	}
 	// A completed run never resumes at position — drop the checkpoint so a
 	// later fresh run can't pick up a stale position.
