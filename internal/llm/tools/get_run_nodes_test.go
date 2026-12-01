@@ -166,24 +166,30 @@ func TestGetRunShowsNestedNodesAndTheDeclaringNode(t *testing.T) {
 // Bug 709aa4d4: a node attempt row is written only when the attempt finishes,
 // so while a released attempt's retry waited 13 minutes on its reattached
 // command, get_run showed only "deploy [failed] attempt 1 ... RunStepReleased"
-// and the run read as lost. A live run says the retry is underway; an ended
+// and the run read as lost. A live run says a retry is expected; an ended
 // run, or a node with a newer attempt recorded, shows the rows as they are.
 func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 	released := &db.StepExecution{ID: "r", WorkflowID: "root", StepID: "deploy", ActivityName: "RunStep", Attempt: ptr.Of(int32(1)),
 		Success: ptr.Of(false), ErrorMessage: ptr.Of("RunStepReleased, retryable: true: this attempt was released before the command's result came back")}
-	retry := "- deploy [retrying] (workflow root, attempt 2: reattached"
+	retry := "- deploy [retry expected] (workflow root, attempt 2: attempt 1 was released"
 
 	var b strings.Builder
 	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, false, true)
 	require.Contains(t, b.String(), retry)
 	require.Contains(t, b.String(), "- deploy [failed] (workflow root, attempt 1")
+	// A released row alone establishes neither attachment nor a running
+	// command (#4166 review B1): the line says that state is unknown.
+	require.Contains(t, b.String(), "whether the retry has started, reattached to the command, or the command is still running is unknown")
+	require.NotContains(t, b.String(), "[retrying]")
+	require.NotContains(t, b.String(), "which is still running")
+	require.NotContains(t, b.String(), ": reattached to the command")
 
 	b.Reset()
 	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, true, false)
-	require.NotContains(t, b.String(), "[retrying]", "an ended run has no retry underway")
+	require.NotContains(t, b.String(), "[retry expected]", "an ended run has no retry underway")
 
 	done := &db.StepExecution{ID: "d", WorkflowID: "root", StepID: "deploy", ActivityName: "RunStep", Attempt: ptr.Of(int32(2)), Success: ptr.Of(true)}
 	b.Reset()
 	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{done, released}), false, false, true)
-	require.NotContains(t, b.String(), "[retrying]", "the retry's own row is listed once it finished")
+	require.NotContains(t, b.String(), "[retry expected]", "the retry's own row is listed once it finished")
 }

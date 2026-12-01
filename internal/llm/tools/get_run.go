@@ -217,9 +217,10 @@ func releasedAttempt(n *pb.RunNodeExecution) bool {
 
 // writeRunNodes lists the run's node attempts. A node attempt row is written
 // only when the attempt finishes, so in a live run the retry of a released
-// attempt, reattached to its still-running command, has no row: without a
-// line saying so, the released attempt reads as the node's last word (bug
-// report 709aa4d4: a 13-minute reattached deploy read as a lost result).
+// attempt has no row: without a line saying a retry is expected, the released
+// attempt reads as the node's last word (bug report 709aa4d4: a 13-minute
+// reattached deploy read as a lost result). The line states only that
+// inference; a stalled retry and a healthy one read the same here.
 func writeRunNodes(sb *strings.Builder, nodes []*pb.RunNodeExecution, truncated, failed, live bool) {
 	sb.WriteString("\nNodes (newest attempts first):\n")
 	newest := map[string]bool{} // node instances whose newest attempt has been listed
@@ -241,8 +242,12 @@ func writeRunNodes(sb *strings.Builder, nodes []*pb.RunNodeExecution, truncated,
 		if !newest[key] {
 			newest[key] = true
 			if live && releasedAttempt(n) {
-				fmt.Fprintf(sb, "- %s [retrying] (workflow %s, attempt %d: reattached to the command, which is still running on its machine; this attempt is recorded when the command finishes)\n",
-					id, n.WorkflowId, n.Attempt+1)
+				// Only what the rows establish: the attempt was released and the
+				// run is live, so a retry is expected. Whether it has started,
+				// reattached, or its command still runs is not recorded until
+				// the retry finishes, so this line never claims it.
+				fmt.Fprintf(sb, "- %s [retry expected] (workflow %s, attempt %d: attempt %d was released before its command's result came back and no newer attempt is recorded; whether the retry has started, reattached to the command, or the command is still running is unknown until that attempt finishes)\n",
+					id, n.WorkflowId, n.Attempt+1, n.Attempt)
 			}
 		}
 		fmt.Fprintf(sb, "- %s [%s] (workflow %s, attempt %d", id, n.Status, n.WorkflowId, n.Attempt)
