@@ -15,8 +15,6 @@ import (
 // list as each lands; TestGTMWorkflowTemplates_RequiredToolsExist fails on an
 // entry that is registered already.
 var pendingGTMTools = map[string]string{
-	"get_gtm_campaign_brief":  "N3 voice, tone, angles, brief",
-	"get_gtm_drafting_brief":  "N3 voice, tone, angles, brief",
 	"list_gtm_prospects":      "N4 prospects",
 	"save_gtm_prospect":       "N4 prospects",
 	"set_gtm_prospect_status": "N4 prospects",

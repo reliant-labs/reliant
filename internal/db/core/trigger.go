@@ -270,6 +270,20 @@ const (
 // reads as any: how every trigger ran before it.
 func (f UnattendedFunding) OrgOnly() bool { return f == UnattendedFundingOrgOnly }
 
+// TriggerConcurrency is an activation's own caps over its workflow's
+// `concurrency:` block (reliant.v1.TriggerConcurrency). 0 is unset: the
+// workflow's value. The workflow's key, waiting, priority and cancel_running
+// are never overridden.
+type TriggerConcurrency struct {
+	MaxRunning       uint32
+	MaxRunningPerKey uint32
+	PerMember        uint32
+}
+
+// IsZero reports whether the activation overrides nothing: it shares its
+// workflow's capacity pool and caps.
+func (c TriggerConcurrency) IsZero() bool { return c == TriggerConcurrency{} }
+
 // Trigger is a stored trigger definition. UserID is the owner, and the
 // identity every run it launches executes as.
 type Trigger struct {
@@ -311,6 +325,11 @@ type Trigger struct {
 	// workflow's placement.priority. Nil: the workflow's (0 when it declares
 	// none).
 	PlacementPriority *int32
+	// Concurrency is this activation's own caps over its workflow's
+	// `concurrency:` block. Any of them set gives the activation its own
+	// capacity pool (store.ActivationCapacityPool); the zero value shares
+	// the workflow's pool and caps.
+	Concurrency TriggerConcurrency
 	// CatalogDaemonID is not stored. For a pool-bound trigger the fire paths
 	// set it to a member on the pool's agreed catalog, so the declaration,
 	// filter, inputs and concurrency are read from the catalog its runs are

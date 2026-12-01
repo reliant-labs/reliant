@@ -1099,6 +1099,9 @@ type ChangeRun struct {
 	StartedAt      *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	EndedAt        *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
 	// "stopped", "ended", "relaunched" or "rolled_out"; empty while open.
+	// "release_undeclared": a promotion made current a release that does not
+	// declare a variant (or the key) the run delivered, so the platform stopped
+	// the change.
 	EndedReason string `protobuf:"bytes,12,opt,name=ended_reason,json=endedReason,proto3" json:"ended_reason,omitempty"`
 	StartedBy   string `protobuf:"bytes,13,opt,name=started_by,json=startedBy,proto3" json:"started_by,omitempty"`
 	ApprovedBy  string `protobuf:"bytes,14,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
@@ -1250,11 +1253,19 @@ type ChangeEvent struct {
 	ChangeId string                 `protobuf:"bytes,2,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
 	Revision int64                  `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	// "person", "agent" (a token acting as a person) or "token" (org automation).
+	// "platform": the control plane acted on its own, with actor_id the
+	// promotion that caused it (stop_undeclared).
 	ActorKind string `protobuf:"bytes,4,opt,name=actor_kind,json=actorKind,proto3" json:"actor_kind,omitempty"`
 	ActorId   string `protobuf:"bytes,5,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
 	// create, update_draft, set_preview, launch, ramp, roll_out, stop, end_run.
+	// stop_undeclared: the platform stopped a running change because a
+	// promotion made current a release that does not declare a variant it
+	// delivered, or its key (mode off, run ended "release_undeclared").
+	// Clients should show an action they do not know as written.
 	Action string `protobuf:"bytes,6,opt,name=action,proto3" json:"action,omitempty"`
-	// {"<field>": {"from": ..., "to": ...}} as JSON.
+	// {"<field>": {"from": ..., "to": ...}} as JSON. A stop_undeclared event
+	// also carries "cause": {"reason": "release_undeclared", "promotion_id",
+	// "release_version", "undeclared_variants": [...], "key_undeclared"}.
 	DiffJson       string                 `protobuf:"bytes,7,opt,name=diff_json,json=diffJson,proto3" json:"diff_json,omitempty"`
 	RunId          string                 `protobuf:"bytes,8,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	ApprovalMethod string                 `protobuf:"bytes,9,opt,name=approval_method,json=approvalMethod,proto3" json:"approval_method,omitempty"`

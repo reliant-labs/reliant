@@ -256,6 +256,45 @@ func TestListRunsFilters(t *testing.T) {
 	}
 }
 
+// TestListRunsLiveStatesListOnlyActiveRoots: a filter on only the states an
+// ACTIVE root derives (running, needs-input, waiting for a machine) is
+// planned from the ACTIVE workflows (obs f0bf5f96), and lists exactly what
+// display_state alone lists. A stopped run whose chat still has an ACTIVE
+// workflow under it (a child thread) is not live, and a live run whose root
+// is the only ACTIVE workflow is.
+func TestListRunsLiveStatesListOnlyActiveRoots(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedRuns(t, env, seededRuns)
+	// "done" ended, but a thread under it is still running.
+	if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow("done-thread", "done", ptr("done"), core.Active(), l2Base.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+
+	user := storetest.SeedUserID
+	live := []core.RunDisplayState{core.RunDisplayRunning, core.RunDisplayNeedsInput, core.RunDisplayWaitingForMachine}
+	for _, s := range []struct {
+		name   string
+		states []core.RunDisplayState
+		want   string
+	}{
+		{"live states", live, "[child parent]"},
+		{"running", []core.RunDisplayState{core.RunDisplayRunning}, "[child parent]"},
+		{"needs input", []core.RunDisplayState{core.RunDisplayNeedsInput}, "[]"},
+		{"live and completed", append([]core.RunDisplayState{core.RunDisplayCompleted}, live...), "[child done parent]"},
+		{"queued", []core.RunDisplayState{core.RunDisplayQueued}, "[queued]"},
+	} {
+		got, _, err := store.ListRuns(ctx, env.ORM, core.RunListFilters{UserID: user, Limit: 50, DisplayStates: s.states})
+		if err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		if g := fmt.Sprint(runIDs(got)); g != s.want {
+			t.Fatalf("%s: listed %s, want %s", s.name, g, s.want)
+		}
+	}
+}
+
 // TestListRunsPagesThroughTies: runs created at the same instant list by chat
 // id, newest id first, and a cursor on a tied run continues after it.
 func TestListRunsPagesThroughTies(t *testing.T) {

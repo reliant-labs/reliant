@@ -83,3 +83,38 @@ func TestWorkflowPlacementAbsentRemainsAbsent(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), "placement")
 }
+
+// placement.cpu_weight is an integer literal in the kernel's cpu.weight range,
+// alone or beside priority, and round-trips as written.
+func TestWorkflowPlacementCPUWeight(t *testing.T) {
+	for _, tc := range []struct {
+		placement string
+		priority  string
+		weight    int32
+		emitted   string
+	}{
+		{"{cpu_weight: 600}", "", 600, "cpu_weight: 600\n"},
+		{"{priority: 10, cpu_weight: 800}", "10", 800, "priority: 10\n    cpu_weight: 800\n"},
+		{"{cpu_weight: 1}", "", 1, "cpu_weight: 1\n"},
+		{"{cpu_weight: 10000}", "", 10000, "cpu_weight: 10000\n"},
+	} {
+		t.Run(tc.placement, func(t *testing.T) {
+			wf, err := ParseWorkflow(placedWorkflow(tc.placement))
+			require.NoError(t, err)
+			require.Equal(t, tc.priority, wf.GetPlacement().GetPriority())
+			require.Equal(t, tc.weight, wf.GetPlacement().GetCpuWeight())
+			encoded, err := MarshalWorkflow(wf)
+			require.NoError(t, err)
+			require.Contains(t, string(encoded), "placement:\n    "+tc.emitted)
+			again, err := ParseWorkflow(encoded)
+			require.NoError(t, err)
+			require.Equal(t, wf, again)
+		})
+	}
+	for _, bad := range []string{"{cpu_weight: 0}", "{cpu_weight: 10001}", "{cpu_weight: -5}", "{cpu_weight: '600'}", "{cpu_weight: 1.5}", "{cpu_weight: high}"} {
+		t.Run(bad, func(t *testing.T) {
+			_, err := ParseWorkflow(placedWorkflow(bad))
+			require.ErrorContains(t, err, "cpu_weight")
+		})
+	}
+}

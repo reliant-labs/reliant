@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -26,6 +27,7 @@ const (
 	maxChannelNameLen  = 100
 	maxConnectionIDLen = 200
 	maxChannelTypes    = 32
+	maxFromAddressLen  = 320
 	// GmailIntegration is the integration an email-type item is sent through.
 	GmailIntegration = "gmail"
 )
@@ -174,11 +176,18 @@ func (s *service) CreateChannel(ctx context.Context, actor Actor, in CreateChann
 	if !slices.Contains(channelStatuses, status) {
 		return Channel{}, invalid("status", "unknown status")
 	}
-	if !actor.Person() && (in.Mode != ChannelManual || in.IntegrationKind != "" || in.ConnectionID != "") {
+	if !actor.Person() && (in.Mode != ChannelManual || in.IntegrationKind != "" || in.ConnectionID != "" || in.FromAddress != "") {
 		return Channel{}, personOnly("set up an integrated channel")
 	}
 	if err := checkChannelIntegration(in.Mode, in.IntegrationKind, in.ConnectionID); err != nil {
 		return Channel{}, err
+	}
+	from, err := checkChannelFrom(in.Mode, in.IntegrationKind, in.FromAddress)
+	if err != nil {
+		return Channel{}, err
+	}
+	if from != "" && !s.aliases {
+		return Channel{}, ErrSendAsAliasesOff
 	}
 	source := ChannelSourcePerson
 	if !actor.Person() {
@@ -192,6 +201,7 @@ func (s *service) CreateChannel(ctx context.Context, actor Actor, in CreateChann
 		Mode:                 string(in.Mode),
 		IntegrationKind:      strPtrOrNil(in.IntegrationKind),
 		ConnectionID:         strPtrOrNil(in.ConnectionID),
+		FromAddress:          strPtrOrNil(from),
 		ManualInstructionsMd: in.ManualInstructionsMD,
 		Status:               string(status),
 		Revision:             1,
@@ -202,7 +212,7 @@ func (s *service) CreateChannel(ctx context.Context, actor Actor, in CreateChann
 	}
 	setChannelTypes(row, in.ChannelTypes)
 	var out Channel
-	err := s.store.InTx(ctx, func(ctx context.Context) error {
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		// The defaults first, so a key they take is AlreadyExists now rather
 		// than a seed that silently skips it later.
 		if err := s.ensureChannels(ctx, actor.OrgID); err != nil {
@@ -260,7 +270,7 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 	if err := firstErr(checks...); err != nil {
 		return Channel{}, err
 	}
-	integration := in.Mode != nil || in.IntegrationKind != nil || in.ConnectionID != nil
+	integration := in.Mode != nil || in.IntegrationKind != nil || in.ConnectionID != nil || in.FromAddress != nil
 	var out Channel
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		row, err := s.store.GetChannel(ctx, actor.OrgID, in.ID)
@@ -294,6 +304,20 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 		if err := checkChannelIntegration(ChannelMode(row.Mode), deref(row.IntegrationKind), deref(row.ConnectionID)); err != nil {
 			return err
 		}
+		fromIn := deref(row.FromAddress)
+		if in.FromAddress != nil {
+			fromIn = *in.FromAddress
+		}
+		from, err := checkChannelFrom(ChannelMode(row.Mode), deref(row.IntegrationKind), fromIn)
+		if err != nil {
+			return err
+		}
+		// Off, no new alias: clearing one, or keeping the one it has, is
+		// fine.
+		if from != "" && from != deref(row.FromAddress) && !s.aliases {
+			return ErrSendAsAliasesOff
+		}
+		row.FromAddress = strPtrOrNil(from)
 		if in.ManualInstructionsMD != nil {
 			row.ManualInstructionsMd = *in.ManualInstructionsMD
 		}
@@ -325,6 +349,44 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 	}
 	s.connectionState(ctx, actor, &out)
 	return out, nil
+}
+
+// ListGmailSendAs lists what the actor's own Gmail connection can send as:
+// the channel's connection when in.ChannelID names one (an INTEGRATED gmail
+// channel), else in.ConnectionID, else the actor's default.
+// With aliases off it reads nothing: there is nothing to choose.
+func (s *service) ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error) {
+	if err := s.requirePerson(ctx, actor, "list Gmail send-as addresses"); err != nil {
+		return SendAsList{}, err
+	}
+	if !s.aliases {
+		return SendAsList{}, nil
+	}
+	if s.sendAs == nil {
+		return SendAsList{}, ErrSendAsUnavailable
+	}
+	if len(in.ConnectionID) > maxConnectionIDLen {
+		return SendAsList{}, invalid("connection_id", "too long")
+	}
+	conn := strings.TrimSpace(in.ConnectionID)
+	if in.ChannelID != "" {
+		if err := checkID("channel_id", in.ChannelID); err != nil {
+			return SendAsList{}, err
+		}
+		row, err := s.store.GetChannel(ctx, actor.OrgID, in.ChannelID)
+		if err != nil {
+			return SendAsList{}, s.notFound(ctx, err, "channel", in.ChannelID)
+		}
+		if ChannelMode(row.Mode) != ChannelIntegrated || deref(row.IntegrationKind) != GmailIntegration {
+			return SendAsList{}, invalid("channel_id", "only an integrated gmail channel sends from an alias")
+		}
+		conn = deref(row.ConnectionID)
+	}
+	as, err := s.sendAs.ListSendAs(ctx, actor.UserID, conn)
+	if err != nil {
+		return SendAsList{}, err
+	}
+	return SendAsList{AliasesEnabled: true, Addresses: as}, nil
 }
 
 func checkChannelKey(key string) error {
@@ -367,6 +429,24 @@ func checkChannelIntegration(mode ChannelMode, kind, connectionID string) error 
 		}
 	}
 	return nil
+}
+
+// checkChannelFrom normalizes a channel's send-as alias (trimmed,
+// lower-cased) and checks it: a bare address, on an INTEGRATED gmail channel
+// only. "" is the primary address. Whether the mailbox can send as it is
+// Gmail's to say at the send (ErrFromNotSendable).
+func checkChannelFrom(mode ChannelMode, kind, from string) (string, error) {
+	from = strings.ToLower(strings.TrimSpace(from))
+	if from == "" {
+		return "", nil
+	}
+	if mode != ChannelIntegrated || kind != GmailIntegration {
+		return "", invalid("from_address", "only an integrated gmail channel sends from an alias")
+	}
+	if len(from) > maxFromAddressLen || checkRecipients([]string{from}) != nil {
+		return "", invalid("from_address", "a bare email address the Gmail account can send as")
+	}
+	return from, nil
 }
 
 // checkChannelLink is rule 2 for an item's channel: "" or a channel of the

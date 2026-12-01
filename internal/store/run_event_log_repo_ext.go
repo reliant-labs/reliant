@@ -8,6 +8,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
@@ -45,6 +46,96 @@ func ListRunLogEvents(ctx context.Context, db orm.Context, runID string, afterSe
 		}
 	}
 	return events, nil
+}
+
+// Retention of run_event_log (internal/db/run_retention.go). A run's log is
+// deleted once the run stopped for good before the cutoff and its log has had
+// no event since; its run_event_log_counters row is kept.
+//
+// "Stopped for good" is the root run's workflows row, the run's record:
+// STOPPED (state 3) with reason completed (1), failed (2) or cancelled (4),
+// and completed_at before the cutoff. A paused run (reason 3) has not ended,
+// and a running or pending one has no completed_at. The log's own newest
+// event must be older than the cutoff too, so an event projected after the
+// run stopped (a late node or approval update) holds its log as long.
+//
+// The counter is kept because a root run id is reused: a chat's follow-up
+// message reactivates its root workflow (WorkflowStatusActivity), whose events
+// land in the same log. With the counter gone the next event would take seq 1
+// again, and a reader resuming from an old seq would skip events it never
+// read. With it kept, seq carries on and a reader of a pruned run sees its
+// events start above 1, as after any retention. A counter row is a few dozen
+// bytes per root run, and goes with its chat in the account purge and the
+// project delete.
+
+// RunLogRetentionRun is one run of a retention page: its id, and whether its
+// log is due for deletion through ThroughSeq (its newest event's seq).
+type RunLogRetentionRun struct {
+	RunID      string `bun:"run_id"`
+	Due        bool   `bun:"due"`
+	ThroughSeq int64  `bun:"through_seq"`
+}
+
+// runLogRetentionPageSQL reads the page of run_event_log_counters after run
+// ?1 (at most ?2 runs, in run_id order) and judges each against cutoff ?0.
+// The page bounds the statement whatever the share of due runs. A run with no
+// log row left (pruned, or never projected) has no newest event, so it is not
+// due; a partly pruned one (a pass stopped mid-run) still is. The workflow
+// literals are pinned by TestRunLogRetentionLiteralsMatchTheEnums.
+const runLogRetentionPageSQL = `
+WITH page AS (
+    SELECT run_id, chat_id FROM run_event_log_counters
+     WHERE run_id > ?1
+     ORDER BY run_id
+     LIMIT ?2
+)
+SELECT p.run_id,
+       COALESCE(w.state = 3 AND w.stop_reason IN (1, 2, 4) AND w.completed_at < ?0
+                AND newest.occurred_at < ?0, false) AS due,
+       COALESCE(newest.seq, 0) AS through_seq
+  FROM page p
+  LEFT JOIN workflows w ON w.id = p.run_id AND w.chat_id = p.chat_id AND w.parent_id IS NULL
+  LEFT JOIN LATERAL (
+      SELECT l.seq, l.occurred_at FROM run_event_log l
+       WHERE l.run_id = p.run_id
+       ORDER BY l.seq DESC
+       LIMIT 1
+  ) newest ON true
+ ORDER BY p.run_id`
+
+// RunLogRetentionPage returns the page of runs after afterRunID (at most
+// limit, in run_id order), each judged against cutoff. A page shorter than
+// limit is the last.
+func RunLogRetentionPage(ctx context.Context, db orm.Context, cutoff time.Time, afterRunID string, limit int) ([]RunLogRetentionRun, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	var out []RunLogRetentionRun
+	if err := db.Bun().NewRaw(runLogRetentionPageSQL, cutoff.UTC(), afterRunID, limit).Scan(ctx, &out); err != nil {
+		return nil, fmt.Errorf("run log retention page: %w", err)
+	}
+	return out, nil
+}
+
+// PruneRunEventLog deletes up to limit of runID's events with seq <=
+// throughSeq, lowest first, and returns how many it deleted. An event
+// appended after the run was judged (a reactivated run) has a higher seq and
+// is kept. Rows another replica's prune holds are skipped, not waited for.
+func PruneRunEventLog(ctx context.Context, db orm.Context, runID string, throughSeq int64, limit int) (int64, error) {
+	if limit <= 0 {
+		return 0, nil
+	}
+	res, err := db.Exec(ctx, `DELETE FROM run_event_log
+WHERE run_id = $1 AND seq IN (
+    SELECT seq FROM run_event_log
+     WHERE run_id = $1 AND seq <= $2
+     ORDER BY seq
+     LIMIT $3
+     FOR UPDATE SKIP LOCKED)`, runID, throughSeq, limit)
+	if err != nil {
+		return 0, fmt.Errorf("prune run event log %s: %w", runID, err)
+	}
+	return res.RowsAffected()
 }
 
 // RunEventLogExtra carries fields on RunEventLog that are NOT columns. Every

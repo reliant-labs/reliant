@@ -1,13 +1,15 @@
 # Reliant Engine: API and white-label access to Reliant workflows
 
-Status: **approved; slice 0 in implementation.** Written 2026-11-30.
+Status: **approved; slice 0 in implementation.** Written 2026-11-30; owner
+decisions completed 2026-12-01.
 
 Owner, 2026-11-30: "allowing whitelabeled/api access to reliant workflows (name
 the product reliant engine) is a good idea", then, after reading the decision
 list, "ok let's go for it". The recommendation of every decision in
-[Owner decisions](#10-owner-decisions) is therefore settled, except the parts
-that section still leaves to the owner: price points (D9), whether branding
-removal is a plan tier or contract-only (D10), and the exact API hostname (D13).
+[Owner decisions](#10-owner-decisions) is therefore settled. The parts that were
+left open (price points in D9, branding removal in D10, the hostname in D13, and
+publishing under D11) were decided on 2026-12-01: "all sounds good for me,
+except dns, just reuse the api for now". No Engine decision is open.
 
 Citation convention: a bare path is in this repo (`reliant/`). `control-plane/…`
 and `forge/…` are the sibling checkouts. `research/…` at the project root is not
@@ -462,14 +464,28 @@ versioned catalog with **run pinning** (#1829 stage 1c: the run records its
 
 | Language | Proposed name | Notes |
 |---|---|---|
-| TypeScript | `@reliantlabs/engine` | scope already used by `@reliantlabs/forge` and `@reliantlabs/forge-web-runtime`. Server client plus `/react` hooks; components in `@reliantlabs/engine-react` (§5) |
-| Python | **`reliant-engine`** on PyPI, imported as `reliant_engine` | avoids forge's observability package (its name is undecided; `reliant-forge` is forge's plugin). Reserve `reliant`, `reliant-engine` and `reliantlabs` now, as placeholders |
+| TypeScript | `@reliantlabs/engine` | scope already used by `@reliantlabs/forge` and `@reliantlabs/forge-web-runtime`. Server client plus `/react` hooks; components in `@reliantlabs/engine-react` (§7) |
+| Python | **`reliant-engine`** on PyPI, imported as `reliant_engine` | avoids forge's observability package (its name is undecided; `reliant-forge` is forge's plugin). `reliant` and `reliantlabs` are reserved too, as placeholders |
 | Go | `github.com/reliant-labs/reliant/sdk/go/engine` | a subpackage of the existing Apache-2.0 module, so the module path does not churn |
 
 All three are generated from `engine.v1` with hand-written ergonomic wrappers
 (streams, webhook signature verification, pagination). They carry a
-`Reliant-Client` header, as the TS SDK does. Stability follows Reliant's semver
-rule: at major 1, additive only.
+`Reliant-Client` header, as the TS SDK does.
+
+**Name reservation and publishing (owner, 2026-12-01; D11):**
+
+- **Reserve the names now.** On npm, `@reliantlabs/engine` and
+  `@reliantlabs/engine-react`. Both returned 404 on 2026-12-01, and the
+  `@reliantlabs` scope's maintainer is seanreliant. On PyPI, `reliant-engine`,
+  `reliant` and `reliantlabs`, all three free on 2026-12-01.
+- **Publish only after the Engine stack merges and a design partner is
+  onboarded**, as `0.x` under the npm `beta` dist-tag.
+- **`1.0` follows the design partner's two-week production run** (slice 1's exit
+  criteria, §11). From 1.0 the v1 compatibility rules apply: Reliant's semver
+  rule, at major 1, additive only.
+
+The SDKs' default base URL is the existing Reliant API origin, with Engine under
+`/engine/v1/...` (D13, §10).
 
 ### 3.8 MCP
 
@@ -503,7 +519,7 @@ session (`token.proto:24-27`).
 
 | Option | Shape | For | Against |
 |---|---|---|---|
-| **A. Service-account user** (recommended) | a `users` row with `kind = service`, a member of exactly one org, with no login; an org admin creates it and mints `rle_sk_…` keys for it | everything keyed by `user_id` (chats, triggers, connections, authz, spend caps, vault tenants) works unchanged; `RequiresActingUser` is satisfied honestly; the audit says "app acme-prod" | a non-human "user" must be excluded from seat counts, invites, the members UI and "only a person may…" rules, so every human-only check must test `kind` |
+| **A. Service-account user** (recommended) | a `users` row with `kind = service`, a member of exactly one org, with no login; an org admin creates it and mints keys for it (`rlat_` for now, below) | everything keyed by `user_id` (chats, triggers, connections, authz, spend caps, vault tenants) works unchanged; `RequiresActingUser` is satisfied honestly; the audit says "app acme-prod" | a non-human "user" must be excluded from seat counts, invites, the members UI and "only a person may…" rules, so every human-only check must test `kind` |
 | **B. First-class org principal** | a new principal type everywhere | conceptually cleanest | touches every user-keyed authz site (~108–145, `orgs-and-members.md:1198-1210`) and every user-keyed table; months of work and high break risk |
 | **C. Use a person's token** (today) | — | works now | runs, billing and connections belong to whoever minted the key; the key dies when they leave the org |
 
@@ -516,6 +532,16 @@ already distinguishes credential kinds, and `OrganizationService` is already
 human-only for machines (`control-plane/docs/orgs.md:43-46`). Add
 `kind = service` to the same checks, and add a test that every human-only RPC
 refuses a service principal.
+
+**Key format (owner decision, 2026-11-30).** A service-account key keeps
+forge's single `rlat_` prefix (`forge/pkg/accesstoken/token.go:30-37`): it is
+an `rlat_` token whose acting user is the service-account user, and
+control-plane's `Introspect` says so in `service_account`. A distinct prefix
+(the `rle_sk_` sketched above) is revisited when `reliant.engine.v1` ships;
+minting stays behind one control-plane seam, so that is a one-place change.
+Reliant refuses a service account every procedure outside one deny-by-default
+allowlist (`interceptors.serviceAccountProcedures`: the run, trigger and inbox
+RPCs its key scopes reach), so a new RPC is human-only until it is added there.
 
 ### 4.2 The end user (decision D3)
 
@@ -711,15 +737,33 @@ is predictable, maps to Temporal activities we already count, and is free while
 waiting. **Recommendation: per node execution**, with sandbox compute metered
 separately.
 
-### 6.3 Plan shape (illustrative; prices are the owner's)
+### 6.3 Plan shape and prices (owner, 2026-12-01; D9, D10)
+
+**Prices.** The owner set the starting points on 2026-12-01:
+
+- **The design partner pays no Engine fee.** LLM tokens are billed at cost and
+  machines at hosting rates, in exchange for feedback and a case study.
+- **The public starting hypothesis is $99/month** for the platform fee,
+  including 20,000 node executions, then about **$0.005 per node execution**,
+  with **no token markup** (D8).
+- **These numbers are a hypothesis, not a price list.** Validate them against
+  the design partner's measured cost per node before any public price list. Our
+  cost assumption, about $0.001 per node, is unverified.
+- **Prices are stored per org** (`org_engine_rates`, control-plane #4412). There
+  is no default price: an org without a rate is refused at run admission
+  (`RATE_NOT_CONFIGURED`), and the design partner's terms are a rate like any
+  other.
+
+**Plan shape:**
 
 - **Developer:** free, including N node executions a month, no-machine and BYOC
   only, Reliant branding, community support.
-- **Growth:** a monthly platform fee plus usage. Includes sandboxes, webhooks,
+- **Growth:** the platform fee plus usage. Includes sandboxes, webhooks,
   per-end-user connections and budgets, headless components.
-- **White-label / Enterprise:** branding removal, custom domain portal, the
-  customer's own OAuth apps and notification senders, SSO, audit export, DPA,
-  BYOC level 1 support, SLA.
+- **Branding removal** is a **self-serve plan tier**, not contract-only (D10). It
+  matters once embeddable components ship (W2, slice 3), so it is priced then.
+- **Enterprise:** custom domain portal, SSO, audit export, DPA, BYOC level 1
+  support, SLA, by contract.
 
 ### 6.4 Margin per end customer: the feature, not the fee
 
@@ -764,6 +808,13 @@ Ordered by what a customer needs first:
 
 **Recommendation for the MVP: W0 and W1.** W2 is the first paid white-label
 step. W3 only once a design partner asks for it.
+
+**Branding removal (W4) is a self-serve plan tier, not contract-only (owner,
+2026-12-01; D10).** It becomes relevant with the embeddable components (W2,
+slice 3): that is the first time Reliant's mark appears inside a customer's
+product. A customer turns it on by choosing the plan, with no sales contact.
+The parts that need the customer's own OAuth apps, Slack app or email domain
+still need them configured; the plan only unlocks them.
 
 **Iframes or components?** Components are recommended. An iframe needs
 cross-origin auth, cookie partitioning and `frame-ancestors` per tenant, and it
@@ -875,7 +926,7 @@ retention controls.
 | Webhooks out | none (run-event dispatch pattern exists, `relay.go:44`) | endpoints, signing, retries, delivery log | M |
 | Webhooks in | `POST /hooks/{id}` with token/HMAC/idempotency (`hooks.go:50-81`) | engine-scoped trigger creation | S |
 | REST / OpenAPI | Connect only; forge supports both opt-in | switch on for `engine.v1` | S |
-| Non-human principal | none; product scopes need an acting user (`scope.go:245-249`) | service-account user + `rle_sk_` keys | M |
+| Non-human principal | none; product scopes need an acting user (`scope.go:245-249`) | service-account user + its `rlat_` keys (§4.1) | M |
 | End-user principal | none | table, `end_user_id` columns, authz rule, session tokens | L |
 | End-user OAuth connections | user/org connections, write-only vault (`connection.proto:11-20, 155-166`) | `END_USER` owner kind, vault tenant, customer OAuth client ids | M |
 | Approvals by end users | refused to all tokens (owner, 2026-11-19) | D4 decision; end-user-bound decider | S (after D4) |
@@ -904,9 +955,11 @@ S ≈ ≤3 days, M ≈ 1–2 weeks, L ≈ 3–5 weeks, XL ≈ a quarter. All are
 ## 10. Owner decisions
 
 Each lists the options, the trade-off and a recommendation. **The owner
-accepted every recommendation on 2026-11-30 ("ok let's go for it").** Still
-open: D9's price points, D10's tier-or-contract question for branding removal,
-and D13's exact hostname.
+accepted every recommendation on 2026-11-30 ("ok let's go for it").** The parts
+left open then were decided on 2026-12-01 ("all sounds good for me, except dns,
+just reuse the api for now"): D9's price points, D10's branding-removal tier,
+D11's publishing, and D13's hostname, which reuses the existing API rather than
+the recommended dedicated hostname. Nothing is open.
 
 1. **D1: Where Engine lives.** (a) Extend `reliant.v1`. (b) A new
    `reliant.engine.v1` in `reliant-api-server`. (c) A control-plane facade.
@@ -942,16 +995,28 @@ and D13's exact hostname.
    resale markup lives in their billing, fed by the usage export (§6.4).
 9. **D9: Engine pricing unit.** (a) Per run. (b) Per node execution. (c) Per
    active run-minute. (d) A platform fee only. **Recommend a platform fee plus
-   per-node-execution, with sandbox compute at hosting rates.** Price points are
-   the owner's (§6.2–6.3).
+   per-node-execution, with sandbox compute at hosting rates.**
+   **Decided 2026-12-01:** the design partner pays no Engine fee (tokens at cost,
+   machines at hosting rates, for feedback and a case study). The public
+   starting hypothesis is $99/month including 20,000 node executions, then about
+   $0.005 per node execution, with no token markup. Validate it against the
+   partner's measured cost per node before any public price list; our ~$0.001
+   per node assumption is unverified. Prices are stored per org
+   (`org_engine_rates`, control-plane #4412), with no default price (§6.3).
 10. **D10: White-label scope.** MVP at W0/W1 (API plus headless hooks), W2
     components as the first paid tier, W3 portal and W4 branding removal on demand.
-    **Recommend as stated** (§7). Also decide whether branding removal is a plan
-    tier or contract-only.
+    **Recommend as stated** (§7). **Decided 2026-12-01:** branding removal is a
+    self-serve plan tier, not contract-only. It becomes relevant with the
+    embeddable components in slice 3 (§6.3, §7).
 11. **D11: SDK names.** TS `@reliantlabs/engine` (+ `@reliantlabs/engine-react`),
     Python `reliant-engine` / `reliant_engine`, Go `…/sdk/go/engine`.
     **Recommend these, and reserve the PyPI names `reliant`, `reliant-engine` and
-    `reliantlabs` now** (§3.7).
+    `reliantlabs` now** (§3.7). **Decided 2026-12-01:** reserve the npm names
+    `@reliantlabs/engine` and `@reliantlabs/engine-react` (both 404 on
+    2026-12-01; scope maintainer seanreliant) and the three PyPI names (all free
+    on 2026-12-01) now. Publish only after the Engine stack merges and a design
+    partner is onboarded, as `0.x` under the npm `beta` dist-tag. `1.0` follows
+    the two-week partner run; the v1 compatibility rules apply from then.
 12. **D12: Data residency at launch.** (a) US only. (b) An EU cell before GA.
     **Recommend (a)**, with region modelled per org and BYOC as the interim
     residency answer (§4.6).
@@ -960,7 +1025,12 @@ and D13's exact hostname.
     whether Engine appears on the landing page before a design partner is live.
     **Recommend** a dedicated docs and API hostname, and no public page until the
     MVP has a design partner. Deploying the landing page needs owner
-    authorization in any case.
+    authorization in any case. **Decided 2026-12-01: reuse the existing API
+    host.** Engine is served at the existing Reliant API origin under
+    `/engine/v1/...`, with no new DNS name and no `engine.` subdomain for now.
+    Engine's docs live with the existing docs. A dedicated hostname can be added
+    later as an alias that serves the same paths, so no client breaks. No public
+    page until the MVP has a design partner, as recommended.
 14. **D14: Customer gating.** Self-serve sign-up versus approval for the first
     cohort. **Recommend approval-gated** until rate limits, abuse controls and
     #1470 are in (§8.3).
@@ -981,8 +1051,8 @@ Engine code.
 Parallel tracks:
 
 - **0a.** #1829 stage 1a (`fs.FS` indexer) and 1c (run pinning).
-- **0b.** The service-account principal and `rle_sk_` keys (D2), with the
-  human-only refusal test.
+- **0b.** The service-account principal and its keys (`rlat_`, §4.1; D2), with
+  the human-only refusal test.
 - **0c.** Idempotency on start, and the run event log projection with `seq`.
 
 ### Slice 1: MVP for one design partner (~6–8 engineer-weeks est., including slice 0)
@@ -1002,9 +1072,20 @@ per end user.
 - Compute: no-machine plus BYOC daemon pools owned by the app's service user.
 - Metering: the `run_id`/`end_user_id` columns, gateway stamping, and the
   `engine_node_execution` usage kind. Billing goes through the existing wallet
-  with the 5% fee. The partner's price is set by contract.
+  with the 5% fee. The design partner pays no Engine fee: its `org_engine_rates`
+  rate for node executions is zero, with tokens at cost and machines at hosting
+  rates (D9, §6.3).
 - The TS SDK (`@reliantlabs/engine`) with webhook verification, plus docs and a
-  quickstart that meets the 3-minute target in §1.
+  quickstart that meets the 3-minute target in §1. Served at the existing API
+  origin under `/engine/v1/...` (D13). Published as `0.x` under the npm `beta`
+  dist-tag once the Engine stack merges and the partner is onboarded; `1.0`
+  after the exit criteria below (D11, §3.7).
+- **The design partner (owner, 2026-12-01): dogfood first.** Move one real
+  internal Reliant automation onto Engine, and use it for the two-week
+  production criterion below. Then recruit an external partner: a small
+  AI-native SaaS whose product runs agents for its own users, with a TypeScript
+  backend, at about 1–10k runs a month. Its measured cost per node validates the
+  D9 price hypothesis.
 - Per-key rate limits (start rate, concurrency), and the activity audit.
 - **Exit criteria:** the partner runs a production workflow for real end users
   for 2 weeks, every run's cost is attributed, no end user can read another's
@@ -1021,6 +1102,8 @@ per end user.
 ### Slice 3: white-label and sandboxes (~6–8 weeks est.)
 
 - `@reliantlabs/engine-react` components (W2), extracted from the app.
+- Branding removal as a self-serve plan tier (D10), priced alongside the
+  components it applies to (§6.3, §7).
 - Ephemeral per-run sandboxes, a warm pool and egress allowlists (§5).
 - Notifications through the customer's Slack app and email domain. Signed
   decision links (D4 (d)).
@@ -1028,7 +1111,8 @@ per end user.
 
 ### Slice 4: platform (later; each separately decided)
 
-- Hosted portal on a custom domain (W3) and branding removal (W4).
+- Hosted portal on a custom domain (W3), and branding removal (W4) across the
+  portal, OAuth consent and notification senders.
 - Evals, scores and release gates on workflow versions (forge proposal §6–§8),
   and margin per end customer with a revenue import (§6.4).
 - MCP exposure once forge ships `mcp-from-rpcs`.

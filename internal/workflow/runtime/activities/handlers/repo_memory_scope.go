@@ -98,12 +98,20 @@ type repoMatcher struct {
 	// original maps a normalized key back to the repo memory's own key.
 	original map[string]string
 	// names maps a repo's name (the `repo` parameter's value) to its key.
-	names map[string]string
-	roots []string
+	names       map[string]string
+	projectPath string
+	workingDir  string
 }
 
-func newRepoMatcher(memoryKeys []string, repos []*core.Repo, roots ...string) repoMatcher {
-	m := repoMatcher{original: map[string]string{}, names: map[string]string{}}
+func newRepoMatcher(memoryKeys []string, repos []*core.Repo, projectPath, workingDir string) repoMatcher {
+	m := repoMatcher{
+		original: map[string]string{}, names: map[string]string{},
+		projectPath: path.Clean(normalizeSlashes(projectPath)),
+		workingDir:  path.Clean(normalizeSlashes(workingDir)),
+	}
+	if workingDir == "" {
+		m.workingDir = m.projectPath
+	}
 	for _, k := range memoryKeys {
 		n := normalizeSlashes(k)
 		n = strings.Trim(path.Clean(n), "/")
@@ -125,11 +133,6 @@ func newRepoMatcher(memoryKeys []string, repos []*core.Repo, roots ...string) re
 		}
 		if k, ok := m.relative(r.RelativePath); ok {
 			m.names[r.Name] = k
-		}
-	}
-	for _, root := range roots {
-		if root = strings.TrimRight(normalizeSlashes(root), "/"); root != "" {
-			m.roots = append(m.roots, root)
 		}
 	}
 	return m
@@ -178,25 +181,17 @@ func (m repoMatcher) command(cmd string, found map[string]bool) {
 		return false
 	})
 	for i, t := range tokens {
-		t = strings.TrimPrefix(normalizeSlashes(t), "./")
-		if strings.HasPrefix(t, "/") {
-			if k, ok := m.absolute(t); ok {
-				found[k] = true
-			}
-			continue
-		}
-		if strings.Contains(t, "/") {
-			if k, ok := m.relative(t); ok {
-				found[k] = true
-				continue
-			}
-		}
+		t = normalizeSlashes(t)
+		isPath := strings.Contains(t, "/")
 		if i > 0 {
 			switch tokens[i-1] {
 			case "cd", "pushd", "-C":
-				if k, ok := m.relative(t); ok {
-					found[k] = true
-				}
+				isPath = true
+			}
+		}
+		if isPath {
+			if k, ok := m.anyPath(t); ok {
+				found[k] = true
 			}
 		}
 	}
@@ -204,23 +199,26 @@ func (m repoMatcher) command(cmd string, found map[string]bool) {
 
 func (m repoMatcher) anyPath(p string) (string, bool) {
 	p = normalizeSlashes(strings.TrimSpace(p))
+	if p == "" {
+		return "", false
+	}
 	if strings.HasPrefix(p, "/") || (len(p) > 2 && p[1] == ':') {
 		return m.absolute(p)
 	}
-	return m.relative(p)
+	return m.absolute(path.Join(m.workingDir, p))
 }
 
-// absolute matches a path under one of the roots (the project's checkout or
-// the thread's working directory).
+// absolute matches a path against repository roots in the project's checkout.
 func (m repoMatcher) absolute(p string) (string, bool) {
 	p = normalizeSlashes(p)
 	if p == "" {
 		return "", false
 	}
 	p = path.Clean(p)
-	for _, root := range m.roots {
-		if rel, ok := strings.CutPrefix(p, root+"/"); ok {
-			return m.relative(rel)
+	for _, k := range m.keys {
+		root := path.Join(m.projectPath, k)
+		if p == root || strings.HasPrefix(p, root+"/") {
+			return m.original[k], true
 		}
 	}
 	return "", false
