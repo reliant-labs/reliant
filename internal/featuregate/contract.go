@@ -25,6 +25,12 @@ type Feature string
 // GTM tools.
 const GTM Feature = "gtm"
 
+// Engine is Reliant Engine: every reliant.engine.v1 rpc
+// (dev-docs/design/reliant-engine.md, D14). An org holds it only once staff
+// grant it (control-plane's org_entitlements, feature "engine"), so Engine
+// ships dark.
+const Engine Feature = "engine"
+
 // Gate decides whether a person may use a feature.
 type Gate interface {
 	// Allowed reports whether userID is a live member of orgID
@@ -37,6 +43,13 @@ type Gate interface {
 	// org (CatalogService.ListTools). Callers should set a deadline on ctx; a
 	// check that runs out of time is "no".
 	AllowedForUser(ctx context.Context, f Feature, userID string) (bool, error)
+}
+
+// EntitledOrgs lists the orgs granted a feature now: control-plane's
+// org_entitlements (accesstokenclient.Service.ResolveEntitledOrgs is one).
+// An error is never "no org": the Gate that asks reads it as "no".
+type EntitledOrgs interface {
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
 // Membership answers whether userID is a live member of orgID: the check

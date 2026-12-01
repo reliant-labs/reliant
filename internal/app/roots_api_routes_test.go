@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -37,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -97,6 +99,7 @@ var userServices = []string{
 	reliantv1connect.CoverageSourceServiceName, reliantv1connect.PullRequestRecordServiceName,
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
+	enginev1connect.EngineRunServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -123,6 +126,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		Pipeline:          &pipeline.Service{},
 		SvcGtm:            &gtm.Service{},
 		ProjectGroup:      &project_group.Service{},
+		EngineRun:         &engine_run.Service{},
 		Logger:            slog.Default(),
 		Options:           opts,
 	})

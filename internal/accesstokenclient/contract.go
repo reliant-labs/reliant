@@ -82,6 +82,13 @@ type Service interface {
 	// is never "no policy". A control plane that predates the rpc answers
 	// ErrUnsupported.
 	ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy, error)
+	// ResolveEntitledOrgs lists the orgs granted feature now
+	// (controlplane.org_entitlements): Reliant grants such features by
+	// request, one org at a time. It says nothing about membership. A
+	// control plane that predates the rpc answers ErrUnsupported; one that
+	// does not know the feature answers ErrUnknownFeature. Neither is an
+	// empty list, and an error is never "no org".
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
 // Introspector is what a validator needs. *Client and *CachedIntrospector

@@ -4,6 +4,7 @@ package interceptors
 import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
@@ -62,6 +63,14 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ApprovalServiceDenyProcedure:         fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    fat.ScopeApprovalsDecide,
+
+	// Reliant Engine (reliant.engine.v1) runs need the same scopes as
+	// reliant.v1's: an app's key holds runs:start, runs:read, runs:control.
+	enginev1connect.EngineRunServiceStartRunProcedure:        fat.ScopeRunsStart,
+	enginev1connect.EngineRunServiceGetRunProcedure:          fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceListRunsProcedure:        fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       fat.ScopeRunsControl,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

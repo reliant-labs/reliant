@@ -2339,7 +2339,22 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Runs:    g.Run(),
+		Records: store.NewEngineRunExtStore(g.Database().ORM()),
+		Events:  g.Runlog(),
+		Gate:    g.EngineGate(),
+		Orgs:    engineOrgs(g.OrgResolver()),
+	})
+}
+
+// newEngineGate constructs the EngineGate provider (NewEngineGate,
+// internal/app/providers_engine.go).
+func (g *Graph) newEngineGate() (*EngineGate, error) {
+	return NewEngineGate(EngineGateDeps{
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
 	})
 }

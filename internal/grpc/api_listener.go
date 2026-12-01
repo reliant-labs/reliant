@@ -92,6 +92,16 @@ func NewAPIListener(deps APIListenerDeps) (*APIListener, error) {
 		Chain:  deps.Chain.Chain,
 		Routes: deps.Routes,
 		Logger: deps.Logger,
+		// REST/JSON beside Connect, by vanguard transcoding (forge's
+		// api-rest): an rpc with a google.api.http annotation also answers
+		// its REST URL, relayed in process to the same handler through the
+		// same chain. Only reliant.engine.v1 is annotated (/engine/v1/...,
+		// D5 in dev-docs/design/reliant-engine.md); every other request
+		// reaches the mux exactly as before, and REST routes that cannot be
+		// built are logged and dropped, never the Connect ones.
+		// (forge.yaml's api.rest flag is not set: forge's REST checks do
+		// not yet read a listener built outside internal/app, forge#3239.)
+		REST: true,
 		Edge: func(h http.Handler) http.Handler {
 			return withMembership(deps.Membership, deps.Policies, cors(securityHeaders(legacy(compressBrowserStreams(h)))))
 		},
