@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=873c75ede55c95b749e041d26aeb257208ab261d9831109733a571c97a5323a5
+// forge:hash=39f028a063e39f9104b15bbaae1ba1f3e3b3f5963c6817d990ab520d10c64e0e
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,17 +31,17 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	SendFunc     func(context.Context, gtm.Actor, gtm.EmailRun, gtm.EmailMessage) (string, error)
+	SendFunc     func(context.Context, gtm.Actor, gtm.EmailRun, gtm.EmailMessage) (gtm.SendResult, error)
 	SentFromFunc func(context.Context, gtm.Actor, gtm.EmailRun, string) (string, error)
 }
 
 // Send records the call and delegates to SendFunc when set.
-func (m *MockService) Send(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (string, error) {
+func (m *MockService) Send(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (gtm.SendResult, error) {
 	m.Recorder.Record("Send", ctx, actor, run, msg)
 	if m.SendFunc != nil {
 		return m.SendFunc(ctx, actor, run, msg)
 	}
-	return "", contractkit.MockNotSet("MockService", "Send")
+	return *new(gtm.SendResult), contractkit.MockNotSet("MockService", "Send")
 }
 
 // SentFrom records the call and delegates to SentFromFunc when set.

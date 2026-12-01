@@ -334,6 +334,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"get_gtm_thread": {
+		Bindable: map[string]struct{}{
+			"item_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"get_gtm_workflow_template": {
 		Bindable: map[string]struct{}{
 			"key": {},
@@ -1908,6 +1914,7 @@ var generatedFeatureGated = map[string]string{
 	"get_gtm_campaign_brief":    "gtm",
 	"get_gtm_drafting_brief":    "gtm",
 	"get_gtm_positioning":       "gtm",
+	"get_gtm_thread":            "gtm",
 	"get_gtm_workflow_template": "gtm",
 	"link_gtm_workflow":         "gtm",
 	"list_gtm_angles":           "gtm",

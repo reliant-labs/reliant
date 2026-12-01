@@ -20322,6 +20322,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/DismissItemResponse",
+          "name": "DismissItemResponse",
+          "input": "reliant.v1.DismissItemResponseRequest",
+          "output": "reliant.v1.DismissItemResponseResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetAngle",
           "name": "GetAngle",
           "input": "reliant.v1.GetAngleRequest",
@@ -20439,6 +20449,16 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/GetItemThread",
+          "name": "GetItemThread",
+          "input": "reliant.v1.GetItemThreadRequest",
+          "output": "reliant.v1.GetItemThreadResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
           "auth_required": true
         },
         {
@@ -22655,6 +22675,52 @@
               "None": "read-only"
             },
             "Description": "ListAutoActions lists what the org's rules approved or sent in the\nlast days (newest first): the audit."
+          },
+          {
+            "Name": "GetItemThread",
+            "InputType": "GetItemThreadRequest",
+            "OutputType": "GetItemThreadResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.GetItemThreadRequest",
+            "OutputTypeFQ": "reliant.v1.GetItemThreadResponse",
+            "InputProtoFile": "reliant/v1/gtm_outcomes.proto",
+            "OutputProtoFile": "reliant/v1/gtm_outcomes.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "reads the caller's own Gmail and stores the thread's new messages; nothing leaves Reliant"
+            },
+            "Description": "GetItemThread returns a sent email's stored thread, oldest message\nfirst, and its reply state. With refresh, and only for the person who\nsent it, it first reads the thread from their own Gmail connection\n(read-only), stores the messages it has not seen and recomputes\nneeds_response; anyone else gets the stored copy and refresh_note. A\nview by the sender also fills in the thread id of an email sent before\nthreads were recorded. Not idempotent: a refresh stores what it reads."
+          },
+          {
+            "Name": "DismissItemResponse",
+            "InputType": "DismissItemResponseRequest",
+            "OutputType": "DismissItemResponseResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DismissItemResponseRequest",
+            "OutputTypeFQ": "reliant.v1.DismissItemResponseResponse",
+            "InputProtoFile": "reliant/v1/gtm_outcomes.proto",
+            "OutputProtoFile": "reliant/v1/gtm_outcomes.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "dismiss_response",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DismissItemResponse is a person's \"no response needed\" on a sent\nemail: needs_response clears until a newer reply arrives. A person's\n(PermissionDenied for an agent)."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -23253,6 +23319,26 @@
             }
           ],
           "DeleteAutoRuleResponse": null,
+          "DismissItemResponseRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DismissItemResponseResponse": [
+            {
+              "Name": "state",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemThreadState"
+            }
+          ],
           "GetAngleRequest": [
             {
               "Name": "org_id",
@@ -23554,6 +23640,52 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            }
+          ],
+          "GetItemThreadRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "refresh",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "GetItemThreadResponse": [
+            {
+              "Name": "state",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemThreadState"
+            },
+            {
+              "Name": "messages",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEmailMessage"
+            },
+            {
+              "Name": "can_refresh",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "refreshed",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "refresh_note",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "GetPositioningRequest": [
@@ -26057,6 +26189,29 @@
             }
           ],
           "reliant.v1.DeleteAutoRuleResponse": [],
+          "reliant.v1.DismissItemResponseRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.DismissItemResponseResponse": [
+            {
+              "name": "state",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemThreadState"
+            }
+          ],
           "reliant.v1.GetAngleRequest": [
             {
               "name": "org_id",
@@ -26377,6 +26532,51 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            }
+          ],
+          "reliant.v1.GetItemThreadRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "refresh",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetItemThreadResponse": [
+            {
+              "name": "state",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemThreadState"
+            },
+            {
+              "name": "messages",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEmailMessage",
+              "repeated": true
+            },
+            {
+              "name": "can_refresh",
+              "kind": "bool"
+            },
+            {
+              "name": "refreshed",
+              "kind": "bool"
+            },
+            {
+              "name": "refresh_note",
+              "kind": "string"
             }
           ],
           "reliant.v1.GetPositioningRequest": [
@@ -27586,6 +27786,81 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GtmEmailMessage": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "gmail_message_id",
+              "kind": "string"
+            },
+            {
+              "name": "gmail_thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "direction",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEmailDirection"
+            },
+            {
+              "name": "from_addr",
+              "kind": "string"
+            },
+            {
+              "name": "to_addrs",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "cc_addrs",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "subject",
+              "kind": "string"
+            },
+            {
+              "name": "snippet",
+              "kind": "string"
+            },
+            {
+              "name": "body_text",
+              "kind": "string"
+            },
+            {
+              "name": "body_truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "body_purged",
+              "kind": "bool"
+            },
+            {
+              "name": "auto_reply",
+              "kind": "bool"
+            },
+            {
+              "name": "sent_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "ingested_via",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEmailIngestedVia"
+            },
+            {
+              "name": "rfc822_message_id",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.GtmEmailRecipients": [
             {
               "name": "addresses",
@@ -27832,6 +28107,28 @@
             {
               "name": "sent_note",
               "kind": "string"
+            },
+            {
+              "name": "gmail_thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "needs_response",
+              "kind": "bool"
+            },
+            {
+              "name": "last_inbound_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "response_dismissed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "response_dismissed_by",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -27851,6 +28148,38 @@
             {
               "name": "count",
               "kind": "int32"
+            }
+          ],
+          "reliant.v1.GtmItemThreadState": [
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "gmail_thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "needs_response",
+              "kind": "bool"
+            },
+            {
+              "name": "last_inbound_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "response_dismissed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "response_dismissed_by",
+              "kind": "string"
+            },
+            {
+              "name": "sent_by",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmPositioning": [
@@ -30300,6 +30629,8 @@
           "reliant.v1.DeleteAssetResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAutoRuleRequest": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAutoRuleResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.DismissItemResponseRequest": "reliant/v1/gtm_outcomes.proto",
+          "reliant.v1.DismissItemResponseResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetApprovalSettingsRequest": "reliant/v1/gtm.proto",
@@ -30324,6 +30655,8 @@
           "reliant.v1.GetIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetItemRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetItemResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetItemThreadRequest": "reliant/v1/gtm_outcomes.proto",
+          "reliant.v1.GetItemThreadResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetPositioningRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetPositioningResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyLibraryEntryRequest": "reliant/v1/gtm.proto",
@@ -30357,6 +30690,7 @@
           "reliant.v1.GtmClaimFinding": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCoverageRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmDraftingBrief": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GtmEmailMessage": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GtmEmailRecipients": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidence": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidenceList": "reliant/v1/gtm.proto",
@@ -30365,6 +30699,7 @@
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
@@ -30618,6 +30953,17 @@
             "GTM_CONNECTION_STATE_NOT_CONNECTED",
             "GTM_CONNECTION_STATE_UNKNOWN"
           ],
+          "reliant.v1.GtmEmailDirection": [
+            "GTM_EMAIL_DIRECTION_UNSPECIFIED",
+            "GTM_EMAIL_DIRECTION_OUTBOUND",
+            "GTM_EMAIL_DIRECTION_INBOUND"
+          ],
+          "reliant.v1.GtmEmailIngestedVia": [
+            "GTM_EMAIL_INGESTED_VIA_UNSPECIFIED",
+            "GTM_EMAIL_INGESTED_VIA_SEND",
+            "GTM_EMAIL_INGESTED_VIA_TRIGGER",
+            "GTM_EMAIL_INGESTED_VIA_FETCH"
+          ],
           "reliant.v1.GtmIdeaKind": [
             "GTM_IDEA_KIND_UNSPECIFIED",
             "GTM_IDEA_KIND_PRODUCT",
@@ -30870,6 +31216,17 @@
             2,
             3
           ],
+          "reliant.v1.GtmEmailDirection": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmEmailIngestedVia": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.GtmIdeaKind": [
             0,
             1,
@@ -31053,6 +31410,14 @@
           "reliant.v1.GtmConnectionState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmConnectionState"
+          },
+          "reliant.v1.GtmEmailDirection": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmEmailDirection"
+          },
+          "reliant.v1.GtmEmailIngestedVia": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmEmailIngestedVia"
           },
           "reliant.v1.GtmIdeaKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

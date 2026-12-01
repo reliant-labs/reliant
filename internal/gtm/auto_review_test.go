@@ -31,7 +31,9 @@ func fromReview(t *testing.T, f *fixture, call string) (Item, AutoRule) {
 func TestAutoSend_NotSentFromReviewGoesBackToReview(t *testing.T) {
 	f := newFixture(t)
 	it, rule := fromReview(t, f, "c1")
-	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) { return "", ErrEmailNotSent }
+	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{}, ErrEmailNotSent
+	}
 	_, err := f.autoSend(it, "c1")
 	require.ErrorIs(t, err, ErrEmailNotSent)
 
@@ -61,8 +63,8 @@ func TestResolveInDoubt_AutoSendFromReview(t *testing.T) {
 	setup := func(t *testing.T) (*fixture, Item) {
 		f := newFixture(t)
 		it, _ := fromReview(t, f, "c1")
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", errors.New("gmail: 502")
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, errors.New("gmail: 502")
 		}
 		_, err := f.autoSend(it, "c1")
 		require.ErrorIs(t, err, ErrSendInDoubt)
@@ -93,8 +95,8 @@ func TestResolveInDoubt_AutoSendFromReview(t *testing.T) {
 	t.Run("a card's hold stays APPROVED", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.mail(t, FormatEmail, ItemApproved, "")
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", errors.New("gmail: 502")
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, errors.New("gmail: 502")
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run"}})
 		require.ErrorIs(t, err, ErrSendInDoubt)

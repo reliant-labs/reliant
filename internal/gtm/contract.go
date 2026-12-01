@@ -154,6 +154,21 @@ type Service interface {
 	// false).
 	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error)
 
+	// GetItemThread returns a sent email's stored thread, oldest first, and
+	// its reply state; every member GTM admits reads it. With in.Refresh,
+	// and only for the person who sent it (a Person actor whose user is the
+	// item's sent_by), it first reads the thread from their own Gmail
+	// (Threads), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and a RefreshNote. A
+	// view by that person also backfills the thread id of an email sent
+	// before threads were recorded. A Gmail failure is a RefreshNote, never
+	// an error: the stored copy is always returned.
+	GetItemThread(ctx context.Context, actor Actor, in GetItemThreadInput) (ItemThread, error)
+	// DismissItemResponse is a person's "no response needed" on a SENT
+	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
+	// needs_response clears until a reply newer than it is stored.
+	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
+
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
 	//
@@ -489,7 +504,23 @@ type Email interface {
 	// less the hold's updated_at, which the Service stamps from that same
 	// clock, so every replica's clock must be within a small fraction of
 	// EmailSendTimeout of true time (NTP-synced hosts are).
-	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (gmailMessageID string, err error)
+	//
+	// It returns Gmail's message id and the thread the message went out in
+	// (SendResult); a result with no message id is treated as in doubt.
+	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (SendResult, error)
+}
+
+// Threads reads a Gmail thread through a person's own connection
+// (connauth's ForUser: their own connection and credential, read-only),
+// never anyone else's. internal/gtm/email's ThreadReader implements it.
+type Threads interface {
+	// GetThread reads threadID through connectionID ("" is userID's default
+	// Gmail connection), each body cut to MaxThreadBodyChars. A connection
+	// that is not userID's, or none usable, is ErrNoGmailAccount.
+	GetThread(ctx context.Context, userID, connectionID, threadID string) (GmailThread, error)
+	// MessageThreadID reads the thread id of messageID (message.get
+	// metadata), as GetThread reads.
+	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
 }
 
 // SendAs lists what a person's own Gmail connection can send as
@@ -567,6 +598,12 @@ type Store interface {
 	// becomes APPROVED and held under hash, its revision unchanged (the hash
 	// covers it). A row not in that state is ErrRevisionConflict.
 	AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
+	// RecordSendConnection writes the Gmail connection a held send goes out
+	// on (gmail_connection_id, "" for the owner's default) on the item held
+	// under hash, without moving its revision: the hold's transaction
+	// records it, and SENT keeps it. An item not held under hash is
+	// ErrRevisionConflict.
+	RecordSendConnection(ctx context.Context, orgID, id, hash, connectionID string) error
 
 	// GetAutoSettings returns orgID's approvals settings; an org with no row
 	// gets the defaults (not paused, DefaultAutoHourlyCap, DefaultAutoDailyCap).
@@ -631,6 +668,26 @@ type Store interface {
 	CreateItem(ctx context.Context, row *store.GtmItem) error
 	// UpdateItem is UpdateIdea for an item.
 	UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error
+
+	// PutEmailMessages stores rows (their IDs set by the caller), each
+	// skipped when the org already holds its Gmail message id: storing a
+	// message again is a no-op, except that a stored row with no
+	// rfc822_message_id takes the new row's. It returns how many rows it
+	// wrote. A row for an item the org does not have is a *LinkError.
+	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
+	// ListEmailMessages returns orgID's item's stored messages, oldest
+	// first: the newest limit of them (every one for limit 0).
+	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
+	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
+	// without moving its revision (a backfill); one already set is left.
+	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error
+	// SetItemReplyState writes an item's needs_response and
+	// last_inbound_at, without moving its revision.
+	SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error
+	// DismissItemResponse records a person's "no response needed" on a
+	// SENT item (response_dismissed_at and _by, needs_response false),
+	// without moving its revision. An item that is not SENT is ErrNotFound.
+	DismissItemResponse(ctx context.Context, orgID, itemID, by string, at time.Time) error
 
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
@@ -867,6 +924,11 @@ type Deps struct {
 	// nil is off, the safe default.
 	// forge:optional-dep
 	Cfg *configv1.GtmConfig
+	// Threads reads a sent email's Gmail thread as its sender; nil leaves
+	// GetItemThread with the stored copy only (a refresh says it is not
+	// available here).
+	// forge:optional-dep
+	Threads Threads
 	// BriefLimits is what the drafting brief shows of the org's sending
 	// limits; nil leaves them out of the brief.
 	// forge:optional-dep

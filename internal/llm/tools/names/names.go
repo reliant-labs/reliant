@@ -190,6 +190,9 @@ const (
 	ToolGetGtmCampaignBrief = "get_gtm_campaign_brief"
 	ToolListGtmAngles       = "list_gtm_angles"
 	ToolSaveGtmAngle        = "save_gtm_angle"
+	// A sent GTM email's stored thread (read-only; withheld from unattended
+	// runs unless a step names it).
+	ToolGetGtmThread = "get_gtm_thread"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -208,6 +211,7 @@ var AllToolNames = []string{
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
+	ToolGetGtmThread,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
