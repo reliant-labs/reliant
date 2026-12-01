@@ -36,13 +36,13 @@ func approvedEmail() gtm.Item {
 // 129 characters, within the service's 200 (it is given the 64-character
 // item part only). The delivery part is pinned to a value Python's hashlib
 // computes over the same length-prefixed fields ("gtm-delivery-v2",
-// "gtm-render-v1", connection id, address).
+// "gtm-render-v3", connection id, address).
 func TestCardHash_BindsTheEmailAndTheSender(t *testing.T) {
 	h := email.CardHash(approvedEmail(), founder)
 	item, sender, ok := strings.Cut(h, ".")
 	require.True(t, ok)
 	assert.Equal(t, gtm.ApprovalHash(approvedEmail()), item)
-	assert.Equal(t, "cc5f60eb4ea2d765c3edf7e72d2255a1136001f7445fb70f19d1071f2835bffe", sender)
+	assert.Equal(t, "8cd9a3a59802ecae695376aa9ce5a9102d2a705084319f8c6d0e17a6d4965e89", sender)
 	assert.Len(t, h, 129)
 
 	assert.NotEqual(t, h, email.CardHash(approvedEmail(), email.Account{ConnectionID: "conn-other", Address: founder.Address}))
@@ -56,12 +56,12 @@ func TestCardHash_BindsTheEmailAndTheSender(t *testing.T) {
 // The renderer's version is in the hash: a card approved under another
 // version is stale, and a version change changes nothing else about it.
 func TestCardHash_BindsTheRenderVersion(t *testing.T) {
-	assert.Equal(t, "gtm-render-v2", email.RenderVersion)
+	assert.Equal(t, "gtm-render-v3", email.RenderVersion)
 	current := email.CardHash(approvedEmail(), founder)
 	_, delivery, ok := strings.Cut(current, ".")
 	require.True(t, ok)
 	assert.Equal(t, delivery, email.DeliveryHashFor(email.RenderVersion, founder))
-	next := email.DeliveryHashFor("gtm-render-v3", founder)
+	next := email.DeliveryHashFor("gtm-render-v4", founder)
 	assert.NotEqual(t, delivery, next, "a renderer change voids the approvals made under the old one")
 	assert.Len(t, next, 64)
 	// The item part is the same: only the delivery part moves.
@@ -195,6 +195,39 @@ func TestBuildCard_ShowsTheLinksTheEmailWillCarry(t *testing.T) {
 	assert.Equal(t, []string{"│ See the demo (https://example.com/demo) or write ann@example.com."}, p.notes)
 	assert.Contains(t, card.Title, "as an HTML message with the plain-text version shown here")
 	assert.Equal(t, email.CardHash(it, founder), card.Hash)
+}
+
+func TestBuildCard_MultilineLinkLabelsAreNotClickable(t *testing.T) {
+	for name, label := range map[string]string{
+		"soft break": "multi\nline",
+		"hard break": "multi  \nline",
+		"formatted":  "**multi\nline**",
+		"entity":     "multi&#10;line",
+	} {
+		t.Run(name, func(t *testing.T) {
+			it := approvedEmail()
+			it.BodyMD = "Before [" + label + "](https://example.com) after."
+			rendered, err := email.RenderBody(it.BodyMD)
+			require.NoError(t, err)
+			assert.Equal(t, "Before multi\nline after.", rendered.Text)
+			assert.NotContains(t, rendered.HTML, "<a ")
+			assert.NotContains(t, rendered.HTML, "https://example.com")
+			assert.Contains(t, rendered.HTML, "multi")
+			assert.Contains(t, rendered.HTML, "line")
+			assert.Equal(t, 1, rendered.Dropped)
+
+			card, err := email.BuildCard(it, nil, founder)
+			require.NoError(t, err)
+			p := parseCard(card.Title)
+			require.Len(t, p.notes, 3)
+			assert.Contains(t, p.notes[0], "1 link or image in the body is not sent as a link")
+			var body []string
+			for _, line := range p.notes[1:] {
+				body = append(body, strings.TrimPrefix(line, "│ "))
+			}
+			assert.Equal(t, rendered.Text, strings.Join(body, "\n"))
+		})
+	}
 }
 
 // A link that goes out as plain text, and an image, are said so on the card.

@@ -24,7 +24,7 @@ import (
 // RenderVersion names this renderer's output format. It is part of the
 // delivery hash (deliveryHash), so a change to what RenderBody emits for any
 // body, which must bump it, voids every card approved under the old one.
-const RenderVersion = "gtm-render-v2"
+const RenderVersion = "gtm-render-v3"
 
 // maxRenderDepth bounds how deeply blocks and inlines nest, so a body of ten
 // thousand ">" cannot exhaust the stack.
@@ -43,8 +43,8 @@ type Rendered struct {
 	// body. A link is "text (url)".
 	Text string
 	// Dropped counts the links and images that went out as plain text: a link
-	// whose scheme is not http, https or mailto (or whose address is unsafe),
-	// and every image.
+	// whose scheme is not http, https or mailto (or whose address is unsafe
+	// or label spans lines), and every image.
 	Dropped int
 }
 
@@ -64,7 +64,8 @@ type Rendered struct {
 //   - a link is kept only for an http or https address that has a host and no
 //     user info, or a mailto address; any other scheme, a relative address
 //     and an address that does not parse go out as the link's text, with no
-//     address;
+//     address. Labels spanning lines also go out as unlinked text, so the
+//     card never associates a destination with only the label's last line;
 //   - an image is never sent: its alt text goes out as plain text;
 //   - bare URLs are not linked, only [text](url) and <url> are.
 //
@@ -340,6 +341,13 @@ func (r *renderer) inline(n ast.Node, depth int) (string, string, error) {
 
 // link is the anchor for dest around the label whose HTML is ch and text ct.
 func (r *renderer) link(dest, ch, ct string) (string, string, error) {
+	// A destination appended to the last line would not identify the full
+	// clickable label on the card. Keep multiline labels as unlinked text
+	// in both parts instead.
+	if strings.ContainsAny(ct, "\r\n") {
+		r.dropped++
+		return ch, ct, nil
+	}
 	if strings.TrimSpace(ct) == "" {
 		ch, ct = esc(dest), dest
 	}
