@@ -77,6 +77,9 @@ const (
 	// DeployServiceGetManagedDatabaseProcedure is the fully-qualified name of the DeployService's
 	// GetManagedDatabase RPC.
 	DeployServiceGetManagedDatabaseProcedure = "/controlplane.v1.DeployService/GetManagedDatabase"
+	// DeployServiceGetManagedKeyValueStoreProcedure is the fully-qualified name of the DeployService's
+	// GetManagedKeyValueStore RPC.
+	DeployServiceGetManagedKeyValueStoreProcedure = "/controlplane.v1.DeployService/GetManagedKeyValueStore"
 	// DeployServiceBeginAppStepUpProcedure is the fully-qualified name of the DeployService's
 	// BeginAppStepUp RPC.
 	DeployServiceBeginAppStepUpProcedure = "/controlplane.v1.DeployService/BeginAppStepUp"
@@ -279,6 +282,15 @@ type DeployServiceClient interface {
 	// caller's org, so another org's database is NotFound, never readable.
 	// forge:custom
 	GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error)
+	// GetManagedKeyValueStore reports one managed key-value store of an
+	// environment: its lifecycle phase, mode, memory and volume, the engine
+	// version it runs, and what the platform observed about its persistence.
+	// It states that the store is not backed up. Never the credential. MEMBER
+	// (deploy:read for a machine credential), like the other environment
+	// reads. The environment is addressed by (project, environment) inside the
+	// caller's org, so another org's store is NotFound, never readable.
+	// forge:custom
+	GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
 	// emails a one-time code to the caller's verified account address (for a
 	// personal token, its person's). Nothing changes until CompleteAppStepUp.
@@ -839,6 +851,13 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getManagedKeyValueStore: connect.NewClient[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse](
+			httpClient,
+			baseURL+DeployServiceGetManagedKeyValueStoreProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("GetManagedKeyValueStore")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		beginAppStepUp: connect.NewClient[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse](
 			httpClient,
 			baseURL+DeployServiceBeginAppStepUpProcedure,
@@ -1189,6 +1208,7 @@ type deployServiceClient struct {
 	deleteRetainedDatabase       *connect.Client[v1.DeleteRetainedDatabaseRequest, v1.DeleteRetainedDatabaseResponse]
 	setRetainedDatabaseRetention *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
 	getManagedDatabase           *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
+	getManagedKeyValueStore      *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
 	beginAppStepUp               *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
 	completeAppStepUp            *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
 	scheduleAppDeletion          *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
@@ -1310,6 +1330,11 @@ func (c *deployServiceClient) SetRetainedDatabaseRetention(ctx context.Context, 
 // GetManagedDatabase calls controlplane.v1.DeployService.GetManagedDatabase.
 func (c *deployServiceClient) GetManagedDatabase(ctx context.Context, req *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error) {
 	return c.getManagedDatabase.CallUnary(ctx, req)
+}
+
+// GetManagedKeyValueStore calls controlplane.v1.DeployService.GetManagedKeyValueStore.
+func (c *deployServiceClient) GetManagedKeyValueStore(ctx context.Context, req *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error) {
+	return c.getManagedKeyValueStore.CallUnary(ctx, req)
 }
 
 // BeginAppStepUp calls controlplane.v1.DeployService.BeginAppStepUp.
@@ -1622,6 +1647,15 @@ type DeployServiceHandler interface {
 	// caller's org, so another org's database is NotFound, never readable.
 	// forge:custom
 	GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error)
+	// GetManagedKeyValueStore reports one managed key-value store of an
+	// environment: its lifecycle phase, mode, memory and volume, the engine
+	// version it runs, and what the platform observed about its persistence.
+	// It states that the store is not backed up. Never the credential. MEMBER
+	// (deploy:read for a machine credential), like the other environment
+	// reads. The environment is addressed by (project, environment) inside the
+	// caller's org, so another org's store is NotFound, never readable.
+	// forge:custom
+	GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
 	// emails a one-time code to the caller's verified account address (for a
 	// personal token, its person's). Nothing changes until CompleteAppStepUp.
@@ -2178,6 +2212,13 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceGetManagedKeyValueStoreHandler := connect.NewUnaryHandler(
+		DeployServiceGetManagedKeyValueStoreProcedure,
+		svc.GetManagedKeyValueStore,
+		connect.WithSchema(deployServiceMethods.ByName("GetManagedKeyValueStore")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceBeginAppStepUpHandler := connect.NewUnaryHandler(
 		DeployServiceBeginAppStepUpProcedure,
 		svc.BeginAppStepUp,
@@ -2539,6 +2580,8 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceSetRetainedDatabaseRetentionHandler.ServeHTTP(w, r)
 		case DeployServiceGetManagedDatabaseProcedure:
 			deployServiceGetManagedDatabaseHandler.ServeHTTP(w, r)
+		case DeployServiceGetManagedKeyValueStoreProcedure:
+			deployServiceGetManagedKeyValueStoreHandler.ServeHTTP(w, r)
 		case DeployServiceBeginAppStepUpProcedure:
 			deployServiceBeginAppStepUpHandler.ServeHTTP(w, r)
 		case DeployServiceCompleteAppStepUpProcedure:
@@ -2704,6 +2747,10 @@ func (UnimplementedDeployServiceHandler) SetRetainedDatabaseRetention(context.Co
 
 func (UnimplementedDeployServiceHandler) GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetManagedDatabase is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetManagedKeyValueStore is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) BeginAppStepUp(context.Context, *connect.Request[v1.BeginAppStepUpRequest]) (*connect.Response[v1.BeginAppStepUpResponse], error) {

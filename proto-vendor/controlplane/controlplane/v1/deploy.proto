@@ -56,6 +56,11 @@ enum DeployTier {
   // A workload inside the tenant's own cluster. No forge CR and no hosted
   // render path: this tier is declared and refused, not deployed.
   DEPLOY_TIER_CLUSTER = 4;
+  // A managed key-value store: one dedicated single-node Valkey (the
+  // Redis-protocol server) with its own volume when durable, run by the
+  // platform in the environment's namespace (forge.KeyValueStore on
+  // forge.OnHosted; CR kind ManagedKeyValueStore).
+  DEPLOY_TIER_KEY_VALUE_STORE = 5;
 }
 
 // DEPRECATED: placement is per workload (forge
@@ -939,6 +944,7 @@ message Deployment {
   // This is the JSON of forge's `v1alpha1.<Tier>Spec` for this deployment's
   // tier (github.com/reliant-labs/forge/pkg/deploy/v1alpha1): WorkloadSpec
   // for BACKEND, StaticSiteSpec for STATIC, ManagedDatabaseSpec for DATABASE,
+  // ManagedKeyValueStoreSpec for KEY_VALUE_STORE,
   // in forge's own camelCase json tags. There is deliberately NO proto mirror
   // of those types. One Go type defines the tier, forge's, and a second
   // schema here could only ever disagree with it. The same document is what

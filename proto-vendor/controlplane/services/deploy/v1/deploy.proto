@@ -230,6 +230,22 @@ service DeployService {
     };
   }
 
+  // GetManagedKeyValueStore reports one managed key-value store of an
+  // environment: its lifecycle phase, mode, memory and volume, the engine
+  // version it runs, and what the platform observed about its persistence.
+  // It states that the store is not backed up. Never the credential. MEMBER
+  // (deploy:read for a machine credential), like the other environment
+  // reads. The environment is addressed by (project, environment) inside the
+  // caller's org, so another org's store is NotFound, never readable.
+  // forge:custom
+  rpc GetManagedKeyValueStore(GetManagedKeyValueStoreRequest) returns (GetManagedKeyValueStoreResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "a status read: it changes nothing"}
+    };
+  }
+
   // --- Deleting an app ------------------------------------------------
   //
   // docs/design/unified-shell-and-projects.md §11.3 "Delete an app" (D17,
@@ -1812,6 +1828,139 @@ message ManagedDatabaseInstance {
   string zone = 2;
   // Whether it is the primary: the one instance that accepts writes.
   bool primary = 3;
+}
+
+message GetManagedKeyValueStoreRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 1;
+  // The environment's project. "" is a project (the project-less
+  // environments), not a wildcard.
+  string project = 2 [(buf.validate.field).string.max_len = 128];
+  // The environment's name within the project.
+  string environment = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Which key-value store of the environment, by its declared name. Empty:
+  // the environment's only key-value store; an environment with several must
+  // name one.
+  string key_value_store = 4 [(buf.validate.field).string.max_len = 128];
+}
+
+message GetManagedKeyValueStoreResponse {
+  ManagedKeyValueStore key_value_store = 1;
+}
+
+// ManagedKeyValueStore is one hosted key-value store (Valkey, speaking the
+// Redis protocol) as its owner sees it: is it up, how big is it, and what
+// happens to its data. Never the credential: that is the forge-kvs-<name>
+// Secret a workload reads through a keyValueStoreRef.
+//
+// UNSET IS NOT ZERO. A timestamp, version or persistence state the platform
+// has not observed yet is left unset, never reported as a zero that reads
+// like a measurement.
+message ManagedKeyValueStore {
+  // The store's declared name (forge.KeyValueStore).
+  string name = 1;
+  string environment_id = 2;
+  // The deployment row that declares it.
+  string deployment_id = 3;
+
+  ManagedKeyValueStorePhase phase = 4;
+  // Why the store is in its phase, when it is not READY. Empty when READY.
+  string message = 5;
+  // When the store first served with its credential published. Unset until
+  // it has.
+  google.protobuf.Timestamp ready_at = 6;
+
+  // What the store promises about its data (the declaration's mode).
+  ManagedKeyValueStoreMode mode = 7;
+  // The store's memory in MiB: its pod's memory request and limit, which is
+  // what is billed. One of 128, 256, 512, 1024, 2048, 4096 or 8192.
+  int32 memory_mib = 8;
+  // The part of memory_mib the dataset may use (Valkey's maxmemory), in
+  // bytes: 80% for a cache, 60% for a durable store, whose persistence forks
+  // need the headroom. Past it a cache evicts its least recently used keys
+  // and a durable store refuses writes with an OOM error.
+  int64 max_memory_bytes = 9;
+  // The durable store's volume, in GiB. Unset for a cache, which has none.
+  optional int32 storage_gib = 10;
+  // The engine: "valkey".
+  string engine = 11;
+  // The Valkey version the store runs (e.g. "9.2.1"). The version is the
+  // platform's decision, never declared. Empty until observed.
+  string engine_version = 12;
+  // What deleting the store's declaration does to its data: "retain" keeps a
+  // durable store's volume and credential, "delete" removes them. A cache
+  // has nothing to retain, so deleting one always deletes it.
+  string deletion_policy = 13;
+
+  // What the platform observed about a durable store's persistence. Unset
+  // for a cache (it persists nothing by design) and for a durable store the
+  // platform has not observed it for yet: unset is "not known", never
+  // "healthy".
+  ManagedKeyValueStorePersistence persistence = 14;
+  // Whether the platform backs the store's data up. FALSE: key-value stores
+  // are not backed up. A durable store's data survives restarts and
+  // suspensions on its volume, but a lost volume loses it, and nothing can
+  // restore it to an earlier point. A cache keeps nothing across a restart.
+  bool backed_up = 15;
+  // The memory the dataset uses now, in bytes, as the platform last read it
+  // from the store. Unset when the platform has not read it: unset is "not
+  // known", never zero. Compare with max_memory_bytes.
+  optional int64 used_memory_bytes = 16;
+  // Why the store is SUSPENDED (its owner stopped it, the org has no compute
+  // plan, billing lapsed, an unclaimed deploy expired, or it sleeps while
+  // nothing uses it). UNSPECIFIED in every other phase.
+  controlplane.v1.DeploySuspendReason suspend_reason = 17;
+}
+
+// ManagedKeyValueStoreMode is what a key-value store promises about its data.
+enum ManagedKeyValueStoreMode {
+  MANAGED_KEY_VALUE_STORE_MODE_UNSPECIFIED = 0;
+  // Persists nothing and evicts the least recently used keys when full
+  // (allkeys-lru). A restart empties it.
+  MANAGED_KEY_VALUE_STORE_MODE_CACHE = 1;
+  // Persists every write (append-only file fsynced every second, plus
+  // snapshots) and never evicts: a write past max_memory_bytes fails rather
+  // than dropping a queued job.
+  MANAGED_KEY_VALUE_STORE_MODE_DURABLE = 2;
+}
+
+// ManagedKeyValueStorePhase is the store's lifecycle phase.
+enum ManagedKeyValueStorePhase {
+  MANAGED_KEY_VALUE_STORE_PHASE_UNSPECIFIED = 0;
+  // Declared, and the store is being created or is converging to a change.
+  MANAGED_KEY_VALUE_STORE_PHASE_PROVISIONING = 1;
+  // Serving, with a published credential.
+  MANAGED_KEY_VALUE_STORE_PHASE_READY = 2;
+  // Was ready and is not now; message says why.
+  MANAGED_KEY_VALUE_STORE_PHASE_DEGRADED = 3;
+  // Cannot converge without a change; message says why.
+  MANAGED_KEY_VALUE_STORE_PHASE_FAILED = 4;
+  // Being deleted.
+  MANAGED_KEY_VALUE_STORE_PHASE_DELETING = 5;
+  // Stopped by the platform or its owner; a durable store keeps its volume
+  // and resumes with its data. message says why.
+  MANAGED_KEY_VALUE_STORE_PHASE_SUSPENDED = 6;
+}
+
+// ManagedKeyValueStorePersistence is whether a durable store's writes are
+// reaching its volume.
+message ManagedKeyValueStorePersistence {
+  // Whether the append-only file is on. A durable store with it off is not
+  // durable.
+  bool aof_enabled = 1;
+  // When the last snapshot completed. Unset when none ever has.
+  google.protobuf.Timestamp last_snapshot_at = 2;
+  // Whether the last snapshot succeeded.
+  bool last_snapshot_ok = 3;
+  // Whether the last append-only file rewrite succeeded.
+  bool last_aof_rewrite_ok = 4;
+  // The last persistence error, verbatim. Empty when there is none.
+  string last_error = 5;
 }
 
 // ManagedDatabaseOrigin is how a managed database came to exist.
