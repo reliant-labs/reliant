@@ -101,6 +101,52 @@ func TestPGStoreCRM(t *testing.T) {
 		require.ErrorIs(t, err, ErrCRMAlreadySettled)
 	})
 
+	t.Run("another org's writes reach nothing", func(t *testing.T) {
+		rows, err := st.ListCRMOutbox(ctx, orgA, CRMPending, 10, 0)
+		require.NoError(t, err)
+		require.NotEmpty(t, rows)
+		row := *rows[0]
+		forged := row
+		forged.OrgID, forged.Status, forged.DoneAt = orgB, string(CRMSkipped), ptrTo(time.Now().UTC())
+		require.ErrorIs(t, st.SettleCRMOutbox(ctx, &forged, CRMPending, row.Attempts), ErrRevisionConflict, "settled under org B: no row")
+		again, err := st.GetCRMOutbox(ctx, orgA, row.ID)
+		require.NoError(t, err)
+		assert.Equal(t, string(CRMPending), again.Status, "org A's row is untouched")
+
+		require.ErrorIs(t, st.SetContactCRMID(ctx, orgB, contactID, "crm", "rec-forged"), ErrNotFound)
+		c, err := st.GetContact(ctx, orgA, contactID)
+		require.NoError(t, err)
+		assert.Equal(t, "rec-ann", c.CrmID, "org A's contact keeps its id")
+		require.ErrorIs(t, st.SetCRMConnectorSetupState(ctx, orgB, "nope", []byte(`{}`)), ErrNotFound)
+	})
+
+	t.Run("the setup's state survives a person's edit and a seed refresh", func(t *testing.T) {
+		list, err := svc.ListCrmConnectors(ctx, person)
+		require.NoError(t, err)
+		var seed CRMConnector
+		for _, c := range list {
+			if c.Source == CRMConnectorSeed {
+				seed = c
+			}
+		}
+		require.NotEmpty(t, seed.ID)
+		require.NoError(t, st.SetCRMConnectorSetupState(ctx, orgA, seed.ID, []byte(`{"owner_member_id":"wm-1"}`)))
+		row, err := st.GetCRMConnector(ctx, orgA, seed.ID)
+		require.NoError(t, err)
+		assert.Equal(t, seed.Revision, row.Revision, "no revision")
+		refresh := *row
+		refresh.SeedVersion, refresh.UpdatedAt = row.SeedVersion+1, time.Now().UTC()
+		require.NoError(t, st.RefreshSeededCRMConnector(ctx, &refresh))
+		row, err = st.GetCRMConnector(ctx, orgA, seed.ID)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"owner_member_id":"wm-1"}`, string(row.SetupState), "a seed refresh keeps it")
+		row.Name = "Attio (edited)"
+		require.NoError(t, st.UpdateCRMConnector(ctx, row, row.Revision))
+		row, err = st.GetCRMConnector(ctx, orgA, seed.ID)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"owner_member_id":"wm-1"}`, string(row.SetupState), "a person's edit keeps it")
+	})
+
 	t.Run("settled rows keep done_at; the CHECK holds it", func(t *testing.T) {
 		now := time.Now().UTC()
 		err := st.CreateCRMOutbox(ctx, &store.GtmCrmOutbox{ID: "bad-done", OrgID: orgA, Kind: string(CRMAccountUpsert), Payload: []byte(`{}`),
@@ -185,3 +231,5 @@ func TestPGStoreCRM(t *testing.T) {
 		assert.Zero(t, other.Revision)
 	})
 }
+
+func ptrTo[T any](v T) *T { return &v }

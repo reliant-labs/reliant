@@ -106,6 +106,21 @@ func (s *service) crmContactChanged(ctx context.Context, c *store.GtmContact) er
 	return s.crmEnqueue(ctx, c.OrgID, CRMContactUpsert, p, crmLinks{contact: c.ID})
 }
 
+// crmContactFields and crmAccountFields are what an upsert carries to the
+// CRM: an edit that changes none of them (notes, research, a source)
+// queues no upsert.
+type crmContactFields struct{ name, email, title, linkedin, segment, account string }
+
+type crmAccountFields struct{ name, domain, website string }
+
+func crmContactFieldsOf(c *store.GtmContact) crmContactFields {
+	return crmContactFields{c.Name, c.Email, c.Title, c.LinkedinURL, c.Segment, deref(c.AccountID)}
+}
+
+func crmAccountFieldsOf(a *store.GtmAccount) crmAccountFields {
+	return crmAccountFields{a.Name, a.Domain, a.Website}
+}
+
 // crmAccountChanged queues an account's upsert.
 func (s *service) crmAccountChanged(ctx context.Context, a *store.GtmAccount) error {
 	return s.crmEnqueue(ctx, a.OrgID, CRMAccountUpsert, CRMPayload{Account: crmAccount(a)}, crmLinks{account: a.ID})
@@ -649,9 +664,11 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 			return err
 		}
 		if in.Status == CRMDone && row.CrmRef != "" {
-			if err := s.crmWriteBack(ctx, row, system); err != nil {
+			note, err := s.crmWriteBack(ctx, row, system)
+			if err != nil {
 				return err
 			}
+			out.Note = note
 		}
 		if upsert && (CRMOutboxStatus(row.Status) == CRMFailed || CRMOutboxStatus(row.Status) == CRMSkipped) {
 			if err := s.crmSkipDependents(ctx, row); err != nil {
@@ -669,19 +686,47 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 
 // crmWriteBack records a synced upsert's CRM record id on its contact or
 // account, so the next upsert and every activity name it. It writes no
-// outbox row and no revision: it is the CRM's id, not a person's edit.
-func (s *service) crmWriteBack(ctx context.Context, row *store.GtmCrmOutbox, system string) error {
+// outbox row and no revision: it is the CRM's id, not a person's edit. An
+// id the record holds already and that differs is kept, never overwritten
+// (the rows already synced name it): the note says so, for the agent to
+// tell a person, who changes it on the contact or account if the CRM
+// replaced the record.
+func (s *service) crmWriteBack(ctx context.Context, row *store.GtmCrmOutbox, system string) (string, error) {
+	kept := func(what, id string) string {
+		return fmt.Sprintf("the %s already has CRM record %s, which GTM keeps; this acknowledgement's %s was not recorded on it. If the CRM replaced that record, a person changes the %s's CRM id in GTM.",
+			what, strconvQuote(id), strconvQuote(row.CrmRef), what)
+	}
 	switch CRMOutboxKind(row.Kind) {
 	case CRMContactUpsert:
-		if row.ContactID != nil {
-			return ignoreNotFound(s.store.SetContactCRMID(ctx, row.OrgID, *row.ContactID, system, row.CrmRef))
+		if row.ContactID == nil {
+			return "", nil
 		}
+		c, err := s.store.GetContact(ctx, row.OrgID, *row.ContactID)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return "", nil
+		case err != nil:
+			return "", err
+		case c.CrmID != "" && c.CrmID != row.CrmRef:
+			return kept("contact", c.CrmID), nil
+		}
+		return "", ignoreNotFound(s.store.SetContactCRMID(ctx, row.OrgID, c.ID, system, row.CrmRef))
 	case CRMAccountUpsert:
-		if row.AccountID != nil {
-			return ignoreNotFound(s.store.SetAccountCRMID(ctx, row.OrgID, *row.AccountID, system, row.CrmRef))
+		if row.AccountID == nil {
+			return "", nil
 		}
+		a, err := s.store.GetAccount(ctx, row.OrgID, *row.AccountID)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return "", nil
+		case err != nil:
+			return "", err
+		case a.CrmID != "" && a.CrmID != row.CrmRef:
+			return kept("account", a.CrmID), nil
+		}
+		return "", ignoreNotFound(s.store.SetAccountCRMID(ctx, row.OrgID, a.ID, system, row.CrmRef))
 	}
-	return nil
+	return "", nil
 }
 
 func ignoreNotFound(err error) error {
@@ -906,6 +951,9 @@ func (s *service) UpsertCrmConnector(ctx context.Context, actor Actor, in Upsert
 	}
 	mapping, err := ParseCRMMapping(in.MappingJSON)
 	if err != nil {
+		return CRMConnector{}, err
+	}
+	if err := checkCRMTools(in.Kind, in.ServerOrIntegration, mapping); err != nil {
 		return CRMConnector{}, err
 	}
 	canonical, err := json.Marshal(mapping)

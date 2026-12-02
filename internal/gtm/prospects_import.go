@@ -489,6 +489,7 @@ func (s *service) upsertProspectAccount(ctx context.Context, actor Actor, r pros
 		}
 		return row, true, false, s.crmAccountChanged(ctx, row)
 	}
+	synced := crmAccountFieldsOf(row)
 	set := func(dst *string, v string) {
 		if v != "" && *dst != v {
 			*dst, changed = v, true
@@ -516,6 +517,9 @@ func (s *service) upsertProspectAccount(ctx context.Context, actor Actor, r pros
 		return nil, false, false, err
 	}
 	row.Revision = expected + 1
+	if synced == crmAccountFieldsOf(row) {
+		return row, false, true, nil
+	}
 	return row, false, true, s.crmAccountChanged(ctx, row)
 }
 
@@ -543,6 +547,7 @@ func (s *service) upsertProspectContact(ctx context.Context, actor Actor, acct *
 		}
 		return row, true, false, s.crmContactChanged(ctx, row)
 	}
+	synced := crmContactFieldsOf(row)
 	set := func(dst *string, v string) {
 		if v != "" && *dst != v {
 			*dst, changed = v, true
@@ -575,6 +580,9 @@ func (s *service) upsertProspectContact(ctx context.Context, actor Actor, acct *
 		return nil, false, false, err
 	}
 	row.Revision = expected + 1
+	if synced == crmContactFieldsOf(row) {
+		return row, false, true, nil
+	}
 	return row, false, true, s.crmContactChanged(ctx, row)
 }
 

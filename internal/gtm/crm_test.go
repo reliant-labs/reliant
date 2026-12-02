@@ -423,3 +423,114 @@ func TestCRMOutbox_RecordedReply(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, f.outbox(t, ""), before+2, "a reply is mirrored once")
 }
+
+// An edit that changes nothing the CRM has (notes, research) queues no
+// upsert; one that changes a synced field queues one.
+func TestCRMOutbox_UpsertOnlyOnSyncedChange(t *testing.T) {
+	f := newFixture(t)
+	c := f.prospectCampaign(t)
+	p := f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	before := len(f.outbox(t, ""))
+	edit := func(t *testing.T, change func(*UpsertContactInput)) {
+		t.Helper()
+		row, err := f.store.GetContact(ctx(), orgA, p.ContactID)
+		require.NoError(t, err)
+		in := UpsertContactInput{ID: row.ID, ExpectedRevision: row.Revision, AccountID: deref(row.AccountID), Name: row.Name, Title: row.Title,
+			Email: row.Email, LinkedInURL: row.LinkedinURL, Segment: row.Segment, NotesMD: row.NotesMd, ResearchMD: row.ResearchMd,
+			SourceRef: row.SourceRef, SourceURL: row.SourceURL}
+		change(&in)
+		_, err = f.svc.UpsertContact(ctx(), person, in)
+		require.NoError(t, err)
+	}
+	edit(t, func(in *UpsertContactInput) { in.NotesMD, in.ResearchMD = "Met at a meetup.", "Runs platform." })
+	assert.Len(t, f.outbox(t, ""), before, "notes and research are not the CRM's")
+	edit(t, func(in *UpsertContactInput) { in.Title = "CTO" })
+	rows := f.outbox(t, "")
+	require.Len(t, rows, before+1)
+	assert.Equal(t, CRMContactUpsert, rows[before].Kind)
+
+	acct, err := f.store.GetAccount(ctx(), orgA, *f.mustContact(t, p.ContactID).AccountID)
+	require.NoError(t, err)
+	a, err := f.svc.UpsertAccount(ctx(), person, UpsertAccountInput{ID: acct.ID, ExpectedRevision: acct.Revision, Name: acct.Name, Domain: acct.Domain, Website: acct.Website, NotesMD: "Big."})
+	require.NoError(t, err)
+	assert.Len(t, f.outbox(t, ""), before+1, "an account's notes are not the CRM's")
+	_, err = f.svc.UpsertAccount(ctx(), person, UpsertAccountInput{ID: acct.ID, ExpectedRevision: a.Account.Revision, Name: "Acme Inc", Domain: acct.Domain, Website: acct.Website, NotesMD: "Big."})
+	require.NoError(t, err)
+	assert.Len(t, f.outbox(t, ""), before+2)
+}
+
+func (f *fixture) mustContact(t *testing.T, id string) *store.GtmContact {
+	t.Helper()
+	c, err := f.store.GetContact(ctx(), orgA, id)
+	require.NoError(t, err)
+	return c
+}
+
+// Opting in puts an outbound body in the payload; opting out again stops it.
+func TestCRMOutbox_BodiesOptInThenOut(t *testing.T) {
+	f := newFixture(t)
+	c := f.prospectCampaign(t)
+	p := f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	send := func(t *testing.T, body string) CRMPayload {
+		t.Helper()
+		it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: body, BodyMD: body, EmailSubject: body, CampaignID: c.ID, ContactID: p.ContactID})
+		require.NoError(t, err)
+		approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+		require.NoError(t, err)
+		rows := f.outbox(t, "")
+		var out CRMPayload
+		require.NoError(t, json.Unmarshal(rows[len(rows)-1].Payload, &out))
+		return out
+	}
+	set, err := f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{CRMIncludeBodies: true})
+	require.NoError(t, err)
+	assert.Equal(t, "First body", send(t, "First body").Item.Body)
+	_, err = f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{ExpectedRevision: set.Revision, CRMIncludeBodies: false})
+	require.NoError(t, err)
+	assert.Empty(t, send(t, "Second body").Item.Body, "opted out: no body again")
+}
+
+// A connector calls only its CRM: an MCP connector its own server's tools,
+// and none of them one of Reliant's.
+func TestCRMConnector_ToolsAreTheCRMs(t *testing.T) {
+	f := newFixture(t)
+	for name, tc := range map[string]struct {
+		kind    CRMConnectorKind
+		mapping string
+	}{
+		"another server's tool": {CRMConnectorMCP, `{"contact_upsert":{"tool":"mcp__other__upsert"}}`},
+		"a bare prefix":         {CRMConnectorMCP, `{"contact_upsert":{"tool":"mcp__crm__"}}`},
+		"a GTM tool":            {CRMConnectorIntegration, `{"activity_log":{"tool":"send_gtm_email","args":{"item_id":"{{item.id}}"}}}`},
+		"a GTM tool to read":    {CRMConnectorIntegration, `{"deal_stage":{"read":{"tool":"ack_gtm_crm_sync"}}}`},
+		"a Reliant tool":        {CRMConnectorIntegration, `{"deal_stage":{"tool":"shell"}}`},
+	} {
+		_, err := f.svc.UpsertCrmConnector(ctx(), person, UpsertCrmConnectorInput{Name: "X", Kind: tc.kind, ServerOrIntegration: "crm", CRMSystem: "x", MappingJSON: tc.mapping})
+		require.ErrorIs(t, err, ErrInvalidArgument, name)
+	}
+	_, err := f.svc.UpsertCrmConnector(ctx(), person, UpsertCrmConnectorInput{Name: "X", Kind: CRMConnectorMCP, ServerOrIntegration: "crm", CRMSystem: "x", MappingJSON: testCRMMapping})
+	require.NoError(t, err)
+}
+
+// An acknowledgement never overwrites a CRM id the contact holds already:
+// it is kept, and the result says so.
+func TestCRMOutbox_AckKeepsAnExistingCRMID(t *testing.T) {
+	f := newFixture(t)
+	f.enableCRM(t, testCRMMapping)
+	c := f.prospectCampaign(t)
+	p := f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	require.NoError(t, f.store.SetContactCRMID(ctx(), orgA, p.ContactID, "testcrm", "rec-first"))
+	var upsert CRMOutboxRow
+	for _, r := range f.outbox(t, CRMPending) {
+		if r.Kind == CRMContactUpsert {
+			upsert = r
+		}
+	}
+	require.NotEmpty(t, upsert.ID)
+	res, err := f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, CRMRef: "rec-second"})
+	require.NoError(t, err)
+	assert.Equal(t, CRMDone, res.Row.Status)
+	assert.Contains(t, res.Note, `"rec-first"`)
+	assert.Equal(t, "rec-first", f.mustContact(t, p.ContactID).CrmID, "kept")
+}

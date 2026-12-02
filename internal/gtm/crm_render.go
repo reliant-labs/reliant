@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 )
 
 // A CRM connector's mapping (gtm_crm_connectors.mapping) and its render: a
@@ -266,6 +268,36 @@ func checkCRMSetup(c CRMSetup) error {
 		return field("identifier is the object's or list's slug, like deals")
 	case !reCRMSetupSlug.MatchString(c.Attribute):
 		return field("attribute is the status attribute's slug, like stage")
+	}
+	return nil
+}
+
+// checkCRMTools holds a connector's tools to its CRM: an MCP connector's
+// to its own server's (mcp__<server_or_integration>__<tool>), and no
+// connector's to one of Reliant's own tools (a GTM tool, say), so a
+// mapping can never make the sync call anything but the CRM.
+func checkCRMTools(kind CRMConnectorKind, server string, m CRMMapping) error {
+	var tools []string
+	for _, v := range []*CRMVerbMapping{m.ContactUpsert, m.AccountUpsert, m.ActivityLog} {
+		if v != nil {
+			tools = append(tools, v.Tool)
+		}
+	}
+	if d := m.DealStage; d != nil {
+		tools = append(tools, d.Tool)
+		if d.Read != nil {
+			tools = append(tools, d.Read.Tool)
+		}
+	}
+	prefix := "mcp__" + server + "__"
+	for _, t := range tools {
+		switch {
+		case t == "":
+		case slicesContains(names.AllToolNames, t):
+			return invalid("mapping_json", strconvQuote(t)+" is one of Reliant's own tools, not the CRM's")
+		case kind == CRMConnectorMCP && (!strings.HasPrefix(t, prefix) || len(t) == len(prefix)):
+			return invalid("mapping_json", "an MCP connector calls its own server's tools, "+prefix+"<tool>, not "+strconvQuote(t))
+		}
 	}
 	return nil
 }

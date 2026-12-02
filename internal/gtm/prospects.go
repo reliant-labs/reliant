@@ -416,6 +416,9 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 	var out UpsertAccountResult
 	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		now := s.now()
+		// synced is what the CRM has of an existing row, to queue its
+		// upsert only when that changes; nil for a new row.
+		var synced *crmAccountFields
 		var row *store.GtmAccount
 		if in.ID == "" {
 			if in.ExpectedRevision != 0 {
@@ -436,6 +439,8 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 			if cur.Revision != in.ExpectedRevision {
 				return conflict(in.ID, in.ExpectedRevision, cur.Revision)
 			}
+			was := crmAccountFieldsOf(cur)
+			synced = &was
 			row = cur
 		}
 		row.Name, row.Domain, row.Website = strings.TrimSpace(in.Name), domain, in.Website
@@ -465,8 +470,10 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 		if err != nil {
 			return s.notFound(ctx, err, "account", row.ID)
 		}
-		if err := s.crmAccountChanged(ctx, stored); err != nil {
-			return err
+		if synced == nil || *synced != crmAccountFieldsOf(stored) {
+			if err := s.crmAccountChanged(ctx, stored); err != nil {
+				return err
+			}
 		}
 		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 		if err != nil {
@@ -647,6 +654,9 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 			return err
 		}
 		now := s.now()
+		// synced is what the CRM has of an existing row, to queue its
+		// upsert only when that changes; nil for a new row.
+		var synced *crmContactFields
 		var row *store.GtmContact
 		if in.ID == "" {
 			if in.ExpectedRevision != 0 {
@@ -667,6 +677,8 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 			if cur.Revision != in.ExpectedRevision {
 				return conflict(in.ID, in.ExpectedRevision, cur.Revision)
 			}
+			was := crmContactFieldsOf(cur)
+			synced = &was
 			row = cur
 		}
 		row.AccountID = strPtrOrNil(in.AccountID)
@@ -698,8 +710,10 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 		if err != nil {
 			return s.notFound(ctx, err, "contact", row.ID)
 		}
-		if err := s.crmContactChanged(ctx, stored); err != nil {
-			return err
+		if synced == nil || *synced != crmContactFieldsOf(stored) {
+			if err := s.crmContactChanged(ctx, stored); err != nil {
+				return err
+			}
 		}
 		c, err := s.contactOut(ctx, actor.OrgID, stored)
 		if err != nil {

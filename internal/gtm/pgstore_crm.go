@@ -142,11 +142,14 @@ func (p pgStore) CreateCRMConnector(ctx context.Context, row *store.GtmCrmConnec
 	return classifyCRM(store.CreateGtmCrmConnector(ctx, p.db, row), "create gtm crm connector")
 }
 
+// crmConnectorUpdateCols are a person's edit's columns: updated_at is
+// stamped by the write (the ORM refuses it in a mask), and setup_state is
+// the setup's alone.
 var crmConnectorUpdateCols = []string{
 	store.GtmCrmConnectorFieldName, store.GtmCrmConnectorFieldKind, store.GtmCrmConnectorFieldServerOrIntegration,
 	store.GtmCrmConnectorFieldCrmSystem, store.GtmCrmConnectorFieldMapping, store.GtmCrmConnectorFieldInstructionsMd,
 	store.GtmCrmConnectorFieldEnabled, store.GtmCrmConnectorFieldSource, store.GtmCrmConnectorFieldRevision,
-	store.GtmCrmConnectorFieldUpdatedBy, store.GtmCrmConnectorFieldUpdatedAt,
+	store.GtmCrmConnectorFieldUpdatedBy,
 }
 
 func (p pgStore) UpdateCRMConnector(ctx context.Context, row *store.GtmCrmConnector, expected int32) error {

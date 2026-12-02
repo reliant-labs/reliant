@@ -91,8 +91,11 @@ func checkCRMSeed(s crmSeed) error {
 	case len(s.InstructionsMD) > MaxCRMInstructionsLen:
 		return fmt.Errorf("instructions are too long")
 	}
-	_, err := ParseCRMMapping(string(s.Mapping))
-	return err
+	m, err := ParseCRMMapping(string(s.Mapping))
+	if err != nil {
+		return err
+	}
+	return checkCRMTools(CRMConnectorKind(s.Kind), s.ServerOrIntegration, m)
 }
 
 // seededCRMConnectorRow is the row seed d writes for orgID: disabled.

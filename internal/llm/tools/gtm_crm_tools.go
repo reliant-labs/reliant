@@ -202,7 +202,8 @@ func ackGtmCrmSync(ctx context.Context, svc GTMService, actor gtm.Actor, p AckGt
 		Attempts       int32  `json:"attempts"`
 		CRMRef         string `json:"crm_ref,omitempty"`
 		AlreadySettled bool   `json:"already_settled,omitempty"`
-	}{res.Row.ID, gtmShort(gtmCRMStatus, string(res.Row.Status)), res.Row.Attempts, res.Row.CRMRef, res.AlreadySettled})
+		Note           string `json:"note,omitempty"`
+	}{res.Row.ID, gtmShort(gtmCRMStatus, string(res.Row.Status)), res.Row.Attempts, res.Row.CRMRef, res.AlreadySettled, res.Note})
 }
 
 // --- setup_gtm_crm_connector ---

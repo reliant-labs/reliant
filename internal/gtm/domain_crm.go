@@ -245,6 +245,9 @@ type AckCrmSyncInput struct {
 type AckCrmSyncResult struct {
 	Row            CRMOutboxRow
 	AlreadySettled bool
+	// Note is for the agent to pass on: e.g. a CRM id the record holds
+	// already, kept instead of the acknowledged one.
+	Note string
 }
 
 // RetryCrmSyncInput is the input to Service.RetryCrmSync.
