@@ -157,6 +157,38 @@ func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread st
 	return usable, err
 }
 
+// namedConnectionAvailability is the half of a credential source that can
+// say whether a run could authenticate with the connections an agent node
+// NAMES (a call_llm node's `connections`), without falling back to anything else.
+// connauth.Service implements it.
+type namedConnectionAvailability interface {
+	UsableConnections(ctx context.Context, runID string, named map[string]string) (map[string]bool, error)
+}
+
+// UsableNamedConnections reports which of the integrations a node names a
+// connection for (integration id to connection id) the run can authenticate
+// with that connection now. An integration the node names is decided by this
+// answer alone: it is never offered on the owner's default connection or a
+// delegated authority's credential, because its tools are bound to the named
+// connection and a call would use nothing else.
+//
+// It fails closed, as UsableIntegrations does: no credential source, or one
+// that cannot answer, makes nothing usable.
+func (f *ToolsFactory) UsableNamedConnections(ctx context.Context, chatID, thread string, named map[string]string) (map[string]bool, error) {
+	usable := map[string]bool{}
+	checker, ok := f.integrationCredentials().(namedConnectionAvailability)
+	if !ok || len(named) == 0 {
+		return usable, nil
+	}
+	answer, err := checker.UsableConnections(ctx, integrationRunID(chatID, thread), named)
+	for id := range named {
+		if answer[id] {
+			usable[id] = true
+		}
+	}
+	return usable, err
+}
+
 // integrationRunID is the run an integration tool executes in: the workflow
 // the tool runs under (its thread), falling back to the chat for runs whose
 // id is the chat id. Shared by the call and by the availability check, so the
