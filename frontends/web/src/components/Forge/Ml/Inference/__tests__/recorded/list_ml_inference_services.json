@@ -1,0 +1,48 @@
+{
+  "services": [
+    {
+      "id": "shop.prod.support-assistant",
+      "name": "support-assistant",
+      "project": "shop",
+      "env": "prod",
+      "modelId": "shop.support-assistant",
+      "modelVersionId": "shop.support-assistant/v1",
+      "revisionId": "shop.prod.support-assistant/v2",
+      "release": "v2",
+      "rps": 0.16666666666666666,
+      "ttftP95Ms": 195,
+      "itlP95Ms": 24.25,
+      "e2eP95Ms": 975,
+      "queueP95Ms": "NaN",
+      "errorRatio": 0.02,
+      "sloAttainment": "NaN",
+      "sloTarget": "NaN",
+      "kvCacheRatio": 0.25,
+      "busyRatio": "NaN",
+      "tokensPerSecond": 8.333333333333334,
+      "usdPerMillionTokens": "NaN"
+    },
+    {
+      "id": "shop.staging.support-assistant",
+      "name": "support-assistant",
+      "project": "shop",
+      "env": "staging",
+      "modelId": "shop.support-assistant",
+      "modelVersionId": "shop.support-assistant/v3",
+      "revisionId": "shop.staging.support-assistant/v3",
+      "release": "v3",
+      "rps": "NaN",
+      "ttftP95Ms": "NaN",
+      "itlP95Ms": "NaN",
+      "e2eP95Ms": "NaN",
+      "queueP95Ms": "NaN",
+      "errorRatio": "NaN",
+      "sloAttainment": "NaN",
+      "sloTarget": "NaN",
+      "kvCacheRatio": "NaN",
+      "busyRatio": "NaN",
+      "tokensPerSecond": "NaN",
+      "usdPerMillionTokens": "NaN"
+    }
+  ]
+}
