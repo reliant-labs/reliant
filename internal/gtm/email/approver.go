@@ -84,9 +84,10 @@ func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest
 // earlier send (*gtm.SendInDoubtError), at exactly req.ExpectedRevision,
 // and its channel, when it has one, is an ACTIVE, INTEGRATED gmail channel
 // (gtm.ErrChannelNotSendable), and none of its recipients is on the org's
-// suppression list (gtm.ErrRecipientSuppressed). The sender is resolved here
-// and shown by address: the channel's pinned connection, else the actor's
-// default Gmail connection. One whose address cannot be told is
+// suppression list (gtm.ErrRecipientSuppressed), nor its linked contact, by
+// address or account domain (gtm.ErrContactSuppressed). The sender is
+// resolved here and shown by address: the channel's pinned connection, else
+// the actor's default Gmail connection. One whose address cannot be told is
 // ErrNoGmailAccount.
 //
 // With run's ids set, it first asks whether an auto-send rule covers the
@@ -105,9 +106,10 @@ func (a *Approver) PrepareFor(ctx context.Context, actor gtm.Actor, req SendRequ
 	if err != nil {
 		return Card{}, err
 	}
-	// No card, and no rule, for an email to a suppressed recipient: a
-	// person must take the entry off the list first
-	// (gtm.ErrRecipientSuppressed). The send's hold checks it again.
+	// No card, and no rule, for an email to a suppressed recipient or
+	// contact: a person must take the entry off the list first
+	// (gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed). The send's
+	// hold checks it again.
 	if err := a.items.CheckSuppression(ctx, actor, req.ItemID); err != nil {
 		return Card{}, err
 	}

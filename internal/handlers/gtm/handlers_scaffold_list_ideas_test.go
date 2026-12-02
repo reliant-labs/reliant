@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/stretchr/testify/assert"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
 
@@ -18,42 +16,28 @@ import (
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 )
 
+// ListIdeas is deprecated (ideas are folded into strategies): Unimplemented
+// for a caller GTM admits, the bare NotFound for anyone else.
 func TestListIdeas_Generated(t *testing.T) {
 	t.Parallel()
 	svc, m := mocked(t)
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.ListIdeasRequest, pb.ListIdeasResponse]{
 		{
-			Name: "a set empty campaign_id lists unlinked ideas",
-			Req: connect.NewRequest(&pb.ListIdeasRequest{
-				OrgId: testOrg, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_CONTENT.Enum(), CampaignId: proto.String(""),
-			}),
-			Ctx: gtm.AuthedContext(t),
-			Setup: func(t *testing.T) {
-				m.ListIdeasFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.ListIdeasInput) (gtmsvc.ListIdeasResult, error) {
-					asPerson(t, a)
-					assert.Equal(t, gtmsvc.IdeaKindContent, in.Kind)
-					assert.Equal(t, gtmsvc.IdeaStatus(""), in.Status)
-					if assert.NotNil(t, in.CampaignID) {
-						assert.Equal(t, "", *in.CampaignID)
-					}
-					return gtmsvc.ListIdeasResult{Ideas: []gtmsvc.Idea{{ID: "i1", Source: gtmsvc.IdeaSourceAgent, SourceChatID: "chat"}}}, nil
-				}
-			},
-			Check: func(t *testing.T, resp *connect.Response[pb.ListIdeasResponse]) {
-				i := resp.Msg.GetIdeas()[0]
-				assert.Equal(t, pb.GtmIdeaSource_GTM_IDEA_SOURCE_AGENT, i.GetSource())
-				assert.Equal(t, "chat", i.GetSourceChatId())
-			},
-		},
-		{
-			Name: "a refusal is NotFound",
+			Name: "an admitted caller gets Unimplemented",
 			Req:  connect.NewRequest(&pb.ListIdeasRequest{OrgId: testOrg}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.ListIdeasFunc = func(context.Context, gtmsvc.Actor, gtmsvc.ListIdeasInput) (gtmsvc.ListIdeasResult, error) {
-					return gtmsvc.ListIdeasResult{}, gtmsvc.ErrNotFound
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{Enabled: true}, nil }
+			},
+			WantErr: connect.CodeUnimplemented,
+		},
+		{
+			Name: "a caller GTM refuses gets NotFound",
+			Req:  connect.NewRequest(&pb.ListIdeasRequest{OrgId: testOrg}),
+			Ctx:  gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{}, nil }
 			},
 			WantErr: connect.CodeNotFound,
 		},

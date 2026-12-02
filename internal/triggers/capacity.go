@@ -157,6 +157,7 @@ func capacityScope(t *core.Trigger) (store.TriggerCapacityScope, error) {
 type capacityWake struct {
 	starter   WorkflowStarter
 	taskQueue string
+	now       func() time.Time
 }
 
 // wakeNext fires the event each placement target's queue admits next
@@ -282,7 +283,7 @@ func prepareCapacity(ctx context.Context, events capacityEvents, repo CapacitySt
 // (errCapacityScopeChanged).
 func rescopeCapacity(ctx context.Context, repo CapacityStore, t *core.Trigger, event *core.TriggerEvent, scope store.TriggerCapacityScope) error {
 	if event.CapacityProjectID == nil || event.CapacityWorkflowRef == nil || *event.CapacityProjectID != scope.ProjectID ||
-		event.TriggerID == nil || *event.TriggerID != t.ID || !authz.CanAccessPersonal(scope.UserID, event.UserID) {
+		event.TriggerID == nil || *event.TriggerID != t.ID || !authz.CanAccessPersonal(ctx, scope.UserID, event.UserID) {
 		return errCapacityScopeChanged
 	}
 	from := store.TriggerCapacityScope{UserID: event.UserID, ProjectID: *event.CapacityProjectID, WorkflowRef: *event.CapacityWorkflowRef}

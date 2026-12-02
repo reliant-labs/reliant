@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -319,7 +320,23 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 		}
 		require.Equal(t, want, ScopeForProcedure(row.procedure), row.procedure)
 	}
-	require.Len(t, procedureScopes, 25, "an entry beyond the 25 documented rpcs widens what a narrow token reaches")
+	for procedure, want := range engineEndUserScopes {
+		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
+	}
+	require.Len(t, procedureScopes, 25+len(engineEndUserScopes),
+		"an entry beyond the 25 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+}
+
+// engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
+// key's (a service-account key), under the scopes it holds. Managing end users
+// and minting their session tokens is starting runs; reading them is reading
+// runs.
+var engineEndUserScopes = map[string]fat.Scope{
+	enginev1connect.EngineEndUserServiceUpsertEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
+	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new

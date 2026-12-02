@@ -45,6 +45,9 @@
         "DaemonStatePublisher",
         "Daemonmirror",
         "Database",
+        "Endusers",
+        "EngineEndUser",
+        "EngineRun",
         "FeatureGate",
         "FileSystem",
         "Forge",
@@ -140,6 +143,20 @@
         "WorktreeSweeper"
       ],
       "serves": [
+        {
+          "component": "EngineEndUser",
+          "service": "reliant.engine.v1.EngineEndUserService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "EngineRun",
+          "service": "reliant.engine.v1.EngineRunService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
         {
           "component": "Account",
           "service": "reliant.v1.AccountService",
@@ -622,6 +639,1197 @@
     }
   ],
   "services": [
+    {
+      "name": "reliant.engine.v1.EngineEndUserService",
+      "proto_file": "reliant/engine/v1/end_user.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/CreateSessionToken",
+          "name": "CreateSessionToken",
+          "input": "reliant.engine.v1.CreateSessionTokenRequest",
+          "output": "reliant.engine.v1.CreateSessionTokenResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/DeleteEndUser",
+          "name": "DeleteEndUser",
+          "input": "reliant.engine.v1.DeleteEndUserRequest",
+          "output": "reliant.engine.v1.DeleteEndUserResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/GetEndUser",
+          "name": "GetEndUser",
+          "input": "reliant.engine.v1.GetEndUserRequest",
+          "output": "reliant.engine.v1.GetEndUserResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/ListEndUsers",
+          "name": "ListEndUsers",
+          "input": "reliant.engine.v1.ListEndUsersRequest",
+          "output": "reliant.engine.v1.ListEndUsersResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/UpsertEndUser",
+          "name": "UpsertEndUser",
+          "input": "reliant.engine.v1.UpsertEndUserRequest",
+          "output": "reliant.engine.v1.UpsertEndUserResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineEndUserService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "UpsertEndUser",
+            "InputType": "UpsertEndUserRequest",
+            "OutputType": "UpsertEndUserResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.engine.v1.UpsertEndUserRequest",
+            "OutputTypeFQ": "reliant.engine.v1.UpsertEndUserResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "end_user",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertEndUser creates the end user with this external_id in the key's\norganization, or replaces its display_name and metadata with the\nrequest's (unset clears them). Calling it again with the same request\nchanges nothing. A run naming an end user that does not exist yet creates\nit too, with no display name or metadata."
+          },
+          {
+            "Name": "GetEndUser",
+            "InputType": "GetEndUserRequest",
+            "OutputType": "GetEndUserResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetEndUserRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetEndUserResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: one end user"
+            },
+            "Description": "GetEndUser returns one end user of the key's organization, by id or by\nexternal_id. Any other is NOT_FOUND."
+          },
+          {
+            "Name": "ListEndUsers",
+            "InputType": "ListEndUsersRequest",
+            "OutputType": "ListEndUsersResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListEndUsersRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListEndUsersResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: a page of end users"
+            },
+            "Description": "ListEndUsers lists the key's organization's end users, by external_id."
+          },
+          {
+            "Name": "DeleteEndUser",
+            "InputType": "DeleteEndUserRequest",
+            "OutputType": "DeleteEndUserResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.engine.v1.DeleteEndUserRequest",
+            "OutputTypeFQ": "reliant.engine.v1.DeleteEndUserResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "end_user",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteEndUser deletes an end user: its session tokens stop working at\nonce, its chats and runs keep running as the app's but no longer name it,\nand its stored data is destroyed. A missing end user is NOT_FOUND."
+          },
+          {
+            "Name": "CreateSessionToken",
+            "InputType": "CreateSessionTokenRequest",
+            "OutputType": "CreateSessionTokenResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.CreateSessionTokenRequest",
+            "OutputTypeFQ": "reliant.engine.v1.CreateSessionTokenResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "end_user_session_token",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access\ntoken bound to one end user of the key's organization, for at most an\nhour, carrying a subset of the end-user session scopes (`runs:read`,\n`approvals:decide`, `questions:answer`). It reaches only that end user's\nruns, and it can never mint, exchange or widen a token itself. Revoking\nthe app key, or deleting the end user, ends it. `runs:read` needs the app\nkey to hold `runs:read`. The secret is returned exactly once."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/end_user.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CreateSessionTokenRequest": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "scopes",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "ttl",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Duration"
+            }
+          ],
+          "CreateSessionTokenResponse": [
+            {
+              "Name": "token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "scopes",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "token_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteEndUserRequest": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteEndUserResponse": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "revoked_tokens",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "GetEndUserRequest": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetEndUserResponse": [
+            {
+              "Name": "end_user",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EndUser"
+            }
+          ],
+          "ListEndUsersRequest": [
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListEndUsersResponse": [
+            {
+              "Name": "end_users",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EndUser"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEndUserRequest": [
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "display_name",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "metadata",
+              "ProtoType": "message",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEndUserResponse": [
+            {
+              "Name": "end_user",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EndUser"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.CreateSessionTokenRequest": [
+            {
+              "name": "end_user_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "external_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            },
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "ttl",
+              "kind": "message",
+              "type_name": "google.protobuf.Duration"
+            }
+          ],
+          "reliant.engine.v1.CreateSessionTokenResponse": [
+            {
+              "name": "token",
+              "kind": "string",
+              "redacted": true
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "end_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "token_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.DeleteEndUserRequest": [
+            {
+              "name": "end_user_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "external_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            }
+          ],
+          "reliant.engine.v1.DeleteEndUserResponse": [
+            {
+              "name": "end_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "revoked_tokens",
+              "kind": "int64"
+            }
+          ],
+          "reliant.engine.v1.EndUser": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "external_id",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.GetEndUserRequest": [
+            {
+              "name": "end_user_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "external_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            }
+          ],
+          "reliant.engine.v1.GetEndUserResponse": [
+            {
+              "name": "end_user",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EndUser"
+            }
+          ],
+          "reliant.engine.v1.ListEndUsersRequest": [
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.ListEndUsersResponse": [
+            {
+              "name": "end_users",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EndUser",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.UpsertEndUserRequest": [
+            {
+              "name": "external_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            },
+            {
+              "name": "display_name",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 256
+              }
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            }
+          ],
+          "reliant.engine.v1.UpsertEndUserResponse": [
+            {
+              "name": "end_user",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EndUser"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.CreateSessionTokenRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.CreateSessionTokenResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.DeleteEndUserRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.DeleteEndUserResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.EndUser": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.GetEndUserRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.GetEndUserResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.ListEndUsersRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.ListEndUsersResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.UpsertEndUserRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.UpsertEndUserResponse": "reliant/engine/v1/end_user.proto"
+        }
+      }
+    },
+    {
+      "name": "reliant.engine.v1.EngineRunService",
+      "proto_file": "reliant/engine/v1/run.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineRunService/CancelRun",
+          "name": "CancelRun",
+          "input": "reliant.engine.v1.CancelRunRequest",
+          "output": "reliant.engine.v1.CancelRunResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/GetRun",
+          "name": "GetRun",
+          "input": "reliant.engine.v1.GetRunRequest",
+          "output": "reliant.engine.v1.GetRunResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/ListRuns",
+          "name": "ListRuns",
+          "input": "reliant.engine.v1.ListRunsRequest",
+          "output": "reliant.engine.v1.ListRunsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/StartRun",
+          "name": "StartRun",
+          "input": "reliant.engine.v1.StartRunRequest",
+          "output": "reliant.engine.v1.StartRunResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/StreamRunEvents",
+          "name": "StreamRunEvents",
+          "input": "reliant.engine.v1.StreamRunEventsRequest",
+          "output": "reliant.engine.v1.StreamRunEventsResponse",
+          "client_streaming": false,
+          "server_streaming": true,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineRunService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "StartRun",
+            "InputType": "StartRunRequest",
+            "OutputType": "StartRunResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.StartRunRequest",
+            "OutputTypeFQ": "reliant.engine.v1.StartRunResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "start",
+              "TargetKind": "run",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "StartRun starts a workflow and returns at once with the run, PENDING or\nRUNNING. It does not wait for the run to finish: follow it with\nStreamRunEvents, or a webhook.\n\nWith idempotency_key, a retry returns the run the first call started\n(§3.5): see StartRunRequest.idempotency_key."
+          },
+          {
+            "Name": "GetRun",
+            "InputType": "GetRunRequest",
+            "OutputType": "GetRunResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetRunRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetRunResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetRun returns one run as it is now. A run that is not the caller's is\nNOT_FOUND, never PERMISSION_DENIED, so its existence is not disclosed."
+          },
+          {
+            "Name": "ListRuns",
+            "InputType": "ListRunsRequest",
+            "OutputType": "ListRunsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListRunsRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListRunsResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListRuns lists the runs the caller started, newest first, narrowed by the\nrequest's filters and paged by page_token."
+          },
+          {
+            "Name": "CancelRun",
+            "InputType": "CancelRunRequest",
+            "OutputType": "CancelRunResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.CancelRunRequest",
+            "OutputTypeFQ": "reliant.engine.v1.CancelRunResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "cancel",
+              "TargetKind": "run",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be\nresumed. Canceling a run that has already ended changes nothing and\nanswers with the run as it is."
+          },
+          {
+            "Name": "StreamRunEvents",
+            "InputType": "StreamRunEventsRequest",
+            "OutputType": "StreamRunEventsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": true,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.StreamRunEventsRequest",
+            "OutputTypeFQ": "reliant.engine.v1.StreamRunEventsResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "StreamRunEvents streams a run's event log (§3.4) from after_seq on, in\nseq order, then each new event as it is written. A reader that\nreconnects passes the last seq it saw and misses nothing.\n\nThe stream ends after the run's terminal event (run.completed,\nrun.failed or run.canceled), and may end earlier (a deploy, a long-lived\nconnection's time limit): reconnect from the last seq. While no event\narrives the server sends a heartbeat every so often.\n\nREST callers read the same stream as server-sent events\n(text/event-stream) from GET /engine/v1/runs/{run_id}/events: each event\nis one SSE message whose id is its seq, whose event is its type and whose\ndata is the RunEvent as JSON, and a heartbeat is an SSE comment. Resume\nwith ?after_seq=\u003cthe last id seen\u003e, or the Last-Event-ID header. That\nroute relays to this rpc in process, through the same interceptors."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/run.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CancelRunRequest": [
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CancelRunResponse": [
+            {
+              "Name": "run",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            }
+          ],
+          "GetRunRequest": [
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetRunResponse": [
+            {
+              "Name": "run",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            }
+          ],
+          "ListRunsRequest": [
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "end_user",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "workflow",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "metadata",
+              "ProtoType": "message",
+              "IsOptional": false
+            }
+          ],
+          "ListRunsResponse": [
+            {
+              "Name": "runs",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "StartRunRequest": [
+            {
+              "Name": "workflow",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "inputs",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "end_user",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "metadata",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "idempotency_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "compute",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Compute"
+            }
+          ],
+          "StartRunResponse": [
+            {
+              "Name": "run",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            }
+          ],
+          "StreamRunEventsRequest": [
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "after_seq",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "StreamRunEventsResponse": [
+            {
+              "Name": "event",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.RunEvent"
+            },
+            {
+              "Name": "heartbeat",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Heartbeat"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.CancelRunRequest": [
+            {
+              "name": "run_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.engine.v1.CancelRunResponse": [
+            {
+              "name": "run",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run"
+            }
+          ],
+          "reliant.engine.v1.Compute": [
+            {
+              "name": "no_machine",
+              "kind": "bool",
+              "oneof": "target"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "oneof": "target",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            }
+          ],
+          "reliant.engine.v1.GetRunRequest": [
+            {
+              "name": "run_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.engine.v1.GetRunResponse": [
+            {
+              "name": "run",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run"
+            }
+          ],
+          "reliant.engine.v1.Heartbeat": [
+            {
+              "name": "last_seq",
+              "kind": "int64"
+            }
+          ],
+          "reliant.engine.v1.ListRunsRequest": [
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "validate": {
+                "max_len": 1024
+              }
+            },
+            {
+              "name": "end_user",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "workflow",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.RunStatus",
+              "repeated": true
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            }
+          ],
+          "reliant.engine.v1.ListRunsResponse": [
+            {
+              "name": "runs",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.Run": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.RunStatus"
+            },
+            {
+              "name": "outcome",
+              "kind": "string"
+            },
+            {
+              "name": "end_user",
+              "kind": "string"
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "create_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "complete_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.RunEvent": [
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "seq",
+              "kind": "int64"
+            },
+            {
+              "name": "type",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "int32"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "payload",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "occur_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.StartRunRequest": [
+            {
+              "name": "workflow",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 512
+              }
+            },
+            {
+              "name": "inputs",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "google.protobuf.Value"
+            },
+            {
+              "name": "end_user",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "idempotency_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            },
+            {
+              "name": "compute",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Compute"
+            }
+          ],
+          "reliant.engine.v1.StartRunResponse": [
+            {
+              "name": "run",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run"
+            }
+          ],
+          "reliant.engine.v1.StreamRunEventsRequest": [
+            {
+              "name": "run_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "after_seq",
+              "kind": "int64",
+              "validate": {
+                "gte": "0"
+              }
+            }
+          ],
+          "reliant.engine.v1.StreamRunEventsResponse": [
+            {
+              "name": "event",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.RunEvent",
+              "oneof": "kind"
+            },
+            {
+              "name": "heartbeat",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Heartbeat",
+              "oneof": "kind"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.CancelRunRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.CancelRunResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.Compute": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.GetRunRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.GetRunResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.Heartbeat": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.ListRunsRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.ListRunsResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.Run": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.RunEvent": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StartRunRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StartRunResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StreamRunEventsRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StreamRunEventsResponse": "reliant/engine/v1/run.proto"
+        },
+        "Enums": {
+          "reliant.engine.v1.RunStatus": [
+            "RUN_STATUS_UNSPECIFIED",
+            "RUN_STATUS_PENDING",
+            "RUN_STATUS_RUNNING",
+            "RUN_STATUS_PAUSED",
+            "RUN_STATUS_COMPLETED",
+            "RUN_STATUS_FAILED",
+            "RUN_STATUS_CANCELED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.engine.v1.RunStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.engine.v1.RunStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "RunStatus"
+          }
+        }
+      }
+    },
     {
       "name": "reliant.v1.AccountService",
       "proto_file": "reliant/v1/account.proto",
@@ -20206,6 +21414,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/AddContactsToCampaign",
+          "name": "AddContactsToCampaign",
+          "input": "reliant.v1.AddContactsToCampaignRequest",
+          "output": "reliant.v1.AddContactsToCampaignResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddSuppression",
           "name": "AddSuppression",
           "input": "reliant.v1.AddSuppressionRequest",
@@ -20340,6 +21558,16 @@
           "name": "DeleteAutoRule",
           "input": "reliant.v1.DeleteAutoRuleRequest",
           "output": "reliant.v1.DeleteAutoRuleResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/DeleteContact",
+          "name": "DeleteContact",
+          "input": "reliant.v1.DeleteContactRequest",
+          "output": "reliant.v1.DeleteContactResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -20536,6 +21764,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ImportContactsCSV",
+          "name": "ImportContactsCSV",
+          "input": "reliant.v1.ImportContactsCSVRequest",
+          "output": "reliant.v1.ImportContactsCSVResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/LinkCampaignWorkflow",
           "name": "LinkCampaignWorkflow",
           "input": "reliant.v1.LinkCampaignWorkflowRequest",
@@ -20543,6 +21781,16 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListAccounts",
+          "name": "ListAccounts",
+          "input": "reliant.v1.ListAccountsRequest",
+          "output": "reliant.v1.ListAccountsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -20630,6 +21878,16 @@
           "name": "ListClaims",
           "input": "reliant.v1.ListClaimsRequest",
           "output": "reliant.v1.ListClaimsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListContacts",
+          "name": "ListContacts",
+          "input": "reliant.v1.ListContactsRequest",
+          "output": "reliant.v1.ListContactsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -20776,6 +22034,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SetCampaignContactStatus",
+          "name": "SetCampaignContactStatus",
+          "input": "reliant.v1.SetCampaignContactStatusRequest",
+          "output": "reliant.v1.SetCampaignContactStatusResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetCampaignDefaultAngle",
           "name": "SetCampaignDefaultAngle",
           "input": "reliant.v1.SetCampaignDefaultAngleRequest",
@@ -20916,6 +22184,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/UpsertAccount",
+          "name": "UpsertAccount",
+          "input": "reliant.v1.UpsertAccountRequest",
+          "output": "reliant.v1.UpsertAccountResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/UpsertCampaignTemplate",
           "name": "UpsertCampaignTemplate",
           "input": "reliant.v1.UpsertCampaignTemplateRequest",
@@ -20930,6 +22208,16 @@
           "name": "UpsertClaim",
           "input": "reliant.v1.UpsertClaimRequest",
           "output": "reliant.v1.UpsertClaimResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertContact",
+          "name": "UpsertContact",
+          "input": "reliant.v1.UpsertContactRequest",
+          "output": "reliant.v1.UpsertContactResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -21053,7 +22341,7 @@
               "TargetKind": "gtm_strategy",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateStrategy adds a strategy. An agent creates DRAFT strategies only;\na person may create one in any status (unset: DRAFT)."
+            "Description": "CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator\nare the caller's. An agent creates PROPOSED strategies only; a person\nmay create one in any status (unset: PROPOSED). A strategy drawn from the\nstrategy library names its entry (library_key) and answers that entry's\ntailor_questions (tailor_answers)."
           },
           {
             "Name": "UpdateStrategy",
@@ -21077,7 +22365,7 @@
               "TargetKind": "gtm_strategy",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateStrategy edits a strategy or moves its status. Unset fields are\nleft alone. An agent edits DRAFT strategies only and never changes a\nstatus; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or\nedits one that is not DRAFT (PermissionDenied for an agent). Several\nstrategies may be ACTIVE at once."
+            "Description": "UpdateStrategy edits a strategy or moves its status. Unset fields are\nleft alone. An agent edits PROPOSED strategies only, and may withdraw\nan agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or\nDONE, or edits one that is not PROPOSED (PermissionDenied for an agent).\nSeveral strategies may be ACTIVE at once."
           },
           {
             "Name": "ListChannels",
@@ -21357,7 +22645,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "ListStrategyLibrary lists the strategy library: the generic idea bank\nembedded in Reliant, read-only and the same for every allowlisted org (an\norg's own strategies and ideas are its rows). By category then name, paged;\nwith diverse, a spread across categories instead (see the request)."
+            "Description": "ListStrategyLibrary lists the strategy library: the generic idea bank\nembedded in Reliant, read-only and the same for every allowlisted org (an\norg's own strategies are its rows). By category then name, paged;\nwith diverse, a spread across categories instead (see the request)."
           },
           {
             "Name": "GetStrategyLibraryEntry",
@@ -21404,7 +22692,7 @@
               "TargetKind": "gtm_strategy",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded\nidea bank: name, goal (from its summary_md and objective), target metric\n(from its kpis), category and library_key. With create_first_campaign it also makes a\nfirst DRAFT campaign under it (campaign_name, or the entry's name), whose\nplanned_channel_ids are the org's ACTIVE channels that fit the entry: a\nchannel whose channel_types share a type with the entry's channel_types,\nor whose key equals one of them. A person or an agent may call it."
+            "Description": "UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded\nstrategy library: name, goal (from its summary_md and objective), target\nmetric (from its kpis), category, library_key, suggested_workflow_md and\nthe request's tailor_answers. With create_first_campaign it also makes a\nfirst DRAFT campaign under it (campaign_name, or the entry's name), whose\nplanned_channel_ids are the org's ACTIVE channels that fit the entry: a\nchannel whose channel_types share a type with the entry's channel_types,\nor whose key equals one of them. A person or an agent may call it."
           },
           {
             "Name": "ListIdeas",
@@ -21427,7 +22715,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "ListIdeas lists the org's ideas, newest first."
+            "Description": "ListIdeas lists the org's ideas, newest first.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "GetIdea",
@@ -21450,7 +22738,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "GetIdea returns one idea."
+            "Description": "GetIdea returns one idea.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "CreateIdea",
@@ -21474,7 +22762,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator\nare the caller's. An idea drawn from the idea bank names its entry\n(library_key) and answers that entry's tailor_questions\n(tailor_answers)."
+            "Description": "CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator\nare the caller's. An idea drawn from the idea bank names its entry\n(library_key) and answers that entry's tailor_questions\n(tailor_answers).\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "UpdateIdea",
@@ -21498,7 +22786,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateIdea edits an idea's content and campaign link. Unset fields are\nleft alone. Its status moves only through SetIdeaStatus."
+            "Description": "UpdateIdea edits an idea's content and campaign link. Unset fields are\nleft alone. Its status moves only through SetIdeaStatus.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "SetIdeaStatus",
@@ -21522,7 +22810,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "SetIdeaStatus moves an idea: PROPOSED -\u003e ACCEPTED -\u003e DONE, or to\nREJECTED. ACCEPTED and REJECTED are a person's decision."
+            "Description": "SetIdeaStatus moves an idea: PROPOSED -\u003e ACCEPTED -\u003e DONE, or to\nREJECTED. ACCEPTED and REJECTED are a person's decision.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "ListCampaigns",
@@ -21568,7 +22856,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "GetCampaign returns one campaign with the ideas and items linked to it,\nat most 200 of each (truncated says when either list was cut; ListIdeas\nand ListItems with campaign_id page through all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
+            "Description": "GetCampaign returns one campaign with the items linked to it, at most 200\n(truncated says when the list was cut; ListItems with campaign_id pages\nthrough all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
           },
           {
             "Name": "CreateCampaign",
@@ -21592,7 +22880,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateCampaign adds a campaign under a strategy of the org, DRAFT unless\nthe request says otherwise. Every planned channel id must be a channel of\nthe org (NotFound otherwise). An agent creates DRAFT campaigns only\n(PermissionDenied otherwise): a person activates."
+            "Description": "CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT\nunless the request says otherwise. Every planned channel id must be a channel of\nthe org (NotFound otherwise). An agent creates DRAFT campaigns only\n(PermissionDenied otherwise): a person activates."
           },
           {
             "Name": "UpdateCampaign",
@@ -21616,7 +22904,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateCampaign edits a campaign. Unset fields are left alone. It may move\nthe campaign to another strategy of the same org. A campaign's status is\na person's: an agent that sets status to anything but the stored one is\nPermissionDenied."
+            "Description": "UpdateCampaign edits a campaign. Unset fields are left alone. It may move\nthe campaign to another strategy of the same org, or take it off one. A\ncampaign's status is a person's: an agent that sets status to anything but\nthe stored one is PermissionDenied."
           },
           {
             "Name": "ListItems",
@@ -22745,6 +24033,196 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "DismissItemResponse is a person's \"no response needed\" on a sent\nemail: needs_response clears until a newer reply arrives. A person's\n(PermissionDenied for an agent)."
+          },
+          {
+            "Name": "ListAccounts",
+            "InputType": "ListAccountsRequest",
+            "OutputType": "ListAccountsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListAccountsRequest",
+            "OutputTypeFQ": "reliant.v1.ListAccountsResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListAccounts lists the org's accounts (companies), newest first, each\nflagged suppressed when its domain is on the suppression list."
+          },
+          {
+            "Name": "UpsertAccount",
+            "InputType": "UpsertAccountRequest",
+            "OutputType": "UpsertAccountResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertAccountRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertAccountResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_account",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertAccount creates an account (no id, expected_revision 0) or\nreplaces one at the revision read. A domain another account of the org\nholds is AlreadyExists."
+          },
+          {
+            "Name": "ListContacts",
+            "InputType": "ListContactsRequest",
+            "OutputType": "ListContactsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListContactsRequest",
+            "OutputTypeFQ": "reliant.v1.ListContactsResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListContacts lists the org's contacts, newest first, each flagged\nsuppressed when computed so. Naming a campaign lists its contacts, each\nwith its status there; status filters within that campaign (and needs\nit)."
+          },
+          {
+            "Name": "UpsertContact",
+            "InputType": "UpsertContactRequest",
+            "OutputType": "UpsertContactResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertContactRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertContactResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertContact creates a contact (no id, expected_revision 0) or replaces\none at the revision read. An address another contact of the org holds\nis AlreadyExists."
+          },
+          {
+            "Name": "DeleteContact",
+            "InputType": "DeleteContactRequest",
+            "OutputType": "DeleteContactResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteContactRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteContactResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteContact hard-deletes a contact and its campaign rows, unlinks its\nitems, removes its address from the unsent ones' recipients, and with\nsuppress, or when an item held by a send in doubt still names the\naddress (held_item_ids), puts it on the suppression list. A person's\nact: an agent is PermissionDenied."
+          },
+          {
+            "Name": "AddContactsToCampaign",
+            "InputType": "AddContactsToCampaignRequest",
+            "OutputType": "AddContactsToCampaignResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddContactsToCampaignRequest",
+            "OutputTypeFQ": "reliant.v1.AddContactsToCampaignResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "add_contacts",
+              "TargetKind": "gtm_campaign",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddContactsToCampaign adds contacts of the org to a campaign, NEW; one\nalready in it is left as it is."
+          },
+          {
+            "Name": "SetCampaignContactStatus",
+            "InputType": "SetCampaignContactStatusRequest",
+            "OutputType": "SetCampaignContactStatusResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetCampaignContactStatusRequest",
+            "OutputTypeFQ": "reliant.v1.SetCampaignContactStatusResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_status",
+              "TargetKind": "gtm_campaign_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetCampaignContactStatus sets a contact's status in a campaign. An agent\nsets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and\nnothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are\na person's (PermissionDenied)."
+          },
+          {
+            "Name": "ImportContactsCSV",
+            "InputType": "ImportContactsCSVRequest",
+            "OutputType": "ImportContactsCSVResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ImportContactsCSVRequest",
+            "OutputTypeFQ": "reliant.v1.ImportContactsCSVResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "import",
+              "TargetKind": "gtm_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ImportContactsCSV upserts contacts (and their accounts) from a CSV of at\nmost 1000 rows, by email, then by company and name, and reports each\nrow. A person's act: an agent is PermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -22783,6 +24261,36 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCampaignStep"
+            }
+          ],
+          "AddContactsToCampaignRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "AddContactsToCampaignResponse": [
+            {
+              "Name": "added",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignContact"
+            },
+            {
+              "Name": "already_in_campaign",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "AddSuppressionRequest": [
@@ -23257,6 +24765,11 @@
               "Name": "status",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -23307,6 +24820,33 @@
               "Name": "category",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "body_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "evidence",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvidence"
+            },
+            {
+              "Name": "library_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswer"
+            },
+            {
+              "Name": "suggested_workflow_md",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateStrategyResponse": [
@@ -23343,6 +24883,35 @@
             }
           ],
           "DeleteAutoRuleResponse": null,
+          "DeleteContactRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "suppress",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "DeleteContactResponse": [
+            {
+              "Name": "suppressed_entry",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "held_item_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
           "DismissItemResponseRequest": [
             {
               "Name": "org_id",
@@ -23818,6 +25387,56 @@
               "MessageType": "reliant.v1.GtmWorkflowTemplate"
             }
           ],
+          "ImportContactsCSVRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "csv",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "segment",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ImportContactsCSVResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmProspectImportRow"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "updated",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "unchanged",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "failed",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
           "LinkCampaignWorkflowRequest": [
             {
               "Name": "org_id",
@@ -23855,6 +25474,41 @@
             {
               "Name": "created",
               "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ListAccountsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "q",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListAccountsResponse": [
+            {
+              "Name": "accounts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAccount"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
               "IsOptional": false
             }
           ],
@@ -24101,6 +25755,66 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmClaim"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListContactsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "segment",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "q",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "account_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListContactsResponse": [
+            {
+              "Name": "contacts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmContact"
             },
             {
               "Name": "next_page_token",
@@ -24565,6 +26279,46 @@
               "Name": "daily_cap",
               "ProtoType": "int32",
               "IsOptional": false
+            }
+          ],
+          "SetCampaignContactStatusRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SetCampaignContactStatusResponse": [
+            {
+              "Name": "campaign_contact",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignContact"
             }
           ],
           "SetCampaignDefaultAngleRequest": [
@@ -25139,6 +26893,11 @@
               "Name": "feedback_reason",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateItemResponse": [
@@ -25244,6 +27003,33 @@
               "Name": "category",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "body_md",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "evidence",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvidenceList"
+            },
+            {
+              "Name": "library_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswerList"
+            },
+            {
+              "Name": "suggested_workflow_md",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateStrategyResponse": [
@@ -25287,6 +27073,86 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmStyleGuide"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpsertAccountRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "domain",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "website",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "notes_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "research_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_system",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "crm_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpsertAccountResponse": [
+            {
+              "Name": "account",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAccount"
             },
             {
               "Name": "created",
@@ -25421,6 +27287,101 @@
               "IsOptional": false
             }
           ],
+          "UpsertContactRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "account_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "email",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "linkedin_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "segment",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "notes_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "research_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_system",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "crm_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpsertContactResponse": [
+            {
+              "Name": "contact",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmContact"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "UpsertWorkflowTemplateRequest": [
             {
               "Name": "org_id",
@@ -25511,6 +27472,12 @@
               "Name": "campaign_name",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswer"
             }
           ],
           "UseLibraryStrategyResponse": [
@@ -25572,6 +27539,39 @@
               "name": "step",
               "kind": "message",
               "type_name": "reliant.v1.GtmCampaignStep"
+            }
+          ],
+          "reliant.v1.AddContactsToCampaignRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "contact_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.AddContactsToCampaignResponse": [
+            {
+              "name": "added",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignContact",
+              "repeated": true
+            },
+            {
+              "name": "already_in_campaign",
+              "kind": "int32"
             }
           ],
           "reliant.v1.AddSuppressionRequest": [
@@ -25882,10 +27882,7 @@
             },
             {
               "name": "strategy_id",
-              "kind": "string",
-              "validate": {
-                "required": true
-              }
+              "kind": "string"
             },
             {
               "name": "planned_channel_ids",
@@ -26109,6 +28106,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmItemStatus",
               "optional": true
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -26170,6 +28171,39 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmStrategyCategory",
               "optional": true
+            },
+            {
+              "name": "body_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 200000
+              }
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            },
+            {
+              "name": "library_key",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9_-]{0,127})?$"
+              }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.CreateStrategyResponse": [
@@ -26213,6 +28247,37 @@
             }
           ],
           "reliant.v1.DeleteAutoRuleResponse": [],
+          "reliant.v1.DeleteContactRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "suppress",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.DeleteContactResponse": [
+            {
+              "name": "suppressed_entry",
+              "kind": "string"
+            },
+            {
+              "name": "held_item_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
           "reliant.v1.DismissItemResponseRequest": [
             {
               "name": "org_id",
@@ -26719,6 +28784,83 @@
               "name": "template",
               "kind": "message",
               "type_name": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
+          "reliant.v1.GtmAccount": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "domain",
+              "kind": "string"
+            },
+            {
+              "name": "website",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string"
+            },
+            {
+              "name": "research_md",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source_url",
+              "kind": "string"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string"
+            },
+            {
+              "name": "crm_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "suppressed",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmAngle": [
@@ -27253,6 +29395,65 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmCampaignContact": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectStatus"
+            },
+            {
+              "name": "status_reason",
+              "kind": "string"
+            },
+            {
+              "name": "last_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "status_changed_by",
+              "kind": "string"
+            },
+            {
+              "name": "status_changed_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "status_changed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmCampaignStep": [
             {
               "name": "id",
@@ -27727,6 +29928,108 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GtmContact": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "email",
+              "kind": "string"
+            },
+            {
+              "name": "linkedin_url",
+              "kind": "string"
+            },
+            {
+              "name": "segment",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string"
+            },
+            {
+              "name": "research_md",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source_url",
+              "kind": "string"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string"
+            },
+            {
+              "name": "crm_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "suppressed",
+              "kind": "bool"
+            },
+            {
+              "name": "account_name",
+              "kind": "string"
+            },
+            {
+              "name": "account_domain",
+              "kind": "string"
+            },
+            {
+              "name": "campaign",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignContact"
+            }
+          ],
           "reliant.v1.GtmCoverageRow": [
             {
               "name": "channel_id",
@@ -28153,6 +30456,10 @@
             {
               "name": "response_dismissed_by",
               "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -28302,6 +30609,33 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GtmProspectImportRow": [
+            {
+              "name": "line",
+              "kind": "int32"
+            },
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectOutcome"
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "suppressed",
+              "kind": "bool"
+            },
+            {
+              "name": "error",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.GtmSendAs": [
             {
               "name": "email",
@@ -28391,6 +30725,35 @@
             },
             {
               "name": "library_key",
+              "kind": "string"
+            },
+            {
+              "name": "body_md",
+              "kind": "string"
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmStrategySource"
+            },
+            {
+              "name": "source_chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
+            },
+            {
+              "name": "suggested_workflow_md",
               "kind": "string"
             }
           ],
@@ -28640,6 +31003,59 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ImportContactsCSVRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "csv",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 2000000
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "segment",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9-]{0,63})?$"
+              }
+            }
+          ],
+          "reliant.v1.ImportContactsCSVResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmProspectImportRow",
+              "repeated": true
+            },
+            {
+              "name": "created",
+              "kind": "int32"
+            },
+            {
+              "name": "updated",
+              "kind": "int32"
+            },
+            {
+              "name": "unchanged",
+              "kind": "int32"
+            },
+            {
+              "name": "failed",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.LinkCampaignWorkflowRequest": [
             {
               "name": "org_id",
@@ -28684,6 +31100,46 @@
             {
               "name": "created",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListAccountsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "q",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListAccountsResponse": [
+            {
+              "name": "accounts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAccount",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
             }
           ],
           "reliant.v1.ListAnglesRequest": [
@@ -28968,6 +31424,78 @@
               "name": "claims",
               "kind": "message",
               "type_name": "reliant.v1.GtmClaim",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListContactsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectStatus",
+              "optional": true
+            },
+            {
+              "name": "segment",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "q",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "account_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListContactsResponse": [
+            {
+              "name": "contacts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmContact",
               "repeated": true
             },
             {
@@ -29489,6 +32017,55 @@
               "kind": "int32"
             }
           ],
+          "reliant.v1.SetCampaignContactStatusRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectStatus"
+            },
+            {
+              "name": "reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 2000
+              }
+            }
+          ],
+          "reliant.v1.SetCampaignContactStatusResponse": [
+            {
+              "name": "campaign_contact",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignContact"
+            }
+          ],
           "reliant.v1.SetCampaignDefaultAngleRequest": [
             {
               "name": "org_id",
@@ -29764,10 +32341,7 @@
             {
               "name": "strategy_id",
               "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1
-              }
+              "optional": true
             },
             {
               "name": "planned_channel_ids",
@@ -30166,6 +32740,11 @@
               "validate": {
                 "max_len": 2000
               }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -30293,6 +32872,40 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmStrategyCategory",
               "optional": true
+            },
+            {
+              "name": "body_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200000
+              }
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidenceList"
+            },
+            {
+              "name": "library_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9_-]{0,127})?$"
+              }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswerList"
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.UpdateStrategyResponse": [
@@ -30342,6 +32955,110 @@
               "name": "guide",
               "kind": "message",
               "type_name": "reliant.v1.GtmStyleGuide"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpsertAccountRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 300
+              }
+            },
+            {
+              "name": "domain",
+              "kind": "string",
+              "validate": {
+                "max_len": 253
+              }
+            },
+            {
+              "name": "website",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "notes_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "research_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "source_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "crm_system",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "crm_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.UpsertAccountResponse": [
+            {
+              "name": "account",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAccount"
             },
             {
               "name": "created",
@@ -30493,6 +33210,127 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.UpsertContactRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "email",
+              "kind": "string",
+              "validate": {
+                "max_len": 320
+              }
+            },
+            {
+              "name": "linkedin_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "segment",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9-]{0,63})?$"
+              }
+            },
+            {
+              "name": "notes_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "research_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "source_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "crm_system",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "crm_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.UpsertContactResponse": [
+            {
+              "name": "contact",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmContact"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -30607,6 +33445,12 @@
                 "min_len": 1,
                 "max_len": 200
               }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
             }
           ],
           "reliant.v1.UseLibraryStrategyResponse": [
@@ -30625,6 +33469,8 @@
         "SchemaFiles": {
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.AddContactsToCampaignRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.AddContactsToCampaignResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.AddSuppressionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.AddSuppressionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ApplyCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
@@ -30653,6 +33499,8 @@
           "reliant.v1.DeleteAssetResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAutoRuleRequest": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAutoRuleResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.DeleteContactRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.DeleteContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.DismissItemResponseRequest": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.DismissItemResponseResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetAngleRequest": "reliant/v1/gtm_voice.proto",
@@ -30691,6 +33539,7 @@
           "reliant.v1.GetStyleGuidesResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GetWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmAccount": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
@@ -30701,6 +33550,7 @@
           "reliant.v1.GtmBriefChannel": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefGuide": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmCampaignContact": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmCampaignStep": "reliant/v1/gtm_steps.proto",
           "reliant.v1.GtmCampaignStepProgress": "reliant/v1/gtm_steps.proto",
           "reliant.v1.GtmCampaignStepRef": "reliant/v1/gtm_steps.proto",
@@ -30712,6 +33562,7 @@
           "reliant.v1.GtmChannelTypeList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmClaim": "reliant/v1/gtm.proto",
           "reliant.v1.GtmClaimFinding": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmContact": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmCoverageRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmDraftingBrief": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmEmailMessage": "reliant/v1/gtm_outcomes.proto",
@@ -30726,6 +33577,7 @@
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
@@ -30735,8 +33587,12 @@
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ImportContactsCSVResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.LinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.LinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ListAccountsRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ListAccountsResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ListAnglesRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.ListAnglesResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.ListAssetsRequest": "reliant/v1/gtm.proto",
@@ -30755,6 +33611,8 @@
           "reliant.v1.ListChannelsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListClaimsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListClaimsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListContactsRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ListContactsResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
@@ -30783,6 +33641,8 @@
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.SetCampaignContactStatusRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.SetCampaignContactStatusResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.SetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
@@ -30811,10 +33671,14 @@
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStyleGuideRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.UpdateStyleGuideResponse": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.UpsertAccountRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.UpsertAccountResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpsertCampaignTemplateResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpsertClaimRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpsertClaimResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpsertContactRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.UpsertContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -31027,6 +33891,31 @@
             "GTM_ITEM_STATUS_PUBLISHED",
             "GTM_ITEM_STATUS_PAUSED"
           ],
+          "reliant.v1.GtmProspectOutcome": [
+            "GTM_PROSPECT_OUTCOME_UNSPECIFIED",
+            "GTM_PROSPECT_OUTCOME_CREATED",
+            "GTM_PROSPECT_OUTCOME_UPDATED",
+            "GTM_PROSPECT_OUTCOME_UNCHANGED",
+            "GTM_PROSPECT_OUTCOME_FAILED"
+          ],
+          "reliant.v1.GtmProspectSource": [
+            "GTM_PROSPECT_SOURCE_UNSPECIFIED",
+            "GTM_PROSPECT_SOURCE_APOLLO",
+            "GTM_PROSPECT_SOURCE_WEB",
+            "GTM_PROSPECT_SOURCE_PERSON",
+            "GTM_PROSPECT_SOURCE_IMPORT",
+            "GTM_PROSPECT_SOURCE_CRM"
+          ],
+          "reliant.v1.GtmProspectStatus": [
+            "GTM_PROSPECT_STATUS_UNSPECIFIED",
+            "GTM_PROSPECT_STATUS_NEW",
+            "GTM_PROSPECT_STATUS_RESEARCHED",
+            "GTM_PROSPECT_STATUS_DRAFTED",
+            "GTM_PROSPECT_STATUS_SENT",
+            "GTM_PROSPECT_STATUS_REPLIED",
+            "GTM_PROSPECT_STATUS_MEETING",
+            "GTM_PROSPECT_STATUS_NOT_A_FIT"
+          ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
             "GTM_STRATEGY_CATEGORY_PRICING_OFFERS_INCENTIVES",
@@ -31043,12 +33932,19 @@
             "GTM_STRATEGY_CATEGORY_TRUST_REPUTATION",
             "GTM_STRATEGY_CATEGORY_MARKET_RESEARCH_POSITIONING"
           ],
+          "reliant.v1.GtmStrategySource": [
+            "GTM_STRATEGY_SOURCE_UNSPECIFIED",
+            "GTM_STRATEGY_SOURCE_AGENT",
+            "GTM_STRATEGY_SOURCE_HUMAN"
+          ],
           "reliant.v1.GtmStrategyStatus": [
             "GTM_STRATEGY_STATUS_UNSPECIFIED",
             "GTM_STRATEGY_STATUS_DRAFT",
             "GTM_STRATEGY_STATUS_ACTIVE",
             "GTM_STRATEGY_STATUS_DONE",
-            "GTM_STRATEGY_STATUS_ARCHIVED"
+            "GTM_STRATEGY_STATUS_ARCHIVED",
+            "GTM_STRATEGY_STATUS_PROPOSED",
+            "GTM_STRATEGY_STATUS_REJECTED"
           ],
           "reliant.v1.GtmStyleScope": [
             "GTM_STYLE_SCOPE_UNSPECIFIED",
@@ -31290,6 +34186,31 @@
             6,
             7
           ],
+          "reliant.v1.GtmProspectOutcome": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmProspectSource": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.GtmProspectStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
           "reliant.v1.GtmStrategyCategory": [
             0,
             1,
@@ -31306,12 +34227,19 @@
             12,
             13
           ],
+          "reliant.v1.GtmStrategySource": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmStrategyStatus": [
             0,
             1,
             2,
             3,
-            4
+            4,
+            5,
+            6
           ],
           "reliant.v1.GtmStyleScope": [
             0,
@@ -31463,9 +34391,25 @@
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmItemStatus"
           },
+          "reliant.v1.GtmProspectOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmProspectOutcome"
+          },
+          "reliant.v1.GtmProspectSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmProspectSource"
+          },
+          "reliant.v1.GtmProspectStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmProspectStatus"
+          },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStrategyCategory"
+          },
+          "reliant.v1.GtmStrategySource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmStrategySource"
           },
           "reliant.v1.GtmStrategyStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -41089,7 +44033,7 @@
           "output": "reliant.v1.GetProjectResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -41485,7 +44429,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetProjectRequest",
             "OutputTypeFQ": "reliant.v1.GetProjectResponse",
             "InputProtoFile": "reliant/v1/project.proto",
@@ -47828,7 +50773,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "StartRun starts a workflow execution and returns immediately with its id.\n\nDeliberately does NOT require a message. Today both start-capable RPCs\nreject an empty one, but that is a handler-layer rejection rather than an\nengine invariant: WorkflowInput carries no message field, and the start\nevent is emitted with no content. A message reaches the agent as thread\nhistory, which is a property of running WITH a session."
+            "Description": "StartRun starts a workflow execution and returns immediately with its id.\n\nDeliberately does NOT require a message. Today both start-capable RPCs\nreject an empty one, but that is a handler-layer rejection rather than an\nengine invariant: WorkflowInput carries no message field, and the start\nevent is emitted with no content. A message reaches the agent as thread\nhistory, which is a property of running WITH a session.\n\nA service account's key is limited in how many runs it, and its org's\nkeys together, may start per minute and have pending or active at once.\nOver a limit the start is refused with RESOURCE_EXHAUSTED (reason\nrate_limited) carrying a Retry-After header and a google.rpc.RetryInfo\ndetail; nothing was started. A person's credential is not limited."
           },
           {
             "Name": "SignalRun",
@@ -60738,6 +63683,11 @@
               "kind": "message",
               "type_name": "reliant.v1.SyncedRepoState",
               "repeated": true
+            },
+            {
+              "name": "is_git_repo",
+              "kind": "bool",
+              "optional": true
             }
           ],
           "reliant.v1.ProjectDiscovery": [
@@ -72881,6 +75831,67 @@
       "implementation_candidates": []
     },
     {
+      "id": "Endusers",
+      "name": "Endusers",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "source": {
+        "path": "internal/endusers/endusers.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/endusers.MockService",
+          "source": {
+            "path": "internal/endusers/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/endusers.forgeMiddlewareService",
+          "source": {
+            "path": "internal/endusers/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/endusers.service",
+          "source": {
+            "path": "internal/endusers/endusers.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "EngineEndUser",
+      "name": "EngineEndUser",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_end_user.Service",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "EngineRun",
+      "name": "EngineRun",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_run.Service",
+      "source": {
+        "path": "internal/handlers/engine_run/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "FeatureGate",
       "name": "FeatureGate",
       "kind": "provider",
@@ -75800,6 +78811,17 @@
     },
     {
       "consumer": "DaemonRegistry",
+      "field": "Queues",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.PoolQueues",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "DaemonRegistry",
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.Repository",
       "methods": [],
@@ -75869,6 +78891,72 @@
       ],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Endusers",
+      "field": "Store",
+      "interface": "github.com/reliant-labs/reliant/internal/endusers.Store",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "EndUsers",
+      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "methods": [],
+      "candidates": [
+        "Endusers"
+      ],
+      "providers": [
+        "Endusers"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EngineGate",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Lifecycle",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.Lifecycle",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Shredder",
+      "interface": "github.com/reliant-labs/reliant/internal/endusers.Shredder",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Tokens",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.Tokens",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },
@@ -76977,9 +80065,7 @@
       "field": "Threads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/plan.ThreadStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -77785,6 +80871,17 @@
     },
     {
       "consumer": "Run",
+      "field": "StartLimits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/run.StartLimits",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Run",
       "field": "Workflows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.WorkflowLoader",
       "methods": [],
@@ -78226,9 +81323,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -78398,9 +81493,7 @@
       "field": "Threads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/task.ThreadStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -79980,6 +83073,22 @@
       "component": "Daemonmirror.Daemons",
       "source": {
         "path": "internal/daemonmirror/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "EngineEndUser.Gate",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "EngineEndUser.Shredder",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
         "symbol": "New"
       }
     },

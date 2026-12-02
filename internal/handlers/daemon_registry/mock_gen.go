@@ -431,6 +431,53 @@ func (m *MockPools) ListMachinePoolMembersCalls() []MockPoolsListMachinePoolMemb
 // Compile-time check.
 var _ Pools = (*MockPools)(nil)
 
+// forge:section MockPoolQueues
+// forge:hash=62bebf7e0aa2e051a2cf3cb4f24b5578fca1242de542ad4e514b86ffaad0c823
+
+// MockPoolQueues is a test mock for the PoolQueues interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPoolQueues.<Method>Func not set" error.
+type MockPoolQueues struct {
+	contractkit.Recorder
+	ListMachinePoolWaitersFunc func(context.Context, string) ([]core.MachinePoolWaiter, error)
+}
+
+// ListMachinePoolWaiters records the call and delegates to ListMachinePoolWaitersFunc when set.
+func (m *MockPoolQueues) ListMachinePoolWaiters(ctx context.Context, poolID string) ([]core.MachinePoolWaiter, error) {
+	m.Recorder.Record("ListMachinePoolWaiters", ctx, poolID)
+	if m.ListMachinePoolWaitersFunc != nil {
+		return m.ListMachinePoolWaitersFunc(ctx, poolID)
+	}
+	return nil, contractkit.MockNotSet("MockPoolQueues", "ListMachinePoolWaiters")
+}
+
+// MockPoolQueuesListMachinePoolWaitersCall is one recorded call of MockPoolQueues.ListMachinePoolWaiters, one
+// field per parameter.
+type MockPoolQueuesListMachinePoolWaitersCall struct {
+	Ctx    context.Context
+	PoolID string
+}
+
+// ListMachinePoolWaitersCalls returns every recorded ListMachinePoolWaiters call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMachinePoolWaiters").
+func (m *MockPoolQueues) ListMachinePoolWaitersCalls() []MockPoolQueuesListMachinePoolWaitersCall {
+	var out []MockPoolQueuesListMachinePoolWaitersCall
+	for _, c := range m.Recorder.Calls("ListMachinePoolWaiters") {
+		var r MockPoolQueuesListMachinePoolWaitersCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.PoolID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ PoolQueues = (*MockPoolQueues)(nil)
+
 // forge:section MockMirror
 // forge:hash=bbe3b8ba5c731dd54770301b9b6383c182c34355668abb8e9756aa5f4622d4a7
 

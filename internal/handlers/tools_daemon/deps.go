@@ -34,6 +34,8 @@ type Repository interface {
 	// config it pushes. GetProjectMachineCatalogPushedAt reads the one column
 	// the staleness check needs, never the whole (large) record.
 	CreateProject(ctx context.Context, project *db.Project) error
+	// EnsureMainWorktree gives a new project its main worktree (idempotent).
+	EnsureMainWorktree(ctx context.Context, projectID string) error
 	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
 	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 

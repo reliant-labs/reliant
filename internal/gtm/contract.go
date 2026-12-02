@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Reliant Labs
 
-// Package gtm is the GTM domain: an org's strategies and the campaigns under
-// them, ideas, items (posts, emails, videos: the calendar) in a format and on
+// Package gtm is the GTM domain: an org's strategies (its own plays, proposed
+// by an agent or a person, usually from the library) and the campaigns under
+// them, items (posts, emails, videos: the calendar) in a format and on
 // a channel, the assets attached to items and campaigns, positioning and
 // claims registry, and the strategy library (the embedded, read-only idea
 // bank of internal/gtm/library). Both the Connect
@@ -14,18 +15,18 @@
 //     it (featuregate.GTM). Anything else, a gate outage included, is
 //     ErrNotFound: a caller outside GTM cannot tell it exists.
 //  2. Every row is read and written WHERE org_id = the actor's org. A link to
-//     a campaign or idea is checked to be the same org inside the write's
+//     a strategy or campaign is checked to be the same org inside the write's
 //     transaction (and the composite foreign keys hold it too).
 //  3. A write names the revision it read; a row that moved on is a
 //     *RevisionConflictError carrying the current revision.
-//  4. Only a Person moves an idea to ACCEPTED or REJECTED, approves,
+//  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
 //     schedules, publishes or pauses an item, or verifies or retires a
-//     claim. An Agent creates and edits PROPOSED ideas, DRAFT / REVIEW items
-//     (content, status between the two, and scheduled_at, which records a
-//     date and never publishes) and UNVERIFIED claims, and touches nothing
-//     else. The item lifecycle is checkTransition's. An agent creates and
-//     edits DRAFT strategies and MANUAL channels; integrations, strategy
-//     status and published URLs are a person's.
+//     claim. An Agent creates and edits PROPOSED strategies (and may
+//     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
+//     the two, and scheduled_at, which records a date and never publishes)
+//     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
+//     checkTransition's. An agent creates and edits MANUAL channels;
+//     integrations and published URLs are a person's.
 //  5. Nothing here publishes. SENT is written only by the approved email
 //     path: SendItemEmail, or a person's ResolveInDoubtSend for a send that
 //     left without its record.
@@ -53,26 +54,10 @@ type Service interface {
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
 
-	// ListIdeas lists the org's ideas, newest first.
-	ListIdeas(ctx context.Context, actor Actor, in ListIdeasInput) (ListIdeasResult, error)
-	// GetIdea returns one idea.
-	GetIdea(ctx context.Context, actor Actor, in GetIdeaInput) (Idea, error)
-	// CreateIdea creates a PROPOSED idea. An agent's idea has source AGENT and
-	// the actor's chat as its source chat. An idea drawn from the idea bank
-	// names its entry (LibraryKey: a key the bank does not hold is
-	// InvalidArgument) and answers its tailor questions (TailorAnswers).
-	CreateIdea(ctx context.Context, actor Actor, in CreateIdeaInput) (Idea, error)
-	// UpdateIdea changes an idea's fields. An agent edits PROPOSED ideas only.
-	UpdateIdea(ctx context.Context, actor Actor, in UpdateIdeaInput) (Idea, error)
-	// SetIdeaStatus moves an idea to a status. ACCEPTED and REJECTED are a
-	// person's call, and an agent changes no idea's status.
-	SetIdeaStatus(ctx context.Context, actor Actor, in SetIdeaStatusInput) (Idea, error)
-
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
-	// GetCampaign returns a campaign with the ideas and items linked to it,
-	// at most MaxCampaignIdeas / MaxCampaignItems of each (Truncated says
-	// when either was cut).
+	// GetCampaign returns a campaign with the items linked to it, at most
+	// MaxCampaignItems (Truncated says when they were cut).
 	GetCampaign(ctx context.Context, actor Actor, in GetCampaignInput) (CampaignDetail, error)
 	// CreateCampaign creates a campaign (DRAFT unless a status is given). An
 	// agent creates DRAFT campaigns only (any other status is a person's),
@@ -139,10 +124,12 @@ type Service interface {
 	// GetAutoSendGrant is what EvaluateAutoSend recorded for run's call;
 	// ErrNotFound when none.
 	GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error)
-	// CheckSuppression refuses (*SuppressedError, ErrRecipientSuppressed)
-	// an email-type item one of whose recipients is on the org's
-	// suppression list: no send reaches one, card or auto, until a person
-	// removes the entry. The approval card asks it before it is raised.
+	// CheckSuppression refuses an email-type item one of whose recipients
+	// is on the org's suppression list (ErrRecipientSuppressed), or whose
+	// linked contact is suppressed by its address or its account's domain
+	// (ErrContactSuppressed): no send reaches one, card or auto, until a
+	// person removes the entry. The approval card asks it before it is
+	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
@@ -237,10 +224,16 @@ type Service interface {
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
 	// GetStrategy returns a strategy with its campaigns (capped, Truncated).
 	GetStrategy(ctx context.Context, actor Actor, in GetStrategyInput) (StrategyDetail, error)
-	// CreateStrategy creates a strategy, DRAFT unless a person says otherwise.
+	// CreateStrategy creates a strategy, PROPOSED unless a person says
+	// otherwise. An agent's has source AGENT and the actor's chat as its
+	// source chat. One drawn from the library names its entry (LibraryKey: a
+	// key the library does not hold is InvalidArgument) and answers its
+	// tailor questions (TailorAnswers).
 	CreateStrategy(ctx context.Context, actor Actor, in CreateStrategyInput) (Strategy, error)
-	// UpdateStrategy edits a strategy or moves its status. An agent edits
-	// DRAFT strategies only and never changes a status.
+	// UpdateStrategy edits a strategy or moves its status. ACTIVE, REJECTED
+	// and DONE are a person's call; an agent edits PROPOSED strategies only,
+	// and the only move it makes is PROPOSED -> ARCHIVED (withdrawing an
+	// agent's proposal, never a person's).
 	UpdateStrategy(ctx context.Context, actor Actor, in UpdateStrategyInput) (Strategy, error)
 
 	// ListChannels lists the org's channels by key, seeding the defaults
@@ -291,8 +284,9 @@ type Service interface {
 	// GetStrategyLibraryEntry returns one bank entry by key; a key the bank
 	// does not hold is ErrNotFound.
 	GetStrategyLibraryEntry(ctx context.Context, actor Actor, in GetStrategyLibraryEntryInput) (LibraryEntry, error)
-	// UseLibraryStrategy makes a DRAFT strategy from a bank entry, and
-	// optionally a first DRAFT campaign planning the matching channels.
+	// UseLibraryStrategy makes a PROPOSED strategy from a bank entry (with
+	// the caller's tailor answers), and optionally a first DRAFT campaign
+	// planning the matching channels.
 	UseLibraryStrategy(ctx context.Context, actor Actor, in UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
 
 	// ListCampaignWorkflows lists the workflows linked to a campaign, oldest
@@ -338,6 +332,43 @@ type Service interface {
 	// AddCampaignStep adds a TODO step at the end of a campaign's order
 	// (MaxCampaignSteps). A person's call.
 	AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error)
+
+	// Prospects (prospects.go). Every Account and Contact read carries its
+	// computed Suppressed flag.
+	//
+	// ListAccounts lists the org's accounts, newest first.
+	ListAccounts(ctx context.Context, actor Actor, in ListAccountsInput) (ListAccountsResult, error)
+	// UpsertAccount creates an account (no ID) or replaces one at the
+	// revision read; a domain the org holds is ErrAccountExists.
+	UpsertAccount(ctx context.Context, actor Actor, in UpsertAccountInput) (UpsertAccountResult, error)
+	// ListContacts lists the org's contacts, newest first; naming a
+	// campaign lists its contacts, each with its status there.
+	ListContacts(ctx context.Context, actor Actor, in ListContactsInput) (ListContactsResult, error)
+	// GetContact returns one contact, with its row in a campaign when one
+	// is named.
+	GetContact(ctx context.Context, actor Actor, in GetContactInput) (Contact, error)
+	// UpsertContact is UpsertAccount for a contact; an address the org
+	// holds is ErrContactExists.
+	UpsertContact(ctx context.Context, actor Actor, in UpsertContactInput) (UpsertContactResult, error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks
+	// its items (scrubbing its address from the unsent ones), and with
+	// Suppress, or when a held item still names the address (HeldItemIDs),
+	// puts the address on the suppression list. A person's call.
+	DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error)
+	// AddContactsToCampaign adds contacts to a campaign, NEW; one already in
+	// it is left alone.
+	AddContactsToCampaign(ctx context.Context, actor Actor, in AddContactsToCampaignInput) (AddContactsToCampaignResult, error)
+	// SetCampaignContactStatus sets a contact's status in a campaign under
+	// checkProspectMove: an agent sets RESEARCHED or NOT_A_FIT (with a
+	// reason) only, and never moves one out of SENT, REPLIED or MEETING.
+	SetCampaignContactStatus(ctx context.Context, actor Actor, in SetCampaignContactStatusInput) (CampaignContact, error)
+	// SaveProspects upserts up to MaxProspectBatch rows of accounts and
+	// contacts (save_gtm_prospect), each reported created, updated,
+	// unchanged or failed.
+	SaveProspects(ctx context.Context, actor Actor, in SaveProspectsInput) (SaveProspectsResult, error)
+	// ImportContactsCSV upserts the contacts of a CSV of at most
+	// MaxImportRows rows, as SaveProspects does. A person's call.
+	ImportContactsCSV(ctx context.Context, actor Actor, in ImportContactsCSVInput) (ImportContactsCSVResult, error)
 	// GetStyleGuides lists the org's style guides, ORG first, then
 	// CHANNEL, FORMAT and ANGLE, each by scope_ref.
 	GetStyleGuides(ctx context.Context, actor Actor, in GetStyleGuidesInput) ([]StyleGuide, error)
@@ -556,23 +587,13 @@ type Store interface {
 	// database. Store calls with the ctx fn receives join it.
 	InTx(ctx context.Context, fn func(ctx context.Context) error) error
 
-	// ListIdeas returns the ideas f matches, newest first.
-	ListIdeas(ctx context.Context, f IdeaFilter) ([]*store.GtmIdea, error)
-	// GetIdea returns orgID's idea id.
-	GetIdea(ctx context.Context, orgID, id string) (*store.GtmIdea, error)
-	// CreateIdea inserts row, assigning its ID when empty.
-	CreateIdea(ctx context.Context, row *store.GtmIdea) error
-	// UpdateIdea writes row's mutable columns and revision expected+1 where
-	// the stored row is at expected; one that is not is ErrRevisionConflict.
-	UpdateIdea(ctx context.Context, row *store.GtmIdea, expected int32) error
-
 	// ListCampaigns returns the campaigns f matches, newest first.
 	ListCampaigns(ctx context.Context, f CampaignFilter) ([]*store.GtmCampaign, error)
 	// GetCampaign returns orgID's campaign id.
 	GetCampaign(ctx context.Context, orgID, id string) (*store.GtmCampaign, error)
 	// CreateCampaign inserts row, assigning its ID when empty.
 	CreateCampaign(ctx context.Context, row *store.GtmCampaign) error
-	// UpdateCampaign is UpdateIdea for a campaign.
+	// UpdateCampaign is UpdateStrategy for a campaign.
 	UpdateCampaign(ctx context.Context, row *store.GtmCampaign, expected int32) error
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
@@ -666,7 +687,7 @@ type Store interface {
 	LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error)
 	// CreateItem inserts row, assigning its ID when empty.
 	CreateItem(ctx context.Context, row *store.GtmItem) error
-	// UpdateItem is UpdateIdea for an item.
+	// UpdateItem is UpdateStrategy for an item.
 	UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error
 
 	// PutEmailMessages stores rows (their IDs set by the caller), each
@@ -694,7 +715,7 @@ type Store interface {
 	// CreatePositioning inserts orgID's first positioning; one that exists is
 	// ErrRevisionConflict.
 	CreatePositioning(ctx context.Context, row *store.GtmPositioning) error
-	// UpdatePositioning is UpdateIdea for the positioning.
+	// UpdatePositioning is UpdateStrategy for the positioning.
 	UpdatePositioning(ctx context.Context, row *store.GtmPositioning, expected int32) error
 	// CreatePositioningRevision records one revision of orgID's positioning;
 	// one already recorded at that revision is ErrRevisionConflict.
@@ -724,7 +745,7 @@ type Store interface {
 	GetClaim(ctx context.Context, orgID, id string) (*store.GtmClaim, error)
 	// CreateClaim inserts row, assigning its ID when empty.
 	CreateClaim(ctx context.Context, row *store.GtmClaim) error
-	// UpdateClaim is UpdateIdea for a claim; text and category are never
+	// UpdateClaim is UpdateStrategy for a claim; text and category are never
 	// written.
 	UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error
 
@@ -734,7 +755,9 @@ type Store interface {
 	GetStrategy(ctx context.Context, orgID, id string) (*store.GtmStrategy, error)
 	// CreateStrategy inserts row, assigning its ID when empty.
 	CreateStrategy(ctx context.Context, row *store.GtmStrategy) error
-	// UpdateStrategy is UpdateIdea for a strategy.
+	// UpdateStrategy writes row's mutable columns and revision expected+1
+	// where the stored row is at expected; one that is not is
+	// ErrRevisionConflict.
 	UpdateStrategy(ctx context.Context, row *store.GtmStrategy, expected int32) error
 
 	// ListChannels returns the channels f matches, by key.
@@ -748,7 +771,7 @@ type Store interface {
 	SeedChannels(ctx context.Context, rows []*store.GtmChannel) error
 	// CreateChannel inserts row; a key the org holds is ErrChannelExists.
 	CreateChannel(ctx context.Context, row *store.GtmChannel) error
-	// UpdateChannel is UpdateIdea for a channel (its key is never written).
+	// UpdateChannel is UpdateStrategy for a channel (its key is never written).
 	UpdateChannel(ctx context.Context, row *store.GtmChannel, expected int32) error
 
 	// CampaignItemCounts counts orgID's campaign's items by channel, format
@@ -835,6 +858,55 @@ type Store interface {
 	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
 	// written).
 	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
+
+	// ListAccounts returns the accounts f matches, newest first.
+	ListAccounts(ctx context.Context, f AccountFilter) ([]*store.GtmAccount, error)
+	// GetAccount returns orgID's account id.
+	GetAccount(ctx context.Context, orgID, id string) (*store.GtmAccount, error)
+	// GetAccountsByID returns those of ids that are orgID's accounts.
+	GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error)
+	// GetAccountByDomain returns orgID's account with domain.
+	GetAccountByDomain(ctx context.Context, orgID, domain string) (*store.GtmAccount, error)
+	// FindAccountByName returns orgID's oldest account with no domain whose
+	// name is name, trimmed and case-insensitively.
+	FindAccountByName(ctx context.Context, orgID, name string) (*store.GtmAccount, error)
+	// CreateAccount inserts row (its ID set by the caller); a domain the org
+	// holds is ErrAccountExists.
+	CreateAccount(ctx context.Context, row *store.GtmAccount) error
+	// UpdateAccount is UpdateIdea for an account.
+	UpdateAccount(ctx context.Context, row *store.GtmAccount, expected int32) error
+	// ListContacts returns the contacts f matches, newest first.
+	ListContacts(ctx context.Context, f ContactFilter) ([]*store.GtmContact, error)
+	// GetContact returns orgID's contact id.
+	GetContact(ctx context.Context, orgID, id string) (*store.GtmContact, error)
+	// GetContactByEmail returns orgID's contact with email.
+	GetContactByEmail(ctx context.Context, orgID, email string) (*store.GtmContact, error)
+	// FindContactBySourceRef returns orgID's oldest contact from source
+	// with ref.
+	FindContactBySourceRef(ctx context.Context, orgID string, source ProspectSource, ref string) (*store.GtmContact, error)
+	// FindContactByName returns orgID's oldest contact at accountID ("" for
+	// none) whose name is name, trimmed and case-insensitively.
+	FindContactByName(ctx context.Context, orgID, accountID, name string) (*store.GtmContact, error)
+	// CreateContact inserts row (its ID set by the caller); an address the
+	// org holds is ErrContactExists.
+	CreateContact(ctx context.Context, row *store.GtmContact) error
+	// UpdateContact is UpdateIdea for a contact.
+	UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error
+	// DeleteContact deletes orgID's contact id with its campaign rows, and
+	// unlinks its items; a missing one is ErrNotFound.
+	DeleteContact(ctx context.Context, orgID, id string) error
+	// GetCampaignContact returns contactID's row in orgID's campaignID.
+	GetCampaignContact(ctx context.Context, orgID, campaignID, contactID string) (*store.GtmCampaignContact, error)
+	// ListCampaignContacts returns the rows of contactIDs in orgID's
+	// campaignID.
+	ListCampaignContacts(ctx context.Context, orgID, campaignID string, contactIDs []string) ([]*store.GtmCampaignContact, error)
+	// CreateCampaignContact inserts row; a contact already in the campaign
+	// is ErrRevisionConflict.
+	CreateCampaignContact(ctx context.Context, row *store.GtmCampaignContact) error
+	// UpdateCampaignContact is UpdateIdea for a campaign contact.
+	UpdateCampaignContact(ctx context.Context, row *store.GtmCampaignContact, expected int32) error
+	// CampaignContactCounts counts orgID's campaign's contacts by status.
+	CampaignContactCounts(ctx context.Context, orgID, campaignID string) ([]ContactCount, error)
 	// ListStyleGuides returns up to limit of orgID's guides, of scope ("":
 	// every scope).
 	ListStyleGuides(ctx context.Context, orgID string, scope StyleScope, limit int) ([]*store.GtmStyleGuide, error)

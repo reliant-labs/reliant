@@ -119,6 +119,8 @@ type Repository interface {
 	SetRepoForgeApps(ctx context.Context, repoID string, apps []core.RepoForgeApp, complete bool) error
 
 	CreateWorktree(ctx context.Context, worktree *db.Worktree) error
+	// EnsureMainWorktree gives a new project its main worktree (idempotent).
+	EnsureMainWorktree(ctx context.Context, projectID string) error
 	ListWorktrees(ctx context.Context, filters db.WorktreeFilters) ([]*db.Worktree, error)
 	UpdateWorktree(ctx context.Context, worktree *db.Worktree) error
 	// ListFailedWorktreesForDaemon and MergeWorktreeCleanupMetadata complete

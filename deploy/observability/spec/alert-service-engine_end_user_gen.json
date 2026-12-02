@@ -1,0 +1,7 @@
+{
+  "version": "forge.dashboard-parts/v2",
+  "alert": {
+    "name": "engine_end_user",
+    "rpc_service": "reliant.engine.v1.EngineEndUserService"
+  }
+}

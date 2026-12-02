@@ -41,6 +41,12 @@ type PlaceRunInput struct {
 	// ignores it and answers the recorded member, which the caller's bound
 	// on machines tried ends.
 	Exclude []string `json:"exclude,omitempty"`
+	// Priority is the run's placement priority as the runtime knows it (the
+	// workflow's placement.priority, when it is an integer literal). The
+	// priority recorded on the firing that launched the run's chat wins over
+	// it; nil is 0. A worker older than Priority ignores it and places the
+	// run outside the pool's queue.
+	Priority *int32 `json:"priority,omitempty"`
 }
 
 // PlaceRunOutput is one placement answer. Exactly one of DaemonID and

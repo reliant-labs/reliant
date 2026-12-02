@@ -4,6 +4,7 @@ package interceptors
 import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
@@ -25,7 +26,9 @@ import (
 // The inbox slice (forge pkg/accesstoken/inbox.go) is mapped the same way:
 // ListInbox (which is also the counts call, limit 0) needs inbox:read,
 // Dismiss and Restore need inbox:manage, ResolveQuestion needs
-// questions:answer. Approve, Deny, BatchApprove and BatchDeny need
+// questions:answer (and its handler refuses a machine-bound credential,
+// auth.RequireNotMachineBound: a person's own token answers, an agent's run
+// never does). Approve, Deny, BatchApprove and BatchDeny need
 // approvals:decide (owner decision 2026-11-06), EXPLICITLY: reliant:api does not
 // satisfy them here (explicitScopeProcedures), though Set.Permits implies it
 // elsewhere. This is only the first gate: the approval handler refuses every
@@ -62,6 +65,15 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ApprovalServiceDenyProcedure:         fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    fat.ScopeApprovalsDecide,
+
+	// Reliant Engine's end users (reliant.engine.v1 EngineEndUserService):
+	// managing them and minting their session tokens is starting runs for
+	// them; reading them is reading runs. No new scope (engine design §4.2).
+	enginev1connect.EngineEndUserServiceUpsertEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
+	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
+	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

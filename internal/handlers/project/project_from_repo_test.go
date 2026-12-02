@@ -225,6 +225,14 @@ func TestCreateProjectFromRepo_RegistersTheRootRepo(t *testing.T) {
 	require.NotNil(t, repos[0].RemoteURL)
 	assert.Equal(t, cloneURL, *repos[0].RemoteURL)
 
+	// The project has its main worktree from birth: ListWorktrees, a read,
+	// no longer creates it.
+	projectID := resp.Msg.GetProject().GetId()
+	mains, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, MainOnly: true})
+	require.NoError(t, err)
+	require.Len(t, mains, 1)
+	assert.Equal(t, resp.Msg.GetProject().GetPath(), mains[0].Path)
+
 	// Adding the same repo again finds the project and leaves its registry
 	// alone.
 	_, err = svc.CreateProjectFromRepo(ctx, connect.NewRequest(req))

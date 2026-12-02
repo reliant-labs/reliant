@@ -45,6 +45,7 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"workflowcheck.GitHub":         "pre-existing difference between roots, to review",
 	"workflowcheck.RunURL":         "pre-existing difference between roots, to review",
 	"run.Orgs":                     "pre-existing difference between roots, to review",
+	"run.StartLimits":              "api-only: only the API binds a service account's key (auth.Verified.Bind), and the limits are ApiServerConfig's; the worker's run service (control_run, send_to_run) never sees one, and would refuse a service-account start with UNIMPLEMENTED rather than start it unlimited",
 	"chat.Orgs":                    "pre-existing difference between roots, to review",
 	"gtmsvc.Analytics":             "worker-only: product analytics is read by the agent's read_product_analytics tool; no GtmService rpc reads it (providers_gtm.go)",
 	"gtmsvc.Attachments":           "worker-only: only attach_gtm_asset copies a chat attachment, behind GTM_ATTACH_FROM_CHAT_ENABLED; no GtmService rpc reads one (providers_gtm.go)",

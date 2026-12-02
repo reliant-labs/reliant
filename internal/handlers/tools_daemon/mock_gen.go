@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=b9278f31666a8f797ca5cebef8deebafcaac424e20524d448ef49c87678c572f
+// forge:hash=9f678db3310a9139586a6408a52f2edc416b17393a0ecd09948be78868e60f62
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -36,6 +36,7 @@ type MockRepository struct {
 	SetDaemonStorageStateFunc                     func(context.Context, string, string) error
 	UpsertDaemonAttachmentFunc                    func(context.Context, *db.DaemonAttachment) error
 	CreateProjectFunc                             func(context.Context, *db.Project) error
+	EnsureMainWorktreeFunc                        func(context.Context, string) error
 	SyncProjectConfigSnapshotFunc                 func(context.Context, *db.ProjectConfigRecord, bool, *core.OrgScope) (bool, error)
 	GetProjectMachineCatalogPushedAtFunc          func(context.Context, string, string) (time.Time, error)
 	CreateUserUpdateFunc                          func(context.Context, *db.UserUpdate) error
@@ -104,6 +105,15 @@ func (m *MockRepository) CreateProject(ctx context.Context, project *db.Project)
 		return m.CreateProjectFunc(ctx, project)
 	}
 	return contractkit.MockNotSet("MockRepository", "CreateProject")
+}
+
+// EnsureMainWorktree records the call and delegates to EnsureMainWorktreeFunc when set.
+func (m *MockRepository) EnsureMainWorktree(ctx context.Context, projectID string) error {
+	m.Recorder.Record("EnsureMainWorktree", ctx, projectID)
+	if m.EnsureMainWorktreeFunc != nil {
+		return m.EnsureMainWorktreeFunc(ctx, projectID)
+	}
+	return contractkit.MockNotSet("MockRepository", "EnsureMainWorktree")
 }
 
 // SyncProjectConfigSnapshot records the call and delegates to SyncProjectConfigSnapshotFunc when set.
@@ -349,6 +359,26 @@ func (m *MockRepository) CreateProjectCalls() []MockRepositoryCreateProjectCall 
 		var r MockRepositoryCreateProjectCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Project, _ = c.Args[1].(*db.Project)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryEnsureMainWorktreeCall is one recorded call of MockRepository.EnsureMainWorktree, one
+// field per parameter.
+type MockRepositoryEnsureMainWorktreeCall struct {
+	Ctx       context.Context
+	ProjectID string
+}
+
+// EnsureMainWorktreeCalls returns every recorded EnsureMainWorktree call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EnsureMainWorktree").
+func (m *MockRepository) EnsureMainWorktreeCalls() []MockRepositoryEnsureMainWorktreeCall {
+	var out []MockRepositoryEnsureMainWorktreeCall
+	for _, c := range m.Recorder.Calls("EnsureMainWorktree") {
+		var r MockRepositoryEnsureMainWorktreeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

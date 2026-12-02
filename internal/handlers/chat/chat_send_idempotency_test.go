@@ -44,7 +44,7 @@ func TestReplayResponseKeepsOriginalWorkflow(t *testing.T) {
 	chat := &db.Chat{ID: "chat", WorkflowID: &current}
 	for _, prior := range []*priorSend{
 		{history: &db.Message{ID: "message", WorkflowID: &original}, settled: true},
-		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: original}, settled: true},
+		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: "older-agent-thread", AcceptingWorkflowID: &original, Status: core.AgentMessageStatusDelivered}, settled: true},
 	} {
 		resp := replayResponse(chat, prior)
 		require.Equal(t, original, resp.Msg.WorkflowId)
@@ -293,6 +293,30 @@ func TestSendMessage_RepeatOfADrainedQueuedMessageDoesNotRequeueIt(t *testing.T)
 	assert.True(t, second.Msg.Queued, "and says queued, as the first did")
 	assert.Equal(t, 1, countUserMessages(t, ctx, repo, fx.chatID, "steer")+countUserMessages(t, ctx, repo, fx.chatID, "[queued messages]"),
 		"the drained row is in history once")
+}
+
+func TestQueuedReceiptPersistsAcceptingRootAcrossSessionAdvance(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Active())
+	service, _ := idempotentService(t, repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+	id := uuid.NewString()
+	chat := &db.Chat{ID: fx.chatID, WorkflowID: &fx.rootThreadID}
+	const acceptingRoot = "accepting-root-run"
+	_, err := service.queueIncomingMessage(ctx, sendNamed(t, fx.chatID, "steer", id), chat,
+		"test-user", id, fx.rootThreadID, acceptingRoot, nil, "steer")
+	require.NoError(t, err)
+	envelope := seedAssistantTurn(t, ctx, repo, fx)
+	_, err = store.MarkAgentMessagesDelivered(ctx, repo.ORM(), []string{id}, timeNow(), envelope)
+	require.NoError(t, err)
+	current := "later-root-run"
+	chat.WorkflowID = &current
+	prior, receipt, err := service.priorSendOrReplay(ctx, chat, id, "steer", nil)
+	require.NoError(t, err)
+	require.NotNil(t, receipt)
+	require.NotEqual(t, acceptingRoot, prior.mailbox.ToThreadID)
+	require.Equal(t, acceptingRoot, receipt.Msg.WorkflowId)
 }
 
 // Same id, different text: the id names a message, and this is another one.

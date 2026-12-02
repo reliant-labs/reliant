@@ -22,6 +22,8 @@ import (
 	"fmt"
 	"time"
 
+	ulid "github.com/oklog/ulid/v2"
+
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/credentials/automationtokens"
@@ -49,6 +51,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonstate"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
+	"github.com/reliant-labs/reliant/internal/endusers"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/account"
@@ -64,6 +67,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -126,6 +131,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
@@ -1147,6 +1153,8 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Pipeline:           g.Pipeline(),
 		SvcGtm:             g.SvcGtm(),
 		ProjectGroup:       g.ProjectGroup(),
+		EngineRun:          g.EngineRun(),
+		EngineEndUser:      g.EngineEndUser(),
 	})
 }
 
@@ -1313,7 +1321,18 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
-		Orgs:      g.OrgResolver(),
+		// Read here, not in a provider, so the API root's config reach names
+		// them. Zero is runlimit's built-in default.
+		StartLimits: runlimit.New(runlimit.Deps{
+			Store: store.NewRunStartLimitExtStore(g.Database().ORM()),
+			Limits: store.RunStartLimits{
+				KeyStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountKeyStartsPerMinute()),
+				KeyMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountKeyMaxActiveRuns()),
+				OrgStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountOrgStartsPerMinute()),
+				OrgMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountOrgMaxActiveRuns()),
+			},
+		}),
+		Orgs: g.OrgResolver(),
 	})
 }
 
@@ -1386,6 +1405,7 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Config:       g.Cfg,
 		Repo:         rowreads.WithRepo(g.Database()),
 		Pools:        store.NewMachinePoolExtStore(g.Database().ORM()),
+		Queues:       store.NewMachinePoolWaiterExtStore(g.Database().ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -1690,7 +1710,7 @@ func (g *Graph) newStreaming() (*streaminghandler.Service, error) {
 	return streaminghandler.New(streaminghandler.Deps{
 		Logger:       g.Log,
 		Config:       g.Cfg,
-		Repo:         g.Database(),
+		Repo:         rowreads.WithRepo(g.Database()),
 		TriggerReads: store.NewTriggerEventExtStore(g.Database().ORM()),
 		ChatRows:     store.NewChatExtStore(g.Database().ORM()),
 		Senders:      store.NewThreadExtStore(g.Database().ORM()),
@@ -2349,4 +2369,36 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 		return nil, err
 	}
 	return runlog.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
+func (g *Graph) newEngineRun() (*engine_run.Service, error) {
+	return engine_run.New(engine_run.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+	})
+}
+
+// newEngineEndUser constructs the engine-end-user handler (internal/handlers/engine_end_user).
+func (g *Graph) newEngineEndUser() (*engine_end_user.Service, error) {
+	return engine_end_user.New(engine_end_user.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		EndUsers:  g.Endusers(),
+		Tokens:    g.TokenAuthority(),
+		Lifecycle: store.NewEngineEndUserExtStore(g.Database().ORM()),
+		// Slice 1 seals nothing per end user; slice 2's vault TenantEndUser
+		// replaces it (engine design §4.2).
+		Shredder: endusers.NoShred{},
+		Gate:     nil, // optional — no provider
+	})
+}
+
+// newEndusers constructs Reliant Engine's end users (internal/endusers) over
+// the ORM store: what the engine handlers resolve, manage and delete them
+// through.
+func (g *Graph) newEndusers() (endusers.Service, error) {
+	return endusers.NewServiceWithForgeMiddleware(endusers.NewInstrumented(endusers.Deps{Store: store.NewEngineEndUserExtStore(g.Database().ORM()),
+		NewID: func() string { return ulid.Make().String() }, // framework id generator
+	})), nil
 }

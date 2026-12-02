@@ -32,11 +32,23 @@ type PoolCatalogs interface {
 // Placer places a pool-bound trigger's runs. *machinepool.Placer implements it.
 type Placer interface {
 	PoolCatalogs
-	Place(ctx context.Context, userID, poolID, projectID string) (machinepool.Placement, error)
+	// PlaceAs decides for ask at its turn in the pool's queue.
+	PlaceAs(ctx context.Context, userID, poolID, projectID string, ask machinepool.Ask) (machinepool.Placement, error)
 	Capacity(ctx context.Context, userID, poolID, projectID, workflowRef string, perMember uint32) (uint32, error)
-	SlotGuard(pool machinepool.Pool, member machinepool.Member) func(ctx context.Context) (string, error)
+	// SlotGuardFor takes the member's slot and ask's turn inside the launch
+	// transaction, and dequeues ask there.
+	SlotGuardFor(pool machinepool.Pool, member machinepool.Member, projectID string, ask machinepool.Ask) func(ctx context.Context) (string, error)
 	// Wake wakes a member a Wake decision chose; the run is not pinned to it.
 	Wake(ctx context.Context, userID, daemonID string) error
+	// Enroll keeps a waiting firing's place in the pool's queue; Dequeue
+	// takes it out.
+	Enroll(ctx context.Context, pool machinepool.Pool, projectID string, ask machinepool.Ask) error
+	Dequeue(ctx context.Context, poolID string, ask machinepool.Ask) error
+	// WakeableIn is the firings waiting for the pool that would take a slot
+	// now, in queue order.
+	WakeableIn(ctx context.Context, userID, poolID string) ([]machinepool.Waiter, error)
+	// RecordEventPriority records a firing's placement priority, once.
+	RecordEventPriority(ctx context.Context, eventID string, priority int32) error
 }
 
 // poolUnsyncedReason is a pool fire's wait reason when no member has synced
@@ -141,6 +153,25 @@ func capacityLimit(ctx context.Context, placer Placer, t *core.Trigger, policy *
 // launched on decisions read from a catalog it would not run: the fire waits
 // and is redriven, reading the new one.
 func launchOnPool(ctx context.Context, placer Placer, launcher Launcher, t *core.Trigger, ev launch.Event, spec launch.Spec, resuming bool, catalog string) (*launch.Result, error) {
+	return launchOnPoolAs(ctx, placer, launcher, t, ev, spec, resuming, catalog, &poolTurn{})
+}
+
+// poolTurn is a firing's ask in its trigger's pool queue, and what placing it
+// found: launchOnPoolAs reads ask and sets the rest.
+type poolTurn struct {
+	ask machinepool.Ask
+	// pool is the pool as placement read it; zero until it was read.
+	pool machinepool.Pool
+	// gated: a member had a slot free, but the runs ahead in the queue were
+	// owed it, so the firing waits its turn.
+	gated bool
+}
+
+// launchOnPoolAs is launchOnPool for the firing turn.ask, at its turn in the
+// pool's queue: placement and the slot guard both honour the queue
+// (machinepool.DecideTurn, SlotGuardFor), and the guard dequeues the firing in
+// the launch transaction.
+func launchOnPoolAs(ctx context.Context, placer Placer, launcher Launcher, t *core.Trigger, ev launch.Event, spec launch.Spec, resuming bool, catalog string, turn *poolTurn) (*launch.Result, error) {
 	if spec.FiringTraceParent == "" {
 		// The run links to this attempt's trigger.fire span, named rather
 		// than left to whichever span ctx holds by the time Launch runs.
@@ -154,7 +185,7 @@ func launchOnPool(ctx context.Context, placer Placer, launcher Launcher, t *core
 	}
 	base := spec.Guard
 	for attempt := 1; ; attempt++ {
-		placed, err := placer.Place(ctx, t.UserID, t.MachinePoolID, t.ProjectID)
+		placed, err := placer.PlaceAs(ctx, t.UserID, t.MachinePoolID, t.ProjectID, turn.ask)
 		if errors.Is(err, core.ErrMachinePoolNotFound) {
 			return nil, &launch.ValidationError{Reason: "the trigger's machine pool no longer exists; edit the trigger to choose a machine or pool"}
 		}
@@ -162,6 +193,7 @@ func launchOnPool(ctx context.Context, placer Placer, launcher Launcher, t *core
 			return nil, fmt.Errorf("place trigger %s on pool %s: %w", t.ID, t.MachinePoolID, err)
 		}
 		spec.MachinePool = poolPlacement(placed)
+		turn.pool = placed.Pool
 		if resuming {
 			spec.DaemonID = ""
 			return launcher.Launch(ctx, ev, spec)
@@ -172,6 +204,7 @@ func launchOnPool(ctx context.Context, placer Placer, launcher Launcher, t *core
 		}
 		switch d.Kind {
 		case machinepool.Queue:
+			turn.gated = d.Gated
 			return nil, &launch.DeclinedError{Reason: d.Reason(placed.Pool.Name)}
 		case machinepool.Wake:
 			// Wake, then place: the member may come up with an empty disk
@@ -185,11 +218,15 @@ func launchOnPool(ctx context.Context, placer Placer, launcher Launcher, t *core
 			return nil, &launch.DeclinedError{Reason: d.Reason(placed.Pool.Name)}
 		}
 		spec.DaemonID = d.Member.DaemonID
-		spec.Guard = composeGuards(placer.SlotGuard(placed.Pool, d.Member), base)
+		spec.Guard = composeGuards(placer.SlotGuardFor(placed.Pool, d.Member, t.ProjectID, turn.ask), base)
 		res, err := launcher.Launch(ctx, ev, spec)
 		var declined *launch.DeclinedError
 		if errors.As(err, &declined) && declined.Reason == machinepool.MemberBusy && attempt < poolPlaceAttempts {
 			continue
+		}
+		if errors.As(err, &declined) && isPoolWaiting(declined.Reason) {
+			// The slot guard's turn check: the runs ahead are owed the slot.
+			turn.gated = true
 		}
 		if errors.As(err, &declined) && declined.Reason == machinepool.MemberBusy {
 			return nil, &launch.DeclinedError{Reason: poolWaitingPrefix + placed.Pool.Name + " (every free member was taken by a concurrent launch)"}
@@ -203,7 +240,14 @@ func launchOnPool(ctx context.Context, placer Placer, launcher Launcher, t *core
 // redriver fires again until a member is free or the event expires. An
 // inbound event already has its pending row; a capped schedule fire got one
 // from prepareCapacity; only an uncapped schedule fire needs it written.
-func (f *Firer) recordPoolWait(ctx context.Context, t *core.Trigger, ev launch.Event, reason string) (*FireOutput, error) {
+//
+// priority is the firing's placement priority to record on a row it writes
+// (nil when nothing declared one).
+func (f *Firer) recordPoolWait(ctx context.Context, t *core.Trigger, ev launch.Event, reason string, priority *int32) (*FireOutput, error) {
+	if priority == nil {
+		// Nothing resolved yet: the request's own, if it set one.
+		priority = ev.PlacementPriority
+	}
 	stored, err := f.repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	switch {
 	case err == nil:
@@ -215,7 +259,7 @@ func (f *Firer) recordPoolWait(ctx context.Context, t *core.Trigger, ev launch.E
 		ID: uuid.NewString(), UserID: t.UserID, TriggerID: &t.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey,
 		OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload,
 		Outcome: core.TriggerEventPending, OutcomeDetail: reason, Definition: ev.Definition,
-		PlacementPriority: ev.PlacementPriority,
+		PlacementPriority: priority,
 	}
 	if _, err := f.repo.CreateTriggerEvent(ctx, row); err != nil {
 		return nil, fmt.Errorf("record the pool wait of fire %s: %w", ev.DedupeKey, err)

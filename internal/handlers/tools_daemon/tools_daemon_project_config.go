@@ -461,6 +461,10 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 		logging.DebugContext(ctx, "[ToolsDaemon] Config snapshot not stored: stale, or the project is no longer held on this machine",
 			"projectID", project.ID, "daemonID", conn.daemonID)
 	}
+	if err == nil && stored {
+		// The checkout's git flag rides on the snapshot (tools_daemon_git_flag.go).
+		s.reconcileSnapshotGitRepo(ctx, conn, project, projectPath, snapshot)
+	}
 	return err
 }
 
@@ -722,6 +726,11 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 	project, err = s.deps.Projects.GetProjectByPathAndUserInScope(ctx, path, conn.userID, scope)
 	if err != nil {
 		return nil, false, err
+	}
+	// Every project has its main worktree from birth (ListWorktrees no
+	// longer creates it as it reads). Best effort: the project stands.
+	if err := s.deps.Repo.EnsureMainWorktree(ctx, project.ID); err != nil {
+		logging.WarnContext(ctx, "failed to create the discovered project's main worktree", "error", err, "project_id", project.ID)
 	}
 	return project, true, nil
 }
