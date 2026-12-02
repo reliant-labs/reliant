@@ -2,7 +2,7 @@
 
 /**
  * After creating an organization the dialog offers the next step — app
- * hosting billing, which a new org needs for a backend or a second site —
+ * Reliant Cloud billing, which a new org needs for a backend or a second site —
  * and never blocks on it: "Not now" closes with the members hint, and the
  * org exists either way.
  */
@@ -45,16 +45,16 @@ beforeEach(() => {
 });
 
 describe("CreateOrganizationDialog", () => {
-  it("creates, switches, and offers hosting billing as the next step instead of closing", async () => {
+  it("creates, switches, and offers Reliant Cloud billing as the next step instead of closing", async () => {
     const onClose = await create();
     expect(createOrganization).toHaveBeenCalledWith("New Co");
     expect(switchToJoinedOrg).toHaveBeenCalledWith("org-new");
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("Created New Co")).toBeInTheDocument();
-    expect(screen.getByText(/set up app hosting billing, so this organization can host backends/)).toBeInTheDocument();
+    expect(screen.getByText(/set up Reliant Cloud billing, so this organization can host backends/)).toBeInTheDocument();
   });
 
-  it("Set up hosting billing opens the new org's hosting tab, then closes", async () => {
+  it("Set up Reliant Cloud billing opens the new org's hosting tab, then closes", async () => {
     const onClose = await create();
     await userEvent.click(screen.getByTestId("create-org-hosting-billing"));
     expect(navigate).toHaveBeenCalledWith({

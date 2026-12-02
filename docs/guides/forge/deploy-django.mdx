@@ -11,7 +11,7 @@ You will deploy an existing Django project, with a Dockerfile, to [Reliant Cloud
 
 - Docker, and the project in a git repository with a root `Dockerfile` that builds on its own.
 - Forge: `reliant forge` inside Reliant, or `npx -y @reliantlabs/forge@latest` anywhere else.
-- For a deploy that lasts, a Reliant account with [app hosting billing](/hosting/overview#billing).
+- For a deploy that lasts, a Reliant account with [Reliant Cloud billing](/hosting/overview#billing).
 
 ## What the Dockerfile must do
 
@@ -107,7 +107,7 @@ With `psycopg` (or `psycopg2`) in `requirements.txt`, the detector adds a manage
     reliant forge env deploy prod --yes
     ```
 
-    The deploy builds the image, runs `migrate`, then rolls out `api`. Without app hosting billing it is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; two gunicorn sync workers fit comfortably.
+    The deploy builds the image, runs `migrate`, then rolls out `api`. Without Reliant Cloud billing it is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; two gunicorn sync workers fit comfortably.
 
     With no account, `npx -y @reliantlabs/forge@latest env deploy prod --claimable` publishes a 72-hour preview (adopt with `--kind app --claimable` first, and run `--plan-only` to check it fits). It is one service at 125m CPU and **128 MiB**, so run a single gunicorn worker (`--workers 1`); it gets no secret values and no outbound internet until claimed. A `SECRET_KEY` read with `os.environ[...]` therefore won't start unclaimed: claim first, or sign in. See [Deploy without an account](/forge/deploy-without-an-account).
   </Step>

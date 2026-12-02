@@ -6,7 +6,7 @@ const base: UsageBillingCardProps = { enabled: true, policyVersion: "policy-1", 
 describe("independent hosting consent", () => {
   it("fails closed when disabled, with no machine checkout", () => {
     render(<UsageBillingCard {...base} enabled={false} />);
-    expect(screen.getByText("App hosting billing isn’t available yet.")).toBeInTheDocument();
+    expect(screen.getByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
     expect(screen.getByTestId("hosting-billing-contact-support")).toHaveAttribute("href", expect.stringContaining("mailto:support@reliantlabs.io"));
     // Machine plans are a different product: the unavailable state never sells one.
     expect(screen.getByTestId("hosting-billing-unavailable").textContent).not.toMatch(/machine plan/i);
@@ -98,7 +98,7 @@ describe("independent hosting consent", () => {
   });
   it("renders server-verified active agreement independently of machines", () => {
     render(<UsageBillingCard {...base} agreement={{ status: "active", infraBudgetCents: 2500n }} />);
-    expect(screen.getByRole("status")).toHaveTextContent("App hosting billing is active.");
+    expect(screen.getByRole("status")).toHaveTextContent("Reliant Cloud billing is active.");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });

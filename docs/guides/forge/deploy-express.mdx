@@ -11,7 +11,7 @@ You will take an Express API with a Dockerfile, a `docker-compose.yml` that runs
 
 - Docker, and the app in a git repository with a root `Dockerfile` that builds on its own.
 - Forge: `reliant forge` inside Reliant, or `npx -y @reliantlabs/forge@latest` anywhere else.
-- For a deploy that lasts, a Reliant account with [app hosting billing](/hosting/overview#billing). With no account you can publish a 72-hour preview (step 5).
+- For a deploy that lasts, a Reliant account with [Reliant Cloud billing](/hosting/overview#billing). With no account you can publish a 72-hour preview (step 5).
 
 ## What the Dockerfile must do
 
@@ -88,7 +88,7 @@ Read `DATABASE_URL` (`new Pool({ connectionString: process.env.DATABASE_URL })`)
     reliant forge env deploy prod --yes
     ```
 
-    It builds the image, cuts a release, runs `migrate`, then rolls out `api`. Without app hosting billing it is queued, exits **7** and prints the billing link. The default size is 250m CPU and 1 GiB per workload.
+    It builds the image, cuts a release, runs `migrate`, then rolls out `api`. Without Reliant Cloud billing it is queued, exits **7** and prints the billing link. The default size is 250m CPU and 1 GiB per workload.
 
     With no account, adopt with `--claimable` so prod fits the anonymous plan, preview, then publish:
 

@@ -93,11 +93,11 @@ describe("MobileBillingScreen app hosting", () => {
     await waitFor(() => expect(mocks.open).toHaveBeenCalledWith("https://checkout.stripe.test/session", successUrl));
   });
 
-  it("says hosting billing is not available while the server has it off", async () => {
+  it("says Reliant Cloud billing is not available while the server has it off", async () => {
     mocks.read.mockResolvedValue({ enabled: false });
     renderScreen();
     const hosting = screen.getByRole("region", { name: "App hosting" });
-    expect(await within(hosting).findByText("App hosting billing isn’t available yet.")).toBeInTheDocument();
+    expect(await within(hosting).findByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
     expect(within(hosting).queryByRole("button", { name: /Authorize and continue/ })).not.toBeInTheDocument();
   });
 

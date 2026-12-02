@@ -51,18 +51,18 @@ export interface UsageBillingCardProps {
   budgetControl?: ReactNode;
 }
 
-/** Where a person asks for hosting billing while it is not open yet (docs/help: support@reliantlabs.io). */
-export const HOSTING_SUPPORT_MAILTO = `mailto:support@reliantlabs.io?subject=${encodeURIComponent("App hosting billing")}`;
+/** Where a person asks for Reliant Cloud billing while it is not open yet (docs/help: support@reliantlabs.io). */
+export const HOSTING_SUPPORT_MAILTO = `mailto:support@reliantlabs.io?subject=${encodeURIComponent("Reliant Cloud billing")}`;
 
 /**
- * Hosting billing is switched off on this server (production's
+ * Reliant Cloud billing is switched off on this server (production's
  * USAGE_BILLING_ENABLED). Said plainly, with a way
  * to ask for it — and never a pointer at machine plans, which do not enable
  * hosting and are a different product.
  */
 export function HostingBillingUnavailable({ onRetry }: { onRetry: () => void }) {
   return <div role="status" className="space-y-3" data-testid="hosting-billing-unavailable">
-    <p className="text-ui text-foreground">App hosting billing isn’t available yet.</p>
+    <p className="text-ui text-foreground">Reliant Cloud billing isn’t available yet.</p>
     <p className="text-sm text-muted-foreground">Until it opens, this organization can still use its free static site if it holds the free allowance. To host a backend or more sites sooner, contact support and we’ll set it up with you.</p>
     <div className="flex flex-wrap gap-2">
       <a href={HOSTING_SUPPORT_MAILTO} className="inline-flex items-center text-sm font-medium text-primary-ink hover:underline" data-testid="hosting-billing-contact-support">Contact support</a>
@@ -82,16 +82,16 @@ export function UsageBillingCard(props: UsageBillingCardProps) {
     resolver: zodResolver(consentSchema), defaultValues: { budget: DEFAULT_HOSTING_BUDGET, accepted: false },
   });
   const canCheckout = !props.agreement || pending;
-  return <Card><CardHeader><CardTitle>App hosting billing</CardTitle></CardHeader><CardContent className="space-y-4">
+  return <Card><CardHeader><CardTitle>Reliant Cloud billing</CardTitle></CardHeader><CardContent className="space-y-4">
     <p className="text-ui text-muted-foreground">Pay as you go for the apps you host. One agreement covers this organization’s apps and environments. Machine plans and AI credit are separate, and you don’t need a machine plan to host apps.</p>
-    {props.isLoading ? <p role="status">Loading app hosting billing…</p> : props.error ? <div role="alert"><p>{props.error}</p><Button variant="outline" onClick={props.onRetry}>Check billing status</Button></div> : !props.enabled ? <HostingBillingUnavailable onRetry={props.onRetry} /> : active ? <>
-      <p role="status">App hosting billing is active.</p>
+    {props.isLoading ? <p role="status">Loading Reliant Cloud billing…</p> : props.error ? <div role="alert"><p>{props.error}</p><Button variant="outline" onClick={props.onRetry}>Check billing status</Button></div> : !props.enabled ? <HostingBillingUnavailable onRetry={props.onRetry} /> : active ? <>
+      <p role="status">Reliant Cloud billing is active.</p>
       {props.budgetControl ?? <>
         <p>Monthly budget: {formatCents(Number(props.agreement!.infraBudgetCents))}.</p>
         <p className="text-meta text-muted-foreground">This is not a guaranteed maximum bill. Enforcement can lag and in-flight workloads may continue accruing charges; storage is not deleted.</p>
       </>}
     </> : <>
-      <p role="status">{pending ? "Checkout is pending. Hosting billing is not active until the server verifies funding." : props.agreement ? `App hosting billing is not active (${props.agreement.status}). Resolve billing before starting new paid work.` : "App hosting billing is not enabled."}</p>
+      <p role="status">{pending ? "Checkout is pending. Reliant Cloud billing is not active until the server verifies funding." : props.agreement ? `Reliant Cloud billing is not active (${props.agreement.status}). Resolve billing before starting new paid work.` : "Reliant Cloud billing is not enabled."}</p>
       {!props.canManage ? <p>Only an organization owner or admin can authorize usage billing.</p> : canCheckout ? props.rates.length === 0 || !props.policyVersion || (pending && !!props.agreement?.policyVersion && props.agreement.policyVersion !== props.policyVersion) ? <p>Usage rates or policy are unavailable. Checkout is disabled until they can be verified.</p> : <form className="space-y-4" onSubmit={handleSubmit(({ infraBudgetCents }) => props.onCheckout({ policyVersion: props.policyVersion, infraBudgetCents }))}>
         <p className="text-ui">Hosting is billed from first use at these rates. Machine plans don’t include hosting.</p>
         <ul className="list-inside list-disc text-ui" data-testid="hosting-rates">{props.rates.map(rate => <li key={rate}>{rate}</li>)}</ul>

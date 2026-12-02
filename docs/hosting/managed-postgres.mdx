@@ -23,7 +23,7 @@ env = {DATABASE_URL = forge.DatabaseRef {name = _db.name}}
 
 `forge project new` scaffolds this for a service project, so you usually edit the declaration rather than write it. The `spec` accepts 1 to 3 `instances` and 1 to 500 `storageGiB` (the default is 10). The name must be a lowercase DNS label of at most 40 characters, and it can't be `api`, which is the name of the hosted service workload. The platform allocates the namespace, so don't set `namespace` on a hosted database.
 
-Each environment declares its own database, so `staging` and `prod` never share data. A database is created with the first deploy of an environment that declares it, and billed like any hosted workload: until [hosting billing](/hosting/overview#billing) is active the deploy is queued, and nothing is created.
+Each environment declares its own database, so `staging` and `prod` never share data. A database is created with the first deploy of an environment that declares it, and billed like any hosted workload: until [Reliant Cloud billing](/hosting/overview#billing) is active the deploy is queued, and nothing is created.
 
 ### How credentials reach your app
 

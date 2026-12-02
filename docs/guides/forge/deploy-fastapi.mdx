@@ -11,7 +11,7 @@ You will take a FastAPI app that already has a Dockerfile, a `docker-compose.yml
 
 - Docker, and the app in a git repository with a root `Dockerfile` that builds on its own.
 - Forge: `reliant forge` inside Reliant, or `npx -y @reliantlabs/forge@latest` anywhere else.
-- For a deploy that lasts, a Reliant account with [app hosting billing](/hosting/overview#billing). With no account you can still publish a 72-hour preview (step 6).
+- For a deploy that lasts, a Reliant account with [Reliant Cloud billing](/hosting/overview#billing). With no account you can still publish a 72-hour preview (step 6).
 
 ## What the Dockerfile must do
 
@@ -108,7 +108,7 @@ Use `service_completed_successfully`: with a plain `depends_on`, `forge env up d
     reliant forge env deploy prod --yes
     ```
 
-    A hosted service and database need app hosting billing. Without it, the deploy is queued and exits **7** with the link to set billing up; nothing needs re-running afterwards. The default size is 250m CPU and 1 GiB of memory per workload.
+    A hosted service and database need Reliant Cloud billing. Without it, the deploy is queued and exits **7** with the link to set billing up; nothing needs re-running afterwards. The default size is 250m CPU and 1 GiB of memory per workload.
 
     With no account, adopt with `--claimable` instead, so prod fits the anonymous plan, preview it, then publish:
 

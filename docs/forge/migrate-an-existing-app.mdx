@@ -41,7 +41,7 @@ reliant forge project new --in-place --kind app --name myapp  # write them
 
 It writes `forge.yaml` and `deploy/kcl/` and changes nothing else except forge's block in `.gitignore`. From what it reads, it declares a workload built from your Dockerfile with its port and a health probe, a managed Postgres for staging and prod when it sees a database, a migration job that runs your own migrate command before each rollout, and a managed secret for each credential it finds. Without `--kind`, `--in-place` refuses a directory that has a Dockerfile and no Go module rather than write a Go server into your app. Every assumption it made is marked with a `# check:` line in the file; read them before the first deploy.
 
-Then `reliant forge env up dev` runs the app locally, and `reliant forge env deploy staging` ships it to [Reliant Cloud](/hosting/overview). A hosted workload or database needs hosting billing; until it is active the deploy is queued, not refused. [Deploy an existing app from its Dockerfile, in any language](/guides/forge/bring-existing-app-any-language) walks through every step with real output.
+Then `reliant forge env up dev` runs the app locally, and `reliant forge env deploy staging` ships it to [Reliant Cloud](/hosting/overview). A hosted workload or database needs Reliant Cloud billing; until it is active the deploy is queued, not refused. [Deploy an existing app from its Dockerfile, in any language](/guides/forge/bring-existing-app-any-language) walks through every step with real output.
 
 The path is built in tiers, and each is complete, so you can stop after any of them:
 

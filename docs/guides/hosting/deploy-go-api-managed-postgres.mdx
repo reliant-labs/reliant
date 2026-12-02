@@ -14,7 +14,7 @@ The environment declares the database, and the platform fills `DATABASE_URL` in 
 - The `shop` project from [Build a Go and React app](/guides/forge/build-go-react-app-connect-rpc), with every change committed.
 - Forge v1.6.1 or later in the project (`reliant forge --version`). This guide ran at `v1.6.1-0.20261115024114-0ab7c562e817`.
 - Docker: the API image is built on your machine.
-- Reliant, signed in, in an organization with [hosting billing](/hosting/overview#billing).
+- Reliant, signed in, in an organization with [Reliant Cloud billing](/hosting/overview#billing).
 
 <Steps>
   <Step title="See what prod will run">
@@ -188,7 +188,7 @@ The environment declares the database, and the platform fills `DATABASE_URL` in 
     You renamed the project in `forge.yaml`, so the image is built under the new name while the workloads declare the old one. Set the last part of `image = "REPLACE-ME-REGISTRY.invalid/<name>"` in `deploy/kcl/workloads.k` and each `deploy/kcl/<env>/main.k` to the new name, commit, and cut again.
   </Accordion>
   <Accordion title="exit 7: the deploy is queued">
-    The organization has no hosting billing. The deploy is recorded and waits; forge prints the billing URL, and once billing is active it goes live by itself, with nothing to re-run. Not reproduced here (this organization has billing). See [Queued deploys](/hosting/overview#queued-deploys).
+    The organization has no Reliant Cloud billing. The deploy is recorded and waits; forge prints the billing URL, and once billing is active it goes live by itself, with nothing to re-run. Not reproduced here (this organization has billing). See [Queued deploys](/hosting/overview#queued-deploys).
   </Accordion>
   <Accordion title="exit 5: plan_unconfirmed">
     No terminal to ask on and no `--yes`, or a dirty checkout: nothing was promoted. Commit, then re-run with `--yes`.

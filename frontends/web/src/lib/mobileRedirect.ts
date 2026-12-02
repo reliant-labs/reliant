@@ -239,7 +239,7 @@ function mobileTwinOf(path: string, query: URLSearchParams): string {
   // Billing on a phone is a screen inside /m/settings. A visit that has a way
   // back (the claim page sends people here to subscribe) keeps it: the mobile
   // twin opens on billing and offers the same return. The App hosting tab
-  // (`?tab=hosting`: "Set up hosting billing", a deploy queued on billing, a
+  // (`?tab=hosting`: "Set up Reliant Cloud billing", a deploy queued on billing, a
   // hosting checkout's return) keeps its tab, so the screen opens on the
   // hosting card, and its `org`, which that card asks about before acting in
   // another organization. A checkout's `checkout=` marker is not carried: it
