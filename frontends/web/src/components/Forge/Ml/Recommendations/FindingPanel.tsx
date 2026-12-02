@@ -36,9 +36,9 @@ import {
   subjectKindOf,
   tsMs,
 } from "../kit";
-import { DEMO_READ_ONLY } from "../Fleet/parts";
+import { DEMO_READ_ONLY, NO_PRICE_SHEET } from "../Fleet/parts";
 import { CopyButton, CopyCommand } from "./CopyCommand";
-import { fixKindLabel, parseDiff, prNumber } from "./recsModel";
+import { fixKindLabel, impactGpuHours, impactText, impactUsd, isPriced, parseDiff, prNumber } from "./recsModel";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -101,10 +101,10 @@ export function FindingPanel({ finding: f, onClose }: { finding: MlFinding; onCl
         <FactList
           columns={2}
           facts={[
-            { label: "Impact", value: f.impact?.text || "—" },
+            { label: "Impact", value: impactText(f) },
             { label: "Unit", value: impactUnitOf(f.impact?.unit ?? 0).label },
-            { label: "Per day", value: f.impact?.usdPerDay ? `${fmtUsd(f.impact.usdPerDay)}/day` : "—" },
-            { label: "GPU time", value: f.impact?.gpuHoursPerDay ? `${fmtGpuHours(f.impact.gpuHoursPerDay)}/day` : "—" },
+            { label: "Per day", value: isPriced(f) ? `${fmtUsd(impactUsd(f))}/day` : <span title={NO_PRICE_SHEET}>unpriced: no price sheet</span> },
+            { label: "GPU time", value: impactGpuHours(f) > 0 ? `${fmtGpuHours(impactGpuHours(f))}/day` : "—" },
           ]}
         />
       </Section>

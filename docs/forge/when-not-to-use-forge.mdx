@@ -23,6 +23,8 @@ Forge's schema, ORM, migration linter, seeds and managed database all assume Pos
 
 A service deploys as an image, and a frontend as static files. A function-as-a-service model, a binary you copy onto a VM, or a platform that insists on its own build packs does not map onto Forge's deploy. Static sites are the exception that proves the rule: they ship as files, not an image.
 
+<a id="you-need-a-managed-platform-feature-reliant-hosting-doesnt-have" />
+
 ## You need a managed platform feature Reliant Cloud doesn't have
 
 Reliant Cloud is deliberately small, and the [Limits page](/hosting/limits) is the whole list. The ones that most often decide the question are no hosted cron-kind workloads (a worker that runs its own schedule does run) and no operators or CRDs. Each has a way out: bind that one workload to a cluster you operate and keep the rest hosted. If you need any of them across the board, and don't want to run a cluster, another host is the better choice.

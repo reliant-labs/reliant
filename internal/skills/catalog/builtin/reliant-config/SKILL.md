@@ -59,6 +59,20 @@ cat > reliant.local.md << 'EOF'
 EOF
 ```
 
+### Nested repos: full memory where the agent works, an index elsewhere
+
+In a project of several repos, each repo's `reliant.md` (and `reliant.local.md`) is that repo's memory. While the repos' memories together are small (under ~32KB), every agent gets all of them. Above that, an agent gets in full only the memories of the repos it works in (its working directory, or any repo a tool call named with `repo` or reached by a path), and a one-line index entry for each other repo telling it to read `<repo>/reliant.md` before working there. A repo stays in full for the rest of that thread once it is added. A Forge repo's framework guide is sent once for every repo it applies to.
+
+Rules every agent must see wherever it works go in an always-send section, which is sent even while the repo is only indexed. Keep it short:
+
+```markdown
+<!-- reliant:always -->
+- Never deploy prod without the owner's go-ahead.
+<!-- /reliant:always -->
+```
+
+Rules for the whole project belong in the project root `reliant.md`, which is always sent in full.
+
 ### Add global instructions
 
 ```bash

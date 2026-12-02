@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"google.golang.org/protobuf/proto"
 )
 
 // errRunNotReadBack is a run StartRun started but cannot read back: the start
@@ -48,9 +49,40 @@ func (s *Service) StartRun(
 	}
 
 	if req.Msg.IdempotencyKey != nil {
-		return s.startIdempotent(ctx, userID, req.Msg)
+		return s.startIdempotent(ctx, userID, req.Msg, runstart.Options{})
 	}
-	return s.start(ctx, userID, req.Msg, "", func(string) {})
+	return s.start(ctx, userID, req.Msg, runstart.Options{}, "", func(string) {})
+}
+
+// Start is StartRun for an in-process caller: reliant.engine.v1's
+// EngineRunService.StartRun delegates here, so a run started through either
+// API is started by the same code, with the same idempotency keys
+// (internal/runstart) and the same ownership. NoMachine and DaemonID apply to
+// a headless start only (no session_id).
+func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opts runstart.Options) (*reliantv1.Run, error) {
+	userID := auth.MustGetUserID(ctx)
+	if msg.GetWorkflow() == "" {
+		return nil, svcerr.InvalidArgument("workflow is required")
+	}
+	if opts.NoMachine && opts.DaemonID != "" {
+		return nil, svcerr.InvalidArgument("no_machine and daemon_id are mutually exclusive")
+	}
+	if msg.GetSessionId() != "" && (opts.NoMachine || opts.DaemonID != "") {
+		return nil, svcerr.InvalidArgument("compute applies to a headless run only, not one in a session")
+	}
+	var (
+		resp *connect.Response[reliantv1.StartRunResponse]
+		err  error
+	)
+	if msg.IdempotencyKey != nil {
+		resp, err = s.startIdempotent(ctx, userID, msg, opts)
+	} else {
+		resp, err = s.start(ctx, userID, msg, opts, "", func(string) {})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetRun(), nil
 }
 
 // start runs whichever path the request takes. clientMessageID, when set, is
@@ -65,6 +97,7 @@ func (s *Service) start(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	opts runstart.Options,
 	clientMessageID string,
 	started func(runID string),
 	delegating ...func(),
@@ -86,7 +119,7 @@ func (s *Service) start(
 	if msg.SessionId != "" {
 		resp, err = s.startInSession(ctx, userID, msg, clientMessageID, bound, notify...)
 	} else {
-		resp, err = s.startWithNewSession(ctx, userID, msg, clientMessageID, bound, notify...)
+		resp, err = s.startWithNewSession(ctx, userID, msg, opts, clientMessageID, bound, notify...)
 	}
 	// As with the idempotency key: only a failure before delegation proves
 	// no run was started.
@@ -121,6 +154,7 @@ func (s *Service) startIdempotent(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	opts runstart.Options,
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
 	key := msg.GetIdempotencyKey()
 	if key == "" {
@@ -130,7 +164,11 @@ func (s *Service) startIdempotent(
 		// Never start it unkeyed: the caller asked for a promise.
 		return nil, svcerr.Unimplemented("idempotency_key is not supported by this server")
 	}
-	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, msg)
+	var keyed proto.Message = msg
+	if opts.Keyed != nil {
+		keyed = opts.Keyed
+	}
+	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, keyed)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to claim the idempotency key"))
 	}
@@ -164,9 +202,11 @@ func (s *Service) startIdempotent(
 		}
 	}
 	delegated := false
-	resp, err := s.start(ctx, userID, msg, claim.ClientMessageID, started, func() { delegated = true })
+	resp, err := s.start(ctx, userID, msg, opts, claim.ClientMessageID, started, func() { delegated = true })
 	// Local failures and delegated validation refusals prove only this attempt
 	// did not start. A recovery inherits uncertainty from the earlier attempt.
+	// Do not infer refusal from arbitrary error codes (a timeout, internal
+	// error or failed precondition may follow acceptance).
 	var validation *launch.ValidationError
 	refused := errors.As(err, &validation) || svcerr.Code(err) == connect.CodeInvalidArgument
 	if err != nil && !claim.Recovering && !accepted && (!delegated || refused) {
@@ -255,6 +295,7 @@ func (s *Service) startWithNewSession(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	opts runstart.Options,
 	clientMessageID string,
 	started func(runID string),
 	delegating ...func(),
@@ -274,14 +315,24 @@ func (s *Service) startWithNewSession(
 	if msg.Mode != "" {
 		create.Mode = &msg.Mode
 	}
-	if clientMessageID != "" && len(msg.Messages) > 0 {
+	if clientMessageID != "" {
 		create.ClientMessageId = &clientMessageID
+	}
+	if opts.NoMachine {
+		create.NoMachine = proto.Bool(true)
+	}
+	if opts.DaemonID != "" {
+		create.DaemonId = &opts.DaemonID
 	}
 
 	for _, notify := range delegating {
 		notify()
 	}
-	resp, err := s.deps.Chats.StartChat(ctx, connect.NewRequest(create))
+	start := s.deps.Chats.StartChat
+	if len(msg.Messages) == 0 {
+		start = s.deps.Chats.StartWorkflow
+	}
+	resp, err := start(ctx, connect.NewRequest(create))
 	if err != nil {
 		return nil, err
 	}

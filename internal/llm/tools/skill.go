@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -646,6 +647,38 @@ func truncateDescription(desc string, maxLen int) string {
 	return cut + ellipsis
 }
 
+// SkillAnnouncementBudget is the most characters of a skill's description the
+// per-turn announcement shows. The announcement is fixed text in every chat's
+// prompt, so it is held tighter than SkillDescriptionBudget, which the
+// on-demand listings (list, search, a load's navigation) keep. 90 keeps each
+// description's purpose: its first sentence when that fits, else its opening
+// words (announcementDescription). Measured on the default catalog of a
+// multi-repo project without a root forge.yaml (29 top-level skills): 4.7KB
+// at 150, 3.1KB at 90.
+const SkillAnnouncementBudget = 90
+
+// announcementSubSkillsMarker flags an announced skill that has sub-skills;
+// the announcement's header says what it means.
+const announcementSubSkillsMarker = "(+sub)"
+
+// announcementDescription fits desc into SkillAnnouncementBudget. A
+// description that fits is whole. An over-long one ends at its last sentence
+// end inside the budget when that keeps at least half of it, so a complete
+// first sentence reads as complete, with no ellipsis; otherwise it is cut at a
+// word boundary by truncateDescription.
+func announcementDescription(desc string) string {
+	desc = strings.Join(strings.Fields(desc), " ")
+	runes := []rune(desc)
+	if len(runes) <= SkillAnnouncementBudget {
+		return desc
+	}
+	head := string(runes[:SkillAnnouncementBudget+1])
+	if i := strings.LastIndex(head, ". "); i >= 0 && utf8.RuneCountInString(head[:i+1]) >= SkillAnnouncementBudget/2 {
+		return head[:i+1]
+	}
+	return truncateDescription(desc, SkillAnnouncementBudget)
+}
+
 // SkillsAnnouncement returns a brief summary of top-level skills for system
 // prompt injection. Operates purely on the provided slice — no filesystem.
 // Returns empty string when no skills are eligible.
@@ -676,11 +709,11 @@ func SkillsAnnouncement(skills []config.StoredSkill) string {
 	tops = uniq
 
 	var sb strings.Builder
-	sb.WriteString("\n\n<system-reminder>\nAvailable skills (use the skill tool to load):\n")
+	sb.WriteString("\n\n<system-reminder>\nAvailable skills (load with the skill tool; " + announcementSubSkillsMarker + " = has sub-skills):\n")
 	for _, def := range tops {
-		fmt.Fprintf(&sb, "- %s: %s", def.SkillPath, truncateDescription(def.Description, SkillDescriptionBudget))
+		fmt.Fprintf(&sb, "- %s: %s", def.SkillPath, announcementDescription(def.Description))
 		if hasChildren(skills, def.SkillPath) {
-			sb.WriteString(" (has sub-skills)")
+			sb.WriteString(" " + announcementSubSkillsMarker)
 		}
 		sb.WriteString("\n")
 	}

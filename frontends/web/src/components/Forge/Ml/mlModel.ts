@@ -95,7 +95,7 @@ export function lossSeries(run: MlRun): MlRun["metrics"][number] | null {
   return run.metrics.find((m) => m.name === "loss" || m.name.endsWith("/loss")) ?? null;
 }
 
-export const percent = (value: number) => `${Math.round(value)}%`;
+export const percent = (value: number) => (Number.isFinite(value) ? `${Math.round(value)}%` : "—");
 
 /** Seconds as a stage's time: "850 ms", "4.2 s", "3 min 10 s". */
 export function seconds(value: number): string {
@@ -106,7 +106,7 @@ export function seconds(value: number): string {
   return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
 }
 
-export const millis = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`);
+export const millis = (value: number) => (!Number.isFinite(value) ? "—" : value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`);
 
 /** An eval metric's value: fractions to three places, anything larger to two. */
 export function metricValue(value: number): string {

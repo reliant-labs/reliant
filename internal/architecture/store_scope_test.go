@@ -67,9 +67,12 @@ var sealedTableSQL = regexp.MustCompile(
 
 // storeCallAllowlist maps a handler or tool package directory to the store
 // functions it may call. An entry's function must take a typed owner (or an
-// id the caller already authorized) and fail closed on an empty one. Empty
-// today: handlers reach the store only through the internal/db facade.
-var storeCallAllowlist = map[string][]string{}
+// id the caller already authorized) and fail closed on an empty one, unless
+// it is a pure conversion that cannot access tenant data.
+var storeCallAllowlist = map[string][]string{
+	// Pure state/stop-reason mapping; performs no store reads or writes.
+	"internal/handlers/engine_run": {"EngineRunStatusOf"},
+}
 
 // storeIdents classifies the exported identifiers of internal/store.
 type storeIdents struct {

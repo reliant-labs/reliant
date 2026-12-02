@@ -60,8 +60,8 @@ func TestReliantCapabilities_PinsRoutingFacts(t *testing.T) {
 		"If the user named another tool or platform, use theirs",
 		"reliant forge agent skill load forge",
 		"https://github.com/reliant-labs/forge",
-		"cron-kind workloads and operators need",
 		"Move to Forge",
+		"Not for data science, ML, embedded or game work",
 		"reliant forge obs check <env> --wait --json",
 		"Report \"not proven good\"",
 		"reliant forge db query <env>",
@@ -73,8 +73,9 @@ func TestReliantCapabilities_PinsRoutingFacts(t *testing.T) {
 
 // The failure this guide exists to prevent: an agent that reads forge as a
 // backend framework and hands a landing page to some other host. Frontend-only
-// work must be a reason to use forge in its own right — its own routing row and
-// its own bullet, ahead of backends — with the concrete things it gets.
+// work must be a reason to use forge in its own right — its own routing row,
+// ahead of backends, and the concrete things a static site gets — while the
+// long feature lists live behind the forge skills, not in every prompt.
 func TestReliantCapabilities_FrontendOnlyIsFirstClass(t *testing.T) {
 	// Whitespace-collapsed, so re-wrapping the markdown does not break the pins.
 	g := strings.Join(strings.Fields(reliantCapabilities), " ")
@@ -82,9 +83,11 @@ func TestReliantCapabilities_FrontendOnlyIsFirstClass(t *testing.T) {
 	for _, want := range []string{"landing page", "marketing", "docs site", "SPA", "PWA"} {
 		assert.Contains(t, g, want)
 	}
-	// Its own routing row, pointing at the static-site skill.
+	// Its own routing row, pointing at the static-site skill, before the
+	// backend row.
 	assert.Contains(t, g, "| A frontend that will be deployed, with or without a backend")
 	assert.Contains(t, g, "reliant forge agent skill load deploy/static-site")
+	assert.Less(t, strings.Index(g, "| A frontend that will be deployed"), strings.Index(g, "| Code that keeps running"))
 
 	// Default, not "consider".
 	assert.Contains(t, g, "Default to it for anything that will be deployed — a frontend alone included")
@@ -92,26 +95,22 @@ func TestReliantCapabilities_FrontendOnlyIsFirstClass(t *testing.T) {
 
 	// What a frontend-only project concretely gets.
 	for _, want := range []string{
+		"A static site is a full forge project",
 		"dev, staging and prod environments",
-		"`reliant forge env up dev`",
 		"promoted by digest",
 		"static hosting with a CDN",
 		"static sites are free, any number of them, in one org per person",
 		"custom domains",
-		"`reliant forge ui component search`",
-		"`frontend/design` skill",
-		"`.forge/logs/<env>/`",
-		"room to add an API",
 	} {
 		assert.Contains(t, g, want)
 	}
+}
 
-	// Honest about PWAs: forge does not scaffold a service worker or manifest.
-	assert.Contains(t, g, "the service worker and manifest are yours to write")
-
-	// Frontend-only comes before backends, so it does not read as an afterthought.
-	assert.Less(t, strings.Index(g, "**Frontend-only projects:**"), strings.Index(g, "**Backends:**"))
-	assert.NotContains(t, g, "**Frontends:**", "the old footnote bullet is gone")
+// The guide is fixed text in every chat's prompt: depth goes behind a skill
+// load, so it stays small.
+func TestReliantCapabilities_StaysCompact(t *testing.T) {
+	assert.Less(t, len(reliantCapabilities), 4096, "move detail behind `reliant forge agent skill load forge` instead")
+	assert.NotContains(t, reliantCapabilities, "**Backends:**", "the forge feature lists live in the forge skill")
 }
 
 func readScaffoldedV1(t *testing.T) string {

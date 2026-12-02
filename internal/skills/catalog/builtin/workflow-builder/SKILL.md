@@ -161,6 +161,28 @@ container engine's socket), sees only its own processes, and has no capabilities
 write its working directory, and on macOS and Windows only the environment is scrubbed. Never tell an agent to look
 elsewhere for a token; publish with a `git_publish` node.
 
+### An agent on an organization's connection
+
+An agent's integration tools use the run owner's default connection. An organization's connection is never a
+default, and a Reliant Engine app's service account has no connection of its own, so name the connection on the
+agent's `call_llm` node in its `connections` argument, per integration id:
+
+```yaml
+- id: agent
+  type: call_llm
+  args:
+    tools_config: {preloaded_tools: [github__pr_get]}
+    connections:
+      github: "{{ inputs.github_connection }}"   # a connection id, literal or expression
+```
+
+The whole map may be one expression (`connections: "{{ inputs.connections }}"`). The model never sees the id.
+Every tool of a named integration is bound to it and offered only while it is usable; a call never falls back to the
+owner's default or a delegated broker. An empty value names nothing (the usual resolution). It is an argument, not
+a `tools_config` key, so a release older than it refuses the workflow instead of ignoring it. Do not also set a tool's
+own `tools_config.tools.<tool>.connection` for that integration: validation refuses it. `builtin://autopilot-agent`
+takes the map as its `connections` input.
+
 ### Threading
 
 Modes: `inherit` (default), `new`, `fork`
@@ -849,7 +871,7 @@ condition: "nodes.check.exit_code == 0"
 | Name | Description |
 |------|-------------|
 | `agent` | Standard interactive agent. Loops while LLM returns tool calls, returns when LLM responds with no tool calls. Will always start on a thread that is seeded with the user's message. User interaction occurs outside of the workflow. Uses inline save_message for frontend activity association. |
-| `autopilot-agent` | The one agent loop every Autopilot workflow runs. It is a building block, not something to start. Structural limits: - The agent is offered EXACTLY the tools its caller names in `tools`, and nothing is loadable (loadable_tools: []), so it can never reach pr_review_create, issue_update, git_publish or any tool the caller did not name. - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind the shell to `credentials: none`. - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human. It loops until the response tool is called, at most max_turns turns. |
+| `autopilot-agent` | The one agent loop every Autopilot workflow runs. It is a building block, not something to start. Structural limits: - The agent is offered EXACTLY the tools its caller names in `tools`, and nothing is loadable (loadable_tools: []), so it can never reach pr_review_create, issue_update, git_publish or any tool the caller did not name. - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind the shell to `credentials: none`. - `connections` names the connection each integration's tools authenticate with (an organization's, say); the model never sees it, and a named connection never falls back to the owner's default. - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human. It loops until the response tool is called, at most max_turns turns. |
 | `autopilot-ensure-labels` | Makes sure the labels an Autopilot workflow uses exist in a repository, with a colour and a description. Building block of the Autopilot pack; not meant to be started on its own. |
 | `autopilot-failure-note` | Tells the people on a pull request or issue that an Autopilot run could not finish, once. Building block of the Autopilot pack's on_failure handlers; not meant to be started on its own. |
 | `autopilot-issue-worker` | Works an issue that someone you trust opted in, by labelling it agent:ready or by mentioning @reliant in a comment. It takes a lease on the issue, makes a worktree from the default branch, lets a restricted agent (a shell with no credentials, nothing loadable) write a failing test and then the fix, runs the repo's fast gate, and then git_publish pushes an autopilot/ branch (never the default branch, never a force) and a PR is opened that closes the issue. If it cannot be done the issue is labelled agent:punted or agent:blocked with exactly what is missing. Never merges, never approves. Part of the Autopilot pack. |

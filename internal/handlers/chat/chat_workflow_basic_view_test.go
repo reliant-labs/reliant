@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatselection"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/ptr"
 
 	"connectrpc.com/connect"
@@ -30,7 +31,7 @@ import (
 func basicViewStepIDs(t *testing.T, view reliantv1.WorkflowExecutionView, repo Repository, ctx context.Context, chatID string) (map[string]*reliantv1.StepExecution, *countingRepo) {
 	t.Helper()
 	counting := &countingRepo{Repository: repo}
-	service := &Service{deps: Deps{Repo: counting, Chats: chataccesstest.For(counting), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: &MockMessages{}, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	service := &Service{deps: Deps{Repo: counting, Chats: chataccesstest.For(counting), Projects: projectaccesstest.For(counting), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: &MockMessages{}, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	resp, err := service.GetWorkflowExecutions(ctx, connect.NewRequest(&reliantv1.GetWorkflowExecutionsRequest{
 		ChatId: chatID,
 		View:   view,
@@ -195,7 +196,7 @@ func TestGetWorkflowExecutions_ThreadTreeHasNoPerWorkflowQueries(t *testing.T) {
 	}))
 
 	counting := &countingRepo{Repository: rowreads.WithRepo(repo)}
-	service := &Service{deps: Deps{Repo: counting, Chats: chataccesstest.For(counting), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: &MockMessages{}, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	service := &Service{deps: Deps{Repo: counting, Chats: chataccesstest.For(counting), Projects: projectaccesstest.For(counting), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: &MockMessages{}, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	resp, err := service.GetWorkflowExecutions(ctx, connect.NewRequest(&reliantv1.GetWorkflowExecutionsRequest{ChatId: chatID}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.AllRootWorkflows[0].Children, childCount+1)

@@ -200,7 +200,7 @@ func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConne
 			if row == nil || normalizeProjectPath(row.Path) != path {
 				continue
 			}
-			project, err := s.deps.Repo.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
+			project, err := s.deps.Access.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
 			if err == nil && project != nil && scope.Includes(project.OrgID) {
 				return project
 			}
@@ -228,6 +228,13 @@ func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConne
 // path is where the daemon announced the checkout: its path ON THAT MACHINE,
 // which is the one to read forge.yaml at.
 func (s *Service) learnForgeNameForProject(ctx context.Context, conn *daemonConnection, project *db.Project, path string) {
+	s.readForgeFactsAsync(ctx, conn, project, path, 0)
+}
+
+// readForgeFactsAsync is learnForgeNameForProject with the forge-app refresh
+// skipped while every repo had a complete scan within appsStaleAfter (0
+// always asks; projectfacts.RefreshForgeApps).
+func (s *Service) readForgeFactsAsync(ctx context.Context, conn *daemonConnection, project *db.Project, path string, appsStaleAfter time.Duration) {
 	if conn == nil || project == nil {
 		return
 	}
@@ -244,13 +251,16 @@ func (s *Service) learnForgeNameForProject(ctx context.Context, conn *daemonConn
 			case <-readCtx.Done():
 			}
 		}()
-		sender := connCommandSender{svc: s, conn: conn}
-		projectfacts.LearnForgeName(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
-		// And every forge app in the clone's repos, off the same disk.
-		projectfacts.RefreshForgeApps(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, 0)
+		s.readForgeFacts(readCtx, conn, project, path, appsStaleAfter)
 	}()
+}
+
+func (s *Service) readForgeFacts(ctx context.Context, conn *daemonConnection, project *db.Project, path string, appsStaleAfter time.Duration) {
+	sender := connCommandSender{svc: s, conn: conn}
+	projectfacts.LearnForgeName(ctx, sender,
+		s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
+	projectfacts.RefreshForgeApps(ctx, sender,
+		s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, appsStaleAfter)
 }
 
 // connCommandSender adapts one daemon CONNECTION to the ForgeNameReader that
@@ -462,6 +472,7 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 			"projectID", project.ID, "daemonID", conn.daemonID)
 	}
 	if err == nil && stored {
+		s.recordSnapshotForgeFacts(ctx, conn, project, projectPath, snapshot)
 		// The checkout's git flag rides on the snapshot (tools_daemon_git_flag.go).
 		s.reconcileSnapshotGitRepo(ctx, conn, project, projectPath, snapshot)
 	}
@@ -915,7 +926,7 @@ func (s *Service) machineCheckoutAt(ctx context.Context, conn *daemonConnection,
 		if row == nil || ospath.Clean(row.Path) != want {
 			continue
 		}
-		project, err := s.deps.Repo.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
+		project, err := s.deps.Access.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
 		if err == nil && project != nil && scope.Includes(project.OrgID) {
 			return project, nil
 		}

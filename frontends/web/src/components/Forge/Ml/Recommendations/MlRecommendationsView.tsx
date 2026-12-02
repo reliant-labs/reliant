@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { MlFrame, MlRead } from "../MlParts";
 import { Chip, EmptyNote, findingStateOf, fmtAgo, fmtGpuHours, fmtPct, fmtUsd, KpiStrip, severityOf, StatusDot, SubjectLink, tsMs, useMl, useMlSearch, findingCategoryOf, tail } from "../kit";
 import Card from "@/components/forge-ui/card";
+import { NO_PRICE_SHEET } from "../Fleet/parts";
 import { FindingPanel } from "./FindingPanel";
 import {
   activeFilterCount,
@@ -27,6 +28,7 @@ import {
   filterFindings,
   fixKindLabel,
   groupFindings,
+  impactText,
   inboxKpis,
   needsClosed,
   parseFilter,
@@ -65,8 +67,10 @@ function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsRespo
         testId="ml-recs-kpis"
         items={[
           { label: "Open findings", value: kpis.open, sub: `${kpis.critical} critical`, tone: kpis.critical ? "danger" : undefined },
-          { label: "Impact", value: `${fmtUsd(kpis.usdPerDay)}/day`, sub: "money at stake, where it is known", hero: true },
-          { label: "GPU time", value: `${fmtGpuHours(kpis.gpuHoursPerDay)}/day`, sub: "idle, lost or slowed" },
+          kpis.priced
+            ? { label: "Impact", value: `${fmtUsd(kpis.usdPerDay)}/day`, sub: "money at stake, where it is known", hero: true }
+            : { label: "Impact", value: "unpriced", sub: <span title={NO_PRICE_SHEET}>no price sheet: GPU time below</span> },
+          { label: "GPU time", value: `${fmtGpuHours(kpis.gpuHoursPerDay)}/day`, sub: "idle, lost or slowed", hero: !kpis.priced },
           { label: "Runs at risk", value: kpis.runsAtRisk, tone: kpis.runsAtRisk ? "warning" : undefined, sub: "named by a health or training finding" },
           { label: "Telemetry coverage", value: fmtPct(kpis.coverageRatio), sub: `${kpis.coverageGaps} gaps`, href: undefined },
         ]}
@@ -133,7 +137,11 @@ function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsRespo
         />
       </FilterBar>
       <Card padding="none" className="overflow-hidden" data-testid="ml-recs-inbox">
-        {groups.length === 0 ? (
+        {data.findings.length === 0 ? (
+          <div className="px-4" data-testid="ml-recs-none">
+            <EmptyNote>No findings: nothing to fix in the connected clusters.</EmptyNote>
+          </div>
+        ) : groups.length === 0 ? (
           <div className="px-4">
             <EmptyNote>Nothing matches these filters.</EmptyNote>
           </div>
@@ -232,7 +240,7 @@ function FindingRow({ f, selected, onOpen, nowMs }: { f: MlFinding; selected: bo
           {f.summary}
         </div>
       </td>
-      <td className="whitespace-nowrap px-3 text-right align-middle tabular-nums text-ink">{f.impact?.text || "—"}</td>
+      <td className="whitespace-nowrap px-3 text-right align-middle tabular-nums text-ink">{impactText(f)}</td>
       <td className="whitespace-nowrap px-3 align-middle text-meta">
         {first ? <SubjectLink subject={first} className="inline-block max-w-40 truncate align-bottom">{first.label || tail(first.id)}</SubjectLink> : "—"}
         {f.subjects.length > 1 && <span className="text-ink-muted"> +{f.subjects.length - 1}</span>}

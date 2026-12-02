@@ -115,6 +115,8 @@ Saving a change and delivering it are two steps. The change's page in the Experi
 
 "Delivered" means written to the static site's origin or to the workload's ConfigMap, not seen by every page or pod. A page applies it on its next load, and a running workload picks it up about a minute after the write plus the SDK's 10 second re-read. Each target is listed with its kind (hosted site or hosted workloads), name and the time it was last written.
 
+<a id="apps-that-are-not-on-reliant-hosting" />
+
 ### Apps that are not on Reliant Cloud
 
 <Warning>

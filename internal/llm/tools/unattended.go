@@ -82,6 +82,10 @@ var unattendedWithheld = []struct {
 		withholds: toolNamed(ToolGetGtmThread),
 		reason:    "unattended runs can't read GTM email replies (inbound email is outside text)",
 	},
+	// record_gtm_reply is not withheld: it is the reply watcher's own
+	// unattended step, writes only the run owner's own sent items' threads
+	// with what the owner's own mailbox holds, and hands the run no text
+	// (get_gtm_thread, above, is the path to the text).
 	{
 		// A connection proposal is a card a person completes in the
 		// connection dialog; with nobody attending it could only wait.

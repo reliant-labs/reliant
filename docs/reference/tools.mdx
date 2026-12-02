@@ -937,57 +937,25 @@ Write portable commands, and PROBE before relying on either dialect:
   different things (or nothing) in PowerShell.
 - Do not guess path separators; use paths exactly as they were given to you.
 #### WHEN NOT TO USE THIS TOOL
-- File editing → use edit/write. File reading → use view.
+Editing, writing or reading files: use edit/write/view, never the shell.
 
-#### 🔎 SEARCHING THE CODEBASE
-- Go and TypeScript: for "who calls X", "what does X call", "what implements X" or
-  "where is X defined", call the code_context TOOL, not rg or a hand-run gopls/tsserver:
-  a call site never names its receiver's type, so a grep walk matches every
-  same-named method and compounds the error at each hop.
-- Other languages have no language server, so rg IS the tool; keep caller walks
-  shallow and verify them (the 'code-search' skill has the per-language table).
-- Prefer 'rg' (fall back to 'grep -r' / 'find'), ALWAYS from a relative path
-  ('rg pattern internal/'), never an absolute root. rg honours .gitignore; exclude
-  vendored trees otherwise (--glob '!node_modules' --glob '!vendor').
-- Bound the results ('rg -l', 'rg -m 20', '| head'): an unbounded dump can exhaust
-  the output budget.
-- ⚠️ 'rg -r' IS NOT RECURSIVE: -r is --replace, so 'rg -r pattern .' prints rewritten
-  lines that look like real matches. rg recurses by default. -t/-T select file
-  TYPES and -f reads patterns from a file, unlike grep.
+#### 🔎 SEARCHING
+- Go/TypeScript callers, callees, implementations or definitions: the code_context TOOL, not rg or a hand-run gopls/tsserver (grep cannot resolve a call's receiver type). Other languages: rg, with shallow, verified caller walks ('code-search' skill).
+- rg (else grep -r / find) from a RELATIVE path ('rg pattern internal/'), never an absolute root; exclude vendored trees (--glob '!vendor'). Bound results ('rg -l', 'rg -m 20', '| head').
+- ⚠️ 'rg -r' IS NOT RECURSIVE: it is --replace, and its rewritten lines look like real matches. rg recurses by default; -t/-T are file TYPES, -f a pattern file.
 
 #### 🚫 NEVER SCAN THE FILESYSTEM
-'find / ...', 'find ~ ...' or 'grep -r ... /usr' are REFUSED before they run: they
-read the whole machine and starve every other agent on this disk. Search a relative
-path; find a DEPENDENCY's source through its package manager ('go list -m -f
-"\{`{.Dir}`\}" `<module>`', 'go env GOMODCACHE', 'npm root'); name a specific directory
-if you truly need a filesystem search.
+'find /', 'find ~' or 'grep -r ... /usr' are REFUSED: they starve every agent on this disk. Find a dependency through its package manager ('go list -m -f "\{`{.Dir}`\}" `<module>`', 'go env GOMODCACHE', 'npm root') or name a specific directory.
 
-#### ⛓️ CHAIN PROBES — ONE CALL ANSWERS MANY QUESTIONS
-A turn costs a full model generation whether it carries one probe or nine. Separate
-probes with ';' and label each with an echo, and one call returns the whole picture:
-
-    ls internal/handlers/; echo "=== proto ==="; grep -n '^message' proto/foo.proto | head -40
-
-Chaining also covers a probe that DEPENDS on the previous one, which parallel tool
-calls cannot: f=$(rg -l 'ListWidgetsRequest' proto/); grep -n 'ListWidgets' -A 12 "$f"
-Measured: agents that chain average ~8 probes per call, agents that do not ~3, and
-the difference is turns. Chaining and parallel calls compose: issue every call you
-have already decided in the SAME turn.
+#### ⛓️ CHAIN PROBES
+A turn costs a full generation, one probe or nine. Chain with ';', label each with an echo; a later probe can use an earlier one's output (parallel calls cannot):
+    ls internal/; echo "=== proto ==="; f=$(rg -l 'ListWidgetsRequest' proto/); grep -n 'ListWidgets' -A 12 "$f"
+Also make every call you have already decided in the SAME turn.
 
 #### Usage
-- Output is capped at 16000 bytes (max_output to change it; tail_lines for the end);
-  the result says when it was truncated.
-- Timeout defaults to 60s, max 600000ms. Run anything longer with
-  run_in_background: true, then shell_wait (block until it exits), shell_output
-  (read it), shell_list and shell_kill. A background process idle for 4 hours (no
-  output and no agent using it) whose chat has no run in progress is stopped; set
-  keep_alive only for a long-lived server the user will keep using, and stop your own
-  servers with shell_kill.
-- Never write files through the shell; use edit/write.
-- Separate commands with ';' or '&&', not newlines (newlines are fine in quotes).
-- Each call is a fresh, stateless shell: cd and exported variables do not persist
-  (use the env parameter, or chain with &&). The working directory is always the
-  current worktree, so do not cd to it; cd into a subdirectory within one command.
+- Each call is a fresh, stateless shell in the current worktree: cd and exports do not persist (use env, or cd within one command). Separate commands with ';' or '&&', not newlines.
+- Output caps at 16000 bytes (max_output, tail_lines); timeout 60s, max 600000ms.
+- Longer work: run_in_background: true, then shell_wait (blocks until exit); also shell_output, shell_list, shell_kill. Never detach (nohup, &, setsid, disown). Idle background processes are stopped after 4 hours (see keep_alive); stop your own with shell_kill.
 - Never update git config.
 
 ---
@@ -1883,7 +1851,7 @@ _Miscellaneous tools and utilities._
 
 | Tool | Tags | Description |
 |------|------|-------------|
-| [`ask_user`](#ask_user) | coding:default, coding:core, coding:plan | Ask the user one or more questions. By default the question is posted to the user (in the chat an... |
+| [`ask_user`](#ask_user) | coding:default, coding:core, coding:plan | Ask the user one or more questions (up to 4, related ones in one call): to clarify, get a decisio... |
 | [`change_results`](#change_results) | readonly | Read the results of one Forge Change experiment run, as the control plane computes them: the verd... |
 | [`component_library`](#component_library) | readonly, coding:plan | Component library with 61 production-ready React/TypeScript components for building UIs, dashboar... |
 | [`control_run`](#control_run) | runs | Pause, resume or cancel another top-level run the user owns. |
@@ -1951,7 +1919,7 @@ _Miscellaneous tools and utilities._
 | [`list_machines`](#list_machines) | readonly | List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected)... |
 | [`list_pending_questions`](#list_pending_questions) | readonly | List the questions you and your sub-agents have asked the user (ask_user) that are still unanswered. |
 | [`list_runs`](#list_runs) | runs, readonly | List the user's recent top-level runs (chats), most recently active first, with the state of each... |
-| [`load_tool`](#load_tool) | coding:default, coding:core, readonly, coding:plan | Dynamically load a tool by name or search for available tools. |
+| [`load_tool`](#load_tool) | coding:default, coding:core, readonly, coding:plan | Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn. |
 | [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout o... |
 | [`manage_machine`](#manage_machine) | - | Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Sett... |
 | [`manage_machine_pool`](#manage_machine_pool) | - | Define or delete one of the user's machine pools: a named set of their machines (those whose labe... |
@@ -1990,44 +1958,21 @@ _Miscellaneous tools and utilities._
 
 **Tags:** `coding:default`, `coding:core`, `coding:plan`
 
-Ask the user one or more questions. By default the question is posted to the user (in the chat and their inbox) and the tool returns at once: you keep working. Use this when you want to:
-1. Clarify ambiguous instructions
-2. Get user preferences or decisions
-3. Offer choices about implementation direction
-4. Confirm before taking significant actions
+Ask the user one or more questions (up to 4, related ones in one call): to clarify, get a decision or preference, offer implementation choices, or confirm a significant action.
 
-Default (async) — the norm: proceed on a sensible default, usually the option you recommend, and say in the question which one you are going with. If the user answers, the answer arrives later as a message from the user; adjust your work then if it changes anything. Do not wait for it and do not ask the same question again. If your work makes a question moot before it is answered, withdraw it (withdraw_question) so it leaves the user's inbox.
+- Default (async), the norm: the question is posted (chat and inbox) and the tool returns at once. Proceed on a sensible default, usually your recommended option, and say in the question which one. An answer arrives later as a user message; adjust then if needed. Do not wait or ask again.
+- blocking: true, the exception: stop until the user answers. Only when every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs their go-ahead.
+- task: true: each entry is a to-do only the user can do (sign in or run a command on their machine, change something in an external system, provide a secret or file, a physical action). Write it as an instruction (what and why), say what you do meanwhile and what happens once it is done; no options. The user marks it done or not done, optionally with a note. Combines with blocking (e.g. "Run gcloud auth login, then mark this done").
 
-blocking: true — the exception: stop and wait for the answer. Use it only when you truly cannot make progress without it — every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs the user's go-ahead first.
+Before asking, call list_pending_questions if you may have asked already: never re-ask a pending question. Withdraw (withdraw_question) any question your work or default made moot, so it leaves the user's inbox; check before finishing.
 
-task: true — a to-do for the user instead of a question. Use it for something only the user can do: sign in or run a command on their machine, approve or change something in an external system, provide a secret or a file, a physical action. Each entry of questions is then one task: write its question as an instruction to the user (what to do, and why), say what you do meanwhile and what happens once it is done, and give no options. The user marks each task done or not done, optionally with a note or the reason they did not do it. It combines with blocking: by default you keep working and get a message when the user marks it; with blocking: true you wait until they do (e.g. "Run gcloud auth login, then mark this done").
+Each question stands on its own: the user may see it alone in their inbox, without this chat. Name what it is about (the issue, PR, file or system, not a bare id: "PR #123, retrying on daemon reconnect", not "#123"), why you are asking now, and what you will do by default. No internal shorthand, no "above" or "earlier". Each option's description says what choosing it means in practice and its main trade-off, never the label again.
 
-Before asking, call list_pending_questions if you may have asked already: do not ask a question that is still pending. Before finishing, withdraw questions your default made moot.
+Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they", "the agent" or "we"; name anyone else ("the PR author", "the sub-agent fixing the build"). Every option names who acts, the same party in its label and its description: "I…" when you will do it once it is picked, "You…" when the reader must do it. A bare verb ("Apply it") is ambiguous.
+- Good: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in; you do nothing more."
+- Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
 
-Make each question stand on its own. Include enough context for users, as sometimes they may only see the question in isolation in their feed. Someone who has not read this chat must be able to answer it:
-- Say what the decision is about: name the issue, PR, file or system, not just an id ("PR #123, retrying on daemon reconnect", not "#123").
-- Say why you are asking now: what you found, or what is blocked on the answer.
-- In each option's description, say what choosing it means in practice and its main trade-off; do not restate the label.
-- Say what you will do by default if nobody answers.
-- Avoid internal shorthand, ids with no description, and references to "above", "earlier" or other messages the user may not see.
-
-Write every question and option as you, the agent, speaking directly to the user, so that "I" and "you" each mean exactly one party:
-- "I", "me", "my" are you, the agent asking. "You", "your" are the person reading and answering.
-- Never call the reader "the user" or "they", and never call yourself "the agent" or "we": they read the question as if you were talking to them.
-- Name anyone else explicitly: "the sub-agent fixing the build", "the PR author", "the reviewer bot", "the owner", not "it", "they" or "you".
-- Every option says who does the work, in its label AND its description, and both name the SAME party. "I" in an option means you, the agent, will do it once picked; "You" means the reader must do it themselves. The reader picks an option; picking it does not make them the actor.
-- If you will do the work, the label starts with "I" (or names you): "I add the label", "I merge it now". If the reader must do it, start with "You": "You add the label yourself". A bare verb ("Apply it", "Delete the branch") is ambiguous: avoid it.
-- Never write a "You…" label whose description says "I…" (or the reverse): the reader cannot tell whether they are being asked to act.
-- Good option: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in, citing your approval; the pipeline then re-reviews and merges it. You do nothing more."
-- Bad option: label "You apply it", description "I add breaking:approved to #4174…" (Who applies it: the reader or you?)
-- Good question: "I found two migrations that conflict. Should I keep yours and drop mine? If you don't answer, I'll keep yours."
-- Bad question: "Should the user's migration be kept? The agent will default to keeping it." (Whose migration? Who is "the user"?)
-
-Usage notes:
-- The user will always have an option to provide freetext input in addition to any predefined options.
-- If you recommend a specific option, list it first and add "(Recommended)" to the label.
-- Use allow_multiple: true when choices are not mutually exclusive.
-- Group related questions in a single call (up to 4 questions).
+The user can always answer in free text. List the option you recommend first, with "(Recommended)" in its label. allow_multiple: true when choices are not mutually exclusive.
 
 ---
 
@@ -2698,15 +2643,10 @@ Each entry has the run id (use it with get_run, control_run and send_to_run), ti
 
 **Tags:** `coding:default`, `coding:core`, `readonly`, `coding:plan`
 
-Dynamically load a tool by name or search for available tools.
-
-Use this when you need a tool that isn't currently loaded. You can:
-- Load a specific tool by name: `{"name": "sourcegraph"}`
-- Load every tool carrying a tag in one call: `{"name": "tag:workflow"}`
-  (each tool is still individually checked against what this agent may load)
-- Search for tools by keyword or tag name: `{"query": "workflow"}`
-
-Loaded tools become available immediately on the next turn.
+Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn.
+- `{"name": "sourcegraph"}`: one tool by exact name
+- `{"name": "tag:workflow"}`: every tool carrying a tag (each still checked against what this agent may load)
+- `{"query": "workflow"}`: search tool names and tags by keyword
 
 ---
 

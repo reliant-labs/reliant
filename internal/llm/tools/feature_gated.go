@@ -58,6 +58,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolSaveGtmAngle:        featuregate.GTM,
 	// A sent email's stored thread (gtm_thread_tools.go).
 	ToolGetGtmThread: featuregate.GTM,
+	// The reply watcher's step (gtm_reply_tools.go).
+	ToolRecordGtmReply: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

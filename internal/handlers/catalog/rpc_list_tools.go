@@ -97,7 +97,7 @@ func (s *Service) entitledFeatures(ctx context.Context) func(featuregate.Feature
 				var err error
 				allowed, err = s.deps.Gate.AllowedForUser(ctx, f, userID)
 				if err != nil {
-					logging.WarnContext(ctx, "[ListTools] Could not establish whether the caller is entitled to a feature; leaving its tools out",
+					logging.WarnContext(ctx, "[catalog] Could not establish whether the caller is entitled to a feature; leaving its tools out",
 						"feature", string(f), "error", err)
 					allowed = false
 				}

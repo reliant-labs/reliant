@@ -19,6 +19,9 @@ describe("learnLinks", () => {
     expect(learnSectionOf({ kind: "obs-view", view: "dashboards" })).toBe("dashboards");
     expect(learnSectionOf({ kind: "site-insights" })).toBe("site-insights");
     expect(learnSectionOf({ kind: "site-insights", view: "accessibility" })).toBe("site-insights");
+    expect(learnSectionOf({ kind: "experiments" })).toBe("experiments");
+    expect(learnSectionOf({ kind: "experiment", changeId: "chg-1" })).toBe("experiments");
+    expect(learnUrl("experiments")).toBe("https://docs.reliantlabs.io/forge/observability/changes");
   });
 
   it("keeps the old Speed insights section, on the guide it moved to", () => {

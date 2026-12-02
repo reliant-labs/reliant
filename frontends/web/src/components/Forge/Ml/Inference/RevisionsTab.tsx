@@ -19,6 +19,7 @@ import {
   fmtAgo,
   fmtCompact,
   fmtInt,
+  has,
   fmtPct,
   fmtTime,
   fmtUnit,
@@ -188,7 +189,7 @@ function ChangesPanel({ c, evals, serviceId, events }: { c: MlChangesComparison;
                 { key: "fb", header: "Thumbs up", numeric: true, render: (e: MlOnlineEval) => fmtPct(e.feedbackPositiveRatio, 1) },
                 { key: "ok", header: "Task success", numeric: true, render: (e: MlOnlineEval) => fmtPct(e.taskSuccessRatio, 1) },
                 { key: "guard", header: "Guardrail triggers", numeric: true, render: (e: MlOnlineEval) => fmtPct(e.guardrailRatio, 1) },
-                { key: "judge", header: "Judge (1–5)", numeric: true, render: (e: MlOnlineEval) => e.judgeScore.toFixed(2) },
+                { key: "judge", header: "Judge (1–5)", numeric: true, render: (e: MlOnlineEval) => (has(e.judgeScore) ? e.judgeScore.toFixed(2) : "—") },
                 { key: "n", header: "Samples", numeric: true, render: (e: MlOnlineEval) => fmtInt(e.samples) },
               ]}
               rows={evals}
