@@ -71113,6 +71113,13 @@
               "map_key_kind": "string",
               "map_value_kind": "message",
               "map_value_type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "connections",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "google.protobuf.Value"
             }
           ],
           "reliant.v1.ToolsInputConfig": [
