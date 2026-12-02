@@ -81,7 +81,12 @@ func TestCRMSyncTemplate(t *testing.T) {
 	assert.False(t, seed.NeedsMCP)
 	assert.Equal(t, []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"}, gtm.RequiredTools(seed.Definition))
 	for _, s := range []string{"record_permission:read-write", "object_configuration:read-write", "note:read-write", "user_management:read",
-		"reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET"} {
+		"reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET",
+		"dedicated test org and CRM workspace", "one scheduled run (15 minutes)",
+		"intended active CRM member", "all mapped deal stages exist", "activity and deal stage in CRM",
+		"each canary outbox row is DONE", "credential non-disclosure", "cancel active runs",
+		"revoke the workflow's ATTIO_SECRET access", "Reconcile CRM against the recorded baseline",
+		"Do not blindly replay DONE rows"} {
 		assert.Contains(t, seed.DescriptionMD, s)
 	}
 

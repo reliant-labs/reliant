@@ -194,15 +194,40 @@ func TestOwnerRestartRepeatBringsTheDeadlineForward(t *testing.T) {
 	assert.EqualValues(t, 1, returns.Load(), "one drain ran")
 }
 
+// watchRestartRequests runs the daemon's restart-request watcher until the
+// test ends. Its cleanup stops the watcher and waits for the drain a signal
+// started: both write the runtime record into dataDir, and a write still in
+// flight when t.TempDir removes the directory fails the test ("directory not
+// empty"). Cleanups run last-in first-out, so this one runs before that removal.
+func watchRestartRequests(t *testing.T, d *daemonClient, dataDir string) chan<- os.Signal {
+	t.Helper()
+	probe := probeDrain(d)
+	ctx, cancel := context.WithCancel(context.Background())
+	signals := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		d.watchRestartRequests(ctx, signals, dataDir)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		d.upgrade.mu.Lock()
+		started := d.upgrade.ownerDraining
+		d.upgrade.mu.Unlock()
+		if started {
+			probe.waitForReturn(t)
+		}
+	})
+	return signals
+}
+
 // The signal takes the request the CLI wrote; a signal with no request (sent
 // by hand) is a drained restart with the daemon's own limit.
 func TestWatchRestartRequestsTakesTheRequest(t *testing.T) {
 	d, dataDir, _ := personsTestDaemon(t, time.Hour)
 	d.results.start("running-1")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	signals := make(chan os.Signal, 1)
-	go d.watchRestartRequests(ctx, signals, dataDir)
+	signals := watchRestartRequests(t, d, dataDir)
 
 	require.NoError(t, daemonstate.WriteRestartRequest(dataDir, daemonstate.RestartRequest{
 		ID: "from-cli", Drain: true, TimeoutMs: time.Minute.Milliseconds(), RequestedAt: time.Now(),
@@ -221,10 +246,7 @@ func TestWatchRestartRequestsTakesTheRequest(t *testing.T) {
 func TestWatchRestartRequestsBareSignalDrains(t *testing.T) {
 	d, dataDir, _ := personsTestDaemon(t, time.Hour)
 	d.results.start("running-1")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	signals := make(chan os.Signal, 1)
-	go d.watchRestartRequests(ctx, signals, dataDir)
+	signals := watchRestartRequests(t, d, dataDir)
 
 	start := time.Now()
 	signals <- os.Interrupt
