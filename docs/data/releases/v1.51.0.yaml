@@ -1,0 +1,23 @@
+version: "v1.51.0"
+date: "2026-12-02"
+title: "2 new features, 1 fix and 3 other changes"
+summary: "Every pull request merged since v1.50.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "engine: end-user principal, end-user session tokens and the end-user authz rule"
+        description: "[#4129](https://github.com/reliant-labs/reliant/pull/4129)"
+      - title: "web: one sign-in host — brand by journey, dark CANONICAL_APP_HOST shim"
+        description: "[#4202](https://github.com/reliant-labs/reliant/pull/4202)"
+  - title: "Changed"
+    items:
+      - title: "pin: forge@d93d4ae0b5eb (snapshot by layer reference, #3329)"
+        description: "[#4212](https://github.com/reliant-labs/reliant/pull/4212)"
+      - title: "forgetest: recognise engine_run scaffold stubs as EngineRunService"
+        description: "[#4216](https://github.com/reliant-labs/reliant/pull/4216)"
+      - title: "feat(web): one sign-in host — brand by journey, dark CANONICAL_APP_HOST shim (#4202)"
+        description: "[#4221](https://github.com/reliant-labs/reliant/pull/4221)"
+  - title: "Fixed"
+    items:
+      - title: "worktrees: every project gets its main worktree at creation, so ListWorktrees declares NO_SIDE_EFFECTS"
+        description: "[#4171](https://github.com/reliant-labs/reliant/pull/4171)"
