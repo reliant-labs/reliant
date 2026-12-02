@@ -122,6 +122,15 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			Revision:     1,
 			CreatedAt:    now,
 			UpdatedAt:    now,
+			ContactID:    strPtrOrNil(in.ContactID),
+		}
+		// The contact it is for: the org's, not suppressed for an email, and
+		// the email's recipient when it names none.
+		if err := s.itemContact(ctx, actor.OrgID, row, false); err != nil {
+			return err
+		}
+		if err := s.snapshotAgentDraft(ctx, actor, row); err != nil {
+			return err
 		}
 		// An ITEM_APPROVE rule approves an item created in REVIEW, in this
 		// transaction.
@@ -135,7 +144,12 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		if err := s.recordAutoApprove(ctx, auto, row.ID); err != nil {
 			return err
 		}
+		note, err := s.draftedForContact(ctx, actor, row)
+		if err != nil {
+			return err
+		}
 		out = itemFromRow(row)
+		out.ContactNote = note
 		return nil
 	})
 	return out, err
@@ -178,8 +192,13 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if in.PublishedURL != nil && !actor.Person() {
 			return personOnly("record where an item was published")
 		}
-		before := itemContent(row)
+		before, prev := itemContent(row), *row
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
+			return err
+		}
+		// Before the content compare: a contact's address filled in as the
+		// recipient is a content change like any other.
+		if err := s.itemContact(ctx, actor.OrgID, row, in.Status != nil && *in.Status == ItemPaused); err != nil {
 			return err
 		}
 		// After every field is applied, so a format change to an email
@@ -219,6 +238,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 			return invalid("scheduled_at", "a scheduled item needs a date")
 		}
+		// What this change teaches (feedback.go): before any auto-approval,
+		// which is no person's act.
+		feedback, err := s.itemFeedback(ctx, actor, &prev, row, in.FeedbackReason)
+		if err != nil {
+			return err
+		}
 		// An ITEM_APPROVE rule approves an item this write puts in REVIEW,
 		// or whose content it changes while there, in this transaction. A
 		// person sending an approved item back to REVIEW unchanged is not
@@ -230,6 +255,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 		}
 		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		if out.ContactNote, err = s.draftedForContact(ctx, actor, row); err != nil {
+			return err
+		}
+		if err := s.recordFeedback(ctx, feedback); err != nil {
 			return err
 		}
 		return s.recordAutoApprove(ctx, auto, row.ID)
@@ -264,6 +295,9 @@ func checkItemUpdate(in UpdateItemInput) error {
 	}
 	if in.EmailTo != nil {
 		checks = append(checks, checkRecipients(*in.EmailTo))
+	}
+	if in.FeedbackReason != nil {
+		checks = append(checks, checkLen("feedback_reason", *in.FeedbackReason, 0, MaxFeedbackReasonLen))
 	}
 	return firstErr(checks...)
 }
@@ -363,6 +397,10 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	}
 	if in.EmailSubject != nil {
 		row.EmailSubject = *in.EmailSubject
+	}
+	if in.ContactID != nil {
+		// itemContact checks the link, in the same transaction.
+		row.ContactID = strPtrOrNil(*in.ContactID)
 	}
 	return nil
 }

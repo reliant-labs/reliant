@@ -101,7 +101,7 @@ describe("OverviewView", () => {
     "GtmService.ListItems": (req: unknown) => {
       const r = req as { status?: GtmItemStatus };
       if (r.status === GtmItemStatus.REVIEW) return { items: [create(GtmItemSchema, { ...item("r1", GtmItemStatus.REVIEW), title: "Launch thread" })] };
-      return { items: [create(GtmItemSchema, { ...item("n1", GtmItemStatus.SCHEDULED), title: "Monday newsletter", scheduledAt: timestampFromDate(new Date(Date.now() + DAY)) })] };
+      return { items: [create(GtmItemSchema, { ...item("n1", GtmItemStatus.SCHEDULED), title: "Monday newsletter", scheduledAt: at(1) })] };
     },
     "GtmService.ListChannels": { response: { channels: [] } },
   });

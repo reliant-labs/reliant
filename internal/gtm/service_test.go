@@ -95,6 +95,9 @@ func newFixture(t *testing.T) *fixture {
 		Connections: f.conns,
 		Assets:      f.blobs,
 		Attachments: f.files,
+		// Aliases on: the alias tests configure them; the gate itself is
+		// TestSendAsAliasGate's.
+		Cfg: aliasesOn,
 	})
 	return f
 }
@@ -254,6 +257,27 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 		assert.NotErrorIs(t, err, gateErr)
 		assert.Nil(t, svcerr.Cause(err))
 		assert.Contains(t, logged.String(), "membership outage")
+	})
+	// The real gate over an org entitlement: a control-plane outage on the
+	// entitlement read costs the console its GTM tab (enabled = false), never
+	// the GetAccess request.
+	t.Run("entitlement outage costs the feature, not the request", func(t *testing.T) {
+		g := featuregate.New(nil,
+			&featuregate.MockMembership{IsMemberFunc: func(context.Context, string, string) (bool, bool, error) { return true, true, nil }},
+			&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) {
+				return nil, errors.New("control plane unreachable")
+			}})
+		got, err := New(Deps{Store: &MockStore{}, Gate: g}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.False(t, got.Enabled)
+	})
+	t.Run("entitled by org entitlement", func(t *testing.T) {
+		g := featuregate.New(nil,
+			&featuregate.MockMembership{IsMemberFunc: func(context.Context, string, string) (bool, bool, error) { return true, true, nil }},
+			&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) { return []string{orgA}, nil }})
+		got, err := New(Deps{Store: &MockStore{}, Gate: g}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.True(t, got.Enabled)
 	})
 	t.Run("entitled", func(t *testing.T) {
 		got, err := newFixture(t).svc.GetAccess(ctx(), person)
@@ -1116,8 +1140,10 @@ func (f *fixture) send(it Item) SendItemEmailInput {
 	return SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1"}}
 }
 
-func sendsAs(id string) func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-	return func(context.Context, Actor, EmailRun, EmailMessage) (string, error) { return id, nil }
+func sendsAs(id string) func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+	return func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{MessageID: id}, nil
+	}
 }
 
 func TestApprovalHash(t *testing.T) {
@@ -1216,7 +1242,7 @@ func TestSendItemEmail(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
 		var during []error
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			for _, in := range []UpdateItemInput{
 				{ID: it.ID, ExpectedRevision: it.Revision, BodyMD: ptr("changed mid-send")},
 				{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemPaused)},
@@ -1228,7 +1254,7 @@ func TestSendItemEmail(t *testing.T) {
 			}
 			_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		got, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.NoError(t, err)
@@ -1245,8 +1271,8 @@ func TestSendItemEmail(t *testing.T) {
 	t.Run("a send in doubt holds the item until a person resolves it", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", errors.New("gmail: 502 from 10.0.0.7")
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, errors.New("gmail: 502 from 10.0.0.7")
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		var doubt *SendInDoubtError
@@ -1299,7 +1325,7 @@ func TestSendItemEmail(t *testing.T) {
 		it := f.emailItem(t, ItemApproved)
 		hash := ApprovalHash(it)
 		var during []error
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			// A duplicate send while the first is in flight.
 			_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
@@ -1309,7 +1335,7 @@ func TestSendItemEmail(t *testing.T) {
 			// And the duplicate tries again.
 			_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		got, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.NoError(t, err)
@@ -1328,13 +1354,13 @@ func TestSendItemEmail(t *testing.T) {
 		it := f.emailItem(t, ItemApproved)
 		hash := ApprovalHash(it)
 		var during []error
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			f.pastInFlight() // a send stuck far past its timeout
 			_, err := f.svc.ResolveInDoubtSend(ctx(), person, ResolveInDoubtSendInput{ItemID: it.ID, ApprovalHash: hash})
 			during = append(during, err)
 			_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		var su *SentUnrecordedError
@@ -1348,8 +1374,8 @@ func TestSendItemEmail(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
 		original := f.send(it)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", context.DeadlineExceeded
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, context.DeadlineExceeded
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, original)
 		require.ErrorIs(t, err, ErrSendInDoubt)
@@ -1376,8 +1402,8 @@ func TestSendItemEmail(t *testing.T) {
 	t.Run("a person records an in-doubt send found in Gmail", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", context.DeadlineExceeded
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, context.DeadlineExceeded
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.ErrorIs(t, err, ErrSendInDoubt)
@@ -1400,8 +1426,8 @@ func TestSendItemEmail(t *testing.T) {
 	t.Run("a send that certainly failed releases the hold", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", fmt.Errorf("%w: connection conn-7 belongs to another user", ErrEmailNotSent)
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, fmt.Errorf("%w: connection conn-7 belongs to another user", ErrEmailNotSent)
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.ErrorIs(t, err, ErrEmailNotSent)
@@ -1446,9 +1472,9 @@ func TestSendItemEmail(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
 		var deadline time.Time
-		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (string, error) {
+		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (SendResult, error) {
 			deadline, _ = ctx.Deadline()
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		start := time.Now()
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
@@ -1458,9 +1484,9 @@ func TestSendItemEmail(t *testing.T) {
 
 		it2 := f.emailItem(t, ItemApproved)
 		f.svc.(*service).sendTimeout = 20 * time.Millisecond
-		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (string, error) {
+		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (SendResult, error) {
 			<-ctx.Done() // a Gmail that never answers
-			return "", ctx.Err()
+			return SendResult{}, ctx.Err()
 		}
 		start = time.Now()
 		_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it2))
@@ -1472,9 +1498,9 @@ func TestSendItemEmail(t *testing.T) {
 		it := f.emailItem(t, ItemApproved)
 		callCtx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			cancel() // the caller hangs up while Gmail answers
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		got, err := f.svc.SendItemEmail(callCtx, agent, f.send(it))
 		require.NoError(t, err)

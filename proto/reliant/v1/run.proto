@@ -38,6 +38,12 @@ service RunService {
   // engine invariant: WorkflowInput carries no message field, and the start
   // event is emitted with no content. A message reaches the agent as thread
   // history, which is a property of running WITH a session.
+  //
+  // A service account's key is limited in how many runs it, and its org's
+  // keys together, may start per minute and have pending or active at once.
+  // Over a limit the start is refused with RESOURCE_EXHAUSTED (reason
+  // rate_limited) carrying a Retry-After header and a google.rpc.RetryInfo
+  // detail; nothing was started. A person's credential is not limited.
   rpc StartRun(StartRunRequest) returns (StartRunResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -337,6 +343,27 @@ message StartRunRequest {
   // Mode is the execution mode ("auto", "manual", "plan"). Convenience for what
   // is otherwise an entry in inputs.
   string mode = 6;
+
+  // IdempotencyKey makes the start safe to retry. It is unique per caller for
+  // 24 hours from its first use:
+  //
+  //   - The same key with the same request returns the run the first call
+  //     started: the same run id, in its state as it is now, not as it was
+  //     when it started. Nothing is started again.
+  //   - The same key with a different request is refused with ALREADY_EXISTS
+  //     (reason idempotency_key_reused); the original run's id rides the
+  //     X-Reliant-Original-Run-Id error metadata, when it has one.
+  //   - The same key while the first call is still starting its run is
+  //     refused with ABORTED (reason idempotency_key_in_flight); retry it.
+  //   - A key whose first call failed before starting a run is not bound to
+  //     anything: a retry starts the run.
+  //
+  // After 24 hours the key may be reused for a new run. Unset makes no
+  // promise: every call starts a run.
+  optional string idempotency_key = 7 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
 }
 
 message StartRunResponse {

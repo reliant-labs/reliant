@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
   GtmAssetStatus,
@@ -36,6 +37,7 @@ import {
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
+import { GtmProspectOutcome, GtmProspectStatus } from "@/gen/reliant/v1/gtm_prospects_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
@@ -868,7 +870,7 @@ describe("the writes", () => {
       updateAutoRule: () => client.updateAutoRule({ ...other, id: "x", expectedRevision: 1, settings: { name: "x", allCampaigns: true, formats: [GtmItemFormat.SHORT_POST] } }),
       deleteAutoRule: () => client.deleteAutoRule({ ...other, id: "x" }), listSuppressions: () => client.listSuppressions(other),
       addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
-      listAutoActions: () => client.listAutoActions(other),
+      listAutoActions: () => client.listAutoActions(other), listGmailSendAs: () => client.listGmailSendAs(other),
       listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
       linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
       unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
@@ -882,17 +884,60 @@ describe("the writes", () => {
       updateCampaignStep: () => client.updateCampaignStep({ ...other, id: "x", expectedRevision: 1, status: GtmCampaignStepStatus.DONE }),
       reorderCampaignSteps: () => client.reorderCampaignSteps({ ...other, campaignId: "gtm-cmp-tasting-club", steps: [{ id: "x", expectedRevision: 1 }] }),
       addCampaignStep: () => client.addCampaignStep({ ...other, campaignId: "gtm-cmp-tasting-club", title: "x" }),
+      // Prospects (N4).
+      listAccounts: () => client.listAccounts(other), upsertAccount: () => client.upsertAccount({ ...other, name: "x" }),
+      listContacts: () => client.listContacts(other), upsertContact: () => client.upsertContact({ ...other, name: "x" }),
+      deleteContact: () => client.deleteContact({ ...other, id: "gtm-contact-rosa" }),
+      addContactsToCampaign: () => client.addContactsToCampaign({ ...other, campaignId: "gtm-cmp-tasting-club", contactIds: ["gtm-contact-rosa"] }),
+      setCampaignContactStatus: () => client.setCampaignContactStatus({ ...other, campaignId: "gtm-cmp-tasting-club", contactId: "gtm-contact-rosa", expectedRevision: 1, status: GtmProspectStatus.MEETING }),
+      importContactsCSV: () => client.importContactsCSV({ ...other, csv: "email\nann@example.com" }),
       // Voice and messaging (N3).
       getStyleGuides: () => client.getStyleGuides(other), updateStyleGuide: () => client.updateStyleGuide({ ...other, scope: GtmStyleScope.ORG, guideMd: "x" }),
       listAngles: () => client.listAngles(other), getAngle: () => client.getAngle({ ...other, id: "x" }), createAngle: () => client.createAngle({ ...other, key: "x", name: "x" }),
       updateAngle: () => client.updateAngle({ ...other, id: "x", expectedRevision: 1 }), getCampaignDefaultAngle: () => client.getCampaignDefaultAngle({ ...other, campaignId: "x" }),
       setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
+      // Outcomes (N1).
+      getItemThread: () => client.getItemThread({ ...other, itemId: "x" }), dismissItemResponse: () => client.dismissItemResponse({ ...other, itemId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
-    // r4 dropped the five import, prune and audit rpcs; approvals added ten,
-    // N5 the seven campaign steps and templates rpcs, N3 nine voice rpcs,
-    // N6 six linked-workflow rpcs, and wave 5 four positioning and first-party rpcs.
-    expect(GtmService.methods.length).toBe(73);
+    // r4 dropped the five import, prune and audit rpcs; N5 added seven
+    // campaign steps and templates rpcs, N3 nine voice rpcs, N6 six linked-workflow rpcs,
+    // wave 5 the positioning's revisions and restore, and the first-party sources;
+    // approvals added ten, send-as aliases one, threads two, and N4 the
+    // eight prospects rpcs (gtm_prospects.proto).
+    expect(GtmService.methods.length).toBe(84);
+  });
+
+  it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {
+    const client = gtmClient();
+    const { items } = await client.listItems(org);
+    const sent = items.find((i) => i.status === GtmItemStatus.SENT);
+    expect(sent).toBeDefined();
+    const thread = await client.getItemThread({ ...org, itemId: sent!.id, refresh: true });
+    expect(thread.refreshed).toBe(false);
+    expect(thread.refreshNote).not.toBe("");
+    expect(thread.messages.map((m) => [m.direction, m.subject])).toEqual([[GtmEmailDirection.OUTBOUND, sent!.emailSubject]]);
+    const { state } = await client.dismissItemResponse({ ...org, itemId: sent!.id });
+    expect(state?.needsResponse).toBe(false);
+    expect(state?.responseDismissedBy).not.toBe("");
+    const draft = items.find((i) => i.status !== GtmItemStatus.SENT)!;
+    expect((await rejection(client.dismissItemResponse({ ...org, itemId: draft.id }))).code).toBe(Code.FailedPrecondition);
+    expect((await client.getItemThread({ ...org, itemId: draft.id })).messages).toHaveLength(0);
+  });
+
+  it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {
+    const client = gtmClient();
+    const { addresses } = await client.listGmailSendAs(org);
+    expect(addresses.map((a) => [a.email, a.sendable])).toEqual([
+      ["founder@grindhouse.example", true],
+      ["hello@grindhouse.example", true],
+      ["press@grindhouse.example", false],
+    ]);
+    const made = (await client.createChannel({ ...org, key: "news", name: "News", mode: GtmChannelMode.INTEGRATED, integrationKind: "gmail", fromAddress: "Hello@Grindhouse.example" })).channel!;
+    expect(made.fromAddress).toBe("hello@grindhouse.example");
+    const cleared = (await client.updateChannel({ ...org, id: made.id, expectedRevision: made.revision, fromAddress: "" })).channel!;
+    expect(cleared.fromAddress).toBe("");
+    expect((await rejection(client.createChannel({ ...org, key: "blogx", name: "Blog", mode: GtmChannelMode.MANUAL, fromAddress: "a@b.example" }))).code).toBe(Code.InvalidArgument);
   });
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
@@ -918,7 +963,8 @@ describe("the writes", () => {
     expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
 
     await client.addSuppression({ ...org, entry: "Ann@Example.com" });
-    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com"]);
+    // The list starts with the sample prospect's address (the prospects below).
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com", "ines@oldmill.example"]);
     await client.removeSuppression({ ...org, entry: "ann@example.com" });
     expect((await rejection(client.removeSuppression({ ...org, entry: "ann@example.com" }))).code).toBe(Code.NotFound);
     expect((await client.listAutoActions(org)).actions).toHaveLength(0);
@@ -936,7 +982,9 @@ describe("the writes", () => {
     expect(sample.map((st) => st.position)).toEqual([...Array(11).keys()].map((i) => i + 1));
     expect(sample.filter((st) => st.status === GtmCampaignStepStatus.DONE)).toHaveLength(3);
     expect(sample.find((st) => st.kind === GtmCampaignStepKind.DRAFT)?.progress?.unit).toBe("drafted");
-    expect(sample.find((st) => st.kind === GtmCampaignStepKind.RESEARCH)?.progress).toBeUndefined();
+    // FIND and RESEARCH count the campaign's sample prospects: three found, one researched.
+    expect(sample.find((st) => st.kind === GtmCampaignStepKind.RESEARCH)?.progress).toMatchObject({ done: 1, total: 3, unit: "researched" });
+    expect(sample.find((st) => st.kind === GtmCampaignStepKind.FIND)?.progress).toMatchObject({ done: 3, total: 0, unit: "found" });
 
     // A campaign made from a template starts with its steps and default formats, and its direction is stamped.
     const strategyId = (await client.listStrategies(org)).strategies[0]!.id;
@@ -968,6 +1016,57 @@ describe("the writes", () => {
     expect([tpl.created, tpl.template?.source, tpl.template?.revision]).toEqual([true, GtmCampaignTemplateSource.PERSON, 1]);
     expect((await rejection(client.upsertCampaignTemplate({ ...org, key: "launch", name: "Launch", steps: [{ title: "Announce", kind: GtmCampaignStepKind.PUBLISH }] }))).code).toBe(Code.Aborted);
     expect((await client.listCampaignTemplates(org)).templates).toHaveLength(3);
+  });
+
+  it("answers prospects: the sample accounts and contacts, the computed suppression, the campaign statuses, drafting to a contact and the CSV import", async () => {
+    const client = gtmClient();
+    const campaignId = "gtm-cmp-tasting-club";
+    const { accounts } = await client.listAccounts(org);
+    expect(accounts.map((a) => a.domain).sort()).toEqual(["cornerbakery.example", "harbordeli.example", "oldmill.example"]);
+    expect(accounts.every((a) => !a.suppressed)).toBe(true);
+
+    // The campaign's contacts, each with its status there; one is on the suppression list.
+    const { contacts } = await client.listContacts({ ...org, campaignId });
+    expect(contacts).toHaveLength(3);
+    expect(contacts.filter((c) => c.suppressed).map((c) => c.email)).toEqual(["ines@oldmill.example"]);
+    expect(contacts.find((c) => c.id === "gtm-contact-rosa")?.campaign?.status).toBe(GtmProspectStatus.RESEARCHED);
+    expect((await client.listContacts({ ...org, campaignId, status: GtmProspectStatus.NEW })).contacts).toHaveLength(2);
+    expect((await rejection(client.listContacts({ ...org, status: GtmProspectStatus.NEW }))).code).toBe(Code.InvalidArgument);
+
+    // A domain and an address are the org's once.
+    expect((await rejection(client.upsertAccount({ ...org, name: "Copy", domain: "harbordeli.example" }))).code).toBe(Code.AlreadyExists);
+    expect((await rejection(client.upsertContact({ ...org, name: "Copy", email: "Theo@HarborDeli.example" }))).code).toBe(Code.AlreadyExists);
+    const made = await client.upsertContact({ ...org, name: "Pia Brandt", email: "Pia@Cornerbakery.example", accountId: "gtm-acct-corner-bakery" });
+    expect([made.created, made.contact?.email, made.contact?.accountName]).toEqual([true, "pia@cornerbakery.example", "Corner Bakery Co."]);
+
+    // An email for a contact goes to their address and moves them to DRAFTED; a suppressed one is refused.
+    const drafted = (await client.createItem({ ...org, format: GtmItemFormat.COLD_OUTREACH, title: "Hello Theo", campaignId, contactId: "gtm-contact-theo" })).item!;
+    expect([drafted.emailTo, drafted.contactId]).toEqual([["theo@harbordeli.example"], "gtm-contact-theo"]);
+    const theo = (await client.listContacts({ ...org, campaignId, q: "theo" })).contacts[0]!;
+    expect(theo.campaign?.status).toBe(GtmProspectStatus.DRAFTED);
+    expect((await rejection(client.createItem({ ...org, format: GtmItemFormat.EMAIL, title: "Hello Ines", campaignId, contactId: "gtm-contact-ines" }))).code).toBe(Code.FailedPrecondition);
+
+    // A person sets any status; a stale revision is Aborted.
+    const met = await client.setCampaignContactStatus({ ...org, campaignId, contactId: "gtm-contact-theo", expectedRevision: theo.campaign!.revision, status: GtmProspectStatus.MEETING });
+    expect(met.campaignContact?.status).toBe(GtmProspectStatus.MEETING);
+    expect((await rejection(client.setCampaignContactStatus({ ...org, campaignId, contactId: "gtm-contact-theo", expectedRevision: theo.campaign!.revision, status: GtmProspectStatus.SENT }))).code).toBe(Code.Aborted);
+
+    // Adding is idempotent; deleting removes the contact's campaign rows and can suppress the address.
+    const added = await client.addContactsToCampaign({ ...org, campaignId, contactIds: [made.contact!.id, "gtm-contact-rosa"] });
+    expect([added.added.map((a) => a.contactId), added.alreadyInCampaign]).toEqual([[made.contact!.id], 1]);
+    expect((await client.deleteContact({ ...org, id: made.contact!.id, suppress: true })).suppressedEntry).toBe("pia@cornerbakery.example");
+    expect((await client.listContacts({ ...org, campaignId })).contacts).toHaveLength(3);
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toContain("pia@cornerbakery.example");
+
+    // The import: per-row outcomes, a re-run unchanged, a malformed file refused whole.
+    const csv = "email,name,company,domain\nzoe@newroast.example,Zoe Park,New Roast,newroast.example\nnot-an-address,Bad Row,,\nrosa@cornerbakery.example,Rosa Lindqvist,,";
+    const first = await client.importContactsCSV({ ...org, csv, campaignId });
+    expect(first.rows.map((r) => r.outcome)).toEqual([GtmProspectOutcome.CREATED, GtmProspectOutcome.FAILED, GtmProspectOutcome.UNCHANGED]);
+    expect([first.created, first.failed, first.unchanged, first.rows[1]!.line]).toEqual([1, 1, 1, 3]);
+    const again = await client.importContactsCSV({ ...org, csv, campaignId });
+    expect(again.rows.map((r) => r.outcome)).toEqual([GtmProspectOutcome.UNCHANGED, GtmProspectOutcome.FAILED, GtmProspectOutcome.UNCHANGED]);
+    expect((await rejection(client.importContactsCSV({ ...org, csv: "email,phone\na@b.example,1" }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.importContactsCSV({ ...org, csv: "email,name\na@b.example" }))).code).toBe(Code.InvalidArgument);
   });
 
   it("caps GetCampaign's items at 200 and says when it cut them", async () => {

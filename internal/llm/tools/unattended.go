@@ -76,6 +76,13 @@ var unattendedWithheld = []struct {
 		reason:    "unattended runs can't send GTM emails",
 	},
 	{
+		// A GTM email's thread holds what its recipients wrote back:
+		// outside text nobody vetted, which a run reads only when a step
+		// decided it should (a reply drafter, a reply watcher).
+		withholds: toolNamed(ToolGetGtmThread),
+		reason:    "unattended runs can't read GTM email replies (inbound email is outside text)",
+	},
+	{
 		// A connection proposal is a card a person completes in the
 		// connection dialog; with nobody attending it could only wait.
 		withholds: toolNamed(ToolProposeConnection),

@@ -51,7 +51,17 @@ func (s *service) ListClaims(ctx context.Context, actor Actor, in ListClaimsInpu
 		return ListClaimsResult{}, err
 	}
 	rows, next := nextToken(rows, limit, offset)
-	return ListClaimsResult{Claims: claimsFromRows(rows), NextPageToken: next}, nil
+	claims := claimsFromRows(rows)
+	if slices.ContainsFunc(claims, func(c Claim) bool { return c.Status == ClaimSourced }) {
+		src, err := s.firstPartySources(ctx, actor.OrgID)
+		if err != nil {
+			return ListClaimsResult{}, err
+		}
+		for i, r := range rows {
+			claims[i].SourceRevoked = claims[i].Status == ClaimSourced && checkSourced(r, src) != nil
+		}
+	}
+	return ListClaimsResult{Claims: claims, NextPageToken: next}, nil
 }
 
 // UpsertClaim creates or changes a claim. Only a person verifies, and a
@@ -310,15 +320,15 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 	registry := make([]claimcheck.Claim, 0, len(rows))
 	for _, r := range rows {
 		status := checkStatus(ClaimStatus(r.Status))
-		if status == claimcheck.StatusSourced && checkSourced(r, src) != nil {
-			status = claimcheck.StatusUnverified
-		}
 		registry = append(registry, claimcheck.Claim{
 			ID:        r.ID,
 			Text:      r.Text,
 			Status:    status,
 			Class:     checkClass(ClaimCategory(r.Category)),
 			RecheckAt: r.ExpiresOrRecheckAt,
+			// A SOURCED fact whose source the org no longer lists vouches
+			// for nothing, and says why.
+			SourceRevoked: status == claimcheck.StatusSourced && checkSourced(r, src) != nil,
 		})
 	}
 	found := claimcheck.Match(ex, mentions, registry, s.now())

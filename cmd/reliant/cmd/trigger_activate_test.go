@@ -88,3 +88,27 @@ func TestActivatePlacementPriority(t *testing.T) {
 	require.NotNil(t, req.PlacementPriority)
 	assert.Equal(t, int32(10), req.GetPlacementPriority())
 }
+
+// --max-running / --max-running-per-key / --per-member are sent only when
+// passed, each as its own field: without them an existing activation keeps
+// its caps (EnableWorkflowRequest.concurrency unset), and 0 is sent as 0,
+// which clears that cap back to the workflow's.
+func TestActivateConcurrencyFlags(t *testing.T) {
+	f := &activateFlags{workflow: "pr", projectID: "p", noMachine: true}
+	c, err := f.resolve(context.Background(), newTriggerActivateCmd(), nil)
+	require.NoError(t, err)
+	assert.Nil(t, f.enableRequest(c).Concurrency, "no flag keeps the stored caps")
+
+	cmd := newTriggerActivateCmd()
+	require.NoError(t, cmd.Flags().Set("max-running", "4"))
+	require.NoError(t, cmd.Flags().Set("per-member", "0"))
+	f = &activateFlags{workflow: "pr", projectID: "p", noMachine: true}
+	c, err = f.resolve(context.Background(), cmd, nil)
+	require.NoError(t, err)
+	got := f.enableRequest(c).GetConcurrency()
+	require.NotNil(t, got)
+	assert.Equal(t, uint32(4), got.GetMaxRunning())
+	require.NotNil(t, got.PerMember, "0 is sent: it clears the cap")
+	assert.Zero(t, got.GetPerMember())
+	assert.Nil(t, got.MaxRunningPerKey, "a flag not passed is not sent")
+}

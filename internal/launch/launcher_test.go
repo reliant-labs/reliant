@@ -9,6 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
+
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -199,7 +203,7 @@ func newTestLauncher(t *testing.T, repo launchTestStore, starter *fakeStarter) (
 	}
 	recorder := &recordingRunRecorder{repo: repo, chats: chats}
 	projects := projectsOf(repo)
-	return New(Deps{Store: repo, MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
+	return New(Deps{Store: repo, MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
 }
 
 // chatStartEvent is what an interactive first send produces.
@@ -238,7 +242,7 @@ func mockModelParams(t *testing.T) map[string]*structpb.Value {
 func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, recorder := newTestLauncher(t, repo, starter)
+	launcher, recorder := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID,
@@ -277,7 +281,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 	assert.Equal(t, launchTestUserID, *rootRun.OwnerUserID)
 
 	// And its thread, which is what messages hang off.
-	thread, err := repo.GetThread(ctx, result.WorkflowID)
+	thread, err := store.GetThread(ctx, repo.ORM(), result.WorkflowID)
 	require.NoError(t, err)
 	assert.Equal(t, chatID, thread.ChatID)
 
@@ -321,7 +325,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 func TestLaunchHonorsNewChatID(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	wantID := uuid.NewString()
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
@@ -348,7 +352,7 @@ func TestLaunchHonorsNewChatID(t *testing.T) {
 func TestLaunchUnattendedSetsWorkflowInput(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID,
@@ -384,7 +388,7 @@ func TestLaunchUnattendedFollowsTheEventKind(t *testing.T) {
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {
 			starter := &fakeStarter{}
-			launcher, _ := newTestLauncher(t, repo, starter)
+			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 			ev := Event{Kind: tc.kind, DedupeKey: "evt-" + uuid.NewString(), OccurredAt: time.Now().UTC()}
 			if tc.kind == core.TriggerEventKindChatStart {
 				ev = chatStartEvent()
@@ -407,7 +411,7 @@ func TestLaunchGenerateTitleIsOptional(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 
 	withTitle := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, withTitle)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), withTitle)
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID:   launchTestUserID,
 		ProjectID:     projectID,
@@ -421,7 +425,7 @@ func TestLaunchGenerateTitleIsOptional(t *testing.T) {
 	assert.Contains(t, withTitle.startedIDs(), "generate-title-"+result.Chat.ID)
 
 	without := &fakeStarter{}
-	launcher2, _ := newTestLauncher(t, repo, without)
+	launcher2, _ := newTestLauncher(t, rowreads.WithRepo(repo), without)
 	result2, err := launcher2.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID,
 		ProjectID:   projectID,
@@ -439,7 +443,7 @@ func TestLaunchGenerateTitleIsOptional(t *testing.T) {
 func TestLaunchValidationFailureLeavesNoChat(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID,
@@ -468,7 +472,7 @@ func TestLaunchValidationFailureLeavesNoChat(t *testing.T) {
 // handler must not have to read the message text to tell them apart.
 func TestLaunchValidationKinds(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
-	launcher, _ := newTestLauncher(t, repo, &fakeStarter{})
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
 
 	t.Run("a dotted param key is an invalid argument", func(t *testing.T) {
 		_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
@@ -548,7 +552,7 @@ func pendingBranch(t *testing.T, repo *db.Repo, ctx context.Context, projectID, 
 		WorktreeID: &worktreeID, WorkflowName: &workflowName, WorkflowID: &chatID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, _, _, err := threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}).CreateWorkflowWithThread(ctx, threads.CreateWorkflowWithThreadOpts{
+	_, _, _, err := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}).CreateWorkflowWithThread(ctx, threads.CreateWorkflowWithThreadOpts{
 		Workflow: &db.Workflow{
 			ID: chatID, ChatID: chatID, WorkflowName: workflowName, Thread: chatID,
 			Status: db.Pending(), CreatedAt: now, OwnerUserID: ptr(launchTestUserID),
@@ -575,7 +579,7 @@ func eventsFor(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) 
 func TestLaunchRecordsEventStartsWithUseExistingAndActivatesRoot(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	chatID := uuid.NewString()
 	result, err := launcher.Launch(ctx, Event{
@@ -610,7 +614,7 @@ func TestLaunchRecordsEventStartsWithUseExistingAndActivatesRoot(t *testing.T) {
 func TestLaunchStartsPendingBranchAndRefusesASecondStart(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	spec := Spec{
@@ -650,7 +654,7 @@ func TestLaunchStartsPendingBranchAndRefusesASecondStart(t *testing.T) {
 func TestLaunchPendingSwitchesWorkflowAndRejectsForeignProject(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
@@ -677,10 +681,33 @@ func TestLaunchPendingSwitchesWorkflowAndRejectsForeignProject(t *testing.T) {
 // The event and chat commit before Temporal is asked. If that start fails, a
 // retry with the same chat id must finish the start — one event row, one set
 // of messages — instead of reporting a duplicate or creating a second chat.
+func TestNamedStartReplayKeepsRecordedWorkflow(t *testing.T) {
+	t.Parallel()
+	ev := Event{Kind: core.TriggerEventKindChatStart, DedupeKey: "chat"}
+	spec := Spec{OwnerUserID: "owner", ClientMessageID: "message", Messages: userSeed("hello")}
+	stored := newEventRow(ev, "owner", "chat", "builtin://agent", nil, startRecord{
+		ClientMessageID: spec.ClientMessageID, Fingerprint: seedFingerprint(spec.Messages, nil),
+	})
+	stored.Payload["workflow_id"] = "run-A"
+	current := "run-B"
+	l := &Launcher{
+		events: &MockTriggerEventStore{GetTriggerEventByDedupeFunc: func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error) {
+			return stored, nil
+		}},
+		chats: &MockChatReader{GetChatFunc: func(context.Context, string) (*db.Chat, error) {
+			return &db.Chat{ID: "chat", UserID: "owner", WorkflowID: &current}, nil
+		}},
+	}
+	result, err := l.replayOfNamedStart(context.Background(), ev, spec, &AlreadyLaunchedError{ChatID: "chat"})
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, "run-A", result.WorkflowID)
+}
+
 func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{failRootStarts: 1}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	chatID := uuid.NewString()
 	ev := Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}
@@ -721,7 +748,7 @@ func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 func TestLaunchCarriesUserJWTAndMode(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	mode := "plan"
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
@@ -740,7 +767,7 @@ func TestLaunchCarriesUserJWTAndMode(t *testing.T) {
 func TestLaunchCarriesTheTriggerOnWorkflowInput(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	scheduledFor := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
 	triggerID := uuid.NewString()
@@ -776,7 +803,7 @@ func TestLaunchCarriesTheTriggerOnWorkflowInput(t *testing.T) {
 
 	// An interactive start is an event too.
 	starter2 := &fakeStarter{}
-	launcher2, _ := newTestLauncher(t, repo, starter2)
+	launcher2, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter2)
 	_, err = launcher2.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
 		Params: mockModelParams(t), Messages: userSeed("hi"),
@@ -802,7 +829,7 @@ func TestLaunchMarksTheRunItStarts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			starter := &fakeStarter{}
-			launcher, _ := newTestLauncher(t, repo, starter)
+			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 			spec := tc.spec
 			spec.OwnerUserID, spec.ProjectID, spec.Workflow = launchTestUserID, projectID, "builtin://agent"
 			spec.Params, spec.Messages = mockModelParams(t), userSeed("go")
@@ -818,7 +845,7 @@ func TestLaunchMarksTheRunItStarts(t *testing.T) {
 func TestLoadChatTriggerReturnsTheLaunchEvent(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -858,7 +885,7 @@ func TestPinnedLaunchTriggerInfoUsesOnlyTheMatchingSnapshot(t *testing.T) {
 func TestLaunchPinsSpecDaemonOnNewChat(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -878,7 +905,7 @@ func TestLaunchPinsSpecDaemonOnNewChat(t *testing.T) {
 func TestLaunchWithoutSpecDaemonLeavesChatUnpinned(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -896,7 +923,7 @@ func TestLaunchWithoutSpecDaemonLeavesChatUnpinned(t *testing.T) {
 func TestLaunchPinsSpecDaemonOnPendingChat(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
@@ -922,7 +949,7 @@ func TestLaunchPinsSpecDaemonOnPendingChat(t *testing.T) {
 func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	chatID := uuid.NewString()
 	ev := Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID}
@@ -973,7 +1000,7 @@ func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 func TestLaunchGuardDeclinesWithoutWritingAnything(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	chatID := uuid.NewString()
 	ev := Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID}
@@ -999,7 +1026,7 @@ func TestLaunchRecordsThePromptOnTheStart(t *testing.T) {
 	for _, kind := range []core.TriggerEventKind{core.TriggerEventKindChatStart, core.TriggerEventKindAgentStartRun} {
 		t.Run(string(kind), func(t *testing.T) {
 			repo, ctx, projectID, _ := launchFixture(t)
-			launcher, _ := newTestLauncher(t, repo, &fakeStarter{})
+			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
 
 			chatID := uuid.NewString()
 			_, err := launcher.Launch(ctx, Event{Kind: kind, DedupeKey: chatID}, Spec{

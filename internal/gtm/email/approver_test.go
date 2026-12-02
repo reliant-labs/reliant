@@ -64,8 +64,12 @@ func (m *memItems) edit(fn func(*store.GtmItem)) {
 func (m *memItems) store() *gtm.MockStore {
 	tx := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	st := &gtm.MockStore{
-		InTxFunc:    tx,
-		GetItemFunc: func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
+		InTxFunc: tx,
+		// The send's thread row, stored with SENT.
+		PutEmailMessagesFunc: func(_ context.Context, rows []*store.GtmEmailMessage) (int, error) { return len(rows), nil },
+		// The connection the hold pins the send to.
+		RecordSendConnectionFunc: func(context.Context, string, string, string, string) error { return nil },
+		GetItemFunc:              func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
 		UpdateItemFunc: func(_ context.Context, row *store.GtmItem, expected int32) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -136,15 +140,15 @@ type recordingEmail struct {
 	err  error
 }
 
-func (e *recordingEmail) Send(_ context.Context, _ gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (string, error) {
+func (e *recordingEmail) Send(_ context.Context, _ gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (gtm.SendResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.err != nil {
-		return "", e.err
+		return gtm.SendResult{}, e.err
 	}
 	e.sent = append(e.sent, msg)
 	e.runs = append(e.runs, run)
-	return "gmail-msg-1", nil
+	return gtm.SendResult{MessageID: "gmail-msg-1"}, nil
 }
 
 func (e *recordingEmail) count() int {
@@ -302,6 +306,7 @@ func TestExecute_SendsUnderTheApprovedCard(t *testing.T) {
 	assert.Equal(t, gtm.EmailMessage{To: []string{"ann@example.com", "bo@example.com"}, Subject: "Launch week", BodyMD: approvedEmail().BodyMD}, sender.sent[0])
 	pinned := sendRun
 	pinned.ConnectionID = "conn-default"
+	pinned.SenderAddress = "founder@example.com"
 	assert.Equal(t, pinned, sender.runs[0], "sent through the run, pinned to the default resolved for it")
 	assert.Equal(t, string(gtm.ItemSent), f.items.snapshot().Status)
 }

@@ -958,7 +958,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 
 	if msg.SenderThreadID != nil && msg.SenderKind != nil {
 		var title *string
-		if t, err := r.GetThread(ctx, *msg.SenderThreadID); err == nil && t != nil {
+		if t, err := store.GetThread(ctx, r.ORM(), *msg.SenderThreadID); err == nil && t != nil {
 			title = t.Title
 		}
 		var subject string
@@ -1077,7 +1077,7 @@ func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatSta
 		}
 		var wt *Worktree
 		if chat.WorktreeID != nil {
-			wt, err = r.GetWorktree(ctx, *chat.WorktreeID)
+			wt, err = store.GetWorktree(ctx, r.ORM(), *chat.WorktreeID)
 			if err != nil && !svcerr.IsNotFound(err) {
 				return fmt.Errorf("get bound worktree: %w", err)
 			}

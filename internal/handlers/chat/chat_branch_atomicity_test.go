@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -60,7 +62,7 @@ func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context
 		UpdatedAt: now,
 	}))
 
-	threadsSvc := threads.New(threads.Deps{Repo: repo, Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	threadsSvc := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
 	_, _, _, err := threadsSvc.CreateWorkflowWithThread(ctx, threads.CreateWorkflowWithThreadOpts{
 		Workflow: &db.Workflow{
 			ID:           chatID,
@@ -117,7 +119,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	failingRepo := &branchAtomicityRepo{Repository: repo, shouldFail: true}
+	failingRepo := &branchAtomicityRepo{Repository: rowreads.WithRepo(repo), shouldFail: true}
 	service := &Service{
 		deps: Deps{
 			Repo: failingRepo, Chats: chataccesstest.For(repo),
@@ -180,7 +182,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	failingRepo := &branchAtomicityRepo{Repository: repo, shouldFail: false}
+	failingRepo := &branchAtomicityRepo{Repository: rowreads.WithRepo(repo), shouldFail: false}
 	service := &Service{
 		deps: Deps{
 			Repo: failingRepo, Chats: chataccesstest.For(repo),
@@ -210,7 +212,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	require.NoError(t, wfErr)
 	require.NotNil(t, wf, "forked root workflow should exist for the branched chat")
 
-	thread, threadErr := repo.GetThread(ctx, branchChatID)
+	thread, threadErr := store.GetThread(ctx, repo.ORM(), branchChatID)
 	require.NoError(t, threadErr)
 	require.NotNil(t, thread, "forked root thread should exist for the branched chat")
 

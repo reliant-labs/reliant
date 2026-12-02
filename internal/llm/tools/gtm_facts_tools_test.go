@@ -300,6 +300,18 @@ func TestListGtmFacts(t *testing.T) {
 	assert.Equal(t, "PERSON", f["created_by_kind"])
 	assert.Equal(t, true, f["notes_truncated"])
 	assert.Equal(t, float64(1), f["revision"])
+	assert.Nil(t, f["source_note"])
+}
+
+// A SOURCED fact whose source the org no longer lists says so in the list.
+func TestListGtmFacts_RevokedSource(t *testing.T) {
+	m := newMemRegistry()
+	m.seed(store.GtmClaim{Text: "Hosting costs $5 a month", Category: string(gtm.ClaimPricing), Status: string(gtm.ClaimSourced),
+		SourceURL: "https://old.example/pricing", SourceKind: string(gtm.ClaimSourcePricingCatalog), Excerpt: "$5/mo"})
+	out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmFacts, m.service(), nil), gtmTestChat, `{}`))
+	f := out["facts"].([]any)[0].(map[string]any)
+	assert.Equal(t, "SOURCED", f["status"])
+	assert.Contains(t, f["source_note"], "its source is no longer one of your first-party sources")
 }
 
 func TestSaveGtmPositioning(t *testing.T) {

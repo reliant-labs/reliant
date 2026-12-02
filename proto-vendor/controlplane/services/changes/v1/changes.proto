@@ -566,6 +566,9 @@ message ChangeRun {
   google.protobuf.Timestamp started_at = 10;
   google.protobuf.Timestamp ended_at = 11;
   // "stopped", "ended", "relaunched" or "rolled_out"; empty while open.
+  // "release_undeclared": a promotion made current a release that does not
+  // declare a variant (or the key) the run delivered, so the platform stopped
+  // the change.
   string ended_reason = 12;
   string started_by = 13;
   string approved_by = 14;
@@ -579,11 +582,19 @@ message ChangeEvent {
   string change_id = 2;
   int64 revision = 3;
   // "person", "agent" (a token acting as a person) or "token" (org automation).
+  // "platform": the control plane acted on its own, with actor_id the
+  // promotion that caused it (stop_undeclared).
   string actor_kind = 4;
   string actor_id = 5;
   // create, update_draft, set_preview, launch, ramp, roll_out, stop, end_run.
+  // stop_undeclared: the platform stopped a running change because a
+  // promotion made current a release that does not declare a variant it
+  // delivered, or its key (mode off, run ended "release_undeclared").
+  // Clients should show an action they do not know as written.
   string action = 6;
-  // {"<field>": {"from": ..., "to": ...}} as JSON.
+  // {"<field>": {"from": ..., "to": ...}} as JSON. A stop_undeclared event
+  // also carries "cause": {"reason": "release_undeclared", "promotion_id",
+  // "release_version", "undeclared_variants": [...], "key_undeclared"}.
   string diff_json = 7;
   string run_id = 8;
   string approval_method = 9;

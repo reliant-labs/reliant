@@ -286,6 +286,10 @@ var corsExposedHeaders = []string{
 	// names (errorReasons.ts errorSubAgentChatId), so Archive links to where
 	// the user stops it (#3967).
 	"X-Reliant-Sub-Agent-Chat-Id",
+	// The run an idempotency_key_reused refusal of StartRun names
+	// (errreason.OriginalRunIDHeader), for a browser client of the public
+	// run API.
+	"X-Reliant-Original-Run-Id",
 }
 
 // newCORSHandler builds the CORS middleware that wraps the entire mux. An

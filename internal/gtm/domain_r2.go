@@ -231,6 +231,10 @@ type Channel struct {
 	// what a library entry's channel_types match.
 	ChannelTypes []string
 	Status       ChannelStatus
+	// FromAddress is the Gmail send-as alias an INTEGRATED gmail channel's
+	// emails go out as (lower-cased bare address); "" is the mailbox's
+	// primary address. Only a person sets it.
+	FromAddress string
 	// ConnectionState is computed per read for the caller.
 	ConnectionState ConnectionState
 	Source          ChannelSource
@@ -463,6 +467,9 @@ type CreateChannelInput struct {
 	ChannelTypes         []string
 	// Status "" is ACTIVE.
 	Status ChannelStatus
+	// FromAddress is the send-as alias, INTEGRATED gmail only and a
+	// person's to set; "" is the primary address.
+	FromAddress string
 }
 
 // UpdateChannelInput is the input to Service.UpdateChannel. A nil field is
@@ -481,6 +488,9 @@ type UpdateChannelInput struct {
 	// ChannelTypes, when non-nil, replaces the list.
 	ChannelTypes *[]string
 	Status       *ChannelStatus
+	// FromAddress, when set, replaces the send-as alias ("" clears it: the
+	// primary address). A person's to set.
+	FromAddress *string
 }
 
 // ListAssetsInput is the input to Service.ListAssets: exactly one of ItemID

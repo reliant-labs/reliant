@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -67,7 +69,7 @@ var _ Repository = (*failAfterUserUpdateRepo)(nil)
 // ORM keeps the real database handle visible to the launcher's thread service
 // while CreateUserUpdate still goes through the failure-injecting wrapper.
 func (r *failAfterUserUpdateRepo) ORM() *orm.Client {
-	return r.Repository.(*db.Repo).ORM()
+	return r.Repository.(interface{ ORM() *orm.Client }).ORM()
 }
 
 func (r *failAfterUserUpdateRepo) CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error {
@@ -121,7 +123,7 @@ func TestChatService_CreateChat_AtomicOnMidTransactionFailure(t *testing.T) {
 		LastActive: now,
 	}))
 
-	failingRepo := &failAfterUserUpdateRepo{Repository: repo, shouldFail: true}
+	failingRepo := &failAfterUserUpdateRepo{Repository: rowreads.WithRepo(repo), shouldFail: true}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{
@@ -206,7 +208,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 		LastActive: now,
 	}))
 
-	failingRepo := &failAfterUserUpdateRepo{Repository: repo, shouldFail: false}
+	failingRepo := &failAfterUserUpdateRepo{Repository: rowreads.WithRepo(repo), shouldFail: false}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{
@@ -246,7 +248,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	require.NoError(t, wfErr)
 	require.NotNil(t, wf, "root workflow should exist for the created chat")
 
-	thread, threadErr := repo.GetThread(ctx, chatID)
+	thread, threadErr := store.GetThread(ctx, repo.ORM(), chatID)
 	require.NoError(t, threadErr)
 	require.NotNil(t, thread, "root thread should exist for the created chat")
 

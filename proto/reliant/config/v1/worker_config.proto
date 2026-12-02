@@ -231,4 +231,22 @@ message WorkerConfig {
     default_value: "0s"
     description: "Age past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)"
   }];
+  // Run retention (internal/db/run_retention.go): every replica's hourly
+  // pass over Reliant Engine's run tables. A root run's event log
+  // (run_event_log) is deleted once the run stopped for good (completed,
+  // failed or cancelled; never paused or running) more than
+  // run_event_log_retention ago and its log has had no event since. Its
+  // run_event_log_counters row is kept, so a run reactivated later (a chat's
+  // follow-up reuses its root run id) carries its seq on instead of
+  // restarting at 1. ON by default: the log is a projection of the chat
+  // ledger, not the record, and 90 days is the retention of a pinned
+  // workflow catalog (store.CatalogSnapshotRetention), the definitions a run
+  // is replayed against. 0 turns it off. The same pass always prunes
+  // run_start_idempotency_keys past their 24-hour window (runstart.TTL),
+  // which a claim already treats as dead.
+  google.protobuf.Duration run_event_log_retention = 36 [(forge.v1.config) = {
+    env_var: "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION"
+    default_value: "2160h"
+    description: "Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)"
+  }];
 }

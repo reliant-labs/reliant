@@ -39,7 +39,10 @@ var (
 		store.GtmItemFieldTitle, store.GtmItemFieldBodyMd, store.GtmItemFieldStatus, store.GtmItemFieldScheduledAt,
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
-		store.GtmItemFieldPublishedURL,
+		store.GtmItemFieldPublishedURL, store.GtmItemFieldSentFrom, store.GtmItemFieldSentNote,
+		store.GtmItemFieldGmailThreadID, store.GtmItemFieldGmailConnectionID,
+		store.GtmItemFieldContactID,
+		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -51,7 +54,7 @@ var (
 	channelUpdateCols = []string{
 		store.GtmChannelFieldKey, store.GtmChannelFieldName, store.GtmChannelFieldMode, store.GtmChannelFieldIntegrationKind,
 		store.GtmChannelFieldConnectionID, store.GtmChannelFieldManualInstructionsMd, store.GtmChannelFieldStatus,
-		store.GtmChannelFieldChannelTypes,
+		store.GtmChannelFieldChannelTypes, store.GtmChannelFieldFromAddress,
 		store.GtmChannelFieldRevision,
 	}
 	firstPartySourceUpdateCols = []string{
@@ -72,7 +75,20 @@ var (
 	}
 )
 
+// prospectBatchKey opts only identity-matching batch upserts into insertion
+// race retries. RunTx bounds attempts and retains its serialization retries.
+type prospectBatchKey struct{}
+
 func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
+		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
+			switch orm.ConstraintName(err) {
+			case store.GtmAccountConstraintOrgIDDomainKey, store.GtmContactConstraintOrgIDEmailKey, gtmCampaignContactsPkey:
+				return orm.IsUniqueViolation(err)
+			}
+			return false
+		}), fn)
+	}
 	return p.db.RunTx(ctx, orm.Serializable, fn)
 }
 
@@ -127,6 +143,9 @@ func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem,
 	}
 	if f.ScheduledTo != nil {
 		opts = append(opts, orm.WhereLt(store.GtmItemFieldScheduledAt, *f.ScheduledTo))
+	}
+	if f.ContactID != nil {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldContactID, *f.ContactID))
 	}
 	opts = append(opts, calendarOrder, pageOpts(f.Limit, f.Offset))
 	rows, err := store.ListGtmItem(ctx, p.db, opts...)
@@ -384,6 +403,8 @@ func classify(err error, op string) error {
 		return &LinkError{Field: "strategy_id"}
 	case store.GtmAssetConstraintItemSameOrgFkey:
 		return &LinkError{Field: "item_id"}
+	case store.GtmItemConstraintContactSameOrgFkey:
+		return &LinkError{Field: "contact_id"}
 	case store.GtmChannelConstraintOrgIDKeyKey:
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:

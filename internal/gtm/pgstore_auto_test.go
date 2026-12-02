@@ -23,6 +23,11 @@ func TestPGStoreAuto(t *testing.T) {
 	env := storetest.New(t)
 	st := NewStore(env.ORM)
 	ctx := context.Background()
+	// pgNow is every subtest's clock, never the wall clock: the caps' hour
+	// and the grants' TTL are counted from it, and the caps' sends and the
+	// pruning share orgA's grants, so they share it.
+	pgNow := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	clock := &MockClock{NowFunc: func() time.Time { return pgNow }}
 
 	t.Run("suppression enforcement and settings include entries beyond ten thousand", func(t *testing.T) {
 		const org = "suppression-overflow"
@@ -31,15 +36,15 @@ func TestPGStoreAuto(t *testing.T) {
 			FROM generate_series(1, 10000) AS i`, org)
 		require.NoError(t, err)
 		require.NoError(t, st.AddSuppression(ctx, &store.GtmSuppression{
-			OrgID: org, Entry: "z@example.com", CreatedBy: "u", CreatedAt: time.Now(),
+			OrgID: org, Entry: "z@example.com", CreatedBy: "u", CreatedAt: pgNow,
 		}))
 		rows, err := st.ListSuppressions(ctx, org, 0)
 		require.NoError(t, err)
 		require.Len(t, rows, 10001)
 		require.Equal(t, "z@example.com", rows[10000].Entry)
 		svc := &service{store: st}
-		require.ErrorIs(t, svc.checkSuppressed(ctx, org, []string{"Z+news@example.com"}), ErrRecipientSuppressed)
-		require.NoError(t, svc.checkSuppressed(ctx, "another-org", []string{"z@example.com"}))
+		require.ErrorIs(t, svc.checkSuppressed(ctx, org, &store.GtmItem{EmailTo: []string{"Z+news@example.com"}}), ErrRecipientSuppressed)
+		require.NoError(t, svc.checkSuppressed(ctx, "another-org", &store.GtmItem{EmailTo: []string{"z@example.com"}}))
 	})
 
 	t.Run("the CHECKs admit only the two item rule kinds", func(t *testing.T) {
@@ -91,7 +96,7 @@ func TestPGStoreAuto(t *testing.T) {
 
 	t.Run("the caps hold under concurrent auto-sends", func(t *testing.T) {
 		em := &MockEmail{SendFunc: sendsAs("gmail-pg")}
-		svc := New(Deps{Store: st, Gate: allowGate(orgA), Email: em})
+		svc := New(Deps{Store: st, Gate: allowGate(orgA), Email: em, Clock: clock})
 		// The org's caps, counted across two rules that cover different
 		// recipients: half the sends are each rule's.
 		const n, hourly = 8, 3
@@ -151,7 +156,7 @@ func TestPGStoreAuto(t *testing.T) {
 		}
 		assert.Equal(t, hourly, sent, "exactly the cap went out")
 		assert.Equal(t, hourly, em.CallCount("Send"))
-		count, err := st.CountAutoSends(ctx, orgA, time.Now().Add(-time.Hour))
+		count, err := st.CountAutoSends(ctx, orgA, pgNow.Add(-time.Hour))
 		require.NoError(t, err)
 		assert.Equal(t, hourly, count)
 
@@ -167,7 +172,7 @@ func TestPGStoreAuto(t *testing.T) {
 	})
 
 	t.Run("a rule updates over Postgres: its settings, revision and updated_at move", func(t *testing.T) {
-		svc := New(Deps{Store: st, Gate: allowGate(orgA), Clock: &MockClock{NowFunc: time.Now}})
+		svc := New(Deps{Store: st, Gate: allowGate(orgA), Clock: clock})
 		rule, err := svc.CreateAutoRule(ctx, person, CreateAutoRuleInput{Kind: AutoRuleEmailSend, Settings: AutoRuleSettings{
 			Name: "Update me", AllCampaigns: true, Formats: []ItemFormat{FormatEmail}, AllowedDomains: []string{"example.com"},
 			ConnectionID: "conn-1", SenderAddress: "me@reliant.test",
@@ -187,7 +192,7 @@ func TestPGStoreAuto(t *testing.T) {
 	})
 
 	t.Run("settings, suppressions and grants round-trip", func(t *testing.T) {
-		svc := New(Deps{Store: st, Gate: allowGate(orgA)})
+		svc := New(Deps{Store: st, Gate: allowGate(orgA), Clock: clock})
 		set, err := svc.SetAutoRulesPaused(ctx, person, true)
 		require.NoError(t, err)
 		assert.True(t, set.Paused)
@@ -222,17 +227,17 @@ func TestPGStoreAuto(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotFound)
 
 		// Pruning is per org, by age, and bounded.
-		old := time.Now().Add(-7 * time.Hour)
+		old := pgNow.Add(-7 * time.Hour)
 		for i := 0; i < 3; i++ {
 			require.NoError(t, st.PutAutoSendGrant(ctx, &store.GtmAutoSendGrant{OrgID: orgA, RunID: "old", ToolCallID: fmt.Sprintf("c%d", i),
 				ItemID: "i", ItemRevision: 1, RuleID: "r", RuleRevision: 1, CardHash: "h", CreatedAt: old}))
 		}
 		require.NoError(t, st.PutAutoSendGrant(ctx, &store.GtmAutoSendGrant{OrgID: orgB, RunID: "old", ToolCallID: "c0",
 			ItemID: "i", ItemRevision: 1, RuleID: "r", RuleRevision: 1, CardHash: "h", CreatedAt: old}))
-		pruned, err := st.PruneAutoSendGrants(ctx, orgA, time.Now().Add(-AutoSendGrantTTL), 2)
+		pruned, err := st.PruneAutoSendGrants(ctx, orgA, pgNow.Add(-AutoSendGrantTTL), 2)
 		require.NoError(t, err)
 		assert.Equal(t, 2, pruned, "bounded")
-		pruned, err = st.PruneAutoSendGrants(ctx, orgA, time.Now().Add(-AutoSendGrantTTL), 10)
+		pruned, err = st.PruneAutoSendGrants(ctx, orgA, pgNow.Add(-AutoSendGrantTTL), 10)
 		require.NoError(t, err)
 		assert.Equal(t, 1, pruned)
 		_, err = st.GetAutoSendGrant(ctx, orgB, "old", "c0")
@@ -242,7 +247,7 @@ func TestPGStoreAuto(t *testing.T) {
 		for i, outcome := range []AutoActionOutcome{AutoOutcomeNotSent, AutoOutcomeInDoubt} {
 			require.NoError(t, st.CreateAutoAction(ctx, &store.GtmAutoAction{ID: fmt.Sprintf("act-%d", i), OrgID: orgA, RuleID: "r", RuleRevision: 1,
 				RuleName: "r", ApproverUserID: "u", RuleCreatedBy: "u0", ItemID: "item-x", Action: string(AutoActionSend), ContentHash: "hx",
-				Outcome: string(outcome), FromStatus: string(ItemReview), CreatedAt: time.Now().Add(time.Duration(i) * time.Second), UpdatedAt: time.Now()}))
+				Outcome: string(outcome), FromStatus: string(ItemReview), CreatedAt: pgNow.Add(time.Duration(i) * time.Second), UpdatedAt: pgNow}))
 		}
 		latest, err := st.LatestAutoSend(ctx, orgA, "item-x", "hx")
 		require.NoError(t, err)

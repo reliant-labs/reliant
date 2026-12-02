@@ -19,7 +19,9 @@ var autoRuleUpdateCols = []string{
 	store.GtmAutoRuleFieldCampaignIds, store.GtmAutoRuleFieldFormats, store.GtmAutoRuleFieldAllowAnyRecipient,
 	store.GtmAutoRuleFieldAllowedDomains, store.GtmAutoRuleFieldAllowedAddresses, store.GtmAutoRuleFieldHourlyCap,
 	store.GtmAutoRuleFieldDailyCap, store.GtmAutoRuleFieldConnectionID, store.GtmAutoRuleFieldSenderAddress,
-	store.GtmAutoRuleFieldSendFromReview, store.GtmAutoRuleFieldUpdatedBy, store.GtmAutoRuleFieldRevision,
+	store.GtmAutoRuleFieldSendFromReview, store.GtmAutoRuleFieldFromAddress, store.GtmAutoRuleFieldUpdatedBy, store.GtmAutoRuleFieldRevision,
+	store.GtmAutoRuleFieldPausedReason, store.GtmAutoRuleFieldPausedItemID,
+	store.GtmAutoRuleFieldPausedAt,
 }
 
 func (p pgStore) AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error {
@@ -93,6 +95,19 @@ func (p pgStore) UpdateAutoRule(ctx context.Context, row *store.GtmAutoRule, exp
 	v.Revision = expected + 1
 	n, err := store.UpdateGtmAutoRuleWhere(ctx, p.db, &v, autoRuleUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
 	return updated(n, err, "update gtm auto rule")
+}
+
+func (p pgStore) PauseAutoRule(ctx context.Context, orgID, id string, revision int32, at time.Time, itemID, reason string) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_auto_rules SET enabled = false, revision = revision + 1, updated_at = $1,
+		paused_reason = $2, paused_item_id = $3, paused_at = $1
+		WHERE org_id = $4 AND id = $5 AND revision = $6`, at, reason, itemID, orgID, id, revision)
+	return deleted(res, err, "pause gtm auto rule")
+}
+
+func (p pgStore) RecordSentFrom(ctx context.Context, orgID, id, from, note string) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_items SET sent_from = $1, sent_note = $2
+		WHERE org_id = $3 AND id = $4 AND status = $5`, from, note, orgID, id, string(ItemSent))
+	return deleted(res, err, "record gtm item sent_from")
 }
 
 func (p pgStore) DeleteAutoRule(ctx context.Context, orgID, id string) error {

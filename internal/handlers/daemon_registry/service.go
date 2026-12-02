@@ -25,6 +25,10 @@ type Deps struct {
 	Repo Repository
 	// Pools reads and writes machine labels and pools.
 	Pools Pools
+	// Queues reads the runs waiting for each pool, which ListMachinePools
+	// shows in queue order. Nil shows no queue.
+	// forge:optional-dep
+	Queues PoolQueues
 	// Mirror writes a renamed machine's name onto its registry row.
 	Mirror Mirror
 	// Router reaches the caller's attached daemons. ListDaemons nudges it

@@ -68,6 +68,9 @@ type RunExecutorContext struct {
 	Credentials string
 	// WritableCheckouts is the run node's `writable_checkouts`.
 	WritableCheckouts []string
+	// CPUWeight is the run's cpu.weight (its root workflow's
+	// placement.cpu_weight), for the command's cgroup; 0 for none.
+	CPUWeight int
 
 	// project is the chat's project, for resolveRunCheckout.
 	project *db.Project
@@ -236,6 +239,8 @@ func (e *RemoteRunExecutor) toolRequest(command, workingDir string, timeoutMs in
 		// timeoutMs (the node's declared timeout) bound it instead of the
 		// model's 10-minute foreground cap. Set here and nowhere else.
 		RunStep: true,
+		// The run's CPU weight, for the command's cgroup.
+		CPUWeight: e.execCtx.CPUWeight,
 	}
 	return req, nil
 }

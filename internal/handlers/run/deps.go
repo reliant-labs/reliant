@@ -7,11 +7,14 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/runlimit"
+	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
 // Repository is the slice of *db.Repo the run handlers use.
@@ -59,6 +62,20 @@ type ChatRows interface {
 // store.ChatsWithActivityExtStore satisfies it.
 type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*core.Chat, error)
+}
+
+// StartKeys makes a StartRun that names an idempotency_key idempotent.
+// *runstart.Keys satisfies it.
+type StartKeys interface {
+	Claim(ctx context.Context, userID, key string, req proto.Message) (runstart.Claim, error)
+	Complete(ctx context.Context, userID, key, generation, runID string) error
+	Release(ctx context.Context, userID, key, generation string) error
+}
+
+// StartLimits admits the run starts a service account makes.
+// *runlimit.Limiter satisfies it.
+type StartLimits interface {
+	Admit(ctx context.Context) (*runlimit.Admission, error)
 }
 
 // Chat is the slice of the chat service a run is controlled through. The

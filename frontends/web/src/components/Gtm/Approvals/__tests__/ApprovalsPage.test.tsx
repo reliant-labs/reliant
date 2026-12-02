@@ -23,6 +23,7 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  GtmSendAsSchema,
   GtmSuppressionSchema,
   type AddSuppressionRequest,
   type SetAutoSendCapsRequest,
@@ -207,7 +208,87 @@ describe("the rules", () => {
       connectionId: "conn-1",
       senderAddress: "ada@acme.test",
       sendFromReview: true,
+      fromAddress: "",
     });
+  });
+
+  it("binds an email rule to a send-as alias, the primary address only by default, and lists it", async () => {
+    const listSendAs = vi.fn(() => ({
+      aliasesEnabled: true,
+      addresses: [
+        create(GtmSendAsSchema, { email: "ada@acme.test", isPrimary: true, verificationStatus: "accepted", sendable: true }),
+        create(GtmSendAsSchema, { email: "news@acme.test", verificationStatus: "accepted", sendable: true }),
+        create(GtmSendAsSchema, { email: "press@acme.test", verificationStatus: "pending", sendable: false }),
+      ],
+    }));
+    const updated = vi.fn((req: UpdateAutoRuleRequest) => ({ rule: create(GtmAutoRuleSchema, { ...sendRule, fromAddress: req.settings?.fromAddress ?? "" }) }));
+    renderGtm(<ApprovalsView />, reads({ "GtmService.ListGmailSendAs": listSendAs, "GtmService.UpdateAutoRule": updated }), at);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Launch list" }));
+    const form = await screen.findByTestId("gtm-rule-form");
+    const picker = await within(form).findByRole("combobox", { name: "Sends as" });
+    expect(picker).toHaveValue("");
+    expect(await within(picker).findByRole("option", { name: "Primary address only (ada@acme.test)" })).toBeInTheDocument();
+    expect(within(picker).getByRole("option", { name: "press@acme.test (pending verification)" })).toBeDisabled();
+    expect(listSendAs).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, connectionId: "conn-1" }));
+    fireEvent.change(picker, { target: { value: "news@acme.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+    expect(updated.mock.calls[0]![0]).toMatchObject({ settings: { connectionId: "conn-1", senderAddress: "ada@acme.test", fromAddress: "news@acme.test" } });
+    cleanup();
+
+    const aliased = create(GtmAutoRuleSchema, { ...sendRule, fromAddress: "news@acme.test" });
+    const audited = create(GtmAutoActionSchema, { ...action, fromAddress: "news@acme.test" });
+    renderGtm(
+      <ApprovalsView />,
+      reads({
+        "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [aliased] } },
+        "GtmService.ListAutoActions": { response: { actions: [audited] } },
+      }),
+      at,
+    );
+    const rules = await screen.findByTestId("gtm-approvals-rules");
+    expect(await within(rules).findByText(/from news@acme\.test via ada@acme\.test/)).toBeInTheDocument();
+    expect(within(rules).queryByTestId("gtm-rule-paused-reason")).not.toBeInTheDocument();
+    expect(await screen.findByText("(as news@acme.test)")).toBeInTheDocument();
+  });
+
+  it("has no Sends as picker on a rule while the server has aliases off", async () => {
+    renderGtm(<ApprovalsView />, reads({ "GtmService.ListGmailSendAs": { response: { addresses: [], aliasesEnabled: false } } }), at);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Launch list" }));
+    const form = await screen.findByTestId("gtm-rule-form");
+    expect(within(form).getByRole("combobox", { name: "Sends from" })).toBeInTheDocument();
+    await waitFor(() => expect(within(form).queryByRole("combobox", { name: "Sends as" })).not.toBeInTheDocument());
+  });
+
+  it("says when and why the system paused a rule", async () => {
+    const pausedAt = Date.UTC(2026, 10, 30, 12);
+    const paused = create(GtmAutoRuleSchema, {
+      ...sendRule,
+      enabled: false,
+      fromAddress: "news@acme.test",
+      pausedReason: "Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test",
+      pausedItemId: "item-7",
+      pausedAt: timestampFromMs(pausedAt),
+    });
+    renderGtm(<ApprovalsView />, reads({ "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [paused] } } }), at);
+    const note = await screen.findByTestId("gtm-rule-paused-reason");
+    expect(note).toHaveTextContent(`Paused by the system on ${new Date(pausedAt).toLocaleDateString()}`);
+    expect(note).toHaveTextContent("Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test");
+  });
+
+  it("shows no pause reason on a rule that is on, even one a server left behind", async () => {
+    const stale = create(GtmAutoRuleSchema, {
+      ...sendRule,
+      enabled: true,
+      fromAddress: "news@acme.test",
+      pausedReason: "Gmail sent item item-7 from ada@acme.test instead of the alias news@acme.test",
+      pausedItemId: "item-7",
+      pausedAt: timestampFromMs(Date.UTC(2026, 10, 30, 12)),
+    });
+    renderGtm(<ApprovalsView />, reads({ "GtmService.GetApprovalSettings": { response: { paused: false, hourlyCap: 5, dailyCap: 20, rules: [stale] } } }), at);
+    const rules = await screen.findByTestId("gtm-approvals-rules");
+    await within(rules).findByText("Launch list");
+    expect(within(rules).queryByTestId("gtm-rule-paused-reason")).not.toBeInTheDocument();
   });
 
   it("edits a rule on the revision it read, its kind fixed", async () => {
