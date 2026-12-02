@@ -71,7 +71,25 @@ export const CSV_MAX_ROWS = 1000;
 export const CSV_MAX_BYTES = 2_000_000;
 export const CSV_COLUMNS = ["email", "name", "title", "company", "domain", "website", "linkedin_url", "segment", "notes"] as const;
 
-export const RESEARCH_CHAT_OPENED = "Chat opened: send the prompt to research the picked prospects";
+/**
+ * A segment as a person reads it: the slug's words, the first capitalized
+ * ("independent-cafes" is "Independent cafes"). A segment carries no label of
+ * its own in the data, so the slug is the only source; a known label wins.
+ */
+export function segmentLabel(slug: string, labels?: ReadonlyMap<string, string>): string {
+  const known = labels?.get(slug);
+  if (known) return known;
+  const words = slug.replace(/[-_]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A refused import row's error in words: the server's "email: a bare email address" names the value instead. */
+export function refusedRowMessage(error: string, email: string | undefined): string {
+  if (/^email:/i.test(error.trim())) return email ? `Not a valid email address: "${email}"` : "Not a valid email address";
+  return error;
+}
+
+export const RESEARCH_CHAT_OPENED = "Chat opened: send the prompt to research the selected prospects";
 
 export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
   const orgId = useGtmOrgId();
@@ -94,7 +112,7 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
 
   const shown = contacts.filter((c) => {
     const s = q.trim().toLowerCase();
-    return !s || [c.name, c.email, c.title, c.accountName, c.segment].some((v) => v.toLowerCase().includes(s));
+    return !s || [c.name, c.email, c.title, c.accountName, c.segment, segmentLabel(c.segment)].some((v) => v.toLowerCase().includes(s));
   });
   const pickedRows = contacts.filter((c) => picked.has(c.id));
   const toggle = (id: string) =>
@@ -118,12 +136,12 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
   const columns: DataTableColumn<Row>[] = [
     {
       key: "pick",
-      header: "Pick",
+      header: "Select",
       srHeader: true,
       width: "44px",
       interactive: true,
       render: (_, c) => (
-        <input type="checkbox" className="size-4 accent-ink" checked={picked.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Pick ${c.name || c.email}`} />
+        <input type="checkbox" className="size-4 accent-ink" checked={picked.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Select ${c.name || c.email}`} />
       ),
     },
     {
@@ -153,7 +171,19 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
           <span className="text-ink-muted">—</span>
         ),
     },
-    { key: "segment", header: "Segment", width: "150px", render: (_, c) => (c.segment ? <span className="font-mono text-xs text-ink">{c.segment}</span> : <span className="text-ink-muted">—</span>) },
+    {
+      key: "segment",
+      header: "Segment",
+      width: "150px",
+      render: (_, c) =>
+        c.segment ? (
+          <span className="text-ink" title={c.segment}>
+            {segmentLabel(c.segment)}
+          </span>
+        ) : (
+          <span className="text-ink-muted">—</span>
+        ),
+    },
     {
       key: "status",
       header: "Status",
@@ -214,7 +244,7 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm" role="toolbar" aria-label="Picked prospects" data-testid="gtm-prospects-bulk">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm" role="toolbar" aria-label="Selected prospects" data-testid="gtm-prospects-bulk">
         <span className="flex items-center gap-2 text-ink-muted">
           <input
             ref={(el) => {
@@ -226,9 +256,9 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
             aria-checked={someShownPicked ? "mixed" : allShownPicked}
             onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((c) => c.id)))}
             disabled={shown.length === 0}
-            aria-label="Pick all shown prospects"
+            aria-label="Select all shown prospects"
           />
-          <span aria-live="polite">{picked.size ? `${picked.size} picked` : "Pick all"}</span>
+          <span aria-live="polite">{picked.size ? `${picked.size} selected` : "Select all"}</span>
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
           <DropdownMenu
@@ -371,7 +401,7 @@ function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campa
         {failures.length > 0 && (
           <div className="space-y-1 rounded-lg border border-danger-border bg-danger-surface px-3 py-2 text-danger-ink" role="alert" data-testid="gtm-status-failed">
             <p className="font-medium">
-              {failures.length === 1 ? "1 prospect was" : `${failures.length} prospects were`} not set to {prospectStatusLabel(status)}; {failures.length === 1 ? "it is" : "they are"} still picked:
+              {failures.length === 1 ? "1 prospect was" : `${failures.length} prospects were`} not set to {prospectStatusLabel(status)}; {failures.length === 1 ? "it is" : "they are"} still selected:
             </p>
             <ul className="list-disc space-y-0.5 pl-5" aria-label="Not set">
               {failures.map((f) => (
@@ -642,6 +672,14 @@ function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: (
   const canImport = !!preview && preview.problems.length === 0 && segmentOk;
   const failed = result?.rows.filter((r) => r.outcome === GtmProspectOutcome.FAILED) ?? [];
   const suppressed = result?.rows.filter((r) => r.suppressed).length ?? 0;
+  // Each sent row's email by its line, so a refused address can be named (the server's error does not quote it).
+  const sentEmails = useMemo(() => {
+    const out = new Map<number, string>();
+    if (!result || !preview) return out;
+    const at = preview.header.indexOf("email");
+    if (at >= 0) preview.rows.forEach((r, k) => out.set(preview.lines[k]!, (r[at] ?? "").trim()));
+    return out;
+  }, [result, preview]);
 
   return (
     <Modal
@@ -689,7 +727,7 @@ function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: (
                 {failed.map((r) => (
                   <li key={r.line} className="flex gap-3 px-3 py-1.5">
                     <span className="w-16 shrink-0 tabular-nums text-ink-muted">Line {r.line}</span>
-                    <span className="text-ink">{r.error}</span>
+                    <span className="text-ink">{refusedRowMessage(r.error, sentEmails.get(r.line))}</span>
                   </li>
                 ))}
               </ul>

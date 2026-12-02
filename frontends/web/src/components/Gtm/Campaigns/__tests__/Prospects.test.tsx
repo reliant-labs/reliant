@@ -31,7 +31,7 @@ import { useComposerHandoffStore } from "@/store/composerHandoffStore";
 import { openNewChat } from "@/store/openChat";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
-import { CSV_MAX_BYTES, CSV_MAX_ROWS, parseCsv, previewCsv, ProspectsPanel, RESEARCH_CHAT_OPENED, utf8Bytes } from "../Prospects";
+import { CSV_MAX_BYTES, CSV_MAX_ROWS, parseCsv, previewCsv, ProspectsPanel, refusedRowMessage, RESEARCH_CHAT_OPENED, segmentLabel, utf8Bytes } from "../Prospects";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("@/lib/toast-manager", () => ({ toast: toasts }));
@@ -68,7 +68,22 @@ const reads = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const render = (over: Record<string, unknown> = {}) => renderGtm(<ProspectsPanel campaign={campaign} />, reads(over), { path: "/gtm/campaigns/cmp-1?tab=prospects", routePath: "/gtm/campaigns/$campaignId" });
-const row = async (name: string) => (await screen.findByRole("checkbox", { name: `Pick ${name}` })).closest("tr")!;
+const row = async (name: string) => (await screen.findByRole("checkbox", { name: `Select ${name}` })).closest("tr")!;
+
+describe("the words a person reads", () => {
+  it("shows a segment slug as words, unless a label is known", () => {
+    expect(segmentLabel("independent-cafes")).toBe("Independent cafes");
+    expect(segmentLabel("ml_leads")).toBe("Ml leads");
+    expect(segmentLabel("offices")).toBe("Offices");
+    expect(segmentLabel("offices", new Map([["offices", "Office managers"]]))).toBe("Office managers");
+  });
+
+  it("says a refused email in words, with the value when it is known", () => {
+    expect(refusedRowMessage("email: a bare email address", "bob@")).toBe('Not a valid email address: "bob@"');
+    expect(refusedRowMessage("email: a bare email address", undefined)).toBe("Not a valid email address");
+    expect(refusedRowMessage("segment: a slug: lower-case letters, digits and dashes", "a@x.example")).toBe("segment: a slug: lower-case letters, digits and dashes");
+  });
+});
 
 describe("the CSV checks", () => {
   it("parses quoted fields, doubled quotes and CRLF, and refuses a stray quote", () => {
@@ -140,16 +155,18 @@ describe("ProspectsPanel", () => {
     const c = await row("Cy Moreau");
     expect(within(c).getByText("Not a fit")).toBeInTheDocument();
     expect(within(c).getByText("Has an in-house roaster.")).toBeInTheDocument();
-    expect(within(c).getByText("offices")).toBeInTheDocument();
+    // A segment reads as words; its slug stays in the title.
+    expect(within(c).getByText("Offices")).toHaveAttribute("title", "offices");
+    expect(within(a).getByText("Independent cafes")).toBeInTheDocument();
     expect(within(a).queryByText("Suppressed")).not.toBeInTheDocument();
   });
 
   it("sets the picked prospects' status, each on its revision, skipping one already there", async () => {
     const set = vi.fn((req: SetCampaignContactStatusRequest) => ({ campaignContact: create(GtmCampaignContactSchema, { contactId: req.contactId, status: req.status, revision: 3 }) }));
     render({ "GtmService.SetCampaignContactStatus": (req: unknown) => set(req as SetCampaignContactStatusRequest) });
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Pick Ana Reyes" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Pick Cy Moreau" }));
-    expect(screen.getByText("2 picked")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Ana Reyes" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Cy Moreau" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Set status" }));
     // A person sets only the statuses that do not follow the items.
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
@@ -167,8 +184,8 @@ describe("ProspectsPanel", () => {
   it("adds the picked prospects to another campaign", async () => {
     const add = vi.fn((_: AddContactsToCampaignRequest) => ({ added: [create(GtmCampaignContactSchema, { contactId: "ana" })], alreadyInCampaign: 1 }));
     render({ "GtmService.AddContactsToCampaign": (req: unknown) => add(req as AddContactsToCampaignRequest) });
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Pick Ana Reyes" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Pick Ben Ito" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Ana Reyes" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Ben Ito" }));
     const trigger = screen.getByRole("button", { name: "Add to campaign" });
     await waitFor(() => expect(trigger).toBeEnabled());
     fireEvent.click(trigger);
@@ -181,7 +198,7 @@ describe("ProspectsPanel", () => {
 
   it("asks an agent to research the picked prospects in a new chat, unsent", async () => {
     render();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Pick Ana Reyes" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Ana Reyes" }));
     fireEvent.click(screen.getByRole("button", { name: "Ask agent to research" }));
     await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "p1" }));
     const text = useComposerHandoffStore.getState().pending?.text ?? "";
@@ -231,7 +248,9 @@ describe("ProspectsPanel", () => {
     await waitFor(() => expect(run).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, csv, campaignId: "cmp-1", segment: "independent-cafes" })));
     const result = await within(dialog).findByTestId("gtm-import-result");
     expect(result).toHaveTextContent("1 created, 0 updated, 1 unchanged, 1 refused. 1 is on the suppression list and will not be written to.");
-    expect(within(within(result).getByTestId("gtm-import-failed")).getByText("email: a bare email address")).toBeInTheDocument();
+    // The server's field error reads as words, naming the value sent on that line.
+    expect(within(within(result).getByTestId("gtm-import-failed")).getByText('Not a valid email address: "nope"')).toBeInTheDocument();
+    expect(result).not.toHaveTextContent("a bare email address");
     expect(within(result).getByText("Line 3")).toBeInTheDocument();
   });
 
@@ -291,14 +310,14 @@ describe("ProspectsPanel", () => {
       return { campaignContact: create(GtmCampaignContactSchema, { contactId: req.contactId, status: req.status, revision: 3 }) };
     });
     render({ "GtmService.SetCampaignContactStatus": (req: unknown) => set(req as SetCampaignContactStatusRequest) });
-    for (const name of ["Ana Reyes", "Ben Ito", "Cy Moreau"]) fireEvent.click(await screen.findByRole("checkbox", { name: `Pick ${name}` }));
+    for (const name of ["Ana Reyes", "Ben Ito", "Cy Moreau"]) fireEvent.click(await screen.findByRole("checkbox", { name: `Select ${name}` }));
     fireEvent.click(screen.getByRole("button", { name: "Set status" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Researched" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Set status" }));
     const failed = await within(dialog).findByTestId("gtm-status-failed");
     expect(set).toHaveBeenCalledTimes(3);
-    expect(failed).toHaveTextContent("2 prospects were not set to Researched; they are still picked:");
+    expect(failed).toHaveTextContent("2 prospects were not set to Researched; they are still selected:");
     const lines = within(within(failed).getByRole("list", { name: "Not set" })).getAllByRole("listitem").map((li) => li.textContent);
     expect(lines).toEqual([
       "Ben Ito: This change isn't possible right now. A suppressed contact is not moved.",
@@ -307,27 +326,27 @@ describe("ProspectsPanel", () => {
     expect(toasts.success).toHaveBeenCalledWith("1 set to Researched");
     expect(screen.getByRole("dialog")).toBe(dialog);
     // The page sits inert behind the open dialog.
-    expect(screen.getByRole("checkbox", { name: "Pick Ana Reyes", hidden: true })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Pick Ben Ito", hidden: true })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Pick Cy Moreau", hidden: true })).toBeChecked();
-    expect(screen.getByText("2 picked")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Ana Reyes", hidden: true })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Ben Ito", hidden: true })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Cy Moreau", hidden: true })).toBeChecked();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
   });
 
   it("closes and clears the picks when every prospect is set", async () => {
     render({ "GtmService.SetCampaignContactStatus": (req: unknown) => ({ campaignContact: create(GtmCampaignContactSchema, { contactId: (req as SetCampaignContactStatusRequest).contactId, revision: 3 }) }) });
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Pick Ben Ito" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Ben Ito" }));
     fireEvent.click(screen.getByRole("button", { name: "Set status" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Meeting" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Set status" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("checkbox", { name: "Pick Ben Ito" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Ben Ito" })).not.toBeChecked();
   });
 
   it("counts only prospects in this campaign as already at the status", async () => {
     // A row the list returned without its campaign link is not "already" anywhere.
     const loose = create(GtmContactSchema, { id: "eve", orgId: TEST_ORG, name: "Eve Moss", email: "eve@example.com", revision: 1 });
     render({ "GtmService.ListContacts": () => ({ contacts: [ana, cy, loose] }) });
-    for (const name of ["Ana Reyes", "Cy Moreau", "Eve Moss"]) fireEvent.click(await screen.findByRole("checkbox", { name: `Pick ${name}` }));
+    for (const name of ["Ana Reyes", "Cy Moreau", "Eve Moss"]) fireEvent.click(await screen.findByRole("checkbox", { name: `Select ${name}` }));
     fireEvent.click(screen.getByRole("button", { name: "Set status" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Not a fit" }));
     const dialog = await screen.findByRole("dialog");
@@ -337,24 +356,24 @@ describe("ProspectsPanel", () => {
 
   it("gives the pick-all box a fixed name, and shows it mixed when some are picked", async () => {
     render();
-    await screen.findByRole("checkbox", { name: "Pick Ana Reyes" });
-    const all = screen.getByRole("checkbox", { name: "Pick all shown prospects" });
+    await screen.findByRole("checkbox", { name: "Select Ana Reyes" });
+    const all = screen.getByRole("checkbox", { name: "Select all shown prospects" });
     expect(all).not.toBeChecked();
     expect(all).not.toBePartiallyChecked();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Pick Ana Reyes" }));
-    expect(screen.getByRole("checkbox", { name: "Pick all shown prospects" })).toBe(all);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Ana Reyes" }));
+    expect(screen.getByRole("checkbox", { name: "Select all shown prospects" })).toBe(all);
     expect(all).toBePartiallyChecked();
     expect(all).toHaveAttribute("aria-checked", "mixed");
     expect((all as HTMLInputElement).indeterminate).toBe(true);
-    expect(screen.getByText("1 picked")).toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
     fireEvent.click(all);
     expect(all).toBeChecked();
     expect(all).not.toBePartiallyChecked();
     expect((all as HTMLInputElement).indeterminate).toBe(false);
-    expect(screen.getByText("3 picked")).toBeInTheDocument();
+    expect(screen.getByText("3 selected")).toBeInTheDocument();
     fireEvent.click(all);
     expect(all).not.toBeChecked();
-    expect(screen.getByText("Pick all")).toBeInTheDocument();
+    expect(screen.getByText("Select all")).toBeInTheDocument();
   });
 
   it("refuses a file over 2 MB without reading it", async () => {
