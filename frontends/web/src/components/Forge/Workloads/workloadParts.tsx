@@ -18,7 +18,7 @@ import { shortDigest, type ForgeHostedWorkload } from "@/services/forge/topology
 import { formatPercent } from "../Observability/format";
 import { Ago, BUTTON_PRIMARY, BUTTON_SECONDARY, INK_LINK } from "../Releases/releaseParts";
 import { shortVersion } from "../Releases/releaseModel";
-import { HEALTH_STATUS } from "./health";
+import { healthStatusOf } from "./health";
 import { causeNote, healthDetailText, healthLine } from "./plainHealth";
 
 /** When a Job or CronJob's run happened: "ran 3h ago", or "running since 2m ago" for one in progress. */
@@ -44,7 +44,7 @@ export function HealthStatus({
   workload: Pick<Workload, "health" | "healthReason"> & Partial<Pick<Workload, "healthCause" | "healthDetail">>;
   withReason?: boolean;
 }) {
-  const status = HEALTH_STATUS[workload.health];
+  const status = healthStatusOf(workload);
   const line = healthLine(workload);
   // The plain sentence on hover; the raw machinery only when it is asked for, and
   // never in the cell. A fault that is ours says so beside the verdict.

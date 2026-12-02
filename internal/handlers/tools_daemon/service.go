@@ -191,6 +191,9 @@ type Service struct {
 	// checkout on this gateway (cloneNestedReposAsync), under nestedMu.
 	nestedPasses map[nestedPassKey]*nestedPassState
 	nestedMu     sync.Mutex
+
+	// forgeFactsWait overrides the legacy poller's interval wait in tests.
+	forgeFactsWait func(context.Context, time.Duration) bool
 }
 
 // New creates a new tools_daemon service instance with the supplied Deps.
