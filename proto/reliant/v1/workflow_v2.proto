@@ -730,6 +730,7 @@ message CallLLMArgs {
   // agent would run on the owner's own resolution instead.
   map<string, google.protobuf.Value> connections = 19 [(reliant) = {
     description: "Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back."
+    example: "{\"github\": \"{{inputs.github_connection}}\"}"
     label: "Connections"
     visibility_contexts: "advanced"
     category: "Tools"
