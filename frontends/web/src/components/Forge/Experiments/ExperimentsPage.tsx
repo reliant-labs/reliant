@@ -241,8 +241,8 @@ export function useChangeLinks(): (change: Change) => ChangeLinks {
       return {
         envHref: href({ kind: "environment", env: env.name }),
         release: version ? { version, href: href({ kind: "release", version }) } : undefined,
-        siteHref: (name: string) => href({ kind: "service", name }),
-        eventsHref: href({ kind: "events" }),
+        siteHref: (name: string) => href({ kind: "service", name }, { env: env.name }),
+        eventsHref: href({ kind: "events" }, { env: env.name }),
       };
     };
   }, [roster.envs, href]);

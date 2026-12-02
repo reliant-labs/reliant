@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
 
-import { diffValueText, rateScale, valuesWorthShowing, variantAudience, variantValueText } from "../changeModel";
+import { deliveryPhrase, diffValueText, rateScale, valuesWorthShowing, variantAudience, variantValueText } from "../changeModel";
 
 function change(overrides: Partial<Change> = {}): Change {
   return {
@@ -84,7 +84,24 @@ describe("variantAudience", () => {
     const rollout = change({ mode: "rollout", percentBp: 2500, rolloutVariant: "deploy" });
     expect(variantAudience(rollout, "deploy")).toEqual(["25% of visitors"]);
     expect(variantAudience(rollout, "current")).toEqual(["Everyone else"]);
-    expect(variantAudience({ ...rollout, percentBp: 10000 }, "current")).toEqual([]);
+    expect(variantAudience({ ...rollout, percentBp: 10000 }, "current")).toEqual(["Callers without a unit ID"]);
+  });
+
+  it.each(["rollout", "experiment"] as const)("keeps the default fallback in a targeted 100%% %s", (mode) => {
+    const targeted = change({
+      mode,
+      percentBp: 10000,
+      audience: { attribute: "plan", in: ["pro"] },
+      rolloutVariant: "deploy",
+      split: [{ variant: "deploy", weightBp: 10000 }],
+    });
+    expect(variantAudience(targeted, "current")).toEqual(["Excluded callers or callers without a unit ID"]);
+    expect(variantAudience(targeted, "deploy")).toEqual([mode === "rollout" ? "100% of eligible visitors" : "100% of the comparison"]);
+    expect(deliveryPhrase(targeted)).toBe(mode === "rollout" ? "100% of eligible visitors get deploy" : "100% of eligible visitors are in the comparison");
+    expect(variantAudience({ ...targeted, audience: null }, "current")).toEqual(["Callers without a unit ID"]);
+    if (mode === "experiment") {
+      expect(variantAudience({ ...targeted, split: [{ variant: "current", weightBp: 10000 }] }, "current")).toEqual(["100% of the comparison", "Excluded callers or callers without a unit ID"]);
+    }
   });
 
   it("reads an experiment's arms from its run", () => {
@@ -113,7 +130,7 @@ describe("variantAudience", () => {
       },
     });
     expect(variantAudience(experiment, "factory")).toEqual(["50% of the comparison"]);
-    expect(variantAudience(experiment, "current")).toEqual(["50% of the comparison"]);
+    expect(variantAudience(experiment, "current")).toEqual(["50% of the comparison", "Callers without a unit ID"]);
     expect(variantAudience(experiment, "deploy")).toEqual([]);
   });
 

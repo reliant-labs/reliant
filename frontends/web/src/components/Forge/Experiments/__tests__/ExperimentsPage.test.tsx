@@ -10,7 +10,7 @@
 
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -18,7 +18,9 @@ import { renderWithQuery } from "@/test/renderWithQuery";
 import { useRouteOrgScope } from "@/lib/routeOrg";
 
 import { ChangeDetail } from "../ChangeDetail";
-import { ExperimentsPage } from "../ExperimentsPage";
+import { ExperimentsPage, useChangeLinks } from "../ExperimentsPage";
+import type { Change } from "@/services/controlPlane/changes/changesTypes";
+import { consolePath, withSearch, type ConsolePage } from "../../Console/paths";
 import { installFakeChangesService, type FakeChangesService, type FakeHandler } from "./fakeChangesService";
 
 const state = vi.hoisted(() => ({
@@ -131,6 +133,20 @@ beforeEach(() => {
             ? `/forge/p/shop/releases/${page.version}`
             : `/forge/p/shop/${page.kind}`,
   };
+});
+
+describe("useChangeLinks", () => {
+  it.each(["all", "dev"])("links a prod change to prod data while %s is selected", (env) => {
+    state.console = {
+      ...state.console,
+      env,
+      href: (target: ConsolePage, extra: Record<string, unknown> = {}) => withSearch(consolePath("shop", target), { env, ...extra }),
+    };
+    const { result } = renderHook(() => useChangeLinks());
+    const links = result.current({ environmentId: "env-prod" } as Change);
+    expect(links.siteHref?.("storefront")).toBe("/forge/p/shop/services/storefront?env=prod");
+    expect(links.eventsHref).toBe("/forge/p/shop/events?env=prod");
+  });
 });
 
 describe("ExperimentsPage", () => {

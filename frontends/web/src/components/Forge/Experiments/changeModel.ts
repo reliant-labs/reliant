@@ -56,7 +56,7 @@ export function parsePercent(text: string): number | null {
 
 /** Who gets the change right now, in a phrase. */
 export function deliveryPhrase(change: Change): string {
-  const units = `${change.unit}s`;
+  const units = `${change.audience ? "eligible " : ""}${change.unit}s`;
   switch (change.mode) {
     case "off":
       return "Everyone gets the default";
@@ -98,10 +98,13 @@ export function valuesWorthShowing(declaration: Pick<ChangeDeclaration, "variant
  * users", "2 teammates preview it"); empty when nobody does. The default
  * variant is what everyone the mode does not reach gets, so it reads
  * "Everyone else" beside a rollout, an experiment or a preview list.
+ * At full enrollment, excluded callers and callers without a unit ID still
+ * fall back to it.
  */
 export function variantAudience(change: Change, variant: string): string[] {
   const defaultVariant = change.declaration?.defaultVariant ?? change.currentRun?.defaultVariant ?? "";
-  const units = `${change.unit}s`;
+  const units = `${change.audience ? "eligible " : ""}${change.unit}s`;
+  const defaultAudience = change.percentBp < 10000 ? "Everyone else" : change.audience ? "Excluded callers or callers without a unit ID" : "Callers without a unit ID";
   const out: string[] = [];
   // Previews hold under every mode but off.
   const previewing = change.mode === "off" ? 0 : change.preview.filter((entry) => entry.variant === variant).length;
@@ -119,13 +122,13 @@ export function variantAudience(change: Change, variant: string): string[] {
       break;
     case "rollout":
       if (variant === change.rolloutVariant) out.push(`${formatBp(change.percentBp)}% of ${units}`);
-      if (variant === defaultVariant && change.percentBp < 10000) out.push("Everyone else");
+      if (variant === defaultVariant) out.push(defaultAudience);
       break;
     case "experiment": {
       const split = change.currentRun?.split.length ? change.currentRun.split : change.split;
       const arm = split.find((a) => a.variant === variant);
       if (arm && arm.weightBp > 0) out.push(`${formatBp(arm.weightBp)}% of the comparison`);
-      if (variant === defaultVariant && change.percentBp < 10000) out.push("Everyone else");
+      if (variant === defaultVariant) out.push(defaultAudience);
       break;
     }
   }
