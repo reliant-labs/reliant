@@ -2942,13 +2942,6 @@ func (r *Repo) CreateThread(ctx context.Context, thread *Thread) (*Thread, error
 	return store.InsertThread(ctx, r.ORM(), thread)
 }
 
-func (r *Repo) GetThread(ctx context.Context, id string) (*Thread, error) {
-	if id == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetThread(ctx, r.ORM(), id)
-}
-
 func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {
 	if chatID == "" {
 		return nil, fmt.Errorf("chat ID cannot be empty")
