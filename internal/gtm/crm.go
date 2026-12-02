@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
 
@@ -182,10 +183,27 @@ func (s *service) crmEmailSent(ctx context.Context, row *store.GtmItem) error {
 		return err
 	}
 	if bodies {
-		item.Body = row.BodyMd
+		item.Body = crmBodyCap(row.BodyMd)
 	}
 	p := CRMPayload{At: at, Contact: crmContact(c), Campaign: campaign, Item: item}
 	return s.crmEnqueue(ctx, row.OrgID, CRMEmailSent, p, crmLinks{contact: c.ID, item: row.ID, campaign: deref(row.CampaignID)})
+}
+
+// crmBodyCap is an opted-in email body as queued: valid UTF-8, at most
+// maxCRMBodyLen bytes, cut at a rune boundary. The row is written in the
+// send record's transaction, after Gmail has sent, so a body that pushed
+// the payload past the outbox's size check would fail the record and hold
+// an email that went out.
+func crmBodyCap(s string) string {
+	s = strings.ToValidUTF8(s, "\uFFFD")
+	if len(s) <= maxCRMBodyLen {
+		return s
+	}
+	cut := maxCRMBodyLen
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // CRMReplyEvent is a reply recorded on a sent email, for crmReplyRecorded.
@@ -240,7 +258,7 @@ func (s *service) crmReplyRecorded(ctx context.Context, actor Actor, item *store
 		return err
 	}
 	if bodies {
-		reply.Body = ev.Body
+		reply.Body = crmBodyCap(ev.Body)
 	}
 	p := CRMPayload{At: at, Contact: crmContact(c), Campaign: campaign, Item: reply}
 	return s.crmEnqueue(ctx, item.OrgID, CRMReply, p, crmLinks{contact: c.ID, item: item.ID, campaign: deref(item.CampaignID)})

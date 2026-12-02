@@ -5,8 +5,10 @@ package gtm
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,6 +106,24 @@ func TestCRMOutbox_Writes(t *testing.T) {
 		require.NoError(t, err)
 		rows := f.outbox(t, "")
 		assert.Contains(t, string(rows[len(rows)-1].Payload), "Opted-in body")
+	})
+	t.Run("a long opted-in body is cut, and the send's record still commits", func(t *testing.T) {
+		long := strings.Repeat("é", 100_000) + strings.Repeat("x", 100_000) // 300k bytes
+		it3, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Long", BodyMD: long, EmailSubject: "Long", CampaignID: c.ID, ContactID: p.ContactID})
+		require.NoError(t, err)
+		approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it3.ID, ExpectedRevision: it3.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		sent, err := f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+		require.NoError(t, err)
+		assert.Equal(t, ItemSent, sent.Status, "recorded, not held")
+		rows := f.outbox(t, "")
+		last := rows[len(rows)-1]
+		assert.Less(t, len(last.Payload), 262144, "within the outbox's CHECK")
+		var lp CRMPayload
+		require.NoError(t, json.Unmarshal(last.Payload, &lp))
+		assert.LessOrEqual(t, len(lp.Item.Body), maxCRMBodyLen)
+		assert.True(t, utf8.ValidString(lp.Item.Body), "cut at a rune boundary")
+		assert.True(t, strings.HasPrefix(long, lp.Item.Body))
 	})
 	t.Run("the reply hook (N7) queues the reply's activity", func(t *testing.T) {
 		row, err := f.store.GetItem(ctx(), orgA, it.ID)
