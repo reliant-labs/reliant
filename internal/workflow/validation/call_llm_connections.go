@@ -12,10 +12,10 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-// validateToolsConfigConnections checks every call_llm node's
-// tools_config.connections: each key an integration whose agent tools take a
-// connection, each value a non-empty string (a connection id or a {{ }}
-// expression), and no integration named both here and per tool.
+// validateCallLLMConnections checks every call_llm node's connections
+// argument: each key an integration whose agent tools take a connection, each
+// value a non-empty string (a connection id or a {{ }} expression), and no
+// integration named both there and per tool in tools_config.tools.
 //
 // A bad key would otherwise bind nothing and the agent would run with the
 // owner's usual resolution, or none at all for an Engine app's service account,
@@ -24,14 +24,15 @@ import (
 // The whole map supplied as one expression (`connections: "{{ inputs.x }}"`)
 // rides as the CEL sentinel; its content does not exist until the run has
 // inputs, so only its expression is checked (with every other template).
-func validateToolsConfigConnections(wf *reliantv1.Workflow, result *Result) {
+func validateCallLLMConnections(wf *reliantv1.Workflow, result *Result) {
 	walkWorkflowNodes(wf, nil, func(node *reliantv1.Node, nodePath []string) {
-		toolsConfig := node.GetCallLlm().GetToolsConfig()
-		connections := toolsConfig.GetConnections()
+		args := node.GetCallLlm()
+		connections := args.GetConnections()
 		if len(connections) == 0 {
 			return
 		}
-		path := joinPath(nodePath, "tools_config", "connections")
+		toolsConfig := args.GetToolsConfig()
+		path := joinPath(nodePath, "connections")
 
 		integrations := make([]string, 0, len(connections))
 		for integration := range connections {
@@ -46,7 +47,7 @@ func validateToolsConfigConnections(wf *reliantv1.Workflow, result *Result) {
 			if !namedconn.Namable(integration) {
 				result.AddErrorWithSuggestion(
 					CategoryToolBinding, path, integration,
-					fmt.Sprintf("%q is not an integration whose agent tools take a connection; tools_config.connections is keyed by integration id (known: %s)",
+					fmt.Sprintf("%q is not an integration whose agent tools take a connection; connections is keyed by integration id (known: %s)",
 						integration, strings.Join(namedconn.Integrations(), ", ")),
 					didYouMeanIntegration(integration),
 				)
@@ -64,9 +65,9 @@ func validateToolsConfigConnections(wf *reliantv1.Workflow, result *Result) {
 				if _, bound := toolsConfig.GetTools()[tool].GetFields()[namedconn.Param]; bound {
 					result.AddErrorWithSuggestion(
 						CategoryToolBinding, joinPath(nodePath, "tools_config", "tools", tool), namedconn.Param,
-						fmt.Sprintf("%q is an %s tool, and tools_config.connections already names the %s connection: a connection set in both places contradicts itself",
+						fmt.Sprintf("%q is an %s tool, and the node's connections argument already names the %s connection: a connection set in both places contradicts itself",
 							tool, integration, integration),
-						fmt.Sprintf("name it once: drop tools_config.tools.%s.%s, or drop tools_config.connections.%s", tool, namedconn.Param, integration),
+						fmt.Sprintf("name it once: drop tools_config.tools.%s.%s, or drop connections.%s", tool, namedconn.Param, integration),
 					)
 				}
 			}

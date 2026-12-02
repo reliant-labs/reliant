@@ -638,10 +638,10 @@ func setMapField(rv protoreflect.Message, fd protoreflect.FieldDescriptor, node 
 			)
 			return nil
 		}
-		// tools_config.connections is map<string, Value>: the sentinel entry's
+		// call_llm's connections is map<string, Value>: the sentinel entry's
 		// Value is the expression string itself, unwrapped by the runtime once
 		// the expression has resolved to the map it names.
-		if fd.FullName() == protoFieldFullNameToolsConfigConnections {
+		if fd.FullName() == protoFieldFullNameCallLLMConnections {
 			rv.Mutable(fd).Map().Set(
 				protoreflect.ValueOfString(CELExprSentinelKey).MapKey(),
 				protoreflect.ValueOfMessage(structpb.NewStringValue(node.Value).ProtoReflect()),
@@ -1227,9 +1227,9 @@ func marshalMapFieldToYAML(fd protoreflect.FieldDescriptor, val protoreflect.Val
 		return nil, nil
 	}
 
-	// The whole-map expression form of tools_config.connections goes back out
+	// The whole-map expression form of call_llm's connections goes back out
 	// the way it was written: one scalar, not a `__cel_expr__:` key.
-	if fd.FullName() == protoFieldFullNameToolsConfigConnections && mapVal.Len() == 1 {
+	if fd.FullName() == protoFieldFullNameCallLLMConnections && mapVal.Len() == 1 {
 		sentinelKey := protoreflect.ValueOfString(CELExprSentinelKey).MapKey()
 		if mapVal.Has(sentinelKey) {
 			if pbVal, ok := mapVal.Get(sentinelKey).Message().Interface().(*structpb.Value); ok {

@@ -16,9 +16,9 @@ nodes:
       model: {tags: [flagship]}
       tools_config:
         preloaded_tools: [github__pr_get]
-        connections:
-          github: "{{ inputs.github_connection }}"
-          slack: conn_abc
+      connections:
+        github: "{{ inputs.github_connection }}"
+        slack: conn_abc
 `
 
 const connectionsWholeMapWorkflow = `
@@ -29,18 +29,17 @@ nodes:
     type: call_llm
     args:
       model: {tags: [flagship]}
-      tools_config:
-        connections: "{{ inputs.connections }}"
+      connections: "{{ inputs.connections }}"
 `
 
 // Each key lands as a string Value, a literal id and an expression alike: the
 // runtime resolves the expression and binds the result.
-func TestParseToolsConfigConnectionsPerKey(t *testing.T) {
+func TestParseCallLLMConnectionsPerKey(t *testing.T) {
 	wf, err := ParseWorkflow([]byte(connectionsPerKeyWorkflow))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	conns := wf.GetNodes()[0].GetCallLlm().GetToolsConfig().GetConnections()
+	conns := wf.GetNodes()[0].GetCallLlm().GetConnections()
 	if len(conns) != 2 {
 		t.Fatalf("expected 2 connections, got %v", conns)
 	}
@@ -54,12 +53,12 @@ func TestParseToolsConfigConnectionsPerKey(t *testing.T) {
 
 // The whole map as one expression is stored as the sentinel entry whose
 // Value is the expression string; the runtime unwraps it after resolution.
-func TestParseToolsConfigConnectionsWholeMapExpression(t *testing.T) {
+func TestParseCallLLMConnectionsWholeMapExpression(t *testing.T) {
 	wf, err := ParseWorkflow([]byte(connectionsWholeMapWorkflow))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	conns := wf.GetNodes()[0].GetCallLlm().GetToolsConfig().GetConnections()
+	conns := wf.GetNodes()[0].GetCallLlm().GetConnections()
 	if len(conns) != 1 {
 		t.Fatalf("expected the single sentinel entry, got %v", conns)
 	}
@@ -69,14 +68,14 @@ func TestParseToolsConfigConnectionsWholeMapExpression(t *testing.T) {
 }
 
 // A bare non-expression scalar is not a map and is not an expression.
-func TestParseToolsConfigConnectionsRejectsLiteralScalar(t *testing.T) {
+func TestParseCallLLMConnectionsRejectsLiteralScalar(t *testing.T) {
 	src := strings.Replace(connectionsWholeMapWorkflow, `"{{ inputs.connections }}"`, "conn_abc", 1)
 	if _, err := ParseWorkflow([]byte(src)); err == nil {
 		t.Fatal("expected a literal scalar for connections to be rejected")
 	}
 }
 
-// Only connections takes the whole-map expression: an action's `with` (also
+// Only call_llm's connections takes the whole-map expression: an action's `with` (also
 // map<string, Value>) keeps refusing a scalar.
 func TestParseValueMapWholeExpressionOnlyForConnections(t *testing.T) {
 	src := []byte(`
@@ -95,7 +94,7 @@ nodes:
 }
 
 // Both forms marshal back as written and re-parse to the same proto.
-func TestMarshalToolsConfigConnectionsRoundTrip(t *testing.T) {
+func TestMarshalCallLLMConnectionsRoundTrip(t *testing.T) {
 	for name, src := range map[string]string{
 		"per key":   connectionsPerKeyWorkflow,
 		"whole map": connectionsWholeMapWorkflow,
@@ -116,8 +115,8 @@ func TestMarshalToolsConfigConnectionsRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("re-parse: %v\n%s", err, out)
 			}
-			want := wf.GetNodes()[0].GetCallLlm().GetToolsConfig().GetConnections()
-			got := again.GetNodes()[0].GetCallLlm().GetToolsConfig().GetConnections()
+			want := wf.GetNodes()[0].GetCallLlm().GetConnections()
+			got := again.GetNodes()[0].GetCallLlm().GetConnections()
 			if len(got) != len(want) {
 				t.Fatalf("round trip: got %v want %v", got, want)
 			}
@@ -127,5 +126,16 @@ func TestMarshalToolsConfigConnectionsRoundTrip(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// connections is a call_llm argument, not a tools_config key, because an
+// unknown argument is refused at parse time: a release that does not know a
+// key fails the workflow rather than running the agent without it. This pins
+// the property the placement relies on.
+func TestParseCallLLMRefusesUnknownArgument(t *testing.T) {
+	src := strings.Replace(connectionsPerKeyWorkflow, "      connections:\n", "      connectionz:\n", 1)
+	if _, err := ParseWorkflow([]byte(src)); err == nil || !strings.Contains(err.Error(), "connectionz") {
+		t.Fatalf("expected the unknown call_llm argument to be refused by name, got %v", err)
 	}
 }

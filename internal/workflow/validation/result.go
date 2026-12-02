@@ -43,7 +43,7 @@ const (
 	CategoryConditionalAccess Category = "conditional_access" // Unsafe access to conditional node outputs
 	CategoryNodeOrdering      Category = "node_ordering"      // nodes.<id> references to nodes not guaranteed to have executed
 	CategorySkillRef          Category = "skill_ref"          // skills: names that do not resolve in the skill catalog
-	CategoryToolBinding       Category = "tool_binding"       // tools_config.tools: unknown tool, or a parameter that tool cannot bind; tools_config.connections: unknown integration, bad value
+	CategoryToolBinding       Category = "tool_binding"       // tools_config.tools: unknown tool, or a parameter that tool cannot bind; call_llm connections: unknown integration, bad value
 	CategoryToolTag           Category = "tool_tag"           // a tools-typed input value names a tag outside the vocabulary (an error only when authoring)
 	CategoryTrigger           Category = "trigger"            // triggers: a declared trigger that cannot be activated or cannot run
 	CategoryCredentials       Category = "credentials"        // a credentials: value the daemon refuses (an error only when authoring)

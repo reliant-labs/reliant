@@ -34,7 +34,7 @@ inputs:
     type: object
     default: {}
     description: >-
-      Per-integration connection ids its tools authenticate with (tools_config.connections),
+      Per-integration connection ids its tools authenticate with (the call_llm connections argument),
       e.g. {github: <an organization's GitHub connection>}. The model never sees them, and a
       named connection never falls back to another. Naming none keeps the owner's default.
   system_prompt:
@@ -112,7 +112,7 @@ nodes:
               loadable_tools: []
               permission: mutating
               tools: "{{ inputs.tool_params }}"
-              connections: "{{ inputs.connections }}"
+            connections: "{{ inputs.connections }}"
             response_tool:
               name: "{{ inputs.response_tool_name }}"
               description: "{{ inputs.response_tool_description }}"
