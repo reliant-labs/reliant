@@ -58,6 +58,14 @@ type ServiceService interface {
 	ListSuppressions(ctx context.Context, actor gtm.Actor) ([]gtm.Suppression, error)
 	AddSuppression(ctx context.Context, actor gtm.Actor, entry string) (gtm.Suppression, error)
 	RemoveSuppression(ctx context.Context, actor gtm.Actor, entry string) error
+	ListCrmOutbox(ctx context.Context, actor gtm.Actor, in gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error)
+	AckCrmSync(ctx context.Context, actor gtm.Actor, in gtm.AckCrmSyncInput) (gtm.AckCrmSyncResult, error)
+	RetryCrmSync(ctx context.Context, actor gtm.Actor, in gtm.RetryCrmSyncInput) (gtm.CRMOutboxRow, error)
+	ListCrmConnectors(ctx context.Context, actor gtm.Actor) ([]gtm.CRMConnector, error)
+	UpsertCrmConnector(ctx context.Context, actor gtm.Actor, in gtm.UpsertCrmConnectorInput) (gtm.CRMConnector, error)
+	TestCrmConnector(ctx context.Context, actor gtm.Actor, in gtm.TestCrmConnectorInput) (gtm.TestCrmConnectorResult, error)
+	GetGtmSettings(ctx context.Context, actor gtm.Actor) (gtm.Settings, error)
+	UpdateGtmSettings(ctx context.Context, actor gtm.Actor, in gtm.UpdateGtmSettingsInput) (gtm.Settings, error)
 	ListAutoActions(ctx context.Context, actor gtm.Actor, in gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
 	UnlinkCampaignWorkflow(ctx context.Context, actor gtm.Actor, in gtm.UnlinkCampaignWorkflowInput) error
 	UpdateCampaign(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignInput) (gtm.Campaign, error)

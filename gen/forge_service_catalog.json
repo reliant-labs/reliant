@@ -21979,6 +21979,16 @@
       "proto_file": "reliant/v1/gtm.proto",
       "methods": [
         {
+          "id": "reliant.v1.GtmService/AckCrmSync",
+          "name": "AckCrmSync",
+          "input": "reliant.v1.AckCrmSyncRequest",
+          "output": "reliant.v1.AckCrmSyncResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddCampaignStep",
           "name": "AddCampaignStep",
           "input": "reliant.v1.AddCampaignStepRequest",
@@ -22259,6 +22269,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetGtmSettings",
+          "name": "GetGtmSettings",
+          "input": "reliant.v1.GetGtmSettingsRequest",
+          "output": "reliant.v1.GetGtmSettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetIdea",
           "name": "GetIdea",
           "input": "reliant.v1.GetIdeaRequest",
@@ -22469,6 +22489,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListCrmConnectors",
+          "name": "ListCrmConnectors",
+          "input": "reliant.v1.ListCrmConnectorsRequest",
+          "output": "reliant.v1.ListCrmConnectorsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListCrmOutbox",
+          "name": "ListCrmOutbox",
+          "input": "reliant.v1.ListCrmOutboxRequest",
+          "output": "reliant.v1.ListCrmOutboxResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListGmailSendAs",
           "name": "ListGmailSendAs",
           "input": "reliant.v1.ListGmailSendAsRequest",
@@ -22589,6 +22629,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/RetryCrmSync",
+          "name": "RetryCrmSync",
+          "input": "reliant.v1.RetryCrmSyncRequest",
+          "output": "reliant.v1.RetryCrmSyncResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetAutoRulesPaused",
           "name": "SetAutoRulesPaused",
           "input": "reliant.v1.SetAutoRulesPausedRequest",
@@ -22636,6 +22686,16 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/TestCrmConnector",
+          "name": "TestCrmConnector",
+          "input": "reliant.v1.TestCrmConnectorRequest",
+          "output": "reliant.v1.TestCrmConnectorResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -22703,6 +22763,16 @@
           "name": "UpdateFirstPartySources",
           "input": "reliant.v1.UpdateFirstPartySourcesRequest",
           "output": "reliant.v1.UpdateFirstPartySourcesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateGtmSettings",
+          "name": "UpdateGtmSettings",
+          "input": "reliant.v1.UpdateGtmSettingsRequest",
+          "output": "reliant.v1.UpdateGtmSettingsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -22793,6 +22863,16 @@
           "name": "UpsertContact",
           "input": "reliant.v1.UpsertContactRequest",
           "output": "reliant.v1.UpsertContactResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertCrmConnector",
+          "name": "UpsertCrmConnector",
+          "input": "reliant.v1.UpsertCrmConnectorRequest",
+          "output": "reliant.v1.UpsertCrmConnectorResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -24798,11 +24878,245 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "ImportContactsCSV upserts contacts (and their accounts) from a CSV of at\nmost 1000 rows, by email, then by company and name, and reports each\nrow. A person's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListCrmOutbox",
+            "InputType": "ListCrmOutboxRequest",
+            "OutputType": "ListCrmOutboxResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListCrmOutboxRequest",
+            "OutputTypeFQ": "reliant.v1.ListCrmOutboxResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListCrmOutbox lists the org's CRM outbox rows of a status (PENDING by\ndefault), oldest first, each rendered with the org's enabled connector:\nthe tool call to make, or the connector's instructions for a verb it\ndoes not map. What the \"CRM sync\" workflow reads."
+          },
+          {
+            "Name": "AckCrmSync",
+            "InputType": "AckCrmSyncRequest",
+            "OutputType": "AckCrmSyncResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AckCrmSyncRequest",
+            "OutputTypeFQ": "reliant.v1.AckCrmSyncResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "ack_sync",
+              "TargetKind": "gtm_crm_outbox",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AckCrmSync settles a PENDING outbox row: DONE (a contact's or account's\nupsert writes crm_ref back as its crm_id), SKIPPED, or FAILED (it stays\nPENDING until its attempts run out). Acknowledging a settled row again\nwith the same status and ref changes nothing."
+          },
+          {
+            "Name": "RetryCrmSync",
+            "InputType": "RetryCrmSyncRequest",
+            "OutputType": "RetryCrmSyncResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RetryCrmSyncRequest",
+            "OutputTypeFQ": "reliant.v1.RetryCrmSyncResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "retry_sync",
+              "TargetKind": "gtm_crm_outbox",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RetryCrmSync puts a FAILED or SKIPPED row back to PENDING with its\nattempts reset. A person's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListCrmConnectors",
+            "InputType": "ListCrmConnectorsRequest",
+            "OutputType": "ListCrmConnectorsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ListCrmConnectorsRequest",
+            "OutputTypeFQ": "reliant.v1.ListCrmConnectorsResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read; a first read seeds the org's default connectors, disabled"
+            },
+            "Description": "ListCrmConnectors lists the org's CRM connectors by name, seeding the\ndefaults (disabled) first."
+          },
+          {
+            "Name": "UpsertCrmConnector",
+            "InputType": "UpsertCrmConnectorRequest",
+            "OutputType": "UpsertCrmConnectorResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertCrmConnectorRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertCrmConnectorResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_crm_connector",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertCrmConnector creates a connector (id empty) or replaces one at the\nrevision read; the mapping is validated. Enabling one disables the\norg's others. A person's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "TestCrmConnector",
+            "InputType": "TestCrmConnectorRequest",
+            "OutputType": "TestCrmConnectorResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.TestCrmConnectorRequest",
+            "OutputTypeFQ": "reliant.v1.TestCrmConnectorResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "renders sample rows; stores nothing"
+            },
+            "Description": "TestCrmConnector renders a made-up sample row of every kind with a\nmapping, stored or not, so a person sees the calls it would make. A\nperson's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "GetGtmSettings",
+            "InputType": "GetGtmSettingsRequest",
+            "OutputType": "GetGtmSettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmSettingsRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmSettingsResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetGtmSettings returns the org's GTM settings (the defaults, revision\n0, when none is saved)."
+          },
+          {
+            "Name": "UpdateGtmSettings",
+            "InputType": "UpdateGtmSettingsRequest",
+            "OutputType": "UpdateGtmSettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateGtmSettingsRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateGtmSettingsResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_settings",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateGtmSettings writes the org's GTM settings at the revision read\n(0 for none saved). A person's act: an agent is PermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
+          "AckCrmSyncRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_system",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "error",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AckCrmSyncResponse": [
+            {
+              "Name": "row",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmOutboxRow"
+            },
+            {
+              "Name": "already_settled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "AddCampaignStepRequest": [
             {
               "Name": "org_id",
@@ -25790,6 +26104,21 @@
               "IsOptional": false
             }
           ],
+          "GetGtmSettingsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmSettingsResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSettings"
+            }
+          ],
           "GetIdeaRequest": [
             {
               "Name": "org_id",
@@ -26417,6 +26746,62 @@
               "IsOptional": false
             }
           ],
+          "ListCrmConnectorsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListCrmConnectorsResponse": [
+            {
+              "Name": "connectors",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmConnector"
+            }
+          ],
+          "ListCrmOutboxRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListCrmOutboxResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmOutboxRow"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "connector",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmConnector"
+            }
+          ],
           "ListGmailSendAsRequest": [
             {
               "Name": "org_id",
@@ -26849,6 +27234,26 @@
               "MessageType": "reliant.v1.GtmPositioning"
             }
           ],
+          "RetryCrmSyncRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RetryCrmSyncResponse": [
+            {
+              "Name": "row",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmOutboxRow"
+            }
+          ],
           "SetAutoRulesPausedRequest": [
             {
               "Name": "org_id",
@@ -27005,6 +27410,36 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmIdea"
+            }
+          ],
+          "TestCrmConnectorRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "mapping_json",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "instructions_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "TestCrmConnectorResponse": [
+            {
+              "Name": "results",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmTestResult"
+            },
+            {
+              "Name": "mapping_error",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "UnlinkCampaignWorkflowRequest": [
@@ -27358,6 +27793,31 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
+          "UpdateGtmSettingsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_include_bodies",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpdateGtmSettingsResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSettings"
             }
           ],
           "UpdateIdeaRequest": [
@@ -28018,6 +28478,66 @@
               "IsOptional": false
             }
           ],
+          "UpsertCrmConnectorRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "server_or_integration",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_system",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "mapping_json",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "instructions_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpsertCrmConnectorResponse": [
+            {
+              "Name": "connector",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCrmConnector"
+            }
+          ],
           "UpsertWorkflowTemplateRequest": [
             {
               "Name": "org_id",
@@ -28133,6 +28653,59 @@
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.AckCrmSyncRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmOutboxStatus"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "crm_ref",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "error",
+              "kind": "string",
+              "validate": {
+                "max_len": 2000
+              }
+            }
+          ],
+          "reliant.v1.AckCrmSyncResponse": [
+            {
+              "name": "row",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmOutboxRow"
+            },
+            {
+              "name": "already_settled",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.AddCampaignStepRequest": [
             {
               "name": "org_id",
@@ -29236,6 +29809,22 @@
             {
               "name": "enabled",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetGtmSettingsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmSettingsResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSettings"
             }
           ],
           "reliant.v1.GetIdeaRequest": [
@@ -30716,6 +31305,225 @@
               "kind": "int32"
             }
           ],
+          "reliant.v1.GtmCrmCall": [
+            {
+              "name": "tool",
+              "kind": "string"
+            },
+            {
+              "name": "arguments_json",
+              "kind": "string"
+            },
+            {
+              "name": "method",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "body_json",
+              "kind": "string"
+            },
+            {
+              "name": "id_path",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmCrmConnector": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmConnectorKind"
+            },
+            {
+              "name": "server_or_integration",
+              "kind": "string"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string"
+            },
+            {
+              "name": "mapping_json",
+              "kind": "string"
+            },
+            {
+              "name": "instructions_md",
+              "kind": "string"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmConnectorSource"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "setup_state_json",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmCrmOutboxRow": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmOutboxKind"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmOutboxStatus"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "payload_json",
+              "kind": "string"
+            },
+            {
+              "name": "attempts",
+              "kind": "int32"
+            },
+            {
+              "name": "last_error",
+              "kind": "string"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string"
+            },
+            {
+              "name": "crm_ref",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "done_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "rendered",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmRendered"
+            }
+          ],
+          "reliant.v1.GtmCrmRendered": [
+            {
+              "name": "verb",
+              "kind": "string"
+            },
+            {
+              "name": "call",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmCall"
+            },
+            {
+              "name": "read_call",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmCall"
+            },
+            {
+              "name": "crm_stage",
+              "kind": "string"
+            },
+            {
+              "name": "instructions_md",
+              "kind": "string"
+            },
+            {
+              "name": "skip_reason",
+              "kind": "string"
+            },
+            {
+              "name": "waiting_on",
+              "kind": "string"
+            },
+            {
+              "name": "crm_stage_from",
+              "kind": "string"
+            },
+            {
+              "name": "crm_owner",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmCrmTestResult": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmOutboxKind"
+            },
+            {
+              "name": "payload_json",
+              "kind": "string"
+            },
+            {
+              "name": "rendered",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmRendered"
+            }
+          ],
           "reliant.v1.GtmDraftingBrief": [
             {
               "name": "note",
@@ -31337,6 +32145,29 @@
             {
               "name": "sendable",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmSettings": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "crm_include_bodies",
+              "kind": "bool"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmStrategy": [
@@ -32180,6 +33011,67 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListCrmConnectorsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListCrmConnectorsResponse": [
+            {
+              "name": "connectors",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmConnector",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListCrmOutboxRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmOutboxStatus",
+              "optional": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "100"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListCrmOutboxResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmOutboxRow",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "connector",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmConnector"
+            }
+          ],
           "reliant.v1.ListGmailSendAsRequest": [
             {
               "name": "org_id",
@@ -32660,6 +33552,29 @@
               "type_name": "reliant.v1.GtmPositioning"
             }
           ],
+          "reliant.v1.RetryCrmSyncRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.RetryCrmSyncResponse": [
+            {
+              "name": "row",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmOutboxRow"
+            }
+          ],
           "reliant.v1.SetAutoRulesPausedRequest": [
             {
               "name": "org_id",
@@ -32838,6 +33753,41 @@
               "name": "idea",
               "kind": "message",
               "type_name": "reliant.v1.GtmIdea"
+            }
+          ],
+          "reliant.v1.TestCrmConnectorRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "mapping_json",
+              "kind": "string",
+              "validate": {
+                "max_len": 65536
+              }
+            },
+            {
+              "name": "instructions_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            }
+          ],
+          "reliant.v1.TestCrmConnectorResponse": [
+            {
+              "name": "results",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmTestResult",
+              "repeated": true
+            },
+            {
+              "name": "mapping_error",
+              "kind": "string"
             }
           ],
           "reliant.v1.UnlinkCampaignWorkflowRequest": [
@@ -33256,6 +34206,33 @@
               "name": "sources",
               "kind": "message",
               "type_name": "reliant.v1.GtmFirstPartySources"
+            }
+          ],
+          "reliant.v1.UpdateGtmSettingsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "crm_include_bodies",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpdateGtmSettingsResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSettings"
             }
           ],
           "reliant.v1.UpdateIdeaRequest": [
@@ -34056,6 +35033,80 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.UpsertCrmConnectorRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 100
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmCrmConnectorKind"
+            },
+            {
+              "name": "server_or_integration",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 100
+              }
+            },
+            {
+              "name": "crm_system",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "mapping_json",
+              "kind": "string",
+              "validate": {
+                "max_len": 65536
+              }
+            },
+            {
+              "name": "instructions_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpsertCrmConnectorResponse": [
+            {
+              "name": "connector",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCrmConnector"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -34192,6 +35243,8 @@
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.AckCrmSyncRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.AckCrmSyncResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddContactsToCampaignRequest": "reliant/v1/gtm_prospects.proto",
@@ -34248,6 +35301,8 @@
           "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmSettingsRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GetGtmSettingsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetIdeaRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetItemRequest": "reliant/v1/gtm.proto",
@@ -34289,6 +35344,11 @@
           "reliant.v1.GtmClaimFinding": "reliant/v1/gtm.proto",
           "reliant.v1.GtmContact": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmCoverageRow": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmCrmCall": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmCrmConnector": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmCrmOutboxRow": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmCrmRendered": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmCrmTestResult": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmDraftingBrief": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmEmailMessage": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GtmEmailRecipients": "reliant/v1/gtm.proto",
@@ -34304,6 +35364,7 @@
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmSettings": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStyleGuide": "reliant/v1/gtm_voice.proto",
@@ -34338,6 +35399,10 @@
           "reliant.v1.ListClaimsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListContactsRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ListContactsResponse": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ListCrmConnectorsRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ListCrmConnectorsResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ListCrmOutboxRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ListCrmOutboxResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
@@ -34362,6 +35427,8 @@
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RestorePositioningRevisionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RestorePositioningRevisionResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.RetryCrmSyncRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.RetryCrmSyncResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
@@ -34372,6 +35439,8 @@
           "reliant.v1.SetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.TestCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.TestCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UnlinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UnlinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpdateAngleRequest": "reliant/v1/gtm_voice.proto",
@@ -34386,6 +35455,8 @@
           "reliant.v1.UpdateChannelResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateFirstPartySourcesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateFirstPartySourcesResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateGtmSettingsRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.UpdateGtmSettingsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpdateIdeaRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateItemRequest": "reliant/v1/gtm.proto",
@@ -34404,6 +35475,8 @@
           "reliant.v1.UpsertClaimResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpsertContactRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertContactResponse": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.UpsertCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.UpsertCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -34565,6 +35638,31 @@
             "GTM_CONNECTION_STATE_CONNECTED",
             "GTM_CONNECTION_STATE_NOT_CONNECTED",
             "GTM_CONNECTION_STATE_UNKNOWN"
+          ],
+          "reliant.v1.GtmCrmConnectorKind": [
+            "GTM_CRM_CONNECTOR_KIND_UNSPECIFIED",
+            "GTM_CRM_CONNECTOR_KIND_MCP",
+            "GTM_CRM_CONNECTOR_KIND_INTEGRATION"
+          ],
+          "reliant.v1.GtmCrmConnectorSource": [
+            "GTM_CRM_CONNECTOR_SOURCE_UNSPECIFIED",
+            "GTM_CRM_CONNECTOR_SOURCE_SEED",
+            "GTM_CRM_CONNECTOR_SOURCE_PERSON"
+          ],
+          "reliant.v1.GtmCrmOutboxKind": [
+            "GTM_CRM_OUTBOX_KIND_UNSPECIFIED",
+            "GTM_CRM_OUTBOX_KIND_CONTACT_UPSERT",
+            "GTM_CRM_OUTBOX_KIND_ACCOUNT_UPSERT",
+            "GTM_CRM_OUTBOX_KIND_ACTIVITY_EMAIL_SENT",
+            "GTM_CRM_OUTBOX_KIND_ACTIVITY_REPLY",
+            "GTM_CRM_OUTBOX_KIND_STAGE_CHANGE"
+          ],
+          "reliant.v1.GtmCrmOutboxStatus": [
+            "GTM_CRM_OUTBOX_STATUS_UNSPECIFIED",
+            "GTM_CRM_OUTBOX_STATUS_PENDING",
+            "GTM_CRM_OUTBOX_STATUS_DONE",
+            "GTM_CRM_OUTBOX_STATUS_FAILED",
+            "GTM_CRM_OUTBOX_STATUS_SKIPPED"
           ],
           "reliant.v1.GtmEmailDirection": [
             "GTM_EMAIL_DIRECTION_UNSPECIFIED",
@@ -34861,6 +35959,31 @@
             2,
             3
           ],
+          "reliant.v1.GtmCrmConnectorKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmCrmConnectorSource": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmCrmOutboxKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.GtmCrmOutboxStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.GtmEmailDirection": [
             0,
             1,
@@ -35087,6 +36210,22 @@
           "reliant.v1.GtmConnectionState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmConnectionState"
+          },
+          "reliant.v1.GtmCrmConnectorKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCrmConnectorKind"
+          },
+          "reliant.v1.GtmCrmConnectorSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCrmConnectorSource"
+          },
+          "reliant.v1.GtmCrmOutboxKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCrmOutboxKind"
+          },
+          "reliant.v1.GtmCrmOutboxStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmCrmOutboxStatus"
           },
           "reliant.v1.GtmEmailDirection": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

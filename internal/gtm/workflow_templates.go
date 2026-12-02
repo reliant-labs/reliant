@@ -69,12 +69,18 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Key:           "crm-sync",
 		Name:          "CRM sync",
 		Purpose:       WorkflowCRMSync,
-		NeedsMCP:      true,
-		NeedsMachine:  true,
-		RequiredTools: []string{"ack_gtm_crm_sync", "get_gtm_campaign_brief", "list_gtm_crm_outbox"},
-		Version:       1,
-		DescriptionMD: "Every 15 minutes, pushes the campaign's new contacts, sends, replies and status changes to the org's CRM through its MCP server. " +
-			"It needs MCP, so it runs on a machine or pool where the CRM's MCP server is configured." + enableInProject,
+		NeedsMCP:      false,
+		NeedsMachine:  false,
+		RequiredTools: []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"},
+		Version:       5,
+		DescriptionMD: "Every 15 minutes, sets the org's CRM up once (the deal stages its CRM connector's stage map names, and the deals' owner, the workflow's owner_email input) " +
+			"and pushes the org's new contacts and accounts, sent emails, replies and deal stage moves to the CRM's REST API, each as the request the enabled HTTP CRM connector (GTM settings) renders. " +
+			"It runs with no model and no machine (no_machine). The CRM's API key is the hosted secret ATTIO_SECRET (environment control-plane/prod), sent only in the header of the requests this workflow's definition addresses; no step or model sees it. " +
+			"The key needs the scopes record_permission:read-write, object_configuration:read-write, note:read-write and user_management:read. " +
+			"Only once your organization has approved secret access for this workflow may an org owner or admin run reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET — an agent never runs it. " +
+			"Set owner_email when enabling it. The outbox is the org's, so link it to one campaign only. " +
+			"Before turning it on for good, enable it for one run with a single test contact, then check the person, the note and the deal in the CRM, and that the contact's rows show DONE in GTM. " +
+			"To stop it, turn the workflow and the CRM connector off, and revoke its secret: reliant forge env secret deny --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET." + enableInProject,
 		Definition: crmSyncYAML,
 	},
 	{
@@ -301,32 +307,273 @@ nodes:
 
 const crmSyncYAML = `name: gtm-crm-sync
 title: GTM CRM sync
-description: Pushes one GTM campaign's contacts and activity to the org's CRM through its MCP server, so it runs on a machine.
+description: Sets the org's CRM up for GTM (its deal stages and the deals' owner) and pushes GTM's contacts, accounts, emails, replies and deal stages to it over its REST API, as the org's HTTP CRM connector renders each request. No model and no machine. The API key is the workflow secret ATTIO_SECRET, which no step or model sees; every request goes to the origin written below.
 inputs:
-` + campaignInput + `triggers:
+` + campaignInput + `  owner_email:
+    type: string
+    default: ""
+    description: The CRM member who owns the deals GTM creates, by the email address they sign in to the CRM with. Setup refuses while it is empty.
+# The CRM's API key: a write-only secret of the hosted environment below,
+# sent only in the Authorization header of this workflow's requests.
+# Only once your organization has approved secret access for this workflow
+# may an org owner or admin allow it (by name), once — an agent never runs it:
+#   reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET
+secrets:
+  ATTIO_SECRET:
+    environment: control-plane/prod
+triggers:
   - name: every-15-minutes
     schedule:
       cron: ["*/15 * * * *"]
       timezone: UTC
       overlap: skip
-    prompt: Sync the campaign's activity to the CRM.
-entry: [agent]
+    prompt: Sync GTM's outbox to the CRM.
+# Every request's origin is the literal below; GTM supplies only a path
+# relative to it (checked, values escaped: it can name no host). Redirects
+# are not followed. Review a change to these URLs like code: the key goes
+# wherever they point. Every response is read as JSON: a 2xx that is not
+# JSON fails its step, so the row is acknowledged FAILED (an attempt), never
+# DONE with no answer.
+entry: [setup_check]
 nodes:
-  - id: agent
-    type: workflow
-    ref: builtin://agent
+  # 1. Setup, once (and again when the stage map or owner_email changes):
+  # GTM says whether it is needed and which reads to make.
+  - id: setup_check
+    type: invoke_tool
+    tool: plan_gtm_crm_setup
+    params:
+      owner_email: "{{ inputs.owner_email }}"
+  - id: read_statuses
+    type: action
+    uses: http/request@1
+    with:
+      url: "https://api.attio.com/v2{{ nodes.setup_check.data.statuses_path }}"
+      method: GET
+      timeout: 30
+      follow_redirects: false
+      response_format: json
+      headers:
+        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+  - id: read_members
+    type: action
+    uses: http/request@1
+    with:
+      url: "https://api.attio.com/v2{{ nodes.setup_check.data.members_path }}"
+      method: GET
+      timeout: 30
+      follow_redirects: false
+      response_format: json
+      headers:
+        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+  # GTM compares: the stages to create (never an archived one again) and
+  # the owner (owner_email among the active members).
+  - id: setup_plan
+    type: invoke_tool
+    tool: plan_gtm_crm_setup
+    params:
+      owner_email: "{{ inputs.owner_email }}"
+      statuses: "{{ nodes.read_statuses.data.json }}"
+      members: "{{ nodes.read_members.data.json }}"
+  - id: create_stages
+    type: loop
+    parallel: true
+    items: "{{ nodes.setup_plan.data.create }}"
+    key: "{{ iter.item.path + ' ' + string(iter.item.body) }}"
+    on_failure: continue
+    inline:
+      entry: [create_stage]
+      nodes:
+        - id: create_stage
+          type: action
+          uses: http/request@1
+          with:
+            url: "https://api.attio.com/v2{{ iter.item.path }}"
+            method: "{{ iter.item.method }}"
+            body: "{{ iter.item.body }}"
+            timeout: 30
+            follow_redirects: false
+            response_format: json
+            headers:
+              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+  - id: reread_statuses
+    type: action
+    uses: http/request@1
+    with:
+      url: "https://api.attio.com/v2{{ nodes.setup_check.data.statuses_path }}"
+      method: GET
+      timeout: 30
+      follow_redirects: false
+      response_format: json
+      headers:
+        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+  # With nothing left to create, GTM records the stages and the owner.
+  - id: setup_record
+    type: invoke_tool
+    tool: plan_gtm_crm_setup
+    params:
+      owner_email: "{{ inputs.owner_email }}"
+      statuses: "{{ nodes.reread_statuses.data.json }}"
+      members: "{{ nodes.read_members.data.json }}"
+  - id: setup_failed
+    type: save_message
+    outcome: failure
     args:
-      # TAILOR: name the org's CRM MCP server's tools (mcp__<server>__*).
-      tools: [get_gtm_campaign_brief, list_gtm_crm_outbox, ack_gtm_crm_sync, "mcp__crm__*"]
-    thread:
-      mode: fork
-      inject:
-        role: user
-        content: |
-          You sync GTM campaign {{ inputs.campaign_id }} to the org's CRM.
-          ` + briefFirst + `
-          Then read up to 50 rows with list_gtm_crm_outbox; make each row's rendered CRM call, then acknowledge it with ack_gtm_crm_sync (DONE with the CRM's record id, FAILED with the error, or SKIPPED).
-          Never overwrite a field a person set in the CRM; when nothing is pending, stop.
+      role: assistant
+      display_style: warning
+      content: "The CRM setup did not finish, so nothing was synced: {{ has(nodes.setup_record) && !nodes.setup_record.is_error ? 'the CRM still lacks a stage the stage map names, or has it archived (a person restores it in the CRM)' : 'a setup step failed; its output in this run says why' }}."
+  # 2. Sync: the rows the CRM can take now, oldest first. They are
+  # independent (a row that needs another's CRM id is not listed until it
+  # has it, and a contact's deal stage rows, like a record's upserts, come
+  # one per pass, oldest first), so they run
+  # side by side; the rest wait for the next pass.
+  - id: list
+    type: invoke_tool
+    tool: list_gtm_crm_outbox
+    params:
+      limit: 25
+  - id: sync
+    type: loop
+    parallel: true
+    items: "{{ nodes.list.data.rows }}"
+    key: "{{ iter.item.id }}"
+    on_failure: continue
+    inline:
+      entry: [route]
+      nodes:
+        - id: route
+          type: compute
+          outputs:
+            route: "{{ iter.item.route }}"
+        - id: call
+          type: action
+          uses: http/request@1
+          with:
+            url: "https://api.attio.com/v2{{ iter.item.call.path }}"
+            method: "{{ iter.item.call.method }}"
+            body: "{{ iter.item.call.body }}"
+            timeout: 30
+            follow_redirects: false
+            response_format: json
+            headers:
+              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+        - id: ack_call
+          type: invoke_tool
+          tool: ack_gtm_crm_sync
+          params:
+            id: "{{ iter.item.id }}"
+            status: "{{ nodes.call.is_error ? 'FAILED' : 'DONE' }}"
+            error: "{{ nodes.call.is_error ? nodes.call.content : '' }}"
+            response: "{{ nodes.call.is_error ? null : nodes.call.data.json }}"
+        - id: read
+          type: action
+          uses: http/request@1
+          with:
+            url: "https://api.attio.com/v2{{ iter.item.read_call.path }}"
+            method: "{{ iter.item.read_call.method }}"
+            body: "{{ iter.item.read_call.body }}"
+            timeout: 30
+            follow_redirects: false
+            response_format: json
+            headers:
+              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+        # GTM decides: update the open deal, create one, or leave a stage a
+        # person set alone (the row is then settled).
+        - id: resolve
+          type: invoke_tool
+          tool: resolve_gtm_crm_stage
+          params:
+            id: "{{ iter.item.id }}"
+            error: "{{ nodes.read.is_error ? nodes.read.content : '' }}"
+            response: "{{ nodes.read.is_error ? null : nodes.read.data.json }}"
+        - id: write
+          type: action
+          uses: http/request@1
+          with:
+            url: "https://api.attio.com/v2{{ nodes.resolve.data.call.path }}"
+            method: "{{ nodes.resolve.data.call.method }}"
+            body: "{{ nodes.resolve.data.call.body }}"
+            timeout: 30
+            follow_redirects: false
+            response_format: json
+            headers:
+              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+        - id: ack_write
+          type: invoke_tool
+          tool: ack_gtm_crm_sync
+          params:
+            id: "{{ iter.item.id }}"
+            status: "{{ nodes.write.is_error ? 'FAILED' : 'DONE' }}"
+            error: "{{ nodes.write.is_error ? nodes.write.content : '' }}"
+            response: "{{ nodes.write.is_error ? null : nodes.write.data.json }}"
+        - id: ack_skip
+          type: invoke_tool
+          tool: ack_gtm_crm_sync
+          params:
+            id: "{{ iter.item.id }}"
+            status: SKIPPED
+            error: "{{ iter.item.route == 'skip' ? iter.item.skip_reason : 'the CRM sync workflow makes HTTP calls only, and the connector maps no request for this row' }}"
+        - id: done
+          type: compute
+          outputs:
+            settled: "{{ true }}"
+      edges:
+        - from: route
+          cases:
+            - to: call
+              condition: nodes.route.route == 'call'
+            - to: read
+              condition: nodes.route.route == 'read'
+            - to: done
+              condition: nodes.route.route == 'wait'
+          default: ack_skip
+        - from: call
+          default: ack_call
+        - from: read
+          default: resolve
+        - from: resolve
+          cases:
+            - to: write
+              condition: "!nodes.resolve.is_error && nodes.resolve.data.call != null"
+          default: done
+        - from: write
+          default: ack_write
+edges:
+  - from: setup_check
+    cases:
+      - to: setup_failed
+        condition: nodes.setup_check.is_error
+      - to: read_statuses
+        condition: nodes.setup_check.data.needed == true
+    default: list
+  - from: read_statuses
+    cases:
+      - to: setup_failed
+        condition: nodes.read_statuses.is_error
+    default: read_members
+  - from: read_members
+    cases:
+      - to: setup_failed
+        condition: nodes.read_members.is_error
+    default: setup_plan
+  - from: setup_plan
+    cases:
+      - to: setup_failed
+        condition: nodes.setup_plan.is_error
+    default: create_stages
+  - from: create_stages
+    default: reread_statuses
+  - from: reread_statuses
+    cases:
+      - to: setup_failed
+        condition: nodes.reread_statuses.is_error
+    default: setup_record
+  - from: setup_record
+    cases:
+      - to: setup_failed
+        condition: nodes.setup_record.is_error || nodes.setup_record.data.recorded != true
+    default: list
+  - from: list
+    default: sync
 `
 
 const blogPublisherYAML = `name: gtm-blog-publisher

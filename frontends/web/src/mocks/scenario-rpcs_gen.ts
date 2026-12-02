@@ -266,7 +266,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=aaa62289dc1cb10737f4974eb180685cae16cba5a7e919e1db854ce585ff3f15
+  // forge:hash=b138c499627de62ae4042323e2b1dfce5c3dc83f7f811ad8382b8db81af57e34
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -352,6 +352,14 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/AddContactsToCampaign"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").AddContactsToCampaignRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").AddContactsToCampaignResponseSchema>>;
     "reliant.v1.GtmService/SetCampaignContactStatus"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").SetCampaignContactStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").SetCampaignContactStatusResponseSchema>>;
     "reliant.v1.GtmService/ImportContactsCSV"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ImportContactsCSVRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ImportContactsCSVResponseSchema>>;
+    "reliant.v1.GtmService/ListCrmOutbox"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").ListCrmOutboxRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").ListCrmOutboxResponseSchema>>;
+    "reliant.v1.GtmService/AckCrmSync"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").AckCrmSyncRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").AckCrmSyncResponseSchema>>;
+    "reliant.v1.GtmService/RetryCrmSync"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").RetryCrmSyncRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").RetryCrmSyncResponseSchema>>;
+    "reliant.v1.GtmService/ListCrmConnectors"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").ListCrmConnectorsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").ListCrmConnectorsResponseSchema>>;
+    "reliant.v1.GtmService/UpsertCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpsertCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpsertCrmConnectorResponseSchema>>;
+    "reliant.v1.GtmService/TestCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorResponseSchema>>;
+    "reliant.v1.GtmService/GetGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsResponseSchema>>;
+    "reliant.v1.GtmService/UpdateGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

@@ -236,6 +236,8 @@ func TestFeatureGatedTools_HaveNoUngovernedSurface(t *testing.T) {
 // and in node_exposure.go.
 var nodeExposedGatedTools = map[string]bool{
 	ToolRecordGtmReply: true,
+	// The CRM sync workflow's steps (node_exposure.go).
+	ToolPlanGtmCrmSetup: true, ToolListGtmCrmOutbox: true, ToolResolveGtmCrmStage: true, ToolAckGtmCrmSync: true,
 }
 
 // A node-exposed gated tool runs only behind the gate check: an invoke_tool

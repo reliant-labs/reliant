@@ -748,6 +748,12 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolListGtmAngles, (*ToolsFactory).ListGtmAngles, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmAngle, (*ToolsFactory).SaveGtmAngle, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolGetGtmThread, (*ToolsFactory).GetGtmThread, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		// The CRM sync (gtm_crm_tools.go): the outbox rendered to CRM calls,
+		// and its acknowledgement.
+		{ToolListGtmCrmOutbox, (*ToolsFactory).ListGtmCrmOutbox, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolAckGtmCrmSync, (*ToolsFactory).AckGtmCrmSync, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolPlanGtmCrmSetup, (*ToolsFactory).PlanGtmCrmSetup, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolResolveGtmCrmStage, (*ToolsFactory).ResolveGtmCrmStage, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on

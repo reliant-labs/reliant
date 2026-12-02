@@ -189,13 +189,21 @@ type threadStored struct {
 	stored int
 	// replied: the thread holds a reply that is not an auto-reply.
 	replied bool
+	// newReply: this call stored a reply (not an auto-reply) the org did
+	// not hold yet, on any item.
+	newReply bool
 }
 
-// storeThread stores thread's messages on row (each skipped when stored
-// already), recomputes row's reply state and, when the thread holds a reply
-// that is not an auto-reply, moves row's contact in its campaign to REPLIED;
-// on a reply newer than any before it pauses row's follow-ups still waiting
-// (pauseFollowUpsOnReply); all in one transaction. A message is FETCH but triggerID's, which is
+// storeThread stores thread's messages on row (each skipped when the org
+// holds it already, on any item), recomputes the thread's reply state and,
+// when this call stored a reply new to the org that is not an auto-reply
+// (newReply, the one signal), moves row's contact in its campaign to
+// REPLIED, pauses row's follow-ups still waiting (pauseFollowUpsOnReply)
+// and mirrors each new reply to the CRM outbox; all in one transaction. A
+// reply read again (a refresh, another item of the same thread, the
+// watcher after a fetch) is no news: it moves, pauses and queues nothing,
+// so a contact a person moved on (NOT_A_FIT) stays where they put them
+// and a follow-up a person resumed stays resumed. A message is FETCH but triggerID's, which is
 // TRIGGER (the reply watcher's own).
 func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmItem, thread GmailThread, triggerID string) (threadStored, error) {
 	var out threadStored
@@ -214,33 +222,60 @@ func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmIt
 		rows = append(rows, r)
 	}
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		// The messages the org holds already, on any item (a Gmail message
+		// is stored once per org): only the others are news.
+		ids := make([]string, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.GmailMessageID)
+		}
+		held, err := s.store.HeldEmailMessageIDs(ctx, actor.OrgID, ids)
+		if err != nil {
+			return err
+		}
+		known := make(map[string]bool, len(held))
+		for _, id := range held {
+			known[id] = true
+		}
+		var fresh []*store.GtmEmailMessage
+		for _, r := range rows {
+			if EmailDirection(r.Direction) == EmailInbound && !r.AutoReply && !known[r.GmailMessageID] {
+				known[r.GmailMessageID] = true
+				fresh = append(fresh, r)
+			}
+		}
+		out.newReply = len(fresh) > 0
 		n, err := s.store.PutEmailMessages(ctx, rows)
 		if err != nil {
 			return err
 		}
 		out.stored = n
-		replied, err := s.recomputeReplyState(ctx, actor.OrgID, row.ID)
-		if err != nil {
+		if _, err := s.recomputeReplyState(ctx, actor.OrgID, row.ID); err != nil {
 			return err
 		}
-		if out.replied && row.CampaignID != nil && row.ContactID != nil {
-			// The automatic forward move (advanceProspect): a contact past
-			// REPLIED (MEETING) or there already stays where it is.
+		if out.newReply && row.CampaignID != nil && row.ContactID != nil {
+			// The automatic forward move (advanceProspect), on a new reply
+			// only: a contact past REPLIED (MEETING) or there already stays
+			// where it is.
 			if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectReplied); err != nil {
 				return err
 			}
 		}
-		// A NEW reply (recomputeReplyState: newer than the item's last one),
-		// never out.replied, which also holds for a reply stored before: the
-		// follow-ups still waiting pause, for a person to decide what goes
-		// next (followups.go), and one a person resumed since an older reply
-		// stays resumed.
-		if replied {
+		// One signal, a reply new to the org (out.newReply), for all three:
+		// the follow-ups still waiting pause, for a person to decide what
+		// goes next (followups.go); the CRM outbox gets each new reply, its
+		// metadata only (and the REPLIED stage row, queued by the move
+		// above).
+		if out.newReply {
 			if _, err := s.pauseFollowUpsOnReply(ctx, actor.OrgID, row.ID); err != nil {
 				return err
 			}
 		}
-		// TODO(N12): write the REPLY_RECEIVED CRM outbox row here.
+		for _, r := range fresh {
+			ev := CRMReplyEvent{From: crmAddress(r.FromAddr), Subject: r.Subject, At: r.SentAt}
+			if err := s.crmReplyRecorded(ctx, actor, row, ev); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	return out, err

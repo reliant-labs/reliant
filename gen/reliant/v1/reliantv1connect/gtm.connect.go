@@ -262,6 +262,28 @@ const (
 	// GtmServiceImportContactsCSVProcedure is the fully-qualified name of the GtmService's
 	// ImportContactsCSV RPC.
 	GtmServiceImportContactsCSVProcedure = "/reliant.v1.GtmService/ImportContactsCSV"
+	// GtmServiceListCrmOutboxProcedure is the fully-qualified name of the GtmService's ListCrmOutbox
+	// RPC.
+	GtmServiceListCrmOutboxProcedure = "/reliant.v1.GtmService/ListCrmOutbox"
+	// GtmServiceAckCrmSyncProcedure is the fully-qualified name of the GtmService's AckCrmSync RPC.
+	GtmServiceAckCrmSyncProcedure = "/reliant.v1.GtmService/AckCrmSync"
+	// GtmServiceRetryCrmSyncProcedure is the fully-qualified name of the GtmService's RetryCrmSync RPC.
+	GtmServiceRetryCrmSyncProcedure = "/reliant.v1.GtmService/RetryCrmSync"
+	// GtmServiceListCrmConnectorsProcedure is the fully-qualified name of the GtmService's
+	// ListCrmConnectors RPC.
+	GtmServiceListCrmConnectorsProcedure = "/reliant.v1.GtmService/ListCrmConnectors"
+	// GtmServiceUpsertCrmConnectorProcedure is the fully-qualified name of the GtmService's
+	// UpsertCrmConnector RPC.
+	GtmServiceUpsertCrmConnectorProcedure = "/reliant.v1.GtmService/UpsertCrmConnector"
+	// GtmServiceTestCrmConnectorProcedure is the fully-qualified name of the GtmService's
+	// TestCrmConnector RPC.
+	GtmServiceTestCrmConnectorProcedure = "/reliant.v1.GtmService/TestCrmConnector"
+	// GtmServiceGetGtmSettingsProcedure is the fully-qualified name of the GtmService's GetGtmSettings
+	// RPC.
+	GtmServiceGetGtmSettingsProcedure = "/reliant.v1.GtmService/GetGtmSettings"
+	// GtmServiceUpdateGtmSettingsProcedure is the fully-qualified name of the GtmService's
+	// UpdateGtmSettings RPC.
+	GtmServiceUpdateGtmSettingsProcedure = "/reliant.v1.GtmService/UpdateGtmSettings"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -677,6 +699,38 @@ type GtmServiceClient interface {
 	// most 1000 rows, by email, then by company and name, and reports each
 	// row. A person's act: an agent is PermissionDenied.
 	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
+	// ListCrmOutbox lists the org's CRM outbox rows of a status (PENDING by
+	// default), oldest first, each rendered with the org's enabled connector:
+	// the tool call to make, or the connector's instructions for a verb it
+	// does not map. What the "CRM sync" workflow reads.
+	ListCrmOutbox(context.Context, *connect.Request[v1.ListCrmOutboxRequest]) (*connect.Response[v1.ListCrmOutboxResponse], error)
+	// AckCrmSync settles a PENDING outbox row: DONE (a contact's or account's
+	// upsert writes crm_ref back as its crm_id), SKIPPED, or FAILED (it stays
+	// PENDING until its attempts run out). Acknowledging a settled row again
+	// with the same status and ref changes nothing.
+	AckCrmSync(context.Context, *connect.Request[v1.AckCrmSyncRequest]) (*connect.Response[v1.AckCrmSyncResponse], error)
+	// RetryCrmSync puts a FAILED or SKIPPED row back to PENDING with its
+	// attempts reset. A person's act: an agent is PermissionDenied.
+	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
+	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
+	// defaults (disabled) first.
+	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
+	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
+	// revision read; the mapping is validated. Enabling one disables the
+	// org's others. A person's act: an agent is PermissionDenied.
+	UpsertCrmConnector(context.Context, *connect.Request[v1.UpsertCrmConnectorRequest]) (*connect.Response[v1.UpsertCrmConnectorResponse], error)
+	// TestCrmConnector renders a made-up sample row of every kind with a
+	// mapping, stored or not, so a person sees the calls it would make. A
+	// person's act: an agent is PermissionDenied.
+	TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error)
+	// GetGtmSettings returns the org's GTM settings (the defaults, revision
+	// 0, when none is saved).
+	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+	GetGtmSettings(context.Context, *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error)
+	// UpdateGtmSettings writes the org's GTM settings at the revision read
+	// (0 for none saved). A person's act: an agent is PermissionDenied.
+	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+	UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1228,6 +1282,57 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
 			connect.WithClientOptions(opts...),
 		),
+		listCrmOutbox: connect.NewClient[v1.ListCrmOutboxRequest, v1.ListCrmOutboxResponse](
+			httpClient,
+			baseURL+GtmServiceListCrmOutboxProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListCrmOutbox")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		ackCrmSync: connect.NewClient[v1.AckCrmSyncRequest, v1.AckCrmSyncResponse](
+			httpClient,
+			baseURL+GtmServiceAckCrmSyncProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AckCrmSync")),
+			connect.WithClientOptions(opts...),
+		),
+		retryCrmSync: connect.NewClient[v1.RetryCrmSyncRequest, v1.RetryCrmSyncResponse](
+			httpClient,
+			baseURL+GtmServiceRetryCrmSyncProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RetryCrmSync")),
+			connect.WithClientOptions(opts...),
+		),
+		listCrmConnectors: connect.NewClient[v1.ListCrmConnectorsRequest, v1.ListCrmConnectorsResponse](
+			httpClient,
+			baseURL+GtmServiceListCrmConnectorsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListCrmConnectors")),
+			connect.WithClientOptions(opts...),
+		),
+		upsertCrmConnector: connect.NewClient[v1.UpsertCrmConnectorRequest, v1.UpsertCrmConnectorResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertCrmConnectorProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertCrmConnector")),
+			connect.WithClientOptions(opts...),
+		),
+		testCrmConnector: connect.NewClient[v1.TestCrmConnectorRequest, v1.TestCrmConnectorResponse](
+			httpClient,
+			baseURL+GtmServiceTestCrmConnectorProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("TestCrmConnector")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getGtmSettings: connect.NewClient[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmSettingsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmSettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateGtmSettings: connect.NewClient[v1.UpdateGtmSettingsRequest, v1.UpdateGtmSettingsResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateGtmSettingsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmSettings")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1317,6 +1422,14 @@ type gtmServiceClient struct {
 	addContactsToCampaign      *connect.Client[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse]
 	setCampaignContactStatus   *connect.Client[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse]
 	importContactsCSV          *connect.Client[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse]
+	listCrmOutbox              *connect.Client[v1.ListCrmOutboxRequest, v1.ListCrmOutboxResponse]
+	ackCrmSync                 *connect.Client[v1.AckCrmSyncRequest, v1.AckCrmSyncResponse]
+	retryCrmSync               *connect.Client[v1.RetryCrmSyncRequest, v1.RetryCrmSyncResponse]
+	listCrmConnectors          *connect.Client[v1.ListCrmConnectorsRequest, v1.ListCrmConnectorsResponse]
+	upsertCrmConnector         *connect.Client[v1.UpsertCrmConnectorRequest, v1.UpsertCrmConnectorResponse]
+	testCrmConnector           *connect.Client[v1.TestCrmConnectorRequest, v1.TestCrmConnectorResponse]
+	getGtmSettings             *connect.Client[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse]
+	updateGtmSettings          *connect.Client[v1.UpdateGtmSettingsRequest, v1.UpdateGtmSettingsResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1749,6 +1862,46 @@ func (c *gtmServiceClient) ImportContactsCSV(ctx context.Context, req *connect.R
 	return c.importContactsCSV.CallUnary(ctx, req)
 }
 
+// ListCrmOutbox calls reliant.v1.GtmService.ListCrmOutbox.
+func (c *gtmServiceClient) ListCrmOutbox(ctx context.Context, req *connect.Request[v1.ListCrmOutboxRequest]) (*connect.Response[v1.ListCrmOutboxResponse], error) {
+	return c.listCrmOutbox.CallUnary(ctx, req)
+}
+
+// AckCrmSync calls reliant.v1.GtmService.AckCrmSync.
+func (c *gtmServiceClient) AckCrmSync(ctx context.Context, req *connect.Request[v1.AckCrmSyncRequest]) (*connect.Response[v1.AckCrmSyncResponse], error) {
+	return c.ackCrmSync.CallUnary(ctx, req)
+}
+
+// RetryCrmSync calls reliant.v1.GtmService.RetryCrmSync.
+func (c *gtmServiceClient) RetryCrmSync(ctx context.Context, req *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error) {
+	return c.retryCrmSync.CallUnary(ctx, req)
+}
+
+// ListCrmConnectors calls reliant.v1.GtmService.ListCrmConnectors.
+func (c *gtmServiceClient) ListCrmConnectors(ctx context.Context, req *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error) {
+	return c.listCrmConnectors.CallUnary(ctx, req)
+}
+
+// UpsertCrmConnector calls reliant.v1.GtmService.UpsertCrmConnector.
+func (c *gtmServiceClient) UpsertCrmConnector(ctx context.Context, req *connect.Request[v1.UpsertCrmConnectorRequest]) (*connect.Response[v1.UpsertCrmConnectorResponse], error) {
+	return c.upsertCrmConnector.CallUnary(ctx, req)
+}
+
+// TestCrmConnector calls reliant.v1.GtmService.TestCrmConnector.
+func (c *gtmServiceClient) TestCrmConnector(ctx context.Context, req *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error) {
+	return c.testCrmConnector.CallUnary(ctx, req)
+}
+
+// GetGtmSettings calls reliant.v1.GtmService.GetGtmSettings.
+func (c *gtmServiceClient) GetGtmSettings(ctx context.Context, req *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error) {
+	return c.getGtmSettings.CallUnary(ctx, req)
+}
+
+// UpdateGtmSettings calls reliant.v1.GtmService.UpdateGtmSettings.
+func (c *gtmServiceClient) UpdateGtmSettings(ctx context.Context, req *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error) {
+	return c.updateGtmSettings.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -2162,6 +2315,38 @@ type GtmServiceHandler interface {
 	// most 1000 rows, by email, then by company and name, and reports each
 	// row. A person's act: an agent is PermissionDenied.
 	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
+	// ListCrmOutbox lists the org's CRM outbox rows of a status (PENDING by
+	// default), oldest first, each rendered with the org's enabled connector:
+	// the tool call to make, or the connector's instructions for a verb it
+	// does not map. What the "CRM sync" workflow reads.
+	ListCrmOutbox(context.Context, *connect.Request[v1.ListCrmOutboxRequest]) (*connect.Response[v1.ListCrmOutboxResponse], error)
+	// AckCrmSync settles a PENDING outbox row: DONE (a contact's or account's
+	// upsert writes crm_ref back as its crm_id), SKIPPED, or FAILED (it stays
+	// PENDING until its attempts run out). Acknowledging a settled row again
+	// with the same status and ref changes nothing.
+	AckCrmSync(context.Context, *connect.Request[v1.AckCrmSyncRequest]) (*connect.Response[v1.AckCrmSyncResponse], error)
+	// RetryCrmSync puts a FAILED or SKIPPED row back to PENDING with its
+	// attempts reset. A person's act: an agent is PermissionDenied.
+	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
+	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
+	// defaults (disabled) first.
+	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
+	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
+	// revision read; the mapping is validated. Enabling one disables the
+	// org's others. A person's act: an agent is PermissionDenied.
+	UpsertCrmConnector(context.Context, *connect.Request[v1.UpsertCrmConnectorRequest]) (*connect.Response[v1.UpsertCrmConnectorResponse], error)
+	// TestCrmConnector renders a made-up sample row of every kind with a
+	// mapping, stored or not, so a person sees the calls it would make. A
+	// person's act: an agent is PermissionDenied.
+	TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error)
+	// GetGtmSettings returns the org's GTM settings (the defaults, revision
+	// 0, when none is saved).
+	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+	GetGtmSettings(context.Context, *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error)
+	// UpdateGtmSettings writes the org's GTM settings at the revision read
+	// (0 for none saved). A person's act: an agent is PermissionDenied.
+	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+	UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -2709,6 +2894,57 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListCrmOutboxHandler := connect.NewUnaryHandler(
+		GtmServiceListCrmOutboxProcedure,
+		svc.ListCrmOutbox,
+		connect.WithSchema(gtmServiceMethods.ByName("ListCrmOutbox")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAckCrmSyncHandler := connect.NewUnaryHandler(
+		GtmServiceAckCrmSyncProcedure,
+		svc.AckCrmSync,
+		connect.WithSchema(gtmServiceMethods.ByName("AckCrmSync")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRetryCrmSyncHandler := connect.NewUnaryHandler(
+		GtmServiceRetryCrmSyncProcedure,
+		svc.RetryCrmSync,
+		connect.WithSchema(gtmServiceMethods.ByName("RetryCrmSync")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListCrmConnectorsHandler := connect.NewUnaryHandler(
+		GtmServiceListCrmConnectorsProcedure,
+		svc.ListCrmConnectors,
+		connect.WithSchema(gtmServiceMethods.ByName("ListCrmConnectors")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertCrmConnectorHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertCrmConnectorProcedure,
+		svc.UpsertCrmConnector,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertCrmConnector")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceTestCrmConnectorHandler := connect.NewUnaryHandler(
+		GtmServiceTestCrmConnectorProcedure,
+		svc.TestCrmConnector,
+		connect.WithSchema(gtmServiceMethods.ByName("TestCrmConnector")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetGtmSettingsHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmSettingsProcedure,
+		svc.GetGtmSettings,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmSettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateGtmSettingsHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateGtmSettingsProcedure,
+		svc.UpdateGtmSettings,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -2879,6 +3115,22 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceSetCampaignContactStatusHandler.ServeHTTP(w, r)
 		case GtmServiceImportContactsCSVProcedure:
 			gtmServiceImportContactsCSVHandler.ServeHTTP(w, r)
+		case GtmServiceListCrmOutboxProcedure:
+			gtmServiceListCrmOutboxHandler.ServeHTTP(w, r)
+		case GtmServiceAckCrmSyncProcedure:
+			gtmServiceAckCrmSyncHandler.ServeHTTP(w, r)
+		case GtmServiceRetryCrmSyncProcedure:
+			gtmServiceRetryCrmSyncHandler.ServeHTTP(w, r)
+		case GtmServiceListCrmConnectorsProcedure:
+			gtmServiceListCrmConnectorsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertCrmConnectorProcedure:
+			gtmServiceUpsertCrmConnectorHandler.ServeHTTP(w, r)
+		case GtmServiceTestCrmConnectorProcedure:
+			gtmServiceTestCrmConnectorHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmSettingsProcedure:
+			gtmServiceGetGtmSettingsHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateGtmSettingsProcedure:
+			gtmServiceUpdateGtmSettingsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -3222,4 +3474,36 @@ func (UnimplementedGtmServiceHandler) SetCampaignContactStatus(context.Context, 
 
 func (UnimplementedGtmServiceHandler) ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ImportContactsCSV is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListCrmOutbox(context.Context, *connect.Request[v1.ListCrmOutboxRequest]) (*connect.Response[v1.ListCrmOutboxResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCrmOutbox is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AckCrmSync(context.Context, *connect.Request[v1.AckCrmSyncRequest]) (*connect.Response[v1.AckCrmSyncResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AckCrmSync is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RetryCrmSync is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCrmConnectors is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertCrmConnector(context.Context, *connect.Request[v1.UpsertCrmConnectorRequest]) (*connect.Response[v1.UpsertCrmConnectorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertCrmConnector is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.TestCrmConnector is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetGtmSettings(context.Context, *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmSettings is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateGtmSettings is not implemented"))
 }

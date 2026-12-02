@@ -169,6 +169,10 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	if err := s.scheduleFollowUps(ctx, actor.OrgID, row); err != nil {
 		return Item{}, err
 	}
+	// The CRM outbox's activity, in the record's transaction (crm.go).
+	if err := s.crmEmailSent(ctx, row); err != nil {
+		return Item{}, err
+	}
 	return out, nil
 }
 

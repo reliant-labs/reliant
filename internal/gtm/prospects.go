@@ -416,6 +416,9 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 	var out UpsertAccountResult
 	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		now := s.now()
+		// synced is what the CRM has of an existing row, to queue its
+		// upsert only when that changes; nil for a new row.
+		var synced *crmAccountFields
 		var row *store.GtmAccount
 		if in.ID == "" {
 			if in.ExpectedRevision != 0 {
@@ -436,6 +439,8 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 			if cur.Revision != in.ExpectedRevision {
 				return conflict(in.ID, in.ExpectedRevision, cur.Revision)
 			}
+			was := crmAccountFieldsOf(cur)
+			synced = &was
 			row = cur
 		}
 		row.Name, row.Domain, row.Website = strings.TrimSpace(in.Name), domain, in.Website
@@ -464,6 +469,11 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 		stored, err := s.store.GetAccount(ctx, actor.OrgID, row.ID)
 		if err != nil {
 			return s.notFound(ctx, err, "account", row.ID)
+		}
+		if synced == nil || *synced != crmAccountFieldsOf(stored) {
+			if err := s.crmAccountChanged(ctx, stored); err != nil {
+				return err
+			}
 		}
 		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 		if err != nil {
@@ -644,6 +654,9 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 			return err
 		}
 		now := s.now()
+		// synced is what the CRM has of an existing row, to queue its
+		// upsert only when that changes; nil for a new row.
+		var synced *crmContactFields
 		var row *store.GtmContact
 		if in.ID == "" {
 			if in.ExpectedRevision != 0 {
@@ -664,6 +677,8 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 			if cur.Revision != in.ExpectedRevision {
 				return conflict(in.ID, in.ExpectedRevision, cur.Revision)
 			}
+			was := crmContactFieldsOf(cur)
+			synced = &was
 			row = cur
 		}
 		row.AccountID = strPtrOrNil(in.AccountID)
@@ -694,6 +709,11 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 		stored, err := s.store.GetContact(ctx, actor.OrgID, row.ID)
 		if err != nil {
 			return s.notFound(ctx, err, "contact", row.ID)
+		}
+		if synced == nil || *synced != crmContactFieldsOf(stored) {
+			if err := s.crmContactChanged(ctx, stored); err != nil {
+				return err
+			}
 		}
 		c, err := s.contactOut(ctx, actor.OrgID, stored)
 		if err != nil {
@@ -897,6 +917,7 @@ func (s *service) SetCampaignContactStatus(ctx context.Context, actor Actor, in 
 			return err
 		}
 		now := s.now()
+		from := ProspectStatus(row.Status)
 		row.Status, row.StatusReason = string(in.Status), strings.TrimSpace(in.Reason)
 		row.StatusChangedBy, row.StatusChangedByKind, row.StatusChangedAt = actor.UserID, string(actor.kindName()), now
 		row.UpdatedAt = now
@@ -911,6 +932,9 @@ func (s *service) SetCampaignContactStatus(ctx context.Context, actor Actor, in 
 		}
 		stored, err := s.store.GetCampaignContact(ctx, actor.OrgID, in.CampaignID, in.ContactID)
 		if err != nil {
+			return err
+		}
+		if err := s.crmStageChanged(ctx, stored, from); err != nil {
 			return err
 		}
 		out = campaignContactFromRow(stored)
@@ -978,10 +1002,13 @@ func prospectWord(st ProspectStatus) string { return statusName(string(st), "GTM
 // send, REPLIED on a recorded reply), recording itemID, in the caller's
 // transaction. A contact not yet in the campaign is added at to. It never
 // moves a contact back (prospectRank), and a draft leaves a NOT_A_FIT
-// contact where a person or agent put it; a send or a reply does not.
+// contact where a person or agent put it; a send or a reply does not. A
+// move to a CRM stage's status (SENT, REPLIED) queues the deal's stage row
+// (crmStageChanged), in the same transaction; no move queues nothing.
 //
 // Hook for the reply ingest PR (N7): record_gtm_reply calls it with
-// ProspectReplied for the replied-to item's contact and campaign.
+// ProspectReplied for the replied-to item's contact and campaign (or
+// crmReplyRecorded, which calls it).
 func (s *service) advanceProspect(ctx context.Context, actor Actor, campaignID, contactID, itemID string, to ProspectStatus) error {
 	if campaignID == "" || contactID == "" {
 		return nil
@@ -992,7 +1019,10 @@ func (s *service) advanceProspect(ctx context.Context, actor Actor, campaignID, 
 	case errors.Is(err, ErrNotFound):
 		row = newCampaignContact(actor, campaignID, contactID, to, now)
 		row.LastItemID = strPtrOrNil(itemID)
-		return s.store.CreateCampaignContact(ctx, row)
+		if err := s.store.CreateCampaignContact(ctx, row); err != nil {
+			return err
+		}
+		return s.crmStageChanged(ctx, row, "")
 	case err != nil:
 		return err
 	}
@@ -1007,7 +1037,10 @@ func (s *service) advanceProspect(ctx context.Context, actor Actor, campaignID, 
 	row.Status, row.StatusReason, row.LastItemID = string(to), "", strPtrOrNil(itemID)
 	row.StatusChangedBy, row.StatusChangedByKind, row.StatusChangedAt = actor.UserID, string(actor.kindName()), now
 	row.UpdatedAt = now
-	return s.store.UpdateCampaignContact(ctx, row, expected)
+	if err := s.store.UpdateCampaignContact(ctx, row, expected); err != nil {
+		return err
+	}
+	return s.crmStageChanged(ctx, row, from)
 }
 
 func newCampaignContact(actor Actor, campaignID, contactID string, status ProspectStatus, now time.Time) *store.GtmCampaignContact {

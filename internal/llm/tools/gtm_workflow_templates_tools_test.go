@@ -14,10 +14,7 @@ import (
 // read as not available (ListWorkflowTemplates' missing_tools). Shrink this
 // list as each lands; TestGTMWorkflowTemplates_RequiredToolsExist fails on an
 // entry that is registered already.
-var pendingGTMTools = map[string]string{
-	"list_gtm_crm_outbox": "N12 CRM outbox and mapping",
-	"ack_gtm_crm_sync":    "N12 CRM outbox and mapping",
-}
+var pendingGTMTools = map[string]string{}
 
 // Every tool a seeded template requires is registered, or named in
 // pendingGTMTools with the PR that adds it.

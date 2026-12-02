@@ -39,6 +39,7 @@ package gtm
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"time"
 
@@ -422,6 +423,41 @@ type Service interface {
 	// with the drafting brief for its main channel and format: what every
 	// run working on the campaign reads first (get_gtm_campaign_brief).
 	GetCampaignBrief(ctx context.Context, actor Actor, in GetCampaignBriefInput) (CampaignBrief, error)
+
+	// CRM sync (crm.go). ListCrmOutbox lists outbox rows of a status
+	// (PENDING by default), oldest first, each PENDING one rendered with the
+	// org's enabled connector.
+	ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutboxInput) (ListCrmOutboxResult, error)
+	// AckCrmSync settles a PENDING row (DONE writes a synced upsert's CRM
+	// record id back); repeating a settlement changes nothing, and another
+	// on a settled row is ErrCRMAlreadySettled.
+	AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInput) (AckCrmSyncResult, error)
+	// RetryCrmSync puts a FAILED or SKIPPED row back to PENDING. A person's.
+	RetryCrmSync(ctx context.Context, actor Actor, in RetryCrmSyncInput) (CRMOutboxRow, error)
+	// ListCrmConnectors lists the org's connectors by name, seeding the
+	// defaults (disabled) first.
+	ListCrmConnectors(ctx context.Context, actor Actor) ([]CRMConnector, error)
+	// UpsertCrmConnector creates or replaces a connector, its mapping
+	// checked (ParseCRMMapping); enabling one disables the others. A
+	// person's.
+	UpsertCrmConnector(ctx context.Context, actor Actor, in UpsertCrmConnectorInput) (CRMConnector, error)
+	// TestCrmConnector renders a made-up sample row of every kind with a
+	// mapping. A person's.
+	TestCrmConnector(ctx context.Context, actor Actor, in TestCrmConnectorInput) (TestCrmConnectorResult, error)
+	// PlanCrmSetup is an HTTP connector's setup, for the CRM sync
+	// workflow (which calls the CRM): without the CRM's answers, whether a
+	// setup is needed and which reads to make; with them, which stages to
+	// create and who owns the deals, recording the setup's state (no
+	// revision) when nothing is left to create.
+	PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetupInput) (CRMSetupPlan, error)
+	// ResolveCrmStage decides a deal stage row from the CRM's answer to its
+	// read: the write to make, or the row settled (a stage a person set is
+	// never overwritten).
+	ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCrmStageInput) (CRMStageResolution, error)
+	// GetGtmSettings returns the org's settings (revision 0: the defaults).
+	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
+	// UpdateGtmSettings writes them at the revision read. A person's.
+	UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:
@@ -732,6 +768,9 @@ type Store interface {
 	// rfc822_message_id takes the new row's. It returns how many rows it
 	// wrote. A row for an item the org does not have is a *LinkError.
 	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
+	// HeldEmailMessageIDs returns those of gmailIDs orgID holds a message
+	// of, on any item.
+	HeldEmailMessageIDs(ctx context.Context, orgID string, gmailIDs []string) ([]string, error)
 	// ListEmailMessages returns orgID's item's stored messages, oldest
 	// first: the newest limit of them (every one for limit 0).
 	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
@@ -911,6 +950,8 @@ type Store interface {
 	GetAccount(ctx context.Context, orgID, id string) (*store.GtmAccount, error)
 	// GetAccountsByID returns those of ids that are orgID's accounts.
 	GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error)
+	// GetContactsByID returns those of ids that are orgID's contacts.
+	GetContactsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmContact, error)
 	// GetAccountByDomain returns orgID's account with domain.
 	GetAccountByDomain(ctx context.Context, orgID, domain string) (*store.GtmAccount, error)
 	// FindAccountByName returns orgID's oldest account with no domain whose
@@ -999,6 +1040,55 @@ type Store interface {
 	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
 	// the org does not hold is a *LinkError.
 	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
+
+	// CreateCRMOutbox inserts an outbox row (its ID set by the caller).
+	CreateCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox) error
+	// ListCRMOutbox returns orgID's rows in status, oldest first.
+	ListCRMOutbox(ctx context.Context, orgID string, status CRMOutboxStatus, limit, offset int) ([]*store.GtmCrmOutbox, error)
+	// GetCRMOutbox returns orgID's row id.
+	GetCRMOutbox(ctx context.Context, orgID, id string) (*store.GtmCrmOutbox, error)
+	// SettleCRMOutbox writes row's status, attempts, error, CRM ref,
+	// skipped_by and done_at while the stored row is still in status from at attempts
+	// (ErrRevisionConflict otherwise).
+	SettleCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox, from CRMOutboxStatus, attempts int32) error
+	// HasPendingCRMOutbox reports whether orgID holds a PENDING row of kind
+	// for contactID.
+	HasPendingCRMOutbox(ctx context.Context, orgID string, kind CRMOutboxKind, contactID string) (bool, error)
+	// ListCRMOutboxFor returns orgID's rows in status linked to contactID,
+	// or (contactID "") to accountID or one of its contacts, oldest first,
+	// at most limit.
+	ListCRMOutboxFor(ctx context.Context, orgID string, status CRMOutboxStatus, contactID, accountID string, limit int) ([]*store.GtmCrmOutbox, error)
+	// SetContactCRMID and SetAccountCRMID record a CRM record id, writing
+	// no revision.
+	SetContactCRMID(ctx context.Context, orgID, id, system, crmID string) error
+	SetAccountCRMID(ctx context.Context, orgID, id, system, crmID string) error
+	// ListCRMConnectors returns orgID's connectors by name.
+	ListCRMConnectors(ctx context.Context, orgID string) ([]*store.GtmCrmConnector, error)
+	// GetCRMConnector returns orgID's connector id.
+	GetCRMConnector(ctx context.Context, orgID, id string) (*store.GtmCrmConnector, error)
+	// GetEnabledCRMConnector returns orgID's enabled connector
+	// (ErrNotFound: none).
+	GetEnabledCRMConnector(ctx context.Context, orgID string) (*store.GtmCrmConnector, error)
+	// SeedCRMConnector inserts a seeded connector unless the org holds its
+	// seed key or name.
+	SeedCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error
+	// RefreshSeededCRMConnector rewrites a SEED row of an older version.
+	RefreshSeededCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error
+	// CreateCRMConnector inserts row; a name the org holds is
+	// ErrCRMConnectorExists.
+	CreateCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error
+	// UpdateCRMConnector is UpdateIdea for a connector.
+	UpdateCRMConnector(ctx context.Context, row *store.GtmCrmConnector, expected int32) error
+	// DisableOtherCRMConnectors disables orgID's connectors but keepID.
+	DisableOtherCRMConnectors(ctx context.Context, orgID, keepID string) error
+	// SetCRMConnectorSetupState writes orgID's connector id's setup_state,
+	// with no revision (ErrNotFound: no such connector).
+	SetCRMConnectorSetupState(ctx context.Context, orgID, id string, state json.RawMessage) error
+	// GetOrgSettings returns orgID's settings (ErrNotFound: none saved).
+	GetOrgSettings(ctx context.Context, orgID string) (*store.GtmOrgSetting, error)
+	// PutOrgSettings inserts (expected 0) or rewrites at revision expected;
+	// ErrRevisionConflict otherwise.
+	PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
 }
 
 // Deps are the service's collaborators.

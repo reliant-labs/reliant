@@ -64,6 +64,16 @@ func (f *fakeStore) GetAccountsByID(ctx context.Context, orgID string, ids []str
 	return out, nil
 }
 
+func (f *fakeStore) GetContactsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmContact, error) {
+	var out []*store.GtmContact
+	for _, id := range ids {
+		if r, err := f.GetContact(ctx, orgID, id); err == nil {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) GetAccountByDomain(_ context.Context, orgID, domain string) (*store.GtmAccount, error) {
 	for _, r := range f.pr().accounts {
 		if r.OrgID == orgID && r.Domain == domain && domain != "" {

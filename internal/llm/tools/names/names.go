@@ -196,6 +196,15 @@ const (
 	// A sent GTM email's stored thread (read-only; withheld from unattended
 	// runs unless a step names it).
 	ToolGetGtmThread = "get_gtm_thread"
+	// The GTM CRM sync: read the outbox, each row rendered to the CRM call
+	// to make, and acknowledge a row.
+	ToolListGtmCrmOutbox = "list_gtm_crm_outbox"
+	ToolAckGtmCrmSync    = "ack_gtm_crm_sync"
+	// The CRM sync workflow's steps: an HTTP connector's setup (from the
+	// CRM's answers the workflow read) and a deal stage's write (from its
+	// read). GTM calls nothing; the workflow does.
+	ToolPlanGtmCrmSetup    = "plan_gtm_crm_setup"
+	ToolResolveGtmCrmStage = "resolve_gtm_crm_stage"
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
@@ -219,6 +228,7 @@ var AllToolNames = []string{
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply,
+	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -313,7 +323,10 @@ var AllToolTags = []string{
 // (node_exposure.go), which owns the opt-in and each tool's output type but
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
-var NodeExposedToolNames = []string{ToolGenerateImage, ToolGetRun, ToolRecordGtmReply, ToolReportBug, ToolSendToRun}
+var NodeExposedToolNames = []string{
+	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup, ToolRecordGtmReply,
+	ToolReportBug, ToolResolveGtmCrmStage, ToolSendToRun,
+}
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.
 func IsNodeExposedToolName(tool string) bool {

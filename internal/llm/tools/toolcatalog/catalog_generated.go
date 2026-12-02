@@ -5,6 +5,17 @@ package toolcatalog
 // generatedToolParams is the bindable surface of every registered tool,
 // projected from each tool's reflected parameter schema.
 var generatedToolParams = map[string]ToolParams{
+	"ack_gtm_crm_sync": {
+		Bindable: map[string]struct{}{
+			"crm_ref":    {},
+			"crm_system": {},
+			"error":      {},
+			"id":         {},
+			"response":   {},
+			"status":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"add_dependency": {
 		Bindable: map[string]struct{}{
 			"from_task": {},
@@ -1245,6 +1256,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_gtm_crm_outbox": {
+		Bindable: map[string]struct{}{
+			"limit": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_gtm_facts": {
 		Bindable: map[string]struct{}{
 			"category":   {},
@@ -1448,6 +1465,14 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"plan_gtm_crm_setup": {
+		Bindable: map[string]struct{}{
+			"members":     {},
+			"owner_email": {},
+			"statuses":    {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"present_image": {
 		Bindable: map[string]struct{}{
 			"caption": {},
@@ -1534,6 +1559,14 @@ var generatedToolParams = map[string]ToolParams{
 	"request_machine": {
 		Bindable: map[string]struct{}{
 			"reason": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"resolve_gtm_crm_stage": {
+		Bindable: map[string]struct{}{
+			"error":    {},
+			"id":       {},
+			"response": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2149,6 +2182,7 @@ var generatedKnownTags = []string{
 // generatedFeatureGated maps each feature-gated tool to its feature,
 // projected from the registry's feature-gated map (tools.FeatureGate).
 var generatedFeatureGated = map[string]string{
+	"ack_gtm_crm_sync":          "gtm",
 	"attach_gtm_asset":          "gtm",
 	"check_gtm_claims":          "gtm",
 	"get_gtm_campaign_brief":    "gtm",
@@ -2162,12 +2196,15 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_campaign_steps":   "gtm",
 	"list_gtm_campaigns":        "gtm",
 	"list_gtm_channels":         "gtm",
+	"list_gtm_crm_outbox":       "gtm",
 	"list_gtm_facts":            "gtm",
 	"list_gtm_prospects":        "gtm",
 	"list_gtm_strategies":       "gtm",
 	"list_gtm_strategy_library": "gtm",
+	"plan_gtm_crm_setup":        "gtm",
 	"read_product_analytics":    "gtm",
 	"record_gtm_reply":          "gtm",
+	"resolve_gtm_crm_stage":     "gtm",
 	"save_gtm_angle":            "gtm",
 	"save_gtm_campaign":         "gtm",
 	"save_gtm_channel":          "gtm",

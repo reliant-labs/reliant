@@ -174,6 +174,7 @@ import {
   type GtmCampaignContact,
   type GtmContact,
 } from "@/gen/reliant/v1/gtm_prospects_pb";
+import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
@@ -238,6 +239,12 @@ export const GTM_ANSWERS = [
   // Outcomes (gtm_outcomes.proto): a refresh stores what it reads, so it counts as a write.
   "reliant.v1.GtmService/GetItemThread",
   "reliant.v1.GtmService/DismissItemResponse",
+  // CRM sync (gtm_crm.proto); ListCrmConnectors seeds an org's default connectors, so it counts as a write.
+  "reliant.v1.GtmService/AckCrmSync",
+  "reliant.v1.GtmService/RetryCrmSync",
+  "reliant.v1.GtmService/ListCrmConnectors",
+  "reliant.v1.GtmService/UpsertCrmConnector",
+  "reliant.v1.GtmService/UpdateGtmSettings",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -533,6 +540,8 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   const state = () => (data ??= sample(demoNow()));
   const nowTs = () => timestampFromMs(demoNow());
   const nextId = (prefix: string) => `${prefix}-new-${++seq}`;
+  /** The org's GTM settings once a person saved them (none: the defaults). */
+  let gtmSettings: GtmSettings | null = null;
 
   /** The org the call names: the shop user's, or NotFound (never PermissionDenied: GTM cannot be probed). */
   const org = (orgId: string) => {
@@ -1677,6 +1686,45 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if (current.status !== GtmItemStatus.SENT) throw precondition("the item is not a sent email, so it has no replies");
       const next = create(GtmItemSchema, { ...current, needsResponse: false, responseDismissedAt: nowTs(), responseDismissedBy: GTM_SAMPLE_PERSON });
       return { state: threadState(put(state().items, next)) };
+    },
+    // ── CRM sync (N12): the preview has no CRM, so its outbox stays empty and
+    // a connector is refused; the settings (body opt-in, off) are kept. ──────
+    listCrmOutbox: (req) => {
+      org(req.orgId);
+      return { rows: [] };
+    },
+    ackCrmSync: (req) => {
+      org(req.orgId);
+      throw notFound("outbox row");
+    },
+    retryCrmSync: (req) => {
+      org(req.orgId);
+      throw notFound("outbox row");
+    },
+    listCrmConnectors: (req) => {
+      org(req.orgId);
+      return { connectors: [] };
+    },
+    upsertCrmConnector: (req) => {
+      org(req.orgId);
+      throw precondition("the preview has no CRM to connect");
+    },
+    testCrmConnector: (req) => {
+      org(req.orgId);
+      return { results: [], mappingError: "the preview does not render CRM calls" };
+    },
+    getGtmSettings: (req) => {
+      org(req.orgId);
+      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId }) };
+    },
+    updateGtmSettings: (req) => {
+      org(req.orgId);
+      checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
+      gtmSettings = create(GtmSettingsSchema, {
+        orgId: req.orgId, crmIncludeBodies: req.crmIncludeBodies, revision: (gtmSettings?.revision ?? 0) + 1,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      return { settings: gtmSettings };
     },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),

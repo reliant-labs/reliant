@@ -32,7 +32,7 @@ func TestGtmWorkflowRPCs(t *testing.T) {
 		assert.NotEqual(t, pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_UNSPECIFIED, tpl.GetPurpose(), tpl.GetKey())
 	}
 	assert.True(t, mcp["prospect-finder"])
-	assert.True(t, mcp["crm-sync"])
+	assert.False(t, mcp["crm-sync"], "an HTTP workflow, no MCP")
 	assert.False(t, mcp["drafter"])
 
 	got, err := svc.GetWorkflowTemplate(token, connect.NewRequest(&pb.GetWorkflowTemplateRequest{OrgId: orgA, Key: "crm-sync"}))
@@ -47,7 +47,7 @@ func TestGtmWorkflowRPCs(t *testing.T) {
 	up, err := svc.UpsertWorkflowTemplate(alice, connect.NewRequest(setPool))
 	require.NoError(t, err)
 	assert.Equal(t, "pool-1", up.Msg.GetTemplate().GetDefaultMachinePoolId())
-	assert.True(t, up.Msg.GetTemplate().GetNeedsMcp())
+	assert.False(t, up.Msg.GetTemplate().GetNeedsMcp())
 
 	created, err := svc.UpsertWorkflowTemplate(alice, connect.NewRequest(&pb.UpsertWorkflowTemplateRequest{
 		OrgId: orgA, Key: "launch", Name: proto.String("Launch"), Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_OTHER.Enum(),
