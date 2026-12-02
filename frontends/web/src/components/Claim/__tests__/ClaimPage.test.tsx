@@ -127,8 +127,8 @@ beforeEach(() => {
   auth.loading = false
   auth.signOut.mockResolvedValue(undefined)
   auth.adoptSession.mockResolvedValue({ id: 'anon-1', is_anonymous: true })
-  // A /claim entry is the forge journey (lib/forgeJourney.ts); these blocks are Reliant's, the forge block below pins its own.
-  resetShellForTests('reliant')
+  // Resolve the real /claim entry: claiming chooses the forge brand.
+  resetShellForTests()
   openLink()
 })
 
@@ -837,13 +837,12 @@ describe('in the forge shell (the forge journey)', () => {
     expect(handlers['ClaimableService.OpenClaimSession']).not.toHaveBeenCalled()
   })
 
-  it('completes the claim and lands in the claimed app’s console, not /apps', async () => {
+  it('completes the claim and shows the claimed app in Projects on either brand', async () => {
     const complete = vi.fn(() => ({ orgId: 'org_1', claimPath: 'upgrade', hostnames: ['a.sites.reliantlabs.dev'], holds: [] }))
     arrive({ 'ClaimableService.CompleteClaim': complete })
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/forge/p/storefront', replace: true }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/projects', search: { show: 'apps', claimed: 'storefront' }, replace: true }))
     expect(complete).toHaveBeenCalledWith(expect.objectContaining({ claimToken: TOKEN }))
-    expect(navigate).not.toHaveBeenCalledWith(expect.objectContaining({ to: '/projects' }))
     expect(readPendingClaim()).toBeNull()
   })
 

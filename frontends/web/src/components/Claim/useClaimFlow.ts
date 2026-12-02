@@ -77,8 +77,6 @@ import { getAuthIdentity, useAuthIdentity } from "@/lib/auth/use-auth";
 import { useAuthStore } from "@/store/authStore";
 
 import { useGoToBilling } from "@/hooks/useGoToBilling";
-import { isForgeShell } from "@/lib/shell";
-import { consolePath } from "@/components/Forge/Console/paths";
 
 import { UPGRADE_STILL_REQUIRED_MESSAGE } from "./claimCopy";
 import { claimSituation, type ClaimSituation } from "./claimSituation";
@@ -167,13 +165,9 @@ export function useClaimFlow(): ClaimFlow {
         // a surprise. Reversible by subscribing (the apps list's banner says so).
         ...(paused ? { pausedSite: paused.name, kept: paused.kept } : {}),
       };
-      // The forge shell lands in the claimed app's console: it has no
-      // onboarding to protect the user from, and the console is its home.
-      // A paused site still goes to the apps (Projects), whose banner says what happened.
-      if (isForgeShell() && project && !paused) {
-        void navigate({ href: consolePath(project, { kind: "overview" }), replace: true });
-        return;
-      }
+      // Claim completion is the same on both brands. Projects acknowledges
+      // the claim and highlights the app; a brand chosen by /claim must not
+      // bypass that result (or hide a paused site's explanation).
       void navigate({ to: projectsPath(), search: { show: "apps", ...search }, replace: true });
     },
     [navigate],
