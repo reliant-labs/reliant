@@ -101,7 +101,7 @@ func newUseEnv(t *testing.T) *env {
 	require.NoError(t, err)
 	ring, err := crypto.ParseKeyring("v1:" + base64.StdEncoding.EncodeToString(k))
 	require.NoError(t, err)
-	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring)})
+	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring), Now: time.Now})
 
 	gh := newFakeGitHub(t)
 	providers, err := connections.ProvidersFromCatalog(testManifests(t, useCatalog...), connections.OAuthClientsFromEnv(oauthEnv(map[string]string{

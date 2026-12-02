@@ -117,7 +117,7 @@ func newGoogleE2E(t *testing.T) *googleE2E {
 	require.NoError(t, err)
 	ring, err := crypto.ParseKeyring("v1:" + base64.StdEncoding.EncodeToString(key))
 	require.NoError(t, err)
-	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring)})
+	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring), Now: time.Now})
 
 	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), connections.OAuthClientsFromEnv(func(k string) string {
 		return map[string]string{"RELIANT_OAUTH_GOOGLE_CLIENT_ID": "google-client", "RELIANT_OAUTH_GOOGLE_CLIENT_SECRET": "google-secret"}[k]
@@ -134,7 +134,7 @@ func newGoogleE2E(t *testing.T) *googleE2E {
 	e := &googleE2E{
 		t: t, repo: repo, google: google, tokens: tokens, resolver: resolver,
 		svc:    connections.NewService(store, v, providers, tokens, broker, doer),
-		source: connauth.New(connauth.Deps{Resolver: resolver}), userID: "alice",
+		source: connauth.New(connauth.Deps{Resolver: resolver, Broker: connauth.NewBrokers().Get}), userID: "alice",
 	}
 	e.runID = e.newRun()
 	e.connID = e.consent("google", mcpE2EBaseScopes)

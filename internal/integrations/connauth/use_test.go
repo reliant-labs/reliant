@@ -52,7 +52,7 @@ func TestUse_RefCarriesViaAndScopes(t *testing.T) {
 			return out, nil
 		},
 	}
-	src := connauth.New(connauth.Deps{Resolver: m})
+	src := connauth.New(connauth.Deps{Resolver: m, Broker: connauth.NewBrokers().Get})
 
 	_, err := src.Credential(ctx, httpaction.CredentialRequest{RunID: "r", IntegrationID: "google_docs", Connection: docsSpec(), ServerPlaced: true})
 	var ce *httpaction.CredentialError

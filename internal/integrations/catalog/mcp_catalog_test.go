@@ -192,7 +192,7 @@ func TestGoogleDocsIsGatedOnTheDocumentsScope(t *testing.T) {
 			return out, nil
 		},
 	}
-	src := connauth.New(connauth.Deps{Resolver: res})
+	src := connauth.New(connauth.Deps{Resolver: res, Broker: connauth.NewBrokers().Get})
 	docs, drive := builtinManifest(t, "google_docs"), builtinManifest(t, "google_drive")
 
 	usable, err := src.UsableIntegrations(context.Background(), "run", map[string]*reliantv1.ConnectionSpec{

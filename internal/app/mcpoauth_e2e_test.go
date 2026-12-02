@@ -247,7 +247,7 @@ func newAttioE2E(t *testing.T) *attioE2E {
 	require.NoError(t, err)
 	ring, err := crypto.ParseKeyring("v1:" + base64.StdEncoding.EncodeToString(k))
 	require.NoError(t, err)
-	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring)})
+	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring), Now: time.Now})
 	conns := db.TestConnections(t, repo)
 
 	reg, err := newConnectionRegistry([]*reliantv1.IntegrationManifest{m}, repo, v, nil)
