@@ -107,7 +107,7 @@ type sendRecord struct {
 	GmailConnectionID string
 	ApprovalHash      string
 	// SentFrom is the mailbox's own address for a send with no alias ("":
-	// an alias send's is checkSentFrom's to record).
+	// an alias send's is readSentHeaders' to record).
 	SentFrom string
 }
 
@@ -476,24 +476,25 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 	// release the hold and send the email again.
 	if hr, ok := s.email.(SentHeadersReader); ok {
 		out = s.readSentHeaders(detached, actor, run, auto, out, hr)
-	} else if run.From != "" {
-		out = s.checkSentFrom(detached, actor, run, auto, out)
 	}
 	return out, nil
 }
 
 // readSentHeaders reads back what sent went out with (SentHeadersReader),
-// bounded by the send timeout: it stores the message's Message-ID on its
-// thread row (a follow-up in thread replies to it), and for an alias send
-// checks the From as checkSentFrom does. Every failure is logged and
-// changes nothing else. It returns sent as it now reads.
+// bounded by the send timeout, in a transaction of its own after SENT: it
+// stores the message's Message-ID on its thread row (a follow-up in thread
+// replies to it), and for an alias send records the From it went out with
+// (applySentFrom). A Message-ID that is not one well-formed <id@host> is
+// never stored. A read that fails, or a From that cannot be told (the
+// Message-ID is still stored when the read returned one), is logged and
+// changes nothing else: the email was sent, and recorded SENT, either way.
+// It returns sent as it now reads.
 func (s *service) readSentHeaders(ctx context.Context, actor Actor, run EmailRun, auto *store.GtmAutoAction, sent Item, hr SentHeadersReader) Item {
 	readCtx, cancel := context.WithTimeout(ctx, s.sendTimeout)
 	h, err := hr.SentHeaders(readCtx, actor, run, sent.GmailMessageID)
 	cancel()
 	if err != nil {
 		s.log.WarnContext(ctx, "gtm: reading back a sent email's headers failed", "item_id", sent.ID, "gmail_message_id", sent.GmailMessageID, "error", err)
-		return sent
 	}
 	if id := strings.TrimSpace(h.MessageID); messageIDOK(id) {
 		if err := s.store.InTx(ctx, func(ctx context.Context) error {
@@ -502,37 +503,18 @@ func (s *service) readSentHeaders(ctx context.Context, actor Actor, run EmailRun
 			s.log.WarnContext(ctx, "gtm: recording a sent email's Message-ID failed", "item_id", sent.ID, "error", err)
 		}
 	}
-	if run.From == "" {
+	if err != nil || run.From == "" {
 		return sent
 	}
 	return s.applySentFrom(ctx, actor, run, auto, sent, h.From)
 }
 
-// checkSentFrom reads back the From an alias send (run.From) went out with,
-// when Email can (SentFromReader), bounded by the send timeout, and records
-// it on the SENT item (sent_from), in a transaction of its own. When Gmail
-// sent it from another address (it rewrites an alias it will not send as
-// to the primary), the item keeps SENT with a note (sent_note), and the
-// auto-send rule that sent it, if one did, is paused with the reason. Every
-// failure here is logged and changes nothing else: the email was sent, and
-// recorded SENT, either way. It returns sent as it now reads.
-func (s *service) checkSentFrom(ctx context.Context, actor Actor, run EmailRun, auto *store.GtmAutoAction, sent Item) Item {
-	reader, ok := s.email.(SentFromReader)
-	if !ok {
-		return sent
-	}
-	readCtx, cancel := context.WithTimeout(ctx, s.sendTimeout)
-	got, err := reader.SentFrom(readCtx, actor, run, sent.GmailMessageID)
-	cancel()
-	if err != nil {
-		s.log.WarnContext(ctx, "gtm: reading back a sent email's From failed", "item_id", sent.ID, "gmail_message_id", sent.GmailMessageID, "error", err)
-		return sent
-	}
-	return s.applySentFrom(ctx, actor, run, auto, sent, got)
-}
-
 // applySentFrom records got, the From an alias send went out with, on the
-// SENT item, with the note and the rule pause checkSentFrom describes.
+// SENT item (sent_from), in a transaction of its own. When Gmail sent it
+// from another address (it rewrites an alias it will not send as to the
+// primary), the item keeps SENT with a note (sent_note), and the auto-send
+// rule that sent it, if one did, is paused with the reason, keyed on the
+// rule revision the send was claimed under.
 func (s *service) applySentFrom(ctx context.Context, actor Actor, run EmailRun, auto *store.GtmAutoAction, sent Item, got string) Item {
 	attrs := []any{"item_id", sent.ID, "gmail_message_id", sent.GmailMessageID}
 	got = strings.ToLower(strings.TrimSpace(got))

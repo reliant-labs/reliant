@@ -3651,45 +3651,45 @@ func (m *MockSendAs) ListSendAsCalls() []MockSendAsListSendAsCall {
 // Compile-time check.
 var _ SendAs = (*MockSendAs)(nil)
 
-// forge:section MockSentFromReader
-// forge:hash=404a97fcf662b255acfacfb18ba8f3ea7861ab26b8a999f898e9703092063a9e
+// forge:section MockSentHeadersReader
+// forge:hash=298c29c9ce49b69c56841458601082967ed6bc7d4d7a761adbd83cdafb7866a1
 
-// MockSentFromReader is a test mock for the SentFromReader interface.
+// MockSentHeadersReader is a test mock for the SentHeadersReader interface.
 //
 // The embedded contractkit.Recorder records every call so tests can
 // assert call counts and captured arguments; each method's <Method>Calls
 // returns its calls with every argument as a named, typed field. Set
 // XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockSentFromReader.<Method>Func not set" error.
-type MockSentFromReader struct {
+// canonical "MockSentHeadersReader.<Method>Func not set" error.
+type MockSentHeadersReader struct {
 	contractkit.Recorder
-	SentFromFunc func(context.Context, Actor, EmailRun, string) (string, error)
+	SentHeadersFunc func(context.Context, Actor, EmailRun, string) (SentHeaders, error)
 }
 
-// SentFrom records the call and delegates to SentFromFunc when set.
-func (m *MockSentFromReader) SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error) {
-	m.Recorder.Record("SentFrom", ctx, actor, run, messageID)
-	if m.SentFromFunc != nil {
-		return m.SentFromFunc(ctx, actor, run, messageID)
+// SentHeaders records the call and delegates to SentHeadersFunc when set.
+func (m *MockSentHeadersReader) SentHeaders(ctx context.Context, actor Actor, run EmailRun, messageID string) (SentHeaders, error) {
+	m.Recorder.Record("SentHeaders", ctx, actor, run, messageID)
+	if m.SentHeadersFunc != nil {
+		return m.SentHeadersFunc(ctx, actor, run, messageID)
 	}
-	return "", contractkit.MockNotSet("MockSentFromReader", "SentFrom")
+	return SentHeaders{}, contractkit.MockNotSet("MockSentHeadersReader", "SentHeaders")
 }
 
-// MockSentFromReaderSentFromCall is one recorded call of MockSentFromReader.SentFrom, one
+// MockSentHeadersReaderSentHeadersCall is one recorded call of MockSentHeadersReader.SentHeaders, one
 // field per parameter.
-type MockSentFromReaderSentFromCall struct {
+type MockSentHeadersReaderSentHeadersCall struct {
 	Ctx       context.Context
 	Actor     Actor
 	Run       EmailRun
 	MessageID string
 }
 
-// SentFromCalls returns every recorded SentFrom call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SentFrom").
-func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
-	var out []MockSentFromReaderSentFromCall
-	for _, c := range m.Recorder.Calls("SentFrom") {
-		var r MockSentFromReaderSentFromCall
+// SentHeadersCalls returns every recorded SentHeaders call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SentHeaders").
+func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHeadersCall {
+	var out []MockSentHeadersReaderSentHeadersCall
+	for _, c := range m.Recorder.Calls("SentHeaders") {
+		var r MockSentHeadersReaderSentHeadersCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.Run, _ = c.Args[2].(EmailRun)
@@ -3700,7 +3700,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 }
 
 // Compile-time check.
-var _ SentFromReader = (*MockSentFromReader)(nil)
+var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
 // forge:hash=4c90ba9806849b86861c82df9ce8f404f5f51a10f1e6c85905de026ca883fad6

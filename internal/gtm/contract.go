@@ -577,15 +577,6 @@ type SendAs interface {
 	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
 }
 
-// SentFromReader reads back the From a sent message went out with, as the
-// mailbox recorded it (a bare lower-cased address). An Email that can
-// implements it (internal/gtm/email's Gmail, by message.get metadata);
-// SendItemEmail then checks that an alias send was not rewritten to the
-// primary address.
-type SentFromReader interface {
-	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
-}
-
 // SentHeaders is what SentHeadersReader reads back of a sent message.
 type SentHeaders struct {
 	// From is the From it went out with, a bare lower-cased address.
@@ -594,12 +585,16 @@ type SentHeaders struct {
 	MessageID string
 }
 
-// SentHeadersReader is SentFromReader's read returning the Message-ID too,
-// in one call (internal/gtm/email's Gmail). SendItemEmail reads every sent
-// message back with it, after SENT is recorded, through the send's own run
-// and connection (the run-owner check Send makes, not a person's ForUser
-// read), so a follow-up in thread can reply to the message without anyone
-// reading the thread from Gmail first.
+// SentHeadersReader reads back the headers a sent message went out with, as
+// the mailbox recorded them, in one call. An Email that can implements it
+// (internal/gtm/email's Gmail, by message.get metadata). SendItemEmail reads
+// every sent message back with it, after SENT is recorded, through the
+// send's own run and connection (the run-owner check Send makes, not a
+// person's ForUser read): it checks that an alias send was not rewritten to
+// the primary address, and stores the Message-ID, so a follow-up in thread
+// can reply to the message without anyone reading the thread from Gmail
+// first. A read whose From cannot be told returns an error and, when Gmail
+// returned one, the Message-ID still.
 type SentHeadersReader interface {
 	SentHeaders(ctx context.Context, actor Actor, run EmailRun, messageID string) (SentHeaders, error)
 }

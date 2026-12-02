@@ -168,6 +168,34 @@ func TestResolveEmailThread(t *testing.T) {
 		assert.Equal(t, th, th2)
 		assert.Equal(t, 1, reads, "stored: read once")
 	})
+	t.Run("a malformed stored Message-ID is never replied to nor referenced", func(t *testing.T) {
+		f := newThreadFixture(t)
+		f.knowOurID(t)
+		fu := f.followUp(t, agent, f.sent.ID, 3, nil)
+		_, err := f.store.PutEmailMessages(ctx(), []*store.GtmEmailMessage{{
+			ID: "m2", OrgID: orgA, ItemID: f.sent.ID, GmailMessageID: "gmail-2", GmailThreadID: "thread-1",
+			Direction: string(EmailInbound), Rfc822MessageID: "<a@b>\r\nBcc: x@evil.example", SentAt: t0.Add(time.Hour), IngestedVia: string(IngestedViaFetch),
+		}})
+		require.NoError(t, err)
+		th, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		require.NoError(t, err)
+		assert.Equal(t, EmailThread{ThreadID: "thread-1", InReplyTo: oursID, References: oursID}, th)
+		// A well-formed reply after it: the malformed one stays out of the
+		// References chain too.
+		_, err = f.store.PutEmailMessages(ctx(), []*store.GtmEmailMessage{{
+			ID: "m3", OrgID: orgA, ItemID: f.sent.ID, GmailMessageID: "gmail-3", GmailThreadID: "thread-1",
+			Direction: string(EmailInbound), Rfc822MessageID: "<ann@example.com>", SentAt: t0.Add(2 * time.Hour), IngestedVia: string(IngestedViaFetch),
+		}})
+		require.NoError(t, err)
+		th, err = f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		require.NoError(t, err)
+		assert.Equal(t, EmailThread{ThreadID: "thread-1", InReplyTo: "<ann@example.com>", References: oursID + " <ann@example.com>"}, th)
+		// Only malformed ones: nothing to reply to.
+		f.store.threads().messages[orgA]["gmail-3"].Rfc822MessageID = "<also bad>"
+		f.store.threads().messages[orgA]["gmail-1"].Rfc822MessageID = "<no-host>"
+		_, err = f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		require.ErrorIs(t, err, ErrThreadNotResolved)
+	})
 	t.Run("an older stored Message-ID when our newest is unknown", func(t *testing.T) {
 		f := newThreadFixture(t)
 		f.knowOurID(t)

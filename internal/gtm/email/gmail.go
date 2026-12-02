@@ -161,7 +161,6 @@ type Gmail struct {
 
 var (
 	_ gtm.Email             = (*Gmail)(nil)
-	_ gtm.SentFromReader    = (*Gmail)(nil)
 	_ gtm.SentHeadersReader = (*Gmail)(nil)
 )
 
@@ -400,21 +399,12 @@ func fromNotSendable(text string) bool { return strings.Contains(text, fromNotSe
 // GetAction is the catalog action SentFrom reads a sent message back with.
 const GetAction = "gmail/message.get@1"
 
-// SentFrom implements gtm.SentFromReader: the From message messageID went
-// out with, as the actor's mailbox recorded it (message.get, metadata only),
-// a bare lower-cased address. It reads through run's connection, under the
-// same run-owner check as Send.
-func (g *Gmail) SentFrom(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (string, error) {
-	h, err := g.SentHeaders(ctx, actor, run, messageID)
-	if err != nil {
-		return "", err
-	}
-	return h.From, nil
-}
-
-// SentHeaders implements gtm.SentHeadersReader: SentFrom's read, which also
-// returns the message's Message-ID header ("" when Gmail's copy has none),
-// in one message.get.
+// SentHeaders implements gtm.SentHeadersReader: the From messageID went out
+// with, as the actor's mailbox recorded it (a bare lower-cased address), and
+// its Message-ID header ("" when Gmail's copy has none), in one message.get
+// (metadata only). It reads through run's connection, under the same
+// run-owner check as Send. A From that is not one address is an error that
+// still carries the Message-ID.
 func (g *Gmail) SentHeaders(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (gtm.SentHeaders, error) {
 	if g == nil || g.runner == nil || g.creds == nil || g.runs == nil || g.catalog == nil {
 		return gtm.SentHeaders{}, ErrNotConfigured
@@ -446,12 +436,14 @@ func (g *Gmail) SentHeaders(ctx context.Context, actor gtm.Actor, run gtm.EmailR
 		}
 		return gtm.SentHeaders{}, fmt.Errorf("gmail message.get failed: %s", content)
 	}
+	h := gtm.SentHeaders{MessageID: strings.TrimSpace(str(res.Data["message_id"]))}
 	raw, _ := res.Data["from"].(string)
 	addr, err := mail.ParseAddress(raw)
 	if err != nil {
-		return gtm.SentHeaders{}, fmt.Errorf("gmail message.get: the From header %q is not one address: %w", clip(raw, 100), err)
+		return h, fmt.Errorf("gmail message.get: the From header %q is not one address: %w", clip(raw, 100), err)
 	}
-	return gtm.SentHeaders{From: strings.ToLower(addr.Address), MessageID: strings.TrimSpace(str(res.Data["message_id"]))}, nil
+	h.From = strings.ToLower(addr.Address)
+	return h, nil
 }
 
 // notSent marks err as certain that nothing left: it is gtm.ErrEmailNotSent
