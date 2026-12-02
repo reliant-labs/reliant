@@ -87,3 +87,25 @@ func TestThreadReader_ReadsTheNamedConnectionAsTheUsersOwn(t *testing.T) {
 	_, err = r.MessageThreadID(context.Background(), "user-1", "conn-gone", "0123abcd")
 	require.ErrorIs(t, err, gtm.ErrNoGmailAccount)
 }
+
+// An HTML-only reply reads as HTML renders it: inline tags keep the words
+// apart, &nbsp; is a space, and only block elements break the line.
+func TestHTMLText(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		{"inline tags keep their spaces", "Please <b>do not</b> send", "Please do not send"},
+		{"a tag inside a word joins it", "un<i>believ</i>able", "unbelievable"},
+		{"spaces only inside the tag", "Please<b> do not </b>send", "Please do not send"},
+		{"&nbsp; is a space", "a&nbsp;b &nbsp; c", "a b c"},
+		{"runs of white space and newlines collapse", "one   two\n\tthree", "one two three"},
+		{"block elements break the line", "<div>Hi</div><div>there <b>you</b></div>", "Hi\nthere you"},
+		{"br and paragraphs", "<p>One<br>two</p><p>three</p>", "One\ntwo\nthree"},
+		{"two br are a blank line", "One<br><br>two", "One\n\ntwo"},
+		{"no space at a block's start or end", "<p> lead and trail </p>", "lead and trail"},
+		{"lists", "<ul><li>a</li><li>b <a href=x>link</a></li></ul>", "a\nb link"},
+		{"script, style and head are left out", "<head><title>t</title></head><style>p{}</style>Hi<script>x()</script> there", "Hi there"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, email.HTMLText(c.in))
+		})
+	}
+}

@@ -251,13 +251,16 @@ func (s *Service) readForgeFactsAsync(ctx context.Context, conn *daemonConnectio
 			case <-readCtx.Done():
 			}
 		}()
-		sender := connCommandSender{svc: s, conn: conn}
-		projectfacts.LearnForgeName(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
-		// And every forge app in the clone's repos, off the same disk.
-		projectfacts.RefreshForgeApps(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, appsStaleAfter)
+		s.readForgeFacts(readCtx, conn, project, path, appsStaleAfter)
 	}()
+}
+
+func (s *Service) readForgeFacts(ctx context.Context, conn *daemonConnection, project *db.Project, path string, appsStaleAfter time.Duration) {
+	sender := connCommandSender{svc: s, conn: conn}
+	projectfacts.LearnForgeName(ctx, sender,
+		s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
+	projectfacts.RefreshForgeApps(ctx, sender,
+		s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, appsStaleAfter)
 }
 
 // connCommandSender adapts one daemon CONNECTION to the ForgeNameReader that
@@ -470,6 +473,8 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	}
 	if err == nil && stored {
 		s.recordSnapshotForgeFacts(ctx, conn, project, projectPath, snapshot)
+		// The checkout's git flag rides on the snapshot (tools_daemon_git_flag.go).
+		s.reconcileSnapshotGitRepo(ctx, conn, project, projectPath, snapshot)
 	}
 	return err
 }

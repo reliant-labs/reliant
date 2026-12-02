@@ -2851,9 +2851,11 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	scenarios, scenarioBytes := indexScenarios(definitions)
 	skills, skillBytes := indexSkills(projectPath)
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
-	heads := readRepoHeads(projectPath, discoverRepoSources(ctx, projectPath))
+	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
+	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
 	forgeName, forgeApps, forgeVersion := snapshotForgeFacts(ctx, projectPath)
+	isGitRepo := checkoutIsGitRepo(projectPath, nestedRepos, nestedComplete)
 
 	version := hashBytes(
 		userConfigYAML,
@@ -2872,6 +2874,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		headsVersion(heads),
 		statesVersion(states),
 		forgeVersion,
+		gitRepoVersion(isGitRepo),
 	)
 
 	snapshot := &reliantv1.ProjectConfigSnapshot{
@@ -2894,6 +2897,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		ProjectMemoryMd: projectMemory,
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
+		IsGitRepo:       isGitRepo,
 	}
 	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
 	return snapshot, nil

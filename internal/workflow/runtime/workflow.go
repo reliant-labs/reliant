@@ -1256,6 +1256,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// everything the run does from now on derives from the context it
 	// cancels.
 	ctx, timeout = armRunTimeout(ctx, wfWithPlaceholders, input.Resume, parentWorkflowID == "")
+	// The run's CPU weight (placement.cpu_weight, run_cpu_weight.go): every
+	// command it starts on a machine runs at it.
+	ctx = withRunCPUWeight(ctx, wfWithPlaceholders, execCtx, parentWorkflowID == "")
 
 	// STEP 5.5: Validate and apply defaults from workflow input schemas
 	// This ensures all inputs with defaults are available for CEL evaluation
@@ -1417,6 +1420,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 
 	// STEP 6: Initialize simplified state machine
 	stateMachine := NewSimplifiedStateMachine(workflowID, wf).WithExecContext(execCtx)
+
+	// The workflow's placement.priority orders its pool placements against
+	// every other run waiting for the same pool (run_placement.go).
+	runPlacementsFrom(ctx).setPlacementPriority(wf.GetPlacement().GetPriority())
 
 	// STEP 6.06: Evaluate workflow-level daemon selector
 	// This sets the default daemon for all tool execution in this workflow.
@@ -4252,6 +4259,8 @@ func prepareSpawnInline(
 		ExcludeAmbientMemory: excludesAmbientMemory(childInputs),
 		// A sub-agent is a run of its own on the parent's trace (run_telemetry.go).
 		Telemetry: spawnRunTelemetry(ctx, config.childWorkflowID, parentWorkflowID, targetWorkflow, config.presetName),
+		// A sub-agent's commands are its run's work: they run at its weight.
+		CPUWeight: runCPUWeightFrom(ctx),
 		Parent: &ParentContext{
 			WorkflowID: parentWorkflowID,
 			StepPath:   "spawn_tool",
@@ -4879,6 +4888,7 @@ func relaunchCarriedSpawns(
 		}
 		prep := prepareSpawnRelaunch(config, handoff, chatID, projectPath, workflowInputs, makeThreadPauseCtrl)
 		prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, handoff.ParentWorkflowID, prep.targetWorkflow, config.presetName)
+		prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
 
 		rec := &detachedSpawnRecord{
 			ToolCallID:   handoff.ToolCallID,

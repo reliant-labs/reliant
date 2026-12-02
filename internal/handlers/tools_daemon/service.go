@@ -185,9 +185,8 @@ type Service struct {
 	nestedPasses map[nestedPassKey]*nestedPassState
 	nestedMu     sync.Mutex
 
-	// forgeFactsAsked rate-limits asking a daemon too old to report its
-	// project's forge facts in its config sync (recordSnapshotForgeFacts).
-	forgeFactsAsked forgeFactsLimiter
+	// forgeFactsWait overrides the legacy poller's interval wait in tests.
+	forgeFactsWait func(context.Context, time.Duration) bool
 }
 
 // New creates a new tools_daemon service instance with the supplied Deps.

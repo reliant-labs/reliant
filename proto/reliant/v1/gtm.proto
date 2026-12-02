@@ -8,6 +8,7 @@ import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_outcomes.proto";
+import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
@@ -23,7 +24,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // facts an item may state, each with its source).
 //
 // INTERNAL. It is never public (proto/public-api.txt withholds it) and it
-// answers only orgs the deployment allowlists (GtmConfig). For any other org
+// answers only orgs that hold control-plane's "gtm" org entitlement, or that
+// the deployment lists in the deprecated GtmConfig.allowed_org_ids
+// (internal/featuregate), to their live members. For any other org
 // every rpc but GetGtmAccess is NotFound, never PermissionDenied, so the
 // surface cannot be probed; GetGtmAccess answers enabled = false.
 //
@@ -1236,6 +1239,140 @@ service GtmService {
       }
     };
   }
+
+  // --- Prospects (messages in gtm_prospects.proto). ---
+
+  // ListAccounts lists the org's accounts (companies), newest first, each
+  // flagged suppressed when its domain is on the suppression list.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertAccount creates an account (no id, expected_revision 0) or
+  // replaces one at the revision read. A domain another account of the org
+  // holds is AlreadyExists.
+  rpc UpsertAccount(UpsertAccountRequest) returns (UpsertAccountResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_account"
+          id: "response.account.id"
+          label: "response.account.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListContacts lists the org's contacts, newest first, each flagged
+  // suppressed when computed so. Naming a campaign lists its contacts, each
+  // with its status there; status filters within that campaign (and needs
+  // it).
+  rpc ListContacts(ListContactsRequest) returns (ListContactsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertContact creates a contact (no id, expected_revision 0) or replaces
+  // one at the revision read. An address another contact of the org holds
+  // is AlreadyExists.
+  rpc UpsertContact(UpsertContactRequest) returns (UpsertContactResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_contact"
+          id: "response.contact.id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+  // items, removes its address from the unsent ones' recipients, and with
+  // suppress, or when an item held by a send in doubt still names the
+  // address (held_item_ids), puts it on the suppression list. A person's
+  // act: an agent is PermissionDenied.
+  rpc DeleteContact(DeleteContactRequest) returns (DeleteContactResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_contact"
+          id: "id"
+        }
+        scope: "org_id"
+        detail: ["suppress"]
+      }
+    };
+  }
+
+  // AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+  // already in it is left as it is.
+  rpc AddContactsToCampaign(AddContactsToCampaignRequest) returns (AddContactsToCampaignResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "add_contacts"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // SetCampaignContactStatus sets a contact's status in a campaign. An agent
+  // sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+  // nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+  // a person's (PermissionDenied).
+  rpc SetCampaignContactStatus(SetCampaignContactStatusRequest) returns (SetCampaignContactStatusResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_status"
+        target: {
+          kind: "gtm_campaign_contact"
+          id: "contact_id"
+        }
+        scope: "org_id"
+        detail: [
+          "campaign_id",
+          "status"
+        ]
+      }
+    };
+  }
+
+  // ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+  // most 1000 rows, by email, then by company and name, and reports each
+  // row. A person's act: an agent is PermissionDenied.
+  rpc ImportContactsCSV(ImportContactsCSVRequest) returns (ImportContactsCSVResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "import"
+        target: {
+          kind: "gtm_contact"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1891,6 +2028,10 @@ message GtmItem {
   // A person's "no response needed" (DismissItemResponse): when and who.
   google.protobuf.Timestamp response_dismissed_at = 27;
   string response_dismissed_by = 28;
+  // The contact (GtmContact.id) it is for; empty for none. Saving an
+  // email-type item for a contact moves the contact to DRAFTED in the
+  // item's campaign, and sending it to SENT.
+  string contact_id = 23;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -2778,6 +2919,10 @@ message CreateItemRequest {
       2
     ]
   }];
+  // The contact it is for (GtmContact.id); empty for none. An email-type
+  // item with no recipients gets the contact's address; one for a
+  // suppressed contact is refused (FailedPrecondition).
+  string contact_id = 12;
 }
 
 message CreateItemResponse {
@@ -2831,6 +2976,9 @@ message UpdateItemRequest {
   // makes no feedback. A person's act: an agent sending it is
   // PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
   optional string feedback_reason = 30 [(buf.validate.field).string.max_len = 2000];
+  // Set: links the contact it is for; empty unlinks it. As on
+  // CreateItemRequest.
+  optional string contact_id = 16;
 }
 
 message UpdateItemResponse {

@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
@@ -115,7 +116,7 @@ func (f *EventFirer) WithAutoPause(p *AutoPause) *EventFirer {
 // WithCapacityWake lets a capped launch fire the next waiting event of its
 // scope at once (capacityWake), instead of leaving it to the redriver.
 func (f *EventFirer) WithCapacityWake(starter WorkflowStarter, taskQueue string) *EventFirer {
-	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue}
+	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue, now: func() time.Time { return f.now() }}
 	return f
 }
 
@@ -317,7 +318,20 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 		spec.RecordExecution = f.repo.BindTriggerCapacityExecution
 		spec.PrepareExecution = f.repo.PrepareTriggerCapacityExecution
 	}
-	res, launchErr := launchOnPool(ctx, f.pools, f.launcher, trigger, launch.Event{
+	// The firing's place in its pool's queue, at its placement priority,
+	// resolved once and recorded on the event (also for a run its workflow
+	// places on a pool itself, which reads it from the chat's firing).
+	turn := &poolTurn{}
+	if !resuming {
+		priority, declared := placementPriority(ctx, workflows, ev, trigger, func() triggerspec.Scope {
+			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{Kind: string(ev.Kind), TriggerID: trigger.ID, EventID: ev.ID, OccurredAt: ev.OccurredAt, Payload: ev.Payload, Sender: ev.Sender, Origin: ev.Origin}.Root())
+		})
+		if declared && ev.PlacementPriority == nil {
+			recordPlacementPriority(ctx, f.pools, ev.ID, priority)
+		}
+		turn.ask = machinepool.EventAsk(ev.ID, int(priority))
+	}
+	res, launchErr := launchOnPoolAs(ctx, f.pools, f.launcher, trigger, launch.Event{
 		Kind:       ev.Kind,
 		TriggerID:  trigger.ID,
 		DedupeKey:  ev.DedupeKey,
@@ -326,7 +340,7 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 		Sender:     ev.Sender,
 		Origin:     ev.Origin,
 		Definition: def,
-	}, spec, resuming, catalog)
+	}, spec, resuming, catalog, turn)
 
 	switch {
 	case launchErr == nil:
@@ -356,6 +370,11 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 			// (capacityWake.wakeNext).
 			if reason == capacityWaiting && capped {
 				f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
+			}
+			if reason == capacityWaiting {
+				leavePoolTurn(ctx, f.pools, f.wake, f.repo, trigger, ev.ID, turn)
+			} else {
+				keepPoolTurn(ctx, f.pools, f.wake, f.repo, trigger, ev.ID, turn, capped, limits)
 			}
 			return &FireOutput{Outcome: string(core.TriggerEventPending), Reason: reason, EventID: ev.ID}, nil
 		}

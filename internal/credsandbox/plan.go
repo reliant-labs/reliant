@@ -28,10 +28,11 @@ import (
 //     daemon's own config and the files it trusts, and every shared project
 //     checkout that is not the command's own (its .git included);
 //   - private: the Go build and module caches, the golangci-lint cache, the
-//     pinned-forge and forge tool caches, and every directory on PATH the
-//     daemon's user can write. The command reads them as they are and writes
-//     to an overlay that is its own and is discarded when it exits, so a warm
-//     cache stays warm and nothing it writes reaches a later build;
+//     pinned-forge and forge tool caches, pnpm's stores, and every directory
+//     on PATH the daemon's user can write. The command reads them as they are
+//     and writes to an overlay that is its own and is discarded when it
+//     exits, so a warm cache stays warm and nothing it writes reaches a later
+//     build;
 //   - sealed: a trusted file that does not exist yet (~/.gitconfig on a fresh
 //     machine) cannot be created for real, because its directory is rebuilt
 //     and anything new in it is gone when the command exits.
@@ -895,7 +896,7 @@ func firstWord(s string) string {
 
 // cacheOverlays are the shared caches a later build trusts, where the command
 // would otherwise write: Go's build and module caches, golangci-lint's, the
-// pinned-forge cache and forge's tool cache.
+// pinned-forge cache, forge's tool cache and pnpm's stores (pnpmStores).
 func cacheOverlays(home string, env []string) []Overlay {
 	goenv := goEnvFile(home, env)
 	lookup := func(name string) string {
@@ -943,6 +944,9 @@ func cacheOverlays(home string, env []string) []Overlay {
 	if v := envValue(env, "FORGE_TOOLS_CACHE"); v != "" {
 		out = append(out, Overlay{Path: v, Cache: true})
 	}
+	for _, s := range pnpmStores(home, env) {
+		out = append(out, Overlay{Path: s, Cache: true})
+	}
 	var abs []Overlay
 	for _, o := range out {
 		if filepath.IsAbs(o.Path) {
@@ -951,6 +955,36 @@ func cacheOverlays(home string, env []string) []Overlay {
 		}
 	}
 	return abs
+}
+
+// pnpmStoreVars are the variables pnpm reads its store-dir setting from, the
+// first one set winning.
+var pnpmStoreVars = []string{"pnpm_config_store_dir", "npm_config_store_dir"}
+
+// pnpmStores are the pnpm stores a later, credentialed install hard-links
+// every package file from: the one the environment names, and pnpm's default
+// ($PNPM_HOME/store, else $XDG_DATA_HOME/pnpm/store, else
+// ~/.local/share/pnpm/store). A file planted in one is in the node_modules of
+// every checkout installed after it. Private to a credentials-none command,
+// which still installs: pnpmStoreEnv moves it onto a store of its own mount.
+// A store named only in an rc file (store-dir in .npmrc) is not read here.
+func pnpmStores(home string, env []string) []string {
+	var out []string
+	for _, v := range pnpmStoreVars {
+		if s := envValue(env, v); s != "" {
+			out = append(out, s)
+			break
+		}
+	}
+	switch {
+	case filepath.IsAbs(envValue(env, "PNPM_HOME")):
+		out = append(out, filepath.Join(envValue(env, "PNPM_HOME"), "store"))
+	case filepath.IsAbs(envValue(env, "XDG_DATA_HOME")):
+		out = append(out, filepath.Join(envValue(env, "XDG_DATA_HOME"), "pnpm", "store"))
+	case home != "":
+		out = append(out, filepath.Join(home, ".local", "share", "pnpm", "store"))
+	}
+	return out
 }
 
 // pathOverlays are the directories on the command's PATH outside the system's

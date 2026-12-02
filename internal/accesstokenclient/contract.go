@@ -82,12 +82,21 @@ type Service interface {
 	// is never "no policy". A control plane that predates the rpc answers
 	// ErrUnsupported.
 	ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy, error)
+	// ResolveEntitledOrgs lists the orgs control-plane has granted feature
+	// (an org entitlement, e.g. "gtm"), ordered by id; none is an empty
+	// list. An error is never "none". A control plane that predates the rpc
+	// answers ErrUnsupported.
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
 // Introspector is what a validator needs. *Client and *CachedIntrospector
-// both satisfy it.
+// both satisfy it, as do the tokenauthority stores.
 type Introspector interface {
 	Introspect(ctx context.Context, token string) (*fat.Principal, error)
+	// IntrospectAccount is Introspect plus the rest of the account, in
+	// particular whether the token acts as a service account: a validator
+	// must be able to tell, so an introspector cannot drop it.
+	IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error)
 }
 
 // Signer mints the internal-service bearer for each call.

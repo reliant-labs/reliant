@@ -163,6 +163,14 @@ describe("workflow serializer: node base keys", () => {
     expect(written.nodes[1]).not.toHaveProperty("propagate_outcome");
   });
 
+  it("keeps a loop node's propagate_outcome, and writes it only when set", () => {
+    const written = roundTrip(
+      "name: wrap\nnodes:\n  - id: each\n    type: loop\n    while: 'iter.iteration < 3'\n    propagate_outcome: true\n    inline:\n      entry: [a]\n      nodes:\n        - id: a\n          type: run\n          command: 'true'\n  - id: other\n    type: loop\n    while: 'iter.iteration < 3'\n    inline:\n      entry: [b]\n      nodes:\n        - id: b\n          type: run\n          command: 'true'\n",
+    );
+    expect(written.nodes[0].propagate_outcome).toBe(true);
+    expect(written.nodes[1]).not.toHaveProperty("propagate_outcome");
+  });
+
   it("writes nothing for a node that sets none of them", () => {
     const written = roundTrip("name: bare\nnodes:\n  - id: a\n    type: run\n    command: 'true'\n");
     for (const key of ["daemon", "outcome", "tolerate_failure", "observe", "preflight"]) {

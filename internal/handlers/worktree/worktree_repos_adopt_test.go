@@ -8,12 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinewake"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
@@ -102,7 +106,7 @@ func TestListProjectReposAdoptsUnregisteredRepos(t *testing.T) {
 	router := &adoptTestDaemonRouter{
 		discovered: []map[string]any{{"relative_path": "", "name": "adopt-test"}},
 	}
-	s := newWorktreeService(t, repo, router)
+	s := newWorktreeService(t, rowreads.WithRepo(repo), router)
 
 	repos, err := s.listProjectRepos(ctx, project.UserID, project, placeOn("test-daemon-id"))
 	require.NoError(t, err)
@@ -110,10 +114,10 @@ func TestListProjectReposAdoptsUnregisteredRepos(t *testing.T) {
 	assert.Equal(t, "", repos[0].RelativePath)
 
 	// The adoption persisted: registry row exists and IsGitRepo trued up.
-	persisted, err := repo.ListReposByProject(ctx, project.ID)
+	persisted, err := store.ListReposByProject(ctx, repo.ORM(), project.ID)
 	require.NoError(t, err)
 	require.Len(t, persisted, 1)
-	updated, err := repo.GetProject(ctx, project.ID)
+	updated, err := store.GetProject(ctx, repo.ORM(), project.ID)
 	require.NoError(t, err)
 	assert.True(t, updated.IsGitRepo)
 
@@ -135,7 +139,7 @@ func TestListProjectReposStillFailsWhenNothingOnDisk(t *testing.T) {
 
 	project := newAdoptTestProject(t, repo)
 	router := &adoptTestDaemonRouter{discovered: nil}
-	s := newWorktreeService(t, repo, router)
+	s := newWorktreeService(t, rowreads.WithRepo(repo), router)
 
 	_, err := s.listProjectRepos(ctx, project.UserID, project, placeOn("test-daemon-id"))
 	require.Error(t, err)
@@ -160,7 +164,7 @@ func TestListProjectReposAdoptsFromThePlacementMachine(t *testing.T) {
 	router := &adoptTestDaemonRouter{
 		discovered: []map[string]any{{"relative_path": "", "name": "adopt-test"}},
 	}
-	s := newWorktreeService(t, repo, router)
+	s := newWorktreeService(t, rowreads.WithRepo(repo), router)
 
 	repos, err := s.listProjectRepos(ctx, project.UserID, project, placeOn("cloud-machine"))
 	require.NoError(t, err)
@@ -182,7 +186,7 @@ func TestListProjectReposPlacesOnlyWhenTheRegistryIsEmpty(t *testing.T) {
 	router := &adoptTestDaemonRouter{
 		discovered: []map[string]any{{"relative_path": "", "name": "adopt-test"}},
 	}
-	s := newWorktreeService(t, repo, router)
+	s := newWorktreeService(t, rowreads.WithRepo(repo), router)
 	_, err := s.listProjectRepos(ctx, project.UserID, project, placeOn("m"))
 	require.NoError(t, err)
 
@@ -229,7 +233,7 @@ func TestListProjectReposNeverBlamesTheProjectForAnUnreachableMachine(t *testing
 
 			project := newAdoptTestProject(t, repo)
 			router := &adoptTestDaemonRouter{discoverErr: tc.err}
-			s := newWorktreeService(t, repo, router)
+			s := newWorktreeService(t, rowreads.WithRepo(repo), router)
 
 			_, err := s.listProjectRepos(context.Background(), project.UserID, project, placeOn("m"))
 			require.Error(t, err)

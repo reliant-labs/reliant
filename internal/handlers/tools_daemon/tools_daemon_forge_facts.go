@@ -22,8 +22,8 @@ import (
 // recorded here, beside the rest of the snapshot. GetTopology only reads.
 
 // forgeFactsAskEvery is how often a daemon too old to report its forge facts
-// in the snapshot is asked for them instead, per (daemon, project): the
-// rate the topology read used to refresh them at.
+// in the snapshot is asked for them instead, per connected checkout,
+// independently of changes to Reliant configuration.
 const forgeFactsAskEvery = 10 * time.Minute
 
 // recordSnapshotForgeFacts records the forge facts of a stored snapshot of
@@ -36,16 +36,10 @@ func (s *Service) recordSnapshotForgeFacts(ctx context.Context, conn *daemonConn
 	if conn == nil || project == nil || snapshot == nil {
 		return
 	}
-	// COMPATIBILITY: a daemon older than these fields reports neither, so it
-	// is asked for them (forge.project_name, repo.discover) off the receive
-	// loop, at most every forgeFactsAskEvery. That keeps an old daemon's
-	// project as current as the topology read kept it. Remove it in the next
-	// major (v2), once every supported daemon reports the fields.
-	if snapshot.ForgeProjectName == nil || snapshot.ForgeApps == nil {
-		if s.forgeFactsAsked.allow(conn.daemonID+"\x00"+project.ID, time.Now(), forgeFactsAskEvery) {
-			s.readForgeFactsAsync(ctx, conn, project, projectPath, forgeFactsAskEvery)
-		}
-	}
+	// COMPATIBILITY: old watchers suppress unchanged config snapshots, so
+	// polling must continue independently of subsequent config messages.
+	s.reconcileLegacyForgeFacts(ctx, conn, project, projectPath,
+		snapshot.ForgeProjectName == nil || snapshot.ForgeApps == nil)
 
 	if snapshot.ForgeProjectName != nil {
 		s.recordSnapshotForgeName(ctx, conn, project, strings.TrimSpace(snapshot.GetForgeProjectName()))
@@ -53,6 +47,48 @@ func (s *Service) recordSnapshotForgeFacts(ctx context.Context, conn *daemonConn
 	if apps := snapshot.GetForgeApps(); apps != nil {
 		projectfacts.RecordForgeApps(ctx, s.deps.Repo, project.ID, forgeAppsScanFromSnapshot(apps))
 	}
+}
+
+// reconcileLegacyForgeFacts starts one bounded, serial poller per checkout.
+// A modern snapshot stops it; disconnect cancels both its wait and commands.
+func (s *Service) reconcileLegacyForgeFacts(ctx context.Context, conn *daemonConnection, project *db.Project, path string, legacy bool) {
+	conn.forgeFactsMu.Lock()
+	defer conn.forgeFactsMu.Unlock()
+	if cancel, running := conn.forgeFacts[project.ID]; running {
+		if !legacy {
+			cancel()
+			delete(conn.forgeFacts, project.ID)
+		}
+		return
+	}
+	if !legacy {
+		return
+	}
+	if conn.forgeFacts == nil {
+		conn.forgeFacts = make(map[string]context.CancelFunc)
+	}
+	pollCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	conn.forgeFacts[project.ID] = cancel
+	go func() {
+		select {
+		case <-conn.done:
+			cancel()
+		case <-pollCtx.Done():
+		}
+	}()
+	go func() {
+		defer cancel()
+		wait := s.forgeFactsWait
+		if wait == nil {
+			wait = waitOrDone
+		}
+		for pollCtx.Err() == nil {
+			s.readForgeFacts(pollCtx, conn, project, path, 0)
+			if !wait(pollCtx, forgeFactsAskEvery) {
+				return
+			}
+		}
+	}()
 }
 
 // recordSnapshotForgeName stores the forge name a snapshot reports when the

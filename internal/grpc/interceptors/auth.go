@@ -80,7 +80,8 @@ func (t *sessionTracker) cleanup() {
 // access token goes to the token authority, must carry reliant:api or a
 // runs/triggers slice of it (enforced per procedure: procedure_scopes.go), and
 // resolves to the same claims/identity object its acting user's session
-// would. Every other credential goes to the authenticator (auth.Authenticator):
+// would; one acting as a service account reaches only serviceAccountProcedures
+// (service_account_procedures.go). Every other credential goes to the authenticator (auth.Authenticator):
 // forge's token-validator chain of the managed identity and Supabase (or the
 // self-host API key), behind forge's server-side session resolution.
 type AuthInterceptor struct {
@@ -216,6 +217,16 @@ func (i *AuthInterceptor) authenticateCredential(ctx context.Context, procedure,
 			"error", err,
 			"procedure", procedure)
 		return nil, nil, svcerr.ToConnect(svcerr.Unauthenticated("invalid or expired token"))
+	}
+
+	// A service account reaches only serviceAccountProcedures, whatever its
+	// key's scopes (deny-by-default). It is asked before the scope so the
+	// refusal says what is wrong: no scope would let it through.
+	if err := requireServiceAccountProcedure(procedure, verified); err != nil {
+		logging.DebugContext(ctx, "[gRPC Auth] Service account refused a procedure outside its allowlist",
+			"procedure", procedure,
+			"token_id", verified.Principal.TokenID)
+		return nil, nil, svcerr.ToConnect(err)
 	}
 
 	// A machine credential may be a narrow slice of reliant:api (runs:*,

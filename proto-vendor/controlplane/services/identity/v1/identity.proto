@@ -399,6 +399,18 @@ message GetIdentityStatusResponse {
   // The ManagedIdentity.name this answer is for: the request's identity, or
   // the name "" resolved to. Empty when there is no instance to name.
   string identity = 28;
+  // The organization's own sending domain the platform relay sends the
+  // identity's mail From: the domain of the forge.Email that
+  // forge.ManagedIdentity email.sender names, while it is an active sending
+  // domain of the organization. Empty means the platform's domain. Set only
+  // when mail_delivery is PLATFORM or SANDBOX.
+  string mail_sending_domain = 29;
+  // Why the mail goes out from the platform's domain although the identity
+  // names a sender (its domain is not a sending domain of the organization,
+  // not verified yet, degraded, or verified by another organization), as one
+  // sentence a console or CLI can show as it stands. Empty when the identity
+  // names no sender, or mail_sending_domain is in use.
+  string mail_sending_note = 30;
 }
 
 message ListIdentityUsersRequest {

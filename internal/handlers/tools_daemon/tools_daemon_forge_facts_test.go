@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // forgeFactsFixture is a project held on one machine, with a root repo and an
@@ -25,14 +26,16 @@ type forgeFactsFixture struct {
 	conn    *daemonConnection
 	project *db.Project
 
-	mu       sync.Mutex
-	commands []string
+	mu          sync.Mutex
+	commands    []string
+	appsPayload []byte
+	disconnect  sync.Once
 }
 
 func newForgeFactsFixture(t *testing.T) *forgeFactsFixture {
 	t.Helper()
 	repo := db.NewTestRepo(t)
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	t.Cleanup(svc.Close)
 	ctx := context.Background()
 
@@ -58,7 +61,7 @@ func newForgeFactsFixture(t *testing.T) *forgeFactsFixture {
 		done:            make(chan struct{}),
 		pendingCommands: make(map[string]chan *reliantv1.DaemonCommandResponse),
 	}
-	t.Cleanup(func() { close(f.conn.done) })
+	t.Cleanup(func() { f.disconnect.Do(func() { close(f.conn.done) }) })
 	go f.answer(t)
 	return f
 }
@@ -85,6 +88,11 @@ func (f *forgeFactsFixture) answer(t *testing.T) {
 			case "repo.discover":
 				payload = []byte(`{"forge_apps_scanned": true, "discovered": [
 				  {"relative_path": "api", "forge_apps": [{"subpath": "", "name": "api-from-command"}]}]}`)
+				f.mu.Lock()
+				if f.appsPayload != nil {
+					payload = append([]byte(nil), f.appsPayload...)
+				}
+				f.mu.Unlock()
 			}
 			f.conn.pendingCommandsMu.Lock()
 			ch, ok := f.conn.pendingCommands[cmd.GetRequestId()]
@@ -107,6 +115,9 @@ func (f *forgeFactsFixture) sent() []string {
 func (f *forgeFactsFixture) push(t *testing.T, ts int64, snapshot *reliantv1.ProjectConfigSnapshot) {
 	t.Helper()
 	snapshot.ProjectPath = f.project.Path
+	// Isolate forge compatibility from the independent legacy git probe.
+	isGit := true
+	snapshot.IsGitRepo = &isGit
 	snapshot.DaemonTimestampUnixMs = ts
 	require.NoError(t, f.svc.persistProjectConfigSnapshot(context.Background(), f.conn, snapshot, false))
 }
@@ -182,6 +193,58 @@ func TestConfigSnapshot_AsksAnOldDaemonForItsForgeFacts(t *testing.T) {
 	// Within the interval, a second snapshot asks nothing more.
 	f.push(t, 2000, &reliantv1.ProjectConfigSnapshot{})
 	require.Equal(t, []string{"forge.project_name", "repo.discover"}, f.sent())
+}
+
+// The legacy watcher sends no more snapshots when ConfigVersion is unchanged.
+// Drive interval boundaries explicitly, without sleeping ten minutes.
+func TestLegacyForgeFactsRefreshWithoutConfigChanges(t *testing.T) {
+	f := newForgeFactsFixture(t)
+	ticks := make(chan struct{})
+	waiting := make(chan struct{}, 1)
+	stopped := make(chan struct{})
+	f.svc.forgeFactsWait = func(ctx context.Context, every time.Duration) bool {
+		require.Equal(t, forgeFactsAskEvery, every)
+		waiting <- struct{}{}
+		select {
+		case <-ctx.Done():
+			close(stopped)
+			return false
+		case <-ticks:
+			return true
+		}
+	}
+	await := func(ch <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(forgeNameTestWait):
+			t.Fatal("legacy refresh did not reach the next interval")
+		}
+	}
+	f.push(t, 1000, &reliantv1.ProjectConfigSnapshot{ConfigVersion: "unchanged"})
+	await(waiting)
+	require.Equal(t, []string{"api-from-command"}, f.appNames(t))
+
+	// Adding a second forge app does not change Reliant configuration.
+	f.mu.Lock()
+	f.appsPayload = []byte(`{"forge_apps_scanned":true,"discovered":[{"relative_path":"api","forge_apps":[{"name":"api-from-command"},{"subpath":"worker","name":"worker"}]}]}`)
+	f.mu.Unlock()
+	ticks <- struct{}{}
+	await(waiting)
+	require.ElementsMatch(t, []string{"api-from-command", "worker"}, f.appNames(t))
+
+	// Removing both apps is also observed without another snapshot.
+	f.mu.Lock()
+	f.appsPayload = []byte(`{"forge_apps_scanned":true,"discovered":[{"relative_path":"api","forge_apps":[]}]}`)
+	f.mu.Unlock()
+	ticks <- struct{}{}
+	await(waiting)
+	require.Empty(t, f.appNames(t))
+	require.Len(t, f.sent(), 6)
+
+	// Disconnect must cancel the wait, not leave a poller behind.
+	f.disconnect.Do(func() { close(f.conn.done) })
+	await(stopped)
 }
 
 func TestForgeFactsLimiter(t *testing.T) {
