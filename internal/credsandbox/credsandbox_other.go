@@ -41,6 +41,10 @@ func ensureCredScratch() error {
 	return errors.New("the credentials sandbox is implemented for Linux only")
 }
 
+// credentialedPnpmEnv is never reached here either, for the same reason: with
+// no sandbox, no store is out of a command's reach to begin with.
+func credentialedPnpmEnv(env []string, _ string) []string { return env }
+
 // PruneMovedAside has nothing to prune here: no scratch is ever made, so none
 // is moved aside.
 func PruneMovedAside() (int, error) { return 0, nil }

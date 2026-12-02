@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 const shell = vi.hoisted(() => ({ forge: false }));
 vi.mock("@/lib/shell", () => ({
   forgeAppOrigin: () => "https://forge.reliantlabs.io",
-  onForgeHost: () => shell.forge,
+  isForgeShell: () => shell.forge,
 }));
 
 import { crossShellReturnTo, forgeShellReturnUrl, FORGE_SHELL_RETURN_PREFIX } from "@/lib/crossShellReturn";
 
 describe("crossShellReturnTo", () => {
-  it("marks a path on the forge HOST (not the brand), and leaves every other host's alone", () => {
+  it("marks a forge-site path, and leaves Reliant's alone", () => {
     shell.forge = true;
     expect(crossShellReturnTo("/onboarding?plan=x")).toBe(`${FORGE_SHELL_RETURN_PREFIX}/onboarding?plan=x`);
     shell.forge = false;
