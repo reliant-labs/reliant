@@ -1314,6 +1314,13 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"record_gtm_reply": {
+		Bindable: map[string]struct{}{
+			"message_id": {},
+			"thread_id":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"remove_dependency": {
 		Bindable: map[string]struct{}{
 			"from_task": {},
@@ -1974,6 +1981,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_strategies":       "gtm",
 	"list_gtm_strategy_library": "gtm",
 	"read_product_analytics":    "gtm",
+	"record_gtm_reply":          "gtm",
 	"save_gtm_angle":            "gtm",
 	"save_gtm_campaign":         "gtm",
 	"save_gtm_channel":          "gtm",

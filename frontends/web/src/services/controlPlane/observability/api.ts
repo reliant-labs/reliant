@@ -72,7 +72,12 @@ import {
   type TraceRedSummary as WireRed,
   type TraceSummary as WireTraceSummary,
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
-import { DeclaredSpecGap as WireDeclaredSpecGap, WorkloadKind as WireWorkloadKind, type DeclaredWorkload as WireDeclaredWorkload } from "@/gen/controlplane/controlplane/v1/deploy_pb";
+import {
+  DeclaredSpecGap as WireDeclaredSpecGap,
+  DeploySuspendReason as WireDeploySuspendReason,
+  WorkloadKind as WireWorkloadKind,
+  type DeclaredWorkload as WireDeclaredWorkload,
+} from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import { ObservabilityBillingService, ObservabilityQuotaState } from "@/gen/controlplane/services/observability_billing/v1/observability_billing_pb";
 import type { GetObservabilityUsageResponse } from "@/gen/controlplane/services/observability_billing/v1/observability_billing_pb";
 
@@ -91,6 +96,7 @@ import type {
   WorkloadKind,
   WorkloadPod,
   WorkloadReleaseBasis,
+  WorkloadSuspendReason,
   GetWorkloadRequest,
   ListAttributeValuesRequest,
   ListAttributeValuesResult,
@@ -867,6 +873,15 @@ const WORKLOAD_CAUSE: Record<WireWorkloadCause, WorkloadCause> = {
   [WireWorkloadCause.UNDETERMINED]: "undetermined",
 };
 
+const SUSPEND_REASON: Record<WireDeploySuspendReason, WorkloadSuspendReason> = {
+  [WireDeploySuspendReason.UNSPECIFIED]: "unspecified",
+  [WireDeploySuspendReason.OWNER]: "owner",
+  [WireDeploySuspendReason.NO_COMPUTE_PLAN]: "no_compute_plan",
+  [WireDeploySuspendReason.BILLING_LAPSED]: "billing_lapsed",
+  [WireDeploySuspendReason.CLAIMABLE_EXPIRED]: "claimable_expired",
+  [WireDeploySuspendReason.SLEEPING]: "sleeping",
+};
+
 const RELEASE_BASIS: Record<WireWorkloadReleaseBasis, WorkloadReleaseBasis> = {
   [WireWorkloadReleaseBasis.UNSPECIFIED]: "none",
   [WireWorkloadReleaseBasis.DIGEST]: "digest",
@@ -961,6 +976,7 @@ function mapWorkload(w: WireWorkload): Workload {
     healthReason: w.healthReason,
     healthCause: WORKLOAD_CAUSE[w.healthCause] ?? "none",
     healthDetail: w.healthDetail,
+    suspendReason: SUSPEND_REASON[w.suspendReason] ?? "unspecified",
     readyReplicas: w.readyReplicas ?? null,
     desiredReplicas: w.desiredReplicas ?? null,
     releaseVersion: w.releaseVersion,

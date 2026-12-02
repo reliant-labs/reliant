@@ -392,6 +392,9 @@ type (
 	StartRunResponse                         = sdk.StartRunResponse
 	StepExecution                            = sdk.StepExecution
 	StreamingState                           = sdk.StreamingState
+	SyncedForgeApp                           = sdk.SyncedForgeApp
+	SyncedForgeApps                          = sdk.SyncedForgeApps
+	SyncedRepoForgeApps                      = sdk.SyncedRepoForgeApps
 	SyncedRepoState                          = sdk.SyncedRepoState
 	TerminalInputMessage                     = sdk.TerminalInputMessage
 	TerminalOutputMessage                    = sdk.TerminalOutputMessage

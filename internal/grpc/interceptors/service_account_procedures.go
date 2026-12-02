@@ -15,7 +15,8 @@ import (
 // serviceAccountProcedures are the ONLY procedures a service account may
 // call: an org's app principal, a service-account user with no login whose
 // key is an `rlat_` access token (dev-docs/design/reliant-engine.md §4.1, D2;
-// auth.IsServiceAccount). It is the run, trigger and inbox procedures whose
+// auth.IsServiceAccount). It is the run, trigger and inbox procedures (and
+// Reliant Engine's, reliant.engine.v1 EngineRunService) whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
 // runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
 // inbox:manage), and Reliant Engine's end-user management.
@@ -51,6 +52,14 @@ var serviceAccountProcedures = map[string]bool{
 	reliantv1connect.InboxServiceListInboxProcedure:        true,
 	reliantv1connect.InboxServiceDismissInboxItemProcedure: true,
 	reliantv1connect.InboxServiceRestoreInboxItemProcedure: true,
+
+	// Reliant Engine's runs (reliant.engine.v1): the app principal is who
+	// Engine serves. CancelRun is the app's; deciding an approval never is.
+	enginev1connect.EngineRunServiceStartRunProcedure:        true,
+	enginev1connect.EngineRunServiceGetRunProcedure:          true,
+	enginev1connect.EngineRunServiceListRunsProcedure:        true,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
 
 	// Reliant Engine's end-user management (reliant.engine.v1): the app
 	// key's alone. Its handler also refuses every caller but an unbound

@@ -464,6 +464,19 @@ message DaemonStopConfig {
   DaemonInstanceConfig instance = 1;
 }
 
+// DaemonRestartConfig is `reliant daemon restart`'s config.
+message DaemonRestartConfig {
+  option (forge.v1.binary_config) = {
+    binary: "reliant"
+    command: [
+      "daemon",
+      "restart"
+    ]
+  };
+
+  DaemonInstanceConfig instance = 1;
+}
+
 // DaemonLogsConfig is `reliant daemon logs`'s config.
 message DaemonLogsConfig {
   option (forge.v1.binary_config) = {

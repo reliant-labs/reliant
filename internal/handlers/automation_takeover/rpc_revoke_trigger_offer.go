@@ -49,6 +49,11 @@ func (s *Service) RevokeTriggerOffer(
 		}
 		reason = core.TriggerOfferRevokedWithdrawn
 	}
+	// Settle expiry even if no list has observed it yet, so declining an
+	// expired offer reports expiry rather than recording a decline.
+	if offer.Status == core.TriggerOfferPending && !s.now().Before(offer.ExpiresAt) {
+		s.settle(ctx, offer, core.TriggerOfferExpired, "")
+	}
 	if offer.Status != core.TriggerOfferPending {
 		return nil, notLive(offer)
 	}

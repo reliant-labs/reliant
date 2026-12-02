@@ -1,0 +1,23 @@
+# The PUBLIC Reliant Engine API: which reliant.engine.v1 services its SDKs and
+# its OpenAPI document expose (dev-docs/design/reliant-engine.md §3.9).
+#
+# reliant.engine.v1 is versioned on its own clock: semver at major 1, additive
+# only, deprecate and never remove within v1. A service is public only once it
+# is listed here as `export`; one that is not ready is listed as `withhold`.
+#
+# EVERY service under proto/reliant/engine/v1 appears exactly once, as
+#
+#   export   <Service>    every rpc of it is public
+#   withhold <Service>    none is, yet
+#
+# internal/buildmode/engine_public_api_test.go fails on a service that is not
+# classified, so nothing becomes public by default.
+#
+# The whole surface ships dark until an org is granted Reliant Engine (the
+# `engine` org entitlement, D14); `export` is the API contract, not access.
+
+# --- Runs: start a workflow for an end user, read, cancel, stream events. ---
+export   EngineRunService
+
+# --- End users: manage an app's users and mint their session tokens. ---
+export   EngineEndUserService

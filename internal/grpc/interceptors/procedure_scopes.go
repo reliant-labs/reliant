@@ -66,6 +66,14 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    fat.ScopeApprovalsDecide,
 
+	// Reliant Engine (reliant.engine.v1) runs need the same scopes as
+	// reliant.v1's: an app's key holds runs:start, runs:read, runs:control.
+	enginev1connect.EngineRunServiceStartRunProcedure:        fat.ScopeRunsStart,
+	enginev1connect.EngineRunServiceGetRunProcedure:          fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceListRunsProcedure:        fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       fat.ScopeRunsControl,
+
 	// Reliant Engine's end users (reliant.engine.v1 EngineEndUserService):
 	// managing them and minting their session tokens is starting runs for
 	// them; reading them is reading runs. No new scope (engine design §4.2).

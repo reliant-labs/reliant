@@ -123,13 +123,14 @@ type WorkflowStatusOutput struct {
 // WorkflowStatusActivity implements TypedActivity[WorkflowStatusInput, WorkflowStatusOutput]
 // This activity writes workflow status updates to chat_updates for UI notifications
 type WorkflowStatusActivity struct {
-	repo         WorkflowStatusStore
-	messages     TransitionMessageWriter
-	machinePause MachinePause
-	triggers     StatusTriggers
-	runs         RunRecords
-	workflows    WorkflowRuns
-	attention    AttentionRecorder
+	repo            WorkflowStatusStore
+	messages        TransitionMessageWriter
+	failureMessages AutomationFailureMessageWriter
+	machinePause    MachinePause
+	triggers        StatusTriggers
+	runs            RunRecords
+	workflows       WorkflowRuns
+	attention       AttentionRecorder
 	// runEvents records the terminal run event (deps.RunEvents).
 	runEvents runevents.Store
 	// updates announces the run's change to the chat's clients (deps.Updates).
@@ -148,17 +149,18 @@ type WorkflowStatusActivity struct {
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
 func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity {
 	return &WorkflowStatusActivity{
-		repo:         deps.Repo,
-		messages:     deps.Messages,
-		machinePause: deps.MachinePause,
-		triggers:     deps.Triggers,
-		runs:         deps.Runs,
-		workflows:    deps.Workflows,
-		attention:    deps.Attention,
-		runEvents:    deps.RunEvents,
-		updates:      deps.Updates,
-		pauser:       deps.Pauser,
-		trackerFor:   analytics.ForUser,
+		repo:            deps.Repo,
+		messages:        deps.Messages,
+		failureMessages: deps.FailureMessages,
+		machinePause:    deps.MachinePause,
+		triggers:        deps.Triggers,
+		runs:            deps.Runs,
+		workflows:       deps.Workflows,
+		attention:       deps.Attention,
+		runEvents:       deps.RunEvents,
+		updates:         deps.Updates,
+		pauser:          deps.Pauser,
+		trackerFor:      analytics.ForUser,
 	}
 }
 

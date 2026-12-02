@@ -113,6 +113,7 @@ var forgeInputs = []string{
 	"internal/integrations/webhook/*/zz_projection_generated.go",
 	"internal/integrations/catalog/**",
 	"tools/integrationgen/upstream/**",
+	"scripts/openapi-generate.sh", "openapi/engine.yaml",
 }
 
 // forgeHookGenerators are the programs forge.yaml's generate.hooks run (a

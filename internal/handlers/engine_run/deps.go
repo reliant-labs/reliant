@@ -1,0 +1,49 @@
+// forge:deps — consumer-declared interfaces for this package's Deps.
+// The interfaces below are this package's own declarations of what it
+// needs from its Deps; mock_gen.go mocks them.
+package engine_run
+
+import (
+	"context"
+
+	"connectrpc.com/connect"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+// Runs is reliant.v1's RunService (internal/handlers/run's *Service): THE
+// shared seam. Every run Engine starts, reads or cancels goes through the same
+// code, ownership checks and idempotency keys as a reliant.v1 run, so the two
+// APIs cannot drift in semantics (design §3.1). TestEveryRPCGoesThroughTheSeam
+// holds every rpc of EngineRunService to it.
+type Runs interface {
+	// Start starts msg for the caller (reliant.v1 RunService.Start).
+	Start(ctx context.Context, msg *reliantv1.StartRunRequest, opts runstart.Options) (*reliantv1.Run, error)
+	// GetRun reads a run the caller owns; any other is NotFound.
+	GetRun(ctx context.Context, req *connect.Request[reliantv1.GetRunRequest]) (*connect.Response[reliantv1.GetRunResponse], error)
+	// CancelRun hard-stops a run the caller owns.
+	CancelRun(ctx context.Context, req *connect.Request[reliantv1.CancelRunRequest]) (*connect.Response[reliantv1.CancelRunResponse], error)
+}
+
+// Records reads and writes engine_runs, Engine's record of the runs it
+// started. store.EngineRunExtStore satisfies it.
+type Records interface {
+	RecordEngineRun(ctx context.Context, r store.EngineRun) error
+	GetEngineRun(ctx context.Context, runID string) (view store.EngineRunView, found bool, err error)
+	ListEngineRuns(ctx context.Context, f store.EngineRunFilters) (runs []store.EngineRunView, more bool, err error)
+}
+
+// Events reads a run's event log after a seq, checking the caller owns the
+// run (runlog.Service).
+type Events interface {
+	Events(ctx context.Context, userID, runID string, afterSeq int64, limit int) ([]core.RunLogEvent, error)
+}
+
+// OrgResolver names the org a request acts in: a machine credential's own
+// org, else the caller's default (orgs.Resolver.ActingOrg).
+type OrgResolver interface {
+	ActingOrg(ctx context.Context, userID, requested string) (string, error)
+}

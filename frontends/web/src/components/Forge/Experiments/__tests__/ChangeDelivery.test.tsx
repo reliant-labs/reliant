@@ -70,8 +70,8 @@ const workloads = (revision: string, deliveredAt = minutesAgo(5)) => ({
   current: revision === "42" || revision === "43",
 });
 
-function renderCard() {
-  return renderWithQuery(<ChangeDelivery change={change} envName="prod" />);
+function renderCard(siteHref?: (name: string) => string) {
+  return renderWithQuery(<ChangeDelivery change={change} envName="prod" siteHref={siteHref} />);
 }
 
 describe("a change's Delivery card", () => {
@@ -89,6 +89,14 @@ describe("a change's Delivery card", () => {
     expect(row).toHaveTextContent("/_forge/changes.json");
     expect(row).toHaveTextContent("Written 3m ago");
     expect(service.of("GetChangesDeliveryStatus")[0]!.body).toEqual({ environmentId: "env-prod" });
+  });
+
+  it("links a hosted site's target to its console page, and leaves the workloads' ConfigMap as text", async () => {
+    fakeService({ GetChangesDeliveryStatus: () => ({ revision: "42", etag: '"e42"', targets: [site("42"), workloads("42")] }) });
+    renderCard((name) => `/forge/p/shop/services/${name}`);
+    const row = await screen.findByTestId("delivery-target-shop-web");
+    expect(within(row).getByRole("link", { name: "shop-web" })).toHaveAttribute("href", "/forge/p/shop/services/shop-web");
+    expect(within(screen.getByTestId("delivery-target-shop-prod/reliant-forge-changes")).queryByRole("link")).toBeNull();
   });
 
   it("waits for delivery while a target is behind the environment's snapshot", async () => {

@@ -120,6 +120,8 @@ type GTMService interface {
 	ListCrmOutbox(ctx context.Context, actor gtm.Actor, in gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error)
 	AckCrmSync(ctx context.Context, actor gtm.Actor, in gtm.AckCrmSyncInput) (gtm.AckCrmSyncResult, error)
 	SetupCrmConnector(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, in gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error)
+	// The reply watcher's step (gtm_reply_tools.go).
+	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -302,6 +304,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
 	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
+	gtm.ErrThreadsUnavailable, gtm.ErrReplyReadFailed,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,

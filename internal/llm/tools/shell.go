@@ -63,17 +63,15 @@ type ShellParams struct {
 // line breaks: the jsonschema tag parser copies the tag verbatim, so a `\n`
 // written in a tag arrives at the model as the two characters backslash-n and
 // collapses these examples into one run-on paragraph.
-const shellDescriptionParamDoc = `Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does.
-
-Brief (5-10 words) for simple commands: git status → "Show working tree status".
-Add context for commands that are hard to parse at a glance (pipes, obscure flags):
-git reset --hard origin/main → "Discard all local changes and match remote main".`
+const shellDescriptionParamDoc = `What this command does, in active voice; never words like "complex" or "risk".
+5-10 words for a simple command: git status → "Show working tree status".
+More for one hard to parse (pipes, obscure flags): git reset --hard origin/main → "Discard all local changes and match remote main".`
 
 // shellCredentialsParamDoc is the schema description for ShellParams.Credentials.
 // It is prose with commas and apostrophes, which a struct tag would have to escape.
 //
 //nolint:gosec // G101: a parameter description that names credentials, not a credential.
-const shellCredentialsParamDoc = "Set to 'none' to run this command with no GitHub, git, ssh or cloud credentials in its environment, and on Linux in a sandbox where the daemon's credential files (~/.reliant, ~/.config/forge, ~/.git-credentials, ~/.ssh, kubeconfig) and the container engine's socket are absent (git push, gh and kubectl then fail to authenticate, without prompting). It still shares the network and can write its working directory."
+const shellCredentialsParamDoc = "'none': run with no GitHub, git, ssh or cloud credentials (on Linux, sandboxed without the daemon's credential files or the container socket, so git push, gh and kubectl fail to authenticate). The network and working directory stay usable."
 
 // JSONSchemaExtend attaches the multi-line description doc after the reflector
 // has built the schema from the struct tags. invopop/jsonschema calls this for
@@ -131,10 +129,10 @@ func workflowWritableCheckouts(tc *rctx.ToolContext, params ShellParams) ([]stri
 }
 
 // shellKeepAliveParamDoc is the schema description for ShellParams.KeepAlive.
-const shellKeepAliveParamDoc = "With run_in_background: keep this process running after this chat finishes. Without it, a background process is stopped once it has been idle for 4 hours by default (no output, and no agent read it with shell_output/shell_wait, listed it with shell_list or killed it) and the chat that started it has no run in progress. Set it only for an intentional long-lived server the user will keep using."
+const shellKeepAliveParamDoc = "With run_in_background: keep the process running after this chat finishes. Otherwise it is stopped once idle for 4 hours (no output, and no agent used it through shell_output, shell_wait, shell_list or shell_kill) while its chat has no run in progress. Only for a long-lived server the user will keep using."
 
 // shellHeavyParamDoc is the schema description for ShellParams.Heavy.
-const shellHeavyParamDoc = "Set true when the command saturates CPU or memory for a while — a whole-project build, a test suite, codegen — but the daemon would not recognize it (a project script, a Makefile target). Heavy commands queue for one of the machine's heavy slots, shared by every agent, before they run; go build/test/vet, vitest, npm test/build, forge generate/lint, make test* and task test* are recognized without it. A scoped one that names its packages or files (go test -short ./internal/foo/, golangci-lint run ./pkg/x, forge lint --scope internal/x) waits in a faster express lane than whole-module work (./..., npm ci, forge generate). A queued command's timeout includes the wait, so run long ones with run_in_background."
+const shellHeavyParamDoc = "True for a command that saturates CPU or memory for a while (a build, test suite, codegen) that the daemon would not recognize (a project script, a Makefile target); go build/test/vet, vitest, npm test/build, forge generate/lint, make test* and task test* are recognized without it. Heavy commands queue for one of the machine's heavy slots, shared by every agent; one scoped to named packages or files (go test -short ./internal/foo/) takes a faster express lane than whole-module work (./..., npm ci). The timeout includes the wait, so run long ones with run_in_background."
 
 // ShellPermissionsParams is used for permission checking
 type ShellPermissionsParams struct {
@@ -339,57 +337,25 @@ var safeReadOnlyShellCommands = []string{
 func shellDescriptionCommon() string {
 	return `
 # ❌ WHEN NOT TO USE THIS TOOL
-- File editing → use edit/write. File reading → use view.
+Editing, writing or reading files: use edit/write/view, never the shell.
 
-# 🔎 SEARCHING THE CODEBASE
-- Go and TypeScript: for "who calls X", "what does X call", "what implements X" or
-  "where is X defined", call the code_context TOOL, not rg or a hand-run gopls/tsserver:
-  a call site never names its receiver's type, so a grep walk matches every
-  same-named method and compounds the error at each hop.
-- Other languages have no language server, so rg IS the tool; keep caller walks
-  shallow and verify them (the 'code-search' skill has the per-language table).
-- Prefer 'rg' (fall back to 'grep -r' / 'find'), ALWAYS from a relative path
-  ('rg pattern internal/'), never an absolute root. rg honours .gitignore; exclude
-  vendored trees otherwise (--glob '!node_modules' --glob '!vendor').
-- Bound the results ('rg -l', 'rg -m 20', '| head'): an unbounded dump can exhaust
-  the output budget.
-- ⚠️ 'rg -r' IS NOT RECURSIVE: -r is --replace, so 'rg -r pattern .' prints rewritten
-  lines that look like real matches. rg recurses by default. -t/-T select file
-  TYPES and -f reads patterns from a file, unlike grep.
+# 🔎 SEARCHING
+- Go/TypeScript callers, callees, implementations or definitions: the code_context TOOL, not rg or a hand-run gopls/tsserver (grep cannot resolve a call's receiver type). Other languages: rg, with shallow, verified caller walks ('code-search' skill).
+- rg (else grep -r / find) from a RELATIVE path ('rg pattern internal/'), never an absolute root; exclude vendored trees (--glob '!vendor'). Bound results ('rg -l', 'rg -m 20', '| head').
+- ⚠️ 'rg -r' IS NOT RECURSIVE: it is --replace, and its rewritten lines look like real matches. rg recurses by default; -t/-T are file TYPES, -f a pattern file.
 
 # 🚫 NEVER SCAN THE FILESYSTEM
-'find / ...', 'find ~ ...' or 'grep -r ... /usr' are REFUSED before they run: they
-read the whole machine and starve every other agent on this disk. Search a relative
-path; find a DEPENDENCY's source through its package manager ('go list -m -f
-"{{.Dir}}" <module>', 'go env GOMODCACHE', 'npm root'); name a specific directory
-if you truly need a filesystem search.
+'find /', 'find ~' or 'grep -r ... /usr' are REFUSED: they starve every agent on this disk. Find a dependency through its package manager ('go list -m -f "{{.Dir}}" <module>', 'go env GOMODCACHE', 'npm root') or name a specific directory.
 
-# ⛓️ CHAIN PROBES — ONE CALL ANSWERS MANY QUESTIONS
-A turn costs a full model generation whether it carries one probe or nine. Separate
-probes with ';' and label each with an echo, and one call returns the whole picture:
-
-    ls internal/handlers/; echo "=== proto ==="; grep -n '^message' proto/foo.proto | head -40
-
-Chaining also covers a probe that DEPENDS on the previous one, which parallel tool
-calls cannot: f=$(rg -l 'ListWidgetsRequest' proto/); grep -n 'ListWidgets' -A 12 "$f"
-Measured: agents that chain average ~8 probes per call, agents that do not ~3, and
-the difference is turns. Chaining and parallel calls compose: issue every call you
-have already decided in the SAME turn.
+# ⛓️ CHAIN PROBES
+A turn costs a full generation, one probe or nine. Chain with ';', label each with an echo; a later probe can use an earlier one's output (parallel calls cannot):
+    ls internal/; echo "=== proto ==="; f=$(rg -l 'ListWidgetsRequest' proto/); grep -n 'ListWidgets' -A 12 "$f"
+Also make every call you have already decided in the SAME turn.
 
 # Usage
-- Output is capped at 16000 bytes (max_output to change it; tail_lines for the end);
-  the result says when it was truncated.
-- Timeout defaults to 60s, max 600000ms. Run anything longer with
-  run_in_background: true, then shell_wait (block until it exits), shell_output
-  (read it), shell_list and shell_kill. A background process idle for 4 hours (no
-  output and no agent using it) whose chat has no run in progress is stopped; set
-  keep_alive only for a long-lived server the user will keep using, and stop your own
-  servers with shell_kill.
-- Never write files through the shell; use edit/write.
-- Separate commands with ';' or '&&', not newlines (newlines are fine in quotes).
-- Each call is a fresh, stateless shell: cd and exported variables do not persist
-  (use the env parameter, or chain with &&). The working directory is always the
-  current worktree, so do not cd to it; cd into a subdirectory within one command.
+- Each call is a fresh, stateless shell in the current worktree: cd and exports do not persist (use env, or cd within one command). Separate commands with ';' or '&&', not newlines.
+- Output caps at 16000 bytes (max_output, tail_lines); timeout 60s, max 600000ms.
+- Longer work: run_in_background: true, then shell_wait (blocks until exit); also shell_output, shell_list, shell_kill. Never detach (nohup, &, setsid, disown). Idle background processes are stopped after 4 hours (see keep_alive); stop your own with shell_kill.
 - Never update git config.`
 }
 

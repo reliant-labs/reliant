@@ -16,6 +16,7 @@
 import { useId } from "react";
 
 import Card from "@/components/forge-ui/card";
+import Link from "@/components/forge-ui/link";
 import Status from "@/components/forge-ui/status";
 import { useChangesDelivery } from "@/hooks/changes-queries";
 import type { Change, ChangeDeliveryTarget, ChangeDeliveryTargetKind, ChangesDeliveryStatus } from "@/services/controlPlane/changes/changesTypes";
@@ -60,7 +61,7 @@ function summaryOf(state: ChangeDeliveryState, revision: number, envName: string
   }
 }
 
-export function ChangeDelivery({ change, envName }: { change: Change; envName: string }) {
+export function ChangeDelivery({ change, envName, siteHref }: { change: Change; envName: string; siteHref?: (name: string) => string }) {
   const id = useId();
   const query = useChangesDelivery(change);
   const status = query.data;
@@ -79,7 +80,7 @@ export function ChangeDelivery({ change, envName }: { change: Change; envName: s
       </div>
       <p className="text-ui text-ink">{summaryOf(state, change.revision, envName)}</p>
       {state.kind === "saved" && (
-        <p className="text-meta text-ink-muted">
+        <p className="text-ui text-ink-muted">
           {query.isLoading
             ? `Checking whether it reached ${envName}'s apps…`
             : errorKind === "not-available"
@@ -92,18 +93,18 @@ export function ChangeDelivery({ change, envName }: { change: Change; envName: s
       {status && status.targets.length > 0 && (
         <>
           {howAppsApplyIt(status.targets).map((line) => (
-            <p key={line} className="text-meta text-ink-muted">
+            <p key={line} className="text-ui text-ink-muted">
               {line}
             </p>
           ))}
-          <TargetList status={status} />
+          <TargetList status={status} siteHref={siteHref} />
         </>
       )}
     </Card>
   );
 }
 
-function TargetList({ status }: { status: ChangesDeliveryStatus }) {
+function TargetList({ status, siteHref }: { status: ChangesDeliveryStatus; siteHref?: (name: string) => string }) {
   return (
     <ul className="divide-y divide-border-subtle" aria-label="Delivery targets">
       {status.targets.map((target) => {
@@ -112,8 +113,14 @@ function TargetList({ status }: { status: ChangesDeliveryStatus }) {
           <li key={`${target.kind}:${target.name}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 text-ui" data-testid={`delivery-target-${target.name}`}>
             <Status tone={delivered ? "success" : "neutral"} label={delivered ? "Delivered" : "Waiting"} />
             <span className="text-ink">{KIND_LABELS[target.kind]}</span>
-            <span className="font-mono text-ink">{target.name}</span>
-            {target.location && <span className="truncate font-mono text-meta text-ink-muted">{target.location}</span>}
+            {target.kind === "static-site" && siteHref ? (
+              <Link href={siteHref(target.name)} className="font-mono text-ink underline decoration-ink-subtle underline-offset-2 hover:decoration-ink">
+                {target.name}
+              </Link>
+            ) : (
+              <span className="font-mono text-ink">{target.name}</span>
+            )}
+            {target.location && <span className="truncate font-mono text-code text-ink-muted">{target.location}</span>}
             {target.deliveredAt && <span className="ml-auto text-meta tabular-nums text-ink-muted">{`${delivered ? "Written" : "Last written"} ${agoOf(target.deliveredAt)}`}</span>}
           </li>
         );

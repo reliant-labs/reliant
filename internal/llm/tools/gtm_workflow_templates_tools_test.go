@@ -14,9 +14,7 @@ import (
 // read as not available (ListWorkflowTemplates' missing_tools). Shrink this
 // list as each lands; TestGTMWorkflowTemplates_RequiredToolsExist fails on an
 // entry that is registered already.
-var pendingGTMTools = map[string]string{
-	"record_gtm_reply": "N7 reply ingest",
-}
+var pendingGTMTools = map[string]string{}
 
 // Every tool a seeded template requires is registered, or named in
 // pendingGTMTools with the PR that adds it.

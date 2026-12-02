@@ -26,7 +26,8 @@ import Link from "@/components/forge-ui/link";
 import { ConsolePageHeader } from "../Console/severalSectionContext";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
-import { useChanges, useChangesOrg } from "@/hooks/changes-queries";
+import { useChange, useChanges, useChangesOrg } from "@/hooks/changes-queries";
+import { useCloudEnvStatuses } from "@/hooks/forge-queries";
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
 import { changeErrorKind, describeChangeError } from "@/services/controlPlane/changes/errors";
 
@@ -35,6 +36,7 @@ import { ENV_ALL } from "../Console/envScope";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { BetaTag } from "./BetaTag";
 import { ChangeDetail } from "./ChangeDetail";
+import { sitesOf, type ChangeLinks } from "./changeLinks";
 import { ageOf, deliveryPhrase, MODE_LABELS } from "./changeModel";
 import { NewChangeDialog, type NewChangeEnv } from "./NewChangeDialog";
 
@@ -81,6 +83,7 @@ export function ExperimentsPage() {
   const [creating, setCreating] = useState(false);
   const changes = useMemo(() => list.data?.changes ?? [], [list.data]);
   const declaredKeys = useMemo(() => [...new Set(changes.filter((c) => c.declaration).map((c) => c.key))].sort(), [changes]);
+  const linksOf = useChangeLinks();
 
   const frame = (body: ReactNode) => (
     <PageFrame onNew={() => setCreating(true)} canCreate={envs.length > 0 && !!org.orgId && !lock.readOnly}>
@@ -141,7 +144,7 @@ export function ExperimentsPage() {
 
   return frame(
     <>
-      <ChangeTable changes={changes} showEnv={!scoped} envNameById={envNameById} href={(c) => href({ kind: "experiment", changeId: c.id })} />
+      <ChangeTable changes={changes} showEnv={!scoped} envNameById={envNameById} href={(c) => href({ kind: "experiment", changeId: c.id })} linksOf={linksOf} />
       {list.data?.truncated && (
         <p className="mt-3 text-meta text-ink-muted" data-testid="changes-truncated">
           {`Showing the first ${changes.length} changes. Pick an environment in the top bar to narrow the list.`}
@@ -151,45 +154,98 @@ export function ExperimentsPage() {
   );
 }
 
-function ChangeTable({ changes, showEnv, envNameById, href }: { changes: Change[]; showEnv: boolean; envNameById: Map<string, string>; href: (c: Change) => string }) {
+/** A link inside a row whose name is stretched over it: lifted above the stretch so it opens its own page. */
+const ROW_LINK = "relative z-10 text-ink underline decoration-ink-subtle underline-offset-2 hover:decoration-ink";
+
+function ChangeTable({ changes, showEnv, envNameById, href, linksOf }: { changes: Change[]; showEnv: boolean; envNameById: Map<string, string>; href: (c: Change) => string; linksOf: (c: Change) => ChangeLinks }) {
   const rows = [...changes].sort((a, b) => a.key.localeCompare(b.key) || (envNameById.get(a.environmentId) ?? "").localeCompare(envNameById.get(b.environmentId) ?? ""));
   return (
     <Card padding="none">
       <table className="w-full text-left text-ui" aria-label="Changes">
-        <thead className="text-meta text-ink-muted">
+        <thead className="text-ui text-ink-muted">
           <tr className="border-b border-border">
-            <th scope="col" className="px-4 py-2 font-medium">Change</th>
-            {showEnv && <th scope="col" className="px-4 py-2 font-medium">Environment</th>}
-            <th scope="col" className="px-4 py-2 font-medium">Mode</th>
-            <th scope="col" className="px-4 py-2 font-medium">Who gets it</th>
-            <th scope="col" className="px-4 py-2 font-medium">Running for</th>
-            <th scope="col" className="px-4 py-2 font-medium">Release</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Change</th>
+            {showEnv && <th scope="col" className="px-4 py-2.5 font-medium">Environment</th>}
+            <th scope="col" className="px-4 py-2.5 font-medium">Mode</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Who gets it</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Running for</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Release</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((change) => (
-            <tr key={change.id} className="border-b border-border-subtle last:border-0 hover:bg-ink/5" data-testid={`change-row-${change.key}`}>
-              <td className="px-4 py-2.5">
-                <Link href={href(change)} className="font-mono text-ink underline-offset-2 hover:underline">
-                  {change.key}
-                </Link>
-                {change.description && <div className="truncate text-meta text-ink-muted">{change.description}</div>}
-              </td>
-              {showEnv && <td className="px-4 py-2.5 text-ink-muted">{envNameById.get(change.environmentId) ?? change.environmentId}</td>}
-              <td className="px-4 py-2.5">
-                <Tag>{MODE_LABELS[change.mode]}</Tag>
-              </td>
-              <td className="px-4 py-2.5 text-ink">{deliveryPhrase(change)}</td>
-              <td className="px-4 py-2.5 tabular-nums text-ink-muted">{change.currentRun ? ageOf(change.currentRun.startedAt) : "—"}</td>
-              <td className="px-4 py-2.5">
-                {change.declaration ? <span className="text-ink-muted">Declared</span> : <Tag title="The release running in this environment doesn't declare this key yet">Not declared yet</Tag>}
-              </td>
-            </tr>
-          ))}
+          {rows.map((change) => {
+            const envName = envNameById.get(change.environmentId) ?? change.environmentId;
+            const links = linksOf(change);
+            return (
+              // The change's name is the row's one link to it, stretched over the row (the cell's ::after);
+              // the environment and release links sit above it.
+              <tr key={change.id} className="relative border-b border-border-subtle align-top last:border-0 hover:bg-ink/5" data-testid={`change-row-${change.key}`}>
+                <td className="max-w-md px-4 py-3">
+                  <Link
+                    href={href(change)}
+                    className="font-mono font-medium text-ink underline-offset-2 after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                  >
+                    {change.key}
+                  </Link>
+                  {change.description && <p className="mt-0.5 line-clamp-2 text-ui text-ink-muted">{change.description}</p>}
+                </td>
+                {showEnv && (
+                  <td className="px-4 py-3">
+                    {links.envHref ? (
+                      <Link href={links.envHref} className={ROW_LINK}>
+                        {envName}
+                      </Link>
+                    ) : (
+                      <span className="text-ink">{envName}</span>
+                    )}
+                  </td>
+                )}
+                <td className="px-4 py-3">
+                  <Tag>{MODE_LABELS[change.mode]}</Tag>
+                </td>
+                <td className="px-4 py-3 text-ink">{deliveryPhrase(change)}</td>
+                <td className="px-4 py-3 tabular-nums text-ink">{change.currentRun ? ageOf(change.currentRun.startedAt) : "—"}</td>
+                <td className="px-4 py-3">
+                  {!change.declaration ? (
+                    <Tag title="The release running in this environment doesn't declare this key yet">Not declared yet</Tag>
+                  ) : links.release ? (
+                    <Link href={links.release.href} className={`${ROW_LINK} tabular-nums`} title={`${links.release.version} is running in ${envName} and declares this change`}>
+                      {links.release.version}
+                    </Link>
+                  ) : (
+                    <span className="text-ink">Declared</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </Card>
   );
+}
+
+/**
+ * What a change links to, from the roster the console already holds: its
+ * environment's page and the release running there. The detail page adds
+ * the environment's sites (ExperimentPage).
+ */
+export function useChangeLinks(): (change: Change) => ChangeLinks {
+  const { roster, href } = useForgeConsole();
+  return useMemo(() => {
+    const byId = new Map(roster.envs.filter((candidate) => !!candidate.live?.id).map((candidate) => [candidate.live!.id, candidate]));
+    return (change: Change) => {
+      const env = byId.get(change.environmentId);
+      if (!env) return {};
+      const version = (env.live?.release ?? "").trim();
+      return {
+        envHref: href({ kind: "environment", env: env.name }),
+        release: version ? { version, href: href({ kind: "release", version }) } : undefined,
+        siteHref: (name: string) => href({ kind: "service", name }, { env: env.name }),
+        eventsHref: href({ kind: "events" }, { env: env.name }),
+      };
+    };
+  }, [roster.envs, href]);
 }
 
 /** /forge/p/:project/experiments/:changeId — one change. */
@@ -197,5 +253,15 @@ export function ExperimentPage() {
   const { changeId } = useParams({ strict: false }) as { changeId?: string };
   const { href } = useForgeConsole();
   const envs = useLiveEnvs();
-  return <ChangeDetail changeId={changeId ?? ""} envs={envs} backHref={href({ kind: "experiments" })} />;
+  const linksOf = useChangeLinks();
+  // The same cache entry ChangeDetail reads: this only learns the change's environment.
+  const change = useChange(changeId ?? "").data;
+  const envId = change?.environmentId ?? "";
+  const status = useCloudEnvStatuses(envId ? [envId] : []).get(envId);
+  const links = useMemo<ChangeLinks | undefined>(() => {
+    if (!change) return undefined;
+    const base = linksOf(change);
+    return { ...base, sites: sitesOf(status?.data?.workloads ?? [], base.siteHref) };
+  }, [change, linksOf, status?.data]);
+  return <ChangeDetail changeId={changeId ?? ""} envs={envs} backHref={href({ kind: "experiments" })} links={links} />;
 }

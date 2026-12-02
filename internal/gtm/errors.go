@@ -94,9 +94,9 @@ var (
 	ErrFromNotSendable = svcerr.FailedPrecondition("the channel's send-as alias is not an address this Gmail account can send as (it is pending verification, or not one of its aliases), so nothing was sent; a person must finish verifying it in Gmail (Settings, Accounts, Send mail as) or change the channel's alias")
 
 	// ErrSendAsAliasesOff is setting a send-as alias on a channel or an
-	// auto-send rule while aliases are off on this server
-	// (FailedPrecondition): not every worker enforces them yet.
-	ErrSendAsAliasesOff = svcerr.FailedPrecondition("sending from a Gmail send-as alias is not turned on for this server yet, so a channel or rule cannot name one; leave it on the mailbox's own address (an operator turns aliases on with GTM_SEND_AS_ALIAS_ENABLED)")
+	// auto-send rule while an operator has turned aliases off on this
+	// server (FailedPrecondition).
+	ErrSendAsAliasesOff = svcerr.FailedPrecondition("sending from a Gmail send-as alias is not turned on for this server, so a channel or rule cannot name one; leave it on the mailbox's own address (an operator turns aliases on with GTM_SEND_AS_ALIAS_ENABLED)")
 
 	// ErrSendAsUnavailable is ListGmailSendAs on a server that cannot read
 	// Gmail settings (Unavailable).
@@ -105,6 +105,15 @@ var (
 	// ErrNotSentEmail is a reply-state change (DismissItemResponse) on an
 	// item that is not a SENT email (FailedPrecondition).
 	ErrNotSentEmail = svcerr.FailedPrecondition("the item is not a sent email, so it has no replies")
+
+	// ErrThreadsUnavailable is RecordReply on a server that cannot read
+	// Gmail threads (Unavailable).
+	ErrThreadsUnavailable = svcerr.Unavailable("reading Gmail threads is not available on this server")
+
+	// ErrReplyReadFailed is RecordReply whose Gmail read failed
+	// (Unavailable): nothing was stored, and the sender's "Check for
+	// replies" reads it later. The cause is logged.
+	ErrReplyReadFailed = svcerr.Unavailable("could not read the email's thread from Gmail; nothing was recorded. Check the Gmail connection, then use Check for replies on the item")
 
 	// ErrRecipientSuppressed is a send to an email-type item one of whose
 	// recipients is on the org's suppression list (FailedPrecondition):

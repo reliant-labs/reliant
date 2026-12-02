@@ -753,6 +753,7 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolListGtmCrmOutbox, (*ToolsFactory).ListGtmCrmOutbox, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolAckGtmCrmSync, (*ToolsFactory).AckGtmCrmSync, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSetupGtmCrmConnector, (*ToolsFactory).SetupGtmCrmConnector, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

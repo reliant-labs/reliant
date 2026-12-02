@@ -40,7 +40,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 import type { LiveEnv } from "@/services/forge/live";
+import type { ForgeHostedWorkload } from "@/services/forge/topology";
 
 import { LiveState } from "../LiveState";
 import { OverviewTab, type OverviewTabProps } from "../EnvTabPanels";
@@ -163,6 +165,18 @@ describe("the observed half of the state line", () => {
     expect(screen.getByTestId("live-state")).not.toHaveAttribute("data-observed", "converged");
   });
 
+  /**
+   * An environment that rolled out and then slept is converged, but the header
+   * says "Asleep": the state line must not contradict it with "running".
+   */
+  it("says the release rolled out and is asleep now, never confirmed running, for a sleeping env", () => {
+    const { container } = render(<LiveState env={CONVERGED} asleep />);
+    expect(screen.getByTestId("live-state-observed")).toHaveTextContent(/release rolled out · asleep now/i);
+    expect(container.textContent ?? "").not.toMatch(/confirmed running/i);
+    // Converged is still the reading: it wakes into exactly that release.
+    expect(screen.getByTestId("live-state")).toHaveAttribute("data-observed", "converged");
+  });
+
   it("keeps the two absences apart, because they call for different answers", () => {
     // "our readings went stale" is a problem; "nothing has looked yet" is
     // Tuesday. One sentence for both would make the first invisible.
@@ -272,6 +286,31 @@ describe("the Overview tab", () => {
   it("shows the state line once there is an intent to compare against", () => {
     renderSection(sectionProps(CONVERGED));
     expect(screen.getByTestId("live-state")).toHaveAttribute("data-observed", "converged");
+  });
+
+  it("reads the env's run state: asleep only when every compute workload sleeps", () => {
+    const workload = (name: string, over: Partial<ForgeHostedWorkload>): ForgeHostedWorkload => ({
+      name,
+      tier: "backend",
+      declared_run_state: "running",
+      observed_state: "suspended",
+      suspend_reason: "sleeping",
+      ...over,
+    });
+    const status = (workloads: ForgeHostedWorkload[]): CloudEnvStatus => ({
+      verdict: "unknown",
+      workloads,
+      currentPromotion: null,
+    });
+
+    const { unmount } = renderSection(
+      sectionProps(CONVERGED, { cloudStatus: status([workload("api", {}), workload("web", { tier: "static", observed_state: "ready", suspend_reason: undefined })]) })
+    );
+    expect(screen.getByTestId("live-state-observed")).toHaveTextContent(/asleep now/i);
+    unmount();
+
+    renderSection(sectionProps(CONVERGED, { cloudStatus: status([workload("api", {}), workload("worker", { observed_state: "ready", suspend_reason: undefined })]) }));
+    expect(screen.getByTestId("live-state-observed")).toHaveTextContent(/confirmed running/i);
   });
 
   /**

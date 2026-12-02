@@ -414,6 +414,10 @@ var purgeSteps = []step{
 	// (internal/runstart), with the runs they are bound to. Kept 24 hours
 	// otherwise.
 	{"run_start_idempotency_keys", `DELETE FROM run_start_idempotency_keys WHERE user_id = $1`},
+	// Reliant Engine's record of the runs an app (a service account) started:
+	// its end users' ids and its metadata tags. They cascade with the runs;
+	// deleted by owner too, so a run kept for any reason never keeps them.
+	{"engine_runs", `DELETE FROM engine_runs WHERE user_id = $1`},
 }
 
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted

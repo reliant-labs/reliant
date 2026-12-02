@@ -156,6 +156,17 @@ type Service interface {
 	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
 	// needs_response clears until a reply newer than it is stored.
 	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
+	// RecordReply records a new Gmail message (the reply watcher's
+	// record_gtm_reply) when it belongs to the thread of an email the actor
+	// sent: the actor's own SENT items in that thread are the only match,
+	// and no match stores nothing (Matched false). On a match it reads the
+	// thread from the actor's own Gmail, as N1's refresh does, through the
+	// connection the send went out on, stores the messages not stored yet
+	// (idempotent on the Gmail message id), recomputes needs_response
+	// (auto-replies never set it) and moves the item's contact in its
+	// campaign to REPLIED on a reply that is not an auto-reply. A Gmail
+	// read that fails is ErrReplyReadFailed; nothing is stored.
+	RecordReply(ctx context.Context, actor Actor, in RecordReplyInput) (RecordReplyResult, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -735,6 +746,9 @@ type Store interface {
 	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
 	// without moving its revision (a backfill); one already set is left.
 	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error
+	// ListSentItemsInThread returns orgID's SENT items in Gmail thread
+	// threadID that sentBy sent, the earliest sent first.
+	ListSentItemsInThread(ctx context.Context, orgID, threadID, sentBy string) ([]*store.GtmItem, error)
 	// SetItemReplyState writes an item's needs_response and
 	// last_inbound_at, without moving its revision.
 	SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error
@@ -1089,12 +1103,10 @@ type Deps struct {
 	// forge:optional-dep
 	SendAs SendAs
 	// Cfg is the GTM config block. Its send_as_alias_enabled
-	// (GTM_SEND_AS_ALIAS_ENABLED) lets a person set a send-as alias on a
-	// channel or an auto-send rule. Off, setting one is
-	// ErrSendAsAliasesOff: a previous-release worker, which does not
-	// enforce aliases, must never meet one this release configured.
-	// Clearing one, and sending as one already set, work either way.
-	// nil is off, the safe default.
+	// (GTM_SEND_AS_ALIAS_ENABLED, on by default in the config) lets a
+	// person set a send-as alias on a channel or an auto-send rule. Off (an
+	// operator's choice), setting one is ErrSendAsAliasesOff. Clearing one,
+	// and sending as one already set, work either way. nil is off.
 	// forge:optional-dep
 	Cfg *configv1.GtmConfig
 	// Threads reads a sent email's Gmail thread as its sender; nil leaves
