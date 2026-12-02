@@ -392,6 +392,13 @@ func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmR
 	// not both find no deal and each create one. The later waits for the
 	// next read.
 	staged := map[string]bool{}
+	// One upsert per contact or account per read, the oldest: two
+	// snapshots of one record made side by side could land in either
+	// order, and the older one landing last would leave the CRM with it.
+	// The newer waits for the next read, after the older settles. The
+	// record is claimed before a wait, so a newer snapshot never passes
+	// an older one that waits.
+	upserted := map[string]bool{}
 	for offset := 0; offset < maxCRMOutboxScan; {
 		batch, err := s.store.ListCRMOutbox(ctx, orgID, CRMPending, MaxCRMOutboxPage, offset)
 		if err != nil {
@@ -402,6 +409,13 @@ func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmR
 			return ListCrmOutboxResult{}, err
 		}
 		for i, r := range batch {
+			if key := crmUpsertRecord(r); key != "" {
+				if upserted[key] {
+					out.More = true
+					continue
+				}
+				upserted[key] = true
+			}
 			if rendered[i].WaitingOn != "" {
 				out.Waiting++
 				continue
@@ -430,6 +444,22 @@ func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmR
 	// listed are settled, reaches the rest.
 	out.More = len(out.Rows) > 0
 	return out, nil
+}
+
+// crmUpsertRecord is the record an upsert row writes ("contact:<id>",
+// "account:<id>"), or "" for a row that is not an upsert.
+func crmUpsertRecord(r *store.GtmCrmOutbox) string {
+	switch CRMOutboxKind(r.Kind) {
+	case CRMContactUpsert:
+		if r.ContactID != nil {
+			return "contact:" + *r.ContactID
+		}
+	case CRMAccountUpsert:
+		if r.AccountID != nil {
+			return "account:" + *r.AccountID
+		}
+	}
+	return ""
 }
 
 // crmRenderContext is what a row renders with: the enabled connector, its
@@ -674,19 +704,23 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 			}
 			return ErrCRMAlreadySettled
 		}
-		if in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" && len(in.Response) > 0 {
+		if in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" {
 			// An HTTP connector's call: the record's id is in the CRM's
-			// answer, at the verb's id_path.
-			ref, missing, err := s.crmRefFromResponse(ctx, actor.OrgID, row, in.Response)
+			// answer, at the verb's id_path. The answer may be missing (a
+			// 2xx with no JSON body arrives as null).
+			ref, missing, http, err := s.crmRefFromResponse(ctx, actor.OrgID, row, in.Response)
 			if err != nil {
 				return err
 			}
-			in.CRMRef = ref
-			if ref == "" && crmUpsertKind(CRMOutboxKind(row.Kind)) {
-				// An upsert's answer without the record's id: a failed
-				// attempt, never a refusal that leaves the row PENDING at
-				// attempts 0 (and the workflow repeating the call forever).
-				in.Status, in.Error = CRMFailed, missing
+			if http || len(in.Response) > 0 {
+				in.CRMRef = ref
+				if ref == "" && crmUpsertKind(CRMOutboxKind(row.Kind)) {
+					// An upsert's answer that is missing or holds no record
+					// id: a failed attempt, never a refusal that leaves the
+					// row PENDING at attempts 0 (and the workflow repeating
+					// the call forever).
+					in.Status, in.Error = CRMFailed, missing
+				}
 			}
 		}
 		upsert := crmUpsertKind(CRMOutboxKind(row.Kind))

@@ -72,7 +72,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP:      false,
 		NeedsMachine:  false,
 		RequiredTools: []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"},
-		Version:       3,
+		Version:       4,
 		DescriptionMD: "Every 15 minutes, sets the org's CRM up once (the deal stages its CRM connector's stage map names, and the deals' owner, the workflow's owner_email input) " +
 			"and pushes the org's new contacts and accounts, sent emails, replies and deal stage moves to the CRM's REST API, each as the request the enabled HTTP CRM connector (GTM settings) renders. " +
 			"It runs with no model and no machine (no_machine). The CRM's API key is the hosted secret ATTIO_SECRET (environment control-plane/prod), sent only in the header of the requests this workflow's definition addresses; no step or model sees it. " +
@@ -328,7 +328,9 @@ triggers:
 # Every request's origin is the literal below; GTM supplies only a path
 # relative to it (checked, values escaped: it can name no host). Redirects
 # are not followed. Review a change to these URLs like code: the key goes
-# wherever they point.
+# wherever they point. Every response is read as JSON: a 2xx that is not
+# JSON fails its step, so the row is acknowledged FAILED (an attempt), never
+# DONE with no answer.
 entry: [setup_check]
 nodes:
   # 1. Setup, once (and again when the stage map or owner_email changes):
@@ -346,6 +348,7 @@ nodes:
       method: GET
       timeout: 30
       follow_redirects: false
+      response_format: json
       headers:
         Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: read_members
@@ -356,6 +359,7 @@ nodes:
       method: GET
       timeout: 30
       follow_redirects: false
+      response_format: json
       headers:
         Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   # GTM compares: the stages to create (never an archived one again) and
@@ -385,6 +389,7 @@ nodes:
             body: "{{ iter.item.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: reread_statuses
@@ -395,6 +400,7 @@ nodes:
       method: GET
       timeout: 30
       follow_redirects: false
+      response_format: json
       headers:
         Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   # With nothing left to create, GTM records the stages and the owner.
@@ -414,7 +420,8 @@ nodes:
       content: "The CRM setup did not finish, so nothing was synced: {{ has(nodes.setup_record) && !nodes.setup_record.is_error ? 'the CRM still lacks a stage the stage map names, or has it archived (a person restores it in the CRM)' : 'a setup step failed; its output in this run says why' }}."
   # 2. Sync: the rows the CRM can take now, oldest first. They are
   # independent (a row that needs another's CRM id is not listed until it
-  # has it, and a contact's deal stage rows come one per pass), so they run
+  # has it, and a contact's deal stage rows, like a record's upserts, come
+  # one per pass, oldest first), so they run
   # side by side; the rest wait for the next pass.
   - id: list
     type: invoke_tool
@@ -443,6 +450,7 @@ nodes:
             body: "{{ iter.item.call.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_call
@@ -462,6 +470,7 @@ nodes:
             body: "{{ iter.item.read_call.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         # GTM decides: update the open deal, create one, or leave a stage a
@@ -482,6 +491,7 @@ nodes:
             body: "{{ nodes.resolve.data.call.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_write

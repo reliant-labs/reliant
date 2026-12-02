@@ -249,3 +249,99 @@ func TestAckCrmSync_AnswerWithoutIDFailsOut(t *testing.T) {
 	}
 	require.NotEmpty(t, f.outbox(t, CRMSkipped))
 }
+
+// A 2xx with no JSON body reaches ack_gtm_crm_sync as a null answer: for
+// an HTTP connector's upsert that is a failed attempt, so the attempt cap
+// applies, never a refusal that leaves the row PENDING at 0 and the write
+// repeated every pass.
+func TestAckCrmSync_MissingAnswerFailsOut(t *testing.T) {
+	f := newFixture(t)
+	f.enableAttio(t)
+	c := f.prospectCampaign(t)
+	f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	var upsert CRMOutboxRow
+	for _, r := range f.outbox(t, CRMPending) {
+		if r.Kind == CRMContactUpsert {
+			upsert = r
+		}
+	}
+	require.NotEmpty(t, upsert.ID)
+	answers := []json.RawMessage{nil, json.RawMessage(`null`), json.RawMessage(" \n")}
+	var last AckCrmSyncResult
+	for i := range MaxCRMAttempts {
+		var err error
+		last, err = f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, Response: answers[i%len(answers)]})
+		require.NoError(t, err, "attempt %d", i+1)
+		assert.Equal(t, int32(i+1), last.Row.Attempts, "every missing answer counts")
+		assert.Equal(t, "the CRM's answer is missing: the request succeeded with no JSON body", last.Row.LastError)
+		assert.Empty(t, last.Row.CRMRef)
+	}
+	assert.Equal(t, CRMFailed, last.Row.Status, "the attempt cap applies")
+}
+
+// A read lists one upsert per contact or account, the oldest: two
+// snapshots of one record made side by side could land in either order.
+// The newer comes on the next read, once the older is settled.
+func TestListCrmOutbox_OneUpsertPerRecord(t *testing.T) {
+	f, ann := newDealFixture(t)
+	svc := f.svc.(*service)
+	acct, err := f.store.GetAccount(ctx(), orgA, *ann.AccountID)
+	require.NoError(t, err)
+	// Two queued changes to each record: the oldest pending snapshot,
+	// then a newer one.
+	f.advance(1)
+	renamed := *ann
+	renamed.Name = "Ann Lee-Smith"
+	require.NoError(t, svc.crmContactChanged(ctx(), &renamed))
+	require.NoError(t, svc.crmContactChanged(ctx(), &renamed))
+	f.advance(1)
+	require.NoError(t, svc.crmAccountChanged(ctx(), acct))
+	require.NoError(t, svc.crmAccountChanged(ctx(), acct))
+
+	pending := func(kind CRMOutboxKind) []string {
+		var ids []string
+		for _, r := range f.outbox(t, CRMPending) {
+			if r.Kind == kind {
+				ids = append(ids, r.ID)
+			}
+		}
+		return ids
+	}
+	contactRows, accountRows := pending(CRMContactUpsert), pending(CRMAccountUpsert)
+	require.GreaterOrEqual(t, len(contactRows), 2)
+	require.GreaterOrEqual(t, len(accountRows), 2)
+	listed := func() (contacts, accounts []string, more bool) {
+		res, err := f.svc.ListCrmOutbox(ctx(), agent, ListCrmOutboxInput{PageSize: 50, ReadyOnly: true})
+		require.NoError(t, err)
+		for _, r := range res.Rows {
+			switch r.Kind {
+			case CRMContactUpsert:
+				contacts = append(contacts, r.ID)
+			case CRMAccountUpsert:
+				accounts = append(accounts, r.ID)
+			}
+		}
+		return contacts, accounts, res.More
+	}
+	for i := range contactRows {
+		contacts, accounts, more := listed()
+		assert.Equal(t, []string{contactRows[i]}, contacts, "read %d: the contact's oldest pending upsert only", i+1)
+		if i < len(accountRows) {
+			assert.Equal(t, []string{accountRows[i]}, accounts, "read %d: the account's oldest pending upsert only", i+1)
+		}
+		assert.Equal(t, i < len(contactRows)-1 || i < len(accountRows)-1, more, "read %d: More while a newer one waits", i+1)
+		// A failed attempt keeps the older first: the newer never passes it.
+		_, err := f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: contactRows[i], Status: CRMFailed, Error: "503"})
+		require.NoError(t, err)
+		again, _, _ := listed()
+		assert.Equal(t, []string{contactRows[i]}, again, "read %d: a retried snapshot stays ahead of the newer", i+1)
+		_, err = f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: contactRows[i], Status: CRMDone, CRMRef: "rec-ann"})
+		require.NoError(t, err)
+		if i < len(accountRows) {
+			_, err = f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: accountRows[i], Status: CRMDone, CRMRef: "rec-acme"})
+			require.NoError(t, err)
+		}
+	}
+	contacts, _, _ := listed()
+	assert.Empty(t, contacts)
+}

@@ -26,7 +26,10 @@ import (
 // list); "{{path}}" inside a longer string is replaced by the value's text;
 // "{{path?}}" may be empty, where "{{path}}" may not: a whole "{{path?}}"
 // that is empty is left out of its object or list (so an empty value never
-// clears a field the CRM holds), and inside text it is "". The render walks the
+// clears a field the CRM holds), and so is a list or object every member of
+// which was left out (["{{account.domain?}}"] with no domain leaves out the
+// attribute, never sends [], which would clear the CRM's company); inside
+// text it is "". The render walks the
 // template once: a value is inserted as data and never read as a template,
 // and the result is encoded by encoding/json, so a value (a contact's name,
 // an email's subject) can neither add a placeholder nor break out of its
@@ -397,6 +400,11 @@ func renderCRMValue(v any, vars crmVars, depth int) (any, error) {
 				out = append(out, r)
 			}
 		}
+		if len(x) > 0 && len(out) == 0 {
+			// Every member left out: leave the list out too, so an empty
+			// optional value never sends [] (which clears the CRM's).
+			return crmOmit, nil
+		}
 		return out, nil
 	case map[string]any:
 		out := make(map[string]any, len(x))
@@ -408,6 +416,9 @@ func renderCRMValue(v any, vars crmVars, depth int) (any, error) {
 			if r != crmOmit {
 				out[k] = r
 			}
+		}
+		if len(x) > 0 && len(out) == 0 {
+			return crmOmit, nil
 		}
 		return out, nil
 	}

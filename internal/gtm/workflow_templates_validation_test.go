@@ -141,6 +141,9 @@ func TestCRMSyncTemplate(t *testing.T) {
 			assert.True(t, strings.HasPrefix(url, "https://api.attio.com/v2{{ "), "%v: %s", id, url)
 			assert.Equal(t, 1, strings.Count(url, "{{"), "%v: one rendered path, after the literal origin", id)
 			assert.Equal(t, false, with["follow_redirects"], id)
+			// A 2xx that is not JSON fails the step (FAILED, an attempt),
+			// never a null answer acknowledged DONE.
+			assert.Equal(t, "json", with["response_format"], id)
 			assert.Equal(t, map[string]any{"Authorization": "Bearer {{ secrets.ATTIO_SECRET }}"}, with["headers"], id)
 		}
 	}

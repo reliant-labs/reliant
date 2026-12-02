@@ -3,6 +3,7 @@
 package gtm
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -143,23 +144,33 @@ func (s *service) ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCr
 // read at the row's verb's id_path (a deal stage's create or update), and
 // the path it read (the first, when none held one). ref "" when the
 // mapping names no id_path or the answer has none there; missing is the
-// reason, for a FAILED attempt, when the answer does not read or has none.
-func (s *service) crmRefFromResponse(ctx context.Context, orgID string, row *store.GtmCrmOutbox, raw json.RawMessage) (ref, missing string, err error) {
+// reason, for a FAILED attempt, when the answer is missing, does not read
+// or has none. http reports whether the enabled connector maps the row's
+// verb as an HTTP request (its acknowledgement is the workflow's, with the
+// answer).
+func (s *service) crmRefFromResponse(ctx context.Context, orgID string, row *store.GtmCrmOutbox, raw json.RawMessage) (ref, missing string, http bool, err error) {
 	rc, err := s.crmRenderContextOf(ctx, orgID)
 	if err != nil || rc == nil {
-		return "", "no CRM connector is enabled to read the CRM's answer with", err
+		return "", "no CRM connector is enabled to read the CRM's answer with", false, err
 	}
 	var paths []string
 	if CRMOutboxKind(row.Kind) == CRMStageChange {
 		if d := rc.mapping.DealStage; d != nil && d.HTTP != nil {
+			http = true
 			paths = append(paths, d.HTTP.Create.IDPath, d.HTTP.Update.IDPath)
 		}
 	} else if v := rc.mapping.verb(crmVerbOf(CRMOutboxKind(row.Kind))); v != nil && v.HTTP != nil {
+		http = true
 		paths = append(paths, v.HTTP.IDPath)
+	}
+	if t := bytes.TrimSpace(raw); len(t) == 0 || string(t) == "null" {
+		// http/request@1 hands over a 2xx with an empty body (or, read
+		// as auto, one that is not JSON) as null.
+		return "", "the CRM's answer is missing: the request succeeded with no JSON body", http, nil
 	}
 	resp, err := decodeCRMResponse(raw)
 	if err != nil {
-		return "", "the CRM's answer does not read as JSON", nil
+		return "", "the CRM's answer does not read as JSON", http, nil
 	}
 	missing = "the connector maps no id_path for this row's verb"
 	for _, p := range paths {
@@ -167,11 +178,11 @@ func (s *service) crmRefFromResponse(ctx context.Context, orgID string, row *sto
 			continue
 		}
 		if ref := crmJSONString(resp, p); ref != "" {
-			return crmClean(ref, maxCRMRefLen, false), "", nil
+			return crmClean(ref, maxCRMRefLen, false), "", http, nil
 		}
 		if missing == "the connector maps no id_path for this row's verb" {
 			missing = "the CRM's answer has no record id at " + p
 		}
 	}
-	return "", missing, nil
+	return "", missing, http, nil
 }

@@ -241,7 +241,9 @@ type ListCrmOutboxInput struct {
 	// ReadyOnly (PENDING, no page token; what the sync reads) lists only
 	// rows the sync can act on now: the oldest PageSize rows that do not
 	// wait on a CRM record id, passing over (and counting, Waiting) those
-	// that do. More is set when more ready rows follow; no page token.
+	// that do. A record's upserts, like a contact's deal stage rows, come
+	// one per read, the oldest, so the rows of a read can be made side by
+	// side. More is set when more ready rows follow; no page token.
 	ReadyOnly bool
 }
 

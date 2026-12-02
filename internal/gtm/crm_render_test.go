@@ -84,6 +84,14 @@ func TestRenderCRM_ValuesAreData(t *testing.T) {
 		_, ok := args["values"].(map[string]any)["title"]
 		assert.False(t, ok)
 	})
+	t.Run("a list or object left with no member is left out, never sent empty", func(t *testing.T) {
+		m := mustMapping(t, `{"contact_upsert":{"tool":"mcp__crm__upsert","args":{"values":{"email":["{{contact.email}}"],
+			"company":["{{account.domain?}}"],"links":[{"domain":"{{account.domain?}}"}],"ref":{"id":"{{account.crm_id?}}"},"kept":[],"none":{}}}}}`)
+		vars := crmVarsOf("row-1", CRMContactUpsert, time.Now(), CRMPayload{Contact: &CRMContactPayload{ID: "c1", Email: "ada@example.com"}}, "", "")
+		values := decodeArgs(t, renderCRM(m, "", CRMContactUpsert, vars).Call)["values"].(map[string]any)
+		assert.Equal(t, map[string]any{"email": []any{"ada@example.com"}, "kept": []any{}, "none": map[string]any{}}, values,
+			"emptied by left-out values: left out; empty in the template: kept as written")
+	})
 	t.Run("a missing required value skips the row; a missing CRM id waits", func(t *testing.T) {
 		vars := crmVarsOf("row-1", CRMContactUpsert, time.Now(), CRMPayload{Contact: &CRMContactPayload{ID: "c1", Name: "Ada"}}, "", "")
 		r := renderCRM(m, "", CRMContactUpsert, vars)
@@ -209,6 +217,32 @@ func TestCRMSeeds(t *testing.T) {
 	assert.Equal(t, "Example, Ada", values["name"])
 	assert.Equal(t, []any{"ada@example.com"}, values["email_addresses"])
 	assert.Equal(t, []any{"example.com"}, values["company"], "the company by its domain")
+
+	t.Run("a contact with no company leaves the CRM's company alone", func(t *testing.T) {
+		// An upsert of a person the CRM already links to a company: company
+		// [] would clear that link, so with no domain the attribute is left
+		// out. The same for a new deal's associated_company.
+		_, p := crmSample(CRMContactUpsert)
+		p.Account = nil
+		r := renderCRM(m, "", CRMContactUpsert, crmVarsOf("row-1", CRMContactUpsert, p.At, p, "rec-person", ""))
+		require.NotNil(t, r.Call, r.SkipReason)
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(r.Call.Body, &body))
+		values := body["data"].(map[string]any)["values"].(map[string]any)
+		assert.NotContains(t, values, "company", string(r.Call.Body))
+		assert.Equal(t, []any{"ada@example.com"}, values["email_addresses"])
+
+		_, sp := crmSample(CRMStageChange)
+		vars, _, _, ok := crmDealVars(m, crmVarsOf("row-2", CRMStageChange, sp.At, sp, "rec-person", ""))
+		require.True(t, ok)
+		vars["crm.owner_member_id"] = "wm-1"
+		create, err := renderCRMHTTP(*m.DealStage.HTTP.Create, vars)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(create.Body, &body))
+		values = body["data"].(map[string]any)["values"].(map[string]any)
+		assert.NotContains(t, values, "associated_company", string(create.Body))
+		assert.Equal(t, []any{"ada@example.com"}, values["associated_people"])
+	})
 
 	// The owner's decisions, as data: the stage map, Won left to a person;
 	// the deals' owner is the workflow's input, never in this public seed.
