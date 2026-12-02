@@ -1,10 +1,9 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Experiments pages on the public demo: the demo bundle's connect module
- * (lib/connect.demo.ts, swapped in for lib/connect.ts as
- * vite-plugin-demo-bundle does) over the demo's transport, which serves the
- * shop pack's ChangesService (fixtures/shop/handlers/changes.ts). The list
+ * The Experiments pages on the public demo: the app's connect module over
+ * the shop fixture transport, which serves the shop pack's ChangesService
+ * (fixtures/shop/handlers/changes.ts). The list
  * holds the story's changes, a change opens with its delivery, results and
  * history, and every write control is off, as the demo's read-only shell
  * (ObsReadOnlyProvider) says.
@@ -13,7 +12,6 @@
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/connect", async () => await import("@/lib/connect.demo"));
 vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https://cp.test", hasControlPlane: true }));
 vi.mock("@/services/controlPlane/orgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/controlPlane/orgs")>()),
@@ -46,11 +44,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 import { screen, within } from "@testing-library/react";
 
-import { installShellTransport, setTransport } from "@/lib/connect.demo";
+import { installShellTransport, setTransport } from "@/lib/connect";
 import { resetDemoNowForTests } from "@/fixtures/shop/shopStory";
 import { renderWithQuery } from "@/test/renderWithQuery";
 
-import { createDemoTransport } from "../../Demo/demoTransport";
+import { createShopTransport } from "@/fixtures/shop";
 import { ObsReadOnlyProvider } from "../../Observability/obsReadOnly";
 import { ChangeDetail } from "../ChangeDetail";
 import { ExperimentsPage } from "../ExperimentsPage";
@@ -67,7 +65,7 @@ afterAll(() => resetDemoNowForTests());
 
 beforeEach(() => {
   setTransport(null);
-  installShellTransport(createDemoTransport({ source: "fixtures", url: "" }));
+  installShellTransport(createShopTransport());
 });
 
 afterEach(() => {

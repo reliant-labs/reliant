@@ -9,10 +9,8 @@
  * tour link) opens the page it names there, the tour with it, in the desktop
  * app too. Signed out (the forge brand's public demo, a landing page's
  * `?journey=forge`), there is no shell to walk: the link leaves for the demo
- * host, query kept (Forge/Demo/demoHandoff.ts).
- *
- * The demo host mounts its own `/forge/demo` (demoShellRoutes.tsx) and never
- * this.
+ * host, query kept (Forge/Demo/demoHandoff.ts), whose demo layer resolves it
+ * in place (src/demoLayer/legacyLinks.ts, using sampleTargetForDemo below).
  */
 
 import { redirect } from "@tanstack/react-router";

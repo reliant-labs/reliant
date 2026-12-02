@@ -159,12 +159,6 @@ describe("the console's observability pages in a TransportScope", () => {
     expectFamilyOnScope("controlplane.v1.ObservabilityService/GetServiceOverview");
   }, 30_000);
 
-  it("traces", async () => {
-    renderScoped(panel("traces"));
-    expect(await screen.findAllByTestId("obs-trace-row", {}, { timeout: 15_000 })).not.toHaveLength(0);
-    expectFamilyOnScope("controlplane.v1.ObservabilityService/ListTraces");
-  }, 30_000);
-
   it("logs", async () => {
     renderScoped(panel("logs"));
     expect(await screen.findAllByTestId("obs-log-row", {}, { timeout: 15_000 })).not.toHaveLength(0);

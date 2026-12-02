@@ -1,7 +1,7 @@
 /**
  * The forge console's pages: the lazy chunk for every route
- * createForgeConsoleRoutes declares, as both trees mount them — the app's
- * (routes.tsx, on both hosts) and the public demo's (demoShellRoutes.tsx).
+ * createForgeConsoleRoutes declares, as the app's tree (routes.tsx, on every
+ * host, the public demo included) mounts them.
  */
 
 import type { ForgeConsoleComponents } from './forgeConsoleRoutes'

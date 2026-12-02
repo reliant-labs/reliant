@@ -11,6 +11,7 @@
 import { canonicalHopUrl } from "./canonicalHost";
 import { loadConfig } from "./config_gen";
 import { forgeAppHost } from "./shell";
+import { demoLayer } from "./demoLayer";
 import { hasSharedAuthSession } from "./supabase";
 import { isForgeAuth } from "./auth/forge-api";
 import { isClaimPath, readPendingClaim } from "./claimLink";
@@ -28,7 +29,7 @@ export function canonicalHop(target: string): string | null {
       hostname: window.location.hostname,
       pathname: window.location.pathname,
       electron: !!window.electronAPI || !!window.RELIANT_CONFIG?.isElectron,
-      demoBuild: __WEB_TARGET__ === "demo",
+      demoBuild: !!demoLayer(),
       sharedSession: hasSharedAuthSession(),
       target,
     });

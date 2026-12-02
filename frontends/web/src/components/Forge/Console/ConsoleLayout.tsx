@@ -23,8 +23,8 @@
  *    (Layout/shell/AppShell.tsx): the shell's left nav draws this app's
  *    sections inline (the same model, useConsoleNavModel.ts), and the page
  *    sits under a slim bar with the breadcrumb and scope (ConsoleFrame). The
- *    app, the public demo (demoShellRoutes.tsx: the app's frame with the
- *    demo's nav, and a fixed session that turns it on) and the dev previews
+ *    app (the public demo included: the production build under the demo
+ *    layer) and the dev previews
  *    (Forge/__preview__/PreviewShellFrame.tsx) all draw it there, in the led
  *    console (ledConsole.tsx): pages that lead with one sentence and the item
  *    worth opening first.

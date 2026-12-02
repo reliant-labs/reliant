@@ -9,8 +9,8 @@
  * encoded into the proto messages: each handler decodes the request into the
  * console's model, asks the story's model, and encodes the answer. So the demo host
  * runs the console's REAL client — api.ts, its mappers, the read scheduler —
- * over the mock transport, and swapping in the demo-data gateway
- * (Forge/Demo/demoTransport.ts, `passthrough: "first"`) is a config flip, not new code.
+ * over the mock transport, and swapping in a demo-data gateway
+ * (app.ts createShopAppTransport's `passthrough`) is a config flip, not new code.
  *
  * Every ObservabilityService read the console makes is served here
  * (telemetry, panels, workloads, the service graph, metrics, release health,

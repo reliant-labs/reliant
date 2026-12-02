@@ -45,7 +45,6 @@ import { STARTUP_SPINNER_MARKUP } from "./components/icons/StartupSpinnerMark";
 
 import { prefetchMonaco } from "./lib/monacoManager";
 import { shouldPreloadMonaco } from "./lib/monacoPreload";
-import { isDemoShell } from "./lib/shell";
 import { waitForConfig, isConfigReady, renderConfigError } from "./lib/configReady";
 import { bootFixtures } from "./lib/fixturesBoot";
 import { startChanges } from "./lib/changesStore";
@@ -118,8 +117,7 @@ if (!isConfigReady()) {
 // /oauth/consent — see lib/monacoPreload for why each is excluded. Reading the
 // pathname rather than the router is deliberate: this runs before React
 // mounts, and the predicate is pure.
-// The public demo host has no editor.
-if (!isDemoShell() && shouldPreloadMonaco(window.location.pathname)) {
+if (shouldPreloadMonaco(window.location.pathname)) {
   prefetchMonaco();
 } else {
   logger.info('[Main] ⏭️  Skipping the Monaco prefetch (no editor on this surface)');

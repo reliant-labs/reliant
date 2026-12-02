@@ -213,14 +213,14 @@ func TestPinsAndConfigForceFull(t *testing.T) {
 		// The forge pin and forge's own config reach Go and codegen, never a
 		// vitest file or electron: a forge bump must not run the whole web lane.
 		{"forge.yaml", []lane{laneGo, laneForgeGen}},
-		{"frontends/web/package.json", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"frontends/web/pnpm-lock.yaml", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"frontends/web/vite.config.ts", []lane{laneWeb, laneWebDemo, laneWebBuild}},
+		{"frontends/web/package.json", []lane{laneWeb, laneWebBuild}},
+		{"frontends/web/pnpm-lock.yaml", []lane{laneWeb, laneWebBuild}},
+		{"frontends/web/vite.config.ts", []lane{laneWeb, laneWebBuild}},
 		// vite.config.ts's test sizing (timeouts) reads it.
-		{"frontends/web/vitest-load.ts", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"frontends/web/src/test/setup.ts", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"package-lock.json", []lane{laneWeb, laneElectron, laneWebDemo, laneWebBuild}},
-		{"proto/buf.yaml", []lane{laneGo, laneWeb, laneForgeGen, laneWebDemo, laneWebBuild}},
+		{"frontends/web/vitest-load.ts", []lane{laneWeb, laneWebBuild}},
+		{"frontends/web/src/test/setup.ts", []lane{laneWeb, laneWebBuild}},
+		{"package-lock.json", []lane{laneWeb, laneElectron, laneWebBuild}},
+		{"proto/buf.yaml", []lane{laneGo, laneWeb, laneForgeGen, laneWebBuild}},
 		// buf's root configuration reaches tests only through the code it
 		// generates, which the diff carries (or forge-generate fails).
 		{"buf.yaml", []lane{laneForgeGen}},
@@ -244,8 +244,6 @@ func TestPinsAndConfigForceFull(t *testing.T) {
 				got = pl.ForgeGen.Full
 			case laneDocGen:
 				got = pl.DocGen.Full
-			case laneWebDemo:
-				got = pl.WebDemo.Full
 			case laneWebBuild:
 				got = pl.WebBuild.Full
 			}
@@ -284,7 +282,6 @@ func TestServiceCatalogAndDemoFilesSelectOnlyTheirReaders(t *testing.T) {
 	src := maps.Clone(webSrc)
 	src["frontends/web/src/demo/__tests__/fixtures.test.ts"] = `const read = (p) => readFileSync(resolve(WEB, p));
 read("scripts/demo/capture-forge-scaffold.mjs"); read("scripts/demo/capture-forge-scaffold.sh")`
-	src["frontends/web/vite-demo-target.test.ts"] = `path.resolve(__dirname, "demo.html")`
 	files := slices.Collect(maps.Keys(src))
 	g.Web = BuildWebGraph(files, func(p string) (string, bool) { s, ok := src[p]; return s, ok })
 	// The demo scripts are web code (.mjs) under frontends/web/: like any web
@@ -292,10 +289,8 @@ read("scripts/demo/capture-forge-scaffold.mjs"); read("scripts/demo/capture-forg
 	const walker = "src/lib/__tests__/guard.test.ts"
 	for p, want := range map[string][]string{
 		"gen/forge_service_catalog.json":                        nil,
-		"frontends/web/demo.html":                               {"vite-demo-target.test.ts"},
 		"frontends/web/scripts/demo/capture-forge-scaffold.mjs": {"src/demo/__tests__/fixtures.test.ts", walker},
 		"frontends/web/scripts/demo/capture-forge-scaffold.sh":  {"src/demo/__tests__/fixtures.test.ts", walker},
-		"frontends/web/scripts/demo/smoke-demo-site.mjs":        {walker},
 	} {
 		for _, mode := range []string{ReachAll, ReachDirect} {
 			pl := ClassifyReach([]Change{{Path: p}}, g, mode)
