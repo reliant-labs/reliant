@@ -1,7 +1,7 @@
 ---
 title: "Built-in observability: logs, traces, metrics, errors"
 sidebarTitle: "Observability"
-description: "Forge apps record logs, traces and metrics at every boundary from the first commit; read them with forge commands locally and on Reliant hosting."
+description: "Forge apps record logs, traces and metrics at every boundary from the first commit; read them with forge commands locally and on Reliant Cloud."
 ---
 
 A forge app reports on itself from the first commit. Every inbound RPC, every call between your components, every database query, every outbound HTTP call and the browser records a log line, a trace span and a metric sample, all carrying the same trace ID. You write none of that instrumentation, and there is nothing to sign up for, no collector to run and no API key to paste into your code.
@@ -30,4 +30,4 @@ The app exports standard OpenTelemetry to whatever endpoint its environment prov
 
 ## Related topics
 
-[Environments & deploys](/forge/environments-and-deploys) covers the releases that `forge obs check` judges. [Troubleshooting](/forge/troubleshooting) covers what to check when a command fails. [Hosting on Reliant](/hosting/overview) covers what hosting runs and bills. [Session timelines](/hosting/observability/session-timelines) shows what a user did before a frontend error, and [Profiling](/hosting/observability/profiling) covers CPU and heap profiles. [Release gates](/forge/deploy/release-gates) explains how `forge obs check` gates a promotion.
+[Environments & deploys](/forge/environments-and-deploys) covers the releases that `forge obs check` judges. [Troubleshooting](/forge/troubleshooting) covers what to check when a command fails. [Reliant Cloud](/hosting/overview) covers what hosting runs and bills. [Session timelines](/hosting/observability/session-timelines) shows what a user did before a frontend error, and [Profiling](/hosting/observability/profiling) covers CPU and heap profiles. [Release gates](/forge/deploy/release-gates) explains how `forge obs check` gates a promotion.

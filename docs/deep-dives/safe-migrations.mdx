@@ -102,7 +102,7 @@ migrate = fw.Workload {
 }
 ```
 
-`before = [fw.BEFORE_ALL]` gates every workload in the environment. On a cluster, and on Reliant hosting, it runs as an init container ahead of each gated pod, so the schema is current before any new pod serves a request. On the host runtime, Forge runs it to completion before starting anything it gates. Replicas racing the same migration are safe: the migrator takes a Postgres advisory lock, so one applies and the rest find nothing to do.
+`before = [fw.BEFORE_ALL]` gates every workload in the environment. On a cluster, and on Reliant Cloud, it runs as an init container ahead of each gated pod, so the schema is current before any new pod serves a request. On the host runtime, Forge runs it to completion before starting anything it gates. Replicas racing the same migration are safe: the migrator takes a Postgres advisory lock, so one applies and the rest find nothing to do.
 
 If a migration fails, the init container fails, the new pods never become ready, and the old pods keep serving. The release still serving is protected by the same declaration as before. A rescheduled old pod runs its own migrate step against the newer schema, and the schema-ahead check above decides whether it may serve.
 
@@ -112,7 +112,7 @@ If a migration fails, the init container fails, the new pods never become ready,
 
 `ALTER TABLE` takes `ACCESS EXCLUSIVE`. While it waits behind one long-running query, every later query on that table queues behind it, including plain reads. One slow report plus one migration is an outage of that table.
 
-So the migrator sets a `lock_timeout` of 5 seconds and a `statement_timeout` of 30 minutes on its session for every run. A migration that can't get its lock in time is rolled back and tried again with backoff, five attempts in all. If it keeps timing out, the run fails with the schema left at the previous version: nothing was applied, so a re-run is a retry, not a recovery. A file that needs longer says so in review, with `-- forge:lock-timeout 30s` or `-- forge:statement-timeout 2h`. A file can also disable either limit with `0` or `off`. [Managed Postgres](/hosting/managed-postgres#migrations-run-in-the-deploy) describes the same limits on Reliant hosting.
+So the migrator sets a `lock_timeout` of 5 seconds and a `statement_timeout` of 30 minutes on its session for every run. A migration that can't get its lock in time is rolled back and tried again with backoff, five attempts in all. If it keeps timing out, the run fails with the schema left at the previous version: nothing was applied, so a re-run is a retry, not a recovery. A file that needs longer says so in review, with `-- forge:lock-timeout 30s` or `-- forge:statement-timeout 2h`. A file can also disable either limit with `0` or `off`. [Managed Postgres](/hosting/managed-postgres#migrations-run-in-the-deploy) describes the same limits on Reliant Cloud.
 
 ### The release refuses migrations it can never apply
 

@@ -116,7 +116,7 @@ How a machine's own token is stored, checked and revoked is in [the daemon secur
 
 A project `reliant forge project new` creates for an API ships three pieces of repository hygiene:
 
-- **`.github/workflows/build-images.yml`** signs each pushed image with cosign (keyless, through GitHub's OIDC token) and attaches a build-provenance attestation. Both act on the immutable digest, not a tag. A vulnerability-scan job then runs `forge vuln scan` on the pushed image. The workflow makes no SBOM: forge writes a CycloneDX SBOM per artifact when a release is cut, records its digest in the release, and, for an environment on Reliant hosting, uploads it to the control plane ([Vulnerabilities](/forge/security/vulnerabilities)).
+- **`.github/workflows/build-images.yml`** signs each pushed image with cosign (keyless, through GitHub's OIDC token) and attaches a build-provenance attestation. Both act on the immutable digest, not a tag. A vulnerability-scan job then runs `forge vuln scan` on the pushed image. The workflow makes no SBOM: forge writes a CycloneDX SBOM per artifact when a release is cut, records its digest in the release, and, for an environment on Reliant Cloud, uploads it to the control plane ([Vulnerabilities](/forge/security/vulnerabilities)).
 - **`.pre-commit-config.yaml`** includes the gitleaks hook. Where the `pre-commit` tool is installed, the scaffolded git hook runs it and stops a commit that contains a credential-shaped string.
 - **`.github/workflows/pre-commit.yml`** runs the same hooks, gitleaks included, on pull requests and pushes to `main`.
 

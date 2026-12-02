@@ -25,7 +25,7 @@
   ],
   "id": "sandboxes",
   "title": "Sandboxes",
-  "description": "Every Reliant-hosted sandbox: the workspace pods in ws-* namespaces, from their kubelet series and their daemon's `machine health` / `machine volume` / `exec finished` lines. A sandbox appears only while it is awake: a suspended one has no pod and writes nothing, so every panel is empty when all are asleep or none exist. The platform's own self-hosted machines (the pipeline boxes) are not sandboxes: they are on the Platform machines dashboard. Replaces Dev boxes and Machine health.",
+  "description": "Every Reliant Cloud sandbox: the workspace pods in ws-* namespaces, from their kubelet series and their daemon's `machine health` / `machine volume` / `exec finished` lines. A sandbox appears only while it is awake: a suspended one has no pod and writes nothing, so every panel is empty when all are asleep or none exist. The platform's own self-hosted machines (the pipeline boxes) are not sandboxes: they are on the Platform machines dashboard. Replaces Dev boxes and Machine health.",
   "replaces": [
     "devboxes",
     "machine-health"

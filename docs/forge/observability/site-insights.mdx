@@ -31,7 +31,7 @@ A page with no sample for a vital shows a dash, never a zero. Page paths have th
 
 ## How to turn it on
 
-You don't, for a forge frontend. The browser runtime, `@reliantlabs/forge-web-runtime`, is scaffolded into every Next.js and Vite frontend, and it records the vitals with the rest of its [browser telemetry](/hosting/observability/signals) as spans of the `webvitals` tracer, each stamped with the page. Deploy the frontend to [Reliant hosting](/hosting/overview), open it, and measurements arrive in your organization's telemetry store as visits happen. Until then the page says no page has been measured in the window and what it will show.
+You don't, for a forge frontend. The browser runtime, `@reliantlabs/forge-web-runtime`, is scaffolded into every Next.js and Vite frontend, and it records the vitals with the rest of its [browser telemetry](/hosting/observability/signals) as spans of the `webvitals` tracer, each stamped with the page. Deploy the frontend to [Reliant Cloud](/hosting/overview), open it, and measurements arrive in your organization's telemetry store as visits happen. Until then the page says no page has been measured in the window and what it will show.
 
 An existing Vite or Next.js app adopted in place gets the same runtime once it initializes browser telemetry; see [Observability](/hosting/observability). A frontend that never calls it, or one that turned browser telemetry off, shows nothing here.
 

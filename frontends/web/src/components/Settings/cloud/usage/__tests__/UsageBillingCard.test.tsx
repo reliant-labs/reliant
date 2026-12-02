@@ -6,7 +6,7 @@ const base: UsageBillingCardProps = { enabled: true, policyVersion: "policy-1", 
 describe("independent hosting consent", () => {
   it("fails closed when disabled, with no machine checkout", () => {
     render(<UsageBillingCard {...base} enabled={false} />);
-    expect(screen.getByText("App hosting billing isn’t available yet.")).toBeInTheDocument();
+    expect(screen.getByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
     expect(screen.getByTestId("hosting-billing-contact-support")).toHaveAttribute("href", expect.stringContaining("mailto:support@reliantlabs.io"));
     // Machine plans are a different product: the unavailable state never sells one.
     expect(screen.getByTestId("hosting-billing-unavailable").textContent).not.toMatch(/machine plan/i);
@@ -20,16 +20,16 @@ describe("independent hosting consent", () => {
   it("requires explicit consent and an exact positive budget", async () => {
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} onCheckout={checkout} />);
-    fireEvent.change(screen.getByLabelText(/Monthly app hosting admission budget/), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
     await screen.findAllByRole("alert");
     expect(checkout).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Monthly app hosting admission budget/), { target: { value: "12.34junk" } });
+    fireEvent.change(screen.getByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "12.34junk" } });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
     await waitFor(() => expect(screen.getByText(/at most two decimal/)).toBeInTheDocument());
     expect(checkout).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Monthly app hosting admission budget/), { target: { value: "12.34" } });
+    fireEvent.change(screen.getByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "12.34" } });
     fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
     await waitFor(() => expect(checkout).toHaveBeenCalledWith({ policyVersion: "policy-1", infraBudgetCents: 1234n }));
     expect(screen.getByText(/isn’t a hard limit on your bill/)).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("independent hosting consent", () => {
   it("starts a new agreement at the $50 default budget, which consent submits unchanged", async () => {
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} onCheckout={checkout} />);
-    expect(screen.getByLabelText(/Monthly app hosting admission budget/)).toHaveValue("50.00");
+    expect(screen.getByLabelText(/Monthly Reliant Cloud admission budget/)).toHaveValue("50.00");
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
     await waitFor(() => expect(checkout).toHaveBeenCalledWith({ policyVersion: "policy-1", infraBudgetCents: 5000n }));
@@ -52,7 +52,7 @@ describe("independent hosting consent", () => {
   it("rejects new budgets over $10,000 and accepts the exact maximum", async () => {
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} onCheckout={checkout} />);
-    const input = screen.getByLabelText(/Monthly app hosting admission budget/);
+    const input = screen.getByLabelText(/Monthly Reliant Cloud admission budget/);
     expect(input).toHaveAccessibleDescription(/Self-serve maximum: \$10,000 per month/);
     fireEvent.change(input, { target: { value: "10000.01" } });
     fireEvent.click(screen.getByRole("checkbox"));
@@ -70,7 +70,7 @@ describe("independent hosting consent", () => {
     const budget = 9_007_199_254_740_993n;
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} agreement={{ status: "pending", infraBudgetCents: budget, policyVersion: "policy-1" }} onCheckout={checkout} />);
-    const input = screen.getByLabelText(/Monthly app hosting admission budget/);
+    const input = screen.getByLabelText(/Monthly Reliant Cloud admission budget/);
     expect(input).toHaveValue("90071992547409.93");
     expect(input).toHaveAttribute("readonly");
     fireEvent.click(screen.getByRole("button", { name: "Continue checkout" }));
@@ -86,8 +86,8 @@ describe("independent hosting consent", () => {
     render(<UsageBillingCard {...base} agreement={{ status: "pending", infraBudgetCents: 1000n }} />);
     expect(screen.getByRole("status")).toHaveTextContent(/not active until the server verifies/);
     expect(screen.getByRole("button", { name: "Check activation status" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Monthly app hosting admission budget/)).toHaveValue("10.00");
-    expect(screen.getByLabelText(/Monthly app hosting admission budget/)).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/Monthly Reliant Cloud admission budget/)).toHaveValue("10.00");
+    expect(screen.getByLabelText(/Monthly Reliant Cloud admission budget/)).toHaveAttribute("readonly");
   });
   it("does not offer consent to members or when rates are unknown", () => {
     const { rerender } = render(<UsageBillingCard {...base} canManage={false} />);
@@ -98,7 +98,7 @@ describe("independent hosting consent", () => {
   });
   it("renders server-verified active agreement independently of machines", () => {
     render(<UsageBillingCard {...base} agreement={{ status: "active", infraBudgetCents: 2500n }} />);
-    expect(screen.getByRole("status")).toHaveTextContent("App hosting billing is active.");
+    expect(screen.getByRole("status")).toHaveTextContent("Reliant Cloud billing is active.");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });

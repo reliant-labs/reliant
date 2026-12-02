@@ -141,7 +141,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     scopes: [
       {
         scope: "changes:read",
-        label: "Read an environment's changes snapshot, for an app not on Reliant hosting (changes:write and changes:launch include it)",
+        label: "Read an environment's changes snapshot, for an app not on Reliant Cloud (changes:write and changes:launch include it)",
       },
       { scope: "changes:write", label: "Draft, edit and stop changes (stopping is the kill switch)" },
       {

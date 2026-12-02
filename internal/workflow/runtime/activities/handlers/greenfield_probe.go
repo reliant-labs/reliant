@@ -47,7 +47,7 @@ import (
 // framework with a static-site exception and handed landing pages to other
 // hosts with no environments or deploy story. Deploy targets named
 // here must be ones forge has today: forge.External (Fly, Cloud Run, ECS,
-// Lambda) was removed and is tracked in forge#400. Reliant hosting refuses
+// Lambda) was removed and is tracked in forge#400. Reliant Cloud refuses
 // cron-kind workloads and operators, and the guidance says so.
 //
 // Three deliberate properties:
@@ -382,12 +382,12 @@ func BuildGreenfieldGuidance(configFiles []string) string {
 	b.WriteString("turn, and every sub-agent, forge's framework memory and its start-here skill — and ")
 	b.WriteString("--in-place keeps files already here rather than overwriting them.\n\n")
 
-	b.WriteString("Publishing defaults to Reliant hosting: a new forge project's staging and prod are ")
+	b.WriteString("Publishing defaults to Reliant Cloud: a new forge project's staging and prod are ")
 	b.WriteString("already bound to it, and `reliant forge env deploy <env>` ships it. A static site alone ")
 	b.WriteString("has a free tier (one site per org, and each environment's site counts — prod alone is free, ")
 	b.WriteString("staging too needs billing); hosted services and the managed database need billing, and without it ")
 	b.WriteString("the deploy is queued (exit 7) and goes live once the user sets billing up — hand them ")
-	b.WriteString("the link it prints. Reliant hosting runs services, workers and jobs; a cron-kind ")
+	b.WriteString("the link it prints. Reliant Cloud runs services, workers and jobs; a cron-kind ")
 	b.WriteString("workload or an operator needs a cluster they operate (a worker that runs its own ")
 	b.WriteString("schedule is fine hosted). Run `reliant forge agent skill load deploy/hosting` before deploying.\n\n")
 

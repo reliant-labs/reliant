@@ -151,7 +151,7 @@ const TAB_META: Record<
   usage: { label: "Usage & invoices", icon: BarChart3 },
   // Independent app hosting, the organization's: its agreement and budget,
   // usage per app and environment, and the free static tier.
-  hosting: { label: "App hosting", icon: Server },
+  hosting: { label: "Reliant Cloud", icon: Server },
   // Reliant's managed AI keys and spend. They used to be a tab of Settings →
   // AI, a third place Reliant appeared there; AI now shows Reliant once, as a
   // provider card that links here.
@@ -307,7 +307,7 @@ export function BillingSection() {
     <div className="flex min-w-0 flex-col gap-6">
       <SettingsPageHeader
         title="Billing & usage"
-        description="App hosting for your organization, plus your machine plan, AI credit, usage and invoices. Each has its own limit."
+        description="Reliant Cloud for your organization, plus your machine plan, AI credit, usage and invoices. Each has its own limit."
         className="mb-0"
       />
       <ProjectCostsPointer />

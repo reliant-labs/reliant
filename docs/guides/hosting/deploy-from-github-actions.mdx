@@ -5,13 +5,13 @@ description: "Ship every push to main from GitHub Actions: store a scoped deploy
 keywords: ["GitHub Actions deploy", "deploy from CI", "continuous deployment GitHub Actions", "FORGE_CONTROL_PLANE_TOKEN", "forge env deploy --approve", "deploy token"]
 ---
 
-By the end of this guide, every push to `main` deploys your forge project to Reliant hosting from GitHub Actions. One job builds the site, cuts a release and prints the plan. A second job deploys exactly that plan, and can wait for a reviewer first.
+By the end of this guide, every push to `main` deploys your forge project to Reliant Cloud from GitHub Actions. One job builds the site, cuts a release and prints the plan. A second job deploys exactly that plan, and can wait for a reviewer first.
 
 Splitting the two works because a forge release is cut once and promoted by digest: the deploy job builds nothing, and an approval bound to the plan's digest is refused if production moved in between ([Releases and promotion](/forge/deploy/releases-and-promotion)).
 
 ## Before you begin
 
-- A forge project with an environment bound to [Reliant hosting](/hosting/overview), committed to a GitHub repository. [Deploy a static site to a CDN](/guides/forge/deploy-static-site-cdn) creates one. This guide deploys `prod`.
+- A forge project with an environment bound to [Reliant Cloud](/hosting/overview), committed to a GitHub repository. [Deploy a static site to a CDN](/guides/forge/deploy-static-site-cdn) creates one. This guide deploys `prod`.
 - `forge_version` in `forge.yaml` naming a published forge release, v1.6.1 or later. The runner installs exactly that version.
 - Admin access to the repository, to add a secret, a workflow and an environment.
 

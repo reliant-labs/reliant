@@ -54,7 +54,7 @@ Every boundary of a forge app records logs, traces and metrics from the first co
 
 ### Operations: hand an alert to an agent with the evidence attached
 
-On Reliant hosting, a workflow trigger declared as `webhook: {source: alerting}` receives your organization's critical alerts and new or regressed error issues with no URL, token or alert route to set up. The built-in Autopilot on-call workflow uses it: each alert becomes one deduplicated GitHub issue, investigated read-only with the traces, logs and data the agent can reach. When a person labels the issue ready, the issue worker writes the fix and opens a pull request. Autopilot never merges; you do.
+On Reliant Cloud, a workflow trigger declared as `webhook: {source: alerting}` receives your organization's critical alerts and new or regressed error issues with no URL, token or alert route to set up. The built-in Autopilot on-call workflow uses it: each alert becomes one deduplicated GitHub issue, investigated read-only with the traces, logs and data the agent can reach. When a person labels the issue ready, the issue worker writes the fix and opens a pull request. Autopilot never merges; you do.
 
 - [Your organization's alerts as a trigger](/automations/webhooks#your-organizations-alerts)
 - [Autopilot: review, issues and on-call](/guides/autopilot)
@@ -73,7 +73,7 @@ Every default is a starting point, not a lock-in:
 
 - **Start anywhere.** Use any piece on its own, in any repo and any language. An existing app deploys from its own Dockerfile, and monitoring or release recording works without forge deploying anything. See [adopt an app that already exists](/forge/deploy/escape-hatches#adopt-an-app-that-already-exists).
 - **Bring your own.** Point an environment at your own database, identity provider or OpenTelemetry backend in its config. See [bring your own](/forge/deploy/escape-hatches#bring-your-own-database-identity-provider-or-telemetry-backend).
-- **Deploy where you want.** Reliant hosting, your own Kubernetes cluster, Docker Compose or plain host processes. See [self-hosted delivery](/forge/deploy/self-hosted-delivery).
+- **Deploy where you want.** Reliant Cloud, your own Kubernetes cluster, Docker Compose or plain host processes. See [self-hosted delivery](/forge/deploy/self-hosted-delivery).
 - **Any model.** Use your Claude, ChatGPT or Copilot subscription, your own API key, or local models, and mix them per workflow step. See [API keys and subscriptions](/settings/api-keys).
 - **Try it without an account.** [Deploy a Vite or Next.js app](/forge/deploy-without-an-account) with no signup and claim it later.
 
@@ -81,6 +81,6 @@ Every default is a starting point, not a lock-in:
 
 - [Reliant quick start](/getting-started/quick-start): run your first agent and workflow
 - [Forge quick start](/forge/quick-start): a prompt to a deployed URL
-- [Hosting](/hosting/overview): what Reliant hosting runs
+- [Hosting](/hosting/overview): what Reliant Cloud runs
 
 The product overview is on the [Reliant website](https://reliantlabs.io).
