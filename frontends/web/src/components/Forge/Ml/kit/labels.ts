@@ -131,6 +131,8 @@ export const verdictOf = table<MlReleaseVerdict>({
   [MlReleaseVerdict.REGRESSED]: { label: "Regressed", tone: "danger" },
   [MlReleaseVerdict.NOT_PROVEN]: { label: "Not proven", tone: "warning" },
   [MlReleaseVerdict.PENDING]: { label: "Pending", tone: "info" },
+  // No release-health check has judged the revision (the control plane sends none yet).
+  [MlReleaseVerdict.UNSPECIFIED]: { label: "Not checked", tone: "neutral" },
 });
 
 export const componentStateOf = table<MlComponentState>({

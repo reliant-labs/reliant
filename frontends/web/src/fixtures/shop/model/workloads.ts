@@ -91,6 +91,7 @@ function workloadRow(workload: string, env: DemoEnvKey, now: number, detail: boo
     healthReason: "",
     healthCause: "none",
     healthDetail: "",
+    suspendReason: "unspecified",
     readyReplicas: replicas,
     desiredReplicas: replicas,
     releaseVersion: version,

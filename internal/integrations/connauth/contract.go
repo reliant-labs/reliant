@@ -58,6 +58,22 @@ type Service interface {
 	// and is returned as the error for the caller to log.
 	UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
 
+	// UsableConnections reports, for each integration an agent node names a
+	// connection for (its `connections` argument: integration id to connection
+	// id), whether a call from this run could authenticate with THAT
+	// connection now. It walks Credential's order for a call that names a
+	// connection, and nothing else: the org's own identity a delegated broker
+	// owns (the run must be in an org its owner is a live member of), else
+	// the owner's own saved connection or one of the run's org's
+	// (connections.Resolver.Usable). It never asks after the owner's default
+	// connection or the integration's delegated authority: a named
+	// connection that is missing, of another org, or needs re-auth leaves the
+	// integration unusable, exactly as the call would fail.
+	//
+	// It records no use and decrypts nothing. An owner that cannot be read
+	// makes nothing usable, and is returned as the error for the caller to log.
+	UsableConnections(ctx context.Context, runID string, named map[string]string) (map[string]bool, error)
+
 	// ForTrigger resolves the credential a polled trigger authenticates with.
 	// It takes the trigger id and nothing else: the owner, the connection and
 	// the integration are read from the trigger row

@@ -13,6 +13,10 @@ import "./fixtures/previewBoot";
 // any module that reads it evaluates, and on a document that cannot work it
 // shows what is wrong and stops the boot — see lib/configGuard.ts.
 import "./lib/configGuard";
+// Then, when CANONICAL_APP_HOST is set, a page load on the forge host is sent
+// to it (stopping the boot), before the claim token below leaves the fragment —
+// see lib/canonicalHost.ts. Unset, a no-op.
+import "./lib/canonicalHostBoot";
 // Then a claim link's token leaves the address bar before the router or any
 // telemetry SDK can read it — see lib/claimLink.ts.
 import "./lib/claimLinkBoot";

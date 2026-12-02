@@ -1,0 +1,39 @@
+{
+  "version": {
+    "id": "shop.support-assistant/v1",
+    "modelId": "shop.support-assistant",
+    "version": "v1",
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "createdAt": "2026-12-01T12:00:00Z",
+    "source": "ML_VERSION_SOURCE_PUSHED",
+    "gateStatus": "pass",
+    "gatePassed": 1,
+    "gateTotal": 1,
+    "aliases": [
+      "prod"
+    ],
+    "serving": [
+      {
+        "serviceId": "shop.prod.support-assistant",
+        "env": "prod",
+        "revisionId": "shop.prod.support-assistant/v2",
+        "trafficShare": 1
+      }
+    ]
+  },
+  "gate": [
+    {
+      "name": "smoke",
+      "status": "pass"
+    }
+  ],
+  "aliasHistory": [
+    {
+      "alias": "prod",
+      "toVersionId": "shop.support-assistant/v1",
+      "at": "2026-12-01T12:00:00Z",
+      "reason": "promote",
+      "release": "v1"
+    }
+  ]
+}

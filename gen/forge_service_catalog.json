@@ -47,6 +47,7 @@
         "Database",
         "Endusers",
         "EngineEndUser",
+        "EngineGate",
         "EngineRun",
         "FeatureGate",
         "FileSystem",
@@ -102,6 +103,7 @@
         "ResetGuard",
         "Run",
         "RunLifecycle",
+        "Runlog",
         "Scenario",
         "ScheduleSyncer",
         "Seatmatch",
@@ -20079,7 +20081,7 @@
           "output": "reliant.v1.GetForgeTopologyResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -20157,7 +20159,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetForgeTopologyRequest",
             "OutputTypeFQ": "reliant.v1.GetForgeTopologyResponse",
             "InputProtoFile": "reliant/v1/forge.proto",
@@ -63687,6 +63690,16 @@
               "name": "is_git_repo",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "forge_project_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "forge_apps",
+              "kind": "message",
+              "type_name": "reliant.v1.SyncedForgeApps"
             }
           ],
           "reliant.v1.ProjectDiscovery": [
@@ -63949,6 +63962,40 @@
               "kind": "message",
               "type_name": "reliant.v1.RestartRequested",
               "oneof": "message"
+            }
+          ],
+          "reliant.v1.SyncedForgeApp": [
+            {
+              "name": "subpath",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SyncedForgeApps": [
+            {
+              "name": "repos",
+              "kind": "message",
+              "type_name": "reliant.v1.SyncedRepoForgeApps",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.SyncedRepoForgeApps": [
+            {
+              "name": "repo",
+              "kind": "string"
+            },
+            {
+              "name": "apps",
+              "kind": "message",
+              "type_name": "reliant.v1.SyncedForgeApp",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
             }
           ],
           "reliant.v1.SyncedRepoState": [
@@ -64324,6 +64371,9 @@
           "reliant.v1.RestartRequested": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ServerHeartbeat": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ServerMessage": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.SyncedForgeApp": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.SyncedForgeApps": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.SyncedRepoForgeApps": "reliant/v1/tools_daemon.proto",
           "reliant.v1.SyncedRepoState": "reliant/v1/tools_daemon.proto",
           "reliant.v1.TerminalInputMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.TerminalOutputMessage": "reliant/v1/tools_daemon.proto",
@@ -68747,6 +68797,13 @@
               "name": "continuation",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "connections",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "google.protobuf.Value"
             }
           ],
           "reliant.v1.CallLLMMessageInput": [
@@ -75879,6 +75936,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "EngineGate",
+      "name": "EngineGate",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.EngineGate",
+      "source": {
+        "path": "internal/app/providers_engine.go",
+        "symbol": "NewEngineGate"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "EngineRun",
       "name": "EngineRun",
       "kind": "component",
@@ -78011,6 +78080,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -78947,6 +79017,84 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "EngineGate",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Events",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Events",
+      "methods": [],
+      "candidates": [
+        "Runlog"
+      ],
+      "providers": [
+        "Runlog"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "EngineGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.OrgResolver",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Records",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Records",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Runs",
+      "methods": [],
+      "candidates": [
+        "Run",
+        "WorkerRun"
+      ],
+      "providers": [
+        "Run"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "FileSystem",
       "field": "Placement",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/file_system.Placement",
@@ -79068,6 +79216,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -81521,6 +81670,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -81957,6 +82107,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -81972,6 +82123,19 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Trigger",
+      "field": "NamedConnections",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.NamedConnections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections",
+        "CredentialsConnectionvault",
+        "Database"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Trigger",
@@ -82353,6 +82517,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -82532,6 +82697,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [

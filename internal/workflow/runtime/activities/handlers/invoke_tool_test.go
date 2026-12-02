@@ -40,6 +40,8 @@ func TestInvokeToolRefusesUnexposedToolAsStepConfigFailure(t *testing.T) {
 	assert.True(t, appErr.NonRetryable(), "no retry can expose the tool")
 	assert.Equal(t, temporal.ApplicationErrorCategoryBenign, appErr.Category())
 	assert.Contains(t, appErr.Message(), `tool "shell_output" is not exposed as a node`)
+	assert.Contains(t, appErr.Message(), "report_bug", "the refusal names the exposed tools")
+	assert.NotContains(t, appErr.Message(), "record_gtm_reply", "but never a feature-gated one: the message reaches its reader with no entitlement check")
 }
 
 // TestStructuredToolDataParsesTypedOutput is the behavioral core of

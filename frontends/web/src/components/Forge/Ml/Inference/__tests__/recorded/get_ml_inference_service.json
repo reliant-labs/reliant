@@ -1,0 +1,34 @@
+{
+  "service": {
+    "id": "shop.prod.support-assistant",
+    "name": "support-assistant",
+    "project": "shop",
+    "env": "prod",
+    "modelId": "shop.support-assistant",
+    "modelVersionId": "shop.support-assistant/v1",
+    "revisionId": "shop.prod.support-assistant/v2",
+    "release": "v2",
+    "rps": 0.16666666666666666,
+    "ttftP95Ms": 195,
+    "itlP95Ms": 24.25,
+    "e2eP95Ms": 975,
+    "queueP95Ms": "NaN",
+    "errorRatio": 0.02,
+    "sloAttainment": "NaN",
+    "sloTarget": "NaN",
+    "kvCacheRatio": 0.25,
+    "busyRatio": "NaN",
+    "tokensPerSecond": 8.333333333333334,
+    "usdPerMillionTokens": "NaN"
+  },
+  "revisions": [
+    {
+      "id": "shop.prod.support-assistant/v2",
+      "release": "v2",
+      "modelVersionId": "shop.support-assistant/v1",
+      "startedAt": "2026-12-01T12:00:00Z",
+      "trafficShare": 1,
+      "commit": "commit-v2"
+    }
+  ]
+}

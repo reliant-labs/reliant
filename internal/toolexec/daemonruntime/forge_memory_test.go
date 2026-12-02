@@ -140,6 +140,10 @@ func TestCollectRepoMemories_FrameworkOnceAndIdenticalCollapsed(t *testing.T) {
 	mem, ver1 := collectRepoMemories(root)
 	require.Contains(t, string(mem["a-forge"]), "notes a-forge")
 	require.Contains(t, string(mem["a-forge"]), string(framework), "first forge repo carries the framework")
+	// Marked, so the server can split the guide from the repo's own notes.
+	require.True(t, strings.HasPrefix(string(mem["a-forge"]), forgeGuideOpen+"\n"+string(framework)),
+		"the guide is wrapped in its markers, ahead of the repo's notes")
+	require.Contains(t, string(mem["a-forge"]), forgeGuideClose+"\n\nnotes a-forge")
 	require.Contains(t, string(mem["b-forge"]), "notes b-forge")
 	require.Contains(t, string(mem["b-forge"]), "`a-forge`")
 	require.NotContains(t, string(mem["b-forge"]), string(framework), "the second forge repo points at the first instead")

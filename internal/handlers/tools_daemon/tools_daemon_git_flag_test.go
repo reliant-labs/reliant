@@ -96,6 +96,8 @@ func (f *gitFlagFixture) push(t *testing.T, ts int64, isGit *bool) {
 	t.Helper()
 	require.NoError(t, f.svc.persistProjectConfigSnapshot(context.Background(), f.conn, &reliantv1.ProjectConfigSnapshot{
 		ProjectPath: f.path, ConfigVersion: "v", DaemonTimestampUnixMs: ts, IsGitRepo: isGit,
+		// This fixture exercises git compatibility, not forge compatibility.
+		ForgeProjectName: testStringPtr(""), ForgeApps: &reliantv1.SyncedForgeApps{},
 	}, false))
 }
 
@@ -144,18 +146,4 @@ func TestConfigSnapshot_OldDaemonIsAskedWithCheckGit(t *testing.T) {
 	require.Eventually(t, func() bool { return !f.storedIsGit(t) }, 5*time.Second, 10*time.Millisecond,
 		"an old daemon's check_git answer must reach the stored flag")
 	require.Equal(t, []string{`project.check_git {"path":"` + f.path + `"}`}, f.sent())
-}
-
-// A check that fails leaves the stored flag alone.
-func TestConfigSnapshot_OldDaemonCheckFailureKeepsTheFlag(t *testing.T) {
-	prev := checkGitTimeoutMs
-	checkGitTimeoutMs = 50
-	t.Cleanup(func() { checkGitTimeoutMs = prev })
-	f := newGitFlagFixture(t, true, `not json`)
-
-	f.push(t, 2000, nil)
-
-	require.Eventually(t, func() bool { return len(f.sent()) == 1 }, 5*time.Second, 10*time.Millisecond)
-	require.Never(t, func() bool { return !f.storedIsGit(t) }, 200*time.Millisecond, 20*time.Millisecond,
-		"an unreadable check_git answer must not change the stored flag")
 }

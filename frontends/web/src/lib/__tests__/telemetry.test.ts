@@ -59,7 +59,7 @@ vi.mock("../appBuild", () => ({
 import { holdLandingAttribution, LANDING_ATTRIBUTION_KEY } from "../landingAttribution";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { forgeAppHost, resetShellForTests, resolveShell } from "../shell";
+import { resetShellForTests, resolveShell } from "../shell";
 import {
   buildTelemetryConfig,
   DEMO_SHELL_SERVICE_NAME,
@@ -512,7 +512,8 @@ describe("the demo's visitors", () => {
     expect(config.serviceName).toBe(DEMO_SHELL_SERVICE_NAME);
     expect(DEMO_SHELL_SERVICE_NAME).toBe("reliant-forge-demo");
     expect(config.frontend).toBe("reliant-web");
-    expect(buildTelemetryConfig({ ...base, shell: "forge" }).serviceName).toBe("forge-web");
+    // One service for every host and journey: the forge brand is reliant-web too.
+    expect(buildTelemetryConfig({ ...base, shell: "forge" }).serviceName).toBe("reliant-web");
     expect(buildTelemetryConfig(base).serviceName).toBe("reliant-web");
   });
 
@@ -650,8 +651,7 @@ describe("the demo host on the production config document", () => {
     OTEL_REPLAY_SAMPLE_POLICY: "new-user-funnel",
   };
   const DEMO_KEYS = ["DEMO_TELEMETRY", "DEMO_TOUR", "DEMO_DATA_SOURCE", "DEMO_DATA_URL"];
-  const shellOn = (hostname: string) =>
-    resolveShell({ hostname, search: "", forgeHost: forgeAppHost(), electron: false, storage: null });
+  const shell = () => resolveShell({ search: "", pathname: "/", electron: false, storage: null });
 
   it("lets a render carry every demo key, and the KCL runtime projection emits each", () => {
     // config_schema_gen.json is what control-plane's render admits keys by;
@@ -664,11 +664,9 @@ describe("the demo host on the production config document", () => {
     }
   });
 
-  it("resolves the forge host to forge and every other prod host to Reliant (the demo layer is not a shell)", () => {
+  it("resolves every prod host to Reliant with no journey: the hostname picks nothing (the demo layer is not a shell)", () => {
     setRuntimeConfig(PROD_DOCUMENT);
-    expect(shellOn("demo.reliantlabs.io")).toBe("reliant");
-    expect(shellOn("forge.reliantlabs.io")).toBe("forge");
-    expect(shellOn("app.reliantlabs.io")).toBe("reliant");
+    expect(shell()).toBe("reliant");
   });
 });
 

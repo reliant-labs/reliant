@@ -1746,6 +1746,15 @@ message ManagedDatabase {
   // from a backup by the platform (RESTORE). UNSPECIFIED only from a server
   // that predates this field.
   ManagedDatabaseOrigin origin = 19;
+  // The bytes this database's backups occupy in the backup store: the live
+  // objects (base backups and WAL) of its archive streams, as the platform
+  // last listed them (every 6 hours). Soft-deleted copies the platform keeps
+  // as its own safety net are not counted. Backups count toward the org's
+  // storage pool at the one storage rate. Unset when not measured within
+  // the last 26 hours, or never: unset is "not known", never zero.
+  optional int64 backup_bytes = 20;
+  // When backup_bytes was measured. Unset exactly when backup_bytes is.
+  google.protobuf.Timestamp backup_bytes_measured_at = 21;
 }
 
 // ManagedDatabaseOrigin is how a managed database came to exist.

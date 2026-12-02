@@ -130,6 +130,23 @@ func underSystemd(parent Proc) bool {
 	return parent.PID == 1 || strings.Contains(parent.Cmdline, "systemd")
 }
 
+// ServiceUnit is the systemd service process self runs as, its parent being
+// ppid: the unit ("reliant-daemon.service") when a systemd service manager
+// is its parent, "" otherwise. Under procRoot ("/proc" in production); a
+// system without one yields "". The parent check matters: a process started
+// from a terminal sits in a cgroup under its session's user@<uid>.service
+// too, and that unit does not restart it.
+func ServiceUnit(procRoot string, self, ppid int) string {
+	parent := Proc{PID: ppid}
+	if raw, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(ppid), "cmdline")); err == nil {
+		parent.Cmdline = cmdline(raw, nil)
+	}
+	if !underSystemd(parent) {
+		return ""
+	}
+	return systemdUnit(procRoot, self)
+}
+
 // systemdUnit is the innermost .service in self's cgroup path, the unit
 // systemd runs it as ("reliant-daemon.service"); "" when there is none.
 func systemdUnit(procRoot string, self int) string {

@@ -137,7 +137,7 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Assets:      d.Assets.store(),
 		SendAs:      sendAs,
 		Threads:     threads,
-		// Aliases are off until every worker enforces them
+		// Send-as aliases are on by default; an operator can turn them off
 		// (GTM_SEND_AS_ALIAS_ENABLED).
 		Cfg:       d.Gtm,
 		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
@@ -217,6 +217,9 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
+		// record_gtm_reply (the reply watcher) reads a sent email's thread
+		// as the run's owner, through their own connection.
+		Threads: gtmWorkerThreads(d.Credentials, log),
 		// No agent tool sets an alias; set as the api's, so the two
 		// processes never disagree about it.
 		Cfg:       d.Gtm,
@@ -229,6 +232,28 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Service: svc,
 		Email:   email.NewApprover(svc, email.NewConnectionAccounts(d.ConnectionVault)),
 	}, nil
+}
+
+// gtmWorkerThreads is the reader of a sent email's Gmail thread on the
+// worker, over the worker's credential source as a user's own (ForUser: the
+// user's own connection only), or nil (record_gtm_reply unavailable) when
+// the source cannot resolve a user's own connection.
+func gtmWorkerThreads(creds *WorkerIntegrationCredentials, log *slog.Logger) gtmsvc.Threads {
+	if creds == nil {
+		log.Warn("gtm: reading Gmail threads unavailable: no integration credentials")
+		return nil
+	}
+	users, ok := creds.Source.(email.UserCredentials)
+	if !ok {
+		log.Warn("gtm: reading Gmail threads unavailable: the credential source cannot read a user's own connection")
+		return nil
+	}
+	threads, err := email.NewThreadReader(email.ThreadDeps{Runner: httpaction.NewRunner(netguard.New()), Credentials: users})
+	if err != nil {
+		log.Error("gtm: reading Gmail threads unavailable", "error", err)
+		return nil
+	}
+	return threads
 }
 
 // GtmAssets is the GTM assets bucket (internal/gtm/assetstore over forge

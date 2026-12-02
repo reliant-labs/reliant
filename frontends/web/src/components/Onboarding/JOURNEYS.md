@@ -188,8 +188,14 @@ route: {
     rest.
   - With no `open`, the step navigates to `path`, and only when the user is
     off it.
-- **Arriving off the page any other way** (a reload, or the user wandering
-  off) shows an "Open <page>" card instead of an empty spotlight.
+- **A link that starts the tour** (the document opens on `/?tour=forge`,
+  `/inbox?tour=demo:dm-trace`, or a reload of one) goes straight to the
+  step's page: the root's `beforeLoad` redirects when its match's `cause` is
+  `"enter"`, which TanStack reports only for the document's first route
+  (`tourStart.ts`). The link's other search keys ride along.
+- **Wandering off mid-tour** (an ordinary link, the home, Back) is a
+  navigation with `cause` `"stay"`: the user stays where they went, and the
+  step shows an "Open <page>" card instead of an empty spotlight.
 
 ### `advanceOn`: required actions
 

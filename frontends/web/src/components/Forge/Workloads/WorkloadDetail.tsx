@@ -69,6 +69,7 @@ import { Ago, BUTTON_PRIMARY, BUTTON_SECONDARY, Facts, INK_LINK, Note, Panel, Ro
 import { shortVersion } from "../Releases/releaseModel";
 import { usePromoterNames } from "../Releases/useReleaseData";
 import { runStateOf } from "../runStateVocabulary";
+import { isAsleep } from "./health";
 import {
   JOB_STATUS,
   KIND_LABEL,
@@ -421,10 +422,15 @@ function WorkloadHeader({
 
   // Run state: what the platform says, else the server's verdict.
   const runState = observed ? runStateOf(observed) : null;
-  const suspended = summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired";
+  // Asleep (scale-to-zero) is not a stop: nothing to Start (the next request
+  // wakes it), and the owner may still Stop it.
+  const asleep = runState ? runState.kind === "asleep" : !!summary && isAsleep(summary);
+  const suspended = !asleep && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired");
   const deploymentId = observed?.deployment_id || "";
   const canRunState = !actions.unavailableReason && !!deploymentId && !isJob;
-  const restartBlocked = actions.unavailableReason ?? (suspended ? "Start it first: a stopped workload has no pods to restart." : null);
+  const restartBlocked =
+    actions.unavailableReason ??
+    (asleep ? "Asleep: it has no pods to restart. Its next request wakes it." : suspended ? "Start it first: a stopped workload has no pods to restart." : null);
 
   const run = async (what: "restart" | RunStateRequest) => {
     setPending(what);
@@ -599,6 +605,10 @@ function WorkloadHeader({
       {actions.unavailableReason && !isJob ? (
         <p className="text-xs text-ink-muted" data-testid="workload-restart-unavailable">
           {actions.unavailableReason}
+        </p>
+      ) : asleep && !isJob ? (
+        <p className="text-xs text-ink-muted" data-testid="workload-asleep">
+          {name} is asleep in {env.name}. {runState?.detail || "Nothing used it for its idle window, and its next request wakes it."}
         </p>
       ) : (
         suspended &&

@@ -655,6 +655,51 @@ func (x *DaemonStopConfig) GetInstance() *DaemonInstanceConfig {
 	return nil
 }
 
+// DaemonRestartConfig is `reliant daemon restart`'s config.
+type DaemonRestartConfig struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Instance      *DaemonInstanceConfig  `protobuf:"bytes,1,opt,name=instance,proto3" json:"instance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DaemonRestartConfig) Reset() {
+	*x = DaemonRestartConfig{}
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonRestartConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonRestartConfig) ProtoMessage() {}
+
+func (x *DaemonRestartConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonRestartConfig.ProtoReflect.Descriptor instead.
+func (*DaemonRestartConfig) Descriptor() ([]byte, []int) {
+	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DaemonRestartConfig) GetInstance() *DaemonInstanceConfig {
+	if x != nil {
+		return x.Instance
+	}
+	return nil
+}
+
 // DaemonLogsConfig is `reliant daemon logs`'s config.
 type DaemonLogsConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -665,7 +710,7 @@ type DaemonLogsConfig struct {
 
 func (x *DaemonLogsConfig) Reset() {
 	*x = DaemonLogsConfig{}
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -677,7 +722,7 @@ func (x *DaemonLogsConfig) String() string {
 func (*DaemonLogsConfig) ProtoMessage() {}
 
 func (x *DaemonLogsConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -690,7 +735,7 @@ func (x *DaemonLogsConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonLogsConfig.ProtoReflect.Descriptor instead.
 func (*DaemonLogsConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{4}
+	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DaemonLogsConfig) GetInstance() *DaemonInstanceConfig {
@@ -711,7 +756,7 @@ type DaemonRegisterConfig struct {
 
 func (x *DaemonRegisterConfig) Reset() {
 	*x = DaemonRegisterConfig{}
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +768,7 @@ func (x *DaemonRegisterConfig) String() string {
 func (*DaemonRegisterConfig) ProtoMessage() {}
 
 func (x *DaemonRegisterConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +781,7 @@ func (x *DaemonRegisterConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonRegisterConfig.ProtoReflect.Descriptor instead.
 func (*DaemonRegisterConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{5}
+	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DaemonRegisterConfig) GetAccount() string {
@@ -848,7 +893,10 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\areliant\x12\x06daemon\x12\x06status\"t\n" +
 	"\x10DaemonStopConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1b\xca\xc1\x18\x17\n" +
-	"\areliant\x12\x06daemon\x12\x04stop\"t\n" +
+	"\areliant\x12\x06daemon\x12\x04stop\"z\n" +
+	"\x13DaemonRestartConfig\x12C\n" +
+	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1e\xca\xc1\x18\x1a\n" +
+	"\areliant\x12\x06daemon\x12\arestart\"t\n" +
 	"\x10DaemonLogsConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1b\xca\xc1\x18\x17\n" +
 	"\areliant\x12\x06daemon\x12\x04logs\"\xd6\x01\n" +
@@ -869,28 +917,30 @@ func file_reliant_config_v1_daemon_config_proto_rawDescGZIP() []byte {
 	return file_reliant_config_v1_daemon_config_proto_rawDescData
 }
 
-var file_reliant_config_v1_daemon_config_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_reliant_config_v1_daemon_config_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_reliant_config_v1_daemon_config_proto_goTypes = []any{
 	(*DaemonInstanceConfig)(nil), // 0: reliant.config.v1.DaemonInstanceConfig
 	(*DaemonConfig)(nil),         // 1: reliant.config.v1.DaemonConfig
 	(*DaemonStatusConfig)(nil),   // 2: reliant.config.v1.DaemonStatusConfig
 	(*DaemonStopConfig)(nil),     // 3: reliant.config.v1.DaemonStopConfig
-	(*DaemonLogsConfig)(nil),     // 4: reliant.config.v1.DaemonLogsConfig
-	(*DaemonRegisterConfig)(nil), // 5: reliant.config.v1.DaemonRegisterConfig
-	(*durationpb.Duration)(nil),  // 6: google.protobuf.Duration
+	(*DaemonRestartConfig)(nil),  // 4: reliant.config.v1.DaemonRestartConfig
+	(*DaemonLogsConfig)(nil),     // 5: reliant.config.v1.DaemonLogsConfig
+	(*DaemonRegisterConfig)(nil), // 6: reliant.config.v1.DaemonRegisterConfig
+	(*durationpb.Duration)(nil),  // 7: google.protobuf.Duration
 }
 var file_reliant_config_v1_daemon_config_proto_depIdxs = []int32{
 	0, // 0: reliant.config.v1.DaemonConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	6, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
-	6, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
+	7, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
+	7, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
 	0, // 3: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
 	0, // 4: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 5: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	0, // 5: reliant.config.v1.DaemonRestartConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 6: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_daemon_config_proto_init() }
@@ -904,7 +954,7 @@ func file_reliant_config_v1_daemon_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_config_v1_daemon_config_proto_rawDesc), len(file_reliant_config_v1_daemon_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

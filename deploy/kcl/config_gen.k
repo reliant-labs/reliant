@@ -1045,6 +1045,78 @@ daemonStopConfigEnvMap = lambda c: DaemonStopConfig, config_secrets: [str] -> {s
     } | {_k: _sensitive[_k] for _k in _sensitive if _k in config_secrets}
 }
 
+# forge:section schema DaemonRestartConfigInstance
+# forge:hash=4d3b65f1f3f1141da8843ee40f4a32235d10557aa37c8138f352eb932dcb23d1
+# DaemonRestartConfigInstance is the instance block (DaemonInstanceConfig) — author its values in config.k as `instance.<field> = ...`.
+schema DaemonRestartConfigInstance:
+    # Data directory (default: this instance's directory under ~/.reliant/instances)
+    data_dir: str = ""
+    # Account (user id) this daemon runs as; selects among several accounts on one server
+    account: str = ""
+    # Workspace this daemon serves (defaults to the git worktree root of the current directory)
+    workspace: str = ""
+
+# forge:section schema DaemonRestartConfig
+# forge:hash=178a1dc1d9b0add9d5eae1d3ca972257ad55d54d6d8ff31bb6670a217de4d7c7
+schema DaemonRestartConfig:
+    # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
+    instance: DaemonRestartConfigInstance = DaemonRestartConfigInstance {}
+
+# forge:section env-map daemonRestartConfigEnvMap
+# forge:hash=bc77bf20c2f2ab2543b0ebaad479961e00f1117c64741b818340abae86dc22a1
+# Every ENV_VAR DaemonRestartConfig declares `sensitive: true` for. Used by forge's
+# host-mode config probe, which resolves the whole config for `forge env up`
+# and the parity report. A WORKLOAD must not use it: naming every
+# credential is the broadcast that put one feature's secretKeyRef on
+# every pod. Declare what a workload reads in its `config_secrets` instead.
+DAEMON_RESTART_CONFIG_SENSITIVE_ENV: [str] = [
+    # forge:section DAEMON_RESTART_CONFIG_SENSITIVE_ENV (end)
+    # forge:hash=75bc92389f8923a48e6c5b079993c47cbcb77eb681f7718b9f6122fcce5472cc
+]
+
+# Every ENV_VAR DaemonRestartConfig declares BOTH `sensitive: true` and
+# `optional: true` for. The secret pre-flight skips these: a declared
+# secret with no value is an error by default, and this is the author
+# stating that THIS one's absence is intended (a tier's off-switch, a
+# credential only some environments own).
+DAEMON_RESTART_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
+    # forge:section DAEMON_RESTART_CONFIG_OPTIONAL_SECRET_ENV (end)
+    # forge:hash=adace1681b58d1e478a05105a0864bddd44210e326b822aa2ec70a34921848a3
+]
+
+# daemonRestartConfigEnvMap projects a typed DaemonRestartConfig into a workload's env MAP (fw.Workload.env):
+# one entry per field that declares an env_var, keyed by ENV_VAR name — a
+# string for an ordinary field, a forge.SecretRef for a sensitive one.
+#
+# Non-sensitive fields are projected for EVERY caller: they are inline
+# values, so they carry no credential and no start-time dependency.
+# Sensitive fields are projected ONLY when `config_secrets` NAMES them, so a
+# workload's manifest carries the secretKeyRefs it declared and no others.
+# A pod whose secretKeyRef names a missing key does not start — it stalls
+# in CreateContainerConfigError with no application log — so a credential
+# broadcast to workloads that never read it turns one feature's missing
+# secret into a whole namespace outage.
+#
+#     env = daemonRestartConfigEnvMap(cfg, config_secrets) | {EXTRA = "value"}
+daemonRestartConfigEnvMap = lambda c: DaemonRestartConfig, config_secrets: [str] -> {str: str | forge.SecretRef} {
+    _sensitive: {str: forge.SecretRef} = {
+        # forge:section daemonRestartConfigEnvMap secrets (end)
+        # forge:hash=17355a73ea9e1950c12bb1755aeadcf978ff22ae07cddcadfb2f79a4a49453c3
+    }
+    assert all _n in config_secrets { _n in _sensitive }, \
+        "daemonRestartConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of DaemonRestartConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
+    {
+        # forge:section daemonRestartConfigEnvMap values instance
+        # forge:hash=dff556f96354b0d7ed966881265d10e149d550fdffbddff5216dea71b49b96a4
+        "DAEMON_DATA_DIR" = c.instance.data_dir
+        "RELIANT_INSTANCE_ACCOUNT" = c.instance.account
+        "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
+
+        # forge:section daemonRestartConfigEnvMap values (end)
+        # forge:hash=1a8ad65d744df78d67ea677012f7d7769404276554cc05fba27cf2114f670ee8
+    } | {_k: _sensitive[_k] for _k in _sensitive if _k in config_secrets}
+}
+
 # forge:section schema DaemonLogsConfigInstance
 # forge:hash=f049f23c969bd9e659f2cbd4831892ff92c04238eff4ddda283330e57dd7d59b
 # DaemonLogsConfigInstance is the instance block (DaemonInstanceConfig) — author its values in config.k as `instance.<field> = ...`.
@@ -1666,7 +1738,7 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=54e08469e25dd1bea161a2d20a40ec408fbed675019b17938f740e6902127db7
+# forge:hash=c99b9e2f77c2d3bd0fdffb5fcd155d91608185a1ffb6a90514413720cb7a6fd0
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for
@@ -1675,8 +1747,8 @@ schema ServerProcessConfigGtm:
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
     # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
     attach_from_chat_enabled: bool = False
-    # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default false, until every worker enforces aliases)
-    send_as_alias_enabled: bool = False
+    # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)
+    send_as_alias_enabled: bool = True
 
 # forge:section schema ServerProcessConfigGtmAssets
 # forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
@@ -2203,7 +2275,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
 }
 
 # forge:section process-selector ReliantProcess
-# forge:hash=9605edd0c8e8d438c0848683c8853ec2ad63e2b99d6c2faa3c001977def94b66
+# forge:hash=e9fcd18369dd5a6a551e61df4b016a449d26298df5017db74cbce5d6f4cf4483
 # The `reliant` binary binds a config per subcommand, so a workload's env is the
 # binary's root config PLUS the config of the subcommand its process runs.
 # ReliantProcess carries the instances (config.k declares one); reliantProcessEnvMap
@@ -2229,6 +2301,8 @@ schema ReliantProcess:
     daemon_status_config?: DaemonStatusConfig
     # `reliant daemon stop`
     daemon_stop_config?: DaemonStopConfig
+    # `reliant daemon restart`
+    daemon_restart_config?: DaemonRestartConfig
     # `reliant daemon logs`
     daemon_logs_config?: DaemonLogsConfig
     # `reliant daemon register`
@@ -2264,7 +2338,7 @@ reliantProcessEnvMap = lambda p: ReliantProcess, argv: [str], config_secrets: [s
     _rest = argv[_at[0] + 1:] if _at else argv
     _flags = [_i for _i, _a in _rest if _a.startswith("-")]
     _path = _rest[:_flags[0]] if _flags else _rest
-    _cmd = "api_server_config" if _path[:2] == ["server", "api"] else "daemon_config" if _path[:2] == ["daemon", "start"] else "daemon_status_config" if _path[:2] == ["daemon", "status"] else "daemon_stop_config" if _path[:2] == ["daemon", "stop"] else "daemon_logs_config" if _path[:2] == ["daemon", "logs"] else "daemon_register_config" if _path[:2] == ["daemon", "register"] else "gateway_config" if _path[:2] == ["server", "gateway"] else "worker_config" if _path[:2] == ["server", "worker"] else "preview_url_config" if _path[:1] == ["preview-url"] else ""
+    _cmd = "api_server_config" if _path[:2] == ["server", "api"] else "daemon_config" if _path[:2] == ["daemon", "start"] else "daemon_status_config" if _path[:2] == ["daemon", "status"] else "daemon_stop_config" if _path[:2] == ["daemon", "stop"] else "daemon_restart_config" if _path[:2] == ["daemon", "restart"] else "daemon_logs_config" if _path[:2] == ["daemon", "logs"] else "daemon_register_config" if _path[:2] == ["daemon", "register"] else "gateway_config" if _path[:2] == ["server", "gateway"] else "worker_config" if _path[:2] == ["server", "worker"] else "preview_url_config" if _path[:1] == ["preview-url"] else ""
     _root_sensitive: [str] = RELIANT_CONFIG_SENSITIVE_ENV
     _in_auth_config = any _p in [["auth"], ["update"]] { _path[:len(_p)] == _p }
     _in_cli_config = any _p in [["auth"], ["chat"], ["daemon"], ["github"], ["integrations"], ["machine"], ["mcp"], ["models"], ["pipeline"], ["preview"], ["project"], ["providers"], ["trigger"], ["workflow"], ["worktree"]] { _path[:len(_p)] == _p }
@@ -2272,12 +2346,12 @@ reliantProcessEnvMap = lambda p: ReliantProcess, argv: [str], config_secrets: [s
     _in_server_process_config = any _p in [["server"]] { _path[:len(_p)] == _p }
     _in_vault_maintenance_config = any _p in [["db", "vault"]] { _path[:len(_p)] == _p }
     _sub_sensitive: [str] = [] + (AUTH_CONFIG_SENSITIVE_ENV if _in_auth_config else []) + (C_L_I_CONFIG_SENSITIVE_ENV if _in_cli_config else []) + (DATABASE_CONFIG_SENSITIVE_ENV if _in_database_config else []) + (SERVER_PROCESS_CONFIG_SENSITIVE_ENV if _in_server_process_config else []) + (VAULT_MAINTENANCE_CONFIG_SENSITIVE_ENV if _in_vault_maintenance_config else [])
-    _cmd_sensitive: [str] = API_SERVER_CONFIG_SENSITIVE_ENV if _cmd == "api_server_config" else DAEMON_CONFIG_SENSITIVE_ENV if _cmd == "daemon_config" else DAEMON_STATUS_CONFIG_SENSITIVE_ENV if _cmd == "daemon_status_config" else DAEMON_STOP_CONFIG_SENSITIVE_ENV if _cmd == "daemon_stop_config" else DAEMON_LOGS_CONFIG_SENSITIVE_ENV if _cmd == "daemon_logs_config" else DAEMON_REGISTER_CONFIG_SENSITIVE_ENV if _cmd == "daemon_register_config" else GATEWAY_CONFIG_SENSITIVE_ENV if _cmd == "gateway_config" else WORKER_CONFIG_SENSITIVE_ENV if _cmd == "worker_config" else PREVIEW_U_R_L_CONFIG_SENSITIVE_ENV if _cmd == "preview_url_config" else []
+    _cmd_sensitive: [str] = API_SERVER_CONFIG_SENSITIVE_ENV if _cmd == "api_server_config" else DAEMON_CONFIG_SENSITIVE_ENV if _cmd == "daemon_config" else DAEMON_STATUS_CONFIG_SENSITIVE_ENV if _cmd == "daemon_status_config" else DAEMON_STOP_CONFIG_SENSITIVE_ENV if _cmd == "daemon_stop_config" else DAEMON_RESTART_CONFIG_SENSITIVE_ENV if _cmd == "daemon_restart_config" else DAEMON_LOGS_CONFIG_SENSITIVE_ENV if _cmd == "daemon_logs_config" else DAEMON_REGISTER_CONFIG_SENSITIVE_ENV if _cmd == "daemon_register_config" else GATEWAY_CONFIG_SENSITIVE_ENV if _cmd == "gateway_config" else WORKER_CONFIG_SENSITIVE_ENV if _cmd == "worker_config" else PREVIEW_U_R_L_CONFIG_SENSITIVE_ENV if _cmd == "preview_url_config" else []
     assert all _n in config_secrets { _n in _root_sensitive or _n in _sub_sensitive or _n in _cmd_sensitive }, \
         "reliantProcessEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _root_sensitive and _n not in _sub_sensitive and _n not in _cmd_sensitive]}, which is not a `sensitive` field of the config(s) a `reliant` process running ${_path} loads. Sensitive fields: ${sorted(_root_sensitive + _sub_sensitive + _cmd_sensitive)}."
     _root_env = reliantConfigEnvMap((p.reliant_config if p.reliant_config not in [None, Undefined] else ReliantConfig {}), [_n for _n in config_secrets if _n in _root_sensitive])
     _sub_env = {} | (authConfigEnvMap((p.auth_config if p.auth_config not in [None, Undefined] else AuthConfig {}), [_n for _n in config_secrets if _n in AUTH_CONFIG_SENSITIVE_ENV]) if _in_auth_config else {}) | (cLIConfigEnvMap((p.cli_config if p.cli_config not in [None, Undefined] else CLIConfig {}), [_n for _n in config_secrets if _n in C_L_I_CONFIG_SENSITIVE_ENV]) if _in_cli_config else {}) | (databaseConfigEnvMap((p.database_config if p.database_config not in [None, Undefined] else DatabaseConfig {}), [_n for _n in config_secrets if _n in DATABASE_CONFIG_SENSITIVE_ENV]) if _in_database_config else {}) | (serverProcessConfigEnvMap((p.server_process_config if p.server_process_config not in [None, Undefined] else ServerProcessConfig {}), [_n for _n in config_secrets if _n in SERVER_PROCESS_CONFIG_SENSITIVE_ENV]) if _in_server_process_config else {}) | (vaultMaintenanceConfigEnvMap((p.vault_maintenance_config if p.vault_maintenance_config not in [None, Undefined] else VaultMaintenanceConfig {}), [_n for _n in config_secrets if _n in VAULT_MAINTENANCE_CONFIG_SENSITIVE_ENV]) if _in_vault_maintenance_config else {})
-    _cmd_env = apiServerConfigEnvMap((p.api_server_config if p.api_server_config not in [None, Undefined] else ApiServerConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "api_server_config" else daemonConfigEnvMap((p.daemon_config if p.daemon_config not in [None, Undefined] else DaemonConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_config" else daemonStatusConfigEnvMap((p.daemon_status_config if p.daemon_status_config not in [None, Undefined] else DaemonStatusConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_status_config" else daemonStopConfigEnvMap((p.daemon_stop_config if p.daemon_stop_config not in [None, Undefined] else DaemonStopConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_stop_config" else daemonLogsConfigEnvMap((p.daemon_logs_config if p.daemon_logs_config not in [None, Undefined] else DaemonLogsConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_logs_config" else daemonRegisterConfigEnvMap((p.daemon_register_config if p.daemon_register_config not in [None, Undefined] else DaemonRegisterConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_register_config" else gatewayConfigEnvMap((p.gateway_config if p.gateway_config not in [None, Undefined] else GatewayConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "gateway_config" else workerConfigEnvMap((p.worker_config if p.worker_config not in [None, Undefined] else WorkerConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "worker_config" else previewURLConfigEnvMap((p.preview_url_config if p.preview_url_config not in [None, Undefined] else PreviewURLConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "preview_url_config" else {}
+    _cmd_env = apiServerConfigEnvMap((p.api_server_config if p.api_server_config not in [None, Undefined] else ApiServerConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "api_server_config" else daemonConfigEnvMap((p.daemon_config if p.daemon_config not in [None, Undefined] else DaemonConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_config" else daemonStatusConfigEnvMap((p.daemon_status_config if p.daemon_status_config not in [None, Undefined] else DaemonStatusConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_status_config" else daemonStopConfigEnvMap((p.daemon_stop_config if p.daemon_stop_config not in [None, Undefined] else DaemonStopConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_stop_config" else daemonRestartConfigEnvMap((p.daemon_restart_config if p.daemon_restart_config not in [None, Undefined] else DaemonRestartConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_restart_config" else daemonLogsConfigEnvMap((p.daemon_logs_config if p.daemon_logs_config not in [None, Undefined] else DaemonLogsConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_logs_config" else daemonRegisterConfigEnvMap((p.daemon_register_config if p.daemon_register_config not in [None, Undefined] else DaemonRegisterConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "daemon_register_config" else gatewayConfigEnvMap((p.gateway_config if p.gateway_config not in [None, Undefined] else GatewayConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "gateway_config" else workerConfigEnvMap((p.worker_config if p.worker_config not in [None, Undefined] else WorkerConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "worker_config" else previewURLConfigEnvMap((p.preview_url_config if p.preview_url_config not in [None, Undefined] else PreviewURLConfig {}), [_n for _n in config_secrets if _n in _cmd_sensitive]) if _cmd == "preview_url_config" else {}
     _root_env | _sub_env | _cmd_env
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn"
 )
 
 var brokerIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
@@ -364,6 +365,78 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 		}
 	}
 	return usable, nil
+}
+
+// UsableConnections implements Service.
+func (s *source) UsableConnections(ctx context.Context, runID string, named map[string]string) (map[string]bool, error) {
+	usable := map[string]bool{}
+	if s == nil || s.resolver == nil || len(named) == 0 {
+		return usable, nil
+	}
+	var saved []connections.Ref
+	var firstErr error
+	for integrationID, connectionID := range named {
+		if connectionID == "" {
+			continue
+		}
+		ok, handled, err := s.orgActingUsable(ctx, runID, integrationID, connectionID)
+		if handled {
+			usable[integrationID] = ok
+			if err != nil && firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		saved = append(saved, connections.Ref{ConnectionID: connectionID, IntegrationID: integrationID})
+	}
+	if len(saved) == 0 {
+		return usable, firstErr
+	}
+	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, saved)
+	if err != nil {
+		return usable, mapError(err)
+	}
+	for _, ref := range saved {
+		// No fall-back: a named connection that is not usable leaves its
+		// integration's tools withheld, never offered on the owner's default
+		// or a delegated authority's credential.
+		usable[ref.IntegrationID] = results[ref] == nil
+	}
+	return usable, firstErr
+}
+
+// orgActingUsable answers UsableConnections for a connection id an org's
+// delegated identity owns (orgActingCredential's case): the run must belong
+// to an org its owner is a live member of. handled is false for any other id.
+// Whether the org has the identity linked, and its integrations policy, are
+// judged when a call is made, as for the delegated fall-back
+// UsableIntegrations reports: asking the broker here would mint a token every
+// turn.
+func (s *source) orgActingUsable(ctx context.Context, runID, integrationID, connectionID string) (usable, handled bool, err error) {
+	broker, ok := s.delegatedBroker(namedconn.Spec(integrationID))
+	if !ok {
+		return false, false, nil
+	}
+	org, ok := broker.(OrgActingBroker)
+	if !ok || !org.OwnsConnectionID(connectionID) {
+		return false, false, nil
+	}
+	orgs, ok := s.resolver.(runOrgs)
+	if !ok {
+		return false, true, nil
+	}
+	owner, err := s.resolver.OwnerOf(ctx, runID)
+	if err != nil {
+		return false, true, ownerErr(err)
+	}
+	orgID, err := orgs.RunOrgOf(ctx, runID)
+	if err != nil {
+		return false, true, ownerErr(err)
+	}
+	if orgID == "" || authz.OrgMemberDenial(ctx, owner, orgID) != nil {
+		return false, true, nil
+	}
+	return true, true, nil
 }
 
 // ForTrigger implements Service.

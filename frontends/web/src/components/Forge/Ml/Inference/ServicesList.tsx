@@ -15,6 +15,7 @@ import {
   eventKindOf,
   fmtAgo,
   fmtMs,
+  fmtRps,
   fmtPct,
   fmtUsd,
   Grid,
@@ -34,6 +35,9 @@ import {
   MlAlertsTable,
   ORG_SUBJECT,
   verdictOf,
+  has,
+  NOT_COLLECTED,
+  orNotCollected,
   type MlColumn,
 } from "../kit";
 import { kvTone, owningServiceId, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
@@ -41,13 +45,15 @@ import { kvTone, owningServiceId, servicesKpis, servingAlertBelongsToServices, s
 const SERVING_KINDS = new Set([MlSubjectKind.INFERENCE_SERVICE, MlSubjectKind.REVISION, MlSubjectKind.REPLICA]);
 const isServing = (kind: MlSubjectKind | undefined) => kind !== undefined && SERVING_KINDS.has(kind);
 const gpuName = (product: string) => product.replace(/^NVIDIA\s+/, "").replace(/\s+\d+GB.*$/, "");
+/** "2×H100", or "not collected" when nothing reported the service's accelerators. */
+const gpus = (s: MlInferenceService) => (s.accelerators > 0 ? `${s.accelerators}×${gpuName(s.acceleratorProduct)}` : NOT_COLLECTED);
 
 export function ServicesList() {
   const list = useMl("listMlInferenceServices", {});
   return (
     <MlFrame view="inference">
       <MlRead query={list} what="inference services">
-        {(data) => <ServicesBody services={data.services} />}
+        {(data) => (data.services.length === 0 ? <NoServices /> : <ServicesBody services={data.services} />)}
       </MlRead>
     </MlFrame>
   );
@@ -93,20 +99,21 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
       render: (s) => (
         <span className="inline-flex items-center justify-end gap-2">
           <Sparkline values={s.rpsSeries?.y ?? []} width={44} height={16} />
-          <span className="w-7">{s.rps >= 10 ? Math.round(s.rps) : s.rps.toFixed(1)}</span>
+          <span className={has(s.rps) ? "w-7" : "text-ink-muted"}>{fmtRps(s.rps)}</span>
         </span>
       ),
-      sort: (s) => s.rps,
+      sort: (s) => (has(s.rps) ? s.rps : -1),
     },
-    { key: "ttft", header: "TTFT p95", numeric: true, render: (s) => <NaCell value={s.ttftP95Ms} format={fmtMs} why="no token generation" />, sort: (s) => s.ttftP95Ms || 0 },
-    { key: "itl", header: "ITL p95", numeric: true, render: (s) => <NaCell value={s.itlP95Ms} format={fmtMs} why="no token generation" />, sort: (s) => s.itlP95Ms || 0 },
-    { key: "e2e", header: "e2e p95", numeric: true, render: (s) => fmtMs(s.e2eP95Ms), sort: (s) => s.e2eP95Ms },
-    { key: "err", header: "Err", numeric: true, render: (s) => fmtPct(s.errorRatio, s.errorRatio < 0.01 ? 2 : 1), sort: (s) => s.errorRatio },
+    { key: "ttft", header: "TTFT p95", numeric: true, render: (s) => <NaCell value={s.ttftP95Ms} format={fmtMs} na={observed(s) && "no token generation"} />, sort: (s) => s.ttftP95Ms || 0 },
+    { key: "itl", header: "ITL p95", numeric: true, render: (s) => <NaCell value={s.itlP95Ms} format={fmtMs} na={observed(s) && "no token generation"} />, sort: (s) => s.itlP95Ms || 0 },
+    { key: "e2e", header: "e2e p95", numeric: true, render: (s) => <NaCell value={s.e2eP95Ms} format={fmtMs} />, sort: (s) => s.e2eP95Ms || 0 },
+    { key: "err", header: "Err", numeric: true, render: (s) => <NaCell value={s.errorRatio} format={(v) => fmtPct(v, v < 0.01 ? 2 : 1)} />, sort: (s) => s.errorRatio || 0 },
     {
       key: "slo",
       header: "SLO",
       numeric: true,
       render: (s) => {
+        if (!has(s.sloAttainment)) return <span className="text-ink-muted" title="No SLO is declared for this service">no SLO</span>;
         const tone = sloTone(s.sloAttainment, s.sloTarget);
         return (
           <span title={`Target ${fmtPct(s.sloTarget, 1)}`} className={tone === "danger" ? "text-danger-ink" : tone === "warning" ? "text-warning-ink" : undefined}>
@@ -114,12 +121,12 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
           </span>
         );
       },
-      sort: (s) => s.sloAttainment - s.sloTarget,
+      sort: (s) => (has(s.sloAttainment) && has(s.sloTarget) ? s.sloAttainment - s.sloTarget : 1),
     },
-    { key: "kv", header: "KV", numeric: true, render: (s) => <Meter ratio={s.kvCacheRatio} tone={kvTone(s.kvCacheRatio)} width={28} />, sort: (s) => s.kvCacheRatio || 0 },
-    { key: "gpus", header: "GPUs", numeric: true, render: (s) => `${s.accelerators}×${gpuName(s.acceleratorProduct)}`, sort: (s) => s.accelerators },
-    { key: "util", header: "Busy", numeric: true, render: (s) => fmtPct(s.busyRatio), sort: (s) => s.busyRatio },
-    { key: "usd", header: "$/1M tok", numeric: true, render: (s) => <NaCell value={s.usdPerMillionTokens} format={fmtUsd} why="not priced per token" />, sort: (s) => s.usdPerMillionTokens || 0 },
+    { key: "kv", header: "KV", numeric: true, render: (s) => <Meter ratio={s.kvCacheRatio} tone={kvTone(s.kvCacheRatio)} width={28} label={has(s.kvCacheRatio) ? undefined : <span className="text-ink-muted">{NOT_COLLECTED}</span>} />, sort: (s) => s.kvCacheRatio || 0 },
+    { key: "gpus", header: "GPUs", numeric: true, render: (s) => <span className={s.accelerators > 0 ? undefined : "text-ink-muted"}>{gpus(s)}</span>, sort: (s) => s.accelerators },
+    { key: "util", header: "Busy", numeric: true, render: (s) => <NaCell value={s.busyRatio} format={(v) => fmtPct(v)} />, sort: (s) => s.busyRatio || 0 },
+    { key: "usd", header: "$/1M tok", numeric: true, render: (s) => <NaCell value={s.usdPerMillionTokens} format={fmtUsd} na={!!s.cost?.priced && "not priced per token"} />, sort: (s) => s.usdPerMillionTokens || 0 },
     {
       key: "verdict",
       header: "Verdict",
@@ -135,7 +142,7 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
       <KpiStrip
         items={[
           { label: "Services", value: k.services, sub: `${services.filter((s) => s.env === "prod").length} in prod` },
-          { label: "Requests/s now", value: k.rps >= 10 ? Math.round(k.rps) : k.rps.toFixed(1), sub: "across every service" },
+          { label: "Requests/s now", value: fmtRps(k.rps), sub: "across every service" },
           {
             label: "Worst SLO attainment",
             value: fmtPct(k.worstSlo?.sloAttainment, 1),
@@ -144,8 +151,8 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
             href: k.worstSlo ? mlHref("inference", [k.worstSlo.id]) : undefined,
           },
           { label: "Worst TTFT p95 · 24h", value: fmtMs(k.worstTtft?.ttftP95Ms), sub: k.worstTtft ? `${k.worstTtft.name} (${k.worstTtft.env})` : undefined, href: k.worstTtft ? mlHref("inference", [k.worstTtft.id]) : undefined },
-          { label: "Blended $/1M tokens", value: fmtUsd(k.blendedUsdPerMillion), sub: `${fmtUsd(k.usd24h)} in 24h` },
-          { label: "GPUs serving", value: k.gpus, sub: `${fmtPct(k.busy)} busy` },
+          { label: "Blended $/1M tokens", value: orNotCollected(k.blendedUsdPerMillion, fmtUsd), sub: k.priced ? `${fmtUsd(k.usd24h)} in 24h` : "no price sheet" },
+          { label: "GPUs serving", value: k.gpus || NOT_COLLECTED, sub: has(k.busy) ? `${fmtPct(k.busy)} busy` : undefined },
         ]}
       />
       <Panel title="Services" note="24h SLIs; rps now. Click a row for its latency, engine, replicas and revisions." flush testId="ml-inference-services">
@@ -159,12 +166,34 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
   );
 }
 
-function NaCell({ value, format, why }: { value: number; format: (v: number) => string; why: string }) {
-  if (Number.isFinite(value)) return <>{format(value)}</>;
+/** Whether the service reported any traffic figure: then a missing one is not applicable, not uncollected. */
+const observed = (s: MlInferenceService) => has(s.rps) || has(s.e2eP95Ms);
+
+/**
+ * A headline figure. NaN reads "n/a" when `na` names why the figure does not
+ * apply (a service that serves without generating tokens), else "not
+ * collected": nothing measured it.
+ */
+function NaCell({ value, format, na }: { value: number; format: (v: number) => string; na?: string | false }) {
+  if (has(value)) return <>{format(value)}</>;
+  if (na)
+    return (
+      <span className="text-ink-muted" title={`Not applicable: ${na}`}>
+        n/a
+      </span>
+    );
+  return <span className="text-ink-muted">{NOT_COLLECTED}</span>;
+}
+
+/** No service on the release ledger: how one gets there. */
+function NoServices() {
   return (
-    <span className="text-ink-muted" title={`Not applicable: ${why}`}>
-      n/a
-    </span>
+    <Panel title="Services" testId="ml-inference-empty">
+      <EmptyNote>
+        No inference service yet. A service appears here when an environment runs a release whose <code className="font-mono text-code">forge.Manifests</code> group takes a model as a release input
+        (<code className="font-mono text-code">{'release_inputs = {"input:<name>": "model:<name>"}'}</code>) and the model is declared with <code className="font-mono text-code">forge.Model</code>.
+      </EmptyNote>
+    </Panel>
   );
 }
 

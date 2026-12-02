@@ -75,7 +75,6 @@ func fallbackRepo(projects ...fallbackProject) *MockRepository {
 		byID[p.id] = p
 	}
 	return projectaccesstest.Bound(&MockRepository{
-		SetProjectForgeNameFunc: func(context.Context, string, string, string) (bool, error) { return false, nil },
 		ListProjectsFunc: func(_ context.Context, filters db.ProjectFilters) ([]*db.Project, error) {
 			if filters.UserID != "test-user" {
 				return nil, fmt.Errorf("listed another user's projects: %q", filters.UserID)

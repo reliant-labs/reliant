@@ -433,6 +433,12 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 			}
 		}
 		cmd.Env = withSignal(cmd.Env, signal)
+		if signal {
+			// pnpm's stores live in that scratch: a credentialed install
+			// never links from a store a credentials-none command could
+			// change through the link (pnpm_credentialed_linux.go).
+			cmd.Env = credentialedPnpmEnv(cmd.Env, cmd.Dir)
+		}
 		return ""
 	}
 	if err != nil {
